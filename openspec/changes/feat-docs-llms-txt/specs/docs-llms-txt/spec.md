@@ -26,21 +26,21 @@ The documentation application SHALL publish `/llms.txt`, `/llms-small.txt`, and 
 
 - **WHEN** a client requests `GET /llms-full.txt`
 - **THEN** the response status SHALL be `200 OK`
-- **AND** the output SHALL include the preamble plus full normalized contents of all 79 manifest documentation pages with inlined demo sources
+- **AND** the output SHALL include the preamble plus full normalized contents of all manifest documentation pages in `DOCS_SECTIONS` with inlined demo sources
 
 ### Requirement: Preamble SHALL provide concepts, guardrails, minimal example, and essential API cheat sheet
 
-The authored preamble (`docs_app/llms_preamble.md`) placed before the first `##` section SHALL remain free of Markdown heading lines and SHALL cover WebComPy's dual-environment model, reactivity-by-default and Light DOM principles, anti-hallucination guardrails, a runnable minimal example, an essential public API cheat sheet, and bundle pointers.
+The authored preamble (`docs_app/llms_preamble.md`) placed before the first `##` section SHALL remain free of Markdown heading lines outside fenced code blocks and SHALL cover WebComPy's dual-environment model, reactivity-by-default and Light DOM principles, anti-hallucination guardrails, a runnable minimal example, an essential public API cheat sheet, and bundle pointers.
 
 #### Scenario: Heading-free preamble complies with llmstxt.org parser rules
 
-- **WHEN** `docs_app/llms_preamble.md` and generated `/llms.txt` before the first `##` category heading are parsed
-- **THEN** no `##` or deeper Markdown heading lines SHALL appear inside the preamble
-- **AND** every public symbol referenced in the essential API cheat sheet SHALL resolve against the current codebase API surface
+- **WHEN** `docs_app/llms_preamble.md` and generated `/llms.txt` before the first `##` category heading are parsed outside fenced code blocks
+- **THEN** no `##` or deeper Markdown heading lines SHALL appear outside fenced code blocks inside the preamble
+- **AND** every public symbol referenced in the essential API cheat sheet SHALL resolve as an exported member of the module(s) listed in its cheat-sheet row
 
 ### Requirement: Every manifest documentation page SHALL have a normalized mirrored Markdown endpoint
 
-Every page in `DOCS_SECTIONS` (all 79 pages, including component-backed UI pages) SHALL be exposed at `/documents/<category>/<slug>.md` with normalized Markdown body text: HTML generator/author markers stripped and, for demo-backed pages (Guides, Examples, and Migration), the referenced `_demos/**/app.py` source appended as a fenced Python code block.
+Every page in `DOCS_SECTIONS` (all manifest pages, including component-backed UI pages) SHALL be exposed at `/documents/<category>/<slug>.md` with normalized Markdown body text: HTML generator/author markers stripped and, for demo-backed pages (Guides, Examples, and Migration), the referenced `_demos/**/app.py` source appended as a fenced Python code block.
 
 #### Scenario: Mirroring standard and component-backed Markdown pages
 
@@ -49,7 +49,7 @@ Every page in `DOCS_SECTIONS` (all 79 pages, including component-backed UI pages
 
 #### Scenario: Inlining runnable demo sources on demo-backed pages
 
-- **WHEN** a client requests any of the 19 demo-backed `.md` endpoints (Guides steps 1–6, 12 Examples, or `from-jinja2-fastapi.md`)
+- **WHEN** a client requests any page whose module attaches a `_demos/` application (Guides steps, Examples, or `from-jinja2-fastapi.md`)
 - **THEN** the Markdown response SHALL include the corresponding `docs_app/static/_demos/**/app.py` source as a fenced `python` code block
 
 #### Scenario: Stripping generator markers from API Reference endpoints
@@ -90,11 +90,11 @@ All four packages (`webcompy`, `webcompy_server`, `webcompy_cli`, `webcompy_test
 
 ### Requirement: Multi-layer CI and governance checks SHALL keep LLM docs synchronized
 
-A validation script (`scripts/check_llms_docs.py`) SHALL run in CI and local CI to verify `llmstxt.org` format, 79-page coverage, 19 demo resolutions, public symbol existence against `scripts/_api_surface.py`, and byte budgets for `llms.txt` and `llms-small.txt`. Review skills, OpenSpec task rules, and contributor guides SHALL enforce keeping `llms_preamble.md` current when public APIs or docs change.
+A validation script (`scripts/check_llms_docs.py`) SHALL run in CI and local CI to verify `llmstxt.org` format (ignoring headings inside fenced code blocks), complete `DOCS_SECTIONS` coverage, dynamic resolution of every demo-backed page referencing `_demos/`, per-module public symbol export membership against `scripts/_api_surface.py` and package `__init__.py` exports, and byte budgets for `llms.txt` and `llms-small.txt`. Review skills, OpenSpec task rules, and contributor guides SHALL enforce keeping `llms_preamble.md` current when public APIs or docs change.
 
 #### Scenario: CI drift gate detects stale or invalid LLM documentation
 
-- **WHEN** a manifest page is missing, a demo file cannot resolve, a cheat-sheet symbol does not exist in the public API surface, `llmstxt.org` format rules are violated, or size budgets are exceeded
+- **WHEN** a manifest page is missing, a page module referencing `_demos/` fails to resolve an `app.py` source, a cheat-sheet symbol does not resolve on its row's declared module(s), `llmstxt.org` format rules are violated outside fenced code blocks, or size budgets are exceeded
 - **THEN** `scripts/check_llms_docs.py` SHALL report the violation and exit non-zero
 
 #### Scenario: Governance rules require synchronous updates

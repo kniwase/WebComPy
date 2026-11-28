@@ -163,11 +163,54 @@ class TestStaticRoutesAsgi:
             assert r_prefixed.status_code == 200
             assert r_prefixed.text == "# Prefixed\n"
 
+    @pytest.mark.asyncio
+    async def test_prod_mode_caches_response_bytes_and_runs_sync_handler_in_thread(self, tmp_path: Path) -> None:
+        import threading
+
+        caller_thread = threading.get_ident()
+        seen_threads: list[int] = []
+        calls = 0
+
+        def build_body() -> str:
+            nonlocal calls
+            calls += 1
+            seen_threads.append(threading.get_ident())
+            return f"count={calls}"
+
+        build_config = _make_build_config(
+            tmp_path,
+            static_routes=lambda: [StaticRoute("/cached.txt", build_body)],
+        )
+        serving = _create_serving(_make_app(), build_config, mode="prod")
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=serving.asgi),
+            base_url="http://test",
+        ) as client:
+            r1 = await client.get("/cached.txt")
+            r2 = await client.get("/cached.txt")
+            assert r1.status_code == 200 and r1.text == "count=1"
+            assert r2.status_code == 200 and r2.text == "count=1"
+            assert calls == 1
+            assert seen_threads == [seen_threads[0]]
+            assert seen_threads[0] != caller_thread
+
 
 class TestStaticRoutesValidation:
     @pytest.mark.parametrize(
         "bad_path",
-        ["", "/", "/llms.txt/", "/../secret.txt", "/a/../b.txt", "/_webcompy/custom.txt", "a\\b.txt"],
+        [
+            "",
+            "/",
+            "/llms.txt/",
+            "/../secret.txt",
+            "/a/../b.txt",
+            "/_webcompy/custom.txt",
+            "a\\b.txt",
+            "/index.html",
+            "/404.html",
+            "/docs/{slug}.md",
+        ],
     )
     def test_invalid_or_reserved_paths_fail_fast(self, tmp_path: Path, bad_path: str) -> None:
         build_config = _make_build_config(
@@ -221,6 +264,50 @@ class TestStaticRoutesValidation:
         )
         with pytest.raises(WebComPyException, match="collides with framework-generated PWA output"):
             _create_serving(_make_app(), pwa_conflict)
+
+    def test_directory_prefix_and_mount_collisions_fail(self, tmp_path: Path) -> None:
+        router = _make_router(["/", "/documents/basic/components"])
+        app = _make_app(router=router)
+
+        ancestor_conflict = _make_build_config(
+            tmp_path,
+            static_routes=lambda: [StaticRoute("/documents/basic", lambda: "x")],
+        )
+        with pytest.raises(WebComPyException, match="collides with page route"):
+            _create_serving(app, ancestor_conflict)
+
+        page_index_conflict = _make_build_config(
+            tmp_path,
+            static_routes=lambda: [StaticRoute("/documents/basic/components/index.html", lambda: "x")],
+        )
+        with pytest.raises(WebComPyException, match="collides with page route"):
+            _create_serving(app, page_index_conflict)
+
+        sibling_prefix_conflict = _make_build_config(
+            tmp_path,
+            static_routes=lambda: [
+                StaticRoute("/foo", lambda: "a"),
+                StaticRoute("/foo/bar.txt", lambda: "b"),
+            ],
+        )
+        with pytest.raises(WebComPyException, match="directory prefix overlaps"):
+            _create_serving(_make_app(), sibling_prefix_conflict)
+
+        static_prefix_conflict = _make_build_config(
+            tmp_path,
+            static_routes=lambda: [StaticRoute("/assets", lambda: "x")],
+        )
+        with pytest.raises(WebComPyException, match="collides with static file"):
+            _create_serving(_make_app(), static_prefix_conflict, static_files=("assets/app.css",))
+
+        api_app = Starlette(routes=[Route("/ping", endpoint=lambda _req: JSONResponse({"ok": True}))])
+        mount_conflict = _make_build_config(
+            tmp_path,
+            static_routes=lambda: [StaticRoute("/api/schema.json", lambda: "{}")],
+        )
+        mount_conflict.server.mounts = lambda: {"/api": api_app}
+        with pytest.raises(WebComPyException, match="collides with ASGI mount prefix"):
+            _create_serving(_make_app(), mount_conflict)
 
 
 class TestStaticRoutesSsg:

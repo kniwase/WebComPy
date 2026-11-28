@@ -69,6 +69,45 @@ class TestLlmsGeneration:
     def test_check_llms_docs_script_passes(self) -> None:
         assert check_llms_main() == 0
 
+    def test_validate_preamble_checks_per_module_exports_for_code_block(self) -> None:
+        from scripts.check_llms_docs import _validate_preamble
+
+        bad_preamble = (
+            "# WebComPy\n\n"
+            "> Summary\n\n"
+            "**Essential API cheat sheet**\n\n"
+            "| Area | Module | Core Public Symbols | Purpose |\n"
+            "|---|---|---|---|\n"
+            "| UI | `webcompy.ui` | `CodeBlock`, `Input` | UI |\n"
+        )
+        errors: list[str] = []
+        _validate_preamble(bad_preamble, errors)
+        assert any("CodeBlock" in err and "webcompy.ui" in err for err in errors)
+
+    def test_validate_preamble_ignores_headings_inside_fenced_code_blocks(self) -> None:
+        from scripts.check_llms_docs import _validate_preamble
+
+        good_preamble = (
+            "# WebComPy\n\n"
+            "> Summary\n\n"
+            "```python\n"
+            "# Python comment inside fence\n"
+            "## Double hash comment inside fence\n"
+            "```\n\n"
+            "**Essential API cheat sheet**\n\n"
+            "| Area | Module | Core Public Symbols | Purpose |\n"
+            "|---|---|---|---|\n"
+            "| App | `webcompy.app` | `WebComPyApp` | App |\n"
+        )
+        errors: list[str] = []
+        _validate_preamble(good_preamble, errors)
+        assert errors == []
+
+        bad_preamble = good_preamble + "\n## Disallowed heading outside fence\n"
+        bad_errors: list[str] = []
+        _validate_preamble(bad_preamble, bad_errors)
+        assert any("headings" in err for err in bad_errors)
+
 
 class TestDocsAppLlmsWiring:
     def test_docs_app_config_excludes_llms_preamble_from_resources(self) -> None:

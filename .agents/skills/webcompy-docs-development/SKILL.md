@@ -12,7 +12,7 @@ You are working on the WebComPy documentation site. Only modify files in `docs_a
 - Use `python -m webcompy start --dev --app docs_app.bootstrap:app` for local dev server (default port 8080)
 - Heavy dependencies (matplotlib, numpy) require `uv sync --all-groups`
 - API Reference pages (`docs_app/documents/api_*.md`) combine generated skeletons inside `<!-- generated:start/end -->` with authored lookup prose inside `<!-- author:start:... -->` / `<!-- author:end:... -->` blocks; regenerate with `python3 scripts/generate_api_reference.py` and verify drift with `python3 scripts/generate_api_reference.py --check`
-- LLM documentation endpoints (`/llms.txt`, `/llms-small.txt`, `/llms-full.txt`, and `/documents/<category>/<slug>.md`) are generated dynamically from `docs_app/llms_preamble.md`, `docs_app/docs_manifest.py`, `docs_app/documents/*.md`, and `docs_app/pages/examples/*` via `docs_app/_llms.py`; update `docs_app/llms_preamble.md` when core concepts or essential APIs change and validate with `python3 scripts/check_llms_docs.py`
+- LLM documentation endpoints (`/llms.txt`, `/llms-small.txt`, `/llms-full.txt`, and `/documents/<category>/<slug>.md`) are generated dynamically from `docs_app/llms_preamble.md`, `docs_app/docs_manifest.py`, `docs_app/documents/*.md`, `docs_app/pages/document/*.py`, and `docs_app/static/_demos/**/app.py` via `docs_app/_llms.py`; update `docs_app/llms_preamble.md` when core concepts or essential APIs change and validate with `python3 scripts/check_llms_docs.py`
 
 ## Related Skills
 

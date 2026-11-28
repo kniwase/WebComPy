@@ -60,11 +60,11 @@ Serve locally with `uv run python -m webcompy start --dev` or export static HTML
 | Routing & DI | `webcompy.router`, `webcompy.di` | `Router`, `RouterLink`, `RouterView`, `RouterContext`, `use_router`, `lazy`, `InjectKey`, `provide`, `inject` | History/hash SPA routing, lazy routes, scoped dependency injection |
 | Async, HTTP & Forms | `webcompy.components`, `webcompy.ajax`, `webcompy.forms` | `use_async_result`, `use_async`, `HttpClient`, `Response`, `from_json`, `Field`, `Form`, `use_field`, `use_form`, `required`, `email` | Async setup data, typed HTTP client, reactive fields and validation |
 | Realtime & RPC | `webcompy.realtime`, `webcompy.rpc` | `use_event_source`, `use_websocket`, `Procedure`, `StreamingProcedure`, `Subscription`, `RpcHttpClient`, `RpcWsClient`, `ProcedureRegistry`, `batch`, `notify` | Shared SSE/WebSocket composables and contract-first typed JSON-RPC |
-| UI & i18n | `webcompy.ui`, `webcompy.i18n` | `CodeBlock`, `Input`, `Select`, `Modal`, `Drawer`, `Dropdown`, `Tabs`, `Alert`, `Card`, `Spinner`, `use_i18n`, `I18nManager` | First-party accessible UI primitives and SSR-consistent internationalization |
+| UI & i18n | `webcompy.ui`, `webcompy.ui.code_block`, `webcompy.i18n` | `CodeBlock`, `Input`, `Select`, `Modal`, `Drawer`, `Dropdown`, `Tabs`, `Alert`, `Card`, `Spinner`, `use_i18n`, `I18nManager` | First-party accessible UI primitives and SSR-consistent internationalization |
 | Server, CLI & Testing | `webcompy_server`, `webcompy_cli`, `webcompy_cli.config`, `webcompy_testing` | `configure_server_context`, `generate_html`, `create_asgi_app`, `generate_static_site`, `run_server`, `WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`, `PWAConfig`, `TestRenderer`, `create_test_asgi_app`, `render_app_html` | ASGI embedding, dev/prod server, SSG export, headless component & ASGI testing |
 
 **Context bundles and Markdown endpoints**
 
 - Compact single-file bundle (concepts, Getting Started, Basic Usage, Server & Tooling): https://webcompy.net/llms-small.txt
-- Complete single-file bundle (all 79 pages with runnable demo sources inlined): https://webcompy.net/llms-full.txt
+- Complete single-file bundle (all documentation pages with runnable demo sources inlined): https://webcompy.net/llms-full.txt
 - Per-page raw Markdown: append `.md` to any documentation page URL (for example, https://webcompy.net/documents/basic/components.md).

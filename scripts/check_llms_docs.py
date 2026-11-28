@@ -20,6 +20,7 @@ from docs_app._llms import (  # noqa: E402
     PREAMBLE_PATH,
     SITE_BASE_URL,
     SMALL_SECTIONS,
+    _page_module_path,
     collect_llms_pages,
     render_llms_full_txt,
     render_llms_small_txt,
@@ -32,49 +33,116 @@ LLMS_TXT_MAX_BYTES = 50_000
 LLMS_SMALL_MAX_BYTES = 300_000
 
 _HEADING_LINE_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
+_FENCE_OPEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _LINK_RE = re.compile(r"^- \[([^\]]+)\]\((https://[^)\s]+)\)(?::\s*(.+))?$")
 _MARKER_RE = re.compile(r"<!--\s*(?:author|generated):(?:start|end)")
 
 
-def _collect_known_public_names() -> tuple[set[str], set[str]]:
+def _extract_all_names(tree: ast.Module) -> set[str] | None:
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id == "__all__"
+                    and isinstance(node.value, (ast.List, ast.Tuple))
+                ):
+                    names: set[str] = set()
+                    for elt in node.value.elts:
+                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                            names.add(elt.value)
+                    return names
+    return None
+
+
+def _extract_top_level_public_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if not node.name.startswith("_"):
+                names.add(node.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".", 1)[0]
+                if not bound.startswith("_"):
+                    names.add(bound)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                bound = alias.asname or alias.name
+                if not bound.startswith("_"):
+                    names.add(bound)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                    names.add(target.id)
+        elif (
+            isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and not node.target.id.startswith("_")
+        ):
+            names.add(node.target.id)
+    return names
+
+
+def _collect_public_module_exports() -> dict[str, set[str]]:
     surface = collect_public_surface()
-    symbol_names: set[str] = set()
-    module_names: set[str] = {"webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing"}
+    module_exports: dict[str, set[str]] = {
+        "webcompy": set(),
+        "webcompy_server": set(),
+        "webcompy_cli": set(),
+        "webcompy_testing": set(),
+    }
 
     for sym in surface.values():
-        symbol_names.add(sym.name)
+        if sym.is_internal:
+            continue
         for mod, export_name in sym.exports:
-            symbol_names.add(export_name)
-            module_names.add(mod)
-        for member in sym.members:
-            symbol_names.add(member.name)
+            module_exports.setdefault(mod, set()).add(export_name)
 
     for root in PACKAGE_ROOTS:
-        pkg_name = root.name
         for py_file in root.rglob("*.py"):
             rel_parts = py_file.relative_to(root.parent).with_suffix("").parts
             if rel_parts[-1] == "__init__":
-                module_names.add(".".join(rel_parts[:-1]))
-            elif not rel_parts[-1].startswith("_"):
-                module_names.add(".".join(rel_parts))
-            if py_file.name == "__init__.py":
-                tree = ast.parse(py_file.read_text(encoding="utf-8"))
-                for node in tree.body:
-                    if isinstance(node, ast.Assign):
-                        for target in node.targets:
-                            if (
-                                isinstance(target, ast.Name)
-                                and target.id == "__all__"
-                                and isinstance(node.value, (ast.List, ast.Tuple))
-                            ):
-                                for elt in node.value.elts:
-                                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                                        symbol_names.add(elt.value)
-        module_names.add(pkg_name)
+                if any(part.startswith("_") for part in rel_parts[:-1]):
+                    continue
+                mod_name = ".".join(rel_parts[:-1])
+            elif all(not part.startswith("_") for part in rel_parts):
+                mod_name = ".".join(rel_parts)
+            else:
+                continue
 
-    return symbol_names, module_names
+            exports = module_exports.setdefault(mod_name, set())
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            all_names = _extract_all_names(tree)
+            if all_names is not None:
+                exports.update(all_names)
+            else:
+                exports.update(_extract_top_level_public_names(tree))
+
+    return module_exports
+
+
+def _iter_lines_outside_fences(lines: list[str]) -> list[str]:
+    outside: list[str] = []
+    fence_char: str | None = None
+    fence_len = 0
+    for line in lines:
+        if fence_char is not None:
+            stripped = line.strip()
+            if stripped.startswith(fence_char * fence_len) and stripped == fence_char * len(stripped):
+                fence_char = None
+                fence_len = 0
+            continue
+        match = _FENCE_OPEN_RE.match(line)
+        if match:
+            fence = match.group(1)
+            fence_char = fence[0]
+            fence_len = len(fence)
+            continue
+        outside.append(line)
+    return outside
 
 
 def _validate_preamble(preamble: str, errors: list[str]) -> None:
@@ -86,7 +154,7 @@ def _validate_preamble(preamble: str, errors: list[str]) -> None:
     non_empty_after_h1 = [line for line in lines[1:] if line.strip()]
     if not non_empty_after_h1 or not non_empty_after_h1[0].startswith("> "):
         errors.append(f"{PREAMBLE_PATH.relative_to(ROOT)}: summary blockquote must immediately follow '# WebComPy'")
-    body_after_h1 = "\n".join(lines[1:])
+    body_after_h1 = "\n".join(_iter_lines_outside_fences(lines[1:]))
     if _HEADING_LINE_RE.search(body_after_h1):
         errors.append(
             f"{PREAMBLE_PATH.relative_to(ROOT)}: preamble must contain no Markdown headings after '# WebComPy'"
@@ -94,7 +162,7 @@ def _validate_preamble(preamble: str, errors: list[str]) -> None:
     if "openspec/" in preamble.lower():
         errors.append(f"{PREAMBLE_PATH.relative_to(ROOT)}: must not reference internal openspec/ paths")
 
-    symbol_names, module_names = _collect_known_public_names()
+    module_exports = _collect_public_module_exports()
     in_table = False
     checked_symbols = 0
     for line in lines:
@@ -113,19 +181,25 @@ def _validate_preamble(preamble: str, errors: list[str]) -> None:
             cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
             if len(cells) < 3 or cells[0] in ("Area", "---") or set(cells[0]) == {"-"}:
                 continue
-            for token in _CODE_SPAN_RE.findall(cells[1]):
-                if token not in module_names:
-                    errors.append(f"Cheat sheet references unknown module: `{token}`")
+            row_modules = _CODE_SPAN_RE.findall(cells[1])
+            for mod in row_modules:
+                if mod not in module_exports:
+                    errors.append(f"Cheat sheet references unknown module: `{mod}`")
+            row_exports: set[str] = set()
+            for mod in row_modules:
+                row_exports.update(module_exports.get(mod, ()))
             for token in _CODE_SPAN_RE.findall(cells[2]):
                 if "." in token:
-                    if token not in module_names:
+                    if token not in module_exports:
                         errors.append(f"Cheat sheet references unknown module: `{token}`")
                 else:
                     ident = _IDENTIFIER_RE.fullmatch(token)
                     if ident:
                         checked_symbols += 1
-                        if token not in symbol_names:
-                            errors.append(f"Cheat sheet references unknown public symbol: `{token}`")
+                        if token not in row_exports:
+                            errors.append(
+                                f"Cheat sheet references symbol `{token}` not exported by {row_modules or ['<none>']}"
+                            )
     if checked_symbols == 0:
         errors.append("Cheat sheet table in docs_app/llms_preamble.md yielded zero verifiable public symbols")
 
@@ -140,24 +214,31 @@ def validate_llms_docs() -> list[str]:
     _validate_preamble(preamble, errors)
 
     pages = collect_llms_pages()
-    manifest_total = sum(len(sec["pages"]) for sec in DOCS_SECTIONS)
-    if len(pages) != manifest_total:
-        errors.append(f"Resolved {len(pages)} pages, expected {manifest_total} from DOCS_SECTIONS")
+    manifest_entries = [dict(entry) for sec in DOCS_SECTIONS for entry in sec["pages"]]
+    if len(pages) != len(manifest_entries):
+        errors.append(f"Resolved {len(pages)} pages, expected {len(manifest_entries)} from DOCS_SECTIONS")
 
     demo_count = 0
-    for page in pages:
+    for entry, page in zip(manifest_entries, pages, strict=False):
         rendered = render_page_doc(page)
         if rendered.startswith("\ufeff"):
             errors.append(f"{page.md_url_path}: rendered Markdown contains UTF-8 BOM")
         if _MARKER_RE.search(rendered):
             errors.append(f"{page.md_url_path}: contains unstripped author/generated HTML markers")
+        module_path = _page_module_path(entry)
+        if module_path.is_file():
+            module_text = module_path.read_text(encoding="utf-8")
+            if ("_demos/" in module_text or "demo_app" in module_text or "demo_path" in module_text) and (
+                page.demo_rel is None
+            ):
+                errors.append(f"{page.route_path}: page module references a demo but demo_rel was not resolved")
         if page.demo_rel is not None:
             demo_count += 1
             if "## Complete demo source" not in rendered or "```python\n" not in rendered:
                 errors.append(f"{page.md_url_path}: missing inlined demo source section")
 
-    if demo_count != 19:
-        errors.append(f"Expected 19 demo-backed pages, resolved {demo_count}")
+    if demo_count == 0:
+        errors.append("Expected at least one demo-backed page resolved from DOCS_SECTIONS")
 
     llms_txt = render_llms_txt()
     llms_small = render_llms_small_txt()

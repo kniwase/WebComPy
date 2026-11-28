@@ -186,7 +186,7 @@ def render_llms_txt() -> str:
             "Single-file bundle containing concepts, API cheat sheet, Getting Started, Basic Usage, "
             "and Server & Tooling (~40K-50K tokens).",
             f"- [Full Context Bundle]({SITE_BASE_URL}/llms-full.txt): "
-            "Complete single-file bundle concatenating all 79 documentation pages with runnable demo sources.",
+            f"Complete single-file bundle concatenating all {len(pages)} documentation pages with runnable demo sources.",
         ]
     )
     parts.append("\n".join(optional_lines))
@@ -234,7 +234,7 @@ def render_llms_small_txt() -> str:
 
 
 def render_llms_full_txt() -> str:
-    """Render the full ``/llms-full.txt`` bundle containing all 79 pages."""
+    """Render the full ``/llms-full.txt`` bundle containing all manifest documentation pages."""
     pages = collect_llms_pages()
     parts: list[str] = [_read_preamble(), *(_render_bundle_entry(page) for page in pages)]
     return "\n\n".join(parts).rstrip() + "\n"

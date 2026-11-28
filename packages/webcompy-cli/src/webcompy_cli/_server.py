@@ -124,6 +124,7 @@ def _resolve_static_routes(
     app: WebComPyApp,
     build_config: WebComPyBuildConfig,
     static_relative_paths: tuple[str, ...],
+    mount_prefixes: tuple[str, ...] = (),
 ) -> list[tuple[str, StaticRoute]]:
     routes_factory = build_config.static_routes
     if routes_factory is None:
@@ -136,9 +137,10 @@ def _resolve_static_routes(
             f"got {type(raw_routes).__name__}"
         )
 
-    page_paths = {route[0].strip("/") for route in (app.routes or [])}
+    page_paths = {route[0].strip("/") for route in (app.routes or []) if route[0].strip("/")}
     static_file_set = set(static_relative_paths)
     pwa_outputs = PWA_OUTPUT_NAMES if build_config.pwa.enabled else frozenset()
+    normalized_mounts = tuple(p.strip("/") for p in mount_prefixes if p.strip("/"))
     seen: set[str] = set()
     errors: list[str] = []
     resolved: list[tuple[str, StaticRoute]] = []
@@ -154,6 +156,9 @@ def _resolve_static_routes(
         if raw_path != "/" and raw_path.endswith("/"):
             errors.append(f"  {raw_path!r}: virtual static route path must not end with '/'")
             continue
+        if "{" in raw_path or "}" in raw_path:
+            errors.append(f"  {raw_path!r}: virtual static route path must not contain '{{' or '}}' characters")
+            continue
         rel_path = raw_path.lstrip("/")
         segments = rel_path.split("/")
         if any(seg in ("", ".", "..") for seg in segments):
@@ -162,17 +167,34 @@ def _resolve_static_routes(
         if rel_path.startswith("_webcompy"):
             errors.append(f"  {raw_path!r}: prefixes starting with '/_webcompy' are reserved by the framework")
             continue
+        if rel_path in ("index.html", "404.html"):
+            errors.append(f"  {raw_path!r}: collides with framework-generated HTML output '/{rel_path}'")
+            continue
         if rel_path in seen:
             errors.append(f"  {raw_path!r}: duplicate virtual static route path")
             continue
-        if rel_path in page_paths:
+        if any(other.startswith(rel_path + "/") or rel_path.startswith(other + "/") for other in seen):
+            errors.append(f"  {raw_path!r}: directory prefix overlaps another virtual static route")
+            continue
+        if (
+            rel_path in page_paths
+            or any(page_path.startswith(rel_path + "/") for page_path in page_paths)
+            or any(rel_path == f"{page_path}/index.html" for page_path in page_paths)
+        ):
             errors.append(f"  {raw_path!r}: collides with page route '/{rel_path}'")
             continue
         if rel_path in pwa_outputs:
             errors.append(f"  {raw_path!r}: collides with framework-generated PWA output '/{rel_path}'")
             continue
-        if rel_path in static_file_set:
+        if rel_path in static_file_set or any(
+            sf.startswith(rel_path + "/") or rel_path.startswith(sf + "/") for sf in static_file_set
+        ):
             errors.append(f"  {raw_path!r}: collides with static file '{rel_path}'")
+            continue
+        if any(
+            rel_path == m or rel_path.startswith(m + "/") or m.startswith(rel_path + "/") for m in normalized_mounts
+        ):
+            errors.append(f"  {raw_path!r}: collides with ASGI mount prefix '/{rel_path}'")
             continue
         seen.add(rel_path)
         resolved.append((rel_path, entry))
@@ -470,7 +492,15 @@ def create_asgi_app(
     else:
         dev_routes: list[Route] = []
 
-    virtual_static_entries = _resolve_static_routes(app, build_config, static_relative_paths)
+    mount_entries = _resolve_mounts(app, build_config)
+    mount_routes: list[BaseRoute] = [Mount(path=prefix, app=mounted) for prefix, mounted in mount_entries]
+
+    virtual_static_entries = _resolve_static_routes(
+        app,
+        build_config,
+        static_relative_paths,
+        mount_prefixes=tuple(prefix for prefix, _ in mount_entries),
+    )
     virtual_static_routes: list[Route] = []
     for rel_path, static_route in virtual_static_entries:
         resolved_media_type = static_route.media_type or mimetypes.guess_type(rel_path)[0] or "application/octet-stream"
@@ -481,25 +511,33 @@ def create_asgi_app(
             if static_route.cache_control is not None
             else ("no-cache, must-revalidate" if artifacts.dev_mode else "public, max-age=0, must-revalidate")
         )
+        cached_body: list[bytes] = []
 
         async def send_virtual_static(
             request: Request,
             _handler=static_route.handler,
             _media_type=resolved_media_type,
             _cache_control=resolved_cache_control,
+            _dev_mode=artifacts.dev_mode,
+            _cache=cached_body,
         ):
-            payload = _handler()
-            if inspect.isawaitable(payload):
-                payload = await payload
+            if not _dev_mode and _cache:
+                return Response(_cache[0], media_type=_media_type, headers={"Cache-Control": _cache_control})
+
+            if inspect.iscoroutinefunction(_handler):
+                payload = await _handler()
+            else:
+                payload = await asyncio.to_thread(_handler)
+                if inspect.isawaitable(payload):
+                    payload = await payload
             body = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
+            if not _dev_mode and not _cache:
+                _cache.append(body)
             return Response(body, media_type=_media_type, headers={"Cache-Control": _cache_control})
 
         virtual_static_routes.append(Route("/" + rel_path, send_virtual_static))
         if static_url_prefix:
             virtual_static_routes.append(Route(static_url_prefix + "/" + rel_path, send_virtual_static))
-
-    mount_entries = _resolve_mounts(app, build_config)
-    mount_routes: list[BaseRoute] = [Mount(path=prefix, app=mounted) for prefix, mounted in mount_entries]
 
     rpc_routes: list[BaseRoute] = []
     rpc_mount_prefixes: list[str] = []

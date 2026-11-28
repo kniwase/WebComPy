@@ -17,12 +17,15 @@ class StaticRoute:
     """Programmatic virtual static endpoint served alongside the app.
 
     Registered as an exact ASGI route during ``create_asgi_app`` and exported
-    into the build output directory by ``generate_static_site``.
+    into the build output directory by ``generate_static_site``. Production
+    mode caches rendered bytes per route, whereas development mode evaluates
+    the handler on every request.
 
     Args:
         path: Non-empty, non-root URL path (e.g. ``"/llms.txt"``). Must not
-            contain ``..`` segments, trailing slashes, or ``/_webcompy*``
-            reserved prefixes.
+            contain ``..`` segments, ``{``/``}`` template braces, trailing
+            slashes, ``/_webcompy*`` reserved prefixes, ``index.html`` /
+            ``404.html``, or directory/mount collisions.
         handler: Zero-argument sync or async callable returning ``bytes`` or
             UTF-8 ``str`` content.
         media_type: Explicit ``Content-Type`` media type, or ``None`` to
