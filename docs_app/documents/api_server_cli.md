@@ -139,6 +139,10 @@ Builds the wheel and assets, copies static and resource files, and fetches each 
 
 - `app`: Application instance to generate. When `None`, the configuration is discovered via `discover_config` and CLI flags override the build options.
 
+**Raises:**
+
+- `WebComPyException`: If fetching a registered virtual static route fails with a non-200 HTTP status.
+
 ### LockfileSyncConfig
 
 ```python
@@ -384,6 +388,36 @@ Render the application to an HTML string.
 
 **Returns:** Rendered HTML string.
 
+### StaticRoute
+
+```python
+class StaticRoute:
+    path: str
+    handler: Callable[[], bytes | str | Awaitable[bytes | str]]
+    media_type: str | None = None
+    cache_control: str | None = None
+```
+
+Key: `webcompy_cli.config._build_config:StaticRoute` · Exports: `from webcompy_cli.config import StaticRoute`
+
+Programmatic virtual static endpoint served alongside the app.
+
+Registered as an exact ASGI route during `create_asgi_app` and exported into the build output directory by `generate_static_site`.
+
+**Args:**
+
+- `path`: Non-empty, non-root URL path (e.g. `"/llms.txt"`). Must not contain `..` segments, trailing slashes, or `/_webcompy*` reserved prefixes.
+- `handler`: Zero-argument sync or async callable returning `bytes` or UTF-8 `str` content.
+- `media_type`: Explicit `Content-Type` media type, or `None` to infer from `path` with UTF-8 charset for `text/*` responses.
+- `cache_control`: Explicit `Cache-Control` header value, or `None` to use serving-mode defaults.
+
+**Attributes:**
+
+- `path`: Normalized target URL path for the virtual static route.
+- `handler`: Zero-argument sync or async content producer.
+- `media_type`: Explicit MIME type override, or `None` for inference.
+- `cache_control`: Explicit `Cache-Control` override, or `None`.
+
 ### WebComPyBuildConfig
 
 ```python
@@ -406,6 +440,7 @@ class WebComPyBuildConfig:
     lockfile_sync_config: LockfileSyncConfig | None = None
     server: WebComPyServerConfig = field(default_factory=WebComPyServerConfig)
     pwa: PWAConfig = field(default_factory=PWAConfig)
+    static_routes: Callable[[], Sequence[StaticRoute]] | None = None
 ```
 
 Key: `webcompy_cli.config._build_config:WebComPyBuildConfig` · Exports: `from webcompy_cli.config import WebComPyBuildConfig`
@@ -434,6 +469,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `lockfile_sync_config`: Configuration for lock file synchronization.
 - `server`: Server configuration.
 - `pwa`: Progressive Web App build configuration.
+- `static_routes`: Optional zero-argument callable returning virtual `StaticRoute` endpoints to serve and export during SSG.
 
 **Attributes:**
 
@@ -457,6 +493,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `lockfile_sync_config`: Configuration for lock file synchronization.
 - `server`: Server configuration.
 - `pwa`: Progressive Web App build configuration.
+- `static_routes`: Optional zero-argument callable returning virtual `StaticRoute` endpoints.
 
 #### Members
 

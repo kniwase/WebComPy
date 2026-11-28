@@ -1203,6 +1203,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "RuntimeCachingRule",
             "RuntimeCachingStrategy",
             "ServerRenderContext",
+            "StaticRoute",
             "WebComPyBuildConfig",
             "WebComPyServerConfig",
             "Typed RPC (Client & Server)",

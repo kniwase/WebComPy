@@ -77,6 +77,7 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `lockfile_sync_config` | `None` | Optional `LockfileSyncConfig` governing `requirements.txt` and `pyproject.toml` sync |
 | `server` | `WebComPyServerConfig()` | Serving options (`port`, `dev`, `mounts`) |
 | `pwa` | `PWAConfig()` | Progressive Web App manifest, service worker, and runtime caching rules (see [Progressive Web App](/documents/advanced/pwa)) |
+| `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` endpoints served at exact paths and exported during `webcompy generate` |
 
 In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
 
@@ -115,9 +116,14 @@ Because `WebComPyAppConfig` travels into the browser wheel while `WebComPyBuildC
 
 ## Resource allow-list and static files
 
-WebComPy distinguishes verbatim static assets from application resources:
+WebComPy distinguishes verbatim static assets, virtual static routes, and application resources:
 
 - **Static files (`static_files_dir`)**: Served directly at `/<relative_path>` (and `{base_url}<relative_path>` when `base_url` is non-root) and copied unchanged into `dist/`. Put stylesheets, images, favicons, and `robots.txt` here.
+- **Virtual static routes (`static_routes` + `StaticRoute`)**: Programmatic endpoints generated on demand in `create_asgi_app()` and exported into `dist/` during `webcompy generate`:
+  - Configure `static_routes` as a zero-argument callable returning a sequence of `StaticRoute(path, handler, media_type=None, cache_control=None)` entries (`handler` may be sync or async and return `str` or `bytes`).
+  - Registered as exact ASGI routes (never prefix mounts) before HTML fallback routes, returning `200 OK` without trailing-slash redirects and inferring UTF-8 `text/*` media types when `media_type` is `None`.
+  - Paths are validated at startup/build: empty/root paths, `..` traversal, trailing slashes, `/_webcompy*` reserved prefixes, duplicates, and collisions with page routes, PWA outputs, or `static_files_dir` files fail fast with `WebComPyException`.
+  - In `dev` mode, handlers are evaluated per request (`Cache-Control: no-cache, must-revalidate` unless overridden); in `prod` mode, responses default to `public, max-age=0, must-revalidate` and `webcompy generate` writes each response body to `dist/<path>` before PWA precache enumeration.
 - **Package resources (`resources` + `resource_exclude`)**: Walked inside `app_package_path` at startup/build to construct an explicit allow-list for `ServerResourcePort` (`load_text` / `load_bytes`) and `/_webcompy-resource/{path}`:
   - When `resources=None`, the default allow-list matches `**/*.html`, `**/*.css`, `**/*.md`, `**/*.svg`, and `**/*.txt` (matching both top-level files and nested subdirectories).
   - Setting `resources=[]` disables resource scanning and yields an empty allow-list.
