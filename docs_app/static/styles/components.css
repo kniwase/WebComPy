@@ -448,3 +448,19 @@
     overflow-y: auto;
   }
 }
+
+.footer-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
+  max-width: 1200px;
+  margin: var(--space-5) auto 0;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.footer-note {
+  color: var(--color-fg);
+}

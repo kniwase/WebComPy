@@ -161,25 +161,6 @@ def HomeContent(_: ComponentContext[None]):
                 )
             },
         ),
-        html.FOOTER(
-            {"class": "footer-strip"},
-            DocsLink(
-                {
-                    "href": "https://github.com/kniwase/WebComPy",
-                    "text": "Source Code",
-                }
-            ),
-            DocsLink(
-                {
-                    "href": "https://github.com/kniwase/WebComPy/discussions",
-                    "text": "Discussions",
-                }
-            ),
-            html.SPAN(
-                {"class": "footer-note"},
-                "WebComPy is developed in the open — discussions and pull requests are welcome.",
-            ),
-        ),
     )
 
 
@@ -218,18 +199,5 @@ HomeContent.scoped_style = {
         ".feature-cards": {
             "grid-template-columns": "minmax(0, 1fr)",
         },
-    },
-    ".footer-strip": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "gap": "var(--space-3)",
-        "align-items": "center",
-        "justify-content": "center",
-        "padding": "var(--space-4) 0",
-        "border-top": "1px solid var(--color-border)",
-        "margin-top": "var(--space-5)",
-    },
-    ".footer-note": {
-        "color": "var(--color-fg)",
     },
 }

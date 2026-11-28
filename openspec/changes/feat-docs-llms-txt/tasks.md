@@ -15,9 +15,9 @@
 
 ## 3. Site Footer, Docs Discovery UI & READMEs
 
-- [ ] 3.1 Promote the shared site `<footer>` (`Source Code`, `Discussions`, and `<a href="/llms.txt">llms.txt</a>`) into `DocsRoot` (`docs_app/layout/__init__.py`), move `.footer-strip` / `.footer-note` CSS to `docs_app/static/styles/components.css`, and remove the duplicate footer from `HomeContent` (`docs_app/templates/home.py`); verify `tests/test_docs_page.py` passes and Home retains a single `<footer>` landmark.
-- [ ] 3.2 Add the `For LLMs & AI Coding Agents` discovery card (preserving sequential `H1 -> H2` heading hierarchy) on `docs_app/pages/document/home.py` and `<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">` in `docs_app/app.py`; verify rendered SSR HTML keeps `/llms.txt` unhashed without `?v=` query parameters.
-- [ ] 3.3 Add `https://webcompy.net/llms.txt`, `https://webcompy.net/llms-small.txt`, and `https://webcompy.net/llms-full.txt` links to `README.md` and `README.ja.md`; verify `scripts/check-doc-spec-refs.py` passes with zero errors.
+- [x] 3.1 Promote the shared site `<footer>` (`Source Code`, `Discussions`, and `<a href="/llms.txt">llms.txt</a>`) into `DocsRoot` (`docs_app/layout/__init__.py`), move `.footer-strip` / `.footer-note` CSS to `docs_app/static/styles/components.css`, and remove the duplicate footer from `HomeContent` (`docs_app/templates/home.py`); verify `tests/test_docs_page.py` passes and Home retains a single `<footer>` landmark.
+- [x] 3.2 Add the `For LLMs & AI Coding Agents` discovery card (preserving sequential `H1 -> H2` heading hierarchy) on `docs_app/pages/document/home.py` and `<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">` in `docs_app/app.py`; verify rendered SSR HTML keeps `/llms.txt` unhashed without `?v=` query parameters.
+- [x] 3.3 Add `https://webcompy.net/llms.txt`, `https://webcompy.net/llms-small.txt`, and `https://webcompy.net/llms-full.txt` links to `README.md` and `README.ja.md`; verify `scripts/check-doc-spec-refs.py` passes with zero errors.
 
 ## 4. Python Library Docstrings & Package Metadata
 

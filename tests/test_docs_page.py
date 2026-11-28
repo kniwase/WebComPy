@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import itertools
+
 from docs_app.components.docs_page import _toc_href, examples_page_template
 
 
@@ -260,3 +262,74 @@ class TestDocsRootInlineSkipLinkAndHeaders:
         assert "/_webcompy-assets/*" in content
         assert "/_webcompy-app-package/*" in content
         assert "Cache-Control: public, max-age=31536000, immutable" in content
+
+
+class TestDocsSiteLlmsDiscovery:
+    def test_shared_footer_renders_once_on_home_and_docs_with_llms_link(self) -> None:
+        from bs4 import BeautifulSoup
+
+        from docs_app.app import app
+        from webcompy_testing import render_app_html
+
+        for route_path in ("/", "/documents"):
+            html_str = render_app_html(
+                app,
+                path=route_path,
+                app_package_name="docs_app",
+                dev_mode=False,
+                prerender=True,
+                wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+            )
+            soup = BeautifulSoup(html_str, "html.parser")
+            shared_footers = soup.select("footer.footer-strip")
+            assert len(shared_footers) == 1
+            llms_links = shared_footers[0].select('a[href="/llms.txt"]')
+            assert len(llms_links) == 1
+            assert llms_links[0].get_text(strip=True) == "llms.txt"
+
+    def test_documents_index_includes_llm_card_and_sequential_headings(self) -> None:
+        from bs4 import BeautifulSoup
+
+        from docs_app.app import app
+        from webcompy_testing import render_app_html
+
+        html_str = render_app_html(
+            app,
+            path="/documents",
+            app_package_name="docs_app",
+            dev_mode=False,
+            prerender=True,
+            wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+        )
+        soup = BeautifulSoup(html_str, "html.parser")
+        assert "For LLMs & AI Coding Agents" in soup.get_text()
+        for href in ("/llms.txt", "/llms-small.txt", "/llms-full.txt"):
+            assert soup.select_one(f'.docs-llm-card a[href="{href}"]') is not None
+        headings = [int(h.name[1]) for h in soup.select("h1, h2, h3, h4, h5, h6")]
+        assert headings and headings[0] == 1
+        for prev, curr in itertools.pairwise(headings):
+            assert curr <= prev + 1
+
+    def test_head_alternate_link_stays_unhashed_in_prod_ssr(self) -> None:
+        from unittest.mock import patch
+
+        from docs_app.app import app
+        from docs_app.webcompy_config import config
+        from webcompy_cli._build import _compute_asset_hashes
+        from webcompy_testing import render_app_html
+
+        asset_hashes, _ = _compute_asset_hashes(config.app_package_path / config.static_files_dir)
+        with patch("webcompy_server._html.PYSCRIPT_VERSION", "2026.7.3"):
+            html_str = render_app_html(
+                app,
+                path="/",
+                app_package_name="docs_app",
+                dev_mode=False,
+                prerender=True,
+                wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+                asset_hashes=asset_hashes,
+            )
+        assert (
+            '<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">' in html_str
+        )
+        assert "/llms.txt?v=" not in html_str

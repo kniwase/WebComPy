@@ -6,6 +6,7 @@ from webcompy.router import RouterView
 from webcompy.signal import use_computed
 
 from ..components.navigation import DocsNavbar, Page
+from ..components.ui import DocsLink
 from ..docs_manifest import DOCS_SECTIONS
 
 
@@ -56,6 +57,31 @@ def DocsRoot(_: ComponentContext[None]):
             html.ARTICLE(
                 {},
                 RouterView(),
+            ),
+        ),
+        html.FOOTER(
+            {"class": "footer-strip"},
+            DocsLink(
+                {
+                    "href": "https://github.com/kniwase/WebComPy",
+                    "text": "Source Code",
+                }
+            ),
+            DocsLink(
+                {
+                    "href": "https://github.com/kniwase/WebComPy/discussions",
+                    "text": "Discussions",
+                }
+            ),
+            DocsLink(
+                {
+                    "href": "/llms.txt",
+                    "text": "llms.txt",
+                }
+            ),
+            html.SPAN(
+                {"class": "footer-note"},
+                "WebComPy is developed in the open — discussions and pull requests are welcome.",
             ),
         ),
     )

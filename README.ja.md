@@ -113,6 +113,7 @@ pip install webcompy-testing
 - [webcompy.net](https://webcompy.net/)
     * [ドキュメント](https://webcompy.net/documents/)
     * [ライブサンプル](https://webcompy.net/documents/examples/todo)
+    * [LLM 向けドキュメント (`llms.txt`)](https://webcompy.net/llms.txt)（[軽量版](https://webcompy.net/llms-small.txt) / [完全版](https://webcompy.net/llms-full.txt)）
     * [ソースコード](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
 
 ## サンプルコード
