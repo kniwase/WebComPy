@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import itertools
-
 from docs_app.components.docs_page import _toc_href, examples_page_template
 
 
@@ -233,6 +231,7 @@ class TestDocsRootInlineSkipLinkAndHeaders:
 
         from docs_app.app import app
         from docs_app.layout import DocsRoot
+        from webcompy.components._generator import _all_component_generators
         from webcompy_testing import render_app_html
 
         assert ".skip-link" in DocsRoot.scoped_style
@@ -242,6 +241,8 @@ class TestDocsRootInlineSkipLinkAndHeaders:
         components_css = Path("docs_app/static/styles/components.css").read_text(encoding="utf-8")
         assert ".skip-link" not in components_css
 
+        if DocsRoot not in _all_component_generators:
+            _all_component_generators.append(DocsRoot)
         html_str = render_app_html(
             app,
             path="/",
@@ -288,6 +289,8 @@ class TestDocsSiteLlmsDiscovery:
             assert llms_links[0].get_text(strip=True) == "llms.txt"
 
     def test_documents_index_includes_llm_card_and_sequential_headings(self) -> None:
+        import itertools
+
         from bs4 import BeautifulSoup
 
         from docs_app.app import app

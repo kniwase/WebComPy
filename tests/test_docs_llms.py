@@ -100,32 +100,36 @@ class TestDocsAppLlmsWiring:
             app_package_files={"docs_app.whl": (b"x", "application/zip")},
             resource_allow_list=frozenset(),
         )
-        with (
-            patch("webcompy_cli._server.resolve_build_artifacts", return_value=fake_artifacts),
-            patch("webcompy_cli._server.get_static_files", return_value=()),
-        ):
-            configure_server_context(app)
-            serving = create_asgi_app(app, config, mode="prod")
-
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=serving.asgi),
-            base_url="http://test",
-            follow_redirects=False,
-        ) as client:
-            for path in ("/llms.txt", "/llms-small.txt", "/llms-full.txt"):
-                resp = await client.get(path)
-                assert resp.status_code == 200
-                assert resp.headers["content-type"] == "text/plain; charset=utf-8"
-                assert resp.text.startswith("# WebComPy\n")
-
-            for md_path in (
-                "/documents/getting-started/what-is-webcompy.md",
-                "/documents/basic/ui-primitives.md",
-                "/documents/examples/hello-world.md",
-                "/documents/api/app-and-components.md",
+        prev_dev = config.server.dev
+        try:
+            with (
+                patch("webcompy_cli._server.resolve_build_artifacts", return_value=fake_artifacts),
+                patch("webcompy_cli._server.get_static_files", return_value=()),
             ):
-                resp = await client.get(md_path)
-                assert resp.status_code == 200
-                assert resp.headers["content-type"] == "text/markdown; charset=utf-8"
+                configure_server_context(app)
+                serving = create_asgi_app(app, config, mode="prod")
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=serving.asgi),
+                base_url="http://test",
+                follow_redirects=False,
+            ) as client:
+                for path in ("/llms.txt", "/llms-small.txt", "/llms-full.txt"):
+                    resp = await client.get(path)
+                    assert resp.status_code == 200
+                    assert resp.headers["content-type"] == "text/plain; charset=utf-8"
+                    assert resp.text.startswith("# WebComPy\n")
+
+                for md_path in (
+                    "/documents/getting-started/what-is-webcompy.md",
+                    "/documents/basic/ui-primitives.md",
+                    "/documents/examples/hello-world.md",
+                    "/documents/api/app-and-components.md",
+                ):
+                    resp = await client.get(md_path)
+                    assert resp.status_code == 200
+                    assert resp.headers["content-type"] == "text/markdown; charset=utf-8"
+        finally:
+            config.server.dev = prev_dev
 
         assert Path("docs_app/llms_preamble.md").is_file()

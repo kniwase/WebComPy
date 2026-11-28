@@ -200,7 +200,7 @@ async def generate_static_site(app: WebComPyApp | None = None):
                 html_path.open("w", encoding="utf8").write(response.text)
                 print(html_path)
 
-            for rel_path in serving.static_route_paths:
+            for rel_path in getattr(serving, "static_route_paths", ()):
                 response = await client.get(f"{url_prefix}/{rel_path}")
                 if response.status_code != 200:
                     raise WebComPyException(
