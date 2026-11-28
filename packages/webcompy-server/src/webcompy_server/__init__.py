@@ -1,4 +1,8 @@
-"""Server-side rendering entry points for WebComPy."""
+"""Server-side rendering entry points for WebComPy.
+
+LLM-friendly documentation is published at https://webcompy.net/llms.txt
+(compact: https://webcompy.net/llms-small.txt, full: https://webcompy.net/llms-full.txt).
+"""
 
 from __future__ import annotations
 

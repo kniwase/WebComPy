@@ -869,6 +869,8 @@ Route table with nested page chains and navigation hooks.
 
 Builds flat route matchers from nested `RouterPage` declarations, resolves the current match reactively, and runs an async-capable guard pipeline before committing navigations through the history port.
 
+See https://webcompy.net/llms.txt for LLM-readable routing docs.
+
 **Args:**
 
 - `*pages`: Route page declarations.

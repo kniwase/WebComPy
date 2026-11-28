@@ -1,4 +1,8 @@
-"""WebComPy framework public API re-exports."""
+"""WebComPy framework public API re-exports.
+
+LLM-friendly documentation is published at https://webcompy.net/llms.txt
+(compact: https://webcompy.net/llms-small.txt, full: https://webcompy.net/llms-full.txt).
+"""
 
 from . import (  # order matters for circular imports
     aio,

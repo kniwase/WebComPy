@@ -205,6 +205,8 @@ def create_asgi_app(
     Resolves build artifacts, wires static, asset, and resource routes,
     and mounts the HTML and optional RPC and dev-reload routes.
 
+    See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
+
     Args:
         app: Application instance to serve.
         build_config: Build configuration controlling artifact resolution.

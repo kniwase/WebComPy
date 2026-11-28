@@ -195,6 +195,8 @@ class Signal(SignalBase[V]):
     Writes equal to the current value (under ``==`` or identity) are
     no-ops and do not propagate.
 
+    See https://webcompy.net/llms.txt for LLM-readable reactivity docs.
+
     Args:
         init_value: Initial value of the signal.
 

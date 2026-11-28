@@ -53,6 +53,8 @@ Create the ASGI application for serving the WebComPy app.
 
 Resolves build artifacts, wires static, asset, and resource routes, and mounts the HTML and optional RPC and dev-reload routes.
 
+See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
+
 **Args:**
 
 - `app`: Application instance to serve.
@@ -134,6 +136,8 @@ Key: `webcompy_cli._generate:generate_static_site` · Exports: `from webcompy_cl
 Generate static HTML files for the application.
 
 Builds the wheel and assets, copies static and resource files, and fetches each route via the ASGI app to write `index.html` files into the distribution directory.
+
+See https://webcompy.net/llms.txt for LLM-readable SSG CLI docs.
 
 **Args:**
 

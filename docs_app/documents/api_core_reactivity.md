@@ -394,6 +394,8 @@ Mutable reactive value container.
 
 `Signal` is the core state primitive. Assigning through the `value` setter or calling `set_value` stores a new value and notifies dependent `Computed` nodes, effects, and DOM bindings. Writes equal to the current value (under `==` or identity) are no-ops and do not propagate.
 
+See https://webcompy.net/llms.txt for LLM-readable reactivity docs.
+
 **Args:**
 
 - `init_value`: Initial value of the signal.

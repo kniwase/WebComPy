@@ -1273,6 +1273,8 @@ Key: `webcompy_testing._renderer:TestRenderer` · Exports: `from webcompy_testin
 
 Mount WebComPy components into a fake DOM for assertions.
 
+See https://webcompy.net/llms.txt for LLM-readable testing docs.
+
 #### Members
 
 **`render`** (method)

@@ -21,8 +21,8 @@
 
 ## 4. Python Library Docstrings & Package Metadata
 
-- [ ] 4.1 Add `https://webcompy.net/llms.txt` discovery references to the top-level `__init__.py` module docstrings of `webcompy`, `webcompy_server`, `webcompy_cli`, and `webcompy_testing` and one-line references to `WebComPyApp`, `define_component`, `Router`, `Signal`, `create_asgi_app`, `generate_static_site`, and `TestRenderer` docstrings; verify `uv run python scripts/check-docstrings.py` and `uv run pydoclint` pass across all four packages.
-- [ ] 4.2 Add `Documentation = "https://webcompy.net/documents/"` and `"LLM Docs" = "https://webcompy.net/llms.txt"` to `[project.urls]` in all four `packages/*/pyproject.toml` files, then regenerate `docs_app/documents/api_*.md` and `docs_app/docs_search_index.py`; verify `generate_api_reference.py --check` and `generate_docs_search_index.py --check` pass.
+- [x] 4.1 Add `https://webcompy.net/llms.txt` discovery references to the top-level `__init__.py` module docstrings of `webcompy`, `webcompy_server`, `webcompy_cli`, and `webcompy_testing` and one-line references to `WebComPyApp`, `define_component`, `Router`, `Signal`, `create_asgi_app`, `generate_static_site`, and `TestRenderer` docstrings; verify `uv run python scripts/check-docstrings.py` and `uv run pydoclint` pass across all four packages.
+- [x] 4.2 Add `Documentation = "https://webcompy.net/documents/"` and `"LLM Docs" = "https://webcompy.net/llms.txt"` to `[project.urls]` in all four `packages/*/pyproject.toml` files, then regenerate `docs_app/documents/api_*.md` and `docs_app/docs_search_index.py`; verify `generate_api_reference.py --check` and `generate_docs_search_index.py --check` pass.
 
 ## 5. Four-Layer Freshness Governance & Rules
 

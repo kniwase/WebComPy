@@ -33,6 +33,8 @@ async def generate_static_site(app: WebComPyApp | None = None):
     fetches each route via the ASGI app to write ``index.html`` files
     into the distribution directory.
 
+    See https://webcompy.net/llms.txt for LLM-readable SSG CLI docs.
+
     Args:
         app: Application instance to generate. When ``None``, the
             configuration is discovered via ``discover_config`` and CLI
