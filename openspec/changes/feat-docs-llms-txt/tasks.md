@@ -26,9 +26,9 @@
 
 ## 5. Four-Layer Freshness Governance & Rules
 
-- [ ] 5.1 Wire `python3 scripts/check_llms_docs.py` into `.github/workflows/ci.yml` (`openspec` job) and `.agents/skills/webcompy-local-ci/SKILL.md`, and extend `scripts/check-doc-spec-refs.py` to scan `docs_app/llms_preamble.md`; verify `python3 scripts/check-doc-spec-refs.py` passes.
-- [ ] 5.2 Update `openspec/SPEC_INDEX.md` (File -> Spec Mapping, Framework Invariants, Current Specs) and `.agents/skills/webcompy-review/SKILL.md` (Critical Framework Invariants and a mandatory Must Fix perspective enforcing `llms_preamble.md` / `llms.txt` freshness on public API, core concept, or docs changes); verify `python3 scripts/check-doc-spec-refs.py` passes.
-- [ ] 5.3 Update `openspec/config.yaml` (`rules.tasks`), `AGENTS.md` (staying <= 24,000 bytes), `.agents/skills/webcompy-docs-development/SKILL.md`, `CONTRIBUTING.md`, `CONTRIBUTING.ja.md`, and `.github/PULL_REQUEST_TEMPLATE.md` with the `llms.txt` maintenance obligations; verify `python3 scripts/check-doc-spec-refs.py` passes (including `AGENTS.md` byte cap and symlink parity).
+- [x] 5.1 Wire `python3 scripts/check_llms_docs.py` into `.github/workflows/ci.yml` (`openspec` job) and `.agents/skills/webcompy-local-ci/SKILL.md`, and extend `scripts/check-doc-spec-refs.py` to scan `docs_app/llms_preamble.md`; verify `python3 scripts/check-doc-spec-refs.py` passes.
+- [x] 5.2 Update `openspec/SPEC_INDEX.md` (File -> Spec Mapping, Framework Invariants, Current Specs) and `.agents/skills/webcompy-review/SKILL.md` (Critical Framework Invariants and a mandatory Must Fix perspective enforcing `llms_preamble.md` / `llms.txt` freshness on public API, core concept, or docs changes); verify `python3 scripts/check-doc-spec-refs.py` passes.
+- [x] 5.3 Update `openspec/config.yaml` (`rules.tasks`), `AGENTS.md` (staying <= 24,000 bytes), `.agents/skills/webcompy-docs-development/SKILL.md`, `CONTRIBUTING.md`, `CONTRIBUTING.ja.md`, and `.github/PULL_REQUEST_TEMPLATE.md` with the `llms.txt` maintenance obligations; verify `python3 scripts/check-doc-spec-refs.py` passes (including `AGENTS.md` byte cap and symlink parity).
 
 ## 6. Integration, SSG & Playwright E2E Verification
 

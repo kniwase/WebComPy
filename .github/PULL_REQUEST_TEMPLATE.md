@@ -41,3 +41,4 @@
 - [ ] Dual environment verified (browser + server)
 - [ ] No new module-level globals introduced (use DI instead)
 - [ ] `webcompy generate` produces correct output (if SSG-visible)
+- [ ] `docs_app/llms_preamble.md` is updated (if public APIs, core concepts, or docs changed) and `python3 scripts/check_llms_docs.py` passes

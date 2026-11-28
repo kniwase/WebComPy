@@ -37,3 +37,4 @@ rules:
   tasks:
     - Break tasks into chunks of max 2 hours
     - When specs are added, modified, or removed, update openspec/SPEC_INDEX.md and .agents/skills/webcompy-review/SKILL.md to keep the file→spec mapping, Current Specs list, and Critical Framework Invariants in sync
+    - When a change modifies public APIs, core concepts, or docs_app/ content, include tasks to review/update docs_app/llms_preamble.md and verify python3 scripts/check_llms_docs.py passes

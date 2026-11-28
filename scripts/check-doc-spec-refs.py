@@ -34,6 +34,7 @@ DOC_FILES = [
     ROOT / "CONTRIBUTING.md",
     ROOT / "CONTRIBUTING.ja.md",
     ROOT / "openspec" / "SPEC_INDEX.md",
+    ROOT / "docs_app" / "llms_preamble.md",
     *(ROOT / ".agents" / "skills").glob("*/SKILL.md"),
     *(ROOT / "docs_app" / "documents").glob("*.md"),
 ]

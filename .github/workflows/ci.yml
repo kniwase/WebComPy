@@ -46,6 +46,8 @@ jobs:
         run: python3 scripts/generate_api_reference.py --check
       - name: Validate doc spec references
         run: python3 scripts/check-doc-spec-refs.py
+      - name: Validate llms.txt documentation sync
+        run: python3 scripts/check_llms_docs.py
 
   openspec-check:
     if: github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft
