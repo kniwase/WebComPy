@@ -62,6 +62,38 @@ def _strip_directive_paragraphs(html: str) -> str:
     return _DIRECTIVE_PARAGRAPH_PATTERN.sub(r"\1", html)
 
 
+def _render_markdown_elements(
+    source: str,
+    context: Mapping[str, Any] | None = None,
+) -> list[ElementAbstract]:
+    from webcompy.template._markdown_for import (
+        MarkdownForElement,
+        _ForBlock,
+        _split_markdown_source,
+    )
+
+    ctx: dict[str, Any] = dict(context) if context else {}
+    if "\n" in source:
+        source = textwrap.dedent(source)
+    segments = _split_markdown_source(source, ctx)
+
+    parser = inject(MARKDOWN_PORT_KEY)
+    elements: list[ElementAbstract] = []
+    for seg in segments:
+        if isinstance(seg, _ForBlock):
+            elements.append(MarkdownForElement(seg.loop_vars, seg.iterable_path, seg.body_markdown, ctx))
+        else:
+            html = get_or_render_markdown_segment(seg.text, parser, _strip_directive_paragraphs)
+            nodes = _render_nodes(html, ctx)
+            for node in nodes:
+                if node is None:
+                    continue
+                if isinstance(node, str) and not node.strip():
+                    continue
+                elements.append(_to_element(node))
+    return elements
+
+
 def render_markdown(
     source: str,
     context: Mapping[str, Any] | None = None,
@@ -101,45 +133,18 @@ def render_markdown(
         multiple roots.
 
     """
-    from webcompy.template._markdown_for import (
-        MarkdownForElement,
-        _ForBlock,
-        _split_markdown_source,
-    )
-
-    ctx: dict[str, Any] = dict(context) if context else {}
-    if "\n" in source:
-        source = textwrap.dedent(source)
-    segments = _split_markdown_source(source, ctx)
-
-    parser = inject(MARKDOWN_PORT_KEY)
-    elements: list[ElementAbstract] = []
-    for seg in segments:
-        if isinstance(seg, _ForBlock):
-            elements.append(MarkdownForElement(seg.loop_vars, seg.iterable_path, seg.body_markdown, ctx))
-        else:
-            html = get_or_render_markdown_segment(seg.text, parser, _strip_directive_paragraphs)
-            nodes = _render_nodes(html, ctx)
-            for node in nodes:
-                if node is None:
-                    continue
-                if isinstance(node, str) and not node.strip():
-                    continue
-                elements.append(_to_element(node))
+    elements = _render_markdown_elements(source, context)
 
     if heading_ids or code_blocks or classes:
-        from webcompy.template._markdown_transforms import (
-            apply_class_map_to_roots,
-            apply_heading_ids_to_roots,
-            replace_code_blocks_in_roots,
-        )
+        from webcompy.template._markdown_transforms import _apply_document_transforms
 
-        if heading_ids:
-            apply_heading_ids_to_roots(elements)
-        if code_blocks:
-            replace_code_blocks_in_roots(elements, copyable=copyable_code_blocks)
-        if classes is not None:
-            apply_class_map_to_roots(elements, classes)
+        _apply_document_transforms(
+            elements,
+            heading_ids=heading_ids,
+            code_blocks=code_blocks,
+            copyable_code_blocks=copyable_code_blocks,
+            classes=classes,
+        )
 
     if len(elements) == 1:
         return elements[0]

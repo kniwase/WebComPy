@@ -85,24 +85,23 @@ async def load_markdown_document(
         The rendered document with frontmatter metadata and heading list.
 
     """
-    from webcompy.template import render_markdown
+    from webcompy.elements.types._fragment import FragmentElement
+    from webcompy.template import _render_markdown_elements
     from webcompy.template._frontmatter import split_frontmatter
-    from webcompy.template._markdown_transforms import apply_heading_anchors, collect_headings
-    from webcompy.template._markdown_transforms import wrap_tables as _wrap_tables
+    from webcompy.template._markdown_transforms import _apply_document_transforms
 
     text = await load_text(source)
     metadata, body = split_frontmatter(text)
-    content = render_markdown(
-        body,
-        context,
+    elements = _render_markdown_elements(body, context)
+    toc = _apply_document_transforms(
+        elements,
         heading_ids=heading_ids,
+        heading_anchors=heading_anchors,
         code_blocks=code_blocks,
         copyable_code_blocks=copyable_code_blocks,
         classes=classes,
+        wrap_tables=wrap_tables,
+        collect_toc=True,
     )
-    if wrap_tables:
-        content = _wrap_tables(content)
-    toc = collect_headings(content, heading_ids=heading_ids)
-    if heading_anchors:
-        apply_heading_anchors(content)
+    content: ElementAbstract = elements[0] if len(elements) == 1 else FragmentElement(elements)
     return MarkdownDocument(content=content, metadata=metadata, toc=toc)

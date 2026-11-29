@@ -11,7 +11,7 @@
 
 ## 3. Consolidated Single-Pass Document Transforms
 
-- [ ] 3.1 Consolidate document transforms (`heading_ids`, `replace_code_blocks`, `apply_class_map`, `wrap_tables`, `collect_headings`, `apply_heading_anchors`) into an internal single-pass walk used by `load_markdown_document()` (`packages/webcompy/src/webcompy/template/_markdown_transforms.py` and `_markdown_document.py`) while keeping all standalone transform helpers unchanged, and streamline `_normalize_heading_anchors` in `docs_app/components/docs_page.py` so non-heading subtrees (`CodeBlock`, `<pre>`, `<p>`) are skipped; verify equivalence and regression tests in `tests/test_markdown_document.py`, `tests/test_markdown_transforms.py`, and `tests/test_docs_page.py` pass.
+- [x] 3.1 Consolidate document transforms (`heading_ids`, `replace_code_blocks`, `apply_class_map`, `wrap_tables`, `collect_headings`, `apply_heading_anchors`) into an internal single-pass walk used by `load_markdown_document()` (`packages/webcompy/src/webcompy/template/_markdown_transforms.py` and `_markdown_document.py`) while keeping all standalone transform helpers unchanged, and streamline `_normalize_heading_anchors` in `docs_app/components/docs_page.py` so non-heading subtrees (`CodeBlock`, `<pre>`, `<p>`) are skipped; verify equivalence and regression tests in `tests/test_markdown_document.py`, `tests/test_markdown_transforms.py`, and `tests/test_docs_page.py` pass.
 
 ## 4. Benchmarking, Verification & Level-2 Decision Gate
 
