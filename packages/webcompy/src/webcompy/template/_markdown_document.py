@@ -60,9 +60,9 @@ async def load_markdown_document(
 ) -> MarkdownDocument:
     """Load a Markdown file into a rendered document with TOC metadata.
 
-    Reads the source text, splits off frontmatter, renders the body through
-    ``render_markdown``, applies document transforms, and collects heading
-    information for tables of contents.
+    Reads the source text, splits off frontmatter, renders the body via the
+    Markdown element pipeline, applies document transforms, and collects
+    heading information for tables of contents.
 
     Args:
         source: Resource path or file path of the Markdown source.

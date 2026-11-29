@@ -42,8 +42,8 @@ Profiling client-side documentation navigation shows that after network fetching
 
 ## Impact
 
-- **Elements (`packages/webcompy/src/webcompy/elements/types/`)**: `_abstract.py`, `_base.py`, `_element.py`.
-- **Template & Markdown (`packages/webcompy/src/webcompy/template/`)**: `__init__.py`, `_cache.py`, `_markdown_document.py`, `_markdown_transforms.py`.
+- **Elements (`packages/webcompy/src/webcompy/elements/`)**: `types/_abstract.py`, `types/_base.py`, `types/_dynamic.py`, `types/_element.py`, `_head.py`.
+- **Template & Markdown (`packages/webcompy/src/webcompy/template/`)**: `__init__.py`, `_cache.py`, `_markdown_document.py`, `_markdown_for.py`, `_markdown_transforms.py`.
 - **UI CodeBlock (`packages/webcompy/src/webcompy/ui/code_block/`)**: `_highlight.py`, `_component.py`, `lexers/_registry.py`.
-- **Docs App (`docs_app/components/docs_page.py`)**: Optional consolidated anchor-href normalization.
-- **Tests**: `tests/test_elements.py`, `tests/test_markdown_document.py`, `tests/test_markdown_transforms.py`, `tests/test_code_block_component.py`, `tests/conformance/`, `tests/test_docs_page.py`.
+- **Docs App (`docs_app/components/docs_page.py`)**: Consolidated single-pass heading anchor-href normalization without full subtree descent.
+- **Tests**: `tests/test_elements.py`, `tests/test_template_cache.py`, `tests/test_markdown_document.py`, `tests/test_markdown_transforms.py`, `tests/test_code_block_component.py`, `tests/conformance/`, `tests/test_docs_page.py`.

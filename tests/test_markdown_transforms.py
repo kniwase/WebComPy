@@ -596,3 +596,21 @@ raw code
 
         assert fused_toc == seq_toc
         assert self._render_tree_html(fused_root) == self._render_tree_html(seq_root)
+
+    def test_classes_only_pass_skips_heading_text_resolution(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import webcompy.template._markdown_transforms as transforms_mod
+
+        calls = {"n": 0}
+        orig_resolve = transforms_mod._resolve_text
+
+        def spy_resolve(node: Any) -> str:
+            calls["n"] += 1
+            return orig_resolve(node)
+
+        monkeypatch.setattr(transforms_mod, "_resolve_text", spy_resolve)
+        with _markdown_di_scope():
+            result = render_markdown("# Title\n\n## Subtitle\n", {}, classes={"h2": "sub-heading"})
+        assert calls["n"] == 0
+        h2_matches = _find_all(result, lambda n: isinstance(n, Element) and n._tag_name == "h2")
+        assert len(h2_matches) == 1
+        assert h2_matches[0]._attrs.get("class") == "sub-heading"

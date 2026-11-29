@@ -348,12 +348,13 @@ def _apply_document_transforms(
                         continue
 
                 if child._tag_name in _HEADING_TAGS:
-                    heading_text = _resolve_text(child)
                     existing_id = child._attrs.get("id")
+                    heading_text: str | None = None
                     if isinstance(existing_id, str):
                         dedupe.reserve(existing_id)
                         heading_id = existing_id
                     elif heading_ids:
+                        heading_text = _resolve_text(child)
                         heading_id = dedupe.assign(slugify(heading_text))
                         child._attrs["id"] = heading_id
                     else:
@@ -361,6 +362,8 @@ def _apply_document_transforms(
                     if normalized_classes is not None:
                         _apply_class_to_element(child, normalized_classes)
                     if toc is not None:
+                        if heading_text is None:
+                            heading_text = _resolve_text(child)
                         toc.append(HeadingInfo(level=int(child._tag_name[1]), text=heading_text, id=heading_id))
                     for lst in _child_lists(child):
                         _walk(lst, allow_table_wrap=allow_table_wrap)
@@ -370,6 +373,8 @@ def _apply_document_transforms(
                         and heading_id
                         and not any(_is_heading_anchor(existing) for existing in child._children)
                     ):
+                        if heading_text is None:
+                            heading_text = _resolve_text(child)
                         trimmed = heading_text.strip()
                         label = f"Permalink to {trimmed}" if trimmed else "Permalink"
                         anchor = Element(

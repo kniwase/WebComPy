@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from webcompy.template._cache import clear_cache, get_or_compile
+
+if TYPE_CHECKING:
+    import pytest
 from webcompy.template._parser import parse_template
 
 
@@ -176,6 +181,69 @@ class TestMarkdownHtmlSegmentCache:
             plain = render_markdown("code()", {})
             assert isinstance(indented, Element) and indented._tag_name == "pre"
             assert isinstance(plain, Element) and plain._tag_name == "p"
+        finally:
+            _active_di_scope.reset(token)
+            scope.dispose()
+
+    def test_source_char_limit_bypasses_markdown_segment_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import webcompy.template._cache as cache_mod
+        from webcompy.di._scope import DIScope, _active_di_scope
+        from webcompy.ports._keys import MARKDOWN_PORT_KEY
+        from webcompy.template import render_markdown
+        from webcompy.template._markdown_default import DefaultMarkdownParser
+
+        monkeypatch.setattr(cache_mod, "_MARKDOWN_HTML_CACHE_MAX_SOURCE_CHARS", 12)
+        calls = {"n": 0}
+        orig_render = DefaultMarkdownParser.render
+
+        def counting_render(self_parser: DefaultMarkdownParser, source: str) -> str:
+            calls["n"] += 1
+            return orig_render(self_parser, source)
+
+        monkeypatch.setattr(DefaultMarkdownParser, "render", counting_render)
+        scope = DIScope()
+        scope.provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        token = _active_di_scope.set(scope)
+        try:
+            render_markdown("Short text", {})
+            render_markdown("Short text", {})
+            assert calls["n"] == 1
+
+            long_md = "This sentence exceeds twelve chars."
+            render_markdown(long_md, {})
+            render_markdown(long_md, {})
+            assert calls["n"] == 3
+        finally:
+            _active_di_scope.reset(token)
+            scope.dispose()
+
+    def test_markdown_for_uses_markdown_segment_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from webcompy.di._scope import DIScope, _active_di_scope
+        from webcompy.elements.types._element import Element
+        from webcompy.ports._keys import MARKDOWN_PORT_KEY
+        from webcompy.template import render_markdown
+        from webcompy.template._markdown_default import DefaultMarkdownParser
+
+        calls = {"n": 0}
+        orig_render = DefaultMarkdownParser.render
+
+        def counting_render(self_parser: DefaultMarkdownParser, source: str) -> str:
+            calls["n"] += 1
+            return orig_render(self_parser, source)
+
+        monkeypatch.setattr(DefaultMarkdownParser, "render", counting_render)
+        scope = DIScope()
+        scope.provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        token = _active_di_scope.set(scope)
+        try:
+            md_src = "{% for x in items %}- {{ x }}\n{% endfor %}"
+            mfe1 = render_markdown(md_src, {"items": ["a", "b"]})
+            Element("div", {}, {}, None, [mfe1])
+            first_calls = calls["n"]
+            mfe2 = render_markdown(md_src, {"items": ["a", "b"]})
+            Element("div", {}, {}, None, [mfe2])
+            assert first_calls == 1
+            assert calls["n"] == 1
         finally:
             _active_di_scope.reset(token)
             scope.dispose()
