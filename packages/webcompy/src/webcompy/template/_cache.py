@@ -58,7 +58,7 @@ def get_or_compile(
     return roots
 
 
-def get_or_render_markdown_segment(
+def _get_or_render_markdown_segment(
     segment_text: str,
     parser: MarkdownPort,
     transform_html: Callable[[str], str],

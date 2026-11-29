@@ -28,7 +28,7 @@ from webcompy.template._ast import (
     TemplateText,
 )
 from webcompy.template._binder import _to_element, bind_children
-from webcompy.template._cache import get_or_compile, get_or_render_markdown_segment
+from webcompy.template._cache import _get_or_render_markdown_segment, get_or_compile
 from webcompy.template._css_template import css_text, css_text_template
 from webcompy.template._holes import (
     Hole,
@@ -83,7 +83,7 @@ def _render_markdown_elements(
         if isinstance(seg, _ForBlock):
             elements.append(MarkdownForElement(seg.loop_vars, seg.iterable_path, seg.body_markdown, ctx))
         else:
-            html = get_or_render_markdown_segment(seg.text, parser, _strip_directive_paragraphs)
+            html = _get_or_render_markdown_segment(seg.text, parser, _strip_directive_paragraphs)
             nodes = _render_nodes(html, ctx)
             for node in nodes:
                 if node is None:

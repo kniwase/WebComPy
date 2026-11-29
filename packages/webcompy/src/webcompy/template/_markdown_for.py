@@ -700,7 +700,7 @@ class MarkdownForElement(DynamicElement):
 
     def _generate_children(self) -> list[ElementAbstract]:
         from webcompy.template import _render_nodes, _strip_directive_paragraphs
-        from webcompy.template._cache import get_or_render_markdown_segment
+        from webcompy.template._cache import _get_or_render_markdown_segment
 
         iterable_val = self._iterable.value if isinstance(self._iterable, SignalBase) else self._iterable
         is_dict = isinstance(iterable_val, dict)
@@ -748,7 +748,7 @@ class MarkdownForElement(DynamicElement):
         concatenated = "\n".join(markdown_parts)
 
         parser = inject(MARKDOWN_PORT_KEY)
-        html = get_or_render_markdown_segment(concatenated, parser, _strip_directive_paragraphs)
+        html = _get_or_render_markdown_segment(concatenated, parser, _strip_directive_paragraphs)
         nodes = _render_nodes(html, augmented_ctx)
 
         children: list[ElementAbstract] = []
