@@ -139,7 +139,7 @@ When the encoded JSON exceeds `compression_threshold` bytes, WebComPy compresses
 Use `load_text` and `load_bytes` (from `webcompy` or `webcompy.resources`) inside `async def` components or handlers to load package-relative files through `ResourcePort`:
 
 - **`ServerResourcePort`** reads allow-listed files from the app package on disk and records every loaded path into the page's `resources` section (per `RenderContext`, never leaking across routes).
-- **`BrowserResourcePort`** checks `RESOURCE_DATA_KEY` first (instant, zero network I/O) and falls back to fetching `{base_url}_webcompy-resource/{path}` on cache miss.
+- **`BrowserResourcePort`** checks `RESOURCE_DATA_KEY` first (instant, zero network I/O), then its in-memory session cache, coalescing concurrent in-flight requests (`preload()` + `load_text()` / `load_bytes()`) for the same path into a single `GET {base_url}_webcompy-resource/{path}` fetch. In non-dev production and SSG builds (`mode="prod"` / `webcompy generate`), HTML `<head>` carries `<meta name="webcompy-resource-version" content="<hash>">` derived from allow-listed resource contents, causing `BrowserResourcePort` to append `?v=<hash>` and letting servers/CDNs respond with `Cache-Control: public, max-age=31536000, immutable`.
 
 During static generation, configure `resource_transfer` on `WebComPyBuildConfig` in `webcompy_config.py`:
 
@@ -153,7 +153,7 @@ config = WebComPyBuildConfig(
 - **`"used"` (default)**: each generated page embeds only the resources loaded while rendering that route.
 - **`"all-text"`**: every generated page embeds all allow-listed text files matching the fixed extension allowlist (`.md`, `.markdown`, `.txt`, `.json`, `.csv`, `.yaml`, `.yml`, `.toml`, `.svg`, `.html`, `.xml`; binary files are excluded). Client-side navigation to another page resolves those resources straight from the transferred payload with zero network requests.
 
-For selective warming on `"used"` builds (or runtime routes), call `preload()` on `RESOURCE_PORT_KEY` in browser code:
+For selective warming on `"used"` builds (or runtime routes), declare `"resources": [...]` on your `RouterPage` entries so hovering or focusing any `RouterLink` automatically schedules `ResourcePort.preload()` via `router.preload_route(path)`, or call `preload()` directly on `RESOURCE_PORT_KEY` in browser code:
 
 ```python
 from webcompy.di import inject
@@ -163,7 +163,7 @@ port = inject(RESOURCE_PORT_KEY)
 await port.preload(["documents/next_guide.md"])
 ```
 
-`preload()` is a no-op on the server, warms the client cache in the background, and drops fetch errors silently so prefetching never breaks the app.
+`preload()` is a no-op on the server, deduplicates against concurrent `load_text()` / `load_bytes()` calls in the browser, warms the client cache in the background, and drops fetch errors silently so prefetching never breaks the app.
 
 ## Hydration mismatch diagnostics
 

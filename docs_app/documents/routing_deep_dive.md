@@ -111,9 +111,28 @@ router = Router(
 
 With `preload=True`:
 
-- In the **browser**, WebComPy schedules unresolved lazy imports via `setTimeout(0)` after the initial render finishes and the loading screen clears, and hovering any `RouterLink` pointing to a lazy component also preloads on `mouseenter`.
-- During **SSR/SSG**, `Router.preload_lazy_routes()` resolves lazy routes immediately so static HTML pre-rendering covers all routes.
-- Set `preload=False` to defer module loading strictly until navigation (or `RouterLink` hover).
+- In the **browser**, WebComPy schedules unresolved lazy imports via `setTimeout(0)` after the initial render finishes and the loading screen clears.
+- Hovering (`mouseenter`) or focusing (`focus`) any `RouterLink` invokes `router.preload_route(path)`, resolving unresolved `LazyComponentGenerator` modules across the entire matched parent/child chain and scheduling `ResourcePort.preload()` for any unique package-relative `"resources"` declared on matched `RouterPage` entries (such as Markdown files loaded with `load_text` or `load_markdown_document`):
+
+```python
+routes = [
+    {
+        "path": "/docs",
+        "component": DocsLayout,
+        "resources": ["documents/shared_banner.md"],
+        "children": [
+            {
+                "path": "/guide",
+                "component": lazy("my_app.pages.guide:GuidePage", __file__),
+                "resources": ["documents/guide.md"],
+            },
+        ],
+    },
+]
+```
+
+- During **SSR/SSG**, `Router.preload_lazy_routes()` resolves lazy routes immediately so static HTML pre-rendering covers all routes (declared `resources` are only prefetched in the browser, never during SSR).
+- Set `preload=False` to defer module loading strictly until navigation (or `RouterLink` hover/focus).
 
 ### 3. Configure `RouterLink` active styling and scroll restoration
 
