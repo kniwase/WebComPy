@@ -93,6 +93,16 @@ def end_defer_after_rendering() -> list[Callable[[], None]]:
     return []
 
 
+def _find_staging_deferred_callbacks(element: ElementAbstract) -> list[Callable[..., Any]] | None:
+    current: ElementAbstract | None = element
+    while current is not None:
+        callbacks = getattr(current, "_staging_deferred_callbacks", None)
+        if callbacks is not None:
+            return cast("list[Callable[..., Any]]", callbacks)
+        current = getattr(current, "_parent", None)
+    return None
+
+
 FuncComponentDef: TypeAlias = (
     Callable[[Context[Any]], ComponentTemplateResult]
     | Callable[[Context[Any]], Coroutine[Any, Any, ComponentTemplateResult]]
@@ -341,11 +351,19 @@ class Component(ElementBase):
         self._init_children(node._children)
         self._property = property
 
+    def _clear_head_props(self) -> None:
+        if self._head_props is not None:
+            if self._instance_id in self._head_props.titles:
+                del self._head_props.titles[self._instance_id]
+            if self._instance_id in self._head_props.head_metas:
+                del self._head_props.head_metas[self._instance_id]
+
     def _cleanup_pending_async(self):
         if self._pending_async_cleanup_done:
             return
         self._pending_async_cleanup_done = True
         self._pending_async_template = None
+        self._clear_head_props()
         try:
             if self._render_state is not None:
                 hooks = self._render_state.context.__get_lifecyclehooks__()
@@ -438,6 +456,10 @@ class Component(ElementBase):
             return
         await super()._render()
         on_after = self._property["on_after_rendering"]
+        staging_callbacks = _find_staging_deferred_callbacks(self)
+        if staging_callbacks is not None:
+            staging_callbacks.append(on_after)
+            return
         app = _active_app_context.get() or _get_app_instance()
         if app is not None and app._defer_depth > 0:
             app._deferred_callbacks.append(on_after)
@@ -457,11 +479,7 @@ class Component(ElementBase):
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
             return
-        if self._head_props is not None:
-            if self._instance_id in self._head_props.titles:
-                del self._head_props.titles[self._instance_id]
-            if self._instance_id in self._head_props.head_metas:
-                del self._head_props.head_metas[self._instance_id]
+        self._clear_head_props()
         node = self._node_cache
         if remove_node and node is not None and self._mount_delivered:
             node.remove()
@@ -494,11 +512,7 @@ class Component(ElementBase):
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
             return
-        if self._head_props is not None:
-            if self._instance_id in self._head_props.titles:
-                del self._head_props.titles[self._instance_id]
-            if self._instance_id in self._head_props.head_metas:
-                del self._head_props.head_metas[self._instance_id]
+        self._clear_head_props()
         node = self._node_cache
         if self._mount_delivered:
             port = self._custom_element_port

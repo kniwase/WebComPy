@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from tests.conftest import MockHistoryPort
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
@@ -392,3 +394,515 @@ class TestRouterViewInFlightNavigation:
             assert fired == ["fast"], "stale render callbacks must not run after a newer navigation committed"
             assert view._mounted_component is not None
             assert fake_app._defer_depth == 0, "defer depth must be balanced after a stale render"
+
+    @pytest.mark.asyncio
+    async def test_outgoing_dom_stays_attached_while_async_destination_awaits(self):
+        import asyncio
+
+        gate = asyncio.Event()
+
+        @define_component()
+        def RouteA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-a"}, "page-a")
+
+        @define_component()
+        async def AsyncRouteB(context: ComponentContext[RouterContext]):
+            await gate.wait()
+            return html.DIV({"data-testid": "route-b"}, "page-b")
+
+        pages = [
+            {"path": "/a", "component": RouteA},
+            {"path": "/b", "component": AsyncRouteB},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            view = result._instance._children[0]._children[0]
+            a_identity = view._mounted_identity
+
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            swap_task = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+
+            assert result.find_by_attribute("data-testid", "route-a") is not None
+            assert result.find_by_attribute("data-testid", "route-b") is None
+            assert view._mounted_identity == a_identity
+
+            gate.set()
+            await swap_task
+
+            assert result.find_by_attribute("data-testid", "route-a") is None
+            assert result.find_by_attribute("data-testid", "route-b") is not None
+
+    @pytest.mark.asyncio
+    async def test_ssr_prerendered_nodes_not_falsely_adopted_during_staging(self, fake_browser_full, eager_scheduler):
+        import asyncio
+
+        from tests.test_hydration_preservation_helpers import make_prerendered_parent, prerendered_div
+        from webcompy.components._component import HeadPropsStore
+        from webcompy.components._generator import ComponentStore
+        from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
+        from webcompy.di._scope import _active_di_scope
+        from webcompy.ports._keys import CUSTOM_ELEMENT_PORT_KEY
+        from webcompy_testing import FakeCustomElementPort, FakeDOMNode
+
+        gate = asyncio.Event()
+
+        @define_component()
+        def SsrRouteA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "page-shell", "class": "docs-page"}, "from-ssr")
+
+        @define_component()
+        async def AsyncRouteB(context: ComponentContext[RouterContext]):
+            await gate.wait()
+            return html.DIV({"data-testid": "page-shell", "class": "docs-page"}, "from-b")
+
+        pages = [
+            {"path": "/a", "component": SsrRouteA},
+            {"path": "/b", "component": AsyncRouteB},
+        ]
+        hist = MockHistoryPort(mode="history")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+
+        scope = _active_di_scope.get(None)
+        assert scope is not None
+        scope.provide(_ROUTER_KEY, router)
+        scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
+        scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
+        scope.provide(CUSTOM_ELEMENT_PORT_KEY, FakeCustomElementPort())
+
+        view = RouterView()
+        content_ssr = prerendered_div("from-ssr")
+        content_ssr.setAttribute("data-testid", "page-shell")
+        content_ssr.setAttribute("class", "docs-page")
+        page_ssr = FakeDOMNode("ssr-route-a")
+        page_ssr.__webcompy_prerendered_node__ = True
+        page_ssr.appendChild(content_ssr)
+        parent = make_prerendered_parent(page_ssr)
+        view._parent = parent
+        view._node_idx = 0
+        parent._children = [view]
+
+        view._hydrate_node()
+        await view._render()
+        await eager_scheduler.await_pending()
+
+        writes_before_nav = content_ssr.textContent_write_count
+        attrs_before_nav = content_ssr.setAttribute_count
+
+        scratch = Router(*pages, history=MockHistoryPort(mode="history"), preload=False)
+        scratch._history.navigate("/b", None)
+        match_b = scratch.current_match.value
+
+        swap_task = asyncio.create_task(view._on_match_changed(match_b))
+        await asyncio.sleep(0)
+
+        assert page_ssr.parentNode is parent._node_cache
+        assert content_ssr.textContent == "from-ssr"
+        assert content_ssr.textContent_write_count == writes_before_nav
+        assert content_ssr.setAttribute_count == attrs_before_nav
+
+        gate.set()
+        await swap_task
+
+        assert page_ssr.parentNode is None
+        assert parent._node_cache.childNodes.length == 1
+        new_node = parent._node_cache.childNodes[0]
+        assert new_node is not page_ssr
+        assert new_node.textContent == "from-b"
+
+    @pytest.mark.asyncio
+    async def test_nested_router_view_staging_with_siblings(self, monkeypatch):
+        import asyncio
+
+        from webcompy.ports._async_scheduler import AsyncSchedulerPort
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        gate = asyncio.Event()
+
+        class _LiveTaskScheduler(AsyncSchedulerPort):
+            def __init__(self) -> None:
+                self.tasks: list[asyncio.Task[object]] = []
+
+            def schedule(self, coro, *, render: bool = False):
+                task = asyncio.create_task(coro)
+                self.tasks.append(task)
+                return task
+
+            async def await_pending(self, *, only_render: bool = False) -> None:
+                while self.tasks:
+                    batch = self.tasks[:]
+                    self.tasks.clear()
+                    await asyncio.gather(*batch)
+
+        @define_component()
+        def ChromeRoot(context: ComponentContext[None]):
+            return html.DIV(
+                {"data-testid": "chrome-root"},
+                html.HEADER({"data-testid": "hdr"}, "hdr"),
+                RouterView(),
+                html.FOOTER({"data-testid": "ftr"}, "ftr"),
+            )
+
+        @define_component()
+        def OtherPage(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "other-page"}, "other")
+
+        @define_component()
+        def NestedLayout(context: ComponentContext[RouterContext]):
+            return html.DIV(
+                {"data-testid": "nested-layout"},
+                html.ASIDE({"data-testid": "nav"}, "nav"),
+                RouterView(),
+            )
+
+        @define_component()
+        async def AsyncNestedLeaf(context: ComponentContext[RouterContext]):
+            await gate.wait()
+            return html.ARTICLE({"data-testid": "nested-leaf"}, "leaf")
+
+        pages = [
+            {"path": "/other", "component": OtherPage},
+            {
+                "path": "/docs",
+                "component": NestedLayout,
+                "children": [{"path": "/guide", "component": AsyncNestedLeaf}],
+            },
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/other", None)
+        scope = DIScope()
+        scope.provide(_ROUTER_KEY, router)
+        with TestRenderer.render(ChromeRoot, parent_scope=scope) as result:
+            scheduler = _LiveTaskScheduler()
+            result._scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+            monkeypatch.setattr("webcompy.aio._aio.ENVIRONMENT", "pyscript")
+
+            chrome_div = result._parent_node.childNodes[0].childNodes[0]
+            outer_view = result._instance._children[0]._children[1]
+            assert chrome_div.childNodes[0].getAttribute("data-testid") == "hdr"
+            assert chrome_div.childNodes[1].childNodes[0].getAttribute("data-testid") == "other-page"
+            assert chrome_div.childNodes[2].getAttribute("data-testid") == "ftr"
+
+            router.__set_path__("/docs/guide", None)
+            assert router._has_pending_view_swaps() is True
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+
+            assert result.find_by_attribute("data-testid", "other-page") is not None
+            assert result.find_by_attribute("data-testid", "nested-leaf") is None
+            assert chrome_div.childNodes[1].childNodes[0].getAttribute("data-testid") == "other-page"
+
+            gate.set()
+            await scheduler.await_pending()
+
+            assert router._has_pending_view_swaps() is False
+            assert result.find_by_attribute("data-testid", "other-page") is None
+            assert result.find_by_attribute("data-testid", "nested-leaf") is not None
+            assert chrome_div.childNodes.length == 3
+            assert chrome_div.childNodes[0].getAttribute("data-testid") == "hdr"
+            assert chrome_div.childNodes[2].getAttribute("data-testid") == "ftr"
+            assert outer_view._node_idx == 1
+            assert result._instance._children[0]._children[2]._node_idx == 2
+            layout_comp = outer_view._mounted_component._children[0]
+            inner_view = layout_comp._children[0]._children[1]
+            assert inner_view._mounted_depth == 1
+
+    @pytest.mark.asyncio
+    async def test_rapid_navigation_cancels_inflight_slow_route_before_post_await_work(self):
+        import asyncio
+
+        from webcompy.components._component import _active_app_context
+        from webcompy.components._hooks import on_after_rendering, on_before_destroy
+
+        gate_b = asyncio.Event()
+        events: list[str] = []
+
+        @define_component()
+        def PageA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "page-a"}, "a")
+
+        @define_component()
+        async def SlowPageB(context: ComponentContext[RouterContext]):
+            @on_before_destroy
+            def _destroy():
+                events.append("b_destroyed")
+
+            @on_after_rendering
+            def _after():
+                events.append("b_after")
+
+            events.append("b_before_await")
+            await gate_b.wait()
+            events.append("b_after_await")
+            return html.DIV({"data-testid": "page-b"}, "b")
+
+        @define_component()
+        async def FastPageC(context: ComponentContext[RouterContext]):
+            @on_after_rendering
+            def _after():
+                events.append("c_after")
+
+            await asyncio.sleep(0)
+            return html.DIV({"data-testid": "page-c"}, "c")
+
+        class _FakeDeferApp:
+            def __init__(self):
+                self._defer_depth = 0
+                self._deferred_callbacks: list = []
+
+        pages = [
+            {"path": "/a", "component": PageA},
+            {"path": "/b", "component": SlowPageB},
+            {"path": "/c", "component": FastPageC},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            view = result._instance._children[0]._children[0]
+
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+            scratch._history.navigate("/c", None)
+            match_c = scratch.current_match.value
+
+            fake_app = _FakeDeferApp()
+            token = _active_app_context.set(fake_app)
+            try:
+                task_b = asyncio.create_task(view._on_match_changed(match_b))
+                await asyncio.sleep(0)
+                task_c = asyncio.create_task(view._on_match_changed(match_c))
+                await asyncio.gather(task_b, task_c)
+            finally:
+                _active_app_context.reset(token)
+
+            assert "b_before_await" in events
+            assert "b_after_await" not in events
+            assert "b_destroyed" in events
+            assert "b_after" not in events
+            assert "c_after" in events
+            assert fake_app._defer_depth == 0
+            assert result.find_by_attribute("data-testid", "page-a") is None
+            assert result.find_by_attribute("data-testid", "page-b") is None
+            assert result.find_by_attribute("data-testid", "page-c") is not None
+
+    @pytest.mark.asyncio
+    async def test_returning_to_still_mounted_route_cancels_slow_b_and_preserves_a(self):
+        import asyncio
+
+        from webcompy.components._hooks import on_after_rendering
+
+        gate_b = asyncio.Event()
+        events: list[str] = []
+
+        @define_component()
+        def PreservedA(context: ComponentContext[RouterContext]):
+            _count("PreservedA")
+            return html.DIV({"data-testid": "preserved-a"}, f"a-{_setup_counts['PreservedA'][0]}")
+
+        @define_component()
+        async def SlowB(context: ComponentContext[RouterContext]):
+            @on_after_rendering
+            def _after():
+                events.append("b_after")
+
+            await gate_b.wait()
+            events.append("b_after_await")
+            return html.DIV({"data-testid": "slow-b"}, "b")
+
+        pages = [
+            {"path": "/a", "component": PreservedA},
+            {"path": "/b", "component": SlowB},
+        ]
+        _reset_counts()
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            view = result._instance._children[0]._children[0]
+            node_a = result.find_by_attribute("data-testid", "preserved-a")
+            assert node_a is not None
+            assert _setup_counts["PreservedA"][0] == 1
+
+            match_a = router.current_match.value
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            await view._on_match_changed(match_a)
+            await task_b
+
+            assert _setup_counts["PreservedA"][0] == 1
+            assert result.find_by_attribute("data-testid", "preserved-a") is node_a
+            assert result.find_by_attribute("data-testid", "slow-b") is None
+            assert events == []
+
+    @pytest.mark.asyncio
+    async def test_cancelled_async_route_clears_pre_await_head_entries(self):
+        import asyncio
+
+        from webcompy.di._keys import _HEAD_PROPS_KEY
+
+        gate_b = asyncio.Event()
+
+        @define_component()
+        def HeadPageA(context: ComponentContext[RouterContext]):
+            context.set_title("Page A")
+            context.set_meta("description", {"name": "description", "content": "desc-a"})
+            return html.DIV({"data-testid": "head-a"}, "a")
+
+        @define_component()
+        async def SlowHeadPageB(context: ComponentContext[RouterContext]):
+            context.set_title("Page B")
+            context.set_meta("description", {"name": "description", "content": "desc-b"})
+            context.set_meta("extra", {"name": "extra", "content": "leak"})
+            await gate_b.wait()
+            return html.DIV({"data-testid": "head-b"}, "b")
+
+        pages = [
+            {"path": "/a", "component": HeadPageA},
+            {"path": "/b", "component": SlowHeadPageB},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            head_props = result._scope.inject(_HEAD_PROPS_KEY)
+            assert head_props.title.value == "Page A"
+            assert head_props.head_meta.value == {"description": {"name": "description", "content": "desc-a"}}
+
+            view = result._instance._children[0]._children[0]
+            match_a = router.current_match.value
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            await view._on_match_changed(match_a)
+            await task_b
+
+            assert head_props.title.value == "Page A"
+            assert head_props.head_meta.value == {"description": {"name": "description", "content": "desc-a"}}
+
+    @pytest.mark.asyncio
+    async def test_cancelled_staged_teleport_clears_remote_target(self, monkeypatch):
+        import asyncio
+
+        from webcompy.elements import Teleport
+
+        gate_b = asyncio.Event()
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+
+        def _has_attr(root, name: str, value: str) -> bool:
+            if getattr(root, "getAttribute", None) and root.getAttribute(name) == value:
+                return True
+            return any(_has_attr(root.childNodes[i], name, value) for i in range(root.childNodes.length))
+
+        @define_component()
+        def RouteA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-a"}, "a")
+
+        @define_component()
+        async def AsyncBodyChild(context: ComponentContext[None]):
+            await gate_b.wait()
+            return html.DIV({"data-testid": "async-body"}, "done")
+
+        @define_component()
+        def StagedTeleportRouteB(context: ComponentContext[RouterContext]):
+            return html.DIV(
+                {"data-testid": "route-b"},
+                Teleport({"to": "body"}, html.DIV({"data-testid": "staged-modal"}, "modal")),
+                AsyncBodyChild(None),
+            )
+
+        @define_component()
+        def RouteC(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-c"}, "c")
+
+        pages = [
+            {"path": "/a", "component": RouteA},
+            {"path": "/b", "component": StagedTeleportRouteB},
+            {"path": "/c", "component": RouteC},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            view = result._instance._children[0]._children[0]
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+            scratch._history.navigate("/c", None)
+            match_c = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            assert _has_attr(result.body_node, "data-testid", "staged-modal")
+
+            await view._on_match_changed(match_c)
+            await task_b
+
+            assert not _has_attr(result.body_node, "data-testid", "staged-modal")
+            assert result.find_by_attribute("data-testid", "route-c") is not None
+
+    @pytest.mark.asyncio
+    async def test_on_after_rendering_observes_live_dom_attachment(self):
+        import asyncio
+
+        from webcompy.components._hooks import on_after_rendering
+
+        gate = asyncio.Event()
+        observations: list[tuple[bool, bool]] = []
+
+        @define_component()
+        def RouteA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-a"}, "a")
+
+        pages = [
+            {"path": "/a", "component": RouteA},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+
+            @define_component()
+            async def AsyncRouteB(context: ComponentContext[RouterContext]):
+                @on_after_rendering
+                def _after():
+                    observations.append(
+                        (
+                            result.find_by_attribute("data-testid", "route-a") is None,
+                            result.find_by_attribute("data-testid", "route-b") is not None,
+                        )
+                    )
+
+                await gate.wait()
+                return html.DIV({"data-testid": "route-b"}, "b")
+
+            pages_with_b = [
+                {"path": "/a", "component": RouteA},
+                {"path": "/b", "component": AsyncRouteB},
+            ]
+            view = result._instance._children[0]._children[0]
+            scratch = Router(*pages_with_b, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            gate.set()
+            await task_b
+
+            assert observations == [(True, True)]

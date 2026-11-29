@@ -2,37 +2,57 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from webcompy.ports._host import HostPort
 
+if TYPE_CHECKING:
+    from webcompy.router._router import Router
+
 
 class BrowserScrollManager:
-    def __init__(self, host: HostPort, window: Any) -> None:
+    def __init__(self, host: HostPort, window: Any, *, router: Router | None = None) -> None:
         self._host = host
         self._window = window
+        self._router = router
         self._positions: dict[str, tuple[int, int]] = {}
+        self._scroll_token = 0
         window.history.scrollRestoration = "manual"
 
     def on_push(self, from_path: str, to_path: str) -> None:
         self._save(from_path)
-        self._schedule(0, 0)
+        self._request_scroll(0, 0)
 
     def on_pop(self, from_path: str, to_path: str) -> None:
         self._save(from_path)
         x, y = self._positions.get(to_path, (0, 0))
-        self._schedule(x, y)
+        self._request_scroll(x, y)
 
     def _save(self, path: str) -> None:
         self._positions[path] = (int(self._window.scrollX), int(self._window.scrollY))
 
-    def _schedule(self, x: int, y: int, attempts: int = 3) -> None:
+    def _request_scroll(self, x: int, y: int) -> None:
+        self._scroll_token += 1
+        token = self._scroll_token
+        if self._router is not None and self._router._has_pending_view_swaps():
+
+            def _on_settled() -> None:
+                if token == self._scroll_token:
+                    self._schedule(x, y, token=token)
+
+            self._router._on_view_swaps_settled(_on_settled)
+            return
+        self._schedule(x, y, token=token)
+
+    def _schedule(self, x: int, y: int, attempts: int = 3, *, token: int | None = None) -> None:
         def apply() -> None:
+            if token is not None and token != self._scroll_token:
+                return
             doc_height = self._window.document.documentElement.scrollHeight
             viewport_height = self._window.innerHeight
             max_y = max(0, doc_height - viewport_height)
             if y > max_y and attempts > 0:
-                self._host.schedule_macro_task(lambda: self._schedule(x, y, attempts - 1))
+                self._host.schedule_macro_task(lambda: self._schedule(x, y, attempts - 1, token=token))
                 return
             self._window.scrollTo(x, min(y, max_y))
 

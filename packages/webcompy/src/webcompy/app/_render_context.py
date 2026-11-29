@@ -662,7 +662,9 @@ class BrowserRenderContext(RenderContext):
             from webcompy.router._scroll import BrowserScrollManager
 
             assert _raw_browser is not None
-            history_port.set_scroll_manager(BrowserScrollManager(host_port, _raw_browser.window))
+            history_port.set_scroll_manager(
+                BrowserScrollManager(host_port, _raw_browser.window, router=self._router),
+            )
 
         self._load_hydration_payload()
 
