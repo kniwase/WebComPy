@@ -356,6 +356,18 @@ class Router:
         else:
             accumulated = parent_accumulated
 
+        page_resources = page.get("resources")
+        if page_resources is not None:
+            if isinstance(page_resources, (str, bytes)) or not isinstance(page_resources, Sequence):
+                raise WebComPyRouterException(
+                    f"RouterPage 'resources' for path {page['path']!r} must be a sequence of resource paths"
+                )
+            for item in page_resources:
+                if not isinstance(item, str):
+                    raise WebComPyRouterException(
+                        f"RouterPage 'resources' items for path {page['path']!r} must be strings"
+                    )
+
         node = RouteNode(segment=segment, component=page["component"], page=page)
         level_param_names = _get_path_params(segment)
         chain = (*chain_so_far, node)
@@ -606,7 +618,7 @@ class Router:
                 with suppress(Exception):
                     comp._preload()
             page_resources = node.page.get("resources")
-            if page_resources:
+            if page_resources and not isinstance(page_resources, (str, bytes)):
                 for res_path in page_resources:
                     if res_path and res_path not in seen_resources:
                         seen_resources.add(res_path)

@@ -296,6 +296,13 @@ class TestBrowserResourcePortVersioning:
         await port.load_text("documents/guide.md")
         assert fetch_port.calls == ["/_webcompy-resource/documents/guide.md"]
 
+    @pytest.mark.asyncio
+    async def test_resource_version_is_url_encoded(self, scope_with_fake_fetch):
+        _, fetch_port = scope_with_fake_fetch
+        port = BrowserResourcePort(base_url="/", resource_version="v1+a&b=c")
+        await port.load_text("documents/guide.md")
+        assert fetch_port.calls == ["/_webcompy-resource/documents/guide.md?v=v1%2Ba%26b%3Dc"]
+
 
 class TestBrowserResourcePortDeduplication:
     @pytest.mark.asyncio
@@ -407,6 +414,27 @@ class TestBrowserResourcePortDeduplication:
                 await leader
             fetch_port.release.set()
             assert await follower == "recovered body"
+            assert port._inflight == {}
+        finally:
+            _active_di_scope.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_concurrent_leader_failure_propagates_to_follower_and_clears_inflight(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = _GatedFetchPort(responses=[_make_response("Not Found", status_code=404, ok=False)])
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/")
+            leader = asyncio.create_task(port.load_text("missing.md"))
+            await fetch_port.started.wait()
+            follower = asyncio.create_task(port.load_text("missing.md"))
+            await asyncio.sleep(0)
+            assert len(fetch_port.calls) == 1
+            fetch_port.release.set()
+            results = await asyncio.gather(leader, follower, return_exceptions=True)
+            assert all(isinstance(r, ResourceNotFoundError) for r in results)
             assert port._inflight == {}
         finally:
             _active_di_scope.reset(token)

@@ -91,9 +91,7 @@ def test_hover_and_focus_prefetch_versioned_resources_without_duplicate_fetch(
     )
 
     next_link = page.locator(".docs-pager-next a")
-    with page.expect_response(
-        lambda resp: "documents/guides_overview.md" in resp.url or "documents/quickstart.md" in resp.url
-    ) as hover_resp_info:
+    with page.expect_response(lambda resp: "documents/quickstart.md" in resp.url) as hover_resp_info:
         next_link.hover()
 
     hover_resp = hover_resp_info.value

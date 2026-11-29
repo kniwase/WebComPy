@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass
 from logging import getLogger
@@ -60,7 +61,8 @@ class BrowserResourcePort(ResourcePort):
     def _resource_url(self, path: str) -> str:
         url = f"{self._base_url}/_webcompy-resource/{path}"
         if self._resource_version is not None:
-            return f"{url}?v={self._resource_version}"
+            encoded_version = urllib.parse.quote(self._resource_version, safe="")
+            return f"{url}?v={encoded_version}"
         return url
 
     def _decode_payload(self, path: str) -> bytes | None:
@@ -106,6 +108,9 @@ class BrowserResourcePort(ResourcePort):
                     )
                     entry.error = err
                     raise err from exc
+                except BaseException:
+                    entry.cancelled = True
+                    raise
                 if not response.ok:
                     err = ResourceNotFoundError(
                         path,

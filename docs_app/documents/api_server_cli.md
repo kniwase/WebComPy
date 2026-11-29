@@ -3420,6 +3420,10 @@ async def preload(self, paths: Iterable[str]) -> None
 
 Prime client-side caches for the given resource paths.
 
+**Args:**
+
+- `paths`: Package-relative POSIX resource paths to preload.
+
 ### Response
 
 ```python

@@ -759,3 +759,49 @@ class TestPreloadRoute:
         with scope:
             r.preload_route("/docs")
             assert scheduler._coroutines == []
+
+    def test_preload_route_strips_hash_prefix_in_hash_mode(self, monkeypatch):
+        import asyncio
+
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, RESOURCE_PORT_KEY
+        from webcompy_testing import FakeAsyncSchedulerPort
+
+        class _RecordingResourcePort:
+            def __init__(self) -> None:
+                self.preloaded_batches: list[tuple[str, ...]] = []
+
+            async def preload(self, paths) -> None:
+                self.preloaded_batches.append(tuple(paths))
+
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        resource_port = _RecordingResourcePort()
+        scheduler = FakeAsyncSchedulerPort()
+        scope = DIScope()
+        scope.provide(RESOURCE_PORT_KEY, resource_port)
+        scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+        r = Router(
+            {"path": "/docs", "component": _mock_comp("Docs"), "resources": ["docs/index.md"]},
+            history=MockHistoryPort(mode="hash"),
+            preload=False,
+        )
+        with scope:
+            r.preload_route("#/docs?tab=1#top")
+            assert len(scheduler._coroutines) == 1
+            asyncio.run(scheduler.drain())
+            assert resource_port.preloaded_batches == [("docs/index.md",)]
+
+    def test_bare_string_resources_raises_router_exception(self):
+        import pytest
+
+        from webcompy.router._pages import WebComPyRouterException
+
+        with pytest.raises(WebComPyRouterException, match="sequence of resource paths"):
+            Router(
+                {
+                    "path": "/docs",
+                    "component": _mock_comp("Docs"),
+                    "resources": "docs/guide.md",
+                },
+                history=MockHistoryPort(mode="history"),
+                preload=False,
+            )

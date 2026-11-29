@@ -146,6 +146,13 @@ class TestBrowserResourcePortWiring:
         BrowserRenderContext._register_ports(instance)
         assert provided[RESOURCE_PORT_KEY]._resource_version is None
 
+        blank_meta = FakeDOMNode("meta")
+        blank_meta.setAttribute("name", "webcompy-resource-version")
+        blank_meta.setAttribute("content", "   ")
+        fake_dom.query_selector.return_value = blank_meta
+        BrowserRenderContext._register_ports(instance)
+        assert provided[RESOURCE_PORT_KEY]._resource_version is None
+
 
 class _FakeElement:
     def __init__(self, content: str) -> None:
