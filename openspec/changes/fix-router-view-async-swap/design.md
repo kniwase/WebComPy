@@ -71,18 +71,20 @@ See `proposal.md` (`Why`) for motivation. Under current `main` (`packages/webcom
   4. Schedule deferred `on_after_rendering` callbacks (`[*staging._staging_deferred_callbacks, *fallback_deferred]`) via `inject(HOST_PORT_KEY).schedule_macro_task(...)` AFTER live DOM positioning (so `HostPort` implementations that execute synchronously in tests observe the swapped DOM).
   5. Release the swap-pending token on `Router` so deferred scroll restoration executes immediately after the new DOM nodes exist at their real dimensions.
 
-### 5. Scroll Restoration Synchronization (`HistoryPort` / `BrowserScrollManager` / `Router`)
+### 5. Scroll Restoration Synchronization (`BrowserScrollManager` / `Router` / `RouterView`)
 - **Decision**:
   - Keep `from_path` scroll position capture (`BrowserScrollManager._save(from_path)`) synchronous inside `on_push(from_path, to_path)` and `on_pop(from_path, to_path)` before any view swap occurs, so the outgoing page's `(scrollX, scrollY)` is recorded while the outgoing page is still mounted.
-  - On `Router`, add lightweight tracking for active async `RouterView` swaps:
+  - On `Router`, add lightweight pending-swap reference tracking:
     - `_pending_view_swaps: int = 0` and `_post_swap_callbacks: list[Callable[[], None]] = []`.
-    - `_begin_view_swap()` increments `_pending_view_swaps`; `_end_view_swap()` decrements it (clamped >= 0) and, when it reaches `0`, drains and invokes registered `_post_swap_callbacks`.
-    - Expose `on_next_view_swap_complete(callback)` (or `BrowserScrollManager` subscribes via an injected/connected helper on `Router` / `BrowserHistoryPort`) using a monotonic scroll-intent token so if a newer navigation starts before an old swap finishes, only the latest navigation's scroll target executes.
+    - `_begin_view_swap()` increments `_pending_view_swaps` and returns an idempotent one-shot completion closure that decrements `_pending_view_swaps` (clamped `>= 0`) and, when `_pending_view_swaps` reaches `0`, snapshots/clears `_post_swap_callbacks` and invokes each registered callback.
+    - Expose `_has_pending_view_swaps()` and `_on_view_swaps_settled(callback)` internally on `Router`.
+  - In `RouterView._on_set_parent()`, register synchronous signal callback `_on_match_updated` which evaluates `_will_stage_candidate(match)`, synchronously acquires a per-invocation `swap_finish` closure via `self._router._begin_view_swap()` when staging is needed (critical for PyScript where async `_on_match_changed` execution starts on a subsequent event-loop turn after `HistoryPort._do_navigate()` returns), and releases `swap_finish()` inside `try ... finally:` after `_on_match_changed()` finishes committing or aborts. `_on_match_changed()` also acquires an inner `local_swap_finish` around its async staging/commit block so direct unit-test calls synchronize identically.
   - Inside `BrowserScrollManager`:
-    - On `on_push` / `on_pop`: save `_save(from_path)` immediately, record pending target `(x, y)` with incremented generation token, and check if attached `Router` has `_pending_view_swaps > 0`:
-      - If `== 0` (synchronous route or same-component reuse): schedule `_schedule(x, y)` via `HostPort.schedule_macro_task` immediately (100% preserving existing sync timing and `test_scroll_restoration.py` behavior!).
-      - If `> 0` (an async `RouterView` swap is underway): register a post-swap callback that triggers `_schedule(x, y)` only once `_pending_view_swaps` returns to `0` (with a matching token check so superseded navigations never scroll late).
-  - Verify server/testing compatibility: `Router._clone_for_request()` initializes fresh `_pending_view_swaps = 0` and `_post_swap_callbacks = []` so per-request SSR isolation stays spotless.
+    - Accept optional keyword `router: Router | None = None` (passed from `BrowserRenderContext._register_ports()`), preserving existing two-argument constructor compatibility.
+    - On `on_push` / `on_pop`: save `_save(from_path)` immediately, increment `self._scroll_token`, and check `self._router._has_pending_view_swaps()`:
+      - If `False` (synchronous no-op/preserved-route or no attached router): schedule `_schedule(x, y, token=token)` via `HostPort.schedule_macro_task` immediately (preserving existing `test_scroll_restoration.py` timing).
+      - If `True` (one or more async `RouterView` swaps are pending): register `_router._on_view_swaps_settled(lambda: self._schedule(x, y, token=token))` so `_schedule` starts only after `_pending_view_swaps` returns to `0`, and abort stale `_schedule` callbacks inside `apply()` whenever `token != self._scroll_token`.
+  - `Router._clone_for_request()` constructs a fresh `Router(...)`, initializing `_pending_view_swaps = 0` and `_post_swap_callbacks = []` cleanly for per-request SSR isolation.
 
 ## Risks / Trade-offs
 

@@ -118,7 +118,7 @@ class RouterView(DynamicElement):
         router = self._router
         self._level_match = Computed(lambda: router.current_match.value)
         self.__set_signal_member__("_level_match", self._level_match)
-        self._add_callback_node(self._level_match.on_after_updating(self._on_match_changed))
+        self._add_callback_node(self._level_match.on_after_updating(self._on_match_updated))
         router.after_route_change.append(self._on_navigate_attempt)
         if router._preload:
             router.preload_lazy_routes()
@@ -234,6 +234,28 @@ class RouterView(DynamicElement):
                 callback = lambda cb=callback: aio_run(cb())
             inject(HOST_PORT_KEY).schedule_macro_task(callback)
 
+    def _will_stage_candidate(self, match: RouteMatch | None) -> bool:
+        if self._view_destroyed or self._ancestor_will_remount(match):
+            return False
+        _, identity, generator = self._resolve_target(match)
+        if generator is None or identity is None:
+            return self._mounted_component is not None
+        return self._mounted_component is None or identity != self._mounted_identity
+
+    def _on_match_updated(self, match: RouteMatch | None) -> None:
+        from webcompy.aio._aio import _resolve_async_callback
+
+        swap_finish = self._router._begin_view_swap() if self._will_stage_candidate(match) else None
+
+        async def _run(resolved_match: RouteMatch | None) -> None:
+            try:
+                await self._on_match_changed(resolved_match)
+            finally:
+                if swap_finish is not None:
+                    swap_finish()
+
+        _resolve_async_callback(_run, match)
+
     async def _on_match_changed(self, match: RouteMatch | None):
         self._navigation_generation += 1
         generation = self._navigation_generation
@@ -256,6 +278,7 @@ class RouterView(DynamicElement):
         if self._mounted_component is not None and identity == self._mounted_identity:
             return
 
+        local_swap_finish = self._router._begin_view_swap()
         staging = _StagingParent(self)
         new_component = self._create_level_boundary(generator)
         new_component._parent = staging
@@ -266,50 +289,53 @@ class RouterView(DynamicElement):
         if current_task is not None:
             self._inflight_task = current_task
 
-        start_defer_after_rendering()
         try:
-            await new_component._render()
-        except asyncio.CancelledError:
-            _dispose_staged_candidate(staging, new_component)
-            if current_task is not None and current_task in self._superseded_tasks:
-                self._superseded_tasks.discard(current_task)
-                if hasattr(current_task, "uncancel"):
-                    current_task.uncancel()
+            start_defer_after_rendering()
+            try:
+                await new_component._render()
+            except asyncio.CancelledError:
+                _dispose_staged_candidate(staging, new_component)
+                if current_task is not None and current_task in self._superseded_tasks:
+                    self._superseded_tasks.discard(current_task)
+                    if hasattr(current_task, "uncancel"):
+                        current_task.uncancel()
+                    return
+                raise
+            except BaseException:
+                _dispose_staged_candidate(staging, new_component)
+                raise
+            finally:
+                if self._inflight_task is current_task:
+                    self._inflight_task = None
+                if current_task is not None:
+                    self._superseded_tasks.discard(current_task)
+                fallback_deferred = end_defer_after_rendering()
+
+            if self._view_destroyed or generation != self._navigation_generation:
+                _dispose_staged_candidate(staging, new_component)
                 return
-            raise
-        except BaseException:
-            _dispose_staged_candidate(staging, new_component)
-            raise
+
+            old_component = self._mounted_component
+            if old_component is not None:
+                old_component._remove_element()
+            staging._children = []
+            staging._node_cache = None
+            new_component._parent = self
+            new_component._node_idx = self._node_idx
+            self._mounted_component = new_component
+            self._mounted_identity = identity
+            self._mounted_depth = depth
+            self._children = [new_component]
+            new_component._re_index_children(True)
+
+            parent_node = self._parent._get_node()
+            _position_element_nodes(self, parent_node, self._node_idx)
+            self._parent._re_index_children(False)
+
+            deferred = [*staging._staging_deferred_callbacks, *fallback_deferred]
+            self._schedule_deferred_callbacks(deferred)
         finally:
-            if self._inflight_task is current_task:
-                self._inflight_task = None
-            if current_task is not None:
-                self._superseded_tasks.discard(current_task)
-            fallback_deferred = end_defer_after_rendering()
-
-        if self._view_destroyed or generation != self._navigation_generation:
-            _dispose_staged_candidate(staging, new_component)
-            return
-
-        old_component = self._mounted_component
-        if old_component is not None:
-            old_component._remove_element()
-        staging._children = []
-        staging._node_cache = None
-        new_component._parent = self
-        new_component._node_idx = self._node_idx
-        self._mounted_component = new_component
-        self._mounted_identity = identity
-        self._mounted_depth = depth
-        self._children = [new_component]
-        new_component._re_index_children(True)
-
-        parent_node = self._parent._get_node()
-        _position_element_nodes(self, parent_node, self._node_idx)
-        self._parent._re_index_children(False)
-
-        deferred = [*staging._staging_deferred_callbacks, *fallback_deferred]
-        self._schedule_deferred_callbacks(deferred)
+            local_swap_finish()
 
     def _on_navigate_attempt(self, _path: str) -> None:
         boundary = self._mounted_component

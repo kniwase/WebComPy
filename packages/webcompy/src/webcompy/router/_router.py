@@ -132,6 +132,36 @@ class Router:
         self.on_route_error: list[Callable[[Exception], bool | None]] = []
         self._nav_token_counter = count(1)
         self._latest_token = 0
+        self._pending_view_swaps = 0
+        self._post_swap_callbacks: list[Callable[[], None]] = []
+
+    def _begin_view_swap(self) -> Callable[[], None]:
+        self._pending_view_swaps += 1
+        completed = False
+
+        def _finish() -> None:
+            nonlocal completed
+            if completed:
+                return
+            completed = True
+            if self._pending_view_swaps > 0:
+                self._pending_view_swaps -= 1
+            if self._pending_view_swaps == 0 and self._post_swap_callbacks:
+                callbacks = self._post_swap_callbacks[:]
+                self._post_swap_callbacks.clear()
+                for callback in callbacks:
+                    callback()
+
+        return _finish
+
+    def _has_pending_view_swaps(self) -> bool:
+        return self._pending_view_swaps > 0
+
+    def _on_view_swaps_settled(self, callback: Callable[[], None]) -> None:
+        if self._pending_view_swaps <= 0:
+            callback()
+            return
+        self._post_swap_callbacks.append(callback)
 
     def _clone_for_request(self) -> Router:
         router = Router(
