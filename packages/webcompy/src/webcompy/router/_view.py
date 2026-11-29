@@ -90,8 +90,19 @@ class RouterView(DynamicElement):
         self._navigation_generation = 0
         self._inflight_task: asyncio.Task[Any] | None = None
         self._superseded_tasks: set[asyncio.Task[Any]] = set()
+        self._active_swap_finishes: list[Callable[[], None]] = []
         self._view_destroyed = False
         super().__init__()
+
+    def _track_swap_finish(self, finish: Callable[[], None]) -> Callable[[], None]:
+        self._active_swap_finishes.append(finish)
+
+        def _release() -> None:
+            with suppress(ValueError):
+                self._active_swap_finishes.remove(finish)
+            finish()
+
+        return _release
 
     def _cancel_inflight_render(self) -> None:
         task = self._inflight_task
@@ -245,7 +256,9 @@ class RouterView(DynamicElement):
     def _on_match_updated(self, match: RouteMatch | None) -> None:
         from webcompy.aio._aio import _resolve_async_callback
 
-        swap_finish = self._router._begin_view_swap() if self._will_stage_candidate(match) else None
+        swap_finish = (
+            self._track_swap_finish(self._router._begin_view_swap()) if self._will_stage_candidate(match) else None
+        )
 
         async def _run(resolved_match: RouteMatch | None) -> None:
             try:
@@ -278,7 +291,7 @@ class RouterView(DynamicElement):
         if self._mounted_component is not None and identity == self._mounted_identity:
             return
 
-        local_swap_finish = self._router._begin_view_swap()
+        local_swap_finish = self._track_swap_finish(self._router._begin_view_swap())
         staging = _StagingParent(self)
         new_component = self._create_level_boundary(generator)
         new_component._parent = staging
@@ -372,6 +385,9 @@ class RouterView(DynamicElement):
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
         self._view_destroyed = True
         self._cancel_inflight_render()
+        for finish in list(self._active_swap_finishes):
+            finish()
+        self._active_swap_finishes.clear()
         with suppress(ValueError):
             self._router.after_route_change.remove(self._on_navigate_attempt)
         super()._remove_element(recursive, remove_node)
