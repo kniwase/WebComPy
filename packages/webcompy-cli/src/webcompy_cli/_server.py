@@ -348,6 +348,8 @@ def create_asgi_app(
             headers: dict[str, str] = {}
             if artifacts.dev_mode:
                 headers["Cache-Control"] = "no-cache, must-revalidate"
+            elif request.query_params.get("v", "").strip():
+                headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 headers["Cache-Control"] = "public, max-age=3600"
             return FileResponse(resolved, media_type=media_type, headers=headers)
@@ -420,6 +422,7 @@ def create_asgi_app(
         app_package_path=build_config.app_package_path,
         pwa_enabled=pwa_enabled,
         asset_hashes=None if artifacts.dev_mode else artifacts.asset_hashes,
+        resource_version=None if artifacts.dev_mode else artifacts.resource_version,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML

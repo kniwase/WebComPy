@@ -95,6 +95,57 @@ class TestBrowserResourcePortWiring:
         port = BrowserResourcePort("/myapp/")
         assert port._base_url == "/myapp"
 
+    def test_register_ports_reads_resource_version_from_meta(self, monkeypatch) -> None:
+        from webcompy.app._render_context import BrowserRenderContext
+        from webcompy.ports._browser._resource import BrowserResourcePort
+        from webcompy_testing import FakeDOMNode
+
+        monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "node")
+
+        meta = FakeDOMNode("meta")
+        meta.setAttribute("name", "webcompy-resource-version")
+        meta.setAttribute("content", "  a1b2c3d4  ")
+
+        fake_dom = MagicMock()
+        fake_dom.query_selector.return_value = meta
+
+        for sym in (
+            "webcompy.ports._browser._async_scheduler.BrowserAsyncSchedulerPort",
+            "webcompy.ports._browser._cookie.BrowserCookiePort",
+            "webcompy.ports._browser._custom_element.BrowserCustomElementPort",
+            "webcompy.ports._browser._event_source.BrowserEventSourcePort",
+            "webcompy.ports._browser._fetch.BrowserFetchPort",
+            "webcompy.ports._browser._ffi.BrowserFFIPort",
+            "webcompy.ports._browser._history.BrowserHistoryPort",
+            "webcompy.ports._browser._host.BrowserHostPort",
+            "webcompy.ports._browser._media_query.BrowserMediaQueryPort",
+            "webcompy.ports._browser._transition.BrowserTransitionPort",
+            "webcompy.ports._browser._websocket.BrowserWebSocketPort",
+        ):
+            monkeypatch.setattr(sym, MagicMock())
+        monkeypatch.setattr("webcompy.ports._browser._dom.BrowserDOMPort", MagicMock(return_value=fake_dom))
+
+        provided: dict = {}
+        di_scope = MagicMock()
+        di_scope.provide.side_effect = lambda k, v: provided.__setitem__(k, v)
+        di_scope.inject.return_value = None
+
+        instance = BrowserRenderContext.__new__(BrowserRenderContext)
+        instance._di_scope = di_scope
+        instance._config = WebComPyAppConfig(base_url="/")
+        instance._router = None
+        instance._load_hydration_payload = lambda: None  # type: ignore[method-assign]
+
+        BrowserRenderContext._register_ports(instance)
+        port = provided[RESOURCE_PORT_KEY]
+        assert isinstance(port, BrowserResourcePort)
+        assert port._resource_version == "a1b2c3d4"
+
+        fake_dom.query_selector.return_value = None
+        BrowserRenderContext._register_ports(instance)
+        assert provided[RESOURCE_PORT_KEY]._resource_version is None
+
 
 class _FakeElement:
     def __init__(self, content: str) -> None:

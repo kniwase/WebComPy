@@ -136,6 +136,24 @@ def _compute_asset_hashes(static_files_dir: pathlib.Path | None) -> tuple[dict[s
     return hashes, rewritten_index_bytes
 
 
+def _compute_resource_version(
+    app_package_path: pathlib.Path,
+    resource_allow_list: frozenset[str] | None,
+) -> str | None:
+    if not resource_allow_list:
+        return None
+    digest = hashlib.sha256()
+    has_entry = False
+    for rel_path in sorted(resource_allow_list):
+        target = app_package_path / rel_path
+        if not target.is_file():
+            continue
+        file_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        digest.update(f"{rel_path}:{file_hash}\n".encode())
+        has_entry = True
+    return digest.hexdigest()[:8] if has_entry else None
+
+
 @dataclass
 class BuildArtifacts:
     app_version: str
@@ -150,6 +168,7 @@ class BuildArtifacts:
     wasm_asset_files: dict[str, pathlib.Path] | None = None
     runtime_asset_files: dict[str, pathlib.Path] | None = None
     resource_allow_list: frozenset[str] | None = None
+    resource_version: str | None = None
     asset_hashes: dict[str, str] | None = None
     framework_ui_index_css: bytes | None = None
     dist_dir: pathlib.Path | None = None
@@ -343,9 +362,11 @@ def resolve_build_artifacts(
     if not dev_mode:
         static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
         asset_hashes, framework_ui_index_css = _compute_asset_hashes(static_files_dir)
+        resource_version = _compute_resource_version(build_config.app_package_path, resource_allow_list)
     else:
         asset_hashes = None
         framework_ui_index_css = None
+        resource_version = None
 
     return BuildArtifacts(
         app_version=app_version,
@@ -360,6 +381,7 @@ def resolve_build_artifacts(
         wasm_asset_files=wasm_asset_files or None,
         runtime_asset_files=runtime_asset_files or None,
         resource_allow_list=resource_allow_list,
+        resource_version=resource_version,
         asset_hashes=asset_hashes,
         framework_ui_index_css=framework_ui_index_css,
         dist_dir=dist_dir,

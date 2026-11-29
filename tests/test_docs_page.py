@@ -262,7 +262,8 @@ class TestDocsRootInlineSkipLinkAndHeaders:
         content = headers_path.read_text(encoding="utf-8")
         assert "/_webcompy-assets/*" in content
         assert "/_webcompy-app-package/*" in content
-        assert "Cache-Control: public, max-age=31536000, immutable" in content
+        assert "/_webcompy-resource/*" in content
+        assert content.count("Cache-Control: public, max-age=31536000, immutable") >= 3
 
 
 class TestDocsSiteLlmsDiscovery:

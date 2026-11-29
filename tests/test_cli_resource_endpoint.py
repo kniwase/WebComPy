@@ -195,6 +195,94 @@ class TestResourceEndpoint:
 
         assert response.status_code == 403
 
+    @pytest.mark.asyncio
+    async def test_resource_cache_control_headers_by_mode_and_version_query(self, tmp_path: Path) -> None:
+        from bs4 import BeautifulSoup
+
+        from webcompy.app._app import WebComPyApp
+        from webcompy.app._config import WebComPyAppConfig
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy_cli._server import create_asgi_app
+        from webcompy_server import configure_server_context
+
+        _, _app_module, build_config = _setup_app_in_pkg(
+            tmp_path,
+            {"templates/card.html": "<p>hi</p>"},
+        )
+
+        @define_component()
+        def ResourceMetaRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        app = WebComPyApp(
+            root_component=ResourceMetaRoot,
+            config=WebComPyAppConfig(base_url="/"),
+        )
+        configure_server_context(app)
+
+        prod_artifacts = BuildArtifacts(
+            app_version="test-version",
+            wheel_filename="test.whl",
+            app_package_files={"test.whl": (b"x", "application/zip")},
+            resource_allow_list=frozenset({"templates/card.html"}),
+            resource_version="cafe1234",
+        )
+        dev_artifacts = BuildArtifacts(
+            app_version="test-version",
+            wheel_filename="test.whl",
+            app_package_files={"test.whl": (b"x", "application/zip")},
+            resource_allow_list=frozenset({"templates/card.html"}),
+            resource_version=None,
+            dev_mode=True,
+        )
+
+        with (
+            patch("webcompy_cli._server.resolve_build_artifacts", return_value=prod_artifacts),
+            patch("webcompy_cli._server.get_static_files", return_value=()),
+        ):
+            prod_serving = create_asgi_app(app, build_config, mode="prod")
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=prod_serving.asgi),
+                base_url="http://test",
+            ) as client:
+                r_versioned = await client.get("/_webcompy-resource/templates/card.html?v=cafe1234")
+                r_unversioned = await client.get("/_webcompy-resource/templates/card.html")
+                r_empty_v = await client.get("/_webcompy-resource/templates/card.html?v=")
+                r_html = await client.get("/")
+
+        assert r_versioned.status_code == 200
+        assert r_versioned.headers.get("cache-control") == "public, max-age=31536000, immutable"
+        assert r_unversioned.status_code == 200
+        assert r_unversioned.headers.get("cache-control") == "public, max-age=3600"
+        assert r_empty_v.status_code == 200
+        assert r_empty_v.headers.get("cache-control") == "public, max-age=3600"
+        soup = BeautifulSoup(r_html.text, "html.parser")
+        meta = soup.select_one('meta[name="webcompy-resource-version"]')
+        assert meta is not None and meta.get("content") == "cafe1234"
+
+        with (
+            patch("webcompy_cli._server.resolve_build_artifacts", return_value=dev_artifacts),
+            patch("webcompy_cli._server.get_static_files", return_value=()),
+        ):
+            dev_app = WebComPyApp(
+                root_component=ResourceMetaRoot,
+                config=WebComPyAppConfig(base_url="/"),
+            )
+            configure_server_context(dev_app)
+            dev_serving = create_asgi_app(dev_app, build_config, mode="dev")
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=dev_serving.asgi),
+                base_url="http://test",
+            ) as client:
+                r_dev_res = await client.get("/_webcompy-resource/templates/card.html?v=cafe1234")
+                r_dev_html = await client.get("/")
+
+        assert r_dev_res.status_code == 200
+        assert r_dev_res.headers.get("cache-control") == "no-cache, must-revalidate"
+        dev_soup = BeautifulSoup(r_dev_html.text, "html.parser")
+        assert dev_soup.select_one('meta[name="webcompy-resource-version"]') is None
+
 
 class TestResourceEndpointDisabled:
     @pytest.mark.asyncio

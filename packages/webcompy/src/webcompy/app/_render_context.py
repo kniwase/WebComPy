@@ -636,10 +636,23 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(ASYNC_SCHEDULER_PORT_KEY, BrowserAsyncSchedulerPort())
         self._di_scope.provide(COOKIE_PORT_KEY, BrowserCookiePort())
         self._di_scope.provide(CUSTOM_ELEMENT_PORT_KEY, BrowserCustomElementPort())
-        self._di_scope.provide(DOM_PORT_KEY, BrowserDOMPort())
+        dom_port = BrowserDOMPort()
+        self._di_scope.provide(DOM_PORT_KEY, dom_port)
+        resource_version: str | None = None
+        try:
+            meta_el = dom_port.query_selector('meta[name="webcompy-resource-version"]')
+        except ValueError:
+            meta_el = None
+        if meta_el is not None:
+            raw_version = meta_el.getAttribute("content")
+            if isinstance(raw_version, str) and raw_version.strip():
+                resource_version = raw_version.strip()
         self._di_scope.provide(EVENT_SOURCE_PORT_KEY, BrowserEventSourcePort())
         self._di_scope.provide(FETCH_PORT_KEY, BrowserFetchPort())
-        self._di_scope.provide(RESOURCE_PORT_KEY, BrowserResourcePort(self._config.base_url))
+        self._di_scope.provide(
+            RESOURCE_PORT_KEY,
+            BrowserResourcePort(self._config.base_url, resource_version=resource_version),
+        )
         self._di_scope.provide(FFI_PORT_KEY, BrowserFFIPort())
         history_port = BrowserHistoryPort(mode=router_mode, base_url=self._config.base_url)
         self._di_scope.provide(HISTORY_PORT_KEY, history_port)

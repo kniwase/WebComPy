@@ -15,6 +15,7 @@ class DocsPageEntry(TypedDict):
     source: NotRequired[str]
     component: NotRequired[str]
     group: NotRequired[str]
+    resources: NotRequired[list[str]]
 
 
 class DocsSection(TypedDict):
@@ -173,16 +174,19 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "label": "UI Primitives",
                 "path": "/documents/basic/ui-primitives",
                 "component": "docs_app.pages.document.ui_primitives:UiPrimitivesPage",
+                "resources": ["documents/ui_primitives.md"],
             },
             {
                 "label": "Overlay Components",
                 "path": "/documents/basic/overlay",
                 "component": "docs_app.pages.document.overlay:OverlayPage",
+                "resources": ["documents/overlay.md"],
             },
             {
                 "label": "Disclosure & Feedback",
                 "path": "/documents/basic/disclosure",
                 "component": "docs_app.pages.document.disclosure:DisclosurePage",
+                "resources": ["documents/disclosure.md"],
             },
         ],
     },
@@ -539,6 +543,16 @@ def validate_manifest(sections: list[DocsSection]) -> None:
             group = entry["group"]
             if not isinstance(group, str) or not group.strip():
                 raise WebComPyException(f"Docs manifest entry 'group' must be a non-empty string: {entry!r}")
+        if "resources" in entry:
+            resources = entry["resources"]
+            if (
+                not isinstance(resources, list)
+                or not resources
+                or any(not isinstance(item, str) or not item.strip() or item.startswith("/") for item in resources)
+            ):
+                raise WebComPyException(
+                    f"Docs manifest entry 'resources' must be a non-empty list of relative strings: {entry!r}"
+                )
 
     _check_entry(DOCS_INDEX)
     seen_index = -1
@@ -572,14 +586,28 @@ def _route_path(path: str) -> str:
     return path.removeprefix(DOCS_ROOT + "/")
 
 
+def _entry_resources(entry: DocsPageEntry) -> list[str]:
+    resources: list[str] = []
+    if "source" in entry and entry["source"] not in resources:
+        resources.append(entry["source"])
+    for rel_path in entry.get("resources", ()):
+        if rel_path and rel_path not in resources:
+            resources.append(rel_path)
+    return resources
+
+
 def route_children() -> list[dict]:
-    return [
-        {
+    children: list[dict] = []
+    for page in route_pages():
+        route_entry: dict = {
             "path": _route_path(page["path"]),
             "component": lazy(page_component_ref(page), __file__),
         }
-        for page in route_pages()
-    ]
+        resources = _entry_resources(page)
+        if resources:
+            route_entry["resources"] = resources
+        children.append(route_entry)
+    return children
 
 
 def _normalize(path: str) -> str:
