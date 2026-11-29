@@ -66,3 +66,21 @@
 - **WHEN** `await port.preload(["documents/missing.md"])` is called in the browser and the resource endpoint returns an error
 - **THEN** `preload()` SHALL NOT raise
 - **AND** a subsequent `load_text("documents/missing.md")` SHALL raise the usual `ResourceNotFoundError`
+
+### Requirement: `RenderContext` provides the appropriate `ResourcePort` implementation
+
+`ServerRenderContext._register_ports` SHALL read `app._server_resource_port` (an optional attribute populated by `configure_server_context(app, *, resource_port=...)`); when non-`None`, it SHALL provide it via `RESOURCE_PORT_KEY`. When `None` (e.g., test helpers that don't pass `resource_port`), the key is not provided and `inject(RESOURCE_PORT_KEY, default=None)` returns `None` cleanly. `BrowserRenderContext._register_ports` SHALL read the optional `meta[name="webcompy-resource-version"]` element's `content` attribute via `DOMPort` (ignoring missing or whitespace-only values), provide `RESOURCE_PORT_KEY` with a `BrowserResourcePort(base_url, resource_version=version)` constructed with the context's `self._config.base_url`, and populate `RESOURCE_DATA_KEY` from the hydration payload's `resources` field if available.
+
+#### Scenario: Server render context injection
+- **WHEN** a component runs inside `ServerRenderContext`
+- **THEN** `inject(RESOURCE_PORT_KEY)` SHALL return a `ServerResourcePort`
+
+#### Scenario: Browser render context injection
+- **WHEN** a component runs inside `BrowserRenderContext`
+- **THEN** `inject(RESOURCE_PORT_KEY)` SHALL return a `BrowserResourcePort`
+- **AND** `inject(RESOURCE_DATA_KEY)` SHALL return the embedded resource dict from the hydration payload
+
+#### Scenario: Browser render context forwards meta resource version
+- **WHEN** `<meta name="webcompy-resource-version" content="a1b2c3d4">` is present in the document head
+- **AND** `BrowserRenderContext` initializes its ports
+- **THEN** the provided `BrowserResourcePort` SHALL be configured with `resource_version="a1b2c3d4"`

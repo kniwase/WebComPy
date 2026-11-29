@@ -2,11 +2,11 @@
 
 ## 1. Prerequisite Synchronization
 
-- [ ] 1.1 After `fix-router-view-async-swap` merges to `main`, rebase `feat/route-resource-prefetch-and-cache` onto `main` so `packages/webcompy/src/webcompy/router/_router.py` and `openspec/specs/router/spec.md` reflect the latest baseline; verify clean rebase with zero conflicts.
+- [x] 1.1 After `fix-router-view-async-swap` merges to `main`, rebase `feat/route-resource-prefetch-and-cache` onto `main` so `packages/webcompy/src/webcompy/router/_router.py` and `openspec/specs/router/spec.md` reflect the latest baseline; verify clean rebase with zero conflicts.
 
 ## 2. In-Flight Resource Deduplication & Versioned Fetch URLs
 
-- [ ] 2.1 Add `_inflight` task deduplication (using `asyncio.shield` for shared callers so one aborted await does not cancel background priming, and cleaning `_inflight` in `finally` without dangling task exceptions) and optional `resource_version: str | None = None` (`?v=<version>` query parameter) to `BrowserResourcePort` in `packages/webcompy/src/webcompy/ports/_browser/_resource.py`, updating `BrowserResourcePort` docstring; verify unit tests in `tests/test_browser_resource_port.py` (concurrent `preload` + `load_text` single fetch, non-fatal `preload` error cleanup, `?v=` URL formatting, `pydoclint` + `scripts/check-docstrings.py`) pass.
+- [x] 2.1 Add `_inflight` leader/follower `asyncio.Event` singleflight deduplication (protecting active fetches from follower cancellation, retrying if a leader is cancelled, and cleaning `_inflight` in `finally` without bare `create_task`) and optional `resource_version: str | None = None` (`?v=<version>` query parameter) to `BrowserResourcePort` in `packages/webcompy/src/webcompy/ports/_browser/_resource.py`, updating `BrowserResourcePort` docstring; verify unit tests in `tests/test_browser_resource_port.py` (concurrent `preload` + `load_text` single fetch, non-fatal `preload` error cleanup, cancellation safety, `?v=` URL formatting, `pydoclint` + `scripts/check-docstrings.py`) pass.
 
 ## 3. Declarative Route Resources & `RouterLink` Hover/Focus Preloading
 
