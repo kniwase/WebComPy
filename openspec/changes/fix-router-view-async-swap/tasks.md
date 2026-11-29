@@ -16,5 +16,5 @@
 
 ## 4. Docs, Governance & Spec Sync
 
-- [ ] 4.1 Review `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `docs_app/llms_preamble.md` (plus `scripts/generate_api_reference.py --check`) for any needed wording updates; verify `python3 scripts/check-doc-spec-refs.py` and `python3 scripts/check_llms_docs.py` pass with zero violations.
+- [x] 4.1 Review `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `docs_app/llms_preamble.md` (plus `scripts/generate_api_reference.py --check`) for any needed wording updates; verify `python3 scripts/check-doc-spec-refs.py` and `python3 scripts/check_llms_docs.py` pass with zero violations.
 - [ ] 4.2 Sync `openspec/changes/fix-router-view-async-swap/specs/` into `openspec/specs/` and archive `fix-router-view-async-swap`; verify `openspec validate --specs` and `openspec validate --changes` pass cleanly before merge.
