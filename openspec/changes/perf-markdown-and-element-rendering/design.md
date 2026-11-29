@@ -95,3 +95,38 @@ See `proposal.md` (`Why`) for motivation. Detailed baseline profiling captures e
 - **[Stale token cache if a custom lexer is registered with `override=True` or registry resets in tests]** → Increment `_REGISTRY_GENERATION` in both `register_lexer()` and `reset_lexer_registry()`, include `_REGISTRY_GENERATION` in the cache tuple key, and add a dedicated unit test in `tests/test_code_block_component.py` verifying `register_lexer(new_lexer, override=True)` immediately changes `CodeBlock` output.
 - **[Caching breaks stateful or spy `MarkdownPort` implementations]** → Explicitly gate HTML segment caching on `type(parser) is DefaultMarkdownParser`; all custom `MarkdownPort` instances and subclasses bypass the cache cleanly.
 - **[Single-pass document transform subtly diverges on edge-case interactions (`classes` + `wrap_tables` + nested headings + `CodeBlock`)]** → Write side-by-side equivalence tests in `tests/test_markdown_transforms.py` comparing fused document output against sequential reference passes across headings, duplicate slugs, interpolated `{{ }}` headings, fenced `CodeBlock`s (static & dynamic/unknown lang), `classes` map, and nested GFM tables.
+
+## Post-Implementation Benchmarks & Level-2 Decision
+
+### CPython Phase Profiler Results (Median of 3 GC-Clean Runs)
+
+| Document | Metric | Baseline | After (Cold) | After (Warm Cache) |
+|---|---|---:|---:|---:|
+| `api_core_reactivity.md` (19,191 B, 283 elems) | Total (`setup` + `_render()`) | `78.31 ms` | `60.31 ms` (-23.0%) | `34.28 ms` (-56.2%) |
+| `api_core_reactivity.md` | `CommonMark -> HTML` | `14.14 ms` | `13.03 ms` | `0.01 ms` (hit) |
+| `api_core_reactivity.md` | `HTML -> AST` | `11.50 ms` | `9.97 ms` | `0.14 ms` (hit) |
+| `api_core_reactivity.md` | Transforms + `CodeBlock` setup | `21.25 ms` | `10.94 ms` | `7.49 ms` (hit) |
+| `api_server_cli.md` (124,573 B, 1,785 elems) | Total (`setup` + `_render()`) | `822.63 ms` | `504.77 ms` (-38.6%) | `365.48 ms` (-55.6%) |
+| `api_server_cli.md` | `CommonMark -> HTML` | `83.45 ms` | `81.45 ms` | `0.07 ms` (hit) |
+| `api_server_cli.md` | `HTML -> AST` | `69.21 ms` | `70.31 ms` | `1.07 ms` (hit) |
+| `api_server_cli.md` | Transforms + `CodeBlock` setup | `147.66 ms` | `135.86 ms` | `66.36 ms` (hit) |
+| `api_server_cli.md` | `_render()` DOM creation | `372.95 ms` | `194.01 ms` (-48.0%) | `269.36 ms` (`184.0 ms` no-GC) |
+
+### Playwright Chromium (Static SSG + Pyodide) SPA Navigation Results
+
+Measured from static `docs_app` build served locally (combining Change 1 async view swap, Change 2 hover/focus prefetch + HTTP cache, and Change 3 Level-1 optimizations; baseline is pre-series measurement from live preview):
+
+| Route | Baseline 1st (client) | After 1st Click (`sawBlank`) | Hover-Prefetched 1st | Baseline 2nd (warm) | After 2nd Visit (`sawBlank`) | DOM Nodes |
+|---|---:|---:|---:|---:|---:|---:|
+| `/documents/basic/components/` | `213.1 ms` (blank `True`) | `159.2 ms` (`False`) | `157.4 ms` (`False`) | `158.7 ms` | `134.9 ms` (`False`) | 852 |
+| `/documents/api/reactivity/` | `395.9 ms` (blank `True`) | `308.5 ms` (`False`) | `321.1 ms` (`False`) | `337.0 ms` | `238.0 ms` (`False`) | 1,999 |
+| `/documents/api/app-and-components/` | `990.9 ms` (blank `True`) | `743.2 ms` (`False`) | `747.0 ms` (`False`) | `905.8 ms` | `571.0 ms` (`False`) | 5,573 |
+| `/documents/api/server-and-cli/` | `2,715.8 ms` (blank `True`) | `1,895.8 ms` (`False`) | `1,934.8 ms` (`False`) | `2,373.0 ms` | `1,529.5 ms` (`False`) | 15,263 |
+
+- Zero blank `<h1>` frames (`sawBlank == False`) and `0` console/page errors across all cold, hover-prefetched, and warm navigations.
+
+### Level-2 Decision Gate Evaluation
+
+- Standard and medium-sized documentation pages (`/documents/basic/components/` at `159 ms` / `135 ms` and `/documents/api/reactivity/` at `309 ms` / `238 ms` with ~2,000 DOM nodes) are well below the 500 ms threshold with zero blank frames.
+- However, the two largest generated API reference pages still exceed the >500 ms main-thread swap criterion in Decision 6 inside Pyodide WASM: `/documents/api/app-and-components/` (`743.2 ms` cold / `571.0 ms` warm across 5,573 DOM nodes) and `/documents/api/server-and-cli/` (`1,895.8 ms` cold / `1,529.5 ms` warm across 15,263 DOM nodes), where remaining cost is dominated by instantiating thousands of Python `Element`/`TextElement` nodes and individual JS-FFI `createElement`/`appendChild` DOM calls.
+- **Decision**: Stop the present change cleanly at Level 1 as scoped, and open a dedicated follow-up OpenSpec change for Level-2 static subtree DOM batching (`<template>.innerHTML` + `cloneNode(true)` for non-reactive Markdown subtrees and/or static `CodeBlock` token sequences) targeting those multi-thousand-node pages.
