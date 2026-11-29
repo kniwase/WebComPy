@@ -6,8 +6,8 @@
 
 ## 2. Markdown Segment & CodeBlock Tokenization Caching
 
-- [ ] 2.1 Add bounded LRU caching for stateless `DefaultMarkdownParser` HTML segment output in `packages/webcompy/src/webcompy/template/_cache.py` and `packages/webcompy/src/webcompy/template/__init__.py` (bypassing custom `MarkdownPort` subclasses and cleared via `clear_cache()`); verify repeated render hit tests, custom `MarkdownPort` uncached spy test, and `tests/conformance/` pass completely.
-- [ ] 2.2 Add `_REGISTRY_GENERATION` counter incremented in `register_lexer()` and `reset_lexer_registry()` (`packages/webcompy/src/webcompy/ui/code_block/lexers/_registry.py`) and bounded LRU memoization returning immutable `tuple[Token, ...]` in `_tokenize_with_fallback()` (`packages/webcompy/src/webcompy/ui/code_block/_highlight.py`); verify unit tests in `tests/test_code_block_component.py` (cache hit behavior, `register_lexer(..., override=True)` immediate invalidation, `reset_lexer_registry()` invalidation, dynamic `Signal[str]` `CodeBlock`, and `pydoclint` / `scripts/check-docstrings.py`) pass.
+- [x] 2.1 Add bounded LRU caching for stateless `DefaultMarkdownParser` HTML segment output in `packages/webcompy/src/webcompy/template/_cache.py` and `packages/webcompy/src/webcompy/template/__init__.py` (bypassing custom `MarkdownPort` subclasses and cleared via `clear_cache()`); verify repeated render hit tests, custom `MarkdownPort` uncached spy test, and `tests/conformance/` pass completely.
+- [x] 2.2 Add `_REGISTRY_GENERATION` counter incremented in `register_lexer()` and `reset_lexer_registry()` (`packages/webcompy/src/webcompy/ui/code_block/lexers/_registry.py`) and bounded LRU memoization returning immutable `tuple[Token, ...]` in `_tokenize_with_fallback()` (`packages/webcompy/src/webcompy/ui/code_block/_highlight.py`); verify unit tests in `tests/test_code_block_component.py` (cache hit behavior, `register_lexer(..., override=True)` immediate invalidation, `reset_lexer_registry()` invalidation, dynamic `Signal[str]` `CodeBlock`, and `pydoclint` / `scripts/check-docstrings.py`) pass.
 
 ## 3. Consolidated Single-Pass Document Transforms
 

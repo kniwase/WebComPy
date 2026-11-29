@@ -32,6 +32,17 @@ class LexerNotFoundError(KeyError):
 
 _REGISTRY: dict[str, Lexer] = {}
 _REGISTRY_SOURCES: dict[str, str] = {}
+_REGISTRY_GENERATION: int = 0
+
+
+def get_registry_generation() -> int:
+    """Return the monotonic lexer registry generation counter.
+
+    Returns:
+        Current generation integer incremented whenever the registry changes.
+
+    """
+    return _REGISTRY_GENERATION
 
 
 def register_lexer(
@@ -54,6 +65,7 @@ def register_lexer(
             ``override`` is ``False``.
 
     """
+    global _REGISTRY_GENERATION
     if not isinstance(lexer, Lexer):
         raise TypeError(f"Lexer must implement the Lexer protocol, got {type(lexer).__name__}")
     if lexer.name in _REGISTRY and not override:
@@ -66,6 +78,7 @@ def register_lexer(
         _REGISTRY[alias] = lexer
     for ext in lexer.file_extensions:
         _REGISTRY[ext] = lexer
+    _REGISTRY_GENERATION += 1
 
 
 def get_lexer(name: str) -> Lexer:
@@ -116,8 +129,10 @@ def list_lexers() -> list[LexerInfo]:
 
 
 def reset_lexer_registry() -> None:
+    global _REGISTRY_GENERATION
     _REGISTRY.clear()
     _REGISTRY_SOURCES.clear()
+    _REGISTRY_GENERATION += 1
 
 
 def register_builtin_lexers() -> None:

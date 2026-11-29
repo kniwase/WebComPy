@@ -374,3 +374,47 @@ def test_codeblock_copyable_does_not_stick_without_scheduler(monkeypatch: pytest
         assert fake_host.copied_texts == ["print(1)"]
         assert btn.textContent == "Copy"
         assert btn.getAttribute("data-copied") == "false"
+
+
+def test_codeblock_token_cache_hits_and_invalidates_on_override_and_reset() -> None:
+    from webcompy.ui.code_block._highlight import _tokenize_with_fallback
+    from webcompy.ui.code_block._tokens import Token
+
+    calls = {"n": 0}
+
+    class _FirstLexer:
+        name = "custom-cache-lang"
+        aliases: tuple[str, ...] = ()
+        file_extensions: tuple[str, ...] = ()
+
+        def tokenize(self, code: str):
+            calls["n"] += 1
+            return iter((Token(TokenType.IDENTIFIER, code),))
+
+    class _OverrideLexer:
+        name = "custom-cache-lang"
+        aliases: tuple[str, ...] = ()
+        file_extensions: tuple[str, ...] = ()
+
+        def tokenize(self, code: str):
+            return iter((Token(TokenType.KEYWORD, code),))
+
+    register_lexer(_FirstLexer())
+    first_pre = _render({"code": "alpha", "lang": "custom-cache-lang"})
+    second_pre = _render({"code": "alpha", "lang": "custom-cache-lang"})
+    assert calls["n"] == 1
+    assert _class(_code_element(first_pre)._children[0]) == "tok-ident"
+    assert _class(_code_element(second_pre)._children[0]) == "tok-ident"
+    assert highlight("alpha", "custom-cache-lang") == '<span class="tok-ident">alpha</span>'
+    assert calls["n"] == 1
+
+    register_lexer(_OverrideLexer(), override=True)
+    overridden_pre = _render({"code": "alpha", "lang": "custom-cache-lang"})
+    assert _class(_code_element(overridden_pre)._children[0]) == "tok-kw k"
+    assert highlight("alpha", "custom-cache-lang") == '<span class="tok-kw k">alpha</span>'
+    assert isinstance(_tokenize_with_fallback("alpha", "custom-cache-lang"), tuple)
+
+    reset_lexer_registry()
+    reset_pre = _render({"code": "alpha", "lang": "custom-cache-lang"})
+    assert _class(_code_element(reset_pre)._children[0]) == "tok-ident"
+    register_builtin_lexers()

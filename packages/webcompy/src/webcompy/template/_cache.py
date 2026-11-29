@@ -1,16 +1,23 @@
-"""LRU cache of parsed template sources."""
+"""LRU cache of parsed template sources and stateless Markdown HTML segments."""
 
 from __future__ import annotations
 
 import textwrap
 from collections import OrderedDict
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from webcompy.template._ast import TemplateNode
 from webcompy.template._parser import parse_template
 
+if TYPE_CHECKING:
+    from webcompy.ports._markdown import MarkdownPort
+
 _TEMPLATE_CACHE_MAX_SIZE: int = 128
+_MARKDOWN_HTML_CACHE_MAX_SIZE: int = 128
+_MARKDOWN_HTML_CACHE_MAX_SOURCE_CHARS: int = 512_000
 _template_cache: OrderedDict[tuple[str, Callable[[str], list[TemplateNode]]], list[TemplateNode]] = OrderedDict()
+_markdown_html_cache: OrderedDict[tuple[str, Callable[[str], str]], str] = OrderedDict()
 
 
 def _normalize(source: str) -> str:
@@ -51,5 +58,42 @@ def get_or_compile(
     return roots
 
 
+def get_or_render_markdown_segment(
+    segment_text: str,
+    parser: MarkdownPort,
+    transform_html: Callable[[str], str],
+) -> str:
+    """Return rendered HTML for ``segment_text``, caching stateless parser output.
+
+    Only exact instances of ``DefaultMarkdownParser`` (excluding subclasses and
+    custom ``MarkdownPort`` implementations) up to
+    ``_MARKDOWN_HTML_CACHE_MAX_SOURCE_CHARS`` characters use the LRU cache.
+
+    Args:
+        segment_text: Markdown segment source text.
+        parser: Markdown parser port used to convert Markdown to HTML.
+        transform_html: Post-render HTML transform applied before caching.
+
+    Returns:
+        Rendered HTML string with ``transform_html`` applied.
+
+    """
+    from webcompy.template._markdown_default import DefaultMarkdownParser
+
+    if type(parser) is not DefaultMarkdownParser or len(segment_text) > _MARKDOWN_HTML_CACHE_MAX_SOURCE_CHARS:
+        return transform_html(parser.render(segment_text))
+    key = (segment_text, transform_html)
+    cached = _markdown_html_cache.get(key)
+    if cached is not None:
+        _markdown_html_cache.move_to_end(key)
+        return cached
+    html = transform_html(parser.render(segment_text))
+    _markdown_html_cache[key] = html
+    if len(_markdown_html_cache) > _MARKDOWN_HTML_CACHE_MAX_SIZE:
+        _markdown_html_cache.popitem(last=False)
+    return html
+
+
 def clear_cache() -> None:
     _template_cache.clear()
+    _markdown_html_cache.clear()
