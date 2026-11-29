@@ -2,7 +2,7 @@
 
 ## 1. Element Bookkeeping & Belonging-Component Lookup Optimization
 
-- [ ] 1.1 Fix `ElementWithChildren._append_child()` in `packages/webcompy/src/webcompy/elements/types/_base.py` (`0 if not self._children else ...`) and fix `ElementBase._init_children()` in `packages/webcompy/src/webcompy/elements/types/_element.py` (`len(self._children)`), plus add memoized `_belonging_component_cache` with parent-reassignment invalidation in `_abstract.py` / `_dynamic.py` and single-call resolution in `_get_processed_attrs()`; verify unit tests in `tests/test_elements.py` (including dynamic `_init_children` replacement and re-parenting invalidation across `FragmentElement`/component moves) and `uv run pyright` pass.
+- [x] 1.1 Fix `ElementWithChildren._append_child()` in `packages/webcompy/src/webcompy/elements/types/_base.py` (`0 if not self._children else ...`) and fix `ElementBase._init_children()` in `packages/webcompy/src/webcompy/elements/types/_element.py` (`len(self._children)`), plus add memoized `_belonging_component_cache` with parent-reassignment invalidation in `_abstract.py` / `_dynamic.py` and single-call resolution in `_get_processed_attrs()`; verify unit tests in `tests/test_elements.py` (including dynamic `_init_children` replacement and re-parenting invalidation across `FragmentElement`/component moves) and `uv run pyright` pass.
 
 ## 2. Markdown Segment & CodeBlock Tokenization Caching
 

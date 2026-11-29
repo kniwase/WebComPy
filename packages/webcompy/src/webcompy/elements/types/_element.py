@@ -212,7 +212,7 @@ class ElementBase(ElementWithChildren):
         return update_property
 
     def _init_children(self, children: Iterable[ElementChildren]):
-        for idx in range(self._children_length - 1, -1, -1):
+        for idx in range(len(self._children) - 1, -1, -1):
             self._pop_child(idx)
         for child in children:
             if child is not None:

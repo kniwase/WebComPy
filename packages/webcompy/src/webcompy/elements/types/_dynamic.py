@@ -161,12 +161,23 @@ class DynamicElement(ElementWithChildren):
                     self._pending_render_tasks.remove(entry)
                     break
 
+    def _invalidate_belonging_component_cache(self) -> None:
+        self._belonging_component_cache = None
+        for child in self._children:
+            child._invalidate_belonging_component_cache()
+        pending = getattr(self, "_pending_children", None)
+        if pending:
+            for child in pending:
+                child._invalidate_belonging_component_cache()
+
     @property
     def _parent(self) -> ElementWithChildren:
         return self.__parent
 
     @_parent.setter
     def _parent(self, parent: ElementWithChildren):
+        if self._belonging_component_cache is not None or self._children:
+            self._invalidate_belonging_component_cache()
         self.__parent = parent
         self._on_set_parent()
 
