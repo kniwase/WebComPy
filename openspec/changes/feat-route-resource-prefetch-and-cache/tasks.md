@@ -10,7 +10,7 @@
 
 ## 3. Declarative Route Resources & `RouterLink` Hover/Focus Preloading
 
-- [ ] 3.1 Add `resources: Sequence[str]` to `RouterPage` (`packages/webcompy/src/webcompy/router/_pages.py`), implement `Router.preload_route(path)` (matching parent+child chain nodes, resolving lazy components, deduplicating `resources`, and scheduling `ResourcePort.preload()` via `AsyncSchedulerPort` in browser contexts) in `packages/webcompy/src/webcompy/router/_router.py` (including Google-style docstring), and bind both `mouseenter` and `focus` on `TypedRouterLink` (`packages/webcompy/src/webcompy/router/_link.py`, including resolved dynamic `path_params` targets); verify `tests/test_router_link.py`, `tests/test_router_nested.py`, `tests/test_router.py`, and `pyright` pass.
+- [x] 3.1 Add `resources: Sequence[str]` to `RouterPage` (`packages/webcompy/src/webcompy/router/_pages.py`), implement `Router.preload_route(path)` (matching parent+child chain nodes, resolving lazy components, deduplicating `resources`, and scheduling `ResourcePort.preload()` via `AsyncSchedulerPort` in browser contexts) in `packages/webcompy/src/webcompy/router/_router.py` (including Google-style docstring), and bind both `mouseenter` and `focus` on `TypedRouterLink` (`packages/webcompy/src/webcompy/router/_link.py`, including resolved dynamic `path_params` targets); verify `tests/test_router_link.py`, `tests/test_router_nested.py`, `tests/test_router.py`, and `pyright` pass.
 
 ## 4. Aggregate Resource Version Digest, Immutable Headers & `docs_app` Wiring
 

@@ -140,3 +140,57 @@ class TestRouterLinkOnClickValidation:
             ev = FakeDOMEvent(href="/home")
             link._on_click(ev)
             ev.preventDefault.assert_called_once()
+
+
+class TestRouterLinkPreload:
+    def test_mouseenter_and_focus_bound_initially_and_after_refresh(self):
+        from webcompy.components import ComponentContext, define_component
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HISTORY_PORT_KEY
+        from webcompy.router import RouterKey
+        from webcompy_testing import FakeHistoryPort, TestRenderer, VirtualDOMEvent, run_sync
+
+        history = FakeHistoryPort(mode="history")
+        r = Router(
+            RouterPage(path="/home", component=MagicMock(spec=object)),
+            RouterPage(path="/next", component=MagicMock(spec=object)),
+            history=history,
+            preload=False,
+        )
+        called_paths: list[str] = []
+        r.preload_route = called_paths.append  # type: ignore[method-assign]
+        to_sig = Signal("/home")
+
+        @define_component()
+        def LinkHost(_: ComponentContext[None]):
+            return TypedRouterLink(to=to_sig, text=["Go"])
+
+        parent_scope = DIScope({_ROUTER_KEY: r, RouterKey: r, HISTORY_PORT_KEY: history})
+        with TestRenderer.render(LinkHost, parent_scope=parent_scope) as res:
+            anchor = res.query_selector("a")
+            assert anchor is not None
+            anchor.dispatchEvent(VirtualDOMEvent("mouseenter"))
+            anchor.dispatchEvent(VirtualDOMEvent("focus"))
+            assert called_paths == ["/home", "/home"]
+
+            to_sig.value = "/next"
+            run_sync(res._scope.inject(ASYNC_SCHEDULER_PORT_KEY).drain())
+            anchor = res.query_selector("a")
+            assert anchor is not None
+            anchor.dispatchEvent(VirtualDOMEvent("mouseenter"))
+            anchor.dispatchEvent(VirtualDOMEvent("focus"))
+            assert called_paths == ["/home", "/home", "/next", "/next"]
+
+    def test_mouseenter_and_focus_call_preload_route_with_resolved_params(self):
+        r = _make_router(mode="history")
+        called_paths: list[str] = []
+        r.preload_route = called_paths.append  # type: ignore[method-assign]
+        with DIScope({_ROUTER_KEY: r}):
+            params = Signal({"id": "42"})
+            link = TypedRouterLink(
+                to="/users/{id}?tab=bio#profile",
+                text=["User"],
+                path_params=params,
+            )
+            link._event_handlers["mouseenter"](FakeDOMEvent())
+            link._event_handlers["focus"](FakeDOMEvent())
+        assert called_paths == ["/users/42", "/users/42"]

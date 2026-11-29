@@ -21,7 +21,6 @@ from webcompy.elements.typealias._element_property import (
     ElementChildren,
 )
 from webcompy.elements.types._element import Element
-from webcompy.router._lazy import LazyComponentGenerator
 from webcompy.router._pages import WebComPyRouterException
 from webcompy.signal import Computed, SignalBase, computed_property
 
@@ -72,7 +71,11 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         super().__init__(
             "a",
             attrs=self._generate_attrs(),
-            events={"click": self._on_click, "mouseenter": self._on_mouseenter},
+            events={
+                "click": self._on_click,
+                "mouseenter": self._on_preload_trigger,
+                "focus": self._on_preload_trigger,
+            },
             children=self._generate_children(),
         )
         if self._class_attr is not None:
@@ -84,7 +87,11 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
 
     async def _refresh(self, *_: Any):
         self._attrs = self._generate_attrs()
-        self._event_handlers = {"click": self._on_click, "mouseenter": self._on_mouseenter}
+        self._event_handlers = {
+            "click": self._on_click,
+            "mouseenter": self._on_preload_trigger,
+            "focus": self._on_preload_trigger,
+        }
         self._init_children(self._generate_children())
         await self._render()
 
@@ -109,12 +116,15 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         params = None if self._params is None else dict(self._params.value.items())
         self._router.__set_path__(href, params)
 
-    def _on_mouseenter(self, _ev=None):
-        to_path = self._to.value if isinstance(self._to, SignalBase) else self._to
-        path = to_path.split("?")[0].split("#")[0]
-        target = self._router._get_component_for_path(path)
-        if isinstance(target, LazyComponentGenerator):
-            target._preload()
+    def _on_preload_trigger(self, _ev: Any = None) -> None:
+        try:
+            path = self._target_path()
+        except (KeyError, IndexError, ValueError):
+            to_path = self._to.value if isinstance(self._to, SignalBase) else self._to
+            path = to_path.split("?", 1)[0].split("#", 1)[0]
+        self._router.preload_route(path)
+
+    _on_mouseenter = _on_preload_trigger
 
     def _target_path(self) -> str:
         to = self._to.value if isinstance(self._to, SignalBase) else self._to
