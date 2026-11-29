@@ -93,6 +93,16 @@ def end_defer_after_rendering() -> list[Callable[[], None]]:
     return []
 
 
+def _find_staging_deferred_callbacks(element: ElementAbstract) -> list[Callable[..., Any]] | None:
+    current: ElementAbstract | None = element
+    while current is not None:
+        callbacks = getattr(current, "_staging_deferred_callbacks", None)
+        if callbacks is not None:
+            return cast("list[Callable[..., Any]]", callbacks)
+        current = getattr(current, "_parent", None)
+    return None
+
+
 FuncComponentDef: TypeAlias = (
     Callable[[Context[Any]], ComponentTemplateResult]
     | Callable[[Context[Any]], Coroutine[Any, Any, ComponentTemplateResult]]
@@ -438,6 +448,10 @@ class Component(ElementBase):
             return
         await super()._render()
         on_after = self._property["on_after_rendering"]
+        staging_callbacks = _find_staging_deferred_callbacks(self)
+        if staging_callbacks is not None:
+            staging_callbacks.append(on_after)
+            return
         app = _active_app_context.get() or _get_app_instance()
         if app is not None and app._defer_depth > 0:
             app._deferred_callbacks.append(on_after)

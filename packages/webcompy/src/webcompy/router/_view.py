@@ -2,23 +2,66 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from contextlib import suppress
 from inspect import iscoroutinefunction
-from typing import cast
+from typing import Any, cast
 
 from webcompy.components._component import end_defer_after_rendering, start_defer_after_rendering
 from webcompy.di import inject
 from webcompy.di._exceptions import InjectionError
 from webcompy.di._keys import _ROUTER_KEY
+from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.types._abstract import ElementAbstract
+from webcompy.elements.types._base import ElementWithChildren
 from webcompy.elements.types._dynamic import DynamicElement, _position_element_nodes
 from webcompy.elements.types._error_boundary import ErrorBoundaryElement
-from webcompy.ports._keys import HOST_PORT_KEY
+from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.router._context import TypedRouterContext
 from webcompy.router._router import RouteMatch
 from webcompy.signal import Computed
+
+
+class _StagingParent(ElementWithChildren):
+    def __init__(self, router_view: RouterView) -> None:
+        super().__init__()
+        self._parent = router_view
+        self._children = []
+        self._staging_deferred_callbacks: list[Callable[..., Any]] = []
+
+    def _create_node(self) -> DOMNode:
+        return inject(DOM_PORT_KEY).create_element("div")
+
+    def _init_node(self) -> DOMNode:
+        return self._create_node()
+
+    def _get_belonging_component(self) -> str:
+        return self._parent._get_belonging_component()
+
+    def _get_belonging_components(self) -> tuple[Any, ...]:
+        return self._parent._get_belonging_components()
+
+    def _re_index_children(self, recursive: bool = False) -> None:
+        pass
+
+
+def _get_current_task() -> asyncio.Task[Any] | None:
+    try:
+        return asyncio.current_task()
+    except RuntimeError:
+        return None
+
+
+def _dispose_staged_candidate(
+    staging: _StagingParent,
+    candidate: ErrorBoundaryElement,
+) -> None:
+    with suppress(Exception):
+        candidate._remove_element(True, True)
+    staging._children = []
+    staging._node_cache = None
 
 
 class RouterView(DynamicElement):
@@ -45,7 +88,19 @@ class RouterView(DynamicElement):
         self._mounted_identity = None
         self._signal_activated = False
         self._navigation_generation = 0
+        self._inflight_task: asyncio.Task[Any] | None = None
+        self._superseded_tasks: set[asyncio.Task[Any]] = set()
+        self._view_destroyed = False
         super().__init__()
+
+    def _cancel_inflight_render(self) -> None:
+        task = self._inflight_task
+        current = _get_current_task()
+        if task is not None and task is not current and not task.done():
+            self._superseded_tasks.add(task)
+            task.cancel()
+        if task is not current:
+            self._inflight_task = None
 
     def _count_router_view_ancestors(self) -> int:
         depth = 0
@@ -102,11 +157,26 @@ class RouterView(DynamicElement):
             ancestor = getattr(ancestor, "_parent", None)
         return False
 
-    def _get_or_create_component(self, match: RouteMatch | None):
+    def _build_default_identity(self) -> tuple[Any, ...]:
+        current_path, search = self._router._get_current_path()
+        query = self._router._parse_query(search)
+        return ("__default__", current_path, tuple(sorted(query.items())))
+
+    def _resolve_target(
+        self,
+        match: RouteMatch | None,
+    ) -> tuple[int, tuple[Any, ...] | None, Callable[[], ElementChildren] | None]:
         depth = self._count_router_view_ancestors()
         if match is None or depth >= len(match.chain):
             if match is None and depth == 0:
-                return self._get_or_create_default_component(depth)
+                return depth, self._build_default_identity(), self._create_default_component
+            return depth, None, None
+        identity = self._build_identity(match, depth)
+        return depth, identity, lambda: self._create_level_component(match, depth)
+
+    def _get_or_create_component(self, match: RouteMatch | None):
+        depth, identity, generator = self._resolve_target(match)
+        if generator is None or identity is None:
             if self._mounted_component is not None:
                 self._mounted_component._remove_element()
                 self._mounted_component = None
@@ -114,13 +184,12 @@ class RouterView(DynamicElement):
                 self._mounted_depth = None
             return None
 
-        identity = self._build_identity(match, depth)
         if self._mounted_component is not None and identity == self._mounted_identity:
             return self._mounted_component
 
         if self._mounted_component is not None:
             self._mounted_component._remove_element()
-        boundary = self._create_level_boundary(lambda: self._create_level_component(match, depth))
+        boundary = self._create_level_boundary(generator)
         self._mounted_component = boundary
         self._mounted_identity = identity
         self._mounted_depth = depth
@@ -138,20 +207,6 @@ class RouterView(DynamicElement):
 
     def _create_level_boundary(self, generator: Callable[[], ElementChildren]) -> ErrorBoundaryElement:
         return ErrorBoundaryElement(children=generator, fallback=lambda error, reset: None)
-
-    def _get_or_create_default_component(self, depth: int):
-        current_path, search = self._router._get_current_path()
-        query = self._router._parse_query(search)
-        identity = ("__default__", current_path, tuple(sorted(query.items())))
-        if self._mounted_component is not None and identity == self._mounted_identity:
-            return self._mounted_component
-        if self._mounted_component is not None:
-            self._mounted_component._remove_element()
-        boundary = self._create_level_boundary(self._create_default_component)
-        self._mounted_component = boundary
-        self._mounted_identity = identity
-        self._mounted_depth = depth
-        return boundary
 
     def _create_default_component(self) -> ElementChildren:
         result: ElementChildren = self._router.__default__()
@@ -171,36 +226,7 @@ class RouterView(DynamicElement):
                 self._children = [component]
         await super()._render()
 
-    async def _on_match_changed(self, match: RouteMatch | None):
-        self._navigation_generation += 1
-        generation = self._navigation_generation
-        self._cancel_pending_render_tasks()
-        if self._ancestor_will_remount(match):
-            return
-        old_component = self._mounted_component
-        new_component = self._get_or_create_component(match)
-        if new_component is old_component:
-            return
-        if new_component is None:
-            self._children = []
-            parent_node = self._parent._get_node()
-            _position_element_nodes(self, parent_node, self._node_idx)
-            self._parent._re_index_children(False)
-            return
-        new_component._parent = self
-        new_component._node_idx = self._node_idx
-        self._children = [new_component]
-
-        start_defer_after_rendering()
-        try:
-            await new_component._render()
-        except BaseException:
-            end_defer_after_rendering()
-            raise
-        deferred = end_defer_after_rendering()
-
-        if generation != self._navigation_generation:
-            return
+    def _schedule_deferred_callbacks(self, deferred: list[Callable[..., Any]]) -> None:
         for callback in deferred:
             if iscoroutinefunction(callback):
                 from webcompy.aio._aio import aio_run
@@ -208,9 +234,82 @@ class RouterView(DynamicElement):
                 callback = lambda cb=callback: aio_run(cb())
             inject(HOST_PORT_KEY).schedule_macro_task(callback)
 
+    async def _on_match_changed(self, match: RouteMatch | None):
+        self._navigation_generation += 1
+        generation = self._navigation_generation
+        self._cancel_pending_render_tasks()
+        self._cancel_inflight_render()
+        if self._view_destroyed or self._ancestor_will_remount(match):
+            return
+        depth, identity, generator = self._resolve_target(match)
+        if generator is None or identity is None:
+            if self._mounted_component is not None:
+                self._mounted_component._remove_element()
+                self._mounted_component = None
+                self._mounted_identity = None
+                self._mounted_depth = None
+            self._children = []
+            parent_node = self._parent._get_node()
+            _position_element_nodes(self, parent_node, self._node_idx)
+            self._parent._re_index_children(False)
+            return
+        if self._mounted_component is not None and identity == self._mounted_identity:
+            return
+
+        staging = _StagingParent(self)
+        new_component = self._create_level_boundary(generator)
+        new_component._parent = staging
+        new_component._node_idx = 0
+        staging._children = [new_component]
+
+        current_task = _get_current_task()
+        if current_task is not None:
+            self._inflight_task = current_task
+
+        start_defer_after_rendering()
+        try:
+            await new_component._render()
+        except asyncio.CancelledError:
+            _dispose_staged_candidate(staging, new_component)
+            if current_task is not None and current_task in self._superseded_tasks:
+                self._superseded_tasks.discard(current_task)
+                if hasattr(current_task, "uncancel"):
+                    current_task.uncancel()
+                return
+            raise
+        except BaseException:
+            _dispose_staged_candidate(staging, new_component)
+            raise
+        finally:
+            if self._inflight_task is current_task:
+                self._inflight_task = None
+            if current_task is not None:
+                self._superseded_tasks.discard(current_task)
+            fallback_deferred = end_defer_after_rendering()
+
+        if self._view_destroyed or generation != self._navigation_generation:
+            _dispose_staged_candidate(staging, new_component)
+            return
+
+        old_component = self._mounted_component
+        if old_component is not None:
+            old_component._remove_element()
+        staging._children = []
+        staging._node_cache = None
+        new_component._parent = self
+        new_component._node_idx = self._node_idx
+        self._mounted_component = new_component
+        self._mounted_identity = identity
+        self._mounted_depth = depth
+        self._children = [new_component]
+        new_component._re_index_children(True)
+
         parent_node = self._parent._get_node()
         _position_element_nodes(self, parent_node, self._node_idx)
         self._parent._re_index_children(False)
+
+        deferred = [*staging._staging_deferred_callbacks, *fallback_deferred]
+        self._schedule_deferred_callbacks(deferred)
 
     def _on_navigate_attempt(self, _path: str) -> None:
         boundary = self._mounted_component
@@ -239,17 +338,14 @@ class RouterView(DynamicElement):
         deferred = end_defer_after_rendering()
         if generation != self._navigation_generation:
             return
-        for callback in deferred:
-            if iscoroutinefunction(callback):
-                from webcompy.aio._aio import aio_run
-
-                callback = lambda cb=callback: aio_run(cb())
-            inject(HOST_PORT_KEY).schedule_macro_task(callback)
         parent_node = self._parent._get_node()
         _position_element_nodes(self, parent_node, self._node_idx)
         self._parent._re_index_children(False)
+        self._schedule_deferred_callbacks(deferred)
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
+        self._view_destroyed = True
+        self._cancel_inflight_render()
         with suppress(ValueError):
             self._router.after_route_change.remove(self._on_navigate_attempt)
         super()._remove_element(recursive, remove_node)

@@ -51,27 +51,25 @@ See `proposal.md` (`Why`) for motivation. Under current `main` (`packages/webcom
   - Keep `_ancestor_will_remount(match)` accurate: since ancestor `RouterView._mounted_identity` stays equal to the committed ancestor until swap, child views still correctly detect whether an ancestor is remounting vs preserving.
 
 ### 3. In-Flight Render Task Cancellation & Defer-Scope Safety
-- **Decision**: Add `self._inflight_render_task: asyncio.Task[None] | None = None` on `RouterView`:
-  - At the beginning of `_on_match_changed` and `_remove_element`, cancel `self._inflight_render_task` if present and not done (do not wait synchronously; the task's `except asyncio.CancelledError` handler cleans up its own staging component).
-  - Inside `_on_match_changed`, wrap `new_component._render()` in `asyncio.create_task(...)` stored in `self._inflight_render_task`, wrapped inside a balanced `start_defer_after_rendering()` / `try: ... except BaseException: ... finally: ...` defer scope:
-    - Wait: keep `start_defer_after_rendering()` carefully paired around the synchronous portions or restore `deferred = end_defer_after_rendering()` in `try/finally` across the `await render_task` just as `_view.py:194-200` does today!
-    - On `asyncio.CancelledError`: call `end_defer_after_rendering()` (discarding stale deferred hooks), destroy the unmounted candidate via `new_component._remove_element(True, True)` (suppressing cleanup errors if partially initialized), decrement `Router` pending swap counter if tracked, and **return cleanly** (do NOT re-raise `CancelledError` out of `_on_match_changed`, because callers like reactive signal hooks and `asyncio.gather(view._on_match_changed(slow), view._on_match_changed(fast))` expect superseded handlers to exit cleanly).
-    - Also guard against the `asyncio.gather` test pattern where an *outer* navigation supersedes via `generation != self._navigation_generation` even if cancellation hasn't interrupted yet: if `generation != self._navigation_generation` after `await render_task` resolves, discard `deferred` callbacks, destroy `new_component._remove_element(True, True)`, and return without touching `self._mounted_component` or the DOM.
+- **Decision**: Add `self._inflight_task: asyncio.Task[Any] | None = None`, `self._superseded_tasks: set[asyncio.Task[Any]] = set()`, and `self._view_destroyed: bool = False` on `RouterView`:
+  - Keeping async scheduling routed through `AsyncSchedulerPort` / `aio_run` (per `async-scheduler/spec.md`, no bare `asyncio.create_task` / `asyncio.ensure_future`), `_on_match_changed` captures `_get_current_task()` (`asyncio.current_task()` when a loop is running) into `self._inflight_task` right before `await new_component._render()`.
+  - At the beginning of `_on_match_changed` and `_remove_element`, `_cancel_inflight_render()` checks if `self._inflight_task` is a different active task, records it in `self._superseded_tasks`, and cancels it (`task.cancel()`).
+  - `_StagingParent` holds an instance-scoped `_staging_deferred_callbacks: list[Callable[..., Any]]` bucket (no module-level globals). `Component._render()` detects an enclosing `_StagingParent` along `_parent` and appends `on_after_rendering` callbacks directly to that staging bucket, completely isolating concurrent or cancelled staged renders from `app._deferred_callbacks`.
+  - `_on_match_changed` still wraps `await new_component._render()` inside `start_defer_after_rendering()` / `finally: fallback_deferred = end_defer_after_rendering()` so `app._defer_depth` always returns cleanly to `0`:
+    - On `asyncio.CancelledError`: dispose the staged candidate (`new_component._remove_element(True, True)`, clearing staging children and `_node_cache`), and if `current_task in self._superseded_tasks`, discard it, call `current_task.uncancel()`, and **return cleanly** (do NOT re-raise `CancelledError` out of `_on_match_changed`, because callers like signal dispatchers and `asyncio.gather(view._on_match_changed(slow), view._on_match_changed(fast))` expect superseded handlers to exit cleanly). External non-superseded cancellations still propagate after cleanup.
+    - Also guard against uncancelled overlap where an *outer* navigation supersedes via `generation != self._navigation_generation` (or `self._view_destroyed`): dispose the staged subtree and return without touching `self._mounted_component`, live DOM, or scheduling deferred callbacks.
   - Note: cancelling a coroutine task aborts slow async setups (like `load_markdown_document`) at their `await fetch()` suspension point before spending CPU parsing Markdown or mutating `document.title` (`context.set_title`).
 
 ### 4. Atomic Commit Sequence
-- **Decision**: Once `await render_task` completes and `generation == self._navigation_generation`:
-  1. Clear `self._inflight_render_task` (if it points to this task).
-  2. Destroy `old_component`: if `old_component is not None`: `old_component._remove_element()`.
-  3. Commit identity & ownership:
-     - `self._mounted_component = new_component`
-     - `self._mounted_identity = identity`
-     - `self._mounted_depth = depth`
-     - Attach `new_component._parent = self`, `new_component._node_idx = self._node_idx`, `self._children = [new_component]` (if `new_component` is `ErrorBoundaryElement` wrapping children, its `_node_cache`/children were already built on the scratch parent; `_position_element_nodes(self, parent_node, self._node_idx)` moves each root DOM node from the scratch `div` directly into `parent_node` at the exact sibling indices and sets `node.parentNode` cleanly!).
-     - Call `self._parent._re_index_children(False)` and `new_component._re_index_children(False)` if needed so internal child indices align with `self._node_idx`.
-     - Verify `Element._mount_node()` / `_position_element_nodes()` handles moving already-`_mounted == True` child nodes out of the scratch `div` into `parent_node`: inspect `_dynamic.py:282-292` — `_position_element_nodes` checks `ref_node = parent_node.childNodes[start_idx]` and calls `parent_node.insertBefore(node, ref_node)` or `parent_node.appendChild(node)` **unconditionally whenever `node` exists**, which in DOM removes `node` from the scratch `div` and inserts it at the exact position in `parent_node`! Verify `ElementAbstract._parent` is restored so any future reactive signal updates (`node = self._get_node()`) and index updates work seamlessly, and confirm `FragmentElement` / `DynamicElement` / `Component` nested inside `new_component` do not hold stale references to `_StagingParent` (remember `Component._parent` is `ErrorBoundaryElement`, whose `_parent` is `RouterView`, so re-parenting `new_component._parent = self` fixes the entire chain up to `RouterView`, AND verify whether `ErrorBoundaryElement._render()` previously called `self._parent._re_index_children(False)` safely while staged).
-  4. Schedule deferred `on_after_rendering` callbacks via `inject(HOST_PORT_KEY).schedule_macro_task(...)`.
-  5. Notify `self._router._end_pending_view_swap()` so deferred scroll restoration can execute immediately after the new DOM nodes exist at their real dimensions.
+- **Decision**: Once `await new_component._render()` completes and `not self._view_destroyed and generation == self._navigation_generation`:
+  1. Destroy `old_component`: if `old_component is not None`: `old_component._remove_element()`.
+  2. Commit identity & ownership:
+     - Clear `staging._children = []` and `staging._node_cache = None`.
+     - Attach `new_component._parent = self`, `new_component._node_idx = self._node_idx`, `self._mounted_component = new_component`, `self._mounted_identity = identity`, `self._mounted_depth = depth`, `self._children = [new_component]`.
+     - Re-index children recursively (`new_component._re_index_children(True)`) so child elements align cleanly with `self._node_idx` (e.g., when `RouterView` follows sibling nodes inside a container).
+  3. Move staged DOM nodes atomically into `parent_node` at `self._node_idx` via `_position_element_nodes(self, parent_node, self._node_idx)` and re-index sibling children on `self._parent._re_index_children(False)`.
+  4. Schedule deferred `on_after_rendering` callbacks (`[*staging._staging_deferred_callbacks, *fallback_deferred]`) via `inject(HOST_PORT_KEY).schedule_macro_task(...)` AFTER live DOM positioning (so `HostPort` implementations that execute synchronously in tests observe the swapped DOM).
+  5. Release the swap-pending token on `Router` so deferred scroll restoration executes immediately after the new DOM nodes exist at their real dimensions.
 
 ### 5. Scroll Restoration Synchronization (`HistoryPort` / `BrowserScrollManager` / `Router`)
 - **Decision**:
