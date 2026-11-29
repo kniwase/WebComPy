@@ -183,10 +183,10 @@ def render_llms_txt() -> str:
     optional_lines.extend(
         [
             f"- [Compact Context Bundle]({SITE_BASE_URL}/llms-small.txt): "
-            "Single-file bundle containing concepts, API cheat sheet, Getting Started, Basic Usage, "
-            "and Server & Tooling (~40K-50K tokens).",
+            "Smaller single-file alternative to llms-full.txt containing Getting Started, Basic Usage, "
+            "and Server & Tooling (larger than this index; hundreds of KB).",
             f"- [Full Context Bundle]({SITE_BASE_URL}/llms-full.txt): "
-            f"Complete single-file bundle concatenating all {len(pages)} documentation pages with runnable demo sources.",
+            f"Complete single-file bundle concatenating all {len(pages)} documentation pages with runnable demo sources (~1 MB+).",
         ]
     )
     parts.append("\n".join(optional_lines))

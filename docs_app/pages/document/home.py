@@ -74,17 +74,17 @@ def DocumentHomePage(context: ComponentContext[RouterContext]):
                     html.LI(
                         {},
                         DocsLink({"href": "/llms.txt", "text": "/llms.txt"}),
-                        " — concise overview, essential API cheat sheet, and Markdown index",
+                        " — index only: overview, essential API cheat sheet, and .md links (smallest file, tens of KB)",
                     ),
                     html.LI(
                         {},
                         DocsLink({"href": "/llms-small.txt", "text": "/llms-small.txt"}),
-                        " — compact bundle (Getting Started, Basic Usage, Server & Tooling)",
+                        " — compact doc bundle (smaller alternative to llms-full.txt; inlines Getting Started, Basic Usage, and Server & Tooling, hundreds of KB)",
                     ),
                     html.LI(
                         {},
                         DocsLink({"href": "/llms-full.txt", "text": "/llms-full.txt"}),
-                        " — complete documentation bundle with runnable demo sources",
+                        " — complete doc bundle: all documentation pages with runnable demo sources (~1 MB+)",
                     ),
                 ),
                 html.P(

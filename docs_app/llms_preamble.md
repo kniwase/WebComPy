@@ -65,6 +65,7 @@ Serve locally with `uv run python -m webcompy start --dev` or export static HTML
 
 **Context bundles and Markdown endpoints**
 
-- Compact single-file bundle (concepts, Getting Started, Basic Usage, Server & Tooling): https://webcompy.net/llms-small.txt
-- Complete single-file bundle (all documentation pages with runnable demo sources inlined): https://webcompy.net/llms-full.txt
+- Index only (overview, essential API cheat sheet, and `.md` page links — smallest file, tens of KB): https://webcompy.net/llms.txt
+- Compact single-file bundle (smaller alternative to `llms-full.txt` with Getting Started, Basic Usage, and Server & Tooling inlined; larger than the index, hundreds of KB): https://webcompy.net/llms-small.txt
+- Complete single-file bundle (all documentation pages with runnable demo sources inlined; ~1 MB+): https://webcompy.net/llms-full.txt
 - Per-page raw Markdown: append `.md` to any documentation page URL (for example, https://webcompy.net/documents/basic/components.md).

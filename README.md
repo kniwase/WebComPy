@@ -122,7 +122,7 @@ pip install "webcompy @ git+https://github.com/kniwase/WebComPy.git#subdirectory
 - [webcompy.net](https://webcompy.net/)
     * [Documentation](https://webcompy.net/documents/)
     * [Live Examples](https://webcompy.net/documents/examples/todo)
-    * [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) ([compact](https://webcompy.net/llms-small.txt) / [full](https://webcompy.net/llms-full.txt))
+    * [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) — index only; single-file bundles: [compact (`llms-small.txt`)](https://webcompy.net/llms-small.txt) / [full (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
     * [Source codes](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
 
 ## Sample Code
