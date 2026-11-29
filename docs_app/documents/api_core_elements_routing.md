@@ -915,6 +915,18 @@ Resolve lazy route components ahead of navigation.
 
 - `force`: Resolve even when `preload` was disabled at construction.
 
+**`preload_route`** (method)
+
+```python
+def preload_route(self, path: str) -> None
+```
+
+Preload lazy components and declared resources for a route path.
+
+**Args:**
+
+- `path`: Target route path (optional query or hash suffixes are stripped before route matching).
+
 ### RouterContext
 
 ```python

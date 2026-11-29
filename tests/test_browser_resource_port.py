@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from typing import Any
 
@@ -258,3 +259,182 @@ class TestBrowserResourcePortFetchFailures:
         port = BrowserResourcePort(base_url="/")
         with pytest.raises(ResourceNotFoundError):
             await port.load_text("late.html")
+
+
+class _GatedFetchPort:
+    def __init__(self, responses: list[Response] | None = None, side_effect: BaseException | None = None) -> None:
+        self.responses = list(responses or [])
+        self.side_effect = side_effect
+        self.calls: list[str] = []
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def fetch(self, url: str, **_kwargs: Any) -> Response:
+        self.calls.append(url)
+        response = self.responses.pop(0) if self.responses else None
+        self.started.set()
+        await self.release.wait()
+        if self.side_effect is not None:
+            raise self.side_effect
+        assert response is not None
+        return response
+
+
+class TestBrowserResourcePortVersioning:
+    @pytest.mark.asyncio
+    async def test_resource_version_appended_to_url(self, scope_with_fake_fetch):
+        _, fetch_port = scope_with_fake_fetch
+        port = BrowserResourcePort(base_url="/myapp/", resource_version="a1b2c3d4")
+        text = await port.load_text("documents/guide.md")
+        assert text == "from network"
+        assert fetch_port.calls == ["/myapp/_webcompy-resource/documents/guide.md?v=a1b2c3d4"]
+
+    @pytest.mark.asyncio
+    async def test_blank_resource_version_omits_query(self, scope_with_fake_fetch):
+        _, fetch_port = scope_with_fake_fetch
+        port = BrowserResourcePort(base_url="/", resource_version="   ")
+        await port.load_text("documents/guide.md")
+        assert fetch_port.calls == ["/_webcompy-resource/documents/guide.md"]
+
+    @pytest.mark.asyncio
+    async def test_resource_version_is_url_encoded(self, scope_with_fake_fetch):
+        _, fetch_port = scope_with_fake_fetch
+        port = BrowserResourcePort(base_url="/", resource_version="v1+a&b=c")
+        await port.load_text("documents/guide.md")
+        assert fetch_port.calls == ["/_webcompy-resource/documents/guide.md?v=v1%2Ba%26b%3Dc"]
+
+
+class TestBrowserResourcePortDeduplication:
+    @pytest.mark.asyncio
+    async def test_concurrent_preload_and_load_coalesce_into_one_fetch(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = _GatedFetchPort(responses=[_make_response("prefetched body")])
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/", resource_version="deadbeef")
+            preload_task = asyncio.create_task(port.preload(["documents/a.md"]))
+            await fetch_port.started.wait()
+            load_task = asyncio.create_task(port.load_text("documents/a.md"))
+            await asyncio.sleep(0)
+            assert len(fetch_port.calls) == 1
+            fetch_port.release.set()
+            preload_res, loaded = await asyncio.gather(preload_task, load_task)
+            assert preload_res is None
+            assert loaded == "prefetched body"
+            assert fetch_port.calls == ["/_webcompy-resource/documents/a.md?v=deadbeef"]
+            assert port._inflight == {}
+            assert port._preloaded["documents/a.md"] == b"prefetched body"
+        finally:
+            _active_di_scope.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_concurrent_load_text_and_load_bytes_share_single_fetch(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = _GatedFetchPort(responses=[_make_response("shared bytes")])
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/")
+            t1 = asyncio.create_task(port.load_text("shared.txt"))
+            await fetch_port.started.wait()
+            t2 = asyncio.create_task(port.load_bytes("shared.txt"))
+            await asyncio.sleep(0)
+            assert len(fetch_port.calls) == 1
+            fetch_port.release.set()
+            res_text, res_bytes = await asyncio.gather(t1, t2)
+            assert res_text == "shared bytes"
+            assert res_bytes == b"shared bytes"
+        finally:
+            _active_di_scope.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_preload_failure_is_non_fatal_and_clears_inflight(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = FakeFetchPort(response=_make_response("Not Found", status_code=404, ok=False))
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/")
+            await port.preload(["missing.md"])
+            assert port._inflight == {}
+            assert "missing.md" not in port._preloaded
+            with pytest.raises(ResourceNotFoundError):
+                await port.load_text("missing.md")
+            assert len(fetch_port.calls) == 2
+            assert port._inflight == {}
+        finally:
+            _active_di_scope.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_cancelling_follower_keeps_leader_priming_cache(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = _GatedFetchPort(responses=[_make_response("completed body")])
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/")
+            preload_task = asyncio.create_task(port.preload(["doc.md"]))
+            await fetch_port.started.wait()
+            follower = asyncio.create_task(port.load_text("doc.md"))
+            await asyncio.sleep(0)
+            follower.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await follower
+            fetch_port.release.set()
+            await preload_task
+            assert port._preloaded["doc.md"] == b"completed body"
+            assert port._inflight == {}
+            assert await port.load_text("doc.md") == "completed body"
+            assert len(fetch_port.calls) == 1
+        finally:
+            _active_di_scope.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_cancelling_leader_lets_follower_retry_cleanly(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = _GatedFetchPort(
+            responses=[_make_response("unused"), _make_response("recovered body")],
+        )
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/")
+            leader = asyncio.create_task(port.load_text("doc.md"))
+            await fetch_port.started.wait()
+            follower = asyncio.create_task(port.load_text("doc.md"))
+            await asyncio.sleep(0)
+            leader.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await leader
+            fetch_port.release.set()
+            assert await follower == "recovered body"
+            assert port._inflight == {}
+        finally:
+            _active_di_scope.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_concurrent_leader_failure_propagates_to_follower_and_clears_inflight(self):
+        scope = DIScope()
+        scope.provide(RESOURCE_DATA_KEY, {})
+        fetch_port = _GatedFetchPort(responses=[_make_response("Not Found", status_code=404, ok=False)])
+        scope.provide(FETCH_PORT_KEY, fetch_port)
+        token = _active_di_scope.set(scope)
+        try:
+            port = BrowserResourcePort(base_url="/")
+            leader = asyncio.create_task(port.load_text("missing.md"))
+            await fetch_port.started.wait()
+            follower = asyncio.create_task(port.load_text("missing.md"))
+            await asyncio.sleep(0)
+            assert len(fetch_port.calls) == 1
+            fetch_port.release.set()
+            results = await asyncio.gather(leader, follower, return_exceptions=True)
+            assert all(isinstance(r, ResourceNotFoundError) for r in results)
+            assert port._inflight == {}
+        finally:
+            _active_di_scope.reset(token)

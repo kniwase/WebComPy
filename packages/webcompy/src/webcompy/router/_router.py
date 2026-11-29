@@ -356,6 +356,18 @@ class Router:
         else:
             accumulated = parent_accumulated
 
+        page_resources = page.get("resources")
+        if page_resources is not None:
+            if isinstance(page_resources, (str, bytes)) or not isinstance(page_resources, Sequence):
+                raise WebComPyRouterException(
+                    f"RouterPage 'resources' for path {page['path']!r} must be a sequence of resource paths"
+                )
+            for item in page_resources:
+                if not isinstance(item, str):
+                    raise WebComPyRouterException(
+                        f"RouterPage 'resources' items for path {page['path']!r} must be strings"
+                    )
+
         node = RouteNode(segment=segment, component=page["component"], page=page)
         level_param_names = _get_path_params(segment)
         chain = (*chain_so_far, node)
@@ -554,13 +566,70 @@ class Router:
                 if app is not None:
                     app._record_phase("lazy_preloaded")
 
-    def _get_component_for_path(self, path: str) -> ComponentGenerator[RouterContext] | None:
+    def _resolve_chain_for_path(self, path: str) -> tuple[RouteNode, ...] | None:
         clean_path = path
+        if self.__mode__ == "hash" and clean_path.startswith("#"):
+            clean_path = clean_path[1:]
+        clean_path = clean_path.split("?", 1)[0].split("#", 1)[0]
         if self.__mode__ == "history" and self.__base_url__:
             clean_path = self._base_url_stripper(clean_path)
         clean_path = clean_path.strip("/")
-        for route in self.__routes__:
-            _, matcher, _, component, _ = route
+        for i, route in enumerate(self.__routes__):
+            _, matcher, _, _, _ = route
             if matcher(clean_path):
-                return component
+                return self.__chains__[i].chain
         return None
+
+    def preload_route(self, path: str) -> None:
+        """Preload lazy components and declared resources for a route path.
+
+        Resolves any unresolved ``LazyComponentGenerator`` nodes across the
+        matched route chain and, in browser environments, schedules
+        asynchronous preloading of deduplicated route resources via
+        ``ResourcePort``.
+
+        Args:
+            path: Target route path (optional query or hash suffixes are
+                stripped before route matching).
+
+        """
+        chain = self._resolve_chain_for_path(path)
+        if not chain:
+            return
+
+        from webcompy.di import inject
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, RESOURCE_PORT_KEY
+        from webcompy.router._lazy import LazyComponentGenerator
+        from webcompy.utils._environment import ENVIRONMENT
+
+        seen_lazy: set[int] = set()
+        seen_resources: set[str] = set()
+        resources: list[str] = []
+
+        for node in chain:
+            comp = node.component
+            if (
+                isinstance(comp, LazyComponentGenerator)
+                and comp._resolved is None
+                and not comp._resolve_error
+                and id(comp) not in seen_lazy
+            ):
+                seen_lazy.add(id(comp))
+                with suppress(Exception):
+                    comp._preload()
+            page_resources = node.page.get("resources")
+            if page_resources and not isinstance(page_resources, (str, bytes)):
+                for res_path in page_resources:
+                    if res_path and res_path not in seen_resources:
+                        seen_resources.add(res_path)
+                        resources.append(res_path)
+
+        if resources and ENVIRONMENT == "pyscript":
+            resource_port = inject(RESOURCE_PORT_KEY, default=None)
+            scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+            if resource_port is not None and scheduler is not None:
+                scheduler.schedule(resource_port.preload(tuple(resources)))
+
+    def _get_component_for_path(self, path: str) -> ComponentGenerator[RouterContext] | None:
+        chain = self._resolve_chain_for_path(path)
+        return chain[-1].component if chain else None

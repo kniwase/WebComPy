@@ -62,5 +62,9 @@ class ResourcePort(ABC):
         (or otherwise unresolvable) are not primed; the browser port issues
         a fetch the server rejects, so callers should only pass paths known
         to be allow-listed.
+
+        Args:
+            paths: Package-relative POSIX resource paths to preload.
+
         """
         return None

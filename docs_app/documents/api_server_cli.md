@@ -100,6 +100,7 @@ async def generate_html(
     app_package_path: Path | None = None,
     pwa_enabled: bool = False,
     asset_hashes: dict[str, str] | None = None,
+    resource_version: str | None = None,
 )
 ```
 
@@ -122,6 +123,7 @@ Generate the full HTML document for the application.
 - `app_package_path`: Filesystem path of the app package for template resolution.
 - `pwa_enabled`: Whether to inject PWA manifest and worker registration.
 - `asset_hashes`: Optional mapping of relative asset paths (without leading slash) to short content hashes appended as `?v=<hash>` to matching same-origin `<link href>` and `<script src>` URLs.
+- `resource_version`: Optional aggregate digest for allow-listed package resources, emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -3417,6 +3419,10 @@ async def preload(self, paths: Iterable[str]) -> None
 ```
 
 Prime client-side caches for the given resource paths.
+
+**Args:**
+
+- `paths`: Package-relative POSIX resource paths to preload.
 
 ### Response
 

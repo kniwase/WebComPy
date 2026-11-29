@@ -75,6 +75,55 @@ def test_static_navigation_fetches_resources_on_demand_and_caches(docs_server_ur
 
 
 @pytest.mark.e2e
+def test_hover_and_focus_prefetch_versioned_resources_without_duplicate_fetch(
+    docs_page_on, page, serving_mode, assert_no_console_errors
+):
+    page = docs_page_on("/documents/getting-started/installation")
+    meta_version = page.evaluate(
+        "() => document.querySelector('meta[name=\"webcompy-resource-version\"]')?.getAttribute('content')"
+    )
+    assert isinstance(meta_version, str) and re.fullmatch(r"[0-9a-f]{8}", meta_version) is not None
+
+    resource_requests: list[str] = []
+    page.on(
+        "request",
+        lambda req: resource_requests.append(req.url) if "_webcompy-resource/" in req.url else None,
+    )
+
+    next_link = page.locator(".docs-pager-next a")
+    with page.expect_response(lambda resp: "documents/quickstart.md" in resp.url) as hover_resp_info:
+        next_link.hover()
+
+    hover_resp = hover_resp_info.value
+    assert hover_resp.ok
+    assert "documents/quickstart.md" in hover_resp.url
+    assert f"v={meta_version}" in hover_resp.url
+    if serving_mode == "prod":
+        assert hover_resp.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+    quickstart_before_click = sum(1 for url in resource_requests if "documents/quickstart.md" in url)
+    assert quickstart_before_click == 1
+    next_link.click()
+    page.get_by_role("heading", name="Quickstart").wait_for(state="visible")
+    assert sum(1 for url in resource_requests if "documents/quickstart.md" in url) == 1
+
+    components_link = page.locator('.docs-sidebar-nav a[href*="/documents/basic/components"]').first
+    with page.expect_response(lambda resp: "documents/basic_components.md" in resp.url) as focus_resp_info:
+        components_link.focus()
+
+    focus_resp = focus_resp_info.value
+    assert focus_resp.ok
+    assert f"v={meta_version}" in focus_resp.url
+    if serving_mode == "prod":
+        assert focus_resp.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+    assert sum(1 for url in resource_requests if "documents/basic_components.md" in url) == 1
+    components_link.click()
+    page.get_by_role("heading", name="Components", exact=True).wait_for(state="visible")
+    assert sum(1 for url in resource_requests if "documents/basic_components.md" in url) == 1
+
+
+@pytest.mark.e2e
 def test_docs_page_head_does_not_duplicate_layout_styles(docs_page_on, assert_no_console_errors):
     page = docs_page_on("/documents/api/server-and-cli")
     style_counts = page.evaluate(

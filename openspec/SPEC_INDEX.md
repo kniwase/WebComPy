@@ -162,7 +162,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
 | `forms` | Field wrapper, built-in validators, Form aggregation, `:bind` integration |
 | `head-vdom` | Declarative head element management via `HeadElement` VDOM |
-| `router` | Client-side routing, hash/history modes, path params, RouterLink active state |
+| `router` | Client-side routing, hash/history modes, path params, RouterLink active state, hover/focus chain & resource preloading |
 | `router-hooks` | Navigation lifecycle callbacks |
 | `scroll-restoration` | Window scroll management across navigations: scroll-to-top on push, position restore on Back/Forward, `scrollRestoration="manual"`, config opt-out, post-render scheduling with bounded retry |
 | `app` | Application bootstrapping, hydration, head management |
@@ -170,11 +170,11 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `app-config` | AppConfig, ServerConfig, GenerateConfig dataclasses |
 | `config-separation` | Separation of browser-relevant config from server-only build config |
 | `project-config` | Two-file project configuration |
-| `cli` | Dev server, SSG, project scaffolding, configuration, prod/SSG static and UI CSS cache busting (`?v=<hash>`), and immutable wheel/WASM cache headers |
+| `cli` | Dev server, SSG, project scaffolding, configuration, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable wheel/WASM cache headers |
 | `browser-api` | Browser environment detection and API abstraction |
 | `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser` |
 | `fetch-middleware` | Stackable `FetchMiddleware` chains around `FetchPort.fetch/stream`: registries on DI, plugin hooks, `next(response=...)` interception with hydration/blocked-path delegation, header-commit-time streaming resolution |
-| `resource-port` | Async `ResourcePort` ABC + `ServerResourcePort`/`BrowserResourcePort` for app-package resource files (replaces legacy `load_asset`) |
+| `resource-port` | Async `ResourcePort` ABC + `ServerResourcePort`/`BrowserResourcePort` for app-package resource files, singleflight in-flight deduplication, and versioned `?v=<hash>` fetches (replaces legacy `load_asset`) |
 | `virtual-dom` | Server-side virtual DOM tree for SSG and testing, with CSS selector resolution over the virtual tree |
 | `async` | Async operations, HTTP client integration |
 | `async-scheduler` | `AsyncSchedulerPort` task scheduling interface with render-task scoping (`schedule(coro, *, render=False)` / `await_pending(*, only_render=False)`); browser drain gates the hydration reveal while non-render tasks stay fire-and-forget |

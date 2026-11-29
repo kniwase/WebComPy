@@ -605,6 +605,7 @@ async def generate_html(
     app_package_path: Path | None = None,
     pwa_enabled: bool = False,
     asset_hashes: dict[str, str] | None = None,
+    resource_version: str | None = None,
 ):
     """Generate the full HTML document for the application.
 
@@ -624,6 +625,9 @@ async def generate_html(
         asset_hashes: Optional mapping of relative asset paths (without
             leading slash) to short content hashes appended as ``?v=<hash>``
             to matching same-origin ``<link href>`` and ``<script src>`` URLs.
+        resource_version: Optional aggregate digest for allow-listed package
+            resources, emitted as ``<meta name="webcompy-resource-version">``
+            in non-dev builds.
 
     Returns:
         Rendered HTML string for the document.
@@ -646,6 +650,7 @@ async def generate_html(
             app_package_path,
             pwa_enabled,
             asset_hashes,
+            resource_version,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
@@ -703,6 +708,7 @@ async def _generate_html_impl(
     app_package_path: Path | None = None,
     pwa_enabled: bool = False,
     asset_hashes: dict[str, str] | None = None,
+    resource_version: str | None = None,
 ):
     app = ctx._app
     base_url = ctx.config.base_url
@@ -833,6 +839,14 @@ async def _generate_html_impl(
 
     index_css_href = _append_asset_version(f"{base_url}_webcompy-ui/index.css", base_url, asset_hashes)
 
+    meta_elements: list[_HtmlElement] = [
+        _HtmlElement("meta", {"name": "color-scheme", "content": "light dark"}),
+    ]
+    if not dev_mode and resource_version:
+        meta_elements.append(
+            _HtmlElement("meta", {"name": "webcompy-resource-version", "content": resource_version}),
+        )
+
     document = _HtmlElement(
         "html",
         ctx._root.html_attrs,
@@ -840,7 +854,7 @@ async def _generate_html_impl(
             "head",
             {},
             _HtmlElement("base", {"href": ctx.config.base_url}),
-            _HtmlElement("meta", {"name": "color-scheme", "content": "light dark"}),
+            *meta_elements,
             _HtmlElement(
                 "link",
                 {"rel": "stylesheet", "href": index_css_href},

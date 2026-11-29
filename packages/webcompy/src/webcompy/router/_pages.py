@@ -1,5 +1,6 @@
 """Type declarations for router page tables."""
 
+from collections.abc import Sequence
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentGenerator, WebComPyComponentException
@@ -19,3 +20,4 @@ class RouterPage(RouterPageRequired, total=False):
     path_params: list[dict[str, str]]
     meta: Any
     children: list["RouterPage"]
+    resources: Sequence[str]

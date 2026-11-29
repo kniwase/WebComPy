@@ -126,6 +126,14 @@ class TestValidateManifest:
         with pytest.raises(WebComPyException, match="non-empty string"):
             validate_manifest([_section([_page({"group": 123})])])
 
+    def test_entry_with_invalid_resources_rejected(self) -> None:
+        with pytest.raises(WebComPyException, match="resources"):
+            validate_manifest([_section([_page({"resources": []})])])
+        with pytest.raises(WebComPyException, match="resources"):
+            validate_manifest([_section([_page({"resources": ["/abs.md"]})])])
+        with pytest.raises(WebComPyException, match="resources"):
+            validate_manifest([_section([_page({"resources": "not-a-list"})])])  # type: ignore[typeddict-item]
+
 
 class TestManifestContent:
     def test_source_files_exist_on_disk(self) -> None:
@@ -164,6 +172,21 @@ class TestManifestContent:
         children = route_children()
         assert children[0]["path"] == ""
         assert children[0]["component"]._import_path == DOCS_INDEX["component"]
+        assert "resources" not in children[0]
+
+    def test_route_children_declare_existing_markdown_resources(self) -> None:
+        children = route_children()
+        by_path = {child["path"]: child for child in children}
+        assert "resources" not in by_path[""]
+        for child in children[1:]:
+            resources = child.get("resources")
+            assert isinstance(resources, list) and len(resources) >= 1, f"Missing resources on {child['path']}"
+            for rel_path in resources:
+                assert (DOCS_APP_DIR / rel_path).is_file(), f"Missing declared resource {rel_path} for {child['path']}"
+
+        assert by_path["basic/ui-primitives"]["resources"] == ["documents/ui_primitives.md"]
+        assert by_path["basic/overlay"]["resources"] == ["documents/overlay.md"]
+        assert by_path["basic/disclosure"]["resources"] == ["documents/disclosure.md"]
 
     def test_index_excluded_from_nav_and_pager_pages(self) -> None:
         assert DOCS_INDEX["path"] not in [page["path"] for page in flatten_pages()]
