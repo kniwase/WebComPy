@@ -405,3 +405,54 @@ def test_demo_display_uses_h2_heading(docs_page_on, assert_no_console_errors):
     )
     for prev, nxt in itertools.pairwise(levels):
         assert nxt <= prev + 1, f"Skipped heading level on hello-world: {levels}"
+
+
+@pytest.mark.e2e
+def test_docs_navigation_has_zero_blank_frames(docs_page_on, docs_console_messages, assert_no_console_errors):
+    page = docs_page_on("/documents/getting-started/what-is-webcompy")
+    expect(page.locator("article.prose h1")).to_have_text("What is WebComPy")
+
+    page.evaluate(
+        "() => {"
+        "  const container = document.querySelector('.docs-main');"
+        "  window.__webcompyBlankObserved = false;"
+        "  window.__webcompyHeadingTransitions = 0;"
+        "  let prevHeading = container?.querySelector('article.prose h1')?.textContent?.trim() || '';"
+        "  const observer = new MutationObserver(() => {"
+        "    const h1 = container?.querySelector('article.prose h1');"
+        "    const text = h1 ? (h1.textContent || '').trim() : '';"
+        "    if (!text) {"
+        "      window.__webcompyBlankObserved = true;"
+        "    } else if (text !== prevHeading) {"
+        "      prevHeading = text;"
+        "      window.__webcompyHeadingTransitions += 1;"
+        "    }"
+        "  });"
+        "  if (container) observer.observe(container, { childList: true, subtree: true });"
+        "  window.__webcompyBlankObserver = observer;"
+        "}"
+    )
+
+    sidebar = page.locator(".docs-sidebar")
+    sidebar.get_by_role("link", name="Why WebComPy", exact=True).click()
+    expect(page.locator("article.prose h1")).to_have_text("Why WebComPy")
+
+    sidebar.get_by_role("link", name="Installation", exact=True).click()
+    expect(page.locator("article.prose h1")).to_have_text("Installation")
+
+    sidebar.get_by_role("link", name="Components", exact=True).click()
+    expect(page.locator("article.prose h1")).to_have_text("Components")
+
+    metrics = page.evaluate(
+        "() => {"
+        "  window.__webcompyBlankObserver?.disconnect();"
+        "  return {"
+        "    sawBlank: Boolean(window.__webcompyBlankObserved),"
+        "    transitions: Number(window.__webcompyHeadingTransitions || 0),"
+        "  };"
+        "}"
+    )
+    assert metrics["sawBlank"] is False, "RouterView exposed a blank frame during async docs navigation"
+    assert metrics["transitions"] >= 3
+    assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
+    assert page.locator(".py-error").count() == 0

@@ -2,12 +2,20 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from tests.conftest import FakeBrowserModule, MockHistoryPort
+from webcompy.components import ComponentContext, define_component
+from webcompy.di import DIScope
+from webcompy.di._keys import _ROUTER_KEY
+from webcompy.elements import html
 from webcompy.ports._browser import _raw
 from webcompy.ports._browser._history import BrowserHistoryPort
 from webcompy.ports._history import HistoryPort
 from webcompy.ports._host import HostPort
+from webcompy.router import Router, RouterContext, RouterView
 from webcompy.router._scroll import BrowserScrollManager
+from webcompy_testing import TestRenderer
 
 
 class RecordingScrollManager:
@@ -220,3 +228,171 @@ class TestBrowserScrollManager:
         host.run_all()
         assert window.scroll_calls == [(0, 0)]
         assert host.queue == []
+
+
+class TestScrollWithAsyncRouterView:
+    def test_push_defers_scroll_to_top_until_async_view_commits(self):
+        hist = MockHistoryPort(mode="history")
+        router = Router(history=hist, preload=False)
+        window = FakeScrollWindow(scroll_height=5000, inner_height=1000)
+        window.scrollY = 900
+        host = QueueHostPort()
+        manager = BrowserScrollManager(host, window, router=router)
+
+        finish = router._begin_view_swap()
+        manager.on_push("/a", "/b")
+        assert manager._positions == {"/a": (0, 900)}
+        host.run_all()
+        assert window.scroll_calls == []
+
+        finish()
+        host.run_all()
+        assert window.scroll_calls == [(0, 0)]
+
+    def test_pop_waits_for_async_swap_before_clamping_height(self):
+        hist = MockHistoryPort(mode="history")
+        router = Router(history=hist, preload=False)
+        window = FakeScrollWindow(scroll_height=400, inner_height=1000)
+        host = QueueHostPort()
+        manager = BrowserScrollManager(host, window, router=router)
+        manager._positions["/a"] = (0, 1200)
+
+        finish = router._begin_view_swap()
+        manager.on_pop("/b", "/a")
+        host.run_all()
+        assert window.scroll_calls == []
+
+        window.document.documentElement.scrollHeight = 2500
+        finish()
+        host.run_all()
+        assert window.scroll_calls == [(0, 1200)]
+
+    def test_superseded_navigation_drops_stale_deferred_scroll(self):
+        hist = MockHistoryPort(mode="history")
+        router = Router(history=hist, preload=False)
+        window = FakeScrollWindow(scroll_height=5000, inner_height=1000)
+        host = QueueHostPort()
+        manager = BrowserScrollManager(host, window, router=router)
+        manager._positions["/c"] = (0, 750)
+
+        finish1 = router._begin_view_swap()
+        manager.on_push("/a", "/b")
+
+        finish2 = router._begin_view_swap()
+        manager.on_pop("/b", "/c")
+
+        finish1()
+        host.run_all()
+        assert window.scroll_calls == []
+
+        finish2()
+        host.run_all()
+        assert window.scroll_calls == [(0, 750)]
+
+    @pytest.mark.asyncio
+    async def test_router_view_async_swap_delays_scroll_until_commit(self):
+        import asyncio
+
+        gate = asyncio.Event()
+
+        @define_component()
+        def RootShell(context: ComponentContext[None]):
+            return html.DIV({"data-testid": "shell"}, RouterView())
+
+        @define_component()
+        def PageA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "page-a"}, "a")
+
+        @define_component()
+        async def SlowPageB(context: ComponentContext[RouterContext]):
+            await gate.wait()
+            return html.DIV({"data-testid": "page-b"}, "b")
+
+        pages = [
+            {"path": "/a", "component": PageA},
+            {"path": "/b", "component": SlowPageB},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        window = FakeScrollWindow(scroll_height=5000, inner_height=1000)
+        window.scrollY = 450
+        host = QueueHostPort()
+        manager = BrowserScrollManager(host, window, router=router)
+
+        scope = DIScope()
+        scope.provide(_ROUTER_KEY, router)
+        with TestRenderer.render(RootShell, parent_scope=scope) as result:
+            view = result._instance._children[0]._children[0]
+
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            swap_task = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            manager.on_push("/a", "/b")
+            host.run_all()
+
+            assert manager._positions["/a"] == (0, 450)
+            assert result.find_by_attribute("data-testid", "page-a") is not None
+            assert window.scroll_calls == []
+
+            gate.set()
+            await swap_task
+            host.run_all()
+
+            assert result.find_by_attribute("data-testid", "page-b") is not None
+            assert window.scroll_calls == [(0, 0)]
+
+    @pytest.mark.asyncio
+    async def test_view_teardown_mid_swap_clears_pending_swap_counter(self):
+        import asyncio
+
+        gate = asyncio.Event()
+
+        @define_component()
+        def RootShell(context: ComponentContext[None]):
+            return html.DIV({"data-testid": "shell"}, RouterView())
+
+        @define_component()
+        def PageA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "page-a"}, "a")
+
+        @define_component()
+        async def SlowPageB(context: ComponentContext[RouterContext]):
+            await gate.wait()
+            return html.DIV({"data-testid": "page-b"}, "b")
+
+        pages = [
+            {"path": "/a", "component": PageA},
+            {"path": "/b", "component": SlowPageB},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        window = FakeScrollWindow(scroll_height=5000, inner_height=1000)
+        host = QueueHostPort()
+        manager = BrowserScrollManager(host, window, router=router)
+
+        scope = DIScope()
+        scope.provide(_ROUTER_KEY, router)
+        with TestRenderer.render(RootShell, parent_scope=scope) as result:
+            view = result._instance._children[0]._children[0]
+
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            swap_task = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            manager.on_push("/a", "/b")
+            assert router._has_pending_view_swaps() is True
+
+            view._remove_element()
+            assert router._has_pending_view_swaps() is False
+            host.run_all()
+            assert window.scroll_calls == [(0, 0)]
+
+            await swap_task
+            assert router._pending_view_swaps == 0
