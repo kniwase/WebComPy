@@ -401,3 +401,18 @@ def test_mobile_navbar_icon_buttons_have_consistent_size(docs_app_page, assert_n
     assert tablet_boxes[0]["width"] > 36
     for square_box in tablet_boxes[1:]:
         assert abs(square_box["width"] - 36) <= 1, f"expected 36px square width at 640px viewport, got {square_box}"
+
+
+@pytest.mark.e2e
+def test_home_shared_footer_and_alternate_link(docs_app_page, assert_no_console_errors):
+    alt_link = docs_app_page.locator('head link[rel="alternate"][type="text/markdown"][href="/llms.txt"]')
+    expect(alt_link).to_have_count(1)
+    assert alt_link.get_attribute("href") == "/llms.txt"
+
+    expect(docs_app_page.locator("footer")).to_have_count(1)
+    footer = docs_app_page.locator("footer.footer-strip")
+    expect(footer).to_have_count(1)
+    llms_link = footer.locator('a[href="/llms.txt"]')
+    expect(llms_link).to_have_count(1)
+    expect(llms_link).to_be_visible()
+    expect(llms_link).to_have_text("llms.txt")

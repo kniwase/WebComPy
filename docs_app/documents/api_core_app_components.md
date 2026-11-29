@@ -413,6 +413,8 @@ Application object bootstrapping the root component into the page.
 
 Owns the per-app configuration, router, plugin manager, and RPC registry. Head management and DI provisioning calls are forwarded to the active render context, or deferred until one is created. In the browser, `run` mounts and renders the root component at the configured selector.
 
+See https://webcompy.net/llms.txt for LLM-readable API documentation.
+
 **Args:**
 
 - `root_component`: Generator function producing the root component.
@@ -1309,6 +1311,8 @@ Decorate a setup function into a named component generator.
 The decorator factory must be called (`@define_component(...)`). When `custom_element_name` is provided, its value forms the custom element tag and is validated against the custom-element naming rules; the setup function's name is not compared to it. When omitted, the tag is derived from the decorated function's name by converting PascalCase/camelCase to kebab-case, and only the derived value is validated. Non-round-tripping names such as acronyms are accepted in derived mode.
 
 The component setup function receives the `ComponentContext` and returns the component template. The decorated function keeps its name and becomes callable as `ComponentName(props, slots={...})`.
+
+See https://webcompy.net/llms.txt for LLM-readable component docs.
 
 **Args:**
 

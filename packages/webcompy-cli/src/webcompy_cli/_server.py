@@ -1,11 +1,13 @@
 """ASGI application factory and development server runner."""
 
 import asyncio
+import inspect
 import json
 import logging
 import mimetypes
 import os
 import sys
+from collections.abc import Sequence
 from functools import partial
 from importlib import import_module
 from operator import truth
@@ -43,7 +45,7 @@ from webcompy_cli._pwa import (
 )
 from webcompy_cli._static_files import get_static_files
 from webcompy_cli._utils import discover_config
-from webcompy_cli.config._build_config import WebComPyBuildConfig
+from webcompy_cli.config._build_config import StaticRoute, WebComPyBuildConfig
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import PYSCRIPT_VERSION, generate_html, get_runtime_asset_prefix
 
@@ -56,6 +58,7 @@ class _ServingApp:
     html_generator: partial[Any]
     hash_cache: list[str]
     artifacts: BuildArtifacts
+    static_route_paths: tuple[str, ...]
 
     def __init__(
         self,
@@ -63,11 +66,13 @@ class _ServingApp:
         html_generator: partial[Any],
         hash_cache: list[str],
         artifacts: BuildArtifacts,
+        static_route_paths: tuple[str, ...] = (),
     ) -> None:
         self.asgi = asgi
         self.html_generator = html_generator
         self.hash_cache = hash_cache
         self.artifacts = artifacts
+        self.static_route_paths = static_route_paths
 
 
 def _normalize_mount_prefix(prefix: str) -> str:
@@ -115,6 +120,90 @@ def _resolve_mounts(app: WebComPyApp, build_config: WebComPyBuildConfig) -> list
     return resolved
 
 
+def _resolve_static_routes(
+    app: WebComPyApp,
+    build_config: WebComPyBuildConfig,
+    static_relative_paths: tuple[str, ...],
+    mount_prefixes: tuple[str, ...] = (),
+) -> list[tuple[str, StaticRoute]]:
+    routes_factory = build_config.static_routes
+    if routes_factory is None:
+        return []
+
+    raw_routes = routes_factory()
+    if isinstance(raw_routes, (str, bytes)) or not isinstance(raw_routes, Sequence):
+        raise WebComPyException(
+            "WebComPyBuildConfig.static_routes callable must return a sequence of StaticRoute, "
+            f"got {type(raw_routes).__name__}"
+        )
+
+    page_paths = {route[0].strip("/") for route in (app.routes or []) if route[0].strip("/")}
+    static_file_set = set(static_relative_paths)
+    pwa_outputs = PWA_OUTPUT_NAMES if build_config.pwa.enabled else frozenset()
+    normalized_mounts = tuple(p.strip("/") for p in mount_prefixes if p.strip("/"))
+    seen: set[str] = set()
+    errors: list[str] = []
+    resolved: list[tuple[str, StaticRoute]] = []
+
+    for entry in raw_routes:
+        if not isinstance(entry, StaticRoute):
+            errors.append(f"  expected StaticRoute instance, got {type(entry).__name__}")
+            continue
+        raw_path = entry.path
+        if not raw_path or "\\" in raw_path or raw_path.strip("/") == "":
+            errors.append(f"  {raw_path!r}: virtual static route path must be a non-empty non-root path")
+            continue
+        if raw_path != "/" and raw_path.endswith("/"):
+            errors.append(f"  {raw_path!r}: virtual static route path must not end with '/'")
+            continue
+        if "{" in raw_path or "}" in raw_path:
+            errors.append(f"  {raw_path!r}: virtual static route path must not contain '{{' or '}}' characters")
+            continue
+        rel_path = raw_path.lstrip("/")
+        segments = rel_path.split("/")
+        if any(seg in ("", ".", "..") for seg in segments):
+            errors.append(f"  {raw_path!r}: virtual static route path contains an invalid segment")
+            continue
+        if rel_path.startswith("_webcompy"):
+            errors.append(f"  {raw_path!r}: prefixes starting with '/_webcompy' are reserved by the framework")
+            continue
+        if rel_path in ("index.html", "404.html"):
+            errors.append(f"  {raw_path!r}: collides with framework-generated HTML output '/{rel_path}'")
+            continue
+        if rel_path in seen:
+            errors.append(f"  {raw_path!r}: duplicate virtual static route path")
+            continue
+        if any(other.startswith(rel_path + "/") or rel_path.startswith(other + "/") for other in seen):
+            errors.append(f"  {raw_path!r}: directory prefix overlaps another virtual static route")
+            continue
+        if (
+            rel_path in page_paths
+            or any(page_path.startswith(rel_path + "/") for page_path in page_paths)
+            or any(rel_path == f"{page_path}/index.html" for page_path in page_paths)
+        ):
+            errors.append(f"  {raw_path!r}: collides with page route '/{rel_path}'")
+            continue
+        if rel_path in pwa_outputs:
+            errors.append(f"  {raw_path!r}: collides with framework-generated PWA output '/{rel_path}'")
+            continue
+        if rel_path in static_file_set or any(
+            sf.startswith(rel_path + "/") or rel_path.startswith(sf + "/") for sf in static_file_set
+        ):
+            errors.append(f"  {raw_path!r}: collides with static file '{rel_path}'")
+            continue
+        if any(
+            rel_path == m or rel_path.startswith(m + "/") or m.startswith(rel_path + "/") for m in normalized_mounts
+        ):
+            errors.append(f"  {raw_path!r}: collides with ASGI mount prefix '/{rel_path}'")
+            continue
+        seen.add(rel_path)
+        resolved.append((rel_path, entry))
+
+    if errors:
+        raise WebComPyException("Virtual static route errors detected:\n" + "\n".join(dict.fromkeys(errors)))
+    return resolved
+
+
 def _make_rpc_route(registry: ProcedureRegistry, path: str) -> Route:
     from webcompy_server.rpc import create_dispatcher_app
 
@@ -137,6 +226,8 @@ def create_asgi_app(
 
     Resolves build artifacts, wires static, asset, and resource routes,
     and mounts the HTML and optional RPC and dev-reload routes.
+
+    See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 
     Args:
         app: Application instance to serve.
@@ -404,6 +495,50 @@ def create_asgi_app(
     mount_entries = _resolve_mounts(app, build_config)
     mount_routes: list[BaseRoute] = [Mount(path=prefix, app=mounted) for prefix, mounted in mount_entries]
 
+    virtual_static_entries = _resolve_static_routes(
+        app,
+        build_config,
+        static_relative_paths,
+        mount_prefixes=tuple(prefix for prefix, _ in mount_entries),
+    )
+    virtual_static_routes: list[Route] = []
+    for rel_path, static_route in virtual_static_entries:
+        resolved_media_type = static_route.media_type or mimetypes.guess_type(rel_path)[0] or "application/octet-stream"
+        if resolved_media_type.startswith("text/") and "charset=" not in resolved_media_type.lower():
+            resolved_media_type = f"{resolved_media_type}; charset=utf-8"
+        resolved_cache_control = (
+            static_route.cache_control
+            if static_route.cache_control is not None
+            else ("no-cache, must-revalidate" if artifacts.dev_mode else "public, max-age=0, must-revalidate")
+        )
+        cached_body: list[bytes] = []
+
+        async def send_virtual_static(
+            request: Request,
+            _handler=static_route.handler,
+            _media_type=resolved_media_type,
+            _cache_control=resolved_cache_control,
+            _dev_mode=artifacts.dev_mode,
+            _cache=cached_body,
+        ):
+            if not _dev_mode and _cache:
+                return Response(_cache[0], media_type=_media_type, headers={"Cache-Control": _cache_control})
+
+            if inspect.iscoroutinefunction(_handler):
+                payload = await _handler()
+            else:
+                payload = await asyncio.to_thread(_handler)
+                if inspect.isawaitable(payload):
+                    payload = await payload
+            body = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
+            if not _dev_mode and not _cache:
+                _cache.append(body)
+            return Response(body, media_type=_media_type, headers={"Cache-Control": _cache_control})
+
+        virtual_static_routes.append(Route("/" + rel_path, send_virtual_static))
+        if static_url_prefix:
+            virtual_static_routes.append(Route(static_url_prefix + "/" + rel_path, send_virtual_static))
+
     rpc_routes: list[BaseRoute] = []
     rpc_mount_prefixes: list[str] = []
     rpc_registry = app.rpc
@@ -425,6 +560,7 @@ def create_asgi_app(
         *resource_routes,
         *pwa_routes,
         *static_file_routes,
+        *virtual_static_routes,
         *mount_routes,
         *rpc_routes,
         html_route,
@@ -442,7 +578,13 @@ def create_asgi_app(
             mount_prefixes=[prefix for prefix, _ in mount_entries] + rpc_mount_prefixes,
         )
 
-    return _ServingApp(asgi=asgi, html_generator=html_generator, hash_cache=_hash_cache, artifacts=artifacts)
+    return _ServingApp(
+        asgi=asgi,
+        html_generator=html_generator,
+        hash_cache=_hash_cache,
+        artifacts=artifacts,
+        static_route_paths=tuple(rel_path for rel_path, _ in virtual_static_entries),
+    )
 
 
 async def _pre_render_hash_mode_html(

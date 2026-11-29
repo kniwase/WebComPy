@@ -96,6 +96,7 @@ uv run python -m webcompy inspect verify <url> --expect "h1=Title"              
 | Lint | `ruff check` + `ruff format --check` + browser import-invariant checker |
 | TypeCheck | `pyright` |
 | Generate | `webcompy generate` on docs_app |
+| LLM docs sync | `python3 scripts/check_llms_docs.py` validates `docs_app/llms_preamble.md` and `llms*.txt` budgets |
 | Test | `pytest` with coverage |
 | Browser Tests | `scripts/run-browser-tests.sh`: tests/browser/** inside a real PyScript runtime (allowed to fail initially) |
 | E2E | Playwright-based E2E tests (matrix per group/mode) |
@@ -207,6 +208,8 @@ Reusable domain knowledge lives in `.agents/skills/` as the single source of tru
 5. Run `python3 scripts/check-doc-spec-refs.py` and confirm it passes (validates spec refs, retired API names, `AGENTS.md` <= 24,000 bytes, and SSOT symlink parity)
 
 When a public API is renamed, add the retired name to the blocklist in `scripts/check-doc-spec-refs.py` so docs referencing it fail validation.
+
+When modifying public APIs, core concepts, CLI options, or `docs_app/` pages/demos, keep `docs_app/llms_preamble.md` and `docs_app/_llms.py` accurate and run `python3 scripts/check_llms_docs.py` (see `docs-llms-txt/spec.md` via `openspec/SPEC_INDEX.md`).
 
 ## Language Rules
 

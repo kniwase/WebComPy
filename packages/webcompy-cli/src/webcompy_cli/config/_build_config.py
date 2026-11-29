@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
@@ -9,6 +10,41 @@ from typing import Literal
 
 from webcompy_cli.config._pwa_config import PWAConfig
 from webcompy_cli.config._server_config import LockfileSyncConfig, WebComPyServerConfig
+
+
+@dataclass(frozen=True)
+class StaticRoute:
+    """Programmatic virtual static endpoint served alongside the app.
+
+    Registered as an exact ASGI route during ``create_asgi_app`` and exported
+    into the build output directory by ``generate_static_site``. Production
+    mode caches rendered bytes per route, whereas development mode evaluates
+    the handler on every request.
+
+    Args:
+        path: Non-empty, non-root URL path (e.g. ``"/llms.txt"``). Must not
+            contain ``..`` segments, ``{``/``}`` template braces, trailing
+            slashes, ``/_webcompy*`` reserved prefixes, ``index.html`` /
+            ``404.html``, or directory/mount collisions.
+        handler: Zero-argument sync or async callable returning ``bytes`` or
+            UTF-8 ``str`` content.
+        media_type: Explicit ``Content-Type`` media type, or ``None`` to
+            infer from ``path`` with UTF-8 charset for ``text/*`` responses.
+        cache_control: Explicit ``Cache-Control`` header value, or ``None``
+            to use serving-mode defaults.
+
+    Attributes:
+        path: Normalized target URL path for the virtual static route.
+        handler: Zero-argument sync or async content producer.
+        media_type: Explicit MIME type override, or ``None`` for inference.
+        cache_control: Explicit ``Cache-Control`` override, or ``None``.
+
+    """
+
+    path: str
+    handler: Callable[[], bytes | str | Awaitable[bytes | str]]
+    media_type: str | None = None
+    cache_control: str | None = None
 
 
 class _Sentinel:
@@ -54,6 +90,8 @@ class WebComPyBuildConfig:
         lockfile_sync_config: Configuration for lock file synchronization.
         server: Server configuration.
         pwa: Progressive Web App build configuration.
+        static_routes: Optional zero-argument callable returning virtual
+            ``StaticRoute`` endpoints to serve and export during SSG.
 
     Attributes:
         app_module: Python module containing the application instance.
@@ -82,6 +120,8 @@ class WebComPyBuildConfig:
         lockfile_sync_config: Configuration for lock file synchronization.
         server: Server configuration.
         pwa: Progressive Web App build configuration.
+        static_routes: Optional zero-argument callable returning virtual
+            ``StaticRoute`` endpoints.
 
     """
 
@@ -103,6 +143,7 @@ class WebComPyBuildConfig:
     lockfile_sync_config: LockfileSyncConfig | None = None
     server: WebComPyServerConfig = field(default_factory=WebComPyServerConfig)
     pwa: PWAConfig = field(default_factory=PWAConfig)
+    static_routes: Callable[[], Sequence[StaticRoute]] | None = None
 
     def __post_init__(self):
         if self.resource_transfer not in ("used", "all-text"):

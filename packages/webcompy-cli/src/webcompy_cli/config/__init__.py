@@ -1,6 +1,6 @@
 """Configuration dataclasses for build and server settings."""
 
-from webcompy_cli.config._build_config import WebComPyBuildConfig
+from webcompy_cli.config._build_config import StaticRoute, WebComPyBuildConfig
 from webcompy_cli.config._pwa_config import (
     ManifestConfig,
     ManifestIcon,
@@ -17,6 +17,7 @@ __all__ = [
     "PWAConfig",
     "RuntimeCachingRule",
     "RuntimeCachingStrategy",
+    "StaticRoute",
     "WebComPyBuildConfig",
     "WebComPyServerConfig",
 ]

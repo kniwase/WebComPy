@@ -9,6 +9,7 @@ from typing import Any, cast
 import httpx
 
 from webcompy.app._app import WebComPyApp
+from webcompy.exception import WebComPyException
 from webcompy.router import LazyComponentGenerator
 from webcompy_cli._argparser import get_params
 from webcompy_cli._pwa import (
@@ -32,10 +33,16 @@ async def generate_static_site(app: WebComPyApp | None = None):
     fetches each route via the ASGI app to write ``index.html`` files
     into the distribution directory.
 
+    See https://webcompy.net/llms.txt for LLM-readable SSG CLI docs.
+
     Args:
         app: Application instance to generate. When ``None``, the
             configuration is discovered via ``discover_config`` and CLI
             flags override the build options.
+
+    Raises:
+        WebComPyException: If fetching a registered virtual static route
+            fails with a non-200 HTTP status.
 
     """
     _, args = get_params()
@@ -192,6 +199,17 @@ async def generate_static_site(app: WebComPyApp | None = None):
                 html_path = dist_dir / "index.html"
                 html_path.open("w", encoding="utf8").write(response.text)
                 print(html_path)
+
+            for rel_path in getattr(serving, "static_route_paths", ()):
+                response = await client.get(f"{url_prefix}/{rel_path}")
+                if response.status_code != 200:
+                    raise WebComPyException(
+                        f"Failed to export virtual static route '/{rel_path}': HTTP {response.status_code}"
+                    )
+                dst = dist_dir / rel_path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(response.content)
+                print(dst)
     finally:
         app._ssg_full_text_resources = None
 

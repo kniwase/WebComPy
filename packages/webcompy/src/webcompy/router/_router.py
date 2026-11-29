@@ -76,6 +76,8 @@ class Router:
     guard pipeline before committing navigations through the history
     port.
 
+    See https://webcompy.net/llms.txt for LLM-readable routing docs.
+
     Args:
         *pages: Route page declarations.
         default: Component rendered when no route matches, or ``None``

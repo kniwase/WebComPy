@@ -42,6 +42,12 @@ app.set_head(
                 "rel": "stylesheet",
                 "href": "/_webcompy-ui/prose.css",
             },
+            {
+                "rel": "alternate",
+                "type": "text/markdown",
+                "href": "/llms.txt",
+                "title": "LLM Documentation Index",
+            },
         ],
     }
 )

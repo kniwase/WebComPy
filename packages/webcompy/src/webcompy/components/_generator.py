@@ -567,6 +567,8 @@ def define_component(
     returns the component template. The decorated function keeps its
     name and becomes callable as ``ComponentName(props, slots={...})``.
 
+    See https://webcompy.net/llms.txt for LLM-readable component docs.
+
     Args:
         custom_element_name: Custom element tag name (lowercase, must
             contain a hyphen). Derived from the decorated function's

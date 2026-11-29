@@ -22,6 +22,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/kniwase/WebComPy"
+Documentation = "https://webcompy.net/documents/"
+"LLM Docs" = "https://webcompy.net/llms.txt"
 
 [project.optional-dependencies]
 server = ["webcompy-server"]

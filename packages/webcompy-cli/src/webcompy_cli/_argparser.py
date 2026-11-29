@@ -10,7 +10,11 @@ def get_params() -> tuple[Literal["start", "generate", "init", "lock", "inspect"
         return lambda: subcommand_name
 
     maincommand = "python -m webcompy"
-    parser = ArgumentParser(prog=maincommand, add_help=True)
+    parser = ArgumentParser(
+        prog=maincommand,
+        add_help=True,
+        epilog="Documentation: https://webcompy.net/documents/ | LLM docs: https://webcompy.net/llms.txt",
+    )
     subparsers = parser.add_subparsers()
 
     # start

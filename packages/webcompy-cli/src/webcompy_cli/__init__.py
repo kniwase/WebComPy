@@ -1,4 +1,8 @@
-"""Public entry points for the ``webcompy_cli`` package."""
+"""Public entry points for the ``webcompy_cli`` package.
+
+LLM-friendly documentation is published at https://webcompy.net/llms.txt
+(compact: https://webcompy.net/llms-small.txt, full: https://webcompy.net/llms-full.txt).
+"""
 
 from webcompy_cli._generate import generate_static_site
 from webcompy_cli._inspect import run_inspect

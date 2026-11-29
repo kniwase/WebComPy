@@ -81,6 +81,7 @@ class TestCreateAsgiAppMode:
         build_config.wheel_mode = "bundled"
         build_config.app_package_path = pathlib.Path("/tmp/test_app")
         build_config.static_files_dir = "static"
+        build_config.static_routes = None
         return build_config
 
     def test_prod_mode_excludes_sse_route(self):

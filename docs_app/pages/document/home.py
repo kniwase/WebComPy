@@ -2,7 +2,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.elements import html
 from webcompy.router import RouterContext, RouterLink
 
-from ...components.ui import DocsCard
+from ...components.ui import DocsCard, DocsLink
 from ...docs_manifest import DOCS_SECTIONS
 
 
@@ -60,11 +60,51 @@ def DocumentHomePage(context: ComponentContext[RouterContext]):
         else ()
     )
 
+    llm_card = DocsCard(
+        {"title": "For LLMs & AI Coding Agents"},
+        slots={
+            "default": lambda: html.DIV(
+                {"class": "docs-llm-card"},
+                html.P(
+                    {},
+                    "Machine-readable documentation indexes and context bundles for AI coding assistants:",
+                ),
+                html.UL(
+                    {"class": "docs-cheat-sheet-list"},
+                    html.LI(
+                        {},
+                        DocsLink({"href": "/llms.txt", "text": "/llms.txt"}),
+                        " — index only: overview, essential API cheat sheet, and .md links (smallest file, tens of KB)",
+                    ),
+                    html.LI(
+                        {},
+                        DocsLink({"href": "/llms-small.txt", "text": "/llms-small.txt"}),
+                        " — compact doc bundle (smaller alternative to llms-full.txt; inlines Getting Started, Basic Usage, and Server & Tooling, hundreds of KB)",
+                    ),
+                    html.LI(
+                        {},
+                        DocsLink({"href": "/llms-full.txt", "text": "/llms-full.txt"}),
+                        " — complete doc bundle: all documentation pages with runnable demo sources (~1 MB+)",
+                    ),
+                ),
+                html.P(
+                    {},
+                    "Append ",
+                    html.CODE({}, ".md"),
+                    " to any documentation page URL (for example ",
+                    html.CODE({}, "/documents/basic/components.md"),
+                    ") to fetch clean Markdown directly.",
+                ),
+            )
+        },
+    )
+
     return html.DIV(
         {"class": "docs-index"},
         html.H1({}, "Documentation"),
         html.P({"class": "docs-index-intro"}, "Guides for installing WebComPy and building your first app."),
         *cheat_sheet,
+        llm_card,
         *tuple(
             html.SECTION(
                 {"class": "docs-index-section"},

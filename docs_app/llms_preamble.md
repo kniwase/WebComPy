@@ -1,0 +1,71 @@
+# WebComPy
+
+> WebComPy is a Python frontend framework running entirely in the browser via PyScript/Emscripten with SSR and static site generation (SSG) in standard CPython from a single codebase.
+
+**Core concepts**
+
+- **Dual-environment execution**: The same Python `webcompy` core code renders live DOM nodes in the browser (PyScript/Pyodide) and HTML strings on the server (CPython SSR/SSG), switching port implementations automatically via `platform.system() == "Emscripten"` and dependency injection (`RenderContext`).
+- **Reactivity by default**: `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` track dependencies automatically and update bound DOM text, attributes, lists (`repeat`), and conditional branches (`switch`) without manual DOM orchestration.
+- **Light DOM custom elements**: Components are Python functions decorated with `@define_component()` returning virtual element trees with props, slots, lifecycle hooks (`on_before_rendering`, `on_mounted`, `on_before_destroy`), and component-scoped CSS.
+- **SSR hydration transfer**: State created inside component setup with `use_state`, `use_computed`, `use_reactive_list`, `use_reactive_dict`, and `use_async_result` (and `HttpClient` / `load_text` results) transfers cleanly from SSR/SSG HTML into the browser without flash or double-fetching.
+- **ASGI coexistence**: WebComPy dev/prod servers are standard Starlette ASGI applications that can mount sub-apps (`WebComPyServerConfig.mounts`) or be embedded inside host FastAPI/Starlette applications, alongside typed JSON-RPC (`webcompy.rpc`).
+- **Current installation note**: Until the latest releases are published on PyPI, `webcompy`, `webcompy-server`, `webcompy-cli`, and `webcompy-testing` are installed via GitHub `#subdirectory=packages/<name>` URLs (see Installation), while PyScript resolves `webcompy` from PyPI/wheels.
+
+**Important notes**
+
+- Always call `@define_component()` with parentheses; omitting arguments derives the custom-element tag from the function name (`HomePage` -> `<home-page>`), and passing `"custom-tag"` overrides it explicitly.
+- Create reactive state via `use_state` / `use_reactive_list` / `use_reactive_dict` inside component setup functions when SSR-to-browser value transfer is needed.
+- No JavaScript build step or Node.js bundler is required for WebComPy applications.
+- Keep server/build configuration (`WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`) in `webcompy_config.py`; keep browser-visible runtime config (`WebComPyAppConfig`) in your app module so server-only code never enters the browser wheel.
+- Prefer typed RPC contracts (`Procedure`, `StreamingProcedure`, `Subscription`) bound to `app.rpc` (`ProcedureRegistry`) and called via `RpcHttpClient` / `RpcWsClient` over ad-hoc untyped RPC endpoints.
+
+**Minimal working example**
+
+```python
+from webcompy.app import WebComPyApp
+from webcompy.components import ComponentContext, define_component
+from webcompy.elements import DOMEvent, html
+from webcompy.signal import use_computed, use_state
+
+
+@define_component()
+def CounterApp(context: ComponentContext[None]):
+    count = use_state(lambda: 0)
+    doubled = use_computed(lambda: count.value * 2)
+
+    def increment(_ev: DOMEvent) -> None:
+        count.value += 1
+
+    return html.DIV(
+        {},
+        html.H1({}, "Counter"),
+        html.P({}, "Count: ", count, " (doubled: ", doubled, ")"),
+        html.BUTTON({"@click": increment}, "+1"),
+    )
+
+
+app = WebComPyApp(root_component=CounterApp)
+```
+
+Serve locally with `uv run python -m webcompy start --dev` or export static HTML/wheels with `uv run python -m webcompy generate` (browser-only standalone usage calls `app.run()`).
+
+**Essential API cheat sheet**
+
+| Area | Module | Core Public Symbols | Purpose |
+|---|---|---|---|
+| App & Components | `webcompy.app`, `webcompy.components` | `WebComPyApp`, `WebComPyAppConfig`, `define_component`, `ComponentContext`, `on_before_rendering`, `on_mounted`, `on_before_destroy` | App bootstrap, configuration, Light DOM components, lifecycle hooks |
+| Reactive State | `webcompy.signal` | `Signal`, `Computed`, `ReactiveList`, `ReactiveDict`, `use_state`, `use_computed`, `use_reactive_list`, `use_reactive_dict`, `use_readonly_signal`, `effect` | Reactive state primitives, setup-scoped transfer state, tracked side effects |
+| Elements & Flow | `webcompy.elements` | `html`, `DOMEvent`, `DomNodeRef`, `repeat`, `switch`, `Suspense`, `ErrorBoundary`, `ClientOnly`, `Teleport`, `Transition` | Typed HTML builders, keyed list reconciliation, async/error/portal/animation boundaries |
+| Templates & Assets | `webcompy.template`, `webcompy.resources` | `render_template`, `load_markdown_document`, `css_text`, `load_text`, `load_bytes` | HTML template interpolation, Markdown loading, package resource access |
+| Routing & DI | `webcompy.router`, `webcompy.di` | `Router`, `RouterLink`, `RouterView`, `RouterContext`, `use_router`, `lazy`, `InjectKey`, `provide`, `inject` | History/hash SPA routing, lazy routes, scoped dependency injection |
+| Async, HTTP & Forms | `webcompy.components`, `webcompy.ajax`, `webcompy.forms` | `use_async_result`, `use_async`, `HttpClient`, `Response`, `from_json`, `Field`, `Form`, `use_field`, `use_form`, `required`, `email` | Async setup data, typed HTTP client, reactive fields and validation |
+| Realtime & RPC | `webcompy.realtime`, `webcompy.rpc` | `use_event_source`, `use_websocket`, `Procedure`, `StreamingProcedure`, `Subscription`, `RpcHttpClient`, `RpcWsClient`, `ProcedureRegistry`, `batch`, `notify` | Shared SSE/WebSocket composables and contract-first typed JSON-RPC |
+| UI & i18n | `webcompy.ui`, `webcompy.ui.code_block`, `webcompy.i18n` | `CodeBlock`, `Input`, `Select`, `Modal`, `Drawer`, `Dropdown`, `Tabs`, `Alert`, `Card`, `Spinner`, `use_i18n`, `I18nManager` | First-party accessible UI primitives and SSR-consistent internationalization |
+| Server, CLI & Testing | `webcompy_server`, `webcompy_cli`, `webcompy_cli.config`, `webcompy_testing` | `configure_server_context`, `generate_html`, `create_asgi_app`, `generate_static_site`, `run_server`, `WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`, `PWAConfig`, `TestRenderer`, `create_test_asgi_app`, `render_app_html` | ASGI embedding, dev/prod server, SSG export, headless component & ASGI testing |
+
+**Context bundles and Markdown endpoints**
+
+- Index only (overview, essential API cheat sheet, and `.md` page links — smallest file, tens of KB): https://webcompy.net/llms.txt
+- Compact single-file bundle (smaller alternative to `llms-full.txt` with Getting Started, Basic Usage, and Server & Tooling inlined; larger than the index, hundreds of KB): https://webcompy.net/llms-small.txt
+- Complete single-file bundle (all documentation pages with runnable demo sources inlined; ~1 MB+): https://webcompy.net/llms-full.txt
+- Per-page raw Markdown: append `.md` to any documentation page URL (for example, https://webcompy.net/documents/basic/components.md).

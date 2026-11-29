@@ -378,7 +378,7 @@ uv run python -m webcompy inspect pyexec --repl              # REPL over stdin l
 
 ### Pre-Push Verification (before pushing a branch)
 
-1. **Local CI checks** — use the `webcompy-local-ci` skill (lint, typecheck, unit tests); for browser-runtime changes also run `scripts/run-browser-tests.sh` (probes are hard gate)
+1. **Local CI checks** — use the `webcompy-local-ci` skill (lint, typecheck, unit tests); for browser-runtime changes also run `scripts/run-browser-tests.sh` (probes are hard gate); when changing public APIs, core concepts, or `docs_app/`, update `docs_app/llms_preamble.md` as needed and run `python3 scripts/check_llms_docs.py`
 2. **Code review** — use the `webcompy-review` skill (or the `webcompy-reviewer` agent for sandboxed invocation)
 
 ### PR Lifecycle

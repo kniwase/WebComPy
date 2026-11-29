@@ -34,6 +34,8 @@ lock = ["packaging"]
 
 [project.urls]
 Homepage = "https://github.com/kniwase/WebComPy"
+Documentation = "https://webcompy.net/documents/"
+"LLM Docs" = "https://webcompy.net/llms.txt"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/webcompy_cli"]

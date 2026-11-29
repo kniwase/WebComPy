@@ -72,6 +72,13 @@ Execute these commands in order. Stop on the first failure unless instructed oth
    - Verifies that committed `docs_app/documents/api_*.md` skeletons match the current resolved public API surface under `packages/*/src`
    - Run whenever `packages/*/src` public symbols/docstrings or `docs_app/documents/api_*.md` were changed
 
+11. **LLM Documentation Sync Check**
+   ```bash
+   python3 scripts/check_llms_docs.py
+   ```
+   - Verifies `docs_app/llms_preamble.md`, manifest/demo resolution, symbol existence against `scripts/_api_surface.py`, and size budgets for `/llms.txt` and `/llms-small.txt`
+   - Run whenever `docs_app/` pages/demos, `docs_app/_llms.py`, `docs_app/llms_preamble.md`, or `packages/*/src` public APIs were changed
+
 ## Reporting Format
 
 After all checks complete, produce a summary:

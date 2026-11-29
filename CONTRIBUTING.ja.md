@@ -271,7 +271,7 @@ AI アシストによるコミットでは、使用したコーディングハ�
 
 ### プッシュ前の確認
 
-1. **ローカル CI チェック** — `webcompy-local-ci` スキルを使用（lint、typecheck、ユニットテスト）
+1. **ローカル CI チェック** — `webcompy-local-ci` スキルを使用（lint、typecheck、ユニットテスト）。公開 API、コアコンセプト、CLI オプション、または `docs_app/` を変更した場合は必要に応じて `docs_app/llms_preamble.md` を更新し、`python3 scripts/check_llms_docs.py` が通ることを確認してください
 2. **コードレビュー** — `webcompy-review` スキルを使用（サンドボックス付きで呼び出す場合は `webcompy-reviewer` エージェント）
 
 ### PR のライフサイクル

@@ -221,7 +221,10 @@ class TestRendererResult:
 
 
 class TestRenderer:
-    """Mount WebComPy components into a fake DOM for assertions."""
+    """Mount WebComPy components into a fake DOM for assertions.
+
+    See https://webcompy.net/llms.txt for LLM-readable testing docs.
+    """
 
     @staticmethod
     def render(

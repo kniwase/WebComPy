@@ -107,6 +107,23 @@ class TestDetectResourcesCustomPatterns:
         )
         assert result == frozenset({"templates/public.html"})
 
+    def test_trailing_double_star_excludes_nested_subdirectories(self, tmp_path) -> None:
+        _make_pkg(
+            tmp_path,
+            {
+                "static/styles/nested/theme.css": "body{}",
+                "static/robots.txt": "User-agent: *",
+                "dist/documents/basic/index.html": "<html/>",
+                "documents/guide.md": "# Guide",
+            },
+        )
+        result = _detect_resources(
+            tmp_path / "pkg",
+            None,
+            ["static/**", "dist/**"],
+        )
+        assert result == frozenset({"documents/guide.md"})
+
     def test_returned_paths_are_posix_relative(self, tmp_path) -> None:
         _make_pkg(tmp_path, {"sub/nested/page.html": "x"})
         result = _detect_resources(tmp_path / "pkg", None, None)

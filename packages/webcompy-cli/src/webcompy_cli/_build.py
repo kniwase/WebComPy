@@ -56,7 +56,7 @@ _ALWAYS_EXCLUDED_SUFFIXES: frozenset[str] = frozenset({".pyc", ".tmp"})
 
 
 def _matches_pattern(rel_posix: str, pattern: str) -> bool:
-    """Match a POSIX-relative path against a glob pattern. ``**/`` at the start is treated as "zero or more path components" (matching files at any depth, including the package root); otherwise pure ``pathlib`` glob semantics apply."""
+    """Match a POSIX-relative path against a glob pattern. ``**/`` at the start is treated as "zero or more path components" (matching files at any depth, including the package root), and trailing ``/**`` matches any descendant path beneath the prefix; otherwise pure ``pathlib`` glob semantics apply."""
     rel_path = Path(rel_posix)
     if pattern.startswith("**/"):
         suffix = pattern[3:]
@@ -67,6 +67,9 @@ def _matches_pattern(rel_posix: str, pattern: str) -> bool:
         # suffix to also match by basename via a multi-component prefix.
         suffix_name = suffix.split("/")[-1]
         return "/" not in suffix and rel_path.match(suffix_name)
+    if pattern.endswith("/**"):
+        prefix = pattern[:-3].strip("/")
+        return rel_posix == prefix or rel_posix.startswith(prefix + "/")
     return rel_path.match(pattern)
 
 

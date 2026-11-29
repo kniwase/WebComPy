@@ -29,6 +29,8 @@ class WebComPyApp:
     browser, ``run`` mounts and renders the root component at the
     configured selector.
 
+    See https://webcompy.net/llms.txt for LLM-readable API documentation.
+
     Args:
         root_component: Generator function producing the root component.
         router: Router defining the application's pages, when any.
