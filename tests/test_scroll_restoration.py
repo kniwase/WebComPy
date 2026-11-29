@@ -396,3 +396,59 @@ class TestScrollWithAsyncRouterView:
 
             await swap_task
             assert router._pending_view_swaps == 0
+
+    @pytest.mark.asyncio
+    async def test_router_view_async_swap_on_pop_defers_scroll_until_commit(self):
+        import asyncio
+
+        gate = asyncio.Event()
+
+        @define_component()
+        def RootShell(context: ComponentContext[None]):
+            return html.DIV({"data-testid": "shell"}, RouterView())
+
+        @define_component()
+        async def AsyncTallPageA(context: ComponentContext[RouterContext]):
+            await gate.wait()
+            return html.DIV({"data-testid": "page-a"}, "a")
+
+        @define_component()
+        def ShortPageB(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "page-b"}, "b")
+
+        pages = [
+            {"path": "/a", "component": AsyncTallPageA},
+            {"path": "/b", "component": ShortPageB},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/b", None)
+        window = FakeScrollWindow(scroll_height=400, inner_height=1000)
+        host = QueueHostPort()
+        manager = BrowserScrollManager(host, window, router=router)
+        manager._positions["/a"] = (0, 1200)
+
+        scope = DIScope()
+        scope.provide(_ROUTER_KEY, router)
+        with TestRenderer.render(RootShell, parent_scope=scope) as result:
+            view = result._instance._children[0]._children[0]
+
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/a", None)
+            match_a = scratch.current_match.value
+
+            swap_task = asyncio.create_task(view._on_match_changed(match_a))
+            await asyncio.sleep(0)
+            manager.on_pop("/b", "/a")
+            host.run_all()
+
+            assert result.find_by_attribute("data-testid", "page-b") is not None
+            assert window.scroll_calls == []
+
+            window.document.documentElement.scrollHeight = 2500
+            gate.set()
+            await swap_task
+            host.run_all()
+
+            assert result.find_by_attribute("data-testid", "page-a") is not None
+            assert window.scroll_calls == [(0, 1200)]

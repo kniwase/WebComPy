@@ -35,7 +35,12 @@ class BrowserScrollManager:
         self._scroll_token += 1
         token = self._scroll_token
         if self._router is not None and self._router._has_pending_view_swaps():
-            self._router._on_view_swaps_settled(lambda: self._schedule(x, y, token=token))
+
+            def _on_settled() -> None:
+                if token == self._scroll_token:
+                    self._schedule(x, y, token=token)
+
+            self._router._on_view_swaps_settled(_on_settled)
             return
         self._schedule(x, y, token=token)
 

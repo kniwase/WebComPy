@@ -38,5 +38,5 @@ When navigating to a route whose setup awaits asynchronous work (such as fetchin
 
 ## Impact
 
-- **Router & Elements (`packages/webcompy`)**: `webcompy/router/_view.py`, `webcompy/router/_router.py`, `webcompy/router/_scroll.py`, `webcompy/ports/_history.py`, `webcompy/ports/_browser/_history.py`.
+- **Router, Components & App (`packages/webcompy`)**: `webcompy/router/_view.py`, `webcompy/router/_router.py`, `webcompy/router/_scroll.py`, `webcompy/components/_component.py`, `webcompy/app/_render_context.py`.
 - **Tests**: Unit tests in `tests/test_router_view.py` and `tests/test_scroll_restoration.py`; browser probe / docs E2E verification (`e2e/docs/test_documents.py` confirming `sawBlank == False` on `docs_app` sibling navigations).

@@ -746,3 +746,163 @@ class TestRouterViewInFlightNavigation:
             assert result.find_by_attribute("data-testid", "preserved-a") is node_a
             assert result.find_by_attribute("data-testid", "slow-b") is None
             assert events == []
+
+    @pytest.mark.asyncio
+    async def test_cancelled_async_route_clears_pre_await_head_entries(self):
+        import asyncio
+
+        from webcompy.di._keys import _HEAD_PROPS_KEY
+
+        gate_b = asyncio.Event()
+
+        @define_component()
+        def HeadPageA(context: ComponentContext[RouterContext]):
+            context.set_title("Page A")
+            context.set_meta("description", {"name": "description", "content": "desc-a"})
+            return html.DIV({"data-testid": "head-a"}, "a")
+
+        @define_component()
+        async def SlowHeadPageB(context: ComponentContext[RouterContext]):
+            context.set_title("Page B")
+            context.set_meta("description", {"name": "description", "content": "desc-b"})
+            context.set_meta("extra", {"name": "extra", "content": "leak"})
+            await gate_b.wait()
+            return html.DIV({"data-testid": "head-b"}, "b")
+
+        pages = [
+            {"path": "/a", "component": HeadPageA},
+            {"path": "/b", "component": SlowHeadPageB},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            head_props = result._scope.inject(_HEAD_PROPS_KEY)
+            assert head_props.title.value == "Page A"
+            assert head_props.head_meta.value == {"description": {"name": "description", "content": "desc-a"}}
+
+            view = result._instance._children[0]._children[0]
+            match_a = router.current_match.value
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            await view._on_match_changed(match_a)
+            await task_b
+
+            assert head_props.title.value == "Page A"
+            assert head_props.head_meta.value == {"description": {"name": "description", "content": "desc-a"}}
+
+    @pytest.mark.asyncio
+    async def test_cancelled_staged_teleport_clears_remote_target(self, monkeypatch):
+        import asyncio
+
+        from webcompy.elements import Teleport
+
+        gate_b = asyncio.Event()
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+
+        def _has_attr(root, name: str, value: str) -> bool:
+            if getattr(root, "getAttribute", None) and root.getAttribute(name) == value:
+                return True
+            return any(_has_attr(root.childNodes[i], name, value) for i in range(root.childNodes.length))
+
+        @define_component()
+        def RouteA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-a"}, "a")
+
+        @define_component()
+        async def AsyncBodyChild(context: ComponentContext[None]):
+            await gate_b.wait()
+            return html.DIV({"data-testid": "async-body"}, "done")
+
+        @define_component()
+        def StagedTeleportRouteB(context: ComponentContext[RouterContext]):
+            return html.DIV(
+                {"data-testid": "route-b"},
+                Teleport({"to": "body"}, html.DIV({"data-testid": "staged-modal"}, "modal")),
+                AsyncBodyChild(None),
+            )
+
+        @define_component()
+        def RouteC(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-c"}, "c")
+
+        pages = [
+            {"path": "/a", "component": RouteA},
+            {"path": "/b", "component": StagedTeleportRouteB},
+            {"path": "/c", "component": RouteC},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+            view = result._instance._children[0]._children[0]
+            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+            scratch._history.navigate("/c", None)
+            match_c = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            assert _has_attr(result.body_node, "data-testid", "staged-modal")
+
+            await view._on_match_changed(match_c)
+            await task_b
+
+            assert not _has_attr(result.body_node, "data-testid", "staged-modal")
+            assert result.find_by_attribute("data-testid", "route-c") is not None
+
+    @pytest.mark.asyncio
+    async def test_on_after_rendering_observes_live_dom_attachment(self):
+        import asyncio
+
+        from webcompy.components._hooks import on_after_rendering
+
+        gate = asyncio.Event()
+        observations: list[tuple[bool, bool]] = []
+
+        @define_component()
+        def RouteA(context: ComponentContext[RouterContext]):
+            return html.DIV({"data-testid": "route-a"}, "a")
+
+        pages = [
+            {"path": "/a", "component": RouteA},
+        ]
+        hist = MockHistoryPort(mode="hash")
+        router = Router(*pages, history=hist, preload=False)
+        hist.navigate("/a", None)
+        with _render(router) as result:
+
+            @define_component()
+            async def AsyncRouteB(context: ComponentContext[RouterContext]):
+                @on_after_rendering
+                def _after():
+                    observations.append(
+                        (
+                            result.find_by_attribute("data-testid", "route-a") is None,
+                            result.find_by_attribute("data-testid", "route-b") is not None,
+                        )
+                    )
+
+                await gate.wait()
+                return html.DIV({"data-testid": "route-b"}, "b")
+
+            pages_with_b = [
+                {"path": "/a", "component": RouteA},
+                {"path": "/b", "component": AsyncRouteB},
+            ]
+            view = result._instance._children[0]._children[0]
+            scratch = Router(*pages_with_b, history=MockHistoryPort(mode="hash"), preload=False)
+            scratch._history.navigate("/b", None)
+            match_b = scratch.current_match.value
+
+            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            await asyncio.sleep(0)
+            gate.set()
+            await task_b
+
+            assert observations == [(True, True)]

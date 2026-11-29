@@ -351,11 +351,19 @@ class Component(ElementBase):
         self._init_children(node._children)
         self._property = property
 
+    def _clear_head_props(self) -> None:
+        if self._head_props is not None:
+            if self._instance_id in self._head_props.titles:
+                del self._head_props.titles[self._instance_id]
+            if self._instance_id in self._head_props.head_metas:
+                del self._head_props.head_metas[self._instance_id]
+
     def _cleanup_pending_async(self):
         if self._pending_async_cleanup_done:
             return
         self._pending_async_cleanup_done = True
         self._pending_async_template = None
+        self._clear_head_props()
         try:
             if self._render_state is not None:
                 hooks = self._render_state.context.__get_lifecyclehooks__()
@@ -471,11 +479,7 @@ class Component(ElementBase):
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
             return
-        if self._head_props is not None:
-            if self._instance_id in self._head_props.titles:
-                del self._head_props.titles[self._instance_id]
-            if self._instance_id in self._head_props.head_metas:
-                del self._head_props.head_metas[self._instance_id]
+        self._clear_head_props()
         node = self._node_cache
         if remove_node and node is not None and self._mount_delivered:
             node.remove()
@@ -508,11 +512,7 @@ class Component(ElementBase):
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
             return
-        if self._head_props is not None:
-            if self._instance_id in self._head_props.titles:
-                del self._head_props.titles[self._instance_id]
-            if self._instance_id in self._head_props.head_metas:
-                del self._head_props.head_metas[self._instance_id]
+        self._clear_head_props()
         node = self._node_cache
         if self._mount_delivered:
             port = self._custom_element_port
