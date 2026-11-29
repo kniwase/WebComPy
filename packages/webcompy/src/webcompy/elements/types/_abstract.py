@@ -30,6 +30,7 @@ class ElementAbstract(SignalReceivable):
     _node_cache: DOMNode | None = None
     _mounted: bool | None = None
     _remount_to: DOMNode | None = None
+    _belonging_component_cache: str | None = None
     _callback_nodes: list[CallbackConsumerNode]
     _children: list[ElementAbstract] = []  # noqa: RUF012
     __parent: ElementAbstract
@@ -38,6 +39,7 @@ class ElementAbstract(SignalReceivable):
         self._node_cache = None
         self._mounted = None
         self._remount_to = None
+        self._belonging_component_cache = None
         self._callback_nodes: list[CallbackConsumerNode] = []
 
     @property
@@ -46,7 +48,16 @@ class ElementAbstract(SignalReceivable):
 
     @_parent.setter
     def _parent(self, parent: ElementAbstract):
+        if self._belonging_component_cache is not None:
+            self._invalidate_belonging_component_cache()
         self.__parent = parent
+
+    def _invalidate_belonging_component_cache(self) -> None:
+        if self._belonging_component_cache is None:
+            return
+        self._belonging_component_cache = None
+        for child in self._children:
+            child._invalidate_belonging_component_cache()
 
     async def _render(self):
         self._mount_node()
@@ -87,16 +98,23 @@ class ElementAbstract(SignalReceivable):
     def _create_node(self) -> DOMNode: ...
 
     def _get_belonging_component(self) -> str:
+        cached = self._belonging_component_cache
+        if cached is not None:
+            return cached
         parent = getattr(self, "_parent", None)
         if parent is None:
+            self._belonging_component_cache = ""
             return ""
         resolver = getattr(parent, "_get_belonging_component", None)
         if not callable(resolver):
+            self._belonging_component_cache = ""
             return ""
         try:
-            return str(resolver() or "")
+            resolved = str(resolver() or "")
         except AttributeError:
-            return ""
+            resolved = ""
+        self._belonging_component_cache = resolved
+        return resolved
 
     def _init_new_node(self, node: DOMNode) -> None:
         node.__webcompy_node__ = True

@@ -180,6 +180,54 @@ class TestLoadMarkdownDocumentPipeline:
             )
         )
 
+    @pytest.mark.asyncio
+    async def test_consolidated_load_handles_classes_anchors_and_table_wrapper_isolation(self) -> None:
+        md = "# Intro\n\n## Duplicate\n\n## Duplicate\n\n| H1 | H2 |\n|---|---|\n| [L](/x) | Y |\n\n```python\nx = 1\n```"
+        port = _FakeResourcePort({"docs/complex.md": md})
+        with _document_di_scope(port):
+            doc = await load_markdown_document(
+                "docs/complex.md",
+                heading_ids=True,
+                heading_anchors=True,
+                code_blocks=True,
+                copyable_code_blocks=True,
+                classes={"table": "tbl", "div": "user-div", "a": "user-link", "h2": "sub-h"},
+                wrap_tables=True,
+            )
+        assert [(h.level, h.text, h.id) for h in doc.toc] == [
+            (1, "Intro", "intro"),
+            (2, "Duplicate", "duplicate"),
+            (2, "Duplicate", "duplicate-2"),
+        ]
+        wrappers = _walk(
+            doc.content,
+            lambda n: (
+                isinstance(n, Element)
+                and n._tag_name == "div"
+                and "prose-table-wrapper" in str(n._attrs.get("class", "")).split()
+            ),
+        )
+        assert len(wrappers) == 1
+        assert wrappers[0]._attrs.get("class") == "prose-table-wrapper"
+        tables = _walk(doc.content, lambda n: isinstance(n, Element) and n._tag_name == "table")
+        assert tables[0]._attrs.get("class") == "tbl"
+        anchors = _walk(
+            doc.content,
+            lambda n: (
+                isinstance(n, Element)
+                and n._tag_name == "a"
+                and "heading-anchor" in str(n._attrs.get("class", "")).split()
+            ),
+        )
+        assert len(anchors) == 2
+        assert all(a._attrs.get("class") == "heading-anchor" for a in anchors)
+        user_links = _walk(
+            doc.content,
+            lambda n: isinstance(n, Element) and n._tag_name == "a" and n._attrs.get("href") == "/x",
+        )
+        assert len(user_links) == 1
+        assert user_links[0]._attrs.get("class") == "user-link"
+
 
 class TestSSRResourceRecording:
     @pytest.mark.asyncio

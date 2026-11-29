@@ -488,3 +488,129 @@ class TestWrapTables:
             ),
         )
         assert wrappers == []
+
+
+class TestConsolidatedSinglePassEquivalence:
+    def _render_tree_html(self, node: Any) -> str:
+        from webcompy.components import define_component
+        from webcompy.elements import create_element
+        from webcompy_testing import TestRenderer
+
+        @define_component()
+        def ArticleHost(_context):
+            return create_element("article", {}, node)
+
+        with TestRenderer.render(ArticleHost) as result:
+            return result.to_html()
+
+    def test_single_pass_matches_sequential_transforms_across_complex_document(self) -> None:
+        from webcompy.template import _render_markdown_elements
+        from webcompy.template._markdown_transforms import (
+            _apply_document_transforms,
+            apply_class_map_to_roots,
+            apply_heading_ids_to_roots,
+            replace_code_blocks_in_roots,
+        )
+
+        md = """
+# Top Title
+
+## Overview
+
+See [Guide](/guide) in `intro`.
+
+## Overview
+
+### {{ dynamic_sub }}
+
+```python
+def greet():
+    return "hi"
+```
+
+```bash
+echo $HOME
+```
+
+```unknownlang
+raw code
+```
+
+| Col A | Col B |
+|---|---|
+| [cell link](/c) | value |
+
+<div class="prose-table-wrapper"><table><tr><td>prewrapped</td></tr></table></div>
+"""
+        ctx = {"dynamic_sub": Signal("Reactive Heading")}
+        class_map = {"table": "doc-table", "div": "doc-div", "a": "doc-link", "h2": "doc-h2", "pre": "doc-pre"}
+
+        with _markdown_component_di_scope():
+            seq_elements = _render_markdown_elements(md, ctx)
+            apply_heading_ids_to_roots(seq_elements)
+            replace_code_blocks_in_roots(seq_elements, copyable=True)
+            apply_class_map_to_roots(seq_elements, class_map)
+            seq_root = seq_elements[0] if len(seq_elements) == 1 else FragmentElement(seq_elements)
+            seq_root = wrap_tables(seq_root)
+            seq_toc = collect_headings(seq_root, heading_ids=True)
+            apply_heading_anchors(seq_root)
+
+            fused_elements = _render_markdown_elements(md, ctx)
+            fused_toc = _apply_document_transforms(
+                fused_elements,
+                heading_ids=True,
+                heading_anchors=True,
+                code_blocks=True,
+                copyable_code_blocks=True,
+                classes=class_map,
+                wrap_tables=True,
+                collect_toc=True,
+            )
+            fused_root = fused_elements[0] if len(fused_elements) == 1 else FragmentElement(fused_elements)
+
+        assert fused_toc == seq_toc
+        assert self._render_tree_html(fused_root) == self._render_tree_html(seq_root)
+
+    def test_single_pass_with_heading_ids_false_and_no_code_blocks_classes(self) -> None:
+        from webcompy.template import _render_markdown_elements
+        from webcompy.template._markdown_transforms import _apply_document_transforms
+
+        md = '# Title\n\n## Sec\n\n<h2 id="manual">Manual</h2>\n\n| A |\n|---|\n| 1 |\n'
+        with _markdown_component_di_scope():
+            seq_elements = _render_markdown_elements(md, {})
+            seq_root = FragmentElement(seq_elements)
+            seq_root = wrap_tables(seq_root)
+            seq_toc = collect_headings(seq_root, heading_ids=False)
+            apply_heading_anchors(seq_root)
+
+            fused_elements = _render_markdown_elements(md, {})
+            fused_toc = _apply_document_transforms(
+                fused_elements,
+                heading_ids=False,
+                heading_anchors=True,
+                code_blocks=False,
+                wrap_tables=True,
+                collect_toc=True,
+            )
+            fused_root = FragmentElement(fused_elements)
+
+        assert fused_toc == seq_toc
+        assert self._render_tree_html(fused_root) == self._render_tree_html(seq_root)
+
+    def test_classes_only_pass_skips_heading_text_resolution(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import webcompy.template._markdown_transforms as transforms_mod
+
+        calls = {"n": 0}
+        orig_resolve = transforms_mod._resolve_text
+
+        def spy_resolve(node: Any) -> str:
+            calls["n"] += 1
+            return orig_resolve(node)
+
+        monkeypatch.setattr(transforms_mod, "_resolve_text", spy_resolve)
+        with _markdown_di_scope():
+            result = render_markdown("# Title\n\n## Subtitle\n", {}, classes={"h2": "sub-heading"})
+        assert calls["n"] == 0
+        h2_matches = _find_all(result, lambda n: isinstance(n, Element) and n._tag_name == "h2")
+        assert len(h2_matches) == 1
+        assert h2_matches[0]._attrs.get("class") == "sub-heading"

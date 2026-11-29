@@ -189,3 +189,100 @@ class TestElementRenderHtml:
         el = create_element("input", {"disabled": False})
         html = await self._render_element_html(el)
         assert "disabled" not in html
+
+
+class TestElementBookkeepingAndComponentMemoization:
+    def test_append_2000_siblings_scales_linearly_without_children_length(self, monkeypatch):
+        from webcompy.elements.types._fragment import FragmentElement
+
+        container = create_element("div", {})
+        original_prop = type(container)._children_length
+
+        def _forbid_children_length(_self):
+            raise AssertionError("_children_length must not be evaluated during _append_child")
+
+        monkeypatch.setattr(type(container), "_children_length", property(_forbid_children_length))
+        try:
+            expected_idx = 0
+            for i in range(2000):
+                if i % 50 == 0:
+                    child = FragmentElement([])
+                    count = 0
+                elif i % 37 == 0:
+                    child = FragmentElement([TextElement("a"), TextElement("b")])
+                    count = 2
+                else:
+                    child = TextElement(f"item-{i}")
+                    count = 1
+                container._append_child(child)
+                assert child._node_idx == expected_idx
+                expected_idx += count
+            assert len(container._children) == 2000
+        finally:
+            monkeypatch.setattr(type(container), "_children_length", original_prop)
+
+    def test_init_children_clears_zero_and_multi_node_dynamic_children(self):
+        from webcompy.elements.types._fragment import FragmentElement
+
+        parent = create_element(
+            "div",
+            {},
+            FragmentElement([]),
+            FragmentElement([TextElement("a"), TextElement("b"), TextElement("c")]),
+            TextElement("tail"),
+        )
+        assert parent._children_length == 4
+        assert len(parent._children) == 3
+
+        parent._init_children([TextElement("replaced")])
+        assert len(parent._children) == 1
+        assert isinstance(parent._children[0], TextElement)
+        assert parent._children[0]._get_text() == "replaced"
+        assert parent._children[0]._node_idx == 0
+
+    def test_belonging_component_memoizes_and_invalidates_on_reparent(self):
+        from webcompy.elements.types._error_boundary import ErrorBoundaryElement
+        from webcompy.elements.types._fragment import FragmentElement
+
+        class _CountingParent:
+            def __init__(self, cid: str) -> None:
+                self.cid = cid
+                self.calls = 0
+
+            def _get_belonging_component(self) -> str:
+                self.calls += 1
+                return self.cid
+
+        parent_a = _CountingParent("cid-a")
+        parent_b = _CountingParent("cid-b")
+
+        leaf = TextElement("leaf")
+        assert leaf._get_belonging_component() == ""
+
+        inner = create_element("span", {}, leaf)
+        inner._parent = parent_a  # type: ignore[assignment]
+        assert leaf._get_belonging_component() == "cid-a"
+        assert leaf._get_belonging_component() == "cid-a"
+        assert inner._get_processed_attrs()["webcompy-cid-cid-a"] == ""
+        assert parent_a.calls == 1
+
+        inner._parent = parent_b  # type: ignore[assignment]
+        assert leaf._get_belonging_component() == "cid-b"
+        assert inner._get_belonging_component() == "cid-b"
+        assert parent_b.calls == 1
+
+        frag_child = create_element("em", {}, "x")
+        frag = FragmentElement([frag_child])
+        frag._parent = parent_a  # type: ignore[assignment]
+        assert frag_child._get_belonging_component() == "cid-a"
+        assert frag_child._get_belonging_component() == "cid-a"
+        frag._parent = parent_b  # type: ignore[assignment]
+        assert frag_child._get_belonging_component() == "cid-b"
+
+        boundary = ErrorBoundaryElement(children=lambda: create_element("p", {}, "ok"), fallback=lambda e, r: None)
+        boundary._parent = parent_a  # type: ignore[assignment]
+        boundary_child = boundary._generate_boundary_children(boundary._children_generator)[0]
+        boundary._children = [boundary_child]
+        assert boundary_child._get_belonging_component() == "cid-a"
+        boundary._parent = parent_b  # type: ignore[assignment]
+        assert boundary_child._get_belonging_component() == "cid-b"

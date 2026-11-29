@@ -127,6 +127,51 @@ class TestHeadingAnchorsAndTemplatePlacement:
             rendered = result.to_html()
             assert 'href="/documents/basic/components/#sub-heading"' in rendered
 
+    def test_normalize_heading_anchors_skips_codeblock_pre_and_paragraphs(self) -> None:
+        from docs_app.components.docs_page import _normalize_heading_anchors
+        from webcompy.components import define_component
+        from webcompy.components._component import HeadPropsStore
+        from webcompy.components._generator import ComponentStore
+        from webcompy.di import DIScope
+        from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
+        from webcompy.di._scope import _active_di_scope
+        from webcompy.elements import html
+        from webcompy.elements.types._fragment import FragmentElement
+
+        @define_component()
+        def DummyComp(_context):
+            return html.A({"class": "heading-anchor", "href": "#inside-comp"}, "#")
+
+        scope = DIScope()
+        scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
+        scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
+        token = _active_di_scope.set(scope)
+        try:
+            comp = DummyComp({})
+            p_link = html.A({"class": "heading-anchor", "href": "#inside-p"}, "#")
+            pre_link = html.A({"class": "heading-anchor", "href": "#inside-pre"}, "#")
+            wrapped_heading_anchor = html.A({"class": "heading-anchor", "href": "#nested-in-div"}, "#")
+            h2_anchor = html.A({"class": "heading-anchor", "href": "#sub"}, "#")
+            root = FragmentElement(
+                [
+                    html.H1({"id": "top"}, "Top"),
+                    html.P({}, p_link),
+                    html.PRE({}, pre_link),
+                    comp,
+                    html.SECTION({}, html.H3({"id": "nested-in-div"}, "Nested", wrapped_heading_anchor)),
+                    html.H2({"id": "sub"}, "Sub", h2_anchor),
+                ]
+            )
+            _normalize_heading_anchors(root, "/documents/basic/components/")
+            assert h2_anchor._attrs["href"] == "/documents/basic/components/#sub"
+            assert wrapped_heading_anchor._attrs["href"] == "/documents/basic/components/#nested-in-div"
+            assert p_link._attrs["href"] == "#inside-p"
+            assert pre_link._attrs["href"] == "#inside-pre"
+            assert comp._children[0]._attrs["href"] == "#inside-comp"  # type: ignore[attr-defined]
+        finally:
+            _active_di_scope.reset(token)
+            scope.dispose()
+
     def test_docs_page_template_before_heading_id_places_extra_before_notes_and_next_steps(self) -> None:
         from docs_app.components.docs_page import docs_page_template
         from webcompy.components import ComponentContext, define_component

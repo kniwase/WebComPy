@@ -166,6 +166,7 @@ class ElementWithChildren(ElementAbstract):
 
     def __init__(self) -> None:
         self._node_cache = None
+        self._belonging_component_cache = None
         self._callback_nodes: list[Any] = []
         self._event_handlers_added: dict[str, Any] = {}
 
@@ -175,6 +176,8 @@ class ElementWithChildren(ElementAbstract):
 
     @_parent.setter
     def _parent(self, parent: ElementWithChildren):  # type: ignore
+        if self._belonging_component_cache is not None:
+            self._invalidate_belonging_component_cache()
         self.__parent = parent
 
     async def _render(self):
@@ -218,8 +221,10 @@ class ElementWithChildren(ElementAbstract):
 
     def _get_processed_attrs(self):
         attrs = {name: self._proc_attr(value) for name, value in self._attrs.items()}
-        if "webcompy-component" not in self._attrs and self._get_belonging_component():
-            attrs["webcompy-cid-" + self._get_belonging_component()] = ""
+        if "webcompy-component" not in self._attrs:
+            belonging = self._get_belonging_component()
+            if belonging:
+                attrs["webcompy-cid-" + belonging] = ""
         return attrs
 
     def _proc_attr(self, value: AttrValue):
@@ -276,7 +281,7 @@ class ElementWithChildren(ElementAbstract):
                     child._re_index_children(True)
 
     def _append_child(self, child: ElementChildren):
-        node_idx = 0 if self._children_length == 0 else self._children[-1]._node_idx + self._children[-1]._node_count
+        node_idx = 0 if not self._children else self._children[-1]._node_idx + self._children[-1]._node_count
         child_ele = self._create_child_element(self, node_idx, child)
         if child_ele is not None:
             self._children.append(child_ele)

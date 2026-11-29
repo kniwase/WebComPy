@@ -1,11 +1,38 @@
 from typing import Any
 
+from webcompy.components._component import Component
 from webcompy.elements import html
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._fragment import FragmentElement
+from webcompy.elements.types._text import TextElement
 from webcompy.template import MarkdownDocument
 
 from .demo_display import DemoComponentProps, DemoDisplay
+
+_ANCHOR_HEADING_TAGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
+_NON_HEADING_SKIP_TAGS = frozenset(
+    {
+        "h1",
+        "p",
+        "pre",
+        "code",
+        "table",
+        "thead",
+        "tbody",
+        "tr",
+        "th",
+        "td",
+        "hr",
+        "br",
+        "img",
+        "svg",
+        "iframe",
+        "span",
+        "strong",
+        "em",
+        "del",
+    }
+)
 
 
 def _toc_href(current_path: str, heading_id: str) -> str:
@@ -13,14 +40,35 @@ def _toc_href(current_path: str, heading_id: str) -> str:
     return f"{path}#{heading_id}"
 
 
+def _rewrite_anchor_href(node: Element, current_path: str) -> bool:
+    if node._tag_name != "a":
+        return False
+    raw_class = node._attrs.get("class")
+    if isinstance(raw_class, str) and "heading-anchor" in raw_class.split():
+        href = node._attrs.get("href")
+        if isinstance(href, str) and href.startswith("#"):
+            node._attrs["href"] = _toc_href(current_path, href[1:])
+        return True
+    return False
+
+
 def _normalize_heading_anchors(node: Any, current_path: str) -> None:
-    if isinstance(node, Element) and node._tag_name == "a":
-        raw_class = node._attrs.get("class")
-        if isinstance(raw_class, str) and "heading-anchor" in raw_class.split():
-            href = node._attrs.get("href")
-            if isinstance(href, str) and href.startswith("#"):
-                node._attrs["href"] = _toc_href(current_path, href[1:])
+    if isinstance(node, (TextElement, Component)):
+        return
+    if isinstance(node, Element):
+        if _rewrite_anchor_href(node, current_path):
             return
+        if node._tag_name in _ANCHOR_HEADING_TAGS:
+            for child in node._children:
+                if isinstance(child, Element):
+                    _rewrite_anchor_href(child, current_path)
+            return
+        if node._tag_name in _NON_HEADING_SKIP_TAGS:
+            return
+        if node._tag_name == "div":
+            raw_class = node._attrs.get("class")
+            if isinstance(raw_class, str) and "prose-table-wrapper" in raw_class.split():
+                return
     for lst in (getattr(node, "_children", None), getattr(node, "_pending_children", None)):
         if isinstance(lst, list):
             for child in lst:

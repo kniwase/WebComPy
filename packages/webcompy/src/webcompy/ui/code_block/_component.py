@@ -58,26 +58,26 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
     copyable = bool(props.get("copyable", False))
 
     if not isinstance(initial_code, SignalBase):
-        tokens = _tokenize_with_fallback(_resolve_static(initial_code), lang)
+        static_tokens = _tokenize_with_fallback(_resolve_static(initial_code), lang)
         pre_el = create_element(
             "pre",
             {"class": "code-block"},
             create_element(
                 "code",
                 {"class": f"language-{lang}"},
-                *(_token_span(token) for token in tokens),
+                *(_token_span(token) for token in static_tokens),
             ),
         )
     else:
         code_signal: SignalBase[str] = initial_code
-        tokens = use_computed(lambda: _tokenize_with_fallback(_resolve_code(code_signal), lang))
+        reactive_tokens = use_computed(lambda: list(_tokenize_with_fallback(_resolve_code(code_signal), lang)))
         pre_el = create_element(
             "pre",
             {"class": "code-block"},
             create_element(
                 "code",
                 {"class": f"language-{lang}"},
-                repeat(tokens, _token_span),
+                repeat(reactive_tokens, _token_span),
             ),
         )
 

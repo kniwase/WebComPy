@@ -96,6 +96,8 @@ class HeadElement(ElementWithChildren):
 
     @_parent.setter
     def _parent(self, parent: ElementWithChildren):
+        if self._belonging_component_cache is not None:
+            self._invalidate_belonging_component_cache()
         self.__parent = parent
 
     def set_title(self, title: str):
