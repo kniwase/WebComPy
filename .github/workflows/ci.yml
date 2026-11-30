@@ -284,6 +284,8 @@ jobs:
             files: e2e/core/test_error_handling.py
           - name: pwa
             files: e2e/core/test_pwa.py
+          - name: prebuild
+            files: e2e/core/test_prebuild.py
         serving_mode: [prod, static]
     steps:
       - uses: actions/checkout@v5
