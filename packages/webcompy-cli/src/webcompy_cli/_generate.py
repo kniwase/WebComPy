@@ -12,18 +12,11 @@ from webcompy.app._app import WebComPyApp
 from webcompy.exception import WebComPyException
 from webcompy.router import LazyComponentGenerator
 from webcompy_cli._argparser import get_params
-from webcompy_cli._pwa import (
-    MANIFEST_FILENAME,
-    SW_FILENAME,
-    generate_sw,
-    precache_entries_for_artifacts,
-    serialize_manifest,
-)
+from webcompy_cli._output import copy_static_files, materialize_build_assets, write_pwa_outputs
 from webcompy_cli._server import create_asgi_app
 from webcompy_cli._static_files import get_static_files
 from webcompy_cli._utils import discover_config
 from webcompy_cli.config._build_config import WebComPyBuildConfig
-from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
 
 
 async def generate_static_site(app: WebComPyApp | None = None):
@@ -101,13 +94,12 @@ async def generate_static_site(app: WebComPyApp | None = None):
     os.mkdir(dist_dir)
 
     static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
-    for relative_path in get_static_files(static_files_dir):
-        src = static_files_dir / relative_path
-        dst = dist_dir / relative_path
-        if not (parent := dst.parent).exists():
-            os.makedirs(parent)
-        shutil.copy(src, dst)
-        print(dst)
+    copy_static_files(
+        static_files_dir,
+        dist_dir,
+        relative_paths=get_static_files(static_files_dir),
+        verbose=True,
+    )
 
     serving = create_asgi_app(app, build_config, mode="prod")
     artifacts = serving.artifacts
@@ -115,48 +107,7 @@ async def generate_static_site(app: WebComPyApp | None = None):
 
     app._ssg_full_text_resources = _collect_full_text_resources(app, build_config, artifacts)
 
-    scripts_dir = dist_dir / "_webcompy-app-package"
-    os.mkdir(scripts_dir)
-
-    if artifacts.app_package_files:
-        for filename, (content, _media_type) in artifacts.app_package_files.items():
-            dst = scripts_dir / filename
-            dst.write_bytes(content)
-            print(dst)
-
-    if artifacts.wasm_asset_files:
-        wasm_assets_dir = dist_dir / "_webcompy-assets" / "packages"
-        os.makedirs(wasm_assets_dir)
-        for file_name, wheel_path in artifacts.wasm_asset_files.items():
-            dst = wasm_assets_dir / file_name
-            shutil.copy(wheel_path, dst)
-            print(dst)
-
-    if artifacts.runtime_asset_files:
-        runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
-        for rel_path, src_path in artifacts.runtime_asset_files.items():
-            dst = dist_dir / runtime_prefix / rel_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src_path, dst)
-            print(dst)
-
-    if artifacts.resource_allow_list:
-        for rel_path in artifacts.resource_allow_list:
-            src = build_config.app_package_path / rel_path
-            dst = dist_dir / "_webcompy-resource" / rel_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-            print(dst)
-
-    from webcompy.ui._styles import get_styles_files
-
-    framework_ui_dir = dist_dir / "_webcompy-ui"
-    framework_ui_dir.mkdir(exist_ok=True)
-    for filename, content in get_styles_files().items():
-        if filename == "index.css" and artifacts.framework_ui_index_css is not None:
-            content = artifacts.framework_ui_index_css
-        (framework_ui_dir / filename).write_bytes(content)
-    print(framework_ui_dir)
+    materialize_build_assets(artifacts, build_config.app_package_path, dist_dir, verbose=True)
 
     base_url_path = app.config.base_url.strip("/")
     url_prefix = f"/{base_url_path}" if base_url_path else ""
@@ -215,14 +166,7 @@ async def generate_static_site(app: WebComPyApp | None = None):
         app._ssg_full_text_resources = None
 
     if build_config.pwa.enabled:
-        manifest_path = dist_dir / MANIFEST_FILENAME
-        manifest_path.write_text(serialize_manifest(build_config.pwa, app.config.base_url), encoding="utf-8")
-        print(manifest_path)
-
-        precache = precache_entries_for_artifacts(build_config.pwa, artifacts, dist_dir=dist_dir)
-        sw_path = dist_dir / SW_FILENAME
-        sw_path.write_text(generate_sw(build_config.pwa, artifacts.app_version, precache), encoding="utf-8")
-        print(sw_path)
+        write_pwa_outputs(build_config, app, artifacts, dist_dir, precache_dir=dist_dir, verbose=True)
 
     print("done")
 
