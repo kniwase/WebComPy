@@ -111,6 +111,7 @@ async def generate_static_site(app: WebComPyApp | None = None):
 
     serving = create_asgi_app(app, build_config, mode="prod")
     artifacts = serving.artifacts
+    assert artifacts is not None
 
     app._ssg_full_text_resources = _collect_full_text_resources(app, build_config, artifacts)
 

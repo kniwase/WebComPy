@@ -406,11 +406,12 @@ class TestHybridPrerenderAndSsrDisabled:
         assert r_other.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_hash_mode_ssr_enabled_awaits_scheduler_and_forwards_cookies(self, tmp_path: Path) -> None:
+    async def test_hash_mode_ssr_enabled_awaits_scheduler_without_emitting_set_cookie(self, tmp_path: Path) -> None:
         @define_component()
-        def HashRoot(_ctx: Any):
+        async def HashRoot(_ctx: Any):
             inject(COOKIE_PORT_KEY).set("hash_c", "ok", path="/")
-            return html.DIV({}, "HashSSR")
+            text = await load_text("snippets/hello.txt")
+            return html.DIV({}, f"HashSSR:{text}")
 
         app = WebComPyApp(
             root_component=HashRoot,
@@ -418,7 +419,13 @@ class TestHybridPrerenderAndSsrDisabled:
         )
         prebuilt_dir = _write_prebuilt_tree(
             tmp_path / "prebuilt",
-            manifest_overrides={"base_url": "/sub/", "prerender_mode": "none", "ssr_enabled": True},
+            manifest_overrides={
+                "base_url": "/sub/",
+                "resource_allow_list": ["snippets/hello.txt"],
+                "prerender_mode": "none",
+                "ssr_enabled": True,
+            },
+            files={"_webcompy-resource/snippets/hello.txt": b"hash-res"},
         )
         asgi = create_prebuilt_asgi_app(app, prebuilt_dir)
 
@@ -429,8 +436,8 @@ class TestHybridPrerenderAndSsrDisabled:
             r_sub = await client.get("/sub/")
 
         assert r_sub.status_code == 200
-        assert "HashSSR" in r_sub.text
-        assert "hash_c=ok" in r_sub.headers.get("set-cookie", "")
+        assert "HashSSR:hash-res" in r_sub.text
+        assert "set-cookie" not in r_sub.headers
 
 
 class TestServeAssetsFalseAndZeroFs:

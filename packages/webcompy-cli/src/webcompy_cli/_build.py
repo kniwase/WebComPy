@@ -51,8 +51,36 @@ _DEFAULT_INCLUDE_PATTERNS: list[str] = [
     "**/*.txt",
 ]
 
-_ALWAYS_EXCLUDED_NAMES: frozenset[str] = frozenset({"__pycache__", ".git", ".webcompy_modules"})
+_ALWAYS_EXCLUDED_NAMES: frozenset[str] = frozenset({"__pycache__", ".git", ".webcompy_modules", ".webcompy-build"})
 _ALWAYS_EXCLUDED_SUFFIXES: frozenset[str] = frozenset({".pyc", ".tmp"})
+
+
+def _build_output_exclude_prefixes(build_config: WebComPyBuildConfig) -> tuple[str, ...]:
+    pkg_resolved = build_config.app_package_path.resolve()
+    prefixes: list[str] = []
+    for raw in (build_config.prebuild_dir, build_config.dist):
+        if not raw or not raw.strip():
+            continue
+        candidate = pathlib.Path(raw)
+        target = candidate.resolve() if candidate.is_absolute() else (pkg_resolved / candidate).resolve()
+        if target == pkg_resolved:
+            continue
+        try:
+            rel = target.relative_to(pkg_resolved).as_posix()
+        except ValueError:
+            continue
+        if rel and rel != ".":
+            prefixes.append(rel.strip("/"))
+    return tuple(dict.fromkeys(prefixes))
+
+
+def _is_excluded_rel_path(rel_posix: str, extra_excluded_prefixes: tuple[str, ...] = ()) -> bool:
+    parts = rel_posix.split("/")
+    if _ALWAYS_EXCLUDED_NAMES.intersection(parts):
+        return True
+    if any(p.startswith(".staging-") or (p.startswith(".") and ".staging-" in p) for p in parts):
+        return True
+    return any(rel_posix == prefix or rel_posix.startswith(prefix + "/") for prefix in extra_excluded_prefixes)
 
 
 def _matches_pattern(rel_posix: str, pattern: str) -> bool:
@@ -77,6 +105,8 @@ def _detect_resources(
     app_package_path: Path,
     include_patterns: list[str] | None,
     exclude_patterns: list[str] | None,
+    *,
+    extra_excluded_prefixes: tuple[str, ...] = (),
 ) -> frozenset[str]:
     """Walk ``app_package_path`` and return POSIX-relative paths whose filenames match the include patterns and don't match any exclude rule."""
     if include_patterns is None:
@@ -89,8 +119,7 @@ def _detect_resources(
         if not path.is_file():
             continue
         rel = path.relative_to(app_package_path).as_posix()
-        parts = rel.split("/")
-        if _ALWAYS_EXCLUDED_NAMES.intersection(parts):
+        if _is_excluded_rel_path(rel, extra_excluded_prefixes):
             continue
         if path.suffix in _ALWAYS_EXCLUDED_SUFFIXES:
             continue
@@ -187,10 +216,12 @@ def resolve_build_artifacts(
         app_package_path=build_config.app_package_path,
         static_files_dir=build_config.static_files_dir,
     )
+    extra_excluded_prefixes = _build_output_exclude_prefixes(build_config)
     resource_allow_list = _detect_resources(
         build_config.app_package_path,
         build_config.resources,
         build_config.resource_exclude,
+        extra_excluded_prefixes=extra_excluded_prefixes,
     )
     resource_port = ServerResourcePort(
         app_package_path=build_config.app_package_path,
@@ -323,6 +354,7 @@ def resolve_build_artifacts(
                 app_version,
                 bundled_deps=all_bundled_deps or None,
                 skip_webcompy=True,
+                exclude_rel_prefixes=extra_excluded_prefixes,
             )
             app_wheel_filename = app_wheel_path.name
             fw_wheel_filename = fw_wheel.name
@@ -333,6 +365,7 @@ def resolve_build_artifacts(
                 build_config.app_package_path,
                 app_version,
                 bundled_deps=all_bundled_deps or None,
+                exclude_rel_prefixes=extra_excluded_prefixes,
             )
             app_wheel_filename = app_wheel_path.name
             fw_wheel_filename = ""

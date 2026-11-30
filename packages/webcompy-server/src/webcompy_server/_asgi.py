@@ -467,11 +467,7 @@ def _assemble_ssr_asgi(
                 try:
                     scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
                     await scheduler.await_pending()
-                    response = HTMLResponse(await html_generator(ctx))
-                    if isinstance(ctx, ServerRenderContext):
-                        for header in ctx.get_pending_set_cookie_headers():
-                            response.headers.append("set-cookie", header)
-                    return response
+                    return HTMLResponse(await html_generator(ctx))
                 finally:
                     scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
                     await scheduler.await_pending()
@@ -683,9 +679,9 @@ def _resolve_runtime_resource_port(
     return InMemoryServerResourcePort(resources={}, allow_list=allow_list)
 
 
-def create_prebuilt_asgi_app(
+def _build_prebuilt_serving_components(
     app: WebComPyApp,
-    prebuilt: str | Path | PrebuildManifest | None = None,
+    manifest: PrebuildManifest,
     *,
     mounts: Mapping[str, ASGIApp] | Callable[[], Mapping[str, ASGIApp] | None] | None = None,
     static_routes: Sequence[StaticRoute] | Callable[[], Sequence[StaticRoute] | None] | None = None,
@@ -693,38 +689,9 @@ def create_prebuilt_asgi_app(
     serve_assets: bool = True,
     resource_port: ResourcePort | None = None,
     resources_dir: str | Path | None = None,
-) -> ASGIApp:
-    """Create a production ASGI application from prebuilt artifacts.
-
-    Loads and validates build metadata in O(1) without rewriting lockfiles,
-    rebuilding wheels, hashing assets, or pulling CLI/dev dependencies.
-
-    Args:
-        app: Target ``WebComPyApp`` instance to serve.
-        prebuilt: Path to the prebuild directory, an in-memory
-            ``PrebuildManifest`` instance, or ``None`` to read from
-            ``WEBCOMPY_PREBUILT_DIR``.
-        mounts: Optional mapping (or zero-argument callable returning a
-            mapping) of path prefixes to sub-mounted ASGI applications.
-        static_routes: Optional sequence (or callable returning a sequence)
-            of dynamic ``StaticRoute`` overrides registered at runtime.
-        root_app: Optional host ASGI application for single-call embedded
-            self-site fetch wiring.
-        serve_assets: Whether this ASGI app serves files from
-            ``<prebuilt_dir>/public``. Set ``False`` when static assets and
-            pre-rendered HTML are offloaded to a CDN or edge asset layer.
-        resource_port: Optional custom ``ResourcePort`` used during SSR.
-        resources_dir: Optional directory overriding where disk-backed
-            resources are read from during SSR.
-
-    Returns:
-        Configured Starlette ``ASGIApp`` ready for Uvicorn, Mangum,
-        Cloudflare Workers ASGI, or mounting into a host application.
-
-    """
+) -> tuple[Starlette, partial[Any], list[str], tuple[str, ...], bool]:
     from webcompy_server import configure_server_context
 
-    manifest = _resolve_prebuilt_manifest(prebuilt)
     validate_prebuild_manifest(manifest, app, serve_assets=serve_assets)
 
     resolved_port = _resolve_runtime_resource_port(manifest, resource_port, resources_dir)
@@ -785,10 +752,11 @@ def create_prebuilt_asgi_app(
         preloaded_loading_template=manifest.loading_template_html,
     )
 
-    return _assemble_ssr_asgi(
+    hash_cache: list[str] = []
+    asgi = _assemble_ssr_asgi(
         app,
         html_generator=html_generator,
-        hash_cache=[],
+        hash_cache=hash_cache,
         asset_routes=asset_routes,
         static_map_routes=static_map_routes,
         virtual_static_routes=virtual_static_routes,
@@ -800,3 +768,61 @@ def create_prebuilt_asgi_app(
         include_html_catchall=serve_assets or manifest.ssr_enabled,
         configure_fetch=root_app is None,
     )
+    static_route_paths = tuple(
+        dict.fromkeys([*(sr.path for sr in manifest.static_routes), *(rel for rel, _ in extra_static_entries)])
+    )
+    needs_hash_prerender = manifest.ssr_enabled and not (serve_assets and "" in manifest.prerendered_routes)
+    return asgi, html_generator, hash_cache, static_route_paths, needs_hash_prerender
+
+
+def create_prebuilt_asgi_app(
+    app: WebComPyApp,
+    prebuilt: str | Path | PrebuildManifest | None = None,
+    *,
+    mounts: Mapping[str, ASGIApp] | Callable[[], Mapping[str, ASGIApp] | None] | None = None,
+    static_routes: Sequence[StaticRoute] | Callable[[], Sequence[StaticRoute] | None] | None = None,
+    root_app: ASGIApp | None = None,
+    serve_assets: bool = True,
+    resource_port: ResourcePort | None = None,
+    resources_dir: str | Path | None = None,
+) -> ASGIApp:
+    """Create a production ASGI application from prebuilt artifacts.
+
+    Loads and validates build metadata in O(1) without rewriting lockfiles,
+    rebuilding wheels, hashing assets, or pulling CLI/dev dependencies.
+
+    Args:
+        app: Target ``WebComPyApp`` instance to serve.
+        prebuilt: Path to the prebuild directory, an in-memory
+            ``PrebuildManifest`` instance, or ``None`` to read from
+            ``WEBCOMPY_PREBUILT_DIR``.
+        mounts: Optional mapping (or zero-argument callable returning a
+            mapping) of path prefixes to sub-mounted ASGI applications.
+        static_routes: Optional sequence (or callable returning a sequence)
+            of dynamic ``StaticRoute`` overrides registered at runtime.
+        root_app: Optional host ASGI application for single-call embedded
+            self-site fetch wiring.
+        serve_assets: Whether this ASGI app serves files from
+            ``<prebuilt_dir>/public``. Set ``False`` when static assets and
+            pre-rendered HTML are offloaded to a CDN or edge asset layer.
+        resource_port: Optional custom ``ResourcePort`` used during SSR.
+        resources_dir: Optional directory overriding where disk-backed
+            resources are read from during SSR.
+
+    Returns:
+        Configured Starlette ``ASGIApp`` ready for Uvicorn, Mangum,
+        Cloudflare Workers ASGI, or mounting into a host application.
+
+    """
+    manifest = _resolve_prebuilt_manifest(prebuilt)
+    asgi, _, _, _, _ = _build_prebuilt_serving_components(
+        app,
+        manifest,
+        mounts=mounts,
+        static_routes=static_routes,
+        root_app=root_app,
+        serve_assets=serve_assets,
+        resource_port=resource_port,
+        resources_dir=resources_dir,
+    )
+    return asgi

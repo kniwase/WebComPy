@@ -8,8 +8,29 @@ import os
 import pathlib
 import re
 import zipfile
+from collections.abc import Iterable
 
 _DETERMINISTIC_DATE_TIME = (1980, 1, 1, 0, 0, 0)
+_ALWAYS_PRUNED_DIRS: frozenset[str] = frozenset({"__pycache__", ".git", ".webcompy_modules", ".webcompy-build"})
+
+
+def _is_excluded_dir(
+    dir_path: pathlib.Path,
+    package_dir: pathlib.Path,
+    extra_rel_prefixes: frozenset[str] = frozenset(),
+) -> bool:
+    name = dir_path.name
+    if name in _ALWAYS_PRUNED_DIRS:
+        return True
+    if name.startswith(".staging-") or (name.startswith(".") and ".staging-" in name):
+        return True
+    if extra_rel_prefixes:
+        try:
+            rel_posix = dir_path.relative_to(package_dir).as_posix()
+        except ValueError:
+            return False
+        return any(rel_posix == prefix or rel_posix.startswith(prefix + "/") for prefix in extra_rel_prefixes)
+    return False
 
 
 def _write_zip_entry(zf: zipfile.ZipFile, arc_path: str, data: bytes | str) -> None:
@@ -18,20 +39,28 @@ def _write_zip_entry(zf: zipfile.ZipFile, arc_path: str, data: bytes | str) -> N
     zf.writestr(info, data)
 
 
-def _discover_packages(package_dir: pathlib.Path) -> list[str]:
+def _discover_packages(
+    package_dir: pathlib.Path,
+    exclude_rel_prefixes: Iterable[str] | None = None,
+) -> list[str]:
     packages: list[str] = []
     if not package_dir.is_dir():
         return packages
+    extra = frozenset(p.strip("/") for p in (exclude_rel_prefixes or ()) if p.strip("/"))
     for root, dirs, files in os.walk(package_dir):
+        root_path = pathlib.Path(root)
+        if root_path != package_dir and _is_excluded_dir(root_path, package_dir, extra):
+            dirs[:] = []
+            continue
         if "__init__.py" in files:
-            rel = pathlib.Path(root).relative_to(package_dir.parent)
+            rel = root_path.relative_to(package_dir.parent)
             packages.append(str(rel).replace(os.sep, "."))
         elif root == str(package_dir):
             for filename in files:
                 if filename.endswith(".py") and filename != "__init__.py":
                     module_name = filename[:-3]
                     packages.append(module_name)
-        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        dirs[:] = [d for d in dirs if not _is_excluded_dir(root_path / d, package_dir, extra)]
     return sorted(packages)
 
 
@@ -39,10 +68,12 @@ def _collect_package_files(
     package_dir: pathlib.Path,
     packages: list[str],
     package_data: dict[str, list[str]] | None = None,
+    exclude_rel_prefixes: Iterable[str] | None = None,
 ) -> list[tuple[pathlib.Path, str]]:
     files: list[tuple[pathlib.Path, str]] = []
     parent = package_dir.parent
     seen: set[str] = set()
+    extra = frozenset(p.strip("/") for p in (exclude_rel_prefixes or ()) if p.strip("/"))
     for pkg in packages:
         pkg_rel = pkg.replace(".", os.sep)
         pkg_path = parent / pkg_rel
@@ -57,8 +88,9 @@ def _collect_package_files(
             continue
         if not pkg_path.is_dir():
             continue
-        for root, _dirs, filenames in os.walk(pkg_path):
+        for root, dirs, filenames in os.walk(pkg_path):
             root_path = pathlib.Path(root)
+            dirs[:] = [d for d in dirs if not _is_excluded_dir(root_path / d, package_dir, extra)]
             for filename in filenames:
                 filepath = root_path / filename
                 arc_path = str(filepath.relative_to(parent)).replace(os.sep, "/")
@@ -285,6 +317,7 @@ def make_webcompy_app_package(
     app_version: str,
     bundled_deps: list[tuple[str, pathlib.Path]] | None = None,
     skip_webcompy: bool = False,
+    exclude_rel_prefixes: Iterable[str] | None = None,
 ) -> pathlib.Path:
     app_name = package_dir.name
 
@@ -307,9 +340,10 @@ def make_webcompy_app_package(
     all_files: list[tuple[pathlib.Path, str]] = []
     seen: set[str] = set()
 
-    for _pkg_name, pkg_dir in package_dirs:
-        packages = _discover_packages(pkg_dir)
-        files = _collect_package_files(pkg_dir, packages, None)
+    for pkg_name, pkg_dir in package_dirs:
+        rel_excludes = exclude_rel_prefixes if pkg_name == app_name else None
+        packages = _discover_packages(pkg_dir, exclude_rel_prefixes=rel_excludes)
+        files = _collect_package_files(pkg_dir, packages, None, exclude_rel_prefixes=rel_excludes)
         for filepath, arc_path in files:
             if arc_path not in seen:
                 seen.add(arc_path)
