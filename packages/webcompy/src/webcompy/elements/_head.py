@@ -161,6 +161,17 @@ class HeadElement(ElementWithChildren):
     def _attach_pre_paint_binding(self, idx: int, spec: PrePaintStyle, ssr_variant: str) -> None:
         self._pre_paint_bindings[idx] = (spec, ssr_variant)
 
+    def _attach_pre_paint_binding_for_style(
+        self,
+        target_style: str | Computed[str],
+        spec: PrePaintStyle,
+        ssr_variant: str,
+    ) -> None:
+        for idx in range(len(self._styles) - 1, -1, -1):
+            if self._styles[idx] is target_style:
+                self._attach_pre_paint_binding(idx, spec, ssr_variant)
+                return
+
     def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
         """Append a ``<style>`` element to the head.
 

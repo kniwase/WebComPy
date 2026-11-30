@@ -331,6 +331,14 @@ class AppDocumentRoot(Component):
     def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
         self._head_element.append_style(content)
 
+    def _attach_pre_paint_binding_for_style(
+        self,
+        target_style: str | Computed[str],
+        spec: PrePaintStyle,
+        ssr_variant: str,
+    ) -> None:
+        self._head_element._attach_pre_paint_binding_for_style(target_style, spec, ssr_variant)
+
     def set_head(self, head: Head):
         self._head_element.set_head(head)
 

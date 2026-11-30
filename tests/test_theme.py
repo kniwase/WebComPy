@@ -702,3 +702,64 @@ async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_
         assert style_el.textContent_write_count == writes_before
     finally:
         ctx.dispose()
+
+
+def test_head_element_attach_pre_paint_binding_for_style_matches_exact_index() -> None:
+    from webcompy.app.styles import PrePaintStyle
+    from webcompy.components._component import HeadPropsStore
+    from webcompy.di import DIScope
+    from webcompy.elements._head import HeadElement
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy.signal import Computed
+    from webcompy_server.ports._dom import ServerDOMPort
+
+    head = HeadElement(HeadPropsStore())
+    preceding = ":root { --first: 1; }"
+    target_computed = Computed(lambda: ":root { --target: light; }")
+    unregistered_computed = Computed(lambda: ":root { --missing: 1; }")
+    spec = PrePaintStyle(
+        key="k",
+        variants={"light": ":root { --target: light; }", "dark": ":root { --target: dark; }"},
+        default="light",
+        storage="cookie",
+    )
+
+    head.append_style(preceding)
+    head.append_style(target_computed)
+    head._attach_pre_paint_binding_for_style(unregistered_computed, spec, "light")
+    assert head._pre_paint_bindings == {}
+
+    head._attach_pre_paint_binding_for_style(target_computed, spec, "light")
+    assert list(head._pre_paint_bindings.keys()) == [1]
+
+    with DIScope() as scope:
+        scope.provide(DOM_PORT_KEY, ServerDOMPort())
+        html_out = head.get_head_content_html()
+
+    assert 'data-webcompy-dynamic="0">:' in html_out
+    assert 'data-webcompy-dynamic="1" data-webcompy-ssr-variant="light"' in html_out
+
+
+def test_theme_manager_delegates_pre_paint_binding_without_touching_head_privates() -> None:
+    from webcompy.ui.theme._manager import ThemeManager
+
+    attached: list[tuple[object, object, str]] = []
+
+    class _ContextWithoutHeadAttr:
+        def __init__(self) -> None:
+            self.styles: list[object] = []
+
+        def append_style(self, content: object) -> None:
+            self.styles.append(content)
+
+        def _attach_pre_paint_binding_for_style(self, target_style: object, spec: object, ssr_variant: str) -> None:
+            attached.append((target_style, spec, ssr_variant))
+
+    ctx = _ContextWithoutHeadAttr()
+    manager = ThemeManager(ctx, ctx, Theme.DARK)
+    manager.register_style()
+
+    assert ctx.styles == [manager._css]
+    assert len(attached) == 1
+    assert attached[0][0] is manager._css
+    assert attached[0][2] == "dark"

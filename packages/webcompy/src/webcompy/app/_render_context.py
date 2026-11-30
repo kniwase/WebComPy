@@ -426,6 +426,16 @@ class RenderContext(ABC):
         assert self._root is not None
         return self._root.append_style(content)
 
+    def _attach_pre_paint_binding_for_style(
+        self,
+        target_style: str | Computed[str],
+        spec: PrePaintStyle,
+        ssr_variant: str,
+    ) -> None:
+        self._check_disposed()
+        if self._root is not None:
+            self._root._attach_pre_paint_binding_for_style(target_style, spec, ssr_variant)
+
     def set_head(self, head: Any) -> None:
         """Replace the head VDOM of the document.
 

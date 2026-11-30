@@ -63,19 +63,19 @@ class ThemeManager:
         head element has not been built yet, the registration is held
         in ``_deferred_ops`` and replayed once the head is available.
         When cookie persistence is enabled on a full render context, a
-        matching pre-paint style descriptor is attached to the head
-        element so persisted cookie themes apply synchronously before
+        matching pre-paint style descriptor is attached via the render
+        context so persisted cookie themes apply synchronously before
         first paint.
         """
-        head_el = getattr(getattr(self._render_context, "_root", None), "_head_element", None)
-        idx = len(head_el._styles) if head_el is not None else 0
         self._app.append_style(self._css)
-        if self._is_persist_enabled() and head_el is not None:
-            head_el._attach_pre_paint_binding(
-                idx,
-                _build_theme_pre_paint_style(self._default_theme()),
-                self._signal.value.value,
-            )
+        if self._is_persist_enabled():
+            attach = getattr(self._render_context, "_attach_pre_paint_binding_for_style", None)
+            if attach is not None:
+                attach(
+                    self._css,
+                    _build_theme_pre_paint_style(self._default_theme()),
+                    self._signal.value.value,
+                )
 
     def set(self, theme: Theme) -> None:
         """Set the active theme and persist it when persistence is enabled.
