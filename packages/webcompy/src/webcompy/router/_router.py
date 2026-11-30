@@ -52,6 +52,7 @@ class ChainEntry:
     full_path: str
     chain: tuple[RouteNode, ...]
     per_level_param_names: tuple[list[str], ...]
+    prerender: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -325,9 +326,41 @@ class Router:
                     full_param_names.extend(level_names)
                 leaf_node = chain[-1]
                 routes.append((full_path, full_matcher, full_param_names, leaf_node.component, leaf_node.page))
-                chains.append(ChainEntry(full_path, chain, per_level_param_names))
+                chains.append(
+                    ChainEntry(
+                        full_path,
+                        chain,
+                        per_level_param_names,
+                        prerender=self._resolve_chain_prerender(chain),
+                    )
+                )
                 variants.append(self._compute_route_variants(chain))
         return routes, chains, variants
+
+    @staticmethod
+    def _resolve_chain_prerender(chain: tuple[RouteNode, ...]) -> bool | None:
+        resolved: bool | None = None
+        for node in chain:
+            if "prerender" in node.page:
+                resolved = node.page["prerender"]
+        return resolved
+
+    def get_route_prerender(self, index: int) -> bool | None:
+        """Return the effective per-route prerender override for route *index*.
+
+        Walks the route's nested chain from outermost layout to leaf page so
+        innermost explicit ``prerender`` booleans override ancestor defaults.
+
+        Args:
+            index: Index into the flattened route table.
+
+        Returns:
+            ``True`` or ``False`` when an explicit ``prerender`` setting
+            applies to the route, or ``None`` when no ancestor or leaf page
+            specified one.
+
+        """
+        return self.__chains__[index].prerender
 
     @staticmethod
     def _compute_route_variants(chain: tuple[RouteNode, ...]) -> list[dict[str, str]] | None:
@@ -367,6 +400,14 @@ class Router:
                     raise WebComPyRouterException(
                         f"RouterPage 'resources' items for path {page['path']!r} must be strings"
                     )
+
+        if "prerender" in page:
+            page_prerender = page["prerender"]
+            if not isinstance(page_prerender, bool):
+                raise WebComPyRouterException(
+                    f"RouterPage 'prerender' for path {page['path']!r} must be a bool, "
+                    f"got {type(page_prerender).__name__}"
+                )
 
         node = RouteNode(segment=segment, component=page["component"], page=page)
         level_param_names = _get_path_params(segment)

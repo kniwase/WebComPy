@@ -21,3 +21,4 @@ class RouterPage(RouterPageRequired, total=False):
     meta: Any
     children: list["RouterPage"]
     resources: Sequence[str]
+    prerender: bool
