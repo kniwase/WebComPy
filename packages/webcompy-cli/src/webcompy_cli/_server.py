@@ -24,6 +24,7 @@ from webcompy.app._app import WebComPyApp
 from webcompy.exception import WebComPyException
 from webcompy_cli._argparser import get_params
 from webcompy_cli._build import BuildArtifacts, resolve_build_artifacts
+from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._pwa import (
     MANIFEST_FILENAME,
     MANIFEST_MEDIA_TYPE,
@@ -38,6 +39,7 @@ from webcompy_cli._static_files import get_static_files
 from webcompy_cli._utils import discover_config
 from webcompy_cli.config._build_config import WebComPyBuildConfig
 from webcompy_server._asgi import (
+    WEBCOMPY_PREBUILT_DIR_ENV,
     _assemble_ssr_asgi,
     _build_dynamic_static_routes,
     _build_prebuilt_serving_components,
@@ -446,6 +448,10 @@ def run_server(app: WebComPyApp | None = None):
             configuration is discovered via ``discover_config`` and CLI
             flags override the build and server options.
 
+    Raises:
+        WebComPyCliException: When ``--prebuilt`` is combined with ``--dev`` or
+            build-time override CLI flags.
+
     """
     _, args = get_params()
     app_was_none = app is None
@@ -473,50 +479,86 @@ def run_server(app: WebComPyApp | None = None):
             importable_app_module = app_module.__name__
         build_config = WebComPyBuildConfig(app_module)
 
-    _apply_cli_overrides(build_config, args)
+    prebuilt_arg = args.get("prebuilt")
+    if prebuilt_arg is not None:
+        incompatible: list[tuple[str, bool]] = [
+            ("--dev", bool(args.get("dev"))),
+            ("--serve-all-deps / --no-serve-all-deps", args.get("serve_all_deps") is not None),
+            ("--wasm-serving", args.get("wasm_serving") is not None),
+            ("--runtime-serving", args.get("runtime_serving") is not None),
+            ("--standalone / --no-standalone", args.get("standalone") is not None),
+            ("--wheel-mode", args.get("wheel_mode") is not None),
+        ]
+        for flag_name, is_set in incompatible:
+            if is_set:
+                raise WebComPyCliException(f"Cannot combine --prebuilt with {flag_name}.")
 
-    port = args.get("port") or build_config.server.port
-    assert app is not None
-    is_dev = bool(args.get("dev") or build_config.server.dev)
+        if isinstance(prebuilt_arg, str) and prebuilt_arg.strip():
+            raw_path = Path(prebuilt_arg.strip())
+            resolved_prebuilt = raw_path.resolve() if raw_path.is_absolute() else (Path.cwd() / raw_path).resolve()
+        elif env_dir := os.environ.get(WEBCOMPY_PREBUILT_DIR_ENV, "").strip():
+            resolved_prebuilt = Path(env_dir).resolve()
+        else:
+            resolved_prebuilt = (build_config.app_package_path / build_config.prebuild_dir).resolve()
 
-    if is_dev and (app_was_none or importable_app_module is not None):
-        payload = {
-            "config": args.get("config") if app_was_none else None,
-            "app_module": importable_app_module,
-            "serve_all_deps": args.get("serve_all_deps"),
-            "wasm_serving": args.get("wasm_serving"),
-            "runtime_serving": args.get("runtime_serving"),
-            "standalone": args.get("standalone"),
-            "wheel_mode": args.get("wheel_mode"),
-        }
-        prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
-        os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
-        try:
-            uvicorn.run(
-                "webcompy_cli._server:_create_dev_asgi_app",
-                host="0.0.0.0",
-                port=port,
-                reload=True,
-                reload_dirs=[str(build_config.app_package_path)],
-                app_dir=os.getcwd(),
-                factory=True,
-            )
-        finally:
-            if prev_env is None:
-                os.environ.pop(_DEV_SERVER_ARGS_ENV, None)
-            else:
-                os.environ[_DEV_SERVER_ARGS_ENV] = prev_env
-    else:
-        if is_dev:
-            _logger.warning(
-                "File-watch reload is unavailable when passing a non-importable WebComPyApp directly to run_server(); "
-                "starting dev server with reload=False."
-            )
-
-        mode: Literal["prod", "dev"] = "dev" if is_dev else "prod"
-        serving = create_asgi_app(app, build_config, mode=mode)
-
+        port = args.get("port") or build_config.server.port
+        assert app is not None
+        serve_assets = not bool(args.get("no_serve_assets"))
+        serving = create_asgi_app(
+            app,
+            build_config,
+            mode="prod",
+            prebuilt_dir=resolved_prebuilt,
+            serve_assets=serve_assets,
+        )
         if app.router_mode != "history" and getattr(serving, "needs_hash_prerender", True):
             asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
-
         uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
+    else:
+        _apply_cli_overrides(build_config, args)
+
+        port = args.get("port") or build_config.server.port
+        assert app is not None
+        is_dev = bool(args.get("dev") or build_config.server.dev)
+
+        if is_dev and (app_was_none or importable_app_module is not None):
+            payload = {
+                "config": args.get("config") if app_was_none else None,
+                "app_module": importable_app_module,
+                "serve_all_deps": args.get("serve_all_deps"),
+                "wasm_serving": args.get("wasm_serving"),
+                "runtime_serving": args.get("runtime_serving"),
+                "standalone": args.get("standalone"),
+                "wheel_mode": args.get("wheel_mode"),
+            }
+            prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
+            os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
+            try:
+                uvicorn.run(
+                    "webcompy_cli._server:_create_dev_asgi_app",
+                    host="0.0.0.0",
+                    port=port,
+                    reload=True,
+                    reload_dirs=[str(build_config.app_package_path)],
+                    app_dir=os.getcwd(),
+                    factory=True,
+                )
+            finally:
+                if prev_env is None:
+                    os.environ.pop(_DEV_SERVER_ARGS_ENV, None)
+                else:
+                    os.environ[_DEV_SERVER_ARGS_ENV] = prev_env
+        else:
+            if is_dev:
+                _logger.warning(
+                    "File-watch reload is unavailable when passing a non-importable WebComPyApp directly to run_server(); "
+                    "starting dev server with reload=False."
+                )
+
+            mode: Literal["prod", "dev"] = "dev" if is_dev else "prod"
+            serving = create_asgi_app(app, build_config, mode=mode)
+
+            if app.router_mode != "history" and getattr(serving, "needs_hash_prerender", True):
+                asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
+
+            uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)

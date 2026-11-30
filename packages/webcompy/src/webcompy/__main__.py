@@ -10,6 +10,7 @@ def main():
         from webcompy_cli._init_project import init_project
         from webcompy_cli._inspect import run_inspect
         from webcompy_cli._lock import lock_command
+        from webcompy_cli._prebuild import run_prebuild
         from webcompy_cli._server import run_server
     except ImportError:
         print(
@@ -29,6 +30,8 @@ def main():
         run_server()
     elif command == "generate":
         asyncio.run(generate_static_site())
+    elif command == "prebuild":
+        run_prebuild()
     elif command == "init":
         init_project()
     elif command == "lock":

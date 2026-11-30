@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import importlib.metadata
 import json
 import os
 import secrets
 import shutil
-from collections.abc import Coroutine
+import sys
+from collections.abc import Coroutine, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,10 +21,12 @@ import httpx
 
 from webcompy.di._keys import ERROR_POLICY_KEY
 from webcompy.router import LazyComponentGenerator
+from webcompy_cli._argparser import get_params
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._generate import _collect_full_text_resources
 from webcompy_cli._output import copy_static_files, materialize_build_assets, write_pwa_outputs
-from webcompy_cli._server import create_asgi_app
+from webcompy_cli._server import _apply_cli_overrides, create_asgi_app
+from webcompy_cli._utils import discover_config
 from webcompy_server._html import (
     PYSCRIPT_VERSION,
     _resolve_loading_config,
@@ -39,6 +43,9 @@ from webcompy_server._prebuild import (
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
     from webcompy_cli.config._build_config import WebComPyBuildConfig
+
+_EMIT_RESOURCE_MAX_BYTES = 256 * 1024
+_EMIT_RESOURCE_MAX_TOTAL_BYTES = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -280,6 +287,162 @@ async def _render_http_outputs(
     return prerendered_routes, tuple(static_route_metas)
 
 
+def _format_str_tuple(values: Sequence[str] | None, *, indent: int = 4) -> str:
+    if values is None:
+        return "None"
+    if not values:
+        return "()"
+    if len(values) == 1 and len(repr(values[0])) <= 70:
+        return f"({values[0]!r},)"
+    pad = " " * (indent + 4)
+    end_pad = " " * indent
+    items = "\n".join(f"{pad}{item!r}," for item in values)
+    return f"(\n{items}\n{end_pad})"
+
+
+def _format_str_dict(mapping: Mapping[str, str], *, indent: int = 4) -> str:
+    if not mapping:
+        return "{}"
+    pad = " " * (indent + 4)
+    end_pad = " " * indent
+    items = "\n".join(f"{pad}{k!r}: {v!r}," for k, v in mapping.items())
+    return f"{{\n{items}\n{end_pad}}}"
+
+
+def _format_static_routes(routes: tuple[PrebuildStaticRouteMeta, ...], *, indent: int = 4) -> str:
+    if not routes:
+        return "()"
+    pad = " " * (indent + 4)
+    inner_pad = " " * (indent + 8)
+    end_pad = " " * indent
+    parts: list[str] = []
+    for meta in routes:
+        parts.append(
+            f"{pad}PrebuildStaticRouteMeta(\n"
+            f"{inner_pad}path={meta.path!r},\n"
+            f"{inner_pad}media_type={meta.media_type!r},\n"
+            f"{inner_pad}cache_control={meta.cache_control!r},\n"
+            f"{pad}),"
+        )
+    return "(\n" + "\n".join(parts) + f"\n{end_pad})"
+
+
+def _format_embedded_resources(resources: Mapping[str, bytes] | None, *, indent: int = 4) -> str:
+    if resources is None:
+        return "None"
+    if not resources:
+        return "{}"
+    pad = " " * (indent + 4)
+    chunk_pad = " " * (indent + 8)
+    end_pad = " " * indent
+    entries: list[str] = []
+    for rel_path, raw in resources.items():
+        b64 = base64.b64encode(raw).decode("ascii")
+        if len(b64) <= 72:
+            entries.append(f"{pad}{rel_path!r}: base64.b64decode({b64!r}),")
+        else:
+            chunks = "\n".join(f'{chunk_pad}"{b64[i : i + 72]}"' for i in range(0, len(b64), 72))
+            entries.append(f"{pad}{rel_path!r}: base64.b64decode(\n{chunks}\n{pad}),")
+    return "{\n" + "\n".join(entries) + f"\n{end_pad}}}"
+
+
+def _collect_embedded_resources(
+    resource_allow_list: tuple[str, ...],
+    app_package_path: Path,
+) -> dict[str, bytes]:
+    embedded: dict[str, bytes] = {}
+    for rel_path in resource_allow_list:
+        data = (app_package_path / rel_path).read_bytes()
+        if len(data) > _EMIT_RESOURCE_MAX_BYTES:
+            print(
+                f"Warning: embedded resource {rel_path!r} ({len(data)} bytes) exceeds {_EMIT_RESOURCE_MAX_BYTES} bytes.",
+                file=sys.stderr,
+                flush=True,
+            )
+        embedded[rel_path] = data
+    total = sum(len(data) for data in embedded.values())
+    if total > _EMIT_RESOURCE_MAX_TOTAL_BYTES:
+        print(
+            f"Warning: total embedded resources ({total} bytes) exceed {_EMIT_RESOURCE_MAX_TOTAL_BYTES} bytes; "
+            "consider --no-embed-resources paired with external asset storage.",
+            file=sys.stderr,
+            flush=True,
+        )
+    return embedded
+
+
+def _emit_python_manifest(
+    manifest: PrebuildManifest,
+    resolved_emit_path: Path,
+    *,
+    app_package_path: Path,
+    embed_resources: bool,
+) -> Path:
+    embedded = _collect_embedded_resources(manifest.resource_allow_list, app_package_path) if embed_resources else None
+    needs_base64 = bool(embedded)
+    needs_route_meta = bool(manifest.static_routes)
+
+    lines: list[str] = [
+        '"""Generated standalone WebComPy prebuild manifest."""',
+        "",
+        "from __future__ import annotations",
+        "",
+    ]
+    if needs_base64:
+        lines.extend(["import base64", ""])
+
+    server_imports = ["PrebuildManifest", "PrebuildStaticRouteMeta"] if needs_route_meta else ["PrebuildManifest"]
+    lines.extend([f"from webcompy_server import {', '.join(server_imports)}", ""])
+    lines.extend(
+        [
+            "PREBUILD: PrebuildManifest = PrebuildManifest(",
+            f"    schema_version={manifest.schema_version!r},",
+            f"    webcompy_version={manifest.webcompy_version!r},",
+            f"    pyscript_version={manifest.pyscript_version!r},",
+            f"    app_package_name={manifest.app_package_name!r},",
+            f"    app_version={manifest.app_version!r},",
+            f"    base_url={manifest.base_url!r},",
+            f"    wheel_mode={manifest.wheel_mode!r},",
+            f"    wheel_filename={manifest.wheel_filename!r},",
+            f"    fw_wheel_filename={manifest.fw_wheel_filename!r},",
+            f"    extra_wheel_filenames={_format_str_tuple(manifest.extra_wheel_filenames)},",
+            f"    pyodide_package_names={_format_str_tuple(manifest.pyodide_package_names)},",
+            f"    wasm_serving={manifest.wasm_serving!r},",
+            f"    wasm_asset_files={_format_str_dict(manifest.wasm_asset_files)},",
+            f"    runtime_serving={manifest.runtime_serving!r},",
+            f"    runtime_asset_files={_format_str_tuple(manifest.runtime_asset_files)},",
+            f"    lockfile_url={manifest.lockfile_url!r},",
+            f"    resource_allow_list={_format_str_tuple(manifest.resource_allow_list)},",
+            f"    resource_version={manifest.resource_version!r},",
+            f"    static_files={_format_str_tuple(manifest.static_files)},",
+            f"    static_routes={_format_static_routes(manifest.static_routes)},",
+            f"    asset_hashes={_format_str_dict(manifest.asset_hashes)},",
+            f"    pwa_enabled={manifest.pwa_enabled!r},",
+            f"    loading_template_html={manifest.loading_template_html!r},",
+            f"    prerender_mode={manifest.prerender_mode!r},",
+            f"    prerendered_routes={_format_str_dict(manifest.prerendered_routes)},",
+            f"    has_404_html={manifest.has_404_html!r},",
+            f"    ssr_enabled={manifest.ssr_enabled!r},",
+            f"    embedded_resources={_format_embedded_resources(embedded)},",
+            ")",
+            "",
+            '__all__ = ["PREBUILD"]',
+            "",
+        ]
+    )
+
+    resolved_emit_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = resolved_emit_path.parent / f".{resolved_emit_path.name}.tmp-{os.getpid()}-{secrets.token_hex(4)}"
+    try:
+        tmp_file.write_text("\n".join(lines), encoding="utf-8")
+        os.replace(tmp_file, resolved_emit_path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp_file.unlink()
+        raise
+    return resolved_emit_path
+
+
 def _atomic_swap_directory(staging_dir: Path, target_dir: Path) -> None:
     backup_dir: Path | None = None
     try:
@@ -332,8 +495,11 @@ def prebuild_app(
 
     """
     target_dir = _resolve_output_dir(build_config.app_package_path, build_config.prebuild_dir, output_dir)
-    if emit_python_path is not None:
+    resolved_emit_path = (
         _validate_emit_python_path(emit_python_path, build_config.app_package_path)
+        if emit_python_path is not None
+        else None
+    )
 
     plan = _plan_prerender(app, build_config.prerender)
 
@@ -349,6 +515,7 @@ def prebuild_app(
     saved_ops = list(app._deferred_ops)
     prev_dev = build_config.server.dev
     artifacts = None
+    manifest: PrebuildManifest | None = None
     succeeded = False
 
     try:
@@ -434,4 +601,57 @@ def prebuild_app(
         if artifacts is not None and artifacts.cdn_temp_dir_obj is not None:
             artifacts.cdn_temp_dir_obj.cleanup()
 
+    if resolved_emit_path is not None and manifest is not None:
+        _emit_python_manifest(
+            manifest,
+            resolved_emit_path,
+            app_package_path=build_config.app_package_path,
+            embed_resources=embed_resources,
+        )
+
     return target_dir
+
+
+def run_prebuild(args: dict[str, Any] | None = None) -> Path:
+    """Execute the ``webcompy prebuild`` CLI workflow.
+
+    Args:
+        args: Optional parsed CLI argument dictionary. When ``None``, arguments
+            are read via ``get_params()``.
+
+    Returns:
+        Resolved path to the generated prebuild output directory.
+
+    Raises:
+        WebComPyCliException: When resource embedding flags are supplied without
+            ``--emit-python``.
+
+    """
+    if args is None:
+        _, args = get_params()
+
+    if args.get("embed_resources") is not None and not args.get("emit_python"):
+        raise WebComPyCliException("--embed-resources and --no-embed-resources require --emit-python.")
+
+    build_config = discover_config(args.get("config"))
+    _apply_cli_overrides(build_config, args)
+    prerender = args.get("prerender")
+    if prerender is not None:
+        build_config.prerender = prerender
+
+    raw_out = args.get("out")
+    output_dir = (
+        (Path(raw_out) if Path(raw_out).is_absolute() else Path.cwd() / raw_out) if raw_out is not None else None
+    )
+    raw_emit = args.get("emit_python")
+    emit_path = (
+        (Path(raw_emit) if Path(raw_emit).is_absolute() else Path.cwd() / raw_emit) if raw_emit is not None else None
+    )
+    embed_resources = True if args.get("embed_resources") is None else bool(args["embed_resources"])
+    return prebuild_app(
+        build_config.app,
+        build_config,
+        output_dir=output_dir,
+        emit_python_path=emit_path,
+        embed_resources=embed_resources,
+    )
