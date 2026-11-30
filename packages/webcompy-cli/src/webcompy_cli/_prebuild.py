@@ -477,7 +477,11 @@ def prebuild_app(
     framework CSS, static files, materialized virtual static routes,
     pre-rendered HTML pages, and optional PWA assets), and ``prebuild.json``
     written last inside a staging directory before swapping atomically into
-    place.
+    place. Rejects dangerous ``output_dir`` targets or ``emit_python_path``
+    values inside ``build_config.app_package_path`` with
+    ``WebComPyCliException``, and propagates ``WebComPyException`` on asset,
+    template, static-route, or prerender errors without corrupting any existing
+    prebuild directory.
 
     Args:
         app: Target ``WebComPyApp`` instance to prebuild.

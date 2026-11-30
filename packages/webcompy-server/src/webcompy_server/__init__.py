@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from webcompy.ports._resource import ResourcePort
 from webcompy_server._asgi import WEBCOMPY_PREBUILT_DIR_ENV, create_prebuilt_asgi_app
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html
@@ -21,12 +20,13 @@ from webcompy_server._prebuild import (
 )
 from webcompy_server._static_route import StaticRoute
 from webcompy_server.ports._fetch import ServerFetchPort
-from webcompy_server.ports._resource import InMemoryServerResourcePort
+from webcompy_server.ports._resource import InMemoryServerResourcePort, ServerResourcePort
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
 
     from webcompy.app import WebComPyApp
+    from webcompy.ports._resource import ResourcePort
 
 
 def configure_server_context(
@@ -82,6 +82,7 @@ __all__ = [
     "PrebuildManifest",
     "PrebuildStaticRouteMeta",
     "ServerRenderContext",
+    "ServerResourcePort",
     "StaticRoute",
     "configure_server_context",
     "create_prebuilt_asgi_app",

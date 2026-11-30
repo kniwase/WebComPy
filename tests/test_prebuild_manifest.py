@@ -142,3 +142,11 @@ def test_validate_prebuild_manifest_o1_checks(tmp_path: Path, caplog: pytest.Log
     with pytest.raises(WebComPyException, match="without a prebuilt_dir"):
         validate_prebuild_manifest(no_dir, app, serve_assets=True)
     validate_prebuild_manifest(no_dir, app, serve_assets=False)
+
+
+def test_webcompy_server_top_level_exports() -> None:
+    import webcompy_server
+
+    assert "ServerResourcePort" in webcompy_server.__all__
+    assert "InMemoryServerResourcePort" in webcompy_server.__all__
+    assert not hasattr(webcompy_server, "ResourcePort")

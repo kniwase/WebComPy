@@ -91,7 +91,7 @@ Key: `webcompy_server._asgi:create_prebuilt_asgi_app` · Exports: `from webcompy
 
 Create a production ASGI application from prebuilt artifacts.
 
-Loads and validates build metadata in O(1) without rewriting lockfiles, rebuilding wheels, hashing assets, or pulling CLI/dev dependencies.
+Loads and validates build metadata in O(1) without rewriting lockfiles, rebuilding wheels, hashing assets, or pulling CLI/dev dependencies. Fails fast with `WebComPyException` if `prebuilt` is omitted without `WEBCOMPY_PREBUILT_DIR` set, if manifest validation fails, or if mount, static-route, or asset checks detect an invalid configuration.
 
 **Args:**
 
@@ -323,7 +323,7 @@ Key: `webcompy_cli._prebuild:prebuild_app` · Exports: `from webcompy_cli import
 
 Resolve build artifacts once and materialize an atomic prebuild directory.
 
-Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten framework CSS, static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place.
+Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten framework CSS, static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place. Rejects dangerous `output_dir` targets or `emit_python_path` values inside `build_config.app_package_path` with `WebComPyCliException`, and propagates `WebComPyException` on asset, template, static-route, or prerender errors without corrupting any existing prebuild directory.
 
 **Args:**
 
@@ -4689,7 +4689,7 @@ class ServerResourcePort(ResourcePort):
     ) -> None
 ```
 
-Key: `webcompy_server.ports._resource:ServerResourcePort` · Exports: `from webcompy_server.ports import ServerResourcePort`
+Key: `webcompy_server.ports._resource:ServerResourcePort` · Exports: `from webcompy_server import ServerResourcePort`, `from webcompy_server.ports import ServerResourcePort`
 
 Server-side resource loader that reads files from an app or public directory.
 

@@ -16,6 +16,8 @@ from webcompy_cli._prebuild import prebuild_app, run_prebuild
 from webcompy_cli._server import run_server
 from webcompy_server import WEBCOMPY_PREBUILT_DIR_ENV, PrebuildManifest, create_prebuilt_asgi_app
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 
 def _write_cli_project(root: Path, *, with_resources: bool = True, with_static_route: bool = True) -> tuple[Path, str]:
     pkg = root / "my_cli_app"
@@ -192,7 +194,7 @@ class TestEmitPythonAndRunPrebuild:
 
             ruff_res = subprocess.run(
                 ["uv", "run", "ruff", "check", str(emit_file)],
-                cwd="/home/kniwase/Workspace/WebComPy",
+                cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -201,7 +203,7 @@ class TestEmitPythonAndRunPrebuild:
 
             pyright_res = subprocess.run(
                 ["uv", "run", "pyright", str(emit_file)],
-                cwd="/home/kniwase/Workspace/WebComPy",
+                cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -260,7 +262,7 @@ class TestEmitPythonAndRunPrebuild:
 
             ruff_res = subprocess.run(
                 ["uv", "run", "ruff", "check", str(emit_file)],
-                cwd="/home/kniwase/Workspace/WebComPy",
+                cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -269,7 +271,7 @@ class TestEmitPythonAndRunPrebuild:
 
             pyright_res = subprocess.run(
                 ["uv", "run", "pyright", str(emit_file)],
-                cwd="/home/kniwase/Workspace/WebComPy",
+                cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
                 check=False,

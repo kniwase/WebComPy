@@ -790,6 +790,9 @@ def create_prebuilt_asgi_app(
 
     Loads and validates build metadata in O(1) without rewriting lockfiles,
     rebuilding wheels, hashing assets, or pulling CLI/dev dependencies.
+    Fails fast with ``WebComPyException`` if ``prebuilt`` is omitted without
+    ``WEBCOMPY_PREBUILT_DIR`` set, if manifest validation fails, or if mount,
+    static-route, or asset checks detect an invalid configuration.
 
     Args:
         app: Target ``WebComPyApp`` instance to serve.

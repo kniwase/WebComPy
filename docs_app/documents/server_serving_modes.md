@@ -69,7 +69,7 @@ At startup, `create_prebuilt_asgi_app()` from `webcompy_server` (without importi
 |---|---|---|
 | Uvicorn / Docker container (`public/` served by Python) | `python -m webcompy prebuild --out .webcompy-build` | `python -m webcompy start --prebuilt .webcompy-build` or `create_prebuilt_asgi_app(app, ".webcompy-build")` |
 | CPython FaaS (AWS Lambda, Cloud Run) | `python -m webcompy prebuild --out build --prerender static` | `create_prebuilt_asgi_app(app)` with `WEBCOMPY_PREBUILT_DIR=build` |
-| Edge CDN + Workers Python / zero-filesystem (`Emscripten`) | `python -m webcompy prebuild --prerender all --emit-python src/prebuilt_manifest.py` | Deploy `public/` to Static Assets CDN and pass `create_prebuilt_asgi_app(app, PREBUILD, serve_assets=False)` |
+| Edge CDN + Workers Python / zero-filesystem (`Emscripten`) | `python -m webcompy prebuild --prerender all --emit-python prebuilt_manifest.py` | Deploy `public/` to Static Assets CDN and pass `create_prebuilt_asgi_app(app, PREBUILD, serve_assets=False)` |
 
 When `serve_assets=False` and `ssr_enabled=False`, `create_prebuilt_asgi_app()` omits asset routes and the HTML catch-all completely, keeping only your `mounts`, runtime `static_routes` overrides, and `/_webcompy-rpc`. Under Emscripten runtimes (`IS_EMSCRIPTEN == True`), `webcompy_server` avoids Starlette `FileResponse` threads and `asyncio.to_thread()` while keeping `ENVIRONMENT == "other"` so SSR executes safely without `pyscript` or POSIX threads.
 

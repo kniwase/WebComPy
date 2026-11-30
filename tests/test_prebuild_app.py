@@ -322,7 +322,8 @@ class TestPrebuildErrorPolicySafetyAndRollback:
             prebuild_app(app, cfg)
 
         assert app._deferred_ops == ops_before
-        assert not (mod.app_package_path if hasattr(mod, "app_package_path") else tmp_path / ".webcompy-build").exists()
+        assert not (cfg.app_package_path / cfg.prebuild_dir).exists()
+        assert not (tmp_path / "demo_site" / ".webcompy-build").exists()
 
     def test_atomic_rollback_preserves_existing_prebuilt_dir_on_failure(self, tmp_path: Path) -> None:
         should_fail = False

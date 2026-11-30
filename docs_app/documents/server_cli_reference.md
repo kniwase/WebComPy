@@ -39,9 +39,9 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 | `--no-standalone` | flag | Disable standalone mode (CDN defaults) |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
 | `--prebuilt [DIR]` | Build dir / `WEBCOMPY_PREBUILT_DIR` / config `prebuild_dir` | Serve prebuilt artifacts with O(1) manifest validation (`mode="prod"` only) |
-| `--no-serve-assets` | `False` | Skip serving static/framework assets and pre-rendered HTML from Python (for CDN / edge offload with `--prebuilt`) |
+| `--no-serve-assets` | flag | Skip serving static/framework assets and pre-rendered HTML from Python (for CDN / edge offload with `--prebuilt`) |
 
-`--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wheel-mode`). CLI flags override values read from `webcompy_config.py`.
+`--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--wheel-mode`). CLI flags override values read from `webcompy_config.py`.
 
 ### `generate`
 
@@ -76,9 +76,9 @@ Materializes wheels, PyScript runtime assets (when standalone), package resource
 | `--config` | Auto-detected | Path or dotted module of `WebComPyBuildConfig` |
 | `--standalone` / `--no-standalone` | From config | Bundle PyScript/Pyodide runtime files locally |
 | `--serve-all-deps` / `--no-serve-all-deps` | From config | Include/exclude `pyproject.toml` dependencies as wheels |
-| `--wasm-serving` | `cdn` or `local` | Override where WASM wheels load from |
-| `--runtime-serving` | `cdn` or `local` | Override where PyScript and Pyodide runtime files load from |
-| `--wheel-mode` | From config (`"split"`) | Package core framework together with app (`"bundled"`) or separately (`"split"`) |
+| `--wasm-serving` | From config | Override where WASM wheels load from (`"cdn"` or `"local"`) |
+| `--runtime-serving` | From config | Override where PyScript and Pyodide runtime files load from (`"cdn"` or `"local"`) |
+| `--wheel-mode` | From config (`"bundled"`) | Package core framework together with app (`"bundled"`) or separately (`"split"`) |
 
 ### `lock`
 
@@ -180,8 +180,8 @@ uv run python -m webcompy prebuild --config my_app.webcompy_config --prerender s
 # Serve prebuilt artifacts without build-time resolution or disk writes
 uv run python -m webcompy start --config my_app.webcompy_config --prebuilt
 
-# Emit a standalone Python manifest for zero-filesystem runtimes (e.g. Cloudflare Workers Python)
-uv run python -m webcompy prebuild --config my_app.webcompy_config --prerender all --emit-python my_app/prebuilt_manifest.py
+# Emit a standalone Python manifest outside app_package_path for zero-filesystem runtimes (e.g. Cloudflare Workers Python)
+uv run python -m webcompy prebuild --config my_app.webcompy_config --prerender all --emit-python prebuilt_manifest.py
 ```
 
 ### Lock, audit against pyproject.toml, and export pinned requirements

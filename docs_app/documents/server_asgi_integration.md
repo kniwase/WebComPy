@@ -152,11 +152,11 @@ host.mount(app.config.base_url or "/", webcompy_asgi)
 
 ### Cloudflare Workers Python & zero-filesystem edge runtimes
 
-For runtimes without a local filesystem or wheel-serving layer, emit a standalone Python manifest module during CI (`uv run python -m webcompy prebuild --config my_app.webcompy_config --emit-python my_app/prebuilt_manifest.py`) and offload `<prebuild_dir>/public/` to Cloudflare Assets or a CDN:
+For runtimes without a local filesystem or wheel-serving layer, emit a standalone Python manifest module outside `app_package_path` during CI (`uv run python -m webcompy prebuild --config my_app.webcompy_config --emit-python prebuilt_manifest.py`) and offload `<prebuild_dir>/public/` to Cloudflare Assets or a CDN:
 
 ```python
 from my_app.app import app
-from my_app.prebuilt_manifest import PREBUILD
+from prebuilt_manifest import PREBUILD
 from webcompy_server import create_prebuilt_asgi_app
 
 asgi_app = create_prebuilt_asgi_app(
@@ -169,9 +169,9 @@ asgi_app = create_prebuilt_asgi_app(
 
 In this configuration:
 
-- `PREBUILD` embeds the manifest metadata, prebuilt static route payloads (within size thresholds), and allow-listed text/binary resources (`InMemoryServerResourcePort`), avoiding all filesystem reads.
-- `serve_assets=False` skips mounting PyScript wheels, static files, and pre-rendered HTML routes in Python so static/edge asset routing handles them before invoking the Worker.
-- For outbound SSR HTTP calls in edge runtimes where default HTTP pooling differs, construct `ServerFetchPort(external_client=...)` when configuring custom server context ports, while same-origin requests to `mounts` continue through in-process ASGI dispatch.
+- `PREBUILD` embeds the manifest metadata (including `PrebuildStaticRouteMeta` declarations for materialized static routes) and allow-listed text/binary resources (`InMemoryServerResourcePort`, controlled by `--embed-resources` / `--no-embed-resources`), avoiding all filesystem reads.
+- `serve_assets=False` skips mounting PyScript wheels, static files, materialized static route files, and pre-rendered HTML routes in Python so static/edge asset routing handles them before invoking the Worker.
+- Same-origin SSR requests targeting configured `mounts` (or a passed `root_app`) dispatch cleanly in-process via ASGI transport, while external URLs resolve through `httpx.AsyncClient` without touching POSIX threads or `nest_asyncio2` under `IS_EMSCRIPTEN`.
 
 ## Next steps
 
