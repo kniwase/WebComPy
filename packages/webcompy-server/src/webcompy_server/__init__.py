@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from webcompy.ports._resource import ResourcePort
+from webcompy_server._asgi import WEBCOMPY_PREBUILT_DIR_ENV, create_prebuilt_asgi_app
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html
 from webcompy_server._prebuild import (
@@ -76,12 +77,14 @@ def configure_server_context(
 __all__ = [
     "PREBUILD_MANIFEST_FILENAME",
     "PREBUILD_SCHEMA_VERSION",
+    "WEBCOMPY_PREBUILT_DIR_ENV",
     "InMemoryServerResourcePort",
     "PrebuildManifest",
     "PrebuildStaticRouteMeta",
     "ServerRenderContext",
     "StaticRoute",
     "configure_server_context",
+    "create_prebuilt_asgi_app",
     "generate_html",
     "load_prebuild_manifest",
 ]
