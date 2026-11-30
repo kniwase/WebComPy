@@ -19,6 +19,7 @@ from webcompy.components._generator import (
 from webcompy.di._keys import (
     _APP_KEY,
     _COMPONENT_STORE_KEY,
+    _PRE_PAINT_SIGNALS_KEY,
     _TELEPORT_REGISTRY_KEY,
     RPC_REGISTRY_KEY,
 )
@@ -35,8 +36,12 @@ from webcompy.router import Router
 from webcompy.utils import ENVIRONMENT
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webcompy.app._app import WebComPyApp
     from webcompy.app._root_component import AppDocumentRoot
+    from webcompy.app.styles import PrePaintStyle
+    from webcompy.signal import Computed
 
 
 def _detect_prerendered_theme(style_css: str) -> Any:
@@ -106,6 +111,7 @@ class RenderContext(ABC):
         self._hydration_payload_closed: bool = False
         self._hydration_reporter = HydrationReporter()
         self._deferred_theme: Any = None
+        self._post_hydration_callbacks: list[Callable[[], None]] = []
         self._transfer_ordinal_counters: dict[str, int] = {}
         self._transfer_probe_depth: int = 0
         self._prev_app_instance: Any = None
@@ -124,6 +130,7 @@ class RenderContext(ABC):
         self._di_scope.provide(_COMPONENT_STORE_KEY, self._component_store)
         self._di_scope.provide(RPC_REGISTRY_KEY, app._rpc_registry)
         self._di_scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())
+        self._di_scope.provide(_PRE_PAINT_SIGNALS_KEY, {})
 
         self._router = None
         if app._router:
@@ -191,15 +198,18 @@ class RenderContext(ABC):
 
         from webcompy.app._root_component import AppDocumentRoot
 
+        def _before_root_setup(root: AppDocumentRoot) -> None:
+            self._root = root
+            manager.register_style()
+            app._apply_deferred_ops(self)
+
         self._root = AppDocumentRoot(
             app._root_component_def,
             self._router,
             self._di_scope,
             app=self._app,
+            _before_setup=_before_root_setup,
         )
-        manager.register_style()
-
-        app._apply_deferred_ops(self)
 
         if self._router and path is not None:
             self._root.set_path(path)
@@ -378,11 +388,21 @@ class RenderContext(ABC):
         assert self._root is not None
         return self._root.append_script(attributes, script, in_head, pre_paint=pre_paint)
 
-    def append_style(self, content: Any) -> None:
+    def _add_post_hydration_callback(self, callback: Callable[[], None]) -> None:
+        self._post_hydration_callbacks.append(callback)
+
+    def _flush_post_hydration_callbacks(self) -> None:
+        callbacks = list(self._post_hydration_callbacks)
+        self._post_hydration_callbacks.clear()
+        for callback in callbacks:
+            callback()
+
+    def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
         """Inject an app-level style.
 
         Args:
-            content: CSS content, or a reactive ``Computed`` producing it.
+            content: CSS content, a reactive ``Computed`` producing it, or a
+                declarative ``PrePaintStyle`` descriptor.
 
         """
         self._check_disposed()

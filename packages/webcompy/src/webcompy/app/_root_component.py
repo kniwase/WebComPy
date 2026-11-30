@@ -30,7 +30,10 @@ from webcompy.signal import Computed
 from webcompy.utils import ENVIRONMENT
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webcompy.app._app import WebComPyApp
+    from webcompy.app.styles import PrePaintStyle
 
 
 def _resolve_active_render_context(app: WebComPyApp | None) -> Any:
@@ -78,6 +81,8 @@ class AppDocumentRoot(Component):
         di_scope: DIScope,
         selector: str | None = None,
         app: WebComPyApp | None = None,
+        *,
+        _before_setup: Callable[[AppDocumentRoot], None] | None = None,
     ) -> None:
         self.__loading = True
         self.__hydrated = False
@@ -103,6 +108,8 @@ class AppDocumentRoot(Component):
             di_scope.provide(RouterKey, self._router)
         self._scripts: list[tuple[dict[str, str], str | None]] = []
         self._head_element = HeadElement(head_props)
+        if _before_setup is not None:
+            _before_setup(self)
 
         if _active_di_scope.get(None) is di_scope:
             super().__init__(_root_template, None, {"root": lambda: root_component(None)})
@@ -326,7 +333,7 @@ class AppDocumentRoot(Component):
         else:
             self._head_element.append_script(attributes, script, pre_paint=pre_paint)
 
-    def append_style(self, content: Any) -> None:
+    def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
         self._head_element.append_style(content)
 
     def set_head(self, head: Head):

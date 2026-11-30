@@ -520,6 +520,345 @@ class TestPrePaintStyleDefinition:
             pre_paint_vars(key="k", variants={"a": {"--x": "1"}}, default="a", selector="  ")
 
 
+class _FakeStorage:
+    def __init__(self, initial: dict[str, str] | None = None) -> None:
+        self.data: dict[str, str] = dict(initial or {})
+        self.writes: list[tuple[str, str]] = []
+
+    def getItem(self, key: str) -> str | None:
+        return self.data.get(key)
+
+    def setItem(self, key: str, value: str) -> None:
+        self.data[key] = value
+        self.writes.append((key, value))
+
+
+class TestPrePaintStyleRuntime:
+    def test_shared_runner_emitted_once_and_ordered_before_pre_paint_scripts_and_links(self):
+        from webcompy.app import PrePaintStyle, pre_paint_vars
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy_testing import create_test_app
+
+        @define_component()
+        def PrePaintRoot(_):
+            return html.DIV({}, "hello")
+
+        spec_a = PrePaintStyle(
+            key="spec_a",
+            variants={"a1": ":root { --a: 1; }", "a2": ":root { --a: 2; }"},
+            default="a1",
+            storage="cookie",
+        )
+        spec_b = pre_paint_vars(
+            key="spec_b",
+            variants={"b1": {"--b": "10px"}, "b2": {"--b": "20px"}},
+            default="b1",
+            storage="local_storage",
+        )
+        app = create_test_app(root_component=PrePaintRoot)
+        app.set_head({"link": [{"rel": "stylesheet", "href": "/app.css"}]})
+        app.append_script({"id": "user-pre-paint"}, "window.__p = 1;", in_head=True, pre_paint=True)
+        app.append_style(spec_a)
+        app.append_style(spec_b)
+
+        ctx = app.create_render_context("/", cookie_header="spec_a=a2")
+        try:
+            assert ctx._root is not None
+            head_html = ctx._root._head_element.get_head_content_html()
+        finally:
+            ctx.dispose()
+
+        assert head_html.count("function rc(k)") == 1
+        assert 'data-webcompy-ssr-variant="a2"' in head_html
+        assert 'data-webcompy-ssr-variant="b1"' in head_html
+
+        style_a_pos = head_html.index('data-webcompy-ssr-variant="a2"')
+        style_b_pos = head_html.index('data-webcompy-ssr-variant="b1"')
+        runner_pos = head_html.index("function rc(k)")
+        user_script_pos = head_html.index('id="user-pre-paint"')
+        link_pos = head_html.index('href="/app.css"')
+        assert style_a_pos < style_b_pos < runner_pos < user_script_pos < link_pos
+
+    def test_runner_script_omitted_when_no_pre_paint_bindings(self):
+        from webcompy.components._component import HeadPropsStore
+        from webcompy.di import DIScope
+        from webcompy.elements._head import HeadElement
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_server.ports._dom import ServerDOMPort
+
+        port = ServerDOMPort()
+        head = HeadElement(HeadPropsStore())
+        head.append_style(":root { --plain: 1; }")
+
+        with DIScope() as scope:
+            scope.provide(DOM_PORT_KEY, port)
+            html_out = head.get_head_content_html()
+
+        assert "function rc(k)" not in html_out
+        assert "data-webcompy-ssr-variant" not in html_out
+
+    def test_runner_escaping_and_prototype_pollution_immunity(self):
+        import json
+        import re
+
+        from webcompy.app import PrePaintStyle
+        from webcompy.components._component import HeadPropsStore
+        from webcompy.di import DIScope
+        from webcompy.elements._head import HeadElement
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_server.ports._dom import ServerDOMPort
+
+        evil_spec = PrePaintStyle(
+            key="theme</script><img onerror=alert(1)>",
+            variants={
+                "safe": ":root { --x: '<!--x--></script>'; }",
+                "__proto__": ":root { --polluted: 1; }",
+            },
+            default="safe",
+            storage="cookie",
+        )
+        port = ServerDOMPort()
+        head = HeadElement(HeadPropsStore())
+        head.append_style(evil_spec)
+
+        with DIScope() as scope:
+            scope.provide(DOM_PORT_KEY, port)
+            html_out = head.get_head_content_html()
+
+        match = re.search(r"<script>(\(function\(\)\{var b=(\[.*?\]);var cm=null;.*?\}\)\(\);)</script>", html_out)
+        assert match is not None
+        script_body = match.group(1)
+        assert "</script><img" not in script_body
+        assert "<!--" not in script_body
+        assert "<\\/script>" in script_body
+        assert "\\u003c!--" in script_body
+
+        decoded_json = match.group(2).replace("<\\/", "</").replace("\\u003c!--", "<!--")
+        entries = json.loads(decoded_json)
+        assert len(entries) == 1
+        assert entries[0]["k"] == "theme</script><img onerror=alert(1)>"
+        assert isinstance(entries[0]["v"], list)
+        assert entries[0]["v"][0] == ["safe", ":root { --x: '<!--x--></script>'; }"]
+
+    @pytest.mark.asyncio
+    async def test_ssr_cookie_parity_case_insensitive_and_fallback(self):
+        from webcompy.app import pre_paint_vars, use_pre_paint_style
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy_testing import create_test_app
+
+        spec = pre_paint_vars(
+            key="accent",
+            variants={"Ocean": {"--a": "blue"}, "Amber": {"--a": "gold"}},
+            default="Ocean",
+            storage="cookie",
+            case_insensitive=True,
+        )
+
+        @define_component()
+        def PrePaintRoot(_):
+            sig = use_pre_paint_style(spec)
+            return html.DIV({"id": "variant"}, sig)
+
+        app = create_test_app(root_component=PrePaintRoot)
+        app.append_style(spec)
+
+        ctx = app.create_render_context("/", cookie_header="accent=amber")
+        try:
+            html_amber = await ctx.render_html(
+                app_package_name="app",
+                dev_mode=False,
+                prerender=True,
+                wheel_filename="",
+            )
+        finally:
+            ctx.dispose()
+
+        assert 'data-webcompy-ssr-variant="Amber"' in html_amber
+        assert "--a: gold;" in html_amber
+        assert "Amber" in html_amber
+
+        ctx = app.create_render_context("/", cookie_header="accent=__proto__")
+        try:
+            html_fallback = await ctx.render_html(
+                app_package_name="app",
+                dev_mode=False,
+                prerender=True,
+                wheel_filename="",
+            )
+        finally:
+            ctx.dispose()
+
+        assert 'data-webcompy-ssr-variant="Ocean"' in html_fallback
+        assert "--a: blue;" in html_fallback
+        assert "Ocean" in html_fallback
+
+    def test_local_and_session_storage_json_unwrap_write_and_invalid_variant_guard(self, monkeypatch):
+        from webcompy.app import pre_paint_vars, use_pre_paint_style
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy_testing import create_test_app
+
+        local_store = _FakeStorage({"accent": '"amber"'})
+        session_store = _FakeStorage({"density": "compact"})
+        monkeypatch.setattr("webcompy.app.styles._local_storage", lambda: local_store)
+        monkeypatch.setattr("webcompy.app.styles._session_storage", lambda: session_store)
+
+        local_spec = pre_paint_vars(
+            key="accent",
+            variants={"ocean": {"--a": "blue"}, "amber": {"--a": "gold"}, "crimson": {"--a": "red"}},
+            default="ocean",
+            storage="local_storage",
+        )
+        session_spec = pre_paint_vars(
+            key="density",
+            variants={"normal": {"--gap": "8px"}, "compact": {"--gap": "4px"}},
+            default="normal",
+            storage="session_storage",
+        )
+
+        @define_component()
+        def PrePaintRoot(_):
+            return html.DIV({}, "ok")
+
+        app = create_test_app(root_component=PrePaintRoot)
+        app.append_style(local_spec)
+        app.append_style(session_spec)
+
+        ctx = app.create_render_context("/")
+        try:
+            local_sig = use_pre_paint_style(local_spec)
+            session_sig = use_pre_paint_style(session_spec)
+
+            assert local_sig.value == "amber"
+            assert session_sig.value == "compact"
+            assert local_store.writes == []
+            assert session_store.writes == []
+
+            local_sig.set_value("crimson")
+            assert local_store.writes == [("accent", '"crimson"')]
+
+            local_sig.set_value("unknown-variant")
+            assert len(local_store.writes) == 1
+            assert ctx._root is not None
+            head_html = ctx._root._head_element.get_head_content_html()
+            assert "--a: blue;" in head_html
+        finally:
+            ctx.dispose()
+
+    def test_use_pre_paint_style_errors_and_multi_context_isolation(self):
+        from webcompy.app import PrePaintStyle, pre_paint_vars, use_pre_paint_style
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy.ports._keys import COOKIE_PORT_KEY
+        from webcompy_testing import create_test_app
+
+        with pytest.raises(TypeError, match="PrePaintStyle"):
+            use_pre_paint_style("not-a-spec")  # type: ignore[arg-type]
+
+        registered = pre_paint_vars("theme", {"light": {"--bg": "#fff"}, "dark": {"--bg": "#000"}}, default="light")
+        unregistered = PrePaintStyle(key="other", variants={"a": ""}, default="a")
+
+        with pytest.raises(LookupError, match="not registered"):
+            use_pre_paint_style(registered)
+
+        @define_component()
+        def PrePaintRoot(_):
+            return html.DIV({}, "ok")
+
+        app = create_test_app(root_component=PrePaintRoot)
+        app.append_style(registered)
+
+        ctx1 = app.create_render_context("/", cookie_header="theme=dark")
+        try:
+            sig1 = use_pre_paint_style(registered)
+            cookie_port1 = ctx1.di_scope.inject(COOKIE_PORT_KEY)
+            assert sig1.value == "dark"
+
+            ctx2 = app.create_render_context("/", cookie_header="theme=light")
+            try:
+                sig2 = use_pre_paint_style(registered)
+                cookie_port2 = ctx2.di_scope.inject(COOKIE_PORT_KEY)
+                with pytest.raises(LookupError, match="not registered"):
+                    use_pre_paint_style(unregistered)
+
+                assert sig2.value == "light"
+                sig1.set_value("light")
+                assert sig1.value == "light"
+                assert sig2.value == "light"
+                assert cookie_port1._pending != {}  # type: ignore[attr-defined]
+                assert cookie_port2._pending == {}  # type: ignore[attr-defined]
+            finally:
+                ctx2.dispose()
+        finally:
+            ctx1.dispose()
+
+    def test_hydration_deferral_no_revert_and_cleanup(self, monkeypatch):
+        from webcompy.app import pre_paint_vars, use_pre_paint_style
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_testing import create_test_app
+        from webcompy_testing._ports import FakeBrowserDOMPort
+
+        spec = pre_paint_vars(
+            key="accent",
+            variants={"light": {"--a": "1"}, "dark": {"--a": "2"}},
+            default="light",
+            storage="local_storage",
+        )
+        local_store = _FakeStorage({"accent": '"dark"'})
+        monkeypatch.setattr("webcompy.app.styles._local_storage", lambda: local_store)
+        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+
+        fake_dom = FakeBrowserDOMPort()
+        head_node = fake_dom.query_selector("head")
+        assert head_node is not None
+        pre_painted_style = fake_dom.create_element("style")
+        pre_painted_style.setAttribute("data-webcompy-dynamic", "1")
+        pre_painted_style.setAttribute("data-webcompy-ssr-variant", "light")
+        pre_painted_style.textContent = spec.variants["dark"]
+        head_node.appendChild(pre_painted_style)
+        writes_after_pre_paint = pre_painted_style.textContent_write_count
+
+        @define_component()
+        def PrePaintRoot(_):
+            return html.DIV({}, "ok")
+
+        app = create_test_app(root_component=PrePaintRoot)
+        app._hydrate = True
+
+        ctx = app.create_render_context("/")
+        try:
+            ctx._di_scope.provide(DOM_PORT_KEY, fake_dom)
+            assert ctx._root is not None
+            ctx.append_style(spec)
+
+            sig = use_pre_paint_style(spec)
+            assert sig.value == "light"
+            assert pre_painted_style.textContent == spec.variants["dark"]
+            assert pre_painted_style.textContent_write_count == writes_after_pre_paint
+            assert local_store.writes == []
+            assert len(ctx._post_hydration_callbacks) == 1
+
+            ctx._hydration_in_progress = False
+            ctx._hydration_payload_closed = True
+            ctx._flush_post_hydration_callbacks()
+
+            assert sig.value == "dark"
+            assert pre_painted_style.textContent == spec.variants["dark"]
+            assert pre_painted_style.textContent_write_count == writes_after_pre_paint
+            assert local_store.writes == []
+            assert _count_consumers(sig) >= 2
+        finally:
+            ctx.dispose()
+
+        assert _count_consumers(sig) == 0
+        sig.set_value("light")
+        assert local_store.writes == []
+
+
 def _find_child_by_tag_attr(node, tag, attr_name, attr_value):
     for i in range(node.childNodes.length):
         child = node.childNodes[i]
