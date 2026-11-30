@@ -117,6 +117,18 @@ class DebugToolbarPlugin(WebComPyPlugin):
 
 If `condition` is given without `"src"` in `attrs`, the inline `script` executes directly inside the condition branch without creating an extra `<script>` element (`in_head=True` places the tag/wrapper in `<head>`, `in_head=False` at the end of `<body>`).
 
+For work that MUST execute synchronously in `<head>` before any `<link>` stylesheets paint (such as custom imperative DOM initialization prior to first paint), set `pre_paint=True` on `PluginScript(...)` or `app.append_script(..., in_head=True, pre_paint=True)`:
+
+```python
+PluginScript(
+    attrs={},
+    script="document.documentElement.dataset.bootMode = 'compact';",
+    pre_paint=True,
+)
+```
+
+Setting `pre_paint=True` schedules the script after dynamic `<style>` elements and ahead of `<link>` elements in `<head>` without waiting for body scripts or PyScript initialization. For persisted CSS tokens, custom themes, or variant switching without authoring JavaScript, prefer declarative `pre_paint_vars()` / `PrePaintStyle` in [Styling Deep Dive](/documents/advanced/styling-deep-dive).
+
 ### 3. Provide fresh per-request values in `on_render_context_init()`
 
 Use `on_render_context_init(self, ctx)` whenever each SSR request (or browser boot) needs an isolated instance or port override — it runs **after** `_register_ports()` so plugins can also replace default browser/server ports safely:

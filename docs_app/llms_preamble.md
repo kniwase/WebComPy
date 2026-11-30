@@ -53,7 +53,7 @@ Serve locally with `uv run python -m webcompy start --dev` or export static HTML
 
 | Area | Module | Core Public Symbols | Purpose |
 |---|---|---|---|
-| App & Components | `webcompy.app`, `webcompy.components` | `WebComPyApp`, `WebComPyAppConfig`, `define_component`, `ComponentContext`, `on_before_rendering`, `on_mounted`, `on_before_destroy` | App bootstrap, configuration, Light DOM components, lifecycle hooks |
+| App & Components | `webcompy.app`, `webcompy.components` | `WebComPyApp`, `WebComPyAppConfig`, `PluginScript`, `PrePaintStyle`, `pre_paint_vars`, `use_pre_paint_style`, `define_component`, `ComponentContext`, `on_before_rendering`, `on_mounted`, `on_before_destroy` | App bootstrap, config, pre-paint scripts/styles, Light DOM components, lifecycle hooks |
 | Reactive State | `webcompy.signal` | `Signal`, `Computed`, `ReactiveList`, `ReactiveDict`, `use_state`, `use_computed`, `use_reactive_list`, `use_reactive_dict`, `use_readonly_signal`, `effect` | Reactive state primitives, setup-scoped transfer state, tracked side effects |
 | Elements & Flow | `webcompy.elements` | `html`, `DOMEvent`, `DomNodeRef`, `repeat`, `switch`, `Suspense`, `ErrorBoundary`, `ClientOnly`, `Teleport`, `Transition` | Typed HTML builders, keyed list reconciliation, async/error/portal/animation boundaries |
 | Templates & Assets | `webcompy.template`, `webcompy.resources` | `render_template`, `load_markdown_document`, `css_text`, `load_text`, `load_bytes` | HTML template interpolation, Markdown loading, package resource access |

@@ -150,6 +150,46 @@ app.append_style(
 
 Each `app.append_style(...)` call emits `<style data-webcompy-dynamic="{idx}">` into `<head>` **without** any `@layer` wrapper, making it highest-priority unlayered CSS. `reactive_style(selector, vars_dict)` accepts plain `str`, `SignalBase[str]`, or `Callable[[], str]` values; `reactive_block(selector, content)` accepts a `str`, `SignalBase[str]`, or callable producing CSS declarations. All dynamic style subscriptions clean up automatically when `RenderContext.dispose()` runs.
 
+## Persisted zero-FOIT styles: `pre_paint_vars`, `PrePaintStyle`, `use_pre_paint_style`
+
+When theme or UI customization (accent colors, density, contrast mode) is persisted in browser storage, applying it only after PyScript boots causes a visible flash of the default styles on static/SSG pages. `pre_paint_vars()` and `PrePaintStyle` resolve a persisted variant **synchronously in `<head>` before First Paint** without requiring user-authored JavaScript:
+
+```python
+from webcompy.app import WebComPyApp, pre_paint_vars, use_pre_paint_style
+from webcompy.components import ComponentContext, define_component
+from webcompy.elements import html
+
+accent_style = pre_paint_vars(
+    key="accent",
+    variants={
+        "ocean": {"--color-accent": "#0969da"},
+        "amber": {"--color-accent": "#d97706"},
+    },
+    default="ocean",
+    storage="local_storage",  # "cookie" | "local_storage" | "session_storage"
+)
+
+@define_component()
+def AccentSwitcher(context: ComponentContext[None]):
+    accent = use_pre_paint_style(accent_style)
+
+    return html.SELECT(
+        {":bind": accent},
+        html.OPTION({"value": "ocean"}, "Ocean"),
+        html.OPTION({"value": "amber"}, "Amber"),
+    )
+
+app = WebComPyApp(root_component=AccentSwitcher)
+app.append_style(accent_style)
+```
+
+How it works across SSR, SSG, and hydration:
+
+- **Pre-paint head emission**: Each registered `PrePaintStyle` emits `<style data-webcompy-dynamic="{idx}" data-webcompy-ssr-variant="{variant}">` followed by one shared inline `<script>` block ordered ahead of any `<link>` stylesheets. On page load, the script reads the configured storage backend and updates `<style>.textContent` before painting.
+- **Zero-mismatch hydration**: During browser hydration, `use_pre_paint_style(spec)` initially holds the SSR-baked variant (read from `data-webcompy-ssr-variant`), keeping DOM adoption matched, and syncs to the stored browser variant in a post-hydration callback before `HeadElement._render()` runs—never reverting already pre-painted styles.
+- **SSR cookie parity**: When `storage="cookie"`, SSR reads the incoming request's cookie via `CookiePort` so server HTML matches the browser state directly. Writing to the returned `Signal[str]` updates `<style>` reactively and persists to storage (`json.dumps` for web storage, configured `cookie_max_age` and `cookie_samesite` for cookies).
+- **Escape hatch for arbitrary JS**: If a third-party script or non-CSS DOM attribute (such as `data-*` classes on `<html>`) must run before first paint, use `PluginScript(..., pre_paint=True)` or `app.append_script(..., in_head=True, pre_paint=True)` documented in [Plugins](/documents/advanced/plugins).
+
 ## Incremental scoped styles & lazy routes
 
 Instead of concatenating one monolithic stylesheet, WebComPy tracks scoped styles per component inside each context's `ComponentStore` (alongside the shared `<style id="webcompy-scoped-styles">*[hidden]{display: none;}</style>` utility element):
@@ -182,6 +222,7 @@ WebComPy rewrites `:host` selectors to target the component's custom-element tag
 
 ## Pitfalls
 
+- **`use_pre_paint_style(spec)` without registration raises `LookupError`**: Always call `app.append_style(spec)` before components invoke `use_pre_paint_style(spec)`. Setting an unknown variant string on the returned `Signal[str]` logs a warning, skips storage writes, and falls back to `spec.default` CSS.
 - **`async def` functions fail in `reactive_scoped_style`**: Passing an async callable to `reactive_scoped_style` raises `TypeError` because `Computed` dependencies must evaluate synchronously. Run `await load_text(...)` before constructing `css_text_template` or `reactive_scoped_style`.
 - **Calling `use_reactive_scoped_style()` outside setup**: Invoking `context.use_reactive_scoped_style(...)` outside an active `@define_component` setup raises `WebComPyException`.
 - **Global unlayered overrides trump component styles**: Because `app.append_style` emits unlayered CSS, generic selectors (like `button { ... }`) added there override every component's `.scoped_style`. Keep `app.append_style` focused on `:root` tokens or intentional top-level overrides.
