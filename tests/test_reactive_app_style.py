@@ -451,6 +451,75 @@ class TestHeadElementAppStyle:
             _active_di_scope.reset(token)
 
 
+class TestPrePaintStyleDefinition:
+    def test_pre_paint_vars_builds_frozen_hashable_spec(self):
+        from dataclasses import FrozenInstanceError
+
+        from webcompy.app import PrePaintStyle, pre_paint_vars, use_pre_paint_style
+        from webcompy.app.styles import PrePaintStyle as StylesPrePaintStyle
+
+        assert PrePaintStyle is StylesPrePaintStyle
+        assert callable(use_pre_paint_style)
+
+        spec = pre_paint_vars(
+            key="ui-density",
+            storage="local_storage",
+            default="comfortable",
+            variants={
+                "comfortable": {"--row-py": "0.75rem"},
+                "compact": {"--row-py": "0.35rem"},
+            },
+        )
+        assert spec.key == "ui-density"
+        assert spec.storage == "local_storage"
+        assert spec.default == "comfortable"
+        assert spec.variants["comfortable"] == ":root {\n  --row-py: 0.75rem;\n}"
+        assert spec.variants["compact"] == ":root {\n  --row-py: 0.35rem;\n}"
+
+        with pytest.raises(FrozenInstanceError):
+            spec.key = "other"  # type: ignore[misc]
+        with pytest.raises(TypeError):
+            spec.variants["compact"] = "mutated"  # type: ignore[index]
+
+        other = pre_paint_vars(
+            key="ui-density",
+            storage="local_storage",
+            default="comfortable",
+            variants={
+                "compact": {"--row-py": "0.35rem"},
+                "comfortable": {"--row-py": "0.75rem"},
+            },
+        )
+        assert spec == other
+        assert hash(spec) == hash(other)
+        assert {spec: 1}[other] == 1
+
+    def test_pre_paint_style_validation_errors(self):
+        from webcompy.app import PrePaintStyle, pre_paint_vars
+
+        with pytest.raises(ValueError, match="storage"):
+            PrePaintStyle(key="k", variants={"a": ""}, default="a", storage="indexeddb")  # type: ignore[arg-type]
+
+        with pytest.raises(ValueError, match="default"):
+            PrePaintStyle(key="k", variants={"a": ""}, default="missing")
+
+        with pytest.raises(ValueError, match="variants"):
+            PrePaintStyle(key="k", variants={}, default="a")
+
+        with pytest.raises(ValueError, match="key"):
+            PrePaintStyle(key="", variants={"a": ""}, default="a")
+
+        with pytest.raises(ValueError, match="default"):
+            pre_paint_vars(
+                key="k",
+                variants={"a": {"--x": "1"}},
+                default="b",
+            )
+
+        with pytest.raises(ValueError, match="selector"):
+            pre_paint_vars(key="k", variants={"a": {"--x": "1"}}, default="a", selector="  ")
+
+
 def _find_child_by_tag_attr(node, tag, attr_name, attr_value):
     for i in range(node.childNodes.length):
         child = node.childNodes[i]
