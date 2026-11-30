@@ -21,7 +21,13 @@ pytestmark = pytest.mark.e2e
 
 PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent
 E2E_DIR = pathlib.Path(__file__).parent
-PREBUILD_TMP_DIR = PROJECT_ROOT / ".tmp" / "e2e-prebuild"
+
+
+def _resolve_prebuild_tmp_dir() -> pathlib.Path:
+    env_dir = os.environ.get("E2E_TMP_DIR")
+    if env_dir:
+        return pathlib.Path(env_dir) / f"prebuild-{os.getpid()}"
+    return PROJECT_ROOT / ".tmp" / f"e2e-prebuild-{os.getpid()}"
 
 
 def _free_port() -> int:
@@ -69,10 +75,11 @@ def _start_prebuilt_uvicorn(
     prebuilt_dir: pathlib.Path,
     port: int,
     *,
+    log_dir: pathlib.Path,
     app_var: str = "app",
     serve_assets: bool = True,
 ) -> tuple[subprocess.Popen[str], pathlib.Path]:
-    log_path = PREBUILD_TMP_DIR / f"uvicorn-{port}.log"
+    log_path = log_dir / f"uvicorn-{port}.log"
     code = (
         "import uvicorn; "
         "import prebuild_app.app as app_mod; "
@@ -122,22 +129,23 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
 
 @pytest.fixture(scope="module")
 def prebuilt_dirs():
-    if PREBUILD_TMP_DIR.exists():
-        shutil.rmtree(PREBUILD_TMP_DIR)
-    PREBUILD_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    base_dir = _resolve_prebuild_tmp_dir()
+    if base_dir.exists():
+        shutil.rmtree(base_dir)
+    base_dir.mkdir(parents=True, exist_ok=True)
 
-    dir_none = PREBUILD_TMP_DIR / "out-none"
-    dir_static = PREBUILD_TMP_DIR / "out-static"
-    dir_all = PREBUILD_TMP_DIR / "out-all"
+    dir_none = base_dir / "out-none"
+    dir_static = base_dir / "out-static"
+    dir_all = base_dir / "out-all"
 
     _run_cli_prebuild("config", dir_none, "none")
     _run_cli_prebuild("config", dir_static, "static")
     _run_cli_prebuild("config_all", dir_all, "all")
 
-    yield {"none": dir_none, "static": dir_static, "all": dir_all}
+    yield {"base": base_dir, "none": dir_none, "static": dir_static, "all": dir_all}
 
-    if PREBUILD_TMP_DIR.exists():
-        shutil.rmtree(PREBUILD_TMP_DIR)
+    if base_dir.exists():
+        shutil.rmtree(base_dir)
 
 
 def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.Path], page: Page, console_messages):
@@ -172,7 +180,9 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     assert none_manifest["prerendered_routes"] == {}
 
     port_none = _free_port()
-    proc_none, _ = _start_prebuilt_uvicorn(prebuilt_dirs["none"], port_none, app_var="app", serve_assets=True)
+    proc_none, _ = _start_prebuilt_uvicorn(
+        prebuilt_dirs["none"], port_none, log_dir=prebuilt_dirs["base"], app_var="app", serve_assets=True
+    )
     try:
         page.goto(f"http://127.0.0.1:{port_none}/")
         _wait_for_pyscript_init(page, console_messages)
@@ -189,7 +199,9 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     assert not (prebuilt_dirs["static"] / "public" / "dynamic" / "index.html").exists()
 
     port_static = _free_port()
-    proc_static, _ = _start_prebuilt_uvicorn(prebuilt_dirs["static"], port_static, app_var="app", serve_assets=True)
+    proc_static, _ = _start_prebuilt_uvicorn(
+        prebuilt_dirs["static"], port_static, log_dir=prebuilt_dirs["base"], app_var="app", serve_assets=True
+    )
     try:
         page.goto(f"http://127.0.0.1:{port_static}/")
         _wait_for_pyscript_init(page, console_messages)
@@ -210,7 +222,9 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     assert all_manifest["has_404_html"] is True
 
     port_all = _free_port()
-    proc_all, _ = _start_prebuilt_uvicorn(prebuilt_dirs["all"], port_all, app_var="app_all", serve_assets=True)
+    proc_all, _ = _start_prebuilt_uvicorn(
+        prebuilt_dirs["all"], port_all, log_dir=prebuilt_dirs["base"], app_var="app_all", serve_assets=True
+    )
     try:
         page.goto(f"http://127.0.0.1:{port_all}/")
         _wait_for_pyscript_init(page, console_messages)
@@ -238,7 +252,7 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     # 4) prerender="all" with serve_assets=False (API/RPC only; assets & HTML return 404)
     port_no_assets = _free_port()
     proc_no_assets, _ = _start_prebuilt_uvicorn(
-        prebuilt_dirs["all"], port_no_assets, app_var="app_all", serve_assets=False
+        prebuilt_dirs["all"], port_no_assets, log_dir=prebuilt_dirs["base"], app_var="app_all", serve_assets=False
     )
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port_no_assets}/api/ping", timeout=5) as r_api:
