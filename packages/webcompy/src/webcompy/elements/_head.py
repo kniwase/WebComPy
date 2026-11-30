@@ -64,6 +64,7 @@ class HeadElement(ElementWithChildren):
         self._head_props = head_props
         self._links: list[dict[str, str]] = []
         self._scripts_head: list[tuple[dict[str, str], str | None]] = []
+        self._pre_paint_scripts: list[tuple[dict[str, str], str | None]] = []
         self._styles: list[str | Computed[str]] = []
         self._style_callbacks: dict[int, CallbackConsumerNode] = {}
         self._html_attrs: dict[str, str | Computed[str]] = {}
@@ -136,15 +137,21 @@ class HeadElement(ElementWithChildren):
         self,
         attributes: dict[str, str],
         script: str | None = None,
+        pre_paint: bool = False,
     ):
         """Append a ``<script>`` element.
 
         Args:
             attributes: Attribute name-to-value mapping for the script tag.
             script: Inline script source, or ``None`` for an external script.
+            pre_paint: Whether to schedule the script in the ``<head>``
+                pre-paint slot before stylesheets.
 
         """
-        self._scripts_head.append((attributes, script))
+        if pre_paint:
+            self._pre_paint_scripts.append((attributes, script))
+        else:
+            self._scripts_head.append((attributes, script))
 
     def append_style(self, content: str | Computed[str]) -> None:
         """Append a ``<style>`` element to the head.

@@ -319,11 +319,12 @@ class AppDocumentRoot(Component):
         attributes: dict[str, str],
         script: str | None = None,
         in_head: bool = False,
+        pre_paint: bool = False,
     ):
-        if not in_head:
+        if not in_head and not pre_paint:
             self._scripts.append((attributes, script))
         else:
-            self._head_element.append_script(attributes, script)
+            self._head_element.append_script(attributes, script, pre_paint=pre_paint)
 
     def append_style(self, content: Any) -> None:
         self._head_element.append_style(content)

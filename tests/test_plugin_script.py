@@ -40,6 +40,7 @@ class TestPluginScript:
         assert ps.script is None
         assert ps.condition is None
         assert ps.in_head is False
+        assert ps.pre_paint is False
 
     def test_with_all_fields(self):
         ps = PluginScript(
@@ -47,10 +48,17 @@ class TestPluginScript:
             script="init();",
             condition="location.search.includes('debug')",
             in_head=True,
+            pre_paint=True,
         )
         assert ps.script == "init();"
         assert ps.condition == "location.search.includes('debug')"
         assert ps.in_head is True
+        assert ps.pre_paint is True
+
+    def test_pre_paint_without_in_head(self):
+        ps = PluginScript(attrs={}, script="window.__early = 1;", pre_paint=True)
+        assert ps.pre_paint is True
+        assert ps.in_head is False
 
     def test_default_scripts_field(self):
         config = WebComPyAppConfig()

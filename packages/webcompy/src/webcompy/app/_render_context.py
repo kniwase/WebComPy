@@ -362,6 +362,7 @@ class RenderContext(ABC):
         attributes: dict[str, str],
         script: str | None = None,
         in_head: bool = False,
+        pre_paint: bool = False,
     ) -> None:
         """Append a script element.
 
@@ -369,11 +370,13 @@ class RenderContext(ABC):
             attributes: HTML attributes of the script element.
             script: Inline script body when the script is inlined.
             in_head: Whether the script goes in ``<head>`` instead of ``<body>``.
+            pre_paint: Whether to schedule the script synchronously in the
+                ``<head>`` pre-paint slot before stylesheets.
 
         """
         self._check_disposed()
         assert self._root is not None
-        return self._root.append_script(attributes, script, in_head)
+        return self._root.append_script(attributes, script, in_head, pre_paint=pre_paint)
 
     def append_style(self, content: Any) -> None:
         """Inject an app-level style.

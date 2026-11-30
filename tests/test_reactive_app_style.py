@@ -376,6 +376,35 @@ class TestHeadElementAppStyle:
         assert len(head_element._style_callbacks) == 1
         sig.value = "red"
 
+    def test_append_script_pre_paint_routes_to_pre_paint_list(self):
+        from webcompy.app import WebComPyApp
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy_testing import create_test_app
+
+        @define_component()
+        def PrePaintScriptRoot(_):
+            return html.DIV({}, "ok")
+
+        app = create_test_app(root_component=PrePaintScriptRoot)
+        assert isinstance(app, WebComPyApp)
+        app.append_script({"type": "text/javascript"}, "window.__deferred = 1;", pre_paint=True)
+
+        ctx = app.create_render_context()
+        try:
+            ctx.append_script({"type": "text/javascript"}, "window.__direct = 2;", pre_paint=True)
+            ctx.append_script({"type": "text/javascript"}, "window.__normal = 3;", in_head=True)
+            assert ctx._root is not None
+            head_el = ctx._root._head_element
+            assert len(head_el._pre_paint_scripts) == 2
+            assert head_el._pre_paint_scripts[0][1] == "window.__deferred = 1;"
+            assert head_el._pre_paint_scripts[1][1] == "window.__direct = 2;"
+            assert len(head_el._scripts_head) == 1
+            assert head_el._scripts_head[0][1] == "window.__normal = 3;"
+            assert ctx.scripts == []
+        finally:
+            ctx.dispose()
+
 
 def _find_child_by_tag_attr(node, tag, attr_name, attr_value):
     for i in range(node.childNodes.length):

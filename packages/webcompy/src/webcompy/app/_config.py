@@ -19,6 +19,8 @@ class PluginScript:
             truthy.
         in_head: Whether the script is appended to ``<head>`` instead of
             ``<body>``.
+        pre_paint: Whether the script is emitted synchronously in the
+            ``<head>`` pre-paint slot before stylesheets.
 
     Attributes:
         attrs: HTML attributes placed on the generated script element.
@@ -28,6 +30,8 @@ class PluginScript:
             truthy.
         in_head: Whether the script is appended to ``<head>`` instead of
             ``<body>``.
+        pre_paint: Whether the script is emitted synchronously in the
+            ``<head>`` pre-paint slot before stylesheets.
 
     """
 
@@ -35,6 +39,7 @@ class PluginScript:
     script: str | None = None
     condition: str | None = None
     in_head: bool = False
+    pre_paint: bool = False
 
 
 _VALID_THEME_DEFAULTS = ("light", "dark", "system")

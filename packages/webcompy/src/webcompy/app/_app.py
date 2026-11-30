@@ -388,6 +388,7 @@ class WebComPyApp:
         attributes: dict[str, str],
         script: str | None = None,
         in_head: bool = False,
+        pre_paint: bool = False,
     ) -> None:
         """Append a script element, deferring the call until a render context exists.
 
@@ -395,12 +396,14 @@ class WebComPyApp:
             attributes: HTML attributes of the script element.
             script: Inline script body when the script is inlined.
             in_head: Whether the script goes in ``<head>`` instead of ``<body>``.
+            pre_paint: Whether to schedule the script synchronously in the
+                ``<head>`` pre-paint slot before stylesheets.
 
         """
         ctx = self._render_context_cv.get()
         if ctx is not None:
-            return ctx.append_script(attributes, script, in_head)
-        self._deferred_ops.append(("append_script", (attributes, script, in_head), {}))
+            return ctx.append_script(attributes, script, in_head, pre_paint=pre_paint)
+        self._deferred_ops.append(("append_script", (attributes, script, in_head), {"pre_paint": pre_paint}))
 
     def set_head(self, head: Any) -> None:
         """Replace the head VDOM, deferring the call until a render context exists.
