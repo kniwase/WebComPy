@@ -41,7 +41,7 @@ the per-area reference.
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
 - **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
 - **Scoped CSS** — `scoped-css-incremental/spec.md`, `reactive-scoped-style/spec.md`
-- **Head VDOM** — `head-vdom/spec.md`
+- **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
 - **Node Cache Strict is-None Check** — `async-rendering/spec.md`
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
@@ -52,7 +52,7 @@ the per-area reference.
 - **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
-- **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`
+- **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 
 ## File → Spec Mapping
@@ -66,7 +66,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/events/` | `readonly-signal/spec.md` |
 | `webcompy/storage/` | `composables/spec.md` |
 | `webcompy/ui/_styles/` | `css-architecture/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
-| `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md` |
+| `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md`, `app-styles/spec.md` |
 | `webcompy/ui/headless/`, `webcompy/ui/components/` | `ui-primitives/spec.md` |
 | `webcompy/ui/headless/_overlay_utils.py`, `webcompy/ui/headless/_modal.py`, `_drawer.py`, `_dropdown.py`, `_toast.py`, `webcompy/ui/components/_modal.py`, `_drawer.py`, `_dropdown.py`, `_toast.py`, `webcompy/ui/composables/_toast.py` | `ui-overlay/spec.md`, `ui-primitives/spec.md` |
 | `webcompy/ui/headless/_input.py`, `_textarea.py`, `_select.py`, `_checkbox.py`, `_switch.py`, `_radio.py`, `_form_field.py`, `_form_field_context.py`, `_form_utils.py`, `webcompy/ui/components/_input.py`, `_textarea.py`, `_select.py`, `_checkbox.py`, `_switch.py`, `_radio.py`, `_form_field.py` | `ui-form-controls/spec.md`, `ui-primitives/spec.md`, `forms/spec.md`, `elements/spec.md` |
@@ -79,8 +79,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `tests/conformance/` | `markdown-conformance/spec.md`, `template-engine/spec.md`, `test-execution-paths/spec.md` |
 | `webcompy/components/` | `components/spec.md`, `composables/spec.md`, `async-rendering/spec.md`, `reactive-scoped-style/spec.md`, `async-component-setup/spec.md`, `signal-value-transfer/spec.md`, `typed-api-client/spec.md`, `error-handling/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/components/_css_utils.py` | `components/spec.md`, `reactive-scoped-style/spec.md`, `custom-element-components/spec.md` |
-| `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `scoped-css-incremental/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
-| `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `nested-dynamic-element/spec.md`, `dict-repeat-overload/spec.md`, `head-vdom/spec.md`, `element-preserve-children/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md` |
+| `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `scoped-css-incremental/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
+| `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `nested-dynamic-element/spec.md`, `dict-repeat-overload/spec.md`, `head-vdom/spec.md`, `element-preserve-children/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md` |
 | `webcompy/elements/_bind.py` | `elements/spec.md` |
 | `webcompy/elements/types/_error_boundary.py` | `error-handling/spec.md` |
 | `webcompy/elements/types/_suspense.py` | `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md` |
@@ -107,7 +107,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ports/_resource.py`, `webcompy/ports/_browser/_resource.py`, `webcompy_server/ports/_resource.py` | `resource-port/spec.md` |
 | `webcompy_server/ports/` | `virtual-dom/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md` |
 | `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md` |
-| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `css-architecture/spec.md` |
+| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `css-architecture/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md` |
 | `webcompy_server/contrib/` | `typed-response/spec.md` |
 | `webcompy_server/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md` |
 | `webcompy_server/rpc/_dispatcher.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md` |
@@ -200,7 +200,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `wheel-builder` | PEP 427-compliant Python wheel production |
 | `project-local-cache` | Per-app `.webcompy_modules/` cache for runtime assets |
 | `plugin-system` | Extension mechanism via `WebComPyPlugin` base class |
-| `plugin-script` | Declarative loading of JavaScript resources |
+| `plugin-script` | Declarative loading of JavaScript resources, including synchronous pre-paint `<head>` scheduling before stylesheets |
 | `reactive-dropdown` | Demonstration of reactive dropdown menus |
 | `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos, parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
@@ -212,10 +212,10 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `scoped-css-incremental` | Per-component `<style data-webcompy-cid="...">` injection |
 | `loading-screen` | Boot-time loading experience: presentation modes, interaction policies, staged progress, grace period and fade-out timing, dormant/wake-up treatment, stall watchdog, accessibility, custom-template toolkit contract |
 | `reactive-scoped-style` | Per-component reactive scoped style via dedicated style element |
-| `app-styles` | App-level reactive style injection via `@layer webcompy-dynamic` |
+| `app-styles` | App-level reactive style injection via unlayered dynamic styles and declarative zero-JS pre-paint variants (`PrePaintStyle`, `pre_paint_vars`, `use_pre_paint_style`) |
 | `css-architecture` | Fixed CSS `@layer` order (`reset, tokens, components, prose, webcompy-scope`), layered reset/components/code-block stylesheets, unlayered dynamic styles, and versioned `index.css` link placement before scoped styles |
 | `design-tokens` | Light/dark CSS custom property token system (`tokens.css` / `_tokens.py`), WCAG 2.1 AA contrast, `:root` `color-scheme` and native form control defaults |
-| `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence, static/SSG theme hydration parity |
+| `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence with synchronous pre-paint resolution, and static/SSG theme hydration parity |
 | `testing-module` | TestRenderer, fake ports, scope helpers for browserless testing |
 | `server-fetch-asgi` | Self-site fetch via ASGI transport during SSR/SSG, page-route blocking |
 | `asgi-embed` | Embedding a WebComPy serving app into a host ASGI application, including fetch-port wiring (`root_app`), `base_url`/prefix alignment, and blocked-path behavior |

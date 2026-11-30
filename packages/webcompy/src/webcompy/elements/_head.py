@@ -10,7 +10,10 @@ from webcompy.elements.types._base import ElementWithChildren
 from webcompy.signal import Computed
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webcompy.app._root_component import Head
+    from webcompy.app.styles import PrePaintStyle
     from webcompy.components._component import HeadPropsStore
     from webcompy.signal._base import CallbackConsumerNode
 
@@ -64,8 +67,11 @@ class HeadElement(ElementWithChildren):
         self._head_props = head_props
         self._links: list[dict[str, str]] = []
         self._scripts_head: list[tuple[dict[str, str], str | None]] = []
+        self._pre_paint_scripts: list[tuple[dict[str, str], str | None]] = []
         self._styles: list[str | Computed[str]] = []
         self._style_callbacks: dict[int, CallbackConsumerNode] = {}
+        self._pre_paint_bindings: dict[int, tuple[PrePaintStyle, str]] = {}
+        self._pre_paint_callbacks: dict[int, CallbackConsumerNode] = {}
         self._html_attrs: dict[str, str | Computed[str]] = {}
         self._callback_consumers: dict[str, CallbackConsumerNode] = {}
         self._app_meta_id = uuid4()
@@ -136,23 +142,57 @@ class HeadElement(ElementWithChildren):
         self,
         attributes: dict[str, str],
         script: str | None = None,
+        pre_paint: bool = False,
     ):
         """Append a ``<script>`` element.
 
         Args:
             attributes: Attribute name-to-value mapping for the script tag.
             script: Inline script source, or ``None`` for an external script.
+            pre_paint: Whether to schedule the script in the ``<head>``
+                pre-paint slot before stylesheets.
 
         """
-        self._scripts_head.append((attributes, script))
+        if pre_paint:
+            self._pre_paint_scripts.append((attributes, script))
+        else:
+            self._scripts_head.append((attributes, script))
 
-    def append_style(self, content: str | Computed[str]) -> None:
+    def _attach_pre_paint_binding(self, idx: int, spec: PrePaintStyle, ssr_variant: str) -> None:
+        self._pre_paint_bindings[idx] = (spec, ssr_variant)
+
+    def _attach_pre_paint_binding_for_style(
+        self,
+        target_style: str | Computed[str],
+        spec: PrePaintStyle,
+        ssr_variant: str,
+    ) -> None:
+        for idx in range(len(self._styles) - 1, -1, -1):
+            if self._styles[idx] is target_style:
+                self._attach_pre_paint_binding(idx, spec, ssr_variant)
+                return
+
+    def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
         """Append a ``<style>`` element to the head.
 
         Args:
-            content: Style sheet content, either static or reactive.
+            content: Style sheet content (static CSS, reactive
+                ``Computed``, or declarative ``PrePaintStyle``).
 
         """
+        from webcompy.app.styles import PrePaintStyle, _register_pre_paint_style
+
+        if isinstance(content, PrePaintStyle):
+            for bound_spec, _ in self._pre_paint_bindings.values():
+                if bound_spec == content:
+                    return
+            idx = len(self._styles)
+            computed_css, ssr_variant, write_consumer = _register_pre_paint_style(content, idx)
+            self._attach_pre_paint_binding(idx, content, ssr_variant)
+            if write_consumer is not None:
+                self._pre_paint_callbacks[idx] = write_consumer
+            content = computed_css
+
         idx = len(self._styles)
         self._styles.append(content)
         if isinstance(content, Computed):
@@ -171,7 +211,8 @@ class HeadElement(ElementWithChildren):
                     el = _dom.query_selector(f'style[data-webcompy-dynamic="{_idx}"]')
                     if el is None:
                         return
-                    el.textContent = v
+                    if el.textContent != v:
+                        el.textContent = v
 
                 self._style_callbacks[idx] = content.on_after_updating(_subscribe_callback)
 
@@ -299,9 +340,12 @@ class HeadElement(ElementWithChildren):
             if existing is None:
                 el = _dom.create_element("style")
                 el.setAttribute("data-webcompy-dynamic", str(idx))
+                binding = self._pre_paint_bindings.get(idx)
+                if binding is not None:
+                    el.setAttribute("data-webcompy-ssr-variant", binding[1])
                 el.textContent = resolved
                 head_el.appendChild(el)
-            else:
+            elif existing.textContent != resolved:
                 existing.textContent = resolved
 
         self._reconcile_html_attrs(_dom)
@@ -371,20 +415,25 @@ class HeadElement(ElementWithChildren):
                 html_el.removeAttribute(key)
 
     def _cleanup_consumers(self):
+        from webcompy.signal._graph import consumer_destroy
         from webcompy.utils import ENVIRONMENT
 
-        if ENVIRONMENT != "pyscript":
-            return
+        if ENVIRONMENT == "pyscript":
+            for consumer in self._callback_consumers.values():
+                consumer_destroy(consumer)
+            self._callback_consumers.clear()
+            for consumer in self._style_callbacks.values():
+                consumer_destroy(consumer)
+            self._style_callbacks.clear()
+            self._remove_emitted_style_elements()
 
-        from webcompy.signal._graph import consumer_destroy
-
-        for consumer in self._callback_consumers.values():
+        for idx, consumer in self._pre_paint_callbacks.items():
             consumer_destroy(consumer)
-        self._callback_consumers.clear()
-        for consumer in self._style_callbacks.values():
-            consumer_destroy(consumer)
-        self._style_callbacks.clear()
-        self._remove_emitted_style_elements()
+            if idx < len(self._styles):
+                style_item = self._styles[idx]
+                if isinstance(style_item, Computed):
+                    consumer_destroy(style_item)
+        self._pre_paint_callbacks.clear()
 
     def _remove_emitted_style_elements(self) -> None:
         """Remove all <style data-webcompy-cid> and <style data-webcompy-cid-rx> elements that this head element emitted into the document <head>. Called on render-context disposal to prevent orphaned style elements from accumulating across app lifecycle events (re-render, navigation, etc.)."""
@@ -420,12 +469,22 @@ class HeadElement(ElementWithChildren):
         """
         return {k: (v.value if isinstance(v, Computed) else v) for k, v in self._html_attrs.items()}
 
-    def get_head_content_html(self) -> str:
+    def get_head_content_html(
+        self,
+        extra_pre_paint_html: str = "",
+        script_attr_rewriter: Callable[[dict[str, str]], dict[str, str]] | None = None,
+    ) -> str:
         """Render the collected head content as HTML.
+
+        Args:
+            extra_pre_paint_html: Pre-rendered HTML fragment for external
+                pre-paint scripts injected right before head link tags.
+            script_attr_rewriter: Optional callback rewriting pre-paint
+                script attributes (for example, asset cache-busting).
 
         Returns:
             Multi-line HTML string with the title, meta tags, default
-            styles, dynamic styles, and link elements.
+            styles, dynamic styles, pre-paint scripts, and link elements.
 
         """
         from webcompy.di import inject
@@ -454,8 +513,30 @@ class HeadElement(ElementWithChildren):
         for idx, content in enumerate(self._styles):
             el = port.create_element("style")
             el.setAttribute("data-webcompy-dynamic", str(idx))
+            binding = self._pre_paint_bindings.get(idx)
+            if binding is not None:
+                el.setAttribute("data-webcompy-ssr-variant", binding[1])
             el.textContent = _resolve_content(content)
             parts.append(port.render_html(el))
+
+        if self._pre_paint_bindings:
+            from webcompy.app.styles import _build_pre_paint_runner_js
+
+            el = port.create_element("script")
+            el.textContent = _build_pre_paint_runner_js(self._pre_paint_bindings)
+            parts.append(port.render_html(el))
+
+        for attrs, script in self._pre_paint_scripts:
+            final_attrs = script_attr_rewriter(attrs) if script_attr_rewriter is not None else attrs
+            el = port.create_element("script")
+            for k, v in final_attrs.items():
+                el.setAttribute(k, v)
+            if script is not None:
+                el.textContent = script
+            parts.append(port.render_html(el))
+
+        if extra_pre_paint_html:
+            parts.append(extra_pre_paint_html)
 
         for attrs in sorted(self._links, key=lambda a: a.get("href", "")):
             el = port.create_element("link")

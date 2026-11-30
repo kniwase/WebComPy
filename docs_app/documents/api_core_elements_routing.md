@@ -322,7 +322,12 @@ Append a `<link>` element with the given attributes.
 **`append_script`** (method)
 
 ```python
-def append_script(self, attributes: dict[str, str], script: str | None = None)
+def append_script(
+    self,
+    attributes: dict[str, str],
+    script: str | None = None,
+    pre_paint: bool = False,
+)
 ```
 
 Append a `<script>` element.
@@ -331,28 +336,38 @@ Append a `<script>` element.
 
 - `attributes`: Attribute name-to-value mapping for the script tag.
 - `script`: Inline script source, or `None` for an external script.
+- `pre_paint`: Whether to schedule the script in the `<head>` pre-paint slot before stylesheets.
 
 **`append_style`** (method)
 
 ```python
-def append_style(self, content: str | Computed[str]) -> None
+def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None
 ```
 
 Append a `<style>` element to the head.
 
 **Args:**
 
-- `content`: Style sheet content, either static or reactive.
+- `content`: Style sheet content (static CSS, reactive `Computed`, or declarative `PrePaintStyle`).
 
 **`get_head_content_html`** (method)
 
 ```python
-def get_head_content_html(self) -> str
+def get_head_content_html(
+    self,
+    extra_pre_paint_html: str = '',
+    script_attr_rewriter: Callable[[dict[str, str]], dict[str, str]] | None = None,
+) -> str
 ```
 
 Render the collected head content as HTML.
 
-**Returns:** Multi-line HTML string with the title, meta tags, default styles, dynamic styles, and link elements.
+**Args:**
+
+- `extra_pre_paint_html`: Pre-rendered HTML fragment for external pre-paint scripts injected right before head link tags.
+- `script_attr_rewriter`: Optional callback rewriting pre-paint script attributes (for example, asset cache-busting).
+
+**Returns:** Multi-line HTML string with the title, meta tags, default styles, dynamic styles, pre-paint scripts, and link elements.
 
 **`get_scoped_styles_html`** (method)
 

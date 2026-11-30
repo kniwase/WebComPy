@@ -19,6 +19,7 @@ from webcompy.components._generator import (
 from webcompy.di._keys import (
     _APP_KEY,
     _COMPONENT_STORE_KEY,
+    _PRE_PAINT_SIGNALS_KEY,
     _TELEPORT_REGISTRY_KEY,
     RPC_REGISTRY_KEY,
 )
@@ -35,8 +36,12 @@ from webcompy.router import Router
 from webcompy.utils import ENVIRONMENT
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webcompy.app._app import WebComPyApp
     from webcompy.app._root_component import AppDocumentRoot
+    from webcompy.app.styles import PrePaintStyle
+    from webcompy.signal import Computed
 
 
 def _detect_prerendered_theme(style_css: str) -> Any:
@@ -105,7 +110,7 @@ class RenderContext(ABC):
         self._hydration_in_progress: bool = False
         self._hydration_payload_closed: bool = False
         self._hydration_reporter = HydrationReporter()
-        self._deferred_theme: Any = None
+        self._post_hydration_callbacks: list[Callable[[], None]] = []
         self._transfer_ordinal_counters: dict[str, int] = {}
         self._transfer_probe_depth: int = 0
         self._prev_app_instance: Any = None
@@ -124,10 +129,12 @@ class RenderContext(ABC):
         self._di_scope.provide(_COMPONENT_STORE_KEY, self._component_store)
         self._di_scope.provide(RPC_REGISTRY_KEY, app._rpc_registry)
         self._di_scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())
+        self._di_scope.provide(_PRE_PAINT_SIGNALS_KEY, {})
 
         self._router = None
         if app._router:
             self._router = app._router._clone_for_request()
+        self._root = None
 
         self._prev_active_di_scope = _active_di_scope.get(None)
         self._di_scope.__enter__()
@@ -138,73 +145,93 @@ class RenderContext(ABC):
         self._prev_render_context_cv = self._app._render_context_cv.get()
         self._render_context_cv_token = self._app._render_context_cv.set(self)
 
-        if ENVIRONMENT == "pyscript":
-            self._prev_app_instance = _get_app_instance()
-            self._prev_app_di_scope = _get_app_di_scope()
-            _set_app_di_scope(self._di_scope)
-            _set_app_instance(self)
-
-        self._register_ports()
-
-        _register_deferred_components()
-
-        app._plugin_manager.init_render_context(self)
-
-        self._assemble_fetch_middleware()
-
-        from webcompy.ui.theme._manager import ThemeManager
-        from webcompy.ui.theme._theme import THEME_KEY, Theme
-
-        theme_value = self._initial_theme
-        if theme_value is None:
+        completed = False
+        try:
             if ENVIRONMENT == "pyscript":
-                from webcompy.ui.theme._cookie import read_theme_cookie_value
+                self._prev_app_instance = _get_app_instance()
+                self._prev_app_di_scope = _get_app_di_scope()
+                _set_app_di_scope(self._di_scope)
+                _set_app_instance(self)
 
-                theme_value = read_theme_cookie_value()
+            self._register_ports()
+
+            _register_deferred_components()
+
+            app._plugin_manager.init_render_context(self)
+
+            self._assemble_fetch_middleware()
+
+            from webcompy.ui.theme._manager import ThemeManager
+            from webcompy.ui.theme._theme import THEME_KEY, Theme
+
+            theme_value = self._initial_theme
             if theme_value is None:
-                config_theme = self._config.theme
-                if config_theme is not None and "default" in config_theme:
-                    theme_value = Theme(config_theme["default"])
-                else:
+                if ENVIRONMENT == "pyscript":
+                    from webcompy.ui.theme._cookie import read_theme_cookie_value
+
+                    theme_value = read_theme_cookie_value()
+                if theme_value is None:
+                    config_theme = self._config.theme
+                    if config_theme is not None and "default" in config_theme:
+                        theme_value = Theme(config_theme["default"])
+                    else:
+                        theme_value = Theme.SYSTEM
+            if not isinstance(theme_value, Theme):
+                try:
+                    theme_value = Theme(str(theme_value).lower())
+                except ValueError:
                     theme_value = Theme.SYSTEM
-        if not isinstance(theme_value, Theme):
-            try:
-                theme_value = Theme(str(theme_value).lower())
-            except ValueError:
-                theme_value = Theme.SYSTEM
-        initial_for_manager = theme_value
-        if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
-            from webcompy.ports._keys import DOM_PORT_KEY
+            initial_for_manager = theme_value
+            pending_theme: Any = None
+            if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
+                from webcompy.ports._keys import DOM_PORT_KEY
 
-            dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
-            if dom_port is not None:
-                style_el = dom_port.query_selector('style[data-webcompy-dynamic="0"]')
-                if style_el is not None:
-                    prerendered = _detect_prerendered_theme(str(style_el.textContent or ""))
-                    if prerendered is not None and prerendered is not theme_value:
-                        self._deferred_theme = theme_value
-                        initial_for_manager = prerendered
-        manager = ThemeManager(self._app, self, initial_for_manager)
-        self._di_scope.provide(THEME_KEY, manager)
+                dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
+                if dom_port is not None:
+                    style_el = dom_port.query_selector('style[data-webcompy-dynamic="0"]')
+                    if style_el is not None:
+                        raw_ssr = style_el.getAttribute("data-webcompy-ssr-variant")
+                        prerendered: Any = None
+                        if isinstance(raw_ssr, str) and raw_ssr:
+                            try:
+                                prerendered = Theme(raw_ssr.lower())
+                            except ValueError:
+                                prerendered = None
+                        if prerendered is None:
+                            prerendered = _detect_prerendered_theme(str(style_el.textContent or ""))
+                        if prerendered is not None and prerendered is not theme_value:
+                            pending_theme = theme_value
+                            initial_for_manager = prerendered
+            manager = ThemeManager(self._app, self, initial_for_manager)
+            self._di_scope.provide(THEME_KEY, manager)
+            if pending_theme is not None:
+                self._add_post_hydration_callback(lambda _m=manager, _t=pending_theme: _m._apply_without_persist(_t))
 
-        self._app._record_phase("imports_done")
+            self._app._record_phase("imports_done")
 
-        from webcompy.app._root_component import AppDocumentRoot
+            from webcompy.app._root_component import AppDocumentRoot
 
-        self._root = AppDocumentRoot(
-            app._root_component_def,
-            self._router,
-            self._di_scope,
-            app=self._app,
-        )
-        manager.register_style()
+            def _before_root_setup(root: AppDocumentRoot) -> None:
+                self._root = root
+                manager.register_style()
+                app._apply_deferred_ops(self)
 
-        app._apply_deferred_ops(self)
+            self._root = AppDocumentRoot(
+                app._root_component_def,
+                self._router,
+                self._di_scope,
+                app=self._app,
+                _before_setup=_before_root_setup,
+            )
 
-        if self._router and path is not None:
-            self._root.set_path(path)
+            if self._router and path is not None:
+                self._root.set_path(path)
 
-        self._app._record_phase("init_done")
+            self._app._record_phase("init_done")
+            completed = True
+        finally:
+            if not completed:
+                self.dispose()
 
     @abstractmethod
     def _register_ports(self) -> None: ...
@@ -362,6 +389,7 @@ class RenderContext(ABC):
         attributes: dict[str, str],
         script: str | None = None,
         in_head: bool = False,
+        pre_paint: bool = False,
     ) -> None:
         """Append a script element.
 
@@ -369,22 +397,44 @@ class RenderContext(ABC):
             attributes: HTML attributes of the script element.
             script: Inline script body when the script is inlined.
             in_head: Whether the script goes in ``<head>`` instead of ``<body>``.
+            pre_paint: Whether to schedule the script synchronously in the
+                ``<head>`` pre-paint slot before stylesheets.
 
         """
         self._check_disposed()
         assert self._root is not None
-        return self._root.append_script(attributes, script, in_head)
+        return self._root.append_script(attributes, script, in_head, pre_paint=pre_paint)
 
-    def append_style(self, content: Any) -> None:
+    def _add_post_hydration_callback(self, callback: Callable[[], None]) -> None:
+        self._post_hydration_callbacks.append(callback)
+
+    def _flush_post_hydration_callbacks(self) -> None:
+        callbacks = list(self._post_hydration_callbacks)
+        self._post_hydration_callbacks.clear()
+        for callback in callbacks:
+            callback()
+
+    def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
         """Inject an app-level style.
 
         Args:
-            content: CSS content, or a reactive ``Computed`` producing it.
+            content: CSS content, a reactive ``Computed`` producing it, or a
+                declarative ``PrePaintStyle`` descriptor.
 
         """
         self._check_disposed()
         assert self._root is not None
         return self._root.append_style(content)
+
+    def _attach_pre_paint_binding_for_style(
+        self,
+        target_style: str | Computed[str],
+        spec: PrePaintStyle,
+        ssr_variant: str,
+    ) -> None:
+        self._check_disposed()
+        if self._root is not None:
+            self._root._attach_pre_paint_binding_for_style(target_style, spec, ssr_variant)
 
     def set_head(self, head: Any) -> None:
         """Replace the head VDOM of the document.
@@ -503,7 +553,6 @@ class RenderContext(ABC):
         di_scope = self._di_scope
         root = self._root
         assert di_scope is not None
-        assert root is not None
         active_di = _active_di_scope.get(None)
         node = active_di
         while node is not None and node is not di_scope:
@@ -522,7 +571,9 @@ class RenderContext(ABC):
             di_scope._token = None
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
-        root._head_element._cleanup_consumers()
+        if root is not None:
+            root._head_element._cleanup_consumers()
+        self._post_hydration_callbacks.clear()
         self._root = None
         self._di_scope = None
         self._component_store = None

@@ -1,0 +1,27 @@
+# Tasks
+
+## 1. Low-Level Pre-Paint `<head>` Slot (`PluginScript`, `HeadElement`, `_html.py`)
+
+- [x] 1.1 Add `pre_paint: bool = False` to `PluginScript` (`packages/webcompy/src/webcompy/app/_config.py`) and extend `append_script(..., pre_paint: bool = False)` across `WebComPyApp`, `RenderContext`, `AppDocumentRoot`, and `HeadElement` (preserving `pre_paint` in `_deferred_ops` and updating Google-style docstrings); add unit tests for `PluginScript(pre_paint=True)` and `append_script(..., pre_paint=True)` in `tests/test_plugin_system.py` and `tests/test_head_element.py` (or `tests/test_reactive_app_style.py`).
+- [x] 1.2 Update `HeadElement.get_head_content_html(extra_pre_paint_html: str = "")` (`packages/webcompy/src/webcompy/elements/_head.py`) and `webcompy_server/_html.py` to route `pre_paint=True` scripts (including `AppConfig.scripts` and `PluginManager.scripts`, with asset-hash rewriting and conditional wrapper handling targeting `document.head`) after dynamic `<style>` elements and before all `<link>` tags, and guard `HeadElement._render()` and `_subscribe_callback` so identical `textContent` is not rewritten; verify with unit tests for `<head>` element ordering and no-op `textContent` skipping.
+
+## 2. Declarative `PrePaintStyle` Engine & `use_pre_paint_style` Composable
+
+- [x] 2.1 Implement the frozen `PrePaintStyle` dataclass (with `MappingProxyType` variants, `storage` validation for `"cookie" | "local_storage" | "session_storage"`, `default` validation, and `case_insensitive: bool = False`) and `pre_paint_vars()` helper in `packages/webcompy/src/webcompy/app/styles.py`, re-exporting `PrePaintStyle`, `pre_paint_vars`, and `use_pre_paint_style` from `packages/webcompy/src/webcompy/app/__init__.py` with Google-style docstrings; add unit tests covering validation errors, immutability, and CSS variable rendering.
+- [x] 2.2 Implement generalized `_post_hydration_callbacks` (`add_post_hydration_callback` / `_flush_post_hydration_callbacks`) and per-`RenderContext` `_PRE_PAINT_SIGNALS_KEY` state in `packages/webcompy/src/webcompy/app/_render_context.py`, wire `HeadElement.append_style` to accept `PrePaintStyle` (emitting `data-webcompy-ssr-variant` on `<style data-webcompy-dynamic="{idx}">` and one shared JSON table lookup `<script>` with `</` escaping, `hasOwnProperty` guard, `JSON.parse` storage unwrapping, and `try/catch` protection), and implement `use_pre_paint_style(spec)`; add unit tests covering SSR cookie parity, `local_storage`/`session_storage` JSON parity, XSS/prototype-pollution immunity, multi-context SSR isolation, and post-hydration deferral without mismatches.
+
+## 3. Built-in `ThemeManager` Pre-Paint Integration
+
+- [x] 3.1 Update `ThemeManager.register_style()` (`packages/webcompy/src/webcompy/ui/theme/_manager.py`) to continue calling `self._app.append_style(self._css)` once and, when persistence is enabled (`_is_persist_enabled()`), attach the theme `PrePaintStyle` (`storage="cookie"`, `key=THEME_COOKIE_NAME`, `case_insensitive=True`) to that dynamic style entry; verify `tests/test_theme.py` passes including `FakeAppWithStyles` single-call assertions and `persist=False` script suppression.
+- [x] 3.2 Update `RenderContext.__init__()` (`packages/webcompy/src/webcompy/app/_render_context.py`) to resolve the SSR theme from `data-webcompy-ssr-variant` (falling back to `_detect_prerendered_theme()`) and queue theme sync onto `_post_hydration_callbacks`, and update `AppDocumentRoot._render()` (`packages/webcompy/src/webcompy/app/_root_component.py`) to flush `_post_hydration_callbacks` after hydration closes and *before* `await self._head_element._render()`; update and verify `tests/test_hydration_report.py` and `tests/test_theme.py`.
+
+## 4. Documentation, Spec Governance, E2E & Integration Verification
+
+- [x] 4.1 Update `docs_app/documents/basic_styling.md` and `docs_app/documents/styling_deep_dive.md` to document `PrePaintStyle`, `pre_paint_vars()`, `use_pre_paint_style()`, and `PluginScript(..., pre_paint=True)` / `app.append_script(..., pre_paint=True)`; regenerate API docs (`uv run python scripts/generate_api_reference.py`), review and update `docs_app/llms_preamble.md` and `docs_app/_llms.py`, and verify `python3 scripts/check_llms_docs.py` and `uv run python scripts/generate_api_reference.py --check` pass.
+- [x] 4.2 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` if any file-to-spec entries or invariants need sync, and verify `python3 scripts/check-doc-spec-refs.py` passes.
+- [x] 4.3 Add Playwright E2E tests in `e2e/docs/test_documents.py` and `e2e/core/` verifying (a) static-served page reload with `webcompy-theme=dark` / `light` applies the persisted `<style data-webcompy-dynamic="0">` CSS *before* PyScript loads (verified by intercepting/blocking `core.js`) and completes full hydration with zero mismatches and immediate demo iframe sync, and (b) `PrePaintStyle` (`local_storage`) + `use_pre_paint_style` applies before First Paint and updates bound controls after hydration without mismatches.
+- [x] 4.4 Run full local CI checks (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run python scripts/check-docstrings.py`, `uv run pydoclint`, `uv run python -m pytest tests/ --tb=short`, `scripts/run-browser-tests.sh --probes`, `scripts/run-e2e-tests.sh --parallel`) and verify all checks pass before syncing specs and archiving.
+
+## Workflow follow-up
+
+- Sync delta specs and archive the change (`openspec-archive-change`) once implementation and review checks pass.

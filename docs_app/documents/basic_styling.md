@@ -120,6 +120,8 @@ def ThemeSwitchButton(context: ComponentContext[None]):
 
 Using semantic token variables such as `var(--color-bg)`, `var(--color-bg-card)`, `var(--color-fg)`, `var(--color-border)`, and `var(--color-accent)` in your own CSS ensures custom components switch themes alongside `webcompy.ui` components.
 
+When theme persistence is enabled (the default), `ThemeManager` attaches a synchronous pre-paint cookie style binding to the document `<head>`. Saved choices in the `webcompy-theme` cookie apply before the first paint even on static SSG pages before PyScript loads, eliminating theme flash without writing custom JavaScript. For custom persisted token sets (`cookie`, `local_storage`, or `session_storage`), see `pre_paint_vars()` and `use_pre_paint_style()` in [Styling Deep Dive](/documents/advanced/styling-deep-dive).
+
 ## App-level stylesheets and head links
 
 Include external or static stylesheets via `app.set_head({"link": [...]})` and inject inline global CSS at app setup with `app.append_style(...)`:

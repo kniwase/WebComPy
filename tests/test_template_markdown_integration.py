@@ -350,7 +350,7 @@ class TestCustomMarkdownParserInjection:
     def test_custom_parser_via_app_provide_is_visible_in_render_context(self):
         class _AppProvideCustomParser(MarkdownPort):
             def render(self, source: str) -> str:
-                return f"<app-provide-md>{source}</app-provide-md>"
+                return f"<div class='app-provide-md'>{source}</div>"
 
         from webcompy.app._app import WebComPyApp
         from webcompy.app._config import WebComPyAppConfig
@@ -371,7 +371,7 @@ class TestCustomMarkdownParserInjection:
             assert injected is custom
             assert injected is not DefaultMarkdownParser()
             assert isinstance(injected, MarkdownPort)
-            assert injected.render("# x") == "<app-provide-md># x</app-provide-md>"
+            assert injected.render("# x") == "<div class='app-provide-md'># x</div>"
         finally:
             ctx.dispose()
 

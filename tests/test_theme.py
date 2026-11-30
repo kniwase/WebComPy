@@ -587,3 +587,179 @@ def test_apply_without_persist_updates_signal_without_touching_cookie() -> None:
         manager._apply_without_persist(Theme.DARK)
     assert manager.value is Theme.DARK
     assert calls == []
+
+
+def test_theme_manager_attaches_pre_paint_binding_when_persist_enabled() -> None:
+    from webcompy.components._generator import define_component
+    from webcompy.elements import html
+    from webcompy_testing import create_test_app
+
+    @define_component()
+    def ThemePersistRoot(_):
+        return html.DIV({}, "theme")
+
+    app = create_test_app(root_component=ThemePersistRoot)
+    ctx_default = app.create_render_context("/")
+    try:
+        assert ctx_default._root is not None
+        head_default = ctx_default._root._head_element.get_head_content_html()
+    finally:
+        ctx_default.dispose()
+
+    assert 'data-webcompy-dynamic="0" data-webcompy-ssr-variant="system"' in head_default
+    assert '"webcompy-theme"' in head_default
+    assert "function rc(k)" in head_default
+
+    ctx_dark = app.create_render_context("/", initial_theme=Theme.DARK, cookie_header="webcompy-theme=dark")
+    try:
+        assert ctx_dark._root is not None
+        head_dark = ctx_dark._root._head_element.get_head_content_html()
+    finally:
+        ctx_dark.dispose()
+
+    assert 'data-webcompy-dynamic="0" data-webcompy-ssr-variant="dark"' in head_dark
+    assert "color-scheme: dark;" in head_dark
+
+
+def test_theme_manager_suppresses_pre_paint_binding_when_persist_disabled() -> None:
+    from webcompy.components._generator import define_component
+    from webcompy.elements import html
+    from webcompy_testing import create_test_app
+
+    @define_component()
+    def ThemeNoPersistRoot(_):
+        return html.DIV({}, "theme")
+
+    app = create_test_app(root_component=ThemeNoPersistRoot, theme={"persist": False})
+    ctx = app.create_render_context("/", cookie_header="webcompy-theme=dark")
+    try:
+        assert ctx._root is not None
+        head_html = ctx._root._head_element.get_head_content_html()
+    finally:
+        ctx.dispose()
+
+    assert "data-webcompy-ssr-variant" not in head_html
+    assert "function rc(k)" not in head_html
+
+
+@pytest.mark.asyncio
+async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_revert(monkeypatch) -> None:
+    from webcompy.app._app import WebComPyApp
+    from webcompy.app._config import WebComPyAppConfig
+    from webcompy.components._generator import define_component
+    from webcompy.elements import html
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy.ui.theme._manager import _render_theme_css
+    from webcompy.ui.theme._theme import THEME_KEY
+    from webcompy_server._context import ServerRenderContext
+    from webcompy_testing._ports import FakeBrowserDOMPort
+
+    fake_dom = FakeBrowserDOMPort()
+    head_el = fake_dom.query_selector("head")
+    assert head_el is not None
+    style_el = fake_dom.create_element("style")
+    style_el.setAttribute("data-webcompy-dynamic", "0")
+    style_el.setAttribute("data-webcompy-ssr-variant", "system")
+    style_el.textContent = _render_theme_css(Theme.DARK)
+    head_el.appendChild(style_el)
+    writes_before = style_el.textContent_write_count
+
+    class _HydrationCtx(ServerRenderContext):
+        def _register_ports(self) -> None:
+            super()._register_ports()
+            self._di_scope.provide(DOM_PORT_KEY, fake_dom)
+
+    @define_component()
+    def HydrationThemeRoot(_):
+        return html.DIV({}, "ok")
+
+    monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+
+    app = WebComPyApp(
+        root_component=HydrationThemeRoot,
+        config=WebComPyAppConfig(),
+        _render_context_class=_HydrationCtx,
+    )
+    app._hydrate = True
+
+    ctx = app.create_render_context("/", cookie_header="webcompy-theme=dark")
+    try:
+        manager = ctx.di_scope.inject(THEME_KEY)
+        assert manager.value is Theme.SYSTEM
+        assert style_el.textContent == _render_theme_css(Theme.DARK)
+        assert style_el.textContent_write_count == writes_before
+        assert len(ctx._post_hydration_callbacks) == 1
+
+        ctx._hydration_in_progress = False
+        ctx._hydration_payload_closed = True
+        ctx._flush_post_hydration_callbacks()
+        assert ctx._root is not None
+        await ctx._root._head_element._render()
+
+        assert manager.value is Theme.DARK
+        assert style_el.textContent == _render_theme_css(Theme.DARK)
+        assert style_el.textContent_write_count == writes_before
+    finally:
+        ctx.dispose()
+
+
+def test_head_element_attach_pre_paint_binding_for_style_matches_exact_index() -> None:
+    from webcompy.app.styles import PrePaintStyle
+    from webcompy.components._component import HeadPropsStore
+    from webcompy.di import DIScope
+    from webcompy.elements._head import HeadElement
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy.signal import Computed
+    from webcompy_server.ports._dom import ServerDOMPort
+
+    head = HeadElement(HeadPropsStore())
+    preceding = ":root { --first: 1; }"
+    target_computed = Computed(lambda: ":root { --target: light; }")
+    unregistered_computed = Computed(lambda: ":root { --missing: 1; }")
+    spec = PrePaintStyle(
+        key="k",
+        variants={"light": ":root { --target: light; }", "dark": ":root { --target: dark; }"},
+        default="light",
+        storage="cookie",
+    )
+
+    head.append_style(preceding)
+    head.append_style(target_computed)
+    head._attach_pre_paint_binding_for_style(unregistered_computed, spec, "light")
+    assert head._pre_paint_bindings == {}
+
+    head._attach_pre_paint_binding_for_style(target_computed, spec, "light")
+    assert list(head._pre_paint_bindings.keys()) == [1]
+
+    with DIScope() as scope:
+        scope.provide(DOM_PORT_KEY, ServerDOMPort())
+        html_out = head.get_head_content_html()
+
+    assert 'data-webcompy-dynamic="0">:' in html_out
+    assert 'data-webcompy-dynamic="1" data-webcompy-ssr-variant="light"' in html_out
+
+
+def test_theme_manager_delegates_pre_paint_binding_without_touching_head_privates() -> None:
+    from webcompy.ui.theme._manager import ThemeManager
+
+    attached: list[tuple[object, object, str]] = []
+
+    class _ContextWithoutHeadAttr:
+        def __init__(self) -> None:
+            self.styles: list[object] = []
+
+        def append_style(self, content: object) -> None:
+            self.styles.append(content)
+
+        def _attach_pre_paint_binding_for_style(self, target_style: object, spec: object, ssr_variant: str) -> None:
+            attached.append((target_style, spec, ssr_variant))
+
+    ctx = _ContextWithoutHeadAttr()
+    manager = ThemeManager(ctx, ctx, Theme.DARK)
+    manager.register_style()
+
+    assert ctx.styles == [manager._css]
+    assert len(attached) == 1
+    assert attached[0][0] is manager._css
+    assert attached[0][2] == "dark"

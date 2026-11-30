@@ -11,10 +11,11 @@ from webcompy.signal import Signal
 from webcompy.ui.theme._cookie import (
     write_theme_cookie_value,
 )
-from webcompy.ui.theme._theme import Theme
+from webcompy.ui.theme._theme import THEME_COOKIE_NAME, Theme
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
+    from webcompy.app.styles import PrePaintStyle
 
 
 class ThemeManager:
@@ -61,8 +62,20 @@ class ThemeManager:
         The reactive style is queued via ``app.append_style``; if the
         head element has not been built yet, the registration is held
         in ``_deferred_ops`` and replayed once the head is available.
+        When cookie persistence is enabled on a full render context, a
+        matching pre-paint style descriptor is attached via the render
+        context so persisted cookie themes apply synchronously before
+        first paint.
         """
         self._app.append_style(self._css)
+        if self._is_persist_enabled():
+            attach = getattr(self._render_context, "_attach_pre_paint_binding_for_style", None)
+            if attach is not None:
+                attach(
+                    self._css,
+                    _build_theme_pre_paint_style(self._default_theme()),
+                    self._signal.value.value,
+                )
 
     def set(self, theme: Theme) -> None:
         """Set the active theme and persist it when persistence is enabled.
@@ -74,6 +87,13 @@ class ThemeManager:
         self._signal.value = theme
         if self._is_persist_enabled():
             write_theme_cookie_value(theme)
+
+    def _default_theme(self) -> Theme:
+        config = getattr(self._app, "_config", None)
+        theme_cfg = getattr(config, "theme", None) if config is not None else None
+        if isinstance(theme_cfg, dict) and "default" in theme_cfg:
+            return _normalize_initial(theme_cfg["default"])
+        return Theme.SYSTEM
 
     def _is_persist_enabled(self) -> bool:
         config = getattr(self._app, "_config", None)
@@ -110,15 +130,30 @@ class ThemeManager:
         self._signal.value = theme
 
     def _build_theme_css(self) -> str:
-        from webcompy.ui.theme._tokens import DARK_TOKENS, render_tokens_css
+        return _render_theme_css(self._signal.value)
 
-        theme = self._signal.value
-        dark_body = render_tokens_css(DARK_TOKENS, important=True)
-        if theme is Theme.LIGHT:
-            return ":root {\n  color-scheme: light;\n}"
-        if theme is Theme.DARK:
-            return f":root {{\n  color-scheme: dark;\n  {dark_body}\n}}"
-        return f"@media (prefers-color-scheme: dark) {{\n  :root {{\n    color-scheme: dark;\n    {dark_body}\n  }}\n}}"
+
+def _render_theme_css(theme: Theme) -> str:
+    from webcompy.ui.theme._tokens import DARK_TOKENS, render_tokens_css
+
+    if theme is Theme.LIGHT:
+        return ":root {\n  color-scheme: light;\n}"
+    dark_body = render_tokens_css(DARK_TOKENS, important=True)
+    if theme is Theme.DARK:
+        return f":root {{\n  color-scheme: dark;\n  {dark_body}\n}}"
+    return f"@media (prefers-color-scheme: dark) {{\n  :root {{\n    color-scheme: dark;\n    {dark_body}\n  }}\n}}"
+
+
+def _build_theme_pre_paint_style(default_theme: Theme) -> PrePaintStyle:
+    from webcompy.app.styles import PrePaintStyle
+
+    return PrePaintStyle(
+        key=THEME_COOKIE_NAME,
+        variants={theme.value: _render_theme_css(theme) for theme in (Theme.LIGHT, Theme.DARK, Theme.SYSTEM)},
+        default=default_theme.value,
+        storage="cookie",
+        case_insensitive=True,
+    )
 
 
 def _normalize_initial(initial: Any) -> Theme:

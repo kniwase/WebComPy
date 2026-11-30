@@ -8,7 +8,7 @@ Plugin scripts provide a declarative mechanism for loading JavaScript resources 
 
 ### Requirement: PluginScript shall be a typed descriptor for script loading
 
-The framework SHALL provide a `PluginScript` dataclass with fields for HTML attributes (`attrs`), optional inline code (`script`), optional runtime condition (`condition`), and placement (`in_head`).
+The framework SHALL provide a `PluginScript` dataclass with fields for HTML attributes (`attrs`), optional inline code (`script`), optional runtime condition (`condition`), placement (`in_head`), and pre-paint scheduling (`pre_paint`, defaulting to `False`).
 
 #### Scenario: Creating a PluginScript with only attributes
 - **WHEN** a developer creates `PluginScript(attrs={"type": "text/javascript", "src": "https://example.com/lib.js"})`
@@ -16,6 +16,7 @@ The framework SHALL provide a `PluginScript` dataclass with fields for HTML attr
 - **AND** `script` SHALL default to `None`
 - **AND** `condition` SHALL default to `None`
 - **AND** `in_head` SHALL default to `False`
+- **AND** `pre_paint` SHALL default to `False`
 
 #### Scenario: Creating a PluginScript with inline code
 - **WHEN** a developer creates `PluginScript(attrs={"type": "text/javascript"}, script="console.log('hello')")`
@@ -29,6 +30,11 @@ The framework SHALL provide a `PluginScript` dataclass with fields for HTML attr
 #### Scenario: Creating a PluginScript for head placement
 - **WHEN** a developer creates `PluginScript(attrs={"src": "https://example.com/lib.js"}, in_head=True)`
 - **THEN** the script SHALL be placed in `<head>` when rendered
+
+#### Scenario: Creating a PluginScript for pre-paint placement
+- **WHEN** a developer creates `PluginScript(attrs={}, script="initEarly()", pre_paint=True)`
+- **THEN** `pre_paint` SHALL store `True`
+- **AND** the script SHALL be scheduled in the pre-paint `<head>` slot even when `in_head` is omitted
 
 ### Requirement: PluginScript with no condition shall render as a static script tag
 
@@ -45,7 +51,7 @@ When a `PluginScript` has no `condition` (`condition=None`), the framework SHALL
 
 ### Requirement: PluginScript with a condition shall render as a self-contained wrapper script
 
-When a `PluginScript` has a `condition`, the framework SHALL generate a wrapper `<script>` tag containing JavaScript that evaluates the condition and dynamically creates the actual `<script>` element. The wrapper tag's placement in the HTML SHALL follow `in_head`: `in_head=True` places the wrapper in `<head>`, `in_head=False` places it at the end of `<body>`. When the PluginScript has `script` but no `src` in `attrs`, the inline code SHALL execute directly inside the condition block without creating a separate `<script>` element.
+When a `PluginScript` has a `condition`, the framework SHALL generate a wrapper `<script>` tag containing JavaScript that evaluates the condition and dynamically creates the actual `<script>` element. The wrapper tag's placement in the HTML SHALL follow `pre_paint` (placed in the `<head>` pre-paint slot targeting `document.head`), then `in_head`: `in_head=True` places the wrapper in `<head>`, `in_head=False` places it at the end of `<body>`. When the PluginScript has `script` but no `src` in `attrs`, the inline code SHALL execute directly inside the condition block without creating a separate `<script>` element.
 
 #### Scenario: Conditional script rendering
 - **WHEN** `generate_html()` processes a `PluginScript(attrs={"type": "text/javascript", "src": "https://example.com/eruda.min.js"}, condition="new URLSearchParams(location.search).get('debug') === 'True'")`
@@ -68,6 +74,10 @@ When a `PluginScript` has a `condition`, the framework SHALL generate a wrapper 
 - **THEN** the wrapper `<script>` tag SHALL be placed in `<head>`
 - **AND** the wrapper JS SHALL append the dynamically created element to `document.head`
 
+#### Scenario: Conditional pre-paint inline script
+- **WHEN** `generate_html()` processes a `PluginScript(attrs={}, condition="document.cookie.includes('x=1')", script="applyX()", pre_paint=True)`
+- **THEN** the wrapper `<script>` tag SHALL be emitted in the `<head>` pre-paint slot before stylesheet `<link>` tags
+
 #### Scenario: Multiple conditional scripts
 - **WHEN** `AppConfig.scripts` contains two `PluginScript` instances, both with conditions
 - **THEN** the output HTML SHALL contain two separate wrapper `<script>` tags
@@ -81,3 +91,11 @@ The `PluginScript` class SHALL be exported from `webcompy.app` so that developer
 - **WHEN** a developer writes `from webcompy.app import PluginScript`
 - **THEN** the import SHALL succeed
 - **AND** `PluginScript` SHALL be the dataclass defined in `packages/webcompy/src/webcompy/app/_config.py`
+
+### Requirement: PluginScript with pre_paint=True shall render in the pre-paint head slot before stylesheets
+
+When a `PluginScript` has `pre_paint=True`, HTML generation SHALL place it inside `<head>` immediately after dynamic `<style>` elements (and any declarative pre-paint style resolver) and before external `<link rel="stylesheet">` tags.
+
+#### Scenario: Pre-paint script precedes stylesheet links
+- **WHEN** `generate_html()` renders a page with `PluginScript(attrs={}, script="document.documentElement.dataset.ready='1'", pre_paint=True)` and linked stylesheets
+- **THEN** the inline `<script>` SHALL appear inside `<head>` after `<style data-webcompy-dynamic="*">` and before `<link rel="stylesheet" ...>`

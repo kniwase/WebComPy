@@ -26,3 +26,4 @@ _STORAGE_SYNC_REGISTRY_KEY = InjectKey[object]("webcompy-internal-storage-sync-r
 _REALTIME_CONNECTION_REGISTRY_KEY = InjectKey[object]("webcompy-internal-realtime-connection-registry")
 _REALTIME_TYPE_REGISTRY_KEY = InjectKey[object]("webcompy-internal-realtime-type-registry")
 _TELEPORT_REGISTRY_KEY = InjectKey[object]("webcompy-internal-teleport-registry")
+_PRE_PAINT_SIGNALS_KEY = InjectKey[dict[object, object]]("webcompy-internal-pre-paint-signals")
