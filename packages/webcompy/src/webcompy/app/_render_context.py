@@ -135,6 +135,7 @@ class RenderContext(ABC):
         self._router = None
         if app._router:
             self._router = app._router._clone_for_request()
+        self._root = None
 
         self._prev_active_di_scope = _active_di_scope.get(None)
         self._di_scope.__enter__()
@@ -145,76 +146,82 @@ class RenderContext(ABC):
         self._prev_render_context_cv = self._app._render_context_cv.get()
         self._render_context_cv_token = self._app._render_context_cv.set(self)
 
-        if ENVIRONMENT == "pyscript":
-            self._prev_app_instance = _get_app_instance()
-            self._prev_app_di_scope = _get_app_di_scope()
-            _set_app_di_scope(self._di_scope)
-            _set_app_instance(self)
-
-        self._register_ports()
-
-        _register_deferred_components()
-
-        app._plugin_manager.init_render_context(self)
-
-        self._assemble_fetch_middleware()
-
-        from webcompy.ui.theme._manager import ThemeManager
-        from webcompy.ui.theme._theme import THEME_KEY, Theme
-
-        theme_value = self._initial_theme
-        if theme_value is None:
+        completed = False
+        try:
             if ENVIRONMENT == "pyscript":
-                from webcompy.ui.theme._cookie import read_theme_cookie_value
+                self._prev_app_instance = _get_app_instance()
+                self._prev_app_di_scope = _get_app_di_scope()
+                _set_app_di_scope(self._di_scope)
+                _set_app_instance(self)
 
-                theme_value = read_theme_cookie_value()
+            self._register_ports()
+
+            _register_deferred_components()
+
+            app._plugin_manager.init_render_context(self)
+
+            self._assemble_fetch_middleware()
+
+            from webcompy.ui.theme._manager import ThemeManager
+            from webcompy.ui.theme._theme import THEME_KEY, Theme
+
+            theme_value = self._initial_theme
             if theme_value is None:
-                config_theme = self._config.theme
-                if config_theme is not None and "default" in config_theme:
-                    theme_value = Theme(config_theme["default"])
-                else:
+                if ENVIRONMENT == "pyscript":
+                    from webcompy.ui.theme._cookie import read_theme_cookie_value
+
+                    theme_value = read_theme_cookie_value()
+                if theme_value is None:
+                    config_theme = self._config.theme
+                    if config_theme is not None and "default" in config_theme:
+                        theme_value = Theme(config_theme["default"])
+                    else:
+                        theme_value = Theme.SYSTEM
+            if not isinstance(theme_value, Theme):
+                try:
+                    theme_value = Theme(str(theme_value).lower())
+                except ValueError:
                     theme_value = Theme.SYSTEM
-        if not isinstance(theme_value, Theme):
-            try:
-                theme_value = Theme(str(theme_value).lower())
-            except ValueError:
-                theme_value = Theme.SYSTEM
-        initial_for_manager = theme_value
-        if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
-            from webcompy.ports._keys import DOM_PORT_KEY
+            initial_for_manager = theme_value
+            if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
+                from webcompy.ports._keys import DOM_PORT_KEY
 
-            dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
-            if dom_port is not None:
-                style_el = dom_port.query_selector('style[data-webcompy-dynamic="0"]')
-                if style_el is not None:
-                    prerendered = _detect_prerendered_theme(str(style_el.textContent or ""))
-                    if prerendered is not None and prerendered is not theme_value:
-                        self._deferred_theme = theme_value
-                        initial_for_manager = prerendered
-        manager = ThemeManager(self._app, self, initial_for_manager)
-        self._di_scope.provide(THEME_KEY, manager)
+                dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
+                if dom_port is not None:
+                    style_el = dom_port.query_selector('style[data-webcompy-dynamic="0"]')
+                    if style_el is not None:
+                        prerendered = _detect_prerendered_theme(str(style_el.textContent or ""))
+                        if prerendered is not None and prerendered is not theme_value:
+                            self._deferred_theme = theme_value
+                            initial_for_manager = prerendered
+            manager = ThemeManager(self._app, self, initial_for_manager)
+            self._di_scope.provide(THEME_KEY, manager)
 
-        self._app._record_phase("imports_done")
+            self._app._record_phase("imports_done")
 
-        from webcompy.app._root_component import AppDocumentRoot
+            from webcompy.app._root_component import AppDocumentRoot
 
-        def _before_root_setup(root: AppDocumentRoot) -> None:
-            self._root = root
-            manager.register_style()
-            app._apply_deferred_ops(self)
+            def _before_root_setup(root: AppDocumentRoot) -> None:
+                self._root = root
+                manager.register_style()
+                app._apply_deferred_ops(self)
 
-        self._root = AppDocumentRoot(
-            app._root_component_def,
-            self._router,
-            self._di_scope,
-            app=self._app,
-            _before_setup=_before_root_setup,
-        )
+            self._root = AppDocumentRoot(
+                app._root_component_def,
+                self._router,
+                self._di_scope,
+                app=self._app,
+                _before_setup=_before_root_setup,
+            )
 
-        if self._router and path is not None:
-            self._root.set_path(path)
+            if self._router and path is not None:
+                self._root.set_path(path)
 
-        self._app._record_phase("init_done")
+            self._app._record_phase("init_done")
+            completed = True
+        finally:
+            if not completed:
+                self.dispose()
 
     @abstractmethod
     def _register_ports(self) -> None: ...
@@ -526,7 +533,6 @@ class RenderContext(ABC):
         di_scope = self._di_scope
         root = self._root
         assert di_scope is not None
-        assert root is not None
         active_di = _active_di_scope.get(None)
         node = active_di
         while node is not None and node is not di_scope:
@@ -545,7 +551,8 @@ class RenderContext(ABC):
             di_scope._token = None
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
-        root._head_element._cleanup_consumers()
+        if root is not None:
+            root._head_element._cleanup_consumers()
         self._root = None
         self._di_scope = None
         self._component_store = None

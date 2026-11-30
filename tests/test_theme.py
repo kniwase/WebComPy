@@ -587,3 +587,56 @@ def test_apply_without_persist_updates_signal_without_touching_cookie() -> None:
         manager._apply_without_persist(Theme.DARK)
     assert manager.value is Theme.DARK
     assert calls == []
+
+
+def test_theme_manager_attaches_pre_paint_binding_when_persist_enabled() -> None:
+    from webcompy.components._generator import define_component
+    from webcompy.elements import html
+    from webcompy_testing import create_test_app
+
+    @define_component()
+    def ThemePersistRoot(_):
+        return html.DIV({}, "theme")
+
+    app = create_test_app(root_component=ThemePersistRoot)
+    ctx_default = app.create_render_context("/")
+    try:
+        assert ctx_default._root is not None
+        head_default = ctx_default._root._head_element.get_head_content_html()
+    finally:
+        ctx_default.dispose()
+
+    assert 'data-webcompy-dynamic="0" data-webcompy-ssr-variant="system"' in head_default
+    assert '"webcompy-theme"' in head_default
+    assert "function rc(k)" in head_default
+
+    ctx_dark = app.create_render_context("/", initial_theme=Theme.DARK, cookie_header="webcompy-theme=dark")
+    try:
+        assert ctx_dark._root is not None
+        head_dark = ctx_dark._root._head_element.get_head_content_html()
+    finally:
+        ctx_dark.dispose()
+
+    assert 'data-webcompy-dynamic="0" data-webcompy-ssr-variant="dark"' in head_dark
+    assert "color-scheme: dark;" in head_dark
+
+
+def test_theme_manager_suppresses_pre_paint_binding_when_persist_disabled() -> None:
+    from webcompy.components._generator import define_component
+    from webcompy.elements import html
+    from webcompy_testing import create_test_app
+
+    @define_component()
+    def ThemeNoPersistRoot(_):
+        return html.DIV({}, "theme")
+
+    app = create_test_app(root_component=ThemeNoPersistRoot, theme={"persist": False})
+    ctx = app.create_render_context("/", cookie_header="webcompy-theme=dark")
+    try:
+        assert ctx._root is not None
+        head_html = ctx._root._head_element.get_head_content_html()
+    finally:
+        ctx.dispose()
+
+    assert "data-webcompy-ssr-variant" not in head_html
+    assert "function rc(k)" not in head_html

@@ -378,7 +378,7 @@ def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -
     ]
     payload_json = json.dumps(entries, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--")
     return (
-        "(function(){"
+        "(()=>{"
         f"var b={payload_json};"
         "var cm=null;"
         "function rc(k){"

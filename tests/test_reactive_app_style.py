@@ -626,7 +626,7 @@ class TestPrePaintStyleRuntime:
             scope.provide(DOM_PORT_KEY, port)
             html_out = head.get_head_content_html()
 
-        match = re.search(r"<script>(\(function\(\)\{var b=(\[.*?\]);var cm=null;.*?\}\)\(\);)</script>", html_out)
+        match = re.search(r"<script>(\(\(\)=>\{var b=(\[.*?\]);var cm=null;.*?\}\)\(\);)</script>", html_out)
         assert match is not None
         script_body = match.group(1)
         assert "</script><img" not in script_body

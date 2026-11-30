@@ -12,7 +12,7 @@
 
 ## 3. Built-in `ThemeManager` Pre-Paint Integration
 
-- [ ] 3.1 Update `ThemeManager.register_style()` (`packages/webcompy/src/webcompy/ui/theme/_manager.py`) to continue calling `self._app.append_style(self._css)` once and, when persistence is enabled (`_is_persist_enabled()`), attach the theme `PrePaintStyle` (`storage="cookie"`, `key=THEME_COOKIE_NAME`, `case_insensitive=True`) to that dynamic style entry; verify `tests/test_theme.py` passes including `FakeAppWithStyles` single-call assertions and `persist=False` script suppression.
+- [x] 3.1 Update `ThemeManager.register_style()` (`packages/webcompy/src/webcompy/ui/theme/_manager.py`) to continue calling `self._app.append_style(self._css)` once and, when persistence is enabled (`_is_persist_enabled()`), attach the theme `PrePaintStyle` (`storage="cookie"`, `key=THEME_COOKIE_NAME`, `case_insensitive=True`) to that dynamic style entry; verify `tests/test_theme.py` passes including `FakeAppWithStyles` single-call assertions and `persist=False` script suppression.
 - [ ] 3.2 Update `RenderContext.__init__()` (`packages/webcompy/src/webcompy/app/_render_context.py`) to resolve the SSR theme from `data-webcompy-ssr-variant` (falling back to `_detect_prerendered_theme()`) and queue theme sync onto `_post_hydration_callbacks`, and update `AppDocumentRoot._render()` (`packages/webcompy/src/webcompy/app/_root_component.py`) to flush `_post_hydration_callbacks` after hydration closes and *before* `await self._head_element._render()`; update and verify `tests/test_hydration_report.py` and `tests/test_theme.py`.
 
 ## 4. Documentation, Spec Governance, E2E & Integration Verification
