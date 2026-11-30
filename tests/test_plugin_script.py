@@ -306,3 +306,74 @@ class TestGenerateHtmlWithPluginScripts:
         )
         assert "onload" not in html_str
         assert "createElement" not in html_str
+
+    @pytest.mark.asyncio
+    async def test_pre_paint_script_placed_after_dynamic_styles_and_before_links(self):
+        app = _make_app(
+            scripts=[
+                PluginScript(
+                    attrs={"type": "text/javascript"},
+                    script="window.__cfgPre = 1;",
+                    pre_paint=True,
+                ),
+                PluginScript(
+                    attrs={"src": "/js/normal-head.js"},
+                    in_head=True,
+                ),
+            ]
+        )
+        app.append_style(":root { --x: 1; }")
+        app.set_head({"link": [{"rel": "stylesheet", "href": "/styles/app.css"}]})
+        app.append_script({"type": "text/javascript"}, "window.__appPre = 1;", pre_paint=True)
+
+        ctx = app.create_render_context()
+        try:
+            html_str = await generate_html(
+                ctx,
+                app_package_name="test_pkg",
+                dev_mode=False,
+                prerender=False,
+                wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+                asset_hashes={"js/normal-head.js": "abcd"},
+            )
+        finally:
+            ctx.dispose()
+
+        dyn_pos = html_str.find('data-webcompy-dynamic="0"')
+        app_pre_pos = html_str.find("window.__appPre = 1;")
+        cfg_pre_pos = html_str.find("window.__cfgPre = 1;")
+        app_link_pos = html_str.find('href="/styles/app.css"')
+        index_link_pos = html_str.find("_webcompy-ui/index.css")
+        normal_head_pos = html_str.find("/js/normal-head.js?v=abcd")
+        assert -1 not in (dyn_pos, app_pre_pos, cfg_pre_pos, app_link_pos, index_link_pos, normal_head_pos)
+        assert dyn_pos < app_pre_pos < cfg_pre_pos < app_link_pos < index_link_pos < normal_head_pos
+
+    @pytest.mark.asyncio
+    async def test_conditional_pre_paint_plugin_script_targets_head_and_rewrites_src(self):
+        app = _make_app(
+            scripts=[
+                PluginScript(
+                    attrs={"src": "/js/early.js"},
+                    condition="true",
+                    pre_paint=True,
+                )
+            ]
+        )
+        app.set_head({"link": [{"rel": "stylesheet", "href": "/styles/app.css"}]})
+        ctx = app.create_render_context()
+        try:
+            html_str = await generate_html(
+                ctx,
+                app_package_name="test_pkg",
+                dev_mode=False,
+                prerender=False,
+                wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+                asset_hashes={"js/early.js": "9999"},
+            )
+        finally:
+            ctx.dispose()
+
+        head_section = html_str.split("<body>")[0]
+        assert "document.head.appendChild" in head_section
+        assert "/js/early.js?v=9999" in head_section
+        assert head_section.find("/js/early.js?v=9999") < head_section.find('href="/styles/app.css"')

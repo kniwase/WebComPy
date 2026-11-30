@@ -10,6 +10,8 @@ from webcompy.elements.types._base import ElementWithChildren
 from webcompy.signal import Computed
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webcompy.app._root_component import Head
     from webcompy.components._component import HeadPropsStore
     from webcompy.signal._base import CallbackConsumerNode
@@ -178,7 +180,8 @@ class HeadElement(ElementWithChildren):
                     el = _dom.query_selector(f'style[data-webcompy-dynamic="{_idx}"]')
                     if el is None:
                         return
-                    el.textContent = v
+                    if el.textContent != v:
+                        el.textContent = v
 
                 self._style_callbacks[idx] = content.on_after_updating(_subscribe_callback)
 
@@ -308,7 +311,7 @@ class HeadElement(ElementWithChildren):
                 el.setAttribute("data-webcompy-dynamic", str(idx))
                 el.textContent = resolved
                 head_el.appendChild(el)
-            else:
+            elif existing.textContent != resolved:
                 existing.textContent = resolved
 
         self._reconcile_html_attrs(_dom)
@@ -427,12 +430,22 @@ class HeadElement(ElementWithChildren):
         """
         return {k: (v.value if isinstance(v, Computed) else v) for k, v in self._html_attrs.items()}
 
-    def get_head_content_html(self) -> str:
+    def get_head_content_html(
+        self,
+        extra_pre_paint_html: str = "",
+        script_attr_rewriter: Callable[[dict[str, str]], dict[str, str]] | None = None,
+    ) -> str:
         """Render the collected head content as HTML.
+
+        Args:
+            extra_pre_paint_html: Pre-rendered HTML fragment for external
+                pre-paint scripts injected right before head link tags.
+            script_attr_rewriter: Optional callback rewriting pre-paint
+                script attributes (for example, asset cache-busting).
 
         Returns:
             Multi-line HTML string with the title, meta tags, default
-            styles, dynamic styles, and link elements.
+            styles, dynamic styles, pre-paint scripts, and link elements.
 
         """
         from webcompy.di import inject
@@ -463,6 +476,18 @@ class HeadElement(ElementWithChildren):
             el.setAttribute("data-webcompy-dynamic", str(idx))
             el.textContent = _resolve_content(content)
             parts.append(port.render_html(el))
+
+        for attrs, script in self._pre_paint_scripts:
+            final_attrs = script_attr_rewriter(attrs) if script_attr_rewriter is not None else attrs
+            el = port.create_element("script")
+            for k, v in final_attrs.items():
+                el.setAttribute(k, v)
+            if script is not None:
+                el.textContent = script
+            parts.append(port.render_html(el))
+
+        if extra_pre_paint_html:
+            parts.append(extra_pre_paint_html)
 
         for attrs in sorted(self._links, key=lambda a: a.get("href", "")):
             el = port.create_element("link")

@@ -405,6 +405,51 @@ class TestHeadElementAppStyle:
         finally:
             ctx.dispose()
 
+    @pytest.mark.asyncio
+    async def test_head_render_and_subscriber_skip_redundant_text_content_writes(self, monkeypatch):
+        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+
+        from webcompy.components._component import HeadPropsStore
+        from webcompy.components._generator import ComponentStore
+        from webcompy.di._keys import _COMPONENT_STORE_KEY
+        from webcompy.di._scope import DIScope, _active_di_scope
+        from webcompy.elements._head import HeadElement
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_testing._ports import FakeBrowserDOMPort
+
+        port = FakeBrowserDOMPort()
+        head_el = port.query_selector("head")
+        assert head_el is not None
+        pre_el = port.create_element("style")
+        pre_el.setAttribute("data-webcompy-dynamic", "0")
+        pre_el.textContent = ":root {\n  --x: dark;\n}"
+        head_el.appendChild(pre_el)
+        writes_before_render = pre_el.textContent_write_count
+
+        head_props = HeadPropsStore()
+        scope = DIScope()
+        scope.provide(DOM_PORT_KEY, port)
+        scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
+        token = _active_di_scope.set(scope)
+        try:
+            head_element = HeadElement(head_props)
+            sig = Signal("dark")
+            head_element.append_style(reactive_style(":root", {"--x": sig}))
+            await head_element._render()
+            assert pre_el.textContent_write_count == writes_before_render
+
+            sig.value = "light"
+            assert pre_el.textContent_write_count == writes_before_render + 1
+            assert "--x: light" in (pre_el.textContent or "")
+
+            # Simulate pre-paint having already set target CSS before subscriber fires
+            pre_el.textContent = ":root {\n  --x: solarized;\n}"
+            writes_after_prepaint = pre_el.textContent_write_count
+            sig.value = "solarized"
+            assert pre_el.textContent_write_count == writes_after_prepaint
+        finally:
+            _active_di_scope.reset(token)
+
 
 def _find_child_by_tag_attr(node, tag, attr_name, attr_value):
     for i in range(node.childNodes.length):

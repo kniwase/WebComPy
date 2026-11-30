@@ -228,6 +228,46 @@ class TestGenerateHtmlWithPluginScripts:
         finally:
             delattr(test_module, "PluginForHtml")
 
+    @pytest.mark.asyncio
+    async def test_plugin_manager_pre_paint_scripts_routed_before_stylesheets(self):
+        class PrePaintPlugin(WebComPyPlugin):
+            @staticmethod
+            def get_scripts():
+                return [
+                    PluginScript(
+                        attrs={"type": "text/javascript"},
+                        script="window.__pluginPrePaint = true;",
+                        pre_paint=True,
+                    )
+                ]
+
+        import sys
+
+        test_module = sys.modules[__name__]
+        test_module.PrePaintPlugin = PrePaintPlugin
+        try:
+            test_app = _TestApp(plugins=["tests.test_plugin_system:PrePaintPlugin"])
+            test_app.app.append_style(":root { --x: 1; }")
+            test_app.app.set_head({"link": [{"rel": "stylesheet", "href": "/styles/app.css"}]})
+            ctx = test_app.app.create_render_context()
+            html_str = await generate_html(
+                ctx,
+                app_package_name="test_pkg",
+                dev_mode=False,
+                prerender=False,
+                wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+            )
+            ctx.dispose()
+            head_section = html_str.split("<body>")[0]
+            pre_pos = head_section.find("window.__pluginPrePaint = true;")
+            dyn_pos = head_section.find('data-webcompy-dynamic="0"')
+            app_css_pos = head_section.find('href="/styles/app.css"')
+            index_css_pos = head_section.find("_webcompy-ui/index.css")
+            assert -1 not in (pre_pos, dyn_pos, app_css_pos, index_css_pos)
+            assert dyn_pos < pre_pos < app_css_pos < index_css_pos
+        finally:
+            delattr(test_module, "PrePaintPlugin")
+
 
 class TestRouterHooks:
     def test_before_route_change_cancel(self):

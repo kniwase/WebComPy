@@ -564,7 +564,7 @@ def _render_plugin_script(
     attrs = _rewrite_script_attrs(ps.attrs, base_url, asset_hashes)
     if ps.condition is None:
         return _HtmlElement("script", attrs, ps.script)
-    target = "document.head" if ps.in_head else "document.body"
+    target = "document.head" if (ps.in_head or ps.pre_paint) else "document.body"
     if "src" in attrs:
         js_parts: list[str] = [
             "(function(){",
@@ -636,7 +636,7 @@ async def generate_html(
     token = _active_app_context.set(ctx)
     _set_app_instance(ctx)
     try:
-        html_output, app_loader_html = await _generate_html_impl(
+        html_output, app_loader_html, pre_paint_plugin_html = await _generate_html_impl(
             ctx,
             app_package_name,
             dev_mode,
@@ -656,7 +656,10 @@ async def generate_html(
         await scheduler.await_pending()
         assert ctx._root is not None
         head_content_html = _rewrite_head_link_hrefs(
-            ctx._root._head_element.get_head_content_html(),
+            ctx._root._head_element.get_head_content_html(
+                extra_pre_paint_html=pre_paint_plugin_html,
+                script_attr_rewriter=lambda attrs: _rewrite_script_attrs(attrs, ctx.config.base_url, asset_hashes),
+            ),
             ctx.config.base_url,
             asset_hashes,
         )
@@ -780,16 +783,17 @@ async def _generate_html_impl(
 
     scripts_head.extend(ctx.head["script"])
     scripts_body.extend(ctx.scripts)
+    plugin_pre_paint_scripts: list[_HtmlElement] = []
     plugin_head_scripts: list[_HtmlElement] = []
     plugin_body_scripts: list[_HtmlElement] = []
-    for ps in ctx.config.scripts:
-        (plugin_head_scripts if ps.in_head else plugin_body_scripts).append(
-            _render_plugin_script(ps, base_url=base_url, asset_hashes=asset_hashes)
-        )
-    for ps in app._plugin_manager.scripts:
-        (plugin_head_scripts if ps.in_head else plugin_body_scripts).append(
-            _render_plugin_script(ps, base_url=base_url, asset_hashes=asset_hashes)
-        )
+    for ps in (*ctx.config.scripts, *app._plugin_manager.scripts):
+        rendered_script = _render_plugin_script(ps, base_url=base_url, asset_hashes=asset_hashes)
+        if ps.pre_paint:
+            plugin_pre_paint_scripts.append(rendered_script)
+        elif ps.in_head:
+            plugin_head_scripts.append(rendered_script)
+        else:
+            plugin_body_scripts.append(rendered_script)
     if dev_mode:
         scripts_body.append(
             (
@@ -903,4 +907,10 @@ async def _generate_html_impl(
             )
         html_output = html_output.replace(_LOADING_TEMPLATE_MARKER, custom_template)
 
-    return html_output, app_loader_html
+    pre_paint_parts: list[str] = []
+    for script_el in plugin_pre_paint_scripts:
+        rendered_part = await script_el.render_html()
+        if rendered_part:
+            pre_paint_parts.append(rendered_part)
+
+    return html_output, app_loader_html, "\n".join(pre_paint_parts)
