@@ -640,3 +640,65 @@ def test_theme_manager_suppresses_pre_paint_binding_when_persist_disabled() -> N
 
     assert "data-webcompy-ssr-variant" not in head_html
     assert "function rc(k)" not in head_html
+
+
+@pytest.mark.asyncio
+async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_revert(monkeypatch) -> None:
+    from webcompy.app._app import WebComPyApp
+    from webcompy.app._config import WebComPyAppConfig
+    from webcompy.components._generator import define_component
+    from webcompy.elements import html
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy.ui.theme._manager import _render_theme_css
+    from webcompy.ui.theme._theme import THEME_KEY
+    from webcompy_server._context import ServerRenderContext
+    from webcompy_testing._ports import FakeBrowserDOMPort
+
+    fake_dom = FakeBrowserDOMPort()
+    head_el = fake_dom.query_selector("head")
+    assert head_el is not None
+    style_el = fake_dom.create_element("style")
+    style_el.setAttribute("data-webcompy-dynamic", "0")
+    style_el.setAttribute("data-webcompy-ssr-variant", "system")
+    style_el.textContent = _render_theme_css(Theme.DARK)
+    head_el.appendChild(style_el)
+    writes_before = style_el.textContent_write_count
+
+    class _HydrationCtx(ServerRenderContext):
+        def _register_ports(self) -> None:
+            super()._register_ports()
+            self._di_scope.provide(DOM_PORT_KEY, fake_dom)
+
+    @define_component()
+    def HydrationThemeRoot(_):
+        return html.DIV({}, "ok")
+
+    monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+
+    app = WebComPyApp(
+        root_component=HydrationThemeRoot,
+        config=WebComPyAppConfig(),
+        _render_context_class=_HydrationCtx,
+    )
+    app._hydrate = True
+
+    ctx = app.create_render_context("/", cookie_header="webcompy-theme=dark")
+    try:
+        manager = ctx.di_scope.inject(THEME_KEY)
+        assert manager.value is Theme.SYSTEM
+        assert style_el.textContent == _render_theme_css(Theme.DARK)
+        assert style_el.textContent_write_count == writes_before
+        assert len(ctx._post_hydration_callbacks) == 1
+
+        ctx._hydration_in_progress = False
+        ctx._hydration_payload_closed = True
+        ctx._flush_post_hydration_callbacks()
+        assert ctx._root is not None
+        await ctx._root._head_element._render()
+
+        assert manager.value is Theme.DARK
+        assert style_el.textContent == _render_theme_css(Theme.DARK)
+        assert style_el.textContent_write_count == writes_before
+    finally:
+        ctx.dispose()

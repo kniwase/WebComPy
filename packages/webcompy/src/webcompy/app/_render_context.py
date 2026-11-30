@@ -110,7 +110,6 @@ class RenderContext(ABC):
         self._hydration_in_progress: bool = False
         self._hydration_payload_closed: bool = False
         self._hydration_reporter = HydrationReporter()
-        self._deferred_theme: Any = None
         self._post_hydration_callbacks: list[Callable[[], None]] = []
         self._transfer_ordinal_counters: dict[str, int] = {}
         self._transfer_probe_depth: int = 0
@@ -183,6 +182,7 @@ class RenderContext(ABC):
                 except ValueError:
                     theme_value = Theme.SYSTEM
             initial_for_manager = theme_value
+            pending_theme: Any = None
             if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
                 from webcompy.ports._keys import DOM_PORT_KEY
 
@@ -190,12 +190,22 @@ class RenderContext(ABC):
                 if dom_port is not None:
                     style_el = dom_port.query_selector('style[data-webcompy-dynamic="0"]')
                     if style_el is not None:
-                        prerendered = _detect_prerendered_theme(str(style_el.textContent or ""))
+                        raw_ssr = style_el.getAttribute("data-webcompy-ssr-variant")
+                        prerendered: Any = None
+                        if isinstance(raw_ssr, str) and raw_ssr:
+                            try:
+                                prerendered = Theme(raw_ssr.lower())
+                            except ValueError:
+                                prerendered = None
+                        if prerendered is None:
+                            prerendered = _detect_prerendered_theme(str(style_el.textContent or ""))
                         if prerendered is not None and prerendered is not theme_value:
-                            self._deferred_theme = theme_value
+                            pending_theme = theme_value
                             initial_for_manager = prerendered
             manager = ThemeManager(self._app, self, initial_for_manager)
             self._di_scope.provide(THEME_KEY, manager)
+            if pending_theme is not None:
+                self._add_post_hydration_callback(lambda _m=manager, _t=pending_theme: _m._apply_without_persist(_t))
 
             self._app._record_phase("imports_done")
 

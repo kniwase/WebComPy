@@ -17,6 +17,16 @@ class _FakeCtx:
     def __init__(self) -> None:
         self._hydration_in_progress: bool = True
         self._hydration_reporter = HydrationReporter()
+        self._post_hydration_callbacks: list[object] = []
+
+    def _add_post_hydration_callback(self, callback: object) -> None:
+        self._post_hydration_callbacks.append(callback)
+
+    def _flush_post_hydration_callbacks(self) -> None:
+        callbacks = list(self._post_hydration_callbacks)
+        self._post_hydration_callbacks.clear()
+        for callback in callbacks:
+            callback()  # type: ignore[operator]
 
 
 @pytest.fixture
@@ -265,7 +275,7 @@ class TestHydrationWindowClose:
         manager = ThemeManager(root._app, ctx, Theme.SYSTEM)
         root._di_scope.provide(THEME_KEY, manager)
         root._di_scope.provide(COOKIE_PORT_KEY, _CookieSpy())
-        ctx._deferred_theme = Theme.DARK
+        ctx._add_post_hydration_callback(lambda: manager._apply_without_persist(Theme.DARK))
 
         token = _active_app_context.set(ctx)
         try:
@@ -274,9 +284,35 @@ class TestHydrationWindowClose:
             _active_app_context.reset(token)
 
         assert ctx._hydration_reporter.records == []
-        assert ctx._deferred_theme is None
+        assert ctx._post_hydration_callbacks == []
         assert manager.value is Theme.DARK
         assert cookie_writes == []
+
+    @pytest.mark.asyncio
+    async def test_post_hydration_callbacks_flush_before_head_render(self, monkeypatch):
+        ctx = _FakeCtx()
+        root = self._make_root(monkeypatch, ctx)
+        order: list[str] = []
+
+        def _cb() -> None:
+            assert ctx._hydration_in_progress is False
+            assert getattr(ctx, "_hydration_payload_closed", False) is True
+            order.append("flush")
+
+        async def _head_render() -> None:
+            order.append("head_render")
+
+        ctx._add_post_hydration_callback(_cb)
+        root._head_element._render = _head_render  # type: ignore[method-assign]
+
+        token = _active_app_context.set(ctx)
+        try:
+            await root._render()
+        finally:
+            _active_app_context.reset(token)
+
+        assert order == ["flush", "head_render"]
+        assert ctx._post_hydration_callbacks == []
 
 
 async def _noop_async():

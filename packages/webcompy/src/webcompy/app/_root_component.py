@@ -155,7 +155,6 @@ class AppDocumentRoot(Component):
                 self._app._record_phase("run_done")
             if ENVIRONMENT == "pyscript":
                 _dom = inject(DOM_PORT_KEY)
-                await self._head_element._render()
                 ctx = _resolve_active_render_context(self._app)
                 if ctx is not None and self._app:
                     hydrating = self._app._hydrate
@@ -164,16 +163,12 @@ class AppDocumentRoot(Component):
                         await scheduler.await_pending(only_render=True)
                     ctx._hydration_in_progress = False
                     ctx._hydration_payload_closed = True
-                    deferred_theme = getattr(ctx, "_deferred_theme", None)
-                    if deferred_theme is not None:
-                        ctx._deferred_theme = None
-                        from webcompy.ui.theme._theme import THEME_KEY
-
-                        theme_mgr = ctx.di_scope.inject(THEME_KEY, default=None)
-                        if theme_mgr is not None:
-                            theme_mgr._apply_without_persist(deferred_theme)
+                    flush_cb = getattr(ctx, "_flush_post_hydration_callbacks", None)
+                    if flush_cb is not None:
+                        flush_cb()
                     if hydrating:
                         emit_report_summary(ctx)
+                await self._head_element._render()
                 if self.__loading:
                     self.__loading = False
                     selector = self._selector or (self._app.config.selector if self._app else "#webcompy-app")
