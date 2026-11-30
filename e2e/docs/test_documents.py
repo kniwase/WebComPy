@@ -456,3 +456,86 @@ def test_docs_navigation_has_zero_blank_frames(docs_page_on, docs_console_messag
     assert metrics["transitions"] >= 3
     assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
     assert page.locator(".py-error").count() == 0
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize(("os_scheme", "cookie_theme"), [("light", "dark"), ("dark", "light")])
+def test_pre_paint_cookie_theme_applies_before_pyscript_loads(page, docs_server_url, os_scheme, cookie_theme):
+    page.emulate_media(color_scheme=os_scheme)
+    page.context.clear_cookies()
+    page.context.add_cookies([{"name": "webcompy-theme", "value": cookie_theme, "url": docs_server_url}])
+    page.route(
+        "**/core.js",
+        lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* blocked */"),
+    )
+    try:
+        page.goto(f"{docs_server_url}/documents", wait_until="domcontentloaded")
+        result = page.evaluate(
+            "() => ({"
+            "  colorScheme: getComputedStyle(document.documentElement).colorScheme,"
+            "  styleText: document.querySelector('style[data-webcompy-dynamic=\"0\"]')?.textContent || '',"
+            "})"
+        )
+    finally:
+        page.unroute("**/core.js")
+        page.context.clear_cookies()
+
+    assert cookie_theme in result["colorScheme"]
+    assert f"color-scheme: {cookie_theme};" in result["styleText"]
+
+
+@pytest.mark.e2e
+def test_pre_paint_theme_no_revert_zero_mismatch_and_demo_iframe_sync(
+    page, docs_page_on, docs_server_url, docs_console_messages, assert_no_console_errors
+):
+    from e2e.docs.conftest import _wait_for_demo_iframe
+
+    page.emulate_media(color_scheme="light")
+    page.context.clear_cookies()
+    page.context.add_cookies([{"name": "webcompy-theme", "value": "dark", "url": docs_server_url}])
+    page.add_init_script(
+        "(() => {"
+        "  window.__themeRevertObserved = false;"
+        "  window.__themeDomReadyDark = false;"
+        "  let seenDark = false;"
+        "  const check = () => {"
+        "    const el = document.querySelector('style[data-webcompy-dynamic=\"0\"]');"
+        "    if (!el) return;"
+        "    const txt = el.textContent || '';"
+        "    const isDark = txt.includes('color-scheme: dark;') && !txt.includes('@media (prefers-color-scheme: dark)');"
+        "    if (isDark) { seenDark = true; }"
+        "    else if (seenDark) { window.__themeRevertObserved = true; }"
+        "  };"
+        "  const mo = new MutationObserver(check);"
+        "  mo.observe(document, { childList: true, subtree: true, characterData: true });"
+        "  document.addEventListener('DOMContentLoaded', () => {"
+        "    check();"
+        "    const el = document.querySelector('style[data-webcompy-dynamic=\"0\"]');"
+        "    const txt = el ? (el.textContent || '') : '';"
+        "    window.__themeDomReadyDark = txt.includes('color-scheme: dark;') && !txt.includes('@media (prefers-color-scheme: dark)');"
+        "  });"
+        "})();"
+    )
+    try:
+        docs_page_on("/documents/examples/todo")
+        frame = _wait_for_demo_iframe(page, "todo")
+        toggle = page.locator("button.theme-toggle")
+        expect(toggle).to_be_visible()
+        expect(toggle).to_have_attribute("aria-label", "Theme: Dark (click to switch to system)")
+
+        metrics = page.evaluate(
+            "() => ({"
+            "  reverted: Boolean(window.__themeRevertObserved),"
+            "  domReadyDark: Boolean(window.__themeDomReadyDark),"
+            "})"
+        )
+        assert metrics["domReadyDark"] is True
+        assert metrics["reverted"] is False
+
+        frame_style = frame.evaluate(
+            "() => document.querySelector('style[data-webcompy-dynamic=\"0\"]')?.textContent || ''"
+        )
+        assert "color-scheme: dark;" in frame_style
+        assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
+    finally:
+        page.context.clear_cookies()

@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator, Iterator
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 
-from .keys import AppThemeKey
+from .keys import E2E_ACCENT_STYLE, AppThemeKey
 from .layout import AppRoot
 from .router import router
 from .rpc_schema import AddParams, CountUpParams, TickerParams, add, count_up, count_up_sync, fail_midway, ticker
@@ -53,6 +53,7 @@ app = WebComPyApp(
     ),
 )
 app.provide(AppThemeKey, "app-dark-theme")
+app.append_style(E2E_ACCENT_STYLE)
 app.rpc.bind(add, _add)
 app.rpc.bind(count_up, _count_up)
 app.rpc.bind(count_up_sync, _count_up_sync)
