@@ -59,6 +59,10 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 | `--no-standalone` | flag | Disable standalone mode |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
 
+### `init`
+
+Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `__init__.py`) in the current working directory. `init` accepts no command-specific flags beyond `--help`. If any target file already exists, it prints the existing paths and prompts interactively to confirm overwriting (`y/N`, defaulting to abort cleanly).
+
 ### `prebuild`
 
 Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
@@ -72,11 +76,9 @@ Materializes wheels, PyScript runtime assets (when standalone), package resource
 | `--config` | Auto-detected | Path or dotted module of `WebComPyBuildConfig` |
 | `--standalone` / `--no-standalone` | From config | Bundle PyScript/Pyodide runtime files locally |
 | `--serve-all-deps` / `--no-serve-all-deps` | From config | Include/exclude `pyproject.toml` dependencies as wheels |
+| `--wasm-serving` | `cdn` or `local` | Override where WASM wheels load from |
+| `--runtime-serving` | `cdn` or `local` | Override where PyScript and Pyodide runtime files load from |
 | `--wheel-mode` | From config (`"split"`) | Package core framework together with app (`"bundled"`) or separately (`"split"`) |
-
-### `init`
-
-Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `__init__.py`) in the current working directory. `init` accepts no command-specific flags beyond `--help`. If any target file already exists, it prints the existing paths and prompts interactively to confirm overwriting (`y/N`, defaulting to abort cleanly).
 
 ### `lock`
 
