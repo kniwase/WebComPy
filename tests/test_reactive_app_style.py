@@ -747,6 +747,44 @@ class TestPrePaintStyleRuntime:
         finally:
             ctx.dispose()
 
+    def test_storage_getter_security_error_degrades_to_default_and_skips_write(self, monkeypatch, caplog):
+        import logging
+
+        from webcompy.app import pre_paint_vars, use_pre_paint_style
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy_testing import create_test_app
+
+        def _deny_storage():
+            raise RuntimeError("SecurityError: storage disabled")
+
+        monkeypatch.setattr("webcompy.app.styles._local_storage", _deny_storage)
+        monkeypatch.setattr("webcompy.app.styles._session_storage", _deny_storage)
+
+        spec = pre_paint_vars(
+            key="restricted",
+            variants={"default": {"--c": "black"}, "alt": {"--c": "white"}},
+            default="default",
+            storage="local_storage",
+        )
+
+        @define_component()
+        def RestrictedStorageRoot(_):
+            return html.DIV({}, "ok")
+
+        app = create_test_app(root_component=RestrictedStorageRoot)
+        app.append_style(spec)
+
+        ctx = app.create_render_context("/")
+        try:
+            sig = use_pre_paint_style(spec)
+            assert sig.value == "default"
+            with caplog.at_level(logging.WARNING):
+                sig.set_value("alt")
+            assert any("failed to write key 'restricted'" in rec.message for rec in caplog.records)
+        finally:
+            ctx.dispose()
+
     def test_use_pre_paint_style_errors_and_multi_context_isolation(self):
         from webcompy.app import PrePaintStyle, pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component

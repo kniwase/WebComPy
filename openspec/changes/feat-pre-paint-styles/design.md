@@ -80,9 +80,9 @@ In `HeadElement.get_head_content_html(extra_pre_paint_html: str = "")` and `webc
 - **`_html.py` boundary**: `PluginScript(pre_paint=True)` entries from `AppConfig.scripts` and `PluginManager.scripts` continue to be rendered in `_html.py` via `_render_plugin_script(..., asset_hashes=...)` and passed into `get_head_content_html(extra_pre_paint_html=...)`, preserving `head-vdom/spec.md`'s separation of plugin scripts from `HeadElement` state.
 
 ### 3. Data-Driven JSON Lookup Runner (Security & Storage Parity)
-- **Payload**: A single inline `<script>` emitted only when active pre-paint bindings exist. It embeds a JSON array (`</` escaped as `<\/`) of entries:
-  `{"i": style_index, "s": "cookie" | "local_storage" | "session_storage", "k": key, "v": {variant: css_str, ...}, "ci": bool}`.
-- **Security**: The runner reads the browser storage value inside `try { ... } catch (_) {}` and resolves the CSS solely via `Object.prototype.hasOwnProperty.call(entry.v, key)`. Untrusted cookie/storage strings are never interpolated into CSS, and prototype properties (`__proto__`, `constructor`, `toString`) cannot match.
+- **Payload**: A single inline `<script>` (`(()=>{...})();`) emitted only when active pre-paint bindings exist. It embeds a JSON array (`</` escaped as `<\/` and `<!--` escaped as `\u003c!--`) of entries:
+  `{"i": style_index, "s": "cookie" | "local_storage" | "session_storage", "k": key, "v": [[variant, css_str], ...], "ci": bool}`.
+- **Security**: The runner reads the browser storage value inside `try { ... } catch (_) {}` and resolves the CSS via linear `[variant, css]` pair matching (`mv()`), while `rc(k)` stores cookies in a `Map`. Untrusted cookie/storage strings are never interpolated into CSS, literal `"__proto__"` keys cannot trigger prototype-setter mutations, and prototype properties (`__proto__`, `constructor`, `toString`) cannot match.
 - **Storage compatibility**:
   - `cookie`: splits `document.cookie` on `";"`, trims and `decodeURIComponent`s names and values; if `entry.ci` is true (`ThemeManager`), checks exact match then `val.toLowerCase()` to match `read_theme_from_cookie()` in `webcompy/ui/theme/_server.py`.
   - `local_storage` / `session_storage`: parses stored JSON strings (`JSON.parse(raw)`) when valid so `PrePaintStyle` interoperates seamlessly with `use_local_storage` / `use_session_storage` (`json.dumps` format in `webcompy/storage/_composable.py`), falling back to raw string matching if unquoted.
@@ -91,7 +91,7 @@ In `HeadElement.get_head_content_html(extra_pre_paint_html: str = "")` and `webc
 ### 4. `RenderContext` Isolation, `data-webcompy-ssr-variant`, and Post-Hydration Flush Ordering
 - **Immutability & DI isolation**: `PrePaintStyle` is `@dataclass(frozen=True)` with an immutable `MappingProxyType[str, str]` for `variants`. Runtime `Signal[str]` instances created by `use_pre_paint_style(spec)` (or implicitly during `append_style(spec)`) live inside a per-`RenderContext` registry (`_PRE_PAINT_SIGNALS_KEY` in `DIScope`), ensuring full isolation across concurrent SSR requests.
 - **SSR variant preservation**: `HeadElement.get_head_content_html()` emits `data-webcompy-ssr-variant="{variant}"` on every `<style data-webcompy-dynamic="{idx}">` bound to a `PrePaintStyle` (including `ThemeManager` when `persist=True`). Browser initialization reads `data-webcompy-ssr-variant` first (falling back to `_detect_prerendered_theme()` for index `0` when absent) so pre-paint mutation of `textContent` never obscures which variant the server baked into `<body>`.
-- **Generalized post-hydration callbacks**: Replace `RenderContext._deferred_theme` with `RenderContext._post_hydration_callbacks: list[Callable[[], None]]` (plus `add_post_hydration_callback()` / `_flush_post_hydration_callbacks()`).
+- **Generalized post-hydration callbacks**: Replace `RenderContext._deferred_theme` with `RenderContext._post_hydration_callbacks: list[Callable[[], None]]` (plus `_add_post_hydration_callback()` / `_flush_post_hydration_callbacks()`).
 - **Hydration & Head reconciliation sequence**:
   ```text
   AppDocumentRoot._render() [browser]:

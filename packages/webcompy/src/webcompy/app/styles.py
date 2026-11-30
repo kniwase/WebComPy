@@ -240,10 +240,10 @@ def _read_pre_paint_storage_value(spec: PrePaintStyle) -> str | None:
         raw = cookie_port.get(spec.key) if cookie_port is not None else None
         return _match_pre_paint_variant(spec, raw)
 
-    storage_obj = _local_storage() if spec.storage == "local_storage" else _session_storage()
-    if storage_obj is None:
-        return None
     try:
+        storage_obj = _local_storage() if spec.storage == "local_storage" else _session_storage()
+        if storage_obj is None:
+            return None
         raw_val = storage_obj.getItem(spec.key)
     except Exception:
         return None
@@ -280,10 +280,10 @@ def _write_pre_paint_storage_value(spec: PrePaintStyle, value: str, cookie_port:
             )
         return
 
-    storage_obj = _local_storage() if spec.storage == "local_storage" else _session_storage()
-    if storage_obj is None:
-        return
     try:
+        storage_obj = _local_storage() if spec.storage == "local_storage" else _session_storage()
+        if storage_obj is None:
+            return
         storage_obj.setItem(spec.key, json.dumps(value))
     except Exception:
         logging.warning(f"webcompy pre-paint style: failed to write key {spec.key!r}")

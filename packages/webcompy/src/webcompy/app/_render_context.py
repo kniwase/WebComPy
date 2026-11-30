@@ -563,6 +563,7 @@ class RenderContext(ABC):
         di_scope.dispose()
         if root is not None:
             root._head_element._cleanup_consumers()
+        self._post_hydration_callbacks.clear()
         self._root = None
         self._di_scope = None
         self._component_store = None
