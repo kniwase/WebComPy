@@ -72,8 +72,12 @@ A `PluginManager` class SHALL be provided that discovers plugins from import pat
 
 #### Scenario: Plugin scripts in generated HTML
 - **WHEN** `generate_html()` is called on an app with plugins
-- **THEN** `PluginManager.scripts` SHALL be collected and included in `scripts_head` (for `in_head=True`) and `scripts_body` (for `in_head=False`)
+- **THEN** `PluginManager.scripts` SHALL be collected and routed to the pre-paint `<head>` slot (for `pre_paint=True`), `scripts_head` (for `in_head=True` and `pre_paint=False`), and `scripts_body` (for `in_head=False` and `pre_paint=False`)
 - **AND** conditional scripts SHALL be rendered as wrapper `<script>` tags
+
+#### Scenario: Pre-paint plugin scripts execute before stylesheet links
+- **WHEN** a plugin returns `PluginScript(attrs={}, script="applyCustomState()", pre_paint=True)` from `get_scripts()`
+- **THEN** `generate_html()` SHALL emit the plugin script in `<head>` after dynamic `<style>` elements and before `<link rel="stylesheet">` tags
 
 ### Requirement: Plugin lifecycle shall support on_app_ready hook
 
