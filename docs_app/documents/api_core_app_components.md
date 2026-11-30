@@ -1992,12 +1992,22 @@ Error raised for invalid plugin configuration or lifecycle failures.
 ### ENVIRONMENT
 
 ```python
-ENVIRONMENT: Final = _get_environment()
+ENVIRONMENT: Final[Literal['pyscript', 'other']] = _get_environment()
 ```
 
 Key: `webcompy.utils._environment:ENVIRONMENT` · Exports: `from webcompy.utils import ENVIRONMENT`
 
-Active runtime marker, `"pyscript"` in the browser and `"other"` elsewhere.
+Active runtime marker, `"pyscript"` in the PyScript browser runtime and `"other"` elsewhere.
+
+### IS_EMSCRIPTEN
+
+```python
+IS_EMSCRIPTEN: Final[bool] = _is_emscripten()
+```
+
+Key: `webcompy.utils._environment:IS_EMSCRIPTEN` · Exports: `from webcompy.utils import IS_EMSCRIPTEN`
+
+Whether the active Python runtime executes under Emscripten/Pyodide.
 
 ### is_json_seriarizable
 

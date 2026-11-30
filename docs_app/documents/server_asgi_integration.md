@@ -123,11 +123,60 @@ During SSR, self-site `HttpClient` calls targeting a configured mount prefix (fo
 
 ### Interaction with static site generation (`webcompy generate`)
 
-During `webcompy generate`, `generate_static_site()` calls `create_asgi_app()` internally, so components pre-rendered into static HTML can still fetch initial data from configured `mounts` via `ASGITransport` and store the snapshot inside `<script id="__webcompy_data__">`. However, `webcompy generate` does **not** export mounted API routes into static files under `dist/` — subsequent browser mutations (`POST`, `PATCH`, `DELETE`, or uncached client fetches) against `/api/...` require a live server in production.
+During `webcompy generate`, `generate_static_site()` calls `create_asgi_app()` internally, so components pre-rendered into static HTML can still fetch initial data from configured `mounts` via `ASGITransport` and store the snapshot inside `<script id="__webcompy_data__">`. However, `webcompy generate` does **not** export mounted API routes into static files under `dist/` — subsequent browser mutations (`POST`, `PATCH`, `DELETE`, or uncached client fetches) against `/api/...` require a live server in production. For hybrid deployments where CDN/edge assets are served alongside live API or on-demand SSR routes, prefer `webcompy prebuild` with `create_prebuilt_asgi_app()`.
+
+## Prebuilt FaaS & Edge Hosting (`create_prebuilt_asgi_app`)
+
+Use `create_prebuilt_asgi_app()` from `webcompy_server` when deploying prebuilt artifacts produced by `webcompy prebuild` to serverless functions, read-only containers, or edge runtimes (without pulling CLI/build tooling or mutating the filesystem at runtime).
+
+### CPython FaaS & read-only containers (AWS Lambda, Cloud Run, Fastly)
+
+Build once in CI (`uv run python -m webcompy prebuild --config my_app.webcompy_config`), deploy `.webcompy-build/` alongside the app, and load the ASGI application from disk or `WEBCOMPY_PREBUILT_DIR`:
+
+```python
+from fastapi import FastAPI
+from my_app.app import app
+from webcompy_server import create_prebuilt_asgi_app
+
+host = FastAPI()
+
+@host.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+# Reads WEBCOMPY_PREBUILT_DIR when the second argument is omitted, or pass Path(".webcompy-build").
+# Passing root_app=host enables single-call in-process self-site SSR fetches without a duplicate mount wrapper.
+webcompy_asgi = create_prebuilt_asgi_app(app, ".webcompy-build", root_app=host)
+host.mount(app.config.base_url or "/", webcompy_asgi)
+```
+
+### Cloudflare Workers Python & zero-filesystem edge runtimes
+
+For runtimes without a local filesystem or wheel-serving layer, emit a standalone Python manifest module during CI (`uv run python -m webcompy prebuild --config my_app.webcompy_config --emit-python my_app/prebuilt_manifest.py`) and offload `<prebuild_dir>/public/` to Cloudflare Assets or a CDN:
+
+```python
+from my_app.app import app
+from my_app.prebuilt_manifest import PREBUILD
+from webcompy_server import create_prebuilt_asgi_app
+
+asgi_app = create_prebuilt_asgi_app(
+    app,
+    PREBUILD,
+    mounts={"/api": api_app},
+    serve_assets=False,
+)
+```
+
+In this configuration:
+
+- `PREBUILD` embeds the manifest metadata, prebuilt static route payloads (within size thresholds), and allow-listed text/binary resources (`InMemoryServerResourcePort`), avoiding all filesystem reads.
+- `serve_assets=False` skips mounting PyScript wheels, static files, and pre-rendered HTML routes in Python so static/edge asset routing handles them before invoking the Worker.
+- For outbound SSR HTTP calls in edge runtimes where default HTTP pooling differs, construct `ServerFetchPort(external_client=...)` when configuring custom server context ports, while same-origin requests to `mounts` continue through in-process ASGI dispatch.
 
 ## Next steps
 
 - Follow how `create_asgi_app()` isolates each SSR request and builds `blocked_paths` in [SSR & SSG](/documents/advanced/ssr-and-ssg).
+- Review `prebuild`, `--emit-python`, and `start --prebuilt` flags in [CLI Reference](/documents/server/cli-reference).
 - Inspect `WebComPyBuildConfig` and `WebComPyServerConfig` fields in [Project Configuration](/documents/server/project-configuration).
 - Run `python -m webcompy start` or `generate` against mounted configs in [CLI Reference](/documents/server/cli-reference).
 - Test ASGI apps and SSR HTML output without Playwright using `create_test_asgi_app` in [Testing](/documents/server/testing).

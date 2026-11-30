@@ -7,7 +7,7 @@ description: Understand dependency classification, CDN vs local runtime/WASM ser
 
 Every WebComPy deployment delivers three distinct runtime layers to the browser: the PyScript/Pyodide JavaScript and WebAssembly runtime, third-party Python dependencies (pure-Python or WASM-compiled), and your application plus `webcompy` core wheels.
 
-Use `WebComPyBuildConfig` fields (or matching `start` / `generate` CLI flags) to trade CDN caching speed during open-internet deployments against full self-hosting for firewalled, air-gapped, or offline environments.
+Use `WebComPyBuildConfig` fields (or matching `start` / `generate` / `prebuild` CLI flags) to trade CDN caching speed during open-internet deployments against full self-hosting for firewalled, air-gapped, or offline environments, and pair with `webcompy prebuild` + `create_prebuilt_asgi_app()` when deploying to read-only containers or serverless runtimes.
 
 ## Dependency classification
 
@@ -53,7 +53,25 @@ Set `wheel_mode` on `WebComPyBuildConfig` (or `--wheel-mode bundled|split`) to c
 | `"bundled"` (default) | Single `<app>.whl` containing your app, `webcompy` core, and bundled pure-Python dependencies | Single wheel HTTP request at startup; any app code edit rebuilds and invalidates the full archive |
 | `"split"` | Separate framework `webcompy-<version>.whl` (`extra_wheel_filenames`) and lighter `<app>.whl` | Better caching when application code changes more often than `webcompy`; during `webcompy start --dev`, the framework wheel uses `Cache-Control: max-age=86400, must-revalidate` while the app wheel uses `Cache-Control: no-cache` |
 
-Static generation (`webcompy generate`) copies every wheel produced by either mode into `dist/_webcompy-app-package/`. Only `webcompy` core and bundled browser dependencies enter the browser wheels — `webcompy-server`, `webcompy-cli`, and `webcompy-testing` remain server-only.
+Static generation (`webcompy generate`) copies every wheel produced by either mode into `dist/_webcompy-app-package/`. Build-once prebuilding (`webcompy prebuild`) produces the same layout inside `<prebuilt_dir>/public/_webcompy-app-package/`. Only `webcompy` core and bundled browser dependencies enter browser wheels — `webcompy-server`, `webcompy-cli`, and `webcompy-testing` remain server-only.
+
+## Prebuilt deployment & edge asset offload
+
+Running `python -m webcompy prebuild` writes three things cleanly:
+
+- `<prebuilt_dir>/.gitignore` (`*`) so build outputs stay untracked without editing project-root ignore rules.
+- `<prebuilt_dir>/public/` mirroring URL paths 1:1 (`_webcompy-app-package/`, rewritten `_webcompy-ui/`, `_webcompy-resource/`, copied static files, materialized `StaticRoute`s, pre-rendered HTML pages, and optional PWA outputs).
+- `<prebuilt_dir>/prebuild.json` (`PrebuildManifest`) recording asset hashes, `resource_version`, resolved `loading_template_html`, `prerender` decisions, and `ssr_enabled`.
+
+At startup, `create_prebuilt_asgi_app()` from `webcompy_server` (without importing `webcompy_cli`, `uvicorn`, `sse-starlette`, or `aiofiles`) validates `prebuild.json` in `O(1)` time without writing `.webcompy_modules/`, touching `webcompy-lock.json`, or hashing assets:
+
+| Target environment | Prebuild command | Runtime entrypoint |
+|---|---|---|
+| Uvicorn / Docker container (`public/` served by Python) | `python -m webcompy prebuild --out .webcompy-build` | `python -m webcompy start --prebuilt .webcompy-build` or `create_prebuilt_asgi_app(app, ".webcompy-build")` |
+| CPython FaaS (AWS Lambda, Cloud Run) | `python -m webcompy prebuild --out build --prerender static` | `create_prebuilt_asgi_app(app)` with `WEBCOMPY_PREBUILT_DIR=build` |
+| Edge CDN + Workers Python / zero-filesystem (`Emscripten`) | `python -m webcompy prebuild --prerender all --emit-python src/prebuilt_manifest.py` | Deploy `public/` to Static Assets CDN and pass `create_prebuilt_asgi_app(app, PREBUILD, serve_assets=False)` |
+
+When `serve_assets=False` and `ssr_enabled=False`, `create_prebuilt_asgi_app()` omits asset routes and the HTML catch-all completely, keeping only your `mounts`, runtime `static_routes` overrides, and `/_webcompy-rpc`. Under Emscripten runtimes (`IS_EMSCRIPTEN == True`), `webcompy_server` avoids Starlette `FileResponse` threads and `asyncio.to_thread()` while keeping `ENVIRONMENT == "other"` so SSR executes safely without `pyscript` or POSIX threads.
 
 ## Cache integrity and `.webcompy_modules/`
 

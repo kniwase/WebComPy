@@ -71,15 +71,17 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `runtime_serving` | `None` | `"cdn"` or `"local"` for PyScript/Pyodide runtime files; defaults via `standalone` when `None` |
 | `standalone` | `False` | Serve runtime, WASM packages, and pure-Python dependencies locally without external CDNs |
 | `wheel_mode` | `"bundled"` | `"bundled"` (single combined wheel) or `"split"` (separate framework and app wheels) |
-| `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during SSG |
+| `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during pre-rendering |
+| `prebuild_dir` | `".webcompy-build"` | Default output directory for `webcompy prebuild` and `webcompy start --prebuilt` |
+| `prerender` | `"none"` | Build-time prerender depth policy for `webcompy prebuild`: `"none"`, `"static"`, or `"all"` |
 | `dist` | `"dist"` | Output directory path for `webcompy generate` (resolved relative to `app_package_path` unless `--dist` overrides) |
 | `static_files_dir` | `"static"` | Static asset directory relative to `app_package_path` |
 | `lockfile_sync_config` | `None` | Optional `LockfileSyncConfig` governing `requirements.txt` and `pyproject.toml` sync |
 | `server` | `WebComPyServerConfig()` | Serving options (`port`, `dev`, `mounts`) |
 | `pwa` | `PWAConfig()` | Progressive Web App manifest, service worker, and runtime caching rules (see [Progressive Web App](/documents/advanced/pwa)) |
-| `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` endpoints served at exact paths and exported during `webcompy generate` |
+| `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` (exported from `webcompy_server` and `webcompy_cli.config`) endpoints served at exact paths and materialized during build/export |
 
-In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
+In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`) and `prerender` (`"none"`, `"static"`, or `"all"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
 
 ## `WebComPyServerConfig` and `LockfileSyncConfig`
 
@@ -127,7 +129,7 @@ WebComPy distinguishes verbatim static assets, virtual static routes, and applic
 - **Package resources (`resources` + `resource_exclude`)**: Walked inside `app_package_path` at startup/build to construct an explicit allow-list for `ServerResourcePort` (`load_text` / `load_bytes`) and `/_webcompy-resource/{path}`:
   - When `resources=None`, the default allow-list matches `**/*.html`, `**/*.css`, `**/*.md`, `**/*.svg`, and `**/*.txt` (matching both top-level files and nested subdirectories).
   - Setting `resources=[]` disables resource scanning and yields an empty allow-list.
-  - Directories named `__pycache__`, `.git`, and `.webcompy_modules` plus `.pyc` and `.tmp` files are always excluded.
+  - Directories named `__pycache__`, `.git`, `.webcompy_modules`, `.webcompy-build`, `.staging-*`, plus `.pyc` and `.tmp` files (and the configured `prebuild_dir` / `dist` directories) are always excluded from both resource scanning and wheel packaging.
   - Requests for paths outside the allow-list receive HTTP `404`, and traversal outside `app_package_path` is rejected with `403`.
   - Setting `resource_transfer="all-text"` pre-embeds allow-listed text files (`.md`, `.markdown`, `.txt`, `.json`, `.csv`, `.yaml`, `.yml`, `.toml`, `.svg`, `.html`, `.xml`) into every SSG HTML payload so route transitions avoid extra network requests (emitting a warning if any single text file exceeds 256 KiB or the combined set exceeds 1 MiB).
 
