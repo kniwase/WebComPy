@@ -10,7 +10,7 @@ from traceback import TracebackException
 from typing import Any, Generic, ParamSpec, TypeAlias, TypeVar
 
 from webcompy import logging
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN
 
 AsyncResolver: TypeAlias = Callable[[Coroutine[Any, Any, Any]], None]
 
@@ -175,7 +175,7 @@ def _resolve_async_callback(callback: Callable[..., Any], value: Any) -> None:
             except Exception:
                 _log_error(err)
 
-    if ENVIRONMENT == "pyscript":
+    if IS_EMSCRIPTEN:
         aio_run(_safe())
     else:
         try:

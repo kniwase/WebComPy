@@ -9,8 +9,8 @@ from webcompy.elements.types._dynamic import _run_refresh_sync
 
 
 @pytest.mark.asyncio
-async def test_pyscript_schedules_refresh_instead_of_blocking(monkeypatch):
-    monkeypatch.setattr(env_mod, "ENVIRONMENT", "pyscript")
+async def test_emscripten_schedules_refresh_instead_of_blocking(monkeypatch):
+    monkeypatch.setattr(env_mod, "IS_EMSCRIPTEN", True)
     calls: list[str] = []
 
     async def refresh(value: str) -> None:
@@ -23,8 +23,8 @@ async def test_pyscript_schedules_refresh_instead_of_blocking(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_pyscript_logs_refresh_errors(monkeypatch):
-    monkeypatch.setattr(env_mod, "ENVIRONMENT", "pyscript")
+async def test_emscripten_logs_refresh_errors(monkeypatch):
+    monkeypatch.setattr(env_mod, "IS_EMSCRIPTEN", True)
     logged: list[object] = []
 
     def fake_error(msg: object) -> None:
@@ -45,7 +45,7 @@ async def test_pyscript_logs_refresh_errors(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_other_env_completes_refresh_synchronously(monkeypatch):
-    monkeypatch.setattr(env_mod, "ENVIRONMENT", "other")
+    monkeypatch.setattr(env_mod, "IS_EMSCRIPTEN", False)
     calls: list[str] = []
 
     async def refresh(value: str) -> None:
