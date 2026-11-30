@@ -175,7 +175,7 @@ def _resolve_async_callback(callback: Callable[..., Any], value: Any) -> None:
             except Exception:
                 _log_error(err)
 
-    if IS_EMSCRIPTEN:
+    if IS_EMSCRIPTEN or ENVIRONMENT == "pyscript":
         aio_run(_safe())
     else:
         try:
