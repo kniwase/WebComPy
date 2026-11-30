@@ -62,7 +62,7 @@ See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 - `app`: Application instance to serve.
 - `build_config`: Build configuration controlling artifact resolution.
 - `mode`: Serving mode, `"prod"` or `"dev"`.
-- `prebuilt_dir`: Optional directory containing prebuilt artifacts. When provided, `mode="dev"` is rejected and build-time artifact resolution is skipped.
+- `prebuilt_dir`: Optional directory containing prebuilt artifacts. When provided, `mode="dev"` is rejected, build-time artifact resolution is skipped, and `build_config.static_routes` is not re-evaluated because materialized static routes are served from the prebuilt `public/` directory (use `webcompy_server.create_prebuilt_asgi_app(..., static_routes=...)` when runtime static-route overrides are needed).
 - `serve_assets`: Whether asset and prebuilt static routes should be served by the ASGI application.
 
 **Returns:** A `_ServingApp` wrapping the ASGI app and its serving metadata.

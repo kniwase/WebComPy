@@ -720,7 +720,8 @@ def _build_prebuilt_serving_components(
     html_404_file: Path | None = None
 
     if serve_assets:
-        assert manifest.prebuilt_dir is not None
+        if manifest.prebuilt_dir is None:
+            raise WebComPyException("Cannot serve prebuilt assets without a prebuilt_dir on PrebuildManifest.")
         public_dir = manifest.prebuilt_dir / "public"
         asset_routes, static_map_routes = _build_prebuilt_asset_routes(manifest, public_dir, base_url)
         for route_key, rel_html in manifest.prerendered_routes.items():
