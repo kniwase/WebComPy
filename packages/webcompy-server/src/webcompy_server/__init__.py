@@ -10,6 +10,14 @@ from typing import TYPE_CHECKING
 
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html
+from webcompy_server._prebuild import (
+    PREBUILD_MANIFEST_FILENAME,
+    PREBUILD_SCHEMA_VERSION,
+    PrebuildManifest,
+    PrebuildStaticRouteMeta,
+    load_prebuild_manifest,
+)
+from webcompy_server._static_route import StaticRoute
 from webcompy_server.ports._fetch import ServerFetchPort
 from webcompy_server.ports._resource import ServerResourcePort
 
@@ -65,7 +73,13 @@ def configure_server_context(
 
 
 __all__ = [
+    "PREBUILD_MANIFEST_FILENAME",
+    "PREBUILD_SCHEMA_VERSION",
+    "PrebuildManifest",
+    "PrebuildStaticRouteMeta",
     "ServerRenderContext",
+    "StaticRoute",
     "configure_server_context",
     "generate_html",
+    "load_prebuild_manifest",
 ]

@@ -1,0 +1,487 @@
+"""Prebuild manifest serialization, loading, and fast startup validation."""
+
+from __future__ import annotations
+
+import importlib.metadata
+import json
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
+
+from webcompy.exception import WebComPyException
+from webcompy_server._html import PYSCRIPT_VERSION, _validate_loading_template
+
+if TYPE_CHECKING:
+    from webcompy.app._app import WebComPyApp
+
+_logger = logging.getLogger(__name__)
+
+PREBUILD_SCHEMA_VERSION: Final[int] = 1
+"""Current JSON schema version for serialized ``prebuild.json`` manifests."""
+
+PREBUILD_MANIFEST_FILENAME: Final[str] = "prebuild.json"
+"""Filename of the serialized prebuild manifest in a prebuilt directory."""
+
+_VALID_WHEEL_MODES: Final[tuple[str, ...]] = ("bundled", "split")
+_VALID_SERVING_MODES: Final[tuple[str, ...]] = ("cdn", "local")
+_VALID_PRERENDER_MODES: Final[tuple[str, ...]] = ("none", "static", "all")
+
+
+def _require_str(data: Mapping[str, Any], key: str) -> str:
+    if key not in data or not isinstance(data[key], str):
+        raise WebComPyException(f"Invalid prebuild manifest: {key!r} must be a string")
+    return data[key]
+
+
+def _optional_str(data: Mapping[str, Any], key: str, default: str | None = None) -> str | None:
+    if key not in data:
+        return default
+    val = data[key]
+    if val is not None and not isinstance(val, str):
+        raise WebComPyException(f"Invalid prebuild manifest: {key!r} must be a string or null")
+    return val
+
+
+def _require_bool(data: Mapping[str, Any], key: str) -> bool:
+    if key not in data or not isinstance(data[key], bool):
+        raise WebComPyException(f"Invalid prebuild manifest: {key!r} must be a boolean")
+    return data[key]
+
+
+def _require_str_tuple(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    if key not in data:
+        raise WebComPyException(f"Invalid prebuild manifest: missing required key {key!r}")
+    raw = data[key]
+    if isinstance(raw, (str, bytes)) or not isinstance(raw, (list, tuple)) or not all(isinstance(x, str) for x in raw):
+        raise WebComPyException(f"Invalid prebuild manifest: {key!r} must be a list of strings")
+    return tuple(raw)
+
+
+def _optional_str_tuple(data: Mapping[str, Any], key: str) -> tuple[str, ...] | None:
+    if key not in data or data[key] is None:
+        return None
+    return _require_str_tuple(data, key)
+
+
+def _require_str_dict(data: Mapping[str, Any], key: str) -> dict[str, str]:
+    if key not in data:
+        raise WebComPyException(f"Invalid prebuild manifest: missing required key {key!r}")
+    raw = data[key]
+    if not isinstance(raw, Mapping) or not all(isinstance(k, str) and isinstance(v, str) for k, v in raw.items()):
+        raise WebComPyException(f"Invalid prebuild manifest: {key!r} must be a string-to-string mapping")
+    return dict(raw)
+
+
+@dataclass(frozen=True)
+class PrebuildStaticRouteMeta:
+    """Serialized metadata for a materialized virtual static route.
+
+    Args:
+        path: Normalized relative URL path (no leading slash).
+        media_type: Resolved MIME content type.
+        cache_control: Resolved ``Cache-Control`` response header value.
+
+    Attributes:
+        path: Normalized relative URL path.
+        media_type: Resolved MIME content type.
+        cache_control: Resolved ``Cache-Control`` header value.
+
+    """
+
+    path: str
+    media_type: str
+    cache_control: str
+
+    def to_dict(self) -> dict[str, str]:
+        """Serialize route metadata to a JSON-compatible dictionary.
+
+        Returns:
+            Dictionary containing ``path``, ``media_type``, and ``cache_control``.
+
+        """
+        return {
+            "path": self.path,
+            "media_type": self.media_type,
+            "cache_control": self.cache_control,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> PrebuildStaticRouteMeta:
+        """Deserialize route metadata from a dictionary.
+
+        Args:
+            data: Mapping containing ``path``, ``media_type``, and
+                ``cache_control`` string entries.
+
+        Returns:
+            Parsed ``PrebuildStaticRouteMeta`` instance.
+
+        Raises:
+            WebComPyException: If any required field is missing or invalid.
+
+        """
+        if not isinstance(data, Mapping):
+            raise WebComPyException("Invalid prebuild manifest: static_routes entries must be objects")
+        return cls(
+            path=_require_str(data, "path"),
+            media_type=_require_str(data, "media_type"),
+            cache_control=_require_str(data, "cache_control"),
+        )
+
+
+@dataclass(frozen=True)
+class PrebuildManifest:
+    """Immutable metadata describing prebuilt WebComPy deployment artifacts.
+
+    Produced by build-time prebuild tooling and consumed by the runtime ASGI
+    loader to start without rebuilding wheels, hashing assets, or writing
+    to the filesystem.
+
+    Args:
+        schema_version: Prebuild manifest schema version.
+        webcompy_version: Version of ``webcompy`` used when prebuilding.
+        pyscript_version: Target PyScript runtime version.
+        app_package_name: Importable name of the application package.
+        app_version: Application version used for wheel/cache keys.
+        base_url: Normalized application base URL (e.g. ``"/"`` or ``"/app/"``).
+        wheel_mode: Wheel bundling mode (``"bundled"`` or ``"split"``).
+        wheel_filename: Filename of the generated application wheel.
+        fw_wheel_filename: Filename of the framework wheel in split mode, else ``""``.
+        extra_wheel_filenames: Additional wheel filenames in split mode, or ``None``.
+        pyodide_package_names: Additional Pyodide/WASM package names.
+        wasm_serving: WASM package serving mode (``"cdn"`` or ``"local"``).
+        wasm_asset_files: Mapping from package name to local wheel filename.
+        runtime_serving: PyScript/Pyodide runtime serving mode (``"cdn"`` or ``"local"``).
+        runtime_asset_files: Relative runtime asset paths stored under ``_webcompy-assets``.
+        lockfile_url: Explicit Pyodide lockfile URL when applicable, else ``None``.
+        resource_allow_list: Allow-listed package-relative resource paths.
+        resource_version: Aggregate resource hash digest for ``<meta>``, or ``None``.
+        static_files: Relative paths copied from the static files directory.
+        static_routes: Materialized virtual static route descriptors.
+        asset_hashes: Content hashes for framework UI stylesheets and static files.
+        pwa_enabled: Whether PWA manifest and Service Worker outputs were enabled.
+        loading_template_html: Pre-resolved custom loading template markup, or ``None``.
+        prerender_mode: Configured prerender depth (``"none"``, ``"static"``, or ``"all"``).
+        prerendered_routes: Mapping from normalized route path to HTML path under ``public/``.
+        has_404_html: Whether ``public/404.html`` was emitted.
+        ssr_enabled: Whether dynamic per-request SSR remains active at runtime.
+        prebuilt_dir: Optional directory on disk containing ``prebuild.json`` and ``public/``.
+        embedded_resources: Optional in-memory resource bytes for zero-FS deployments.
+
+    Attributes:
+        schema_version: Manifest schema version integer.
+        webcompy_version: Framework version string recorded at build time.
+        pyscript_version: PyScript version string required at runtime.
+        app_package_name: Importable application package name.
+        app_version: Resolved application version string.
+        base_url: Normalized application base URL.
+        wheel_mode: Wheel bundling mode (``"bundled"`` or ``"split"``).
+        wheel_filename: Application wheel filename.
+        fw_wheel_filename: Framework wheel filename in split mode, else empty string.
+        extra_wheel_filenames: Extra preloaded wheel filenames, or ``None``.
+        pyodide_package_names: Extra Pyodide/WASM packages loaded by PyScript.
+        wasm_serving: Local or CDN WASM serving mode.
+        wasm_asset_files: Immutable mapping of package names to wheel filenames.
+        runtime_serving: Local or CDN PyScript runtime serving mode.
+        runtime_asset_files: Relative asset paths under the PyScript runtime prefix.
+        lockfile_url: Lockfile URL override or ``None``.
+        resource_allow_list: Tuple of allow-listed relative resource paths.
+        resource_version: Deterministic aggregate resource version digest or ``None``.
+        static_files: Relative static file paths present in ``public/``.
+        static_routes: Materialized virtual static route descriptors.
+        asset_hashes: Immutable mapping of asset paths to short SHA-256 hashes.
+        pwa_enabled: Whether PWA outputs were generated.
+        loading_template_html: Pre-resolved custom loading template HTML or ``None``.
+        prerender_mode: Build-time prerender depth setting.
+        prerendered_routes: Immutable mapping from normalized route paths to ``public/`` HTML files.
+        has_404_html: Whether ``public/404.html`` exists.
+        ssr_enabled: Whether dynamic SSR fallback is enabled at runtime.
+        prebuilt_dir: Resolved root prebuild directory when loaded from disk, or ``None``.
+        embedded_resources: Immutable mapping of embedded resource bytes, or ``None``.
+
+    """
+
+    schema_version: int
+    webcompy_version: str
+    pyscript_version: str
+    app_package_name: str
+    app_version: str
+    base_url: str
+    wheel_mode: Literal["bundled", "split"]
+    wheel_filename: str
+    fw_wheel_filename: str
+    extra_wheel_filenames: tuple[str, ...] | None
+    pyodide_package_names: tuple[str, ...]
+    wasm_serving: Literal["cdn", "local"]
+    wasm_asset_files: Mapping[str, str]
+    runtime_serving: Literal["cdn", "local"]
+    runtime_asset_files: tuple[str, ...]
+    lockfile_url: str | None
+    resource_allow_list: tuple[str, ...]
+    resource_version: str | None
+    static_files: tuple[str, ...]
+    static_routes: tuple[PrebuildStaticRouteMeta, ...]
+    asset_hashes: Mapping[str, str]
+    pwa_enabled: bool
+    loading_template_html: str | None
+    prerender_mode: Literal["none", "static", "all"]
+    prerendered_routes: Mapping[str, str]
+    has_404_html: bool
+    ssr_enabled: bool
+    prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
+    embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "extra_wheel_filenames",
+            tuple(self.extra_wheel_filenames) if self.extra_wheel_filenames is not None else None,
+        )
+        object.__setattr__(self, "pyodide_package_names", tuple(self.pyodide_package_names))
+        object.__setattr__(self, "wasm_asset_files", MappingProxyType(dict(self.wasm_asset_files)))
+        object.__setattr__(self, "runtime_asset_files", tuple(self.runtime_asset_files))
+        object.__setattr__(self, "resource_allow_list", tuple(self.resource_allow_list))
+        object.__setattr__(self, "static_files", tuple(self.static_files))
+        object.__setattr__(self, "static_routes", tuple(self.static_routes))
+        object.__setattr__(self, "asset_hashes", MappingProxyType(dict(self.asset_hashes)))
+        object.__setattr__(self, "prerendered_routes", MappingProxyType(dict(self.prerendered_routes)))
+        if self.embedded_resources is not None:
+            object.__setattr__(self, "embedded_resources", MappingProxyType(dict(self.embedded_resources)))
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the manifest to a JSON-compatible dictionary.
+
+        Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields.
+
+        Returns:
+            JSON-serializable representation conforming to ``schema_version == 1``.
+
+        """
+        return {
+            "schema_version": self.schema_version,
+            "webcompy_version": self.webcompy_version,
+            "pyscript_version": self.pyscript_version,
+            "app_package_name": self.app_package_name,
+            "app_version": self.app_version,
+            "base_url": self.base_url,
+            "wheel_mode": self.wheel_mode,
+            "wheel_filename": self.wheel_filename,
+            "fw_wheel_filename": self.fw_wheel_filename,
+            "extra_wheel_filenames": (
+                list(self.extra_wheel_filenames) if self.extra_wheel_filenames is not None else None
+            ),
+            "pyodide_package_names": list(self.pyodide_package_names),
+            "wasm_serving": self.wasm_serving,
+            "wasm_asset_files": dict(self.wasm_asset_files),
+            "runtime_serving": self.runtime_serving,
+            "runtime_asset_files": list(self.runtime_asset_files),
+            "lockfile_url": self.lockfile_url,
+            "resource_allow_list": list(self.resource_allow_list),
+            "resource_version": self.resource_version,
+            "static_files": list(self.static_files),
+            "static_routes": [route.to_dict() for route in self.static_routes],
+            "asset_hashes": dict(self.asset_hashes),
+            "pwa_enabled": self.pwa_enabled,
+            "loading_template_html": self.loading_template_html,
+            "prerender_mode": self.prerender_mode,
+            "prerendered_routes": dict(self.prerendered_routes),
+            "has_404_html": self.has_404_html,
+            "ssr_enabled": self.ssr_enabled,
+        }
+
+    @classmethod
+    def from_dict(
+        cls,
+        data: Mapping[str, Any],
+        *,
+        prebuilt_dir: Path | None = None,
+        embedded_resources: Mapping[str, bytes] | None = None,
+    ) -> PrebuildManifest:
+        """Deserialize and validate schema fields into a ``PrebuildManifest``.
+
+        Args:
+            data: Deserialized JSON manifest dictionary.
+            prebuilt_dir: Optional directory path owning this manifest on disk.
+            embedded_resources: Optional pre-loaded resource byte map for zero-FS
+                deployments.
+
+        Returns:
+            Immutable ``PrebuildManifest`` instance.
+
+        Raises:
+            WebComPyException: If ``schema_version`` is unsupported or any
+                manifest field has an invalid type or value.
+
+        """
+        if not isinstance(data, Mapping):
+            raise WebComPyException("Invalid prebuild manifest: expected a JSON object")
+        schema_version = data.get("schema_version")
+        if isinstance(schema_version, bool) or not isinstance(schema_version, int):
+            raise WebComPyException("Invalid prebuild manifest: 'schema_version' must be an integer")
+        if schema_version != PREBUILD_SCHEMA_VERSION:
+            raise WebComPyException(
+                f"Unsupported prebuild manifest schema_version={schema_version}; "
+                f"expected {PREBUILD_SCHEMA_VERSION}. Rebuild prebuild artifacts."
+            )
+
+        wheel_mode = _require_str(data, "wheel_mode")
+        if wheel_mode not in _VALID_WHEEL_MODES:
+            raise WebComPyException(f"Invalid prebuild manifest: unsupported wheel_mode={wheel_mode!r}")
+
+        wasm_serving = _require_str(data, "wasm_serving")
+        if wasm_serving not in _VALID_SERVING_MODES:
+            raise WebComPyException(f"Invalid prebuild manifest: unsupported wasm_serving={wasm_serving!r}")
+
+        runtime_serving = _require_str(data, "runtime_serving")
+        if runtime_serving not in _VALID_SERVING_MODES:
+            raise WebComPyException(f"Invalid prebuild manifest: unsupported runtime_serving={runtime_serving!r}")
+
+        prerender_mode = _require_str(data, "prerender_mode")
+        if prerender_mode not in _VALID_PRERENDER_MODES:
+            raise WebComPyException(f"Invalid prebuild manifest: unsupported prerender_mode={prerender_mode!r}")
+
+        raw_static_routes = data.get("static_routes", [])
+        if isinstance(raw_static_routes, (str, bytes)) or not isinstance(raw_static_routes, (list, tuple)):
+            raise WebComPyException("Invalid prebuild manifest: 'static_routes' must be a list")
+        static_routes = tuple(PrebuildStaticRouteMeta.from_dict(item) for item in raw_static_routes)
+
+        return cls(
+            schema_version=schema_version,
+            webcompy_version=_require_str(data, "webcompy_version"),
+            pyscript_version=_require_str(data, "pyscript_version"),
+            app_package_name=_require_str(data, "app_package_name"),
+            app_version=_require_str(data, "app_version"),
+            base_url=_require_str(data, "base_url"),
+            wheel_mode=cast('Literal["bundled", "split"]', wheel_mode),
+            wheel_filename=_require_str(data, "wheel_filename"),
+            fw_wheel_filename=_require_str(data, "fw_wheel_filename"),
+            extra_wheel_filenames=_optional_str_tuple(data, "extra_wheel_filenames"),
+            pyodide_package_names=_require_str_tuple(data, "pyodide_package_names"),
+            wasm_serving=cast('Literal["cdn", "local"]', wasm_serving),
+            wasm_asset_files=_require_str_dict(data, "wasm_asset_files"),
+            runtime_serving=cast('Literal["cdn", "local"]', runtime_serving),
+            runtime_asset_files=_require_str_tuple(data, "runtime_asset_files"),
+            lockfile_url=_optional_str(data, "lockfile_url"),
+            resource_allow_list=_require_str_tuple(data, "resource_allow_list"),
+            resource_version=_optional_str(data, "resource_version"),
+            static_files=_require_str_tuple(data, "static_files"),
+            static_routes=static_routes,
+            asset_hashes=_require_str_dict(data, "asset_hashes"),
+            pwa_enabled=_require_bool(data, "pwa_enabled"),
+            loading_template_html=_optional_str(data, "loading_template_html"),
+            prerender_mode=cast('Literal["none", "static", "all"]', prerender_mode),
+            prerendered_routes=_require_str_dict(data, "prerendered_routes"),
+            has_404_html=_require_bool(data, "has_404_html"),
+            ssr_enabled=_require_bool(data, "ssr_enabled"),
+            prebuilt_dir=prebuilt_dir,
+            embedded_resources=embedded_resources,
+        )
+
+
+def load_prebuild_manifest(prebuilt_dir: str | Path) -> PrebuildManifest:
+    """Load a ``PrebuildManifest`` from a prebuilt artifact directory.
+
+    Reads only ``<prebuilt_dir>/prebuild.json`` without computing file hashes,
+    fetching remote resources, or modifying the filesystem.
+
+    Args:
+        prebuilt_dir: Directory produced by ``webcompy prebuild``.
+
+    Returns:
+        Loaded immutable ``PrebuildManifest`` bound to ``prebuilt_dir``.
+
+    Raises:
+        WebComPyException: If the directory or ``prebuild.json`` is missing,
+            unreadable, malformed JSON, or uses an unsupported schema version.
+
+    """
+    base_dir = Path(prebuilt_dir).resolve()
+    manifest_path = base_dir / PREBUILD_MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        raise WebComPyException(
+            f"Prebuild manifest not found: {manifest_path}. Run 'python -m webcompy prebuild' first."
+        )
+    try:
+        raw_text = manifest_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise WebComPyException(f"Failed to read prebuild manifest at {manifest_path}: {exc}") from exc
+    try:
+        parsed = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise WebComPyException(f"Invalid JSON in prebuild manifest {manifest_path}: {exc}") from exc
+    return PrebuildManifest.from_dict(parsed, prebuilt_dir=base_dir)
+
+
+def validate_prebuild_manifest(
+    manifest: PrebuildManifest,
+    app: WebComPyApp,
+    *,
+    serve_assets: bool = True,
+) -> None:
+    """Validate runtime compatibility of a loaded ``PrebuildManifest`` in O(1).
+
+    Performs zero SHA-256 hashing, zero filesystem writes, and zero network I/O.
+
+    Args:
+        manifest: Loaded prebuild manifest to validate.
+        app: Target ``WebComPyApp`` instance being served.
+        serve_assets: Whether asset files under ``<prebuilt_dir>/public`` will
+            be served by the runtime ASGI app.
+
+    Raises:
+        WebComPyException: On unsupported schema version, ``pyscript_version``
+            mismatch, ``base_url`` mismatch, invalid pre-resolved loading
+            template, or missing required files under ``public/`` when
+            ``serve_assets`` is ``True``.
+
+    """
+    if manifest.schema_version != PREBUILD_SCHEMA_VERSION:
+        raise WebComPyException(
+            f"Unsupported prebuild manifest schema_version={manifest.schema_version}; "
+            f"expected {PREBUILD_SCHEMA_VERSION}. Rebuild prebuild artifacts."
+        )
+    if manifest.pyscript_version != PYSCRIPT_VERSION:
+        raise WebComPyException(
+            f"Prebuild manifest pyscript_version={manifest.pyscript_version!r} does not match "
+            f"current runtime PYSCRIPT_VERSION={PYSCRIPT_VERSION!r}. "
+            "Rebuild prebuild artifacts with the current webcompy version."
+        )
+    if manifest.base_url != app.config.base_url:
+        raise WebComPyException(
+            f"Prebuild manifest base_url={manifest.base_url!r} does not match "
+            f"app.config.base_url={app.config.base_url!r}. "
+            "Rebuild prebuild artifacts for the target base_url."
+        )
+    try:
+        installed_version = importlib.metadata.version("webcompy")
+    except importlib.metadata.PackageNotFoundError:
+        installed_version = None
+    if installed_version is not None and installed_version != manifest.webcompy_version:
+        _logger.warning(
+            "Prebuild manifest was built with webcompy %s, running with webcompy %s",
+            manifest.webcompy_version,
+            installed_version,
+        )
+
+    if serve_assets:
+        if manifest.prebuilt_dir is None:
+            raise WebComPyException(
+                "Cannot serve prebuild assets without a prebuilt_dir on PrebuildManifest; "
+                "pass a prebuild directory path or set serve_assets=False."
+            )
+        public_dir = manifest.prebuilt_dir / "public"
+        if not public_dir.is_dir():
+            raise WebComPyException(f"Prebuild public directory not found: {public_dir}")
+        wheel_path = public_dir / "_webcompy-app-package" / manifest.wheel_filename
+        if not wheel_path.is_file():
+            raise WebComPyException(f"Prebuilt application wheel not found: {wheel_path}")
+        for extra_wheel in manifest.extra_wheel_filenames or ():
+            extra_path = public_dir / "_webcompy-app-package" / extra_wheel
+            if not extra_path.is_file():
+                raise WebComPyException(f"Prebuilt extra wheel not found: {extra_path}")
+
+    if manifest.loading_template_html is not None:
+        _validate_loading_template(manifest.loading_template_html)
