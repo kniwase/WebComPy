@@ -33,6 +33,7 @@ from webcompy_server.ports._ffi import ServerFFIPort
 from webcompy_server.ports._history import ServerHistoryPort
 from webcompy_server.ports._host import ServerHostPort
 from webcompy_server.ports._media_query import ServerMediaQueryPort
+from webcompy_server.ports._resource import _RecordingResourcePortAdapter
 from webcompy_server.ports._transition import ServerTransitionPort
 from webcompy_server.ports._websocket import ServerWebSocketPort
 
@@ -56,7 +57,12 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(FETCH_PORT_KEY, fetch_prototype._clone_for_context())
         resource_prototype = getattr(self._app, "_server_resource_port", None)
         if resource_prototype is not None:
-            self._di_scope.provide(RESOURCE_PORT_KEY, resource_prototype.fresh())
+            if callable(getattr(resource_prototype, "fresh", None)) and callable(
+                getattr(resource_prototype, "get_recorded_resources", None)
+            ):
+                self._di_scope.provide(RESOURCE_PORT_KEY, resource_prototype.fresh())
+            else:
+                self._di_scope.provide(RESOURCE_PORT_KEY, _RecordingResourcePortAdapter(resource_prototype))
         self._di_scope.provide(FFI_PORT_KEY, ServerFFIPort())
         self._di_scope.provide(HISTORY_PORT_KEY, ServerHistoryPort(mode=router_mode))
         self._di_scope.provide(HOST_PORT_KEY, ServerHostPort())

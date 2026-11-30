@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from webcompy.ports._resource import ResourcePort
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html
 from webcompy_server._prebuild import (
@@ -19,7 +20,7 @@ from webcompy_server._prebuild import (
 )
 from webcompy_server._static_route import StaticRoute
 from webcompy_server.ports._fetch import ServerFetchPort
-from webcompy_server.ports._resource import ServerResourcePort
+from webcompy_server.ports._resource import InMemoryServerResourcePort
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
 def configure_server_context(
     app: WebComPyApp,
     *,
-    resource_port: ServerResourcePort | None = None,
+    resource_port: ResourcePort | None = None,
     root_app: ASGIApp | None = None,
 ) -> None:
     """Switch a ``WebComPyApp`` to server-side rendering.
@@ -42,9 +43,9 @@ def configure_server_context(
 
     Args:
         app: Application to switch to server-side rendering.
-        resource_port: Optional ``ServerResourcePort`` serving
-            app-package resources; when ``None``, any existing resource
-            port is left unchanged.
+        resource_port: Optional ``ResourcePort`` serving app-package
+            resources; when ``None``, any existing resource port is left
+            unchanged.
         root_app: Optional host ASGI application used for self-site
             fetches. When given, page routes under the configured base
             URL are blocked during SSR to prevent recursive self-fetches,
@@ -75,6 +76,7 @@ def configure_server_context(
 __all__ = [
     "PREBUILD_MANIFEST_FILENAME",
     "PREBUILD_SCHEMA_VERSION",
+    "InMemoryServerResourcePort",
     "PrebuildManifest",
     "PrebuildStaticRouteMeta",
     "ServerRenderContext",

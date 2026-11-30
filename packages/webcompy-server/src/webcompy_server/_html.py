@@ -606,6 +606,7 @@ async def generate_html(
     pwa_enabled: bool = False,
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
+    preloaded_loading_template: str | None = None,
 ):
     """Generate the full HTML document for the application.
 
@@ -628,6 +629,8 @@ async def generate_html(
         resource_version: Optional aggregate digest for allow-listed package
             resources, emitted as ``<meta name="webcompy-resource-version">``
             in non-dev builds.
+        preloaded_loading_template: Pre-resolved and pre-validated custom
+            loading template markup used without disk reads when provided.
 
     Returns:
         Rendered HTML string for the document.
@@ -651,6 +654,7 @@ async def generate_html(
             pwa_enabled,
             asset_hashes,
             resource_version,
+            preloaded_loading_template,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
@@ -712,6 +716,7 @@ async def _generate_html_impl(
     pwa_enabled: bool = False,
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
+    preloaded_loading_template: str | None = None,
 ):
     app = ctx._app
     base_url = ctx.config.base_url
@@ -819,9 +824,13 @@ async def _generate_html_impl(
         scripts_body.append(({"type": "text/javascript"}, registration_script))
 
     assert ctx._root is not None
-    custom_template = _resolve_loading_template(loading_config["template"], app_package_path)
+    if preloaded_loading_template is not None:
+        custom_template: str | None = preloaded_loading_template
+    else:
+        custom_template = _resolve_loading_template(loading_config["template"], app_package_path)
+        if custom_template is not None:
+            _validate_loading_template(custom_template)
     if custom_template is not None:
-        _validate_loading_template(custom_template)
         custom_template = _inject_loading_template_attrs(custom_template, loading_config, loading_mode)
         loading_body: list[ElementChildren] = [
             _HtmlElement("style", {}, _loading_base_css(loading_config, ctx.config.selector)),
