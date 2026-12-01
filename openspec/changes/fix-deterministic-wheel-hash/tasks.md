@@ -2,9 +2,9 @@
 
 ## 1. Deterministic Wheel Builder Implementation
 
-- [ ] 1.1 Update `_ALWAYS_PRUNED_DIRS` in `packages/webcompy-cli/src/webcompy_cli/_wheel_builder.py` to include `".venv"` and `"venv"`, and enforce sorted directory (`dirs[:]`) and filename iteration in `_discover_packages()` and `_collect_package_files()` returning lexicographically sorted `(filepath, arc_path)` entries; verify `_discover_packages` and `_collect_package_files` unit tests pass.
-- [ ] 1.2 Normalize `ZipInfo` metadata in `_write_zip_entry()` (`create_system=3`, `external_attr=0o100644 << 16`, `date_time=(1980, 1, 1, 0, 0, 0)`, `compress_type=zipfile.ZIP_DEFLATED`); verify archive entry metadata inspection in `tests/test_wheel_builder.py`.
-- [ ] 1.3 Implement `_compute_canonical_wheel_hash()` and `_write_wheel_archive()`, refactor `make_wheel()`, `make_bundled_wheel()`, `make_browser_webcompy_wheel()`, and `make_webcompy_app_package()` to deduplicate and sort all payload entries (including `extra_files`) by `arc_path` in a single pass, and remove `_content_hash_wheel()`; verify all existing `make_*` callers and `tests/test_wheel_builder.py` pass without signature changes.
+- [x] 1.1 Update `_ALWAYS_PRUNED_DIRS` in `packages/webcompy-cli/src/webcompy_cli/_wheel_builder.py` to include `".venv"` and `"venv"`, and enforce sorted directory (`dirs[:]`) and filename iteration in `_discover_packages()` and `_collect_package_files()` returning lexicographically sorted `(filepath, arc_path)` entries; verify `_discover_packages` and `_collect_package_files` unit tests pass.
+- [x] 1.2 Normalize `ZipInfo` metadata in `_write_zip_entry()` (`create_system=3`, `external_attr=0o100644 << 16`, `date_time=(1980, 1, 1, 0, 0, 0)`, `compress_type=zipfile.ZIP_DEFLATED`); verify archive entry metadata inspection in `tests/test_wheel_builder.py`.
+- [x] 1.3 Implement `_compute_canonical_wheel_hash()` and `_write_wheel_archive()`, refactor `make_wheel()`, `make_bundled_wheel()`, `make_browser_webcompy_wheel()`, and `make_webcompy_app_package()` to deduplicate and sort all payload entries (including `extra_files`) by `arc_path` in a single pass, and remove `_content_hash_wheel()`; verify all existing `make_*` callers and `tests/test_wheel_builder.py` pass without signature changes.
 
 ## 2. Adjacent Build & Static Asset Enumeration Alignment
 

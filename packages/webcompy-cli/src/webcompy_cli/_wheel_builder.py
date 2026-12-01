@@ -8,10 +8,14 @@ import os
 import pathlib
 import re
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 _DETERMINISTIC_DATE_TIME = (1980, 1, 1, 0, 0, 0)
-_ALWAYS_PRUNED_DIRS: frozenset[str] = frozenset({"__pycache__", ".git", ".webcompy_modules", ".webcompy-build"})
+_DETERMINISTIC_CREATE_SYSTEM = 3
+_DETERMINISTIC_EXTERNAL_ATTR = 0o100644 << 16
+_ALWAYS_PRUNED_DIRS: frozenset[str] = frozenset(
+    {"__pycache__", ".git", ".venv", "venv", ".webcompy_modules", ".webcompy-build"}
+)
 
 
 def _is_excluded_dir(
@@ -33,9 +37,28 @@ def _is_excluded_dir(
     return False
 
 
+def _is_inside_excluded_dir(
+    filepath: pathlib.Path,
+    package_dir: pathlib.Path,
+    extra_rel_prefixes: frozenset[str] = frozenset(),
+) -> bool:
+    try:
+        rel = filepath.relative_to(package_dir)
+    except ValueError:
+        return False
+    current = package_dir
+    for part in rel.parts[:-1]:
+        current = current / part
+        if _is_excluded_dir(current, package_dir, extra_rel_prefixes):
+            return True
+    return False
+
+
 def _write_zip_entry(zf: zipfile.ZipFile, arc_path: str, data: bytes | str) -> None:
     info = zipfile.ZipInfo(arc_path, date_time=_DETERMINISTIC_DATE_TIME)
     info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = _DETERMINISTIC_CREATE_SYSTEM
+    info.external_attr = _DETERMINISTIC_EXTERNAL_ATTR
     zf.writestr(info, data)
 
 
@@ -43,24 +66,24 @@ def _discover_packages(
     package_dir: pathlib.Path,
     exclude_rel_prefixes: Iterable[str] | None = None,
 ) -> list[str]:
-    packages: list[str] = []
+    packages: set[str] = set()
     if not package_dir.is_dir():
-        return packages
+        return []
     extra = frozenset(p.strip("/") for p in (exclude_rel_prefixes or ()) if p.strip("/"))
     for root, dirs, files in os.walk(package_dir):
         root_path = pathlib.Path(root)
         if root_path != package_dir and _is_excluded_dir(root_path, package_dir, extra):
             dirs[:] = []
             continue
-        if "__init__.py" in files:
+        dirs[:] = sorted(d for d in dirs if not _is_excluded_dir(root_path / d, package_dir, extra))
+        sorted_files = sorted(files)
+        if "__init__.py" in sorted_files:
             rel = root_path.relative_to(package_dir.parent)
-            packages.append(str(rel).replace(os.sep, "."))
-        elif root == str(package_dir):
-            for filename in files:
+            packages.add(str(rel).replace(os.sep, "."))
+        elif root_path == package_dir:
+            for filename in sorted_files:
                 if filename.endswith(".py") and filename != "__init__.py":
-                    module_name = filename[:-3]
-                    packages.append(module_name)
-        dirs[:] = [d for d in dirs if not _is_excluded_dir(root_path / d, package_dir, extra)]
+                    packages.add(filename[:-3])
     return sorted(packages)
 
 
@@ -84,14 +107,16 @@ def _collect_package_files(
                 if arc_path not in seen:
                     seen.add(arc_path)
                     files.append((single_module_py, arc_path))
-                continue
             continue
         if not pkg_path.is_dir():
             continue
         for root, dirs, filenames in os.walk(pkg_path):
             root_path = pathlib.Path(root)
-            dirs[:] = [d for d in dirs if not _is_excluded_dir(root_path / d, package_dir, extra)]
-            for filename in filenames:
+            if root_path != package_dir and _is_excluded_dir(root_path, package_dir, extra):
+                dirs[:] = []
+                continue
+            dirs[:] = sorted(d for d in dirs if not _is_excluded_dir(root_path / d, package_dir, extra))
+            for filename in sorted(filenames):
                 filepath = root_path / filename
                 arc_path = str(filepath.relative_to(parent)).replace(os.sep, "/")
                 if arc_path in seen:
@@ -103,12 +128,12 @@ def _collect_package_files(
             for pattern in package_data[pkg]:
                 data_pkg_rel = pkg.replace(".", os.sep)
                 for filepath in sorted(pathlib.Path(parent / data_pkg_rel).glob(pattern)):
-                    if filepath.is_file():
+                    if filepath.is_file() and not _is_inside_excluded_dir(filepath, package_dir, extra):
                         arc_path = str(filepath.relative_to(parent)).replace(os.sep, "/")
                         if arc_path not in seen:
                             seen.add(arc_path)
                             files.append((filepath, arc_path))
-    return files
+    return sorted(files, key=lambda item: item[1])
 
 
 def _sha256_b64(data: bytes) -> str:
@@ -121,55 +146,17 @@ def _normalize_name(name: str) -> str:
 
 
 def get_wheel_filename(name: str, version: str) -> str:
+    """Return the PEP 427 wheel filename for a pure-Python distribution.
+
+    Args:
+        name: Distribution name before PEP 427 normalization.
+        version: Distribution version string.
+
+    Returns:
+        Normalized wheel filename ending in ``-py3-none-any.whl``.
+
+    """
     return f"{_normalize_name(name)}-{version}-py3-none-any.whl"
-
-
-def make_browser_webcompy_wheel(
-    webcompy_package_dir: pathlib.Path,
-    dest: pathlib.Path,
-    version: str,
-) -> pathlib.Path:
-    wheel_path = make_wheel(
-        "webcompy",
-        webcompy_package_dir,
-        dest,
-        version,
-    )
-    return _content_hash_wheel(wheel_path, "webcompy", version)
-
-
-def _content_hash_wheel(wheel_path: pathlib.Path, name: str, app_version: str) -> pathlib.Path:
-    digest = hashlib.sha256(wheel_path.read_bytes()).hexdigest()[:8]
-    hash_version = f"0+sha.{digest}"
-    dist_name = _normalize_name(name)
-    old_dist_info = f"{dist_name}-{app_version}.dist-info"
-    new_dist_info = f"{dist_name}-{hash_version}.dist-info"
-    new_filename = f"{_normalize_name(name)}-{hash_version}-py3-none-any.whl"
-
-    with zipfile.ZipFile(wheel_path, "r") as zf_in:
-        entries = []
-        for info in zf_in.infolist():
-            if info.filename == f"{old_dist_info}/RECORD":
-                continue
-            data = zf_in.read(info.filename)
-            arc_path = info.filename
-            if arc_path.startswith(old_dist_info + "/"):
-                arc_path = new_dist_info + "/" + arc_path[len(old_dist_info) + 1 :]
-            if arc_path == f"{new_dist_info}/METADATA":
-                data = _write_metadata(name, hash_version).encode("utf-8")
-            entries.append((arc_path, data))
-
-    os.remove(wheel_path)
-    new_path = wheel_path.parent / new_filename
-    with zipfile.ZipFile(new_path, "w", zipfile.ZIP_DEFLATED) as zf_out:
-        record_entries = []
-        for arc_path, data in entries:
-            _write_zip_entry(zf_out, arc_path, data)
-            record_entries.append((arc_path, _sha256_b64(data), len(data)))
-        record_content = _write_record(record_entries, new_dist_info)
-        _write_zip_entry(zf_out, f"{new_dist_info}/RECORD", record_content)
-
-    return new_path
 
 
 def _write_metadata(name: str, version: str) -> str:
@@ -192,6 +179,146 @@ def _write_record(
     return "\n".join(lines) + "\n"
 
 
+def _compute_canonical_wheel_hash(
+    dist_name: str,
+    payload_entries: Sequence[tuple[str, bytes]],
+    top_levels: Iterable[str],
+    wheel_content: bytes,
+) -> str:
+    """Compute an 8-character content digest from canonical wheel inputs."""
+    sorted_entries = sorted(payload_entries, key=lambda item: item[0])
+    top_level_bytes = ("\n".join(sorted(set(top_levels))) + "\n").encode("utf-8")
+
+    digest = hashlib.sha256()
+
+    def _feed(tag: bytes, data: bytes) -> None:
+        digest.update(tag)
+        digest.update(b"\x00")
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+
+    _feed(b"dist_name", dist_name.encode("utf-8"))
+    _feed(b"wheel", wheel_content)
+    _feed(b"top_level", top_level_bytes)
+    _feed(b"entry_count", len(sorted_entries).to_bytes(8, "big"))
+    for arc_path, content in sorted_entries:
+        _feed(b"arc_path", arc_path.encode("utf-8"))
+        _feed(b"content", content)
+    return digest.hexdigest()[:8]
+
+
+def _write_wheel_archive(
+    wheel_path: pathlib.Path,
+    name: str,
+    version: str,
+    payload_entries: Sequence[tuple[str, bytes]],
+    top_levels: Iterable[str],
+) -> pathlib.Path:
+    """Write a PEP 427 pure-Python wheel archive in a single deterministic pass."""
+    dist_name = _normalize_name(name)
+    dist_info = f"{dist_name}-{version}.dist-info"
+    sorted_entries = sorted(payload_entries, key=lambda item: item[0])
+
+    if wheel_path.exists():
+        os.remove(wheel_path)
+
+    metadata_bytes = _write_metadata(name, version).encode("utf-8")
+    wheel_bytes = _write_wheel().encode("utf-8")
+    top_level_bytes = ("\n".join(sorted(set(top_levels))) + "\n").encode("utf-8")
+
+    metadata_path = f"{dist_info}/METADATA"
+    wheel_meta_path = f"{dist_info}/WHEEL"
+    top_level_path = f"{dist_info}/top_level.txt"
+
+    record_entries: list[tuple[str, str, int]] = []
+    with zipfile.ZipFile(wheel_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for arc_path, data in sorted_entries:
+            _write_zip_entry(zf, arc_path, data)
+            record_entries.append((arc_path, _sha256_b64(data), len(data)))
+
+        for arc_path, data in (
+            (metadata_path, metadata_bytes),
+            (wheel_meta_path, wheel_bytes),
+            (top_level_path, top_level_bytes),
+        ):
+            _write_zip_entry(zf, arc_path, data)
+            record_entries.append((arc_path, _sha256_b64(data), len(data)))
+
+        record_content = _write_record(record_entries, dist_info)
+        _write_zip_entry(zf, f"{dist_info}/RECORD", record_content)
+
+    return wheel_path
+
+
+def _collect_multi_package_payload(
+    package_dirs: Sequence[tuple[str, pathlib.Path]],
+    package_data: dict[str, list[str]] | None = None,
+    extra_files: Sequence[tuple[str, bytes]] | None = None,
+    exclude_target_name: str | None = None,
+    exclude_rel_prefixes: Iterable[str] | None = None,
+) -> tuple[list[tuple[str, bytes]], set[str]]:
+    top_levels: set[str] = set()
+    payload_entries: list[tuple[str, bytes]] = []
+    seen: set[str] = set()
+    for pkg_name, pkg_dir in package_dirs:
+        rel_excludes = (
+            exclude_rel_prefixes if exclude_target_name is not None and pkg_name == exclude_target_name else None
+        )
+        packages = _discover_packages(pkg_dir, exclude_rel_prefixes=rel_excludes)
+        files = _collect_package_files(pkg_dir, packages, package_data, exclude_rel_prefixes=rel_excludes)
+        for filepath, arc_path in files:
+            if arc_path not in seen:
+                seen.add(arc_path)
+                payload_entries.append((arc_path, filepath.read_bytes()))
+        for pkg in packages:
+            top_levels.add(pkg.split(".")[0])
+
+    if extra_files:
+        for arc_path, content in extra_files:
+            if arc_path not in seen:
+                seen.add(arc_path)
+                payload_entries.append((arc_path, content))
+
+    payload_entries.sort(key=lambda item: item[0])
+    return payload_entries, top_levels
+
+
+def make_browser_webcompy_wheel(
+    webcompy_package_dir: pathlib.Path,
+    dest: pathlib.Path,
+    version: str,
+) -> pathlib.Path:
+    """Build a content-hashed browser wheel for the core ``webcompy`` package.
+
+    Args:
+        webcompy_package_dir: Root directory of the ``webcompy`` package.
+        dest: Output directory where the wheel archive will be written.
+        version: Caller version parameter kept for signature compatibility;
+            unused because the emitted version is derived canonically from
+            wheel contents.
+
+    Returns:
+        Path to the created ``webcompy-0+sha.<hash8>-py3-none-any.whl`` file.
+
+    """
+    _ = version
+    packages = _discover_packages(webcompy_package_dir)
+    files = _collect_package_files(webcompy_package_dir, packages)
+    payload_entries = sorted(
+        ((arc_path, filepath.read_bytes()) for filepath, arc_path in files), key=lambda item: item[0]
+    )
+    top_levels = {pkg.split(".")[0] for pkg in packages}
+    digest = _compute_canonical_wheel_hash(
+        _normalize_name("webcompy"),
+        payload_entries,
+        top_levels,
+        _write_wheel().encode("utf-8"),
+    )
+    hash_version = f"0+sha.{digest}"
+    wheel_path = dest / get_wheel_filename("webcompy", hash_version)
+    return _write_wheel_archive(wheel_path, "webcompy", hash_version, payload_entries, top_levels)
+
+
 def make_wheel(
     name: str,
     package_dir: pathlib.Path,
@@ -199,49 +326,26 @@ def make_wheel(
     version: str,
     package_data: dict[str, list[str]] | None = None,
 ) -> pathlib.Path:
+    """Build a PEP 427 wheel for a single package with an explicit version.
+
+    Args:
+        name: Distribution name for the generated wheel.
+        package_dir: Root directory of the Python package.
+        dest: Output directory where the wheel archive will be written.
+        version: Distribution version string embedded in metadata and filename.
+        package_data: Optional mapping of dotted package names to glob patterns
+            of additional data files to include.
+
+    Returns:
+        Path to the created ``.whl`` file.
+
+    """
     packages = _discover_packages(package_dir)
     files = _collect_package_files(package_dir, packages, package_data)
-    dist_name = _normalize_name(name)
-    dist_info = f"{dist_name}-{version}.dist-info"
-    top_levels: set[str] = set()
-    for pkg in packages:
-        top_levels.add(pkg.split(".")[0])
-    wheel_filename = get_wheel_filename(name, version)
-    wheel_path = dest / wheel_filename
-    if wheel_path.exists():
-        os.remove(wheel_path)
-
-    record_entries: list[tuple[str, str, int]] = []
-    metadata_content = _write_metadata(name, version)
-    metadata_path = f"{dist_info}/METADATA"
-    wheel_content = _write_wheel()
-    wheel_meta_path = f"{dist_info}/WHEEL"
-    top_level_content = "\n".join(sorted(top_levels)) + "\n"
-    top_level_path = f"{dist_info}/top_level.txt"
-
-    with zipfile.ZipFile(wheel_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for filepath, arc_path in files:
-            data = filepath.read_bytes()
-            _write_zip_entry(zf, arc_path, data)
-            record_entries.append((arc_path, _sha256_b64(data), len(data)))
-
-        _write_zip_entry(zf, metadata_path, metadata_content)
-        record_entries.append(
-            (metadata_path, _sha256_b64(metadata_content.encode("utf-8")), len(metadata_content.encode("utf-8")))
-        )
-        _write_zip_entry(zf, wheel_meta_path, wheel_content)
-        record_entries.append(
-            (wheel_meta_path, _sha256_b64(wheel_content.encode("utf-8")), len(wheel_content.encode("utf-8")))
-        )
-        _write_zip_entry(zf, top_level_path, top_level_content)
-        record_entries.append(
-            (top_level_path, _sha256_b64(top_level_content.encode("utf-8")), len(top_level_content.encode("utf-8")))
-        )
-
-        record_content = _write_record(record_entries, dist_info)
-        _write_zip_entry(zf, f"{dist_info}/RECORD", record_content)
-
-    return wheel_path
+    payload_entries = [(arc_path, filepath.read_bytes()) for filepath, arc_path in files]
+    top_levels = {pkg.split(".")[0] for pkg in packages}
+    wheel_path = dest / get_wheel_filename(name, version)
+    return _write_wheel_archive(wheel_path, name, version, payload_entries, top_levels)
 
 
 def make_bundled_wheel(
@@ -252,62 +356,27 @@ def make_bundled_wheel(
     package_data: dict[str, list[str]] | None = None,
     extra_files: list[tuple[str, bytes]] | None = None,
 ) -> pathlib.Path:
-    dist_name = _normalize_name(name)
-    dist_info = f"{dist_name}-{version}.dist-info"
-    top_levels: set[str] = set()
-    record_entries: list[tuple[str, str, int]] = []
-    wheel_filename = get_wheel_filename(name, version)
-    wheel_path = dest / wheel_filename
-    if wheel_path.exists():
-        os.remove(wheel_path)
+    """Build a PEP 427 wheel bundling multiple packages and extra files.
 
-    all_files: list[tuple[pathlib.Path, str]] = []
-    seen: set[str] = set()
-    for _, pkg_dir in package_dirs:
-        packages = _discover_packages(pkg_dir)
-        files = _collect_package_files(pkg_dir, packages, package_data)
-        for filepath, arc_path in files:
-            if arc_path not in seen:
-                seen.add(arc_path)
-                all_files.append((filepath, arc_path))
-        for pkg in packages:
-            top_levels.add(pkg.split(".")[0])
+    Args:
+        name: Distribution name for the bundled wheel.
+        package_dirs: Sequence of ``(package_name, package_dir)`` pairs.
+        dest: Output directory where the wheel archive will be written.
+        version: Distribution version string embedded in metadata and filename.
+        package_data: Optional mapping of dotted package names to data globs.
+        extra_files: Optional ``(archive_path, raw_bytes)`` entries to bundle.
 
-    metadata_content = _write_metadata(name, version)
-    metadata_path = f"{dist_info}/METADATA"
-    wheel_content = _write_wheel()
-    wheel_meta_path = f"{dist_info}/WHEEL"
-    top_level_content = "\n".join(sorted(top_levels)) + "\n"
-    top_level_path = f"{dist_info}/top_level.txt"
+    Returns:
+        Path to the created ``.whl`` file.
 
-    with zipfile.ZipFile(wheel_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for filepath, arc_path in all_files:
-            data = filepath.read_bytes()
-            _write_zip_entry(zf, arc_path, data)
-            record_entries.append((arc_path, _sha256_b64(data), len(data)))
-
-        if extra_files:
-            for arc_path, content in extra_files:
-                _write_zip_entry(zf, arc_path, content)
-                record_entries.append((arc_path, _sha256_b64(content), len(content)))
-
-        _write_zip_entry(zf, metadata_path, metadata_content)
-        record_entries.append(
-            (metadata_path, _sha256_b64(metadata_content.encode("utf-8")), len(metadata_content.encode("utf-8")))
-        )
-        _write_zip_entry(zf, wheel_meta_path, wheel_content)
-        record_entries.append(
-            (wheel_meta_path, _sha256_b64(wheel_content.encode("utf-8")), len(wheel_content.encode("utf-8")))
-        )
-        _write_zip_entry(zf, top_level_path, top_level_content)
-        record_entries.append(
-            (top_level_path, _sha256_b64(top_level_content.encode("utf-8")), len(top_level_content.encode("utf-8")))
-        )
-
-        record_content = _write_record(record_entries, dist_info)
-        _write_zip_entry(zf, f"{dist_info}/RECORD", record_content)
-
-    return wheel_path
+    """
+    payload_entries, top_levels = _collect_multi_package_payload(
+        package_dirs,
+        package_data=package_data,
+        extra_files=extra_files,
+    )
+    wheel_path = dest / get_wheel_filename(name, version)
+    return _write_wheel_archive(wheel_path, name, version, payload_entries, top_levels)
 
 
 def make_webcompy_app_package(
@@ -319,6 +388,25 @@ def make_webcompy_app_package(
     skip_webcompy: bool = False,
     exclude_rel_prefixes: Iterable[str] | None = None,
 ) -> pathlib.Path:
+    """Build a content-hashed application wheel for browser deployment.
+
+    Args:
+        dest: Output directory where the wheel archive will be written.
+        webcompy_package_dir: Root directory of the core ``webcompy`` package.
+        package_dir: Root directory of the user application package.
+        app_version: Caller version parameter kept for signature compatibility;
+            unused because the emitted version is derived canonically from
+            wheel contents.
+        bundled_deps: Optional pure-Python dependencies as ``(name, path)`` pairs.
+        skip_webcompy: When ``True``, omit the core ``webcompy`` package (split mode).
+        exclude_rel_prefixes: Optional app-package-relative directory prefixes to
+            exclude from package discovery and file collection.
+
+    Returns:
+        Path to the created ``{app}-0+sha.<hash8>-py3-none-any.whl`` file.
+
+    """
+    _ = app_version
     app_name = package_dir.name
 
     package_dirs: list[tuple[str, pathlib.Path]] = []
@@ -328,56 +416,17 @@ def make_webcompy_app_package(
     if bundled_deps:
         package_dirs.extend(bundled_deps)
 
-    dist_name = _normalize_name(app_name)
-    dist_info = f"{dist_name}-{app_version}.dist-info"
-    top_levels: set[str] = set()
-    record_entries: list[tuple[str, str, int]] = []
-    tmp_filename = f"{_normalize_name(app_name)}-0-py3-none-any.whl"
-    wheel_path = dest / tmp_filename
-    if wheel_path.exists():
-        os.remove(wheel_path)
-
-    all_files: list[tuple[pathlib.Path, str]] = []
-    seen: set[str] = set()
-
-    for pkg_name, pkg_dir in package_dirs:
-        rel_excludes = exclude_rel_prefixes if pkg_name == app_name else None
-        packages = _discover_packages(pkg_dir, exclude_rel_prefixes=rel_excludes)
-        files = _collect_package_files(pkg_dir, packages, None, exclude_rel_prefixes=rel_excludes)
-        for filepath, arc_path in files:
-            if arc_path not in seen:
-                seen.add(arc_path)
-                all_files.append((filepath, arc_path))
-        for pkg in packages:
-            top_levels.add(pkg.split(".")[0])
-
-    metadata_content = _write_metadata(app_name, app_version)
-    metadata_path = f"{dist_info}/METADATA"
-    wheel_content = _write_wheel()
-    wheel_meta_path = f"{dist_info}/WHEEL"
-    top_level_content = "\n".join(sorted(top_levels)) + "\n"
-    top_level_path = f"{dist_info}/top_level.txt"
-
-    with zipfile.ZipFile(wheel_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for filepath, arc_path in all_files:
-            data = filepath.read_bytes()
-            _write_zip_entry(zf, arc_path, data)
-            record_entries.append((arc_path, _sha256_b64(data), len(data)))
-
-        _write_zip_entry(zf, metadata_path, metadata_content)
-        record_entries.append(
-            (metadata_path, _sha256_b64(metadata_content.encode("utf-8")), len(metadata_content.encode("utf-8")))
-        )
-        _write_zip_entry(zf, wheel_meta_path, wheel_content)
-        record_entries.append(
-            (wheel_meta_path, _sha256_b64(wheel_content.encode("utf-8")), len(wheel_content.encode("utf-8")))
-        )
-        _write_zip_entry(zf, top_level_path, top_level_content)
-        record_entries.append(
-            (top_level_path, _sha256_b64(top_level_content.encode("utf-8")), len(top_level_content.encode("utf-8")))
-        )
-
-        record_content = _write_record(record_entries, dist_info)
-        _write_zip_entry(zf, f"{dist_info}/RECORD", record_content)
-
-    return _content_hash_wheel(wheel_path, app_name, app_version)
+    payload_entries, top_levels = _collect_multi_package_payload(
+        package_dirs,
+        exclude_target_name=app_name,
+        exclude_rel_prefixes=exclude_rel_prefixes,
+    )
+    digest = _compute_canonical_wheel_hash(
+        _normalize_name(app_name),
+        payload_entries,
+        top_levels,
+        _write_wheel().encode("utf-8"),
+    )
+    hash_version = f"0+sha.{digest}"
+    wheel_path = dest / get_wheel_filename(app_name, hash_version)
+    return _write_wheel_archive(wheel_path, app_name, hash_version, payload_entries, top_levels)
