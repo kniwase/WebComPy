@@ -449,3 +449,91 @@ def test_codeblock_token_cache_skips_code_above_max_chars(monkeypatch: pytest.Mo
     finally:
         reset_lexer_registry()
         register_builtin_lexers()
+
+
+def test_codeblock_static_subtree_skips_eager_spans_and_invalidates_spec_id_on_lexer_change() -> None:
+    from webcompy.elements.types._element import Element
+    from webcompy.ui.code_block._highlight import _get_static_token_spec
+    from webcompy.ui.code_block._tokens import Token
+
+    pre = _render({"code": "def foo():\n    return x < 1 & 2", "lang": "python"})
+    code_el = pre._children[0]
+    assert isinstance(code_el, Element)
+    assert code_el._static_children is not None
+    assert code_el._children_list == []
+    assert "<" not in code_el._static_children.html_unscoped.replace("<span", "").replace("</span>", "")
+    assert "&lt;" in code_el._static_children.html_unscoped
+    assert "&amp;" in code_el._static_children.html_unscoped
+
+    spec_before = _get_static_token_spec("alpha", "custom-spec-lang")
+    assert spec_before is not None
+
+    class _LexerA:
+        name = "custom-spec-lang"
+        aliases: tuple[str, ...] = ()
+        file_extensions: tuple[str, ...] = ()
+
+        def tokenize(self, code: str):
+            return iter((Token(TokenType.IDENTIFIER, code),))
+
+    class _LexerB:
+        name = "custom-spec-lang"
+        aliases: tuple[str, ...] = ()
+        file_extensions: tuple[str, ...] = ()
+
+        def tokenize(self, code: str):
+            return iter((Token(TokenType.KEYWORD, code),))
+
+    try:
+        register_lexer(_LexerA())
+        spec_a = _get_static_token_spec("alpha", "custom-spec-lang")
+        register_lexer(_LexerB(), override=True)
+        spec_b = _get_static_token_spec("alpha", "custom-spec-lang")
+        reset_lexer_registry()
+        spec_reset = _get_static_token_spec("alpha", "custom-spec-lang")
+        assert spec_a is not None and spec_b is not None and spec_reset is not None
+        assert spec_b.spec_id > spec_a.spec_id
+        assert spec_reset.spec_id > spec_b.spec_id
+        assert "tok-kw k" in spec_b.html_unscoped
+        assert "tok-ident" in spec_reset.html_unscoped
+    finally:
+        reset_lexer_registry()
+        register_builtin_lexers()
+
+
+def test_codeblock_copyable_avoids_idle_signals_and_resets_dom_directly(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio as asyncio_mod
+
+    @define_component()
+    def IdleCopyHost(context):
+        return CodeBlock({"code": "x = 1", "lang": "python", "copyable": True})
+
+    async def _fast_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(asyncio_mod, "sleep", _fast_sleep)
+
+    with TestRenderer.render(IdleCopyHost) as result:
+        fake_host = _FakeClipboardHostPort()
+        result._scope.provide(HOST_PORT_KEY, fake_host)
+
+        root_el = result._instance._children[0]._children[0]
+        copy_btn_el = root_el._children[0]
+        assert copy_btn_el._tag_name == "button"
+        assert copy_btn_el._callback_nodes == []
+        assert not any(isinstance(v, SignalBase) for v in copy_btn_el._attrs.values())
+        assert copy_btn_el._children_list == []
+
+        btn = result.query_selector("button")
+        assert btn is not None
+        btn.dispatchEvent(VirtualDOMEvent("click"))
+        assert fake_host.copied_texts == ["x = 1"]
+        assert btn.textContent == "Copied"
+        assert btn.getAttribute("aria-label") == "Copied to clipboard"
+        assert btn.getAttribute("data-copied") == "true"
+
+        scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+        run_sync(scheduler.drain())
+        assert btn.textContent == "Copy"
+        assert btn.getAttribute("aria-label") == "Copy code"
+        assert btn.getAttribute("data-copied") == "false"

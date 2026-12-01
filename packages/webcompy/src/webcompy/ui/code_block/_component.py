@@ -8,14 +8,27 @@ from typing import Any, TypedDict
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
-from webcompy.elements import create_element, repeat
+from webcompy.elements import DomNodeRef, create_element, repeat
+from webcompy.elements.types._element import Element
+from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY
-from webcompy.signal import Signal, SignalBase, use_computed
+from webcompy.signal import SignalBase, use_computed
 from webcompy.ui.code_block._highlight import (
+    _get_static_token_spec,
     _token_span_classes,
     _tokenize_with_fallback,
 )
 from webcompy.ui.code_block._tokens import Token
+
+_COPY_BUTTON_LABEL_SPEC = _StaticChildrenSpec(
+    spec_id=next_static_spec_id(),
+    html_unscoped="Copy",
+    html_scoped_factory=None,
+    single_text="Copy",
+    plain_text="Copy",
+    subtree_tags=frozenset(),
+    materialize_children=lambda: ["Copy"],
+)
 
 
 class CodeBlockProps(TypedDict, total=False):
@@ -58,16 +71,12 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
     copyable = bool(props.get("copyable", False))
 
     if not isinstance(initial_code, SignalBase):
-        static_tokens = _tokenize_with_fallback(_resolve_static(initial_code), lang)
-        pre_el = create_element(
-            "pre",
-            {"class": "code-block"},
-            create_element(
-                "code",
-                {"class": f"language-{lang}"},
-                *(_token_span(token) for token in static_tokens),
-            ),
-        )
+        token_spec = _get_static_token_spec(_resolve_static(initial_code), lang)
+        if token_spec is not None:
+            code_el = Element._with_static_children("code", {"class": f"language-{lang}"}, {}, None, token_spec)
+        else:
+            code_el = create_element("code", {"class": f"language-{lang}"})
+        pre_el = create_element("pre", {"class": "code-block"}, code_el)
     else:
         code_signal: SignalBase[str] = initial_code
         reactive_tokens = use_computed(lambda: list(_tokenize_with_fallback(_resolve_code(code_signal), lang)))
@@ -84,7 +93,7 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
     if not copyable:
         return pre_el
 
-    copied: Signal[bool] = Signal(False)
+    btn_ref = DomNodeRef()
     destroyed = [False]
     reset_gen = [0]
 
@@ -93,17 +102,30 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
 
     _register_before_destroy_chained(_on_destroy)
 
+    def _set_copied_state(is_copied: bool) -> None:
+        btn_node = btn_ref._node
+        if btn_node is None or destroyed[0]:
+            return
+        if is_copied:
+            btn_node.setAttribute("aria-label", "Copied to clipboard")
+            btn_node.setAttribute("data-copied", "true")
+            btn_node.textContent = "Copied"
+        else:
+            btn_node.setAttribute("aria-label", "Copy code")
+            btn_node.setAttribute("data-copied", "false")
+            btn_node.textContent = "Copy"
+
     async def _finalize(promise: Any, gen: int) -> None:
         if promise is not None and hasattr(promise, "__await__"):
             try:
                 await promise
             except Exception:
                 if not destroyed[0] and reset_gen[0] == gen:
-                    copied.value = False
+                    _set_copied_state(False)
                 return
         await asyncio.sleep(1.5)
         if not destroyed[0] and reset_gen[0] == gen:
-            copied.value = False
+            _set_copied_state(False)
 
     def _on_copy(_ev: Any) -> None:
         code_text = (
@@ -124,21 +146,22 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
         if scheduler is None:
             return
-        copied.value = True
+        _set_copied_state(True)
         reset_gen[0] += 1
         gen = reset_gen[0]
         scheduler.schedule(_finalize(promise, gen), render=False)
 
-    copy_btn = create_element(
+    copy_btn = Element._with_static_children(
         "button",
         {
             "type": "button",
             "class": "code-block-copy",
-            "aria-label": use_computed(lambda: "Copied to clipboard" if copied.value else "Copy code"),
-            "data-copied": use_computed(lambda: "true" if copied.value else "false"),
-            "@click": _on_copy,
+            "aria-label": "Copy code",
+            "data-copied": "false",
         },
-        use_computed(lambda: "Copied" if copied.value else "Copy"),
+        {"click": _on_copy},
+        btn_ref,
+        _COPY_BUTTON_LABEL_SPEC,
     )
     return create_element("div", {"class": "code-block-container"}, copy_btn, pre_el)
 

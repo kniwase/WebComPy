@@ -22,8 +22,8 @@
 
 ## 5. CodeBlock Static Tokens & Zero-Signal Copy Button
 
-- [ ] 5.1 Add generation-invalidated `_get_static_token_spec(code, lang)` bounded LRU cache (`<= 512` entries, `<= 65_536` chars) with monotonic `spec_id` assignment in `packages/webcompy/src/webcompy/ui/code_block/_highlight.py` emitting escaped `<span class="tok-*">` markup without wrapper elements and lazy `Element("span", ...)` materialization parity; verify lexer override and reset invalidation in `tests/test_code_block_component.py`.
-- [ ] 5.2 Update `CodeBlock` in `packages/webcompy/src/webcompy/ui/code_block/_component.py` to attach `_get_static_token_spec()` on static `code: str` blocks and render `copyable=True` copy buttons without `Signal`/`Computed` allocation on unclicked blocks (updating button DOM attributes/text directly via `DomNodeRef` on click and reset); verify all tests in `tests/test_code_block_component.py` and reactive `CodeBlock(code: Signal[str])` behavior pass.
+- [x] 5.1 Add generation-invalidated `_get_static_token_spec(code, lang)` bounded LRU cache (`<= 512` entries, `<= 65_536` chars) with monotonic `spec_id` assignment in `packages/webcompy/src/webcompy/ui/code_block/_highlight.py` emitting escaped `<span class="tok-*">` markup without wrapper elements and lazy `Element("span", ...)` materialization parity; verify lexer override and reset invalidation in `tests/test_code_block_component.py`.
+- [x] 5.2 Update `CodeBlock` in `packages/webcompy/src/webcompy/ui/code_block/_component.py` to attach `_get_static_token_spec()` on static `code: str` blocks and render `copyable=True` copy buttons without `Signal`/`Computed` allocation on unclicked blocks (updating button DOM attributes/text directly via `DomNodeRef` on click and reset); verify all tests in `tests/test_code_block_component.py` and reactive `CodeBlock(code: Signal[str])` behavior pass.
 
 ## 6. Browser Runtime Tests, Governance Sync & Verification
 

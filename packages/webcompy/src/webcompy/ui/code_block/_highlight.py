@@ -5,14 +5,22 @@ from __future__ import annotations
 import html as html_module
 from collections import OrderedDict
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
+from webcompy.elements.types._element import Element
+from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 from webcompy.ui.code_block._compatibility import PYGMENTS_SHORT_CLASS
 from webcompy.ui.code_block._tokens import Token, TokenType
 from webcompy.ui.code_block.lexers._registry import LexerNotFoundError, get_lexer, get_registry_generation
 
+if TYPE_CHECKING:
+    from webcompy.elements.typealias._element_property import ElementChildren
+
 _TOKEN_CACHE_MAX_SIZE: int = 512
 _TOKEN_CACHE_MAX_CODE_CHARS: int = 65_536
 _token_cache: OrderedDict[tuple[int, str, str], tuple[Token, ...]] = OrderedDict()
+_static_token_spec_cache: OrderedDict[tuple[int, str, str], _StaticChildrenSpec] = OrderedDict()
+_SPAN_TAGS: frozenset[str] = frozenset({"span"})
 
 _TOKEN_SPAN_CLASSES: dict[TokenType, str] = {
     token_type: (
@@ -88,3 +96,56 @@ def _render_tokens(tokens: Sequence[Token]) -> str:
 def _render_token(token: Token) -> str:
     escaped = html_module.escape(token.value)
     return f'<span class="{_token_span_classes(token.type)}">{escaped}</span>'
+
+
+def _build_static_token_spec(tokens: tuple[Token, ...]) -> _StaticChildrenSpec:
+    chunks: list[str] = []
+    pending_close = ""
+    plain_parts: list[str] = []
+    for token in tokens:
+        cls = _token_span_classes(token.type)
+        escaped = html_module.escape(token.value)
+        chunks.append(f'{pending_close}<span class="{cls}"')
+        pending_close = f">{escaped}</span>"
+        plain_parts.append(token.value)
+    chunks.append(pending_close)
+    chunk_tuple = tuple(chunks)
+    html_unscoped = "".join(chunk_tuple)
+
+    def _scoped_factory(cid: str, pieces: tuple[str, ...] = chunk_tuple) -> str:
+        return f' webcompy-cid-{cid}=""'.join(pieces)
+
+    def _materialize(toks: tuple[Token, ...] = tokens) -> list[ElementChildren]:
+        return [Element("span", {"class": _token_span_classes(t.type)}, {}, None, [t.value]) for t in toks]
+
+    return _StaticChildrenSpec(
+        spec_id=next_static_spec_id(),
+        html_unscoped=html_unscoped,
+        html_scoped_factory=_scoped_factory,
+        single_text=None,
+        plain_text="".join(plain_parts),
+        subtree_tags=_SPAN_TAGS,
+        materialize_children=_materialize,
+    )
+
+
+def _get_static_token_spec(code: str, lang: str) -> _StaticChildrenSpec | None:
+    if not code:
+        return None
+    use_cache = len(code) <= _TOKEN_CACHE_MAX_CODE_CHARS
+    cache_key: tuple[int, str, str] | None = None
+    if use_cache:
+        cache_key = (get_registry_generation(), lang, code)
+        cached = _static_token_spec_cache.get(cache_key)
+        if cached is not None:
+            _static_token_spec_cache.move_to_end(cache_key)
+            return cached
+    tokens = _tokenize_with_fallback(code, lang)
+    if not tokens:
+        return None
+    spec = _build_static_token_spec(tokens)
+    if cache_key is not None:
+        _static_token_spec_cache[cache_key] = spec
+        if len(_static_token_spec_cache) > _TOKEN_CACHE_MAX_SIZE:
+            _static_token_spec_cache.popitem(last=False)
+    return spec
