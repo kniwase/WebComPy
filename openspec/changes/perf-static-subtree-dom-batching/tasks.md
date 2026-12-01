@@ -2,13 +2,13 @@
 
 ## 1. Baseline Benchmark Capture
 
-- [ ] 1.1 Run the CPython phase profiler (`api_core_reactivity.md` and `api_server_cli.md`) and Playwright Chromium SPA/hydration benchmark against current `main` (`08a9c03a`) and record baseline numbers in `design.md` (or verify against recorded pre-change timing CSV/JSON).
+- [x] 1.1 Run the CPython phase profiler (`api_core_reactivity.md` and `api_server_cli.md`) and Playwright Chromium SPA/hydration benchmark against current `main` (`08a9c03a`) and record baseline numbers in `design.md` (or verify against recorded pre-change timing CSV/JSON).
 
 ## 2. DOMPort Hook & VirtualDOMNode Lazy Inner HTML
 
-- [ ] 2.1 Add internal concrete `DOMPort._create_static_element(self, tag, attrs, *, static_spec, belonging_component="") -> DOMNode | None` returning `None` in `packages/webcompy/src/webcompy/ports/_dom.py` and verify custom `DOMPort` subclasses stay backward-compatible via unit tests.
-- [ ] 2.2 Implement `BrowserDOMPort._create_static_element()` in `packages/webcompy/src/webcompy/ports/_browser/_dom.py` with direct `createElement` + `textContent` for single-text specs and a per-instance bounded `OrderedDict` LRU (`<= 2,048` entries, `<= 65,536` chars) of `<template>` elements keyed by `(spec_id, belonging_component)` cloned via `tpl.content.firstChild.cloneNode(True)` (updating `_browser/_raw.pyi` if needed); verify via `uv run pyright` and unit mocks.
-- [ ] 2.3 Implement `_lazy_inner_html` on `VirtualDOMNode` (`packages/webcompy-server/src/webcompy_server/ports/_virtual_dom.py`) and `ServerDOMPort._create_static_element()` (`_dom.py`), ensuring $O(1)$ `render_html()`, isolation from `RawHTMLElement` `innerHTML`, and one-time lazy `HTMLParser` expansion creating `type(self)` (`VirtualDOMNode` / `FakeDOMNode`) children on `.childNodes`, `.textContent`, `query_selector*`, and mutations; verify in `tests/test_virtual_dom.py` (or `tests/test_elements.py`).
+- [x] 2.1 Add internal concrete `DOMPort._create_static_element(self, tag, attrs, *, static_spec, belonging_component="") -> DOMNode | None` returning `None` in `packages/webcompy/src/webcompy/ports/_dom.py` and verify custom `DOMPort` subclasses stay backward-compatible via unit tests.
+- [x] 2.2 Implement `BrowserDOMPort._create_static_element()` in `packages/webcompy/src/webcompy/ports/_browser/_dom.py` with direct `createElement` + `textContent` for single-text specs and a per-instance bounded `OrderedDict` LRU (`<= 2,048` entries, `<= 65,536` chars) of `<template>` elements keyed by `(spec_id, belonging_component)` cloned via `tpl.content.firstChild.cloneNode(True)` (updating `_browser/_raw.pyi` if needed); verify via `uv run pyright` and unit mocks.
+- [x] 2.3 Implement `_lazy_inner_html` on `VirtualDOMNode` (`packages/webcompy-server/src/webcompy_server/ports/_virtual_dom.py`) and `ServerDOMPort._create_static_element()` (`_dom.py`), ensuring $O(1)$ `render_html()`, isolation from `RawHTMLElement` `innerHTML`, and one-time lazy `HTMLParser` expansion creating `type(self)` (`VirtualDOMNode` / `FakeDOMNode`) children on `.childNodes`, `.textContent`, `query_selector*`, and mutations; verify in `tests/test_virtual_dom.py` (or `tests/test_elements.py`).
 
 ## 3. Hybrid Static-Subtree Element & Hydration Fast-Path
 

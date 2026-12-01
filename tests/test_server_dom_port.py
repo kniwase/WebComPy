@@ -295,3 +295,154 @@ class TestServerDOMPortQuerySelector:
         before = port.render_html(document)
         port.query_selector("body .footer-link")
         assert port.render_html(document) == before
+
+
+class TestDOMPortStaticElementHook:
+    def test_custom_dom_port_without_override_returns_none(self):
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+        from webcompy.ports._dom import DOMPort
+
+        class _MinimalCustomPort(DOMPort):
+            def create_element(self, tag):
+                return VirtualDOMNode(tag)
+
+            def create_text_node(self, text):
+                return VirtualDOMNode("#text", node_type=3, text_content=text)
+
+            def create_comment(self, data):
+                return VirtualDOMNode("#comment", node_type=8, text_content=data)
+
+            def query_selector(self, selector):
+                return None
+
+            def query_selector_all(self, selector, *, root=None):
+                return []
+
+            def get_element_by_id(self, element_id):
+                return None
+
+            def set_title(self, title):
+                pass
+
+            def add_document_event_listener(self, event_type, handler, *, capture=False):
+                return lambda: None
+
+            def create_event(self, event_type, *, bubbles=False, cancelable=False):
+                raise NotImplementedError
+
+        port = _MinimalCustomPort()
+        spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="<span>hi</span>",
+            html_scoped_factory=None,
+            single_text=None,
+            plain_text="hi",
+            subtree_tags=frozenset({"span"}),
+            materialize_children=lambda: [],
+        )
+        assert port._create_static_element("div", {}, static_spec=spec) is None
+
+    def test_browser_dom_port_single_text_and_lru_template_caching(self, monkeypatch: pytest.MonkeyPatch):
+        from types import SimpleNamespace
+
+        import webcompy.ports._browser._dom as browser_dom_mod
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+
+        monkeypatch.setattr(browser_dom_mod, "ENVIRONMENT", "pyscript")
+
+        created_elements: list[str] = []
+        cloned_count = {"n": 0}
+
+        class _FakeTpl:
+            def __init__(self):
+                self._innerHTML = ""
+                self._first = None
+
+            @property
+            def innerHTML(self):
+                return self._innerHTML
+
+            @innerHTML.setter
+            def innerHTML(self, value: str):
+                self._innerHTML = value
+                root = VirtualDOMNode("div")
+                root._lazy_inner_html = value
+                self._first = root
+
+            @property
+            def content(self):
+                first = self._first
+
+                class _Cloneable:
+                    def cloneNode(self, deep: bool):
+                        cloned_count["n"] += 1
+                        cloned = VirtualDOMNode("div")
+                        cloned._lazy_inner_html = first._lazy_inner_html  # type: ignore[union-attr]
+                        return cloned
+
+                return SimpleNamespace(firstChild=_Cloneable())
+
+        class _FakeDoc:
+            def createElement(self, tag: str):
+                created_elements.append(tag)
+                if tag == "template":
+                    return _FakeTpl()
+                return VirtualDOMNode(tag)
+
+        fake_browser = SimpleNamespace(document=_FakeDoc())
+        monkeypatch.setattr(browser_dom_mod, "_raw_browser", fake_browser)
+
+        port1 = browser_dom_mod.BrowserDOMPort()
+        port2 = browser_dom_mod.BrowserDOMPort()
+
+        single_spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="hello",
+            html_scoped_factory=None,
+            single_text="hello",
+            plain_text="hello",
+            subtree_tags=frozenset(),
+            materialize_children=lambda: [],
+        )
+        n_single = port1._create_static_element("p", {"class": "lead"}, static_spec=single_spec)
+        assert n_single is not None
+        assert n_single.getAttribute("class") == "lead"
+        assert n_single.textContent == "hello"
+        assert "template" not in created_elements
+
+        multi_spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="<span>a</span>",
+            html_scoped_factory=lambda cid: f'<span webcompy-cid-{cid}="">a</span>',
+            single_text=None,
+            plain_text="a",
+            subtree_tags=frozenset({"span"}),
+            materialize_children=lambda: [],
+        )
+        n1 = port1._create_static_element("div", {"class": "box"}, static_spec=multi_spec, belonging_component="1")
+        n2 = port1._create_static_element("div", {"class": "box"}, static_spec=multi_spec, belonging_component="1")
+        assert created_elements.count("template") == 1
+        assert cloned_count["n"] == 2
+        assert n1 is not n2
+        assert n1 is not None and n1.getAttribute("class") == "box"
+        assert 'webcompy-cid-1=""' in (n1._lazy_inner_html or "")
+
+        port2._create_static_element("div", {}, static_spec=multi_spec, belonging_component="1")
+        assert created_elements.count("template") == 2
+
+        monkeypatch.setattr(browser_dom_mod, "_STATIC_TEMPLATE_CACHE_MAX_SIZE", 1)
+        other_spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="<b>b</b>",
+            html_scoped_factory=None,
+            single_text=None,
+            plain_text="b",
+            subtree_tags=frozenset({"b"}),
+            materialize_children=lambda: [],
+        )
+        port1._create_static_element("div", {}, static_spec=other_spec)
+        assert len(port1._static_template_cache) == 1
+
+        monkeypatch.setattr(browser_dom_mod, "_STATIC_TEMPLATE_MAX_HTML_CHARS", 5)
+        port1._create_static_element("div", {}, static_spec=multi_spec, belonging_component="2")
+        assert (multi_spec.spec_id, "2") not in port1._static_template_cache

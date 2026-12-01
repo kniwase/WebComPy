@@ -4,9 +4,86 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from html.parser import HTMLParser
 from typing import Any
 
 from webcompy.ports._dom import DOMEvent, DOMNode, DOMNodeList
+
+_LAZY_VOID_ELEMENTS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+
+
+class _LazyHTMLParser(HTMLParser):
+    def __init__(self, root: VirtualDOMNode) -> None:
+        super().__init__(convert_charrefs=True)
+        self._node_cls = type(root)
+        self._stack: list[VirtualDOMNode] = [root]
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_lower = tag.lower()
+        el = self._create_element_node(tag_lower, attrs)
+        if tag_lower not in _LAZY_VOID_ELEMENTS:
+            self._stack.append(el)
+            if tag_lower in ("title", "textarea"):
+                self.set_cdata_mode(tag_lower)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._create_element_node(tag.lower(), attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_lower = tag.lower()
+        for idx in range(len(self._stack) - 1, 0, -1):
+            if self._stack[idx]._tag_name == tag_lower:
+                del self._stack[idx:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        if not data:
+            return
+        parent = self._stack[-1]
+        if parent._children:
+            last = parent._children[-1]
+            if last.nodeType == 3 and isinstance(last, VirtualDOMNode):
+                last._text_content = (last._text_content or "") + data
+                return
+        text_node = self._node_cls("#text", node_type=3, text_content=data)
+        text_node._parent = parent
+        parent._children.append(text_node)
+
+    def handle_comment(self, data: str) -> None:
+        parent = self._stack[-1]
+        comment_node = self._node_cls("#comment", node_type=8, text_content=data)
+        comment_node._parent = parent
+        parent._children.append(comment_node)
+
+    def _create_element_node(
+        self,
+        tag_lower: str,
+        attrs: list[tuple[str, str | None]],
+    ) -> VirtualDOMNode:
+        parent = self._stack[-1]
+        el = self._node_cls(tag_lower)
+        for name, value in attrs:
+            el._attributes[name] = "" if value is None else value
+        el._parent = parent
+        parent._children.append(el)
+        return el
 
 
 class VirtualDOMEvent:
@@ -152,6 +229,17 @@ class VirtualDOMNode:
         self._webcompy_prerendered_node: bool = False
         self._dom_properties: dict[str, Any] = {}
         self._innerHTML: str | None = None
+        self._lazy_inner_html: str | None = None
+
+    def _ensure_children_materialized(self) -> None:
+        raw = self._lazy_inner_html
+        if raw is None:
+            return
+        self._lazy_inner_html = None
+        if raw:
+            parser = _LazyHTMLParser(self)
+            parser.feed(raw)
+            parser.close()
 
     @property
     def __webcompy_node__(self) -> bool:
@@ -187,6 +275,7 @@ class VirtualDOMNode:
     def textContent(self) -> str | None:
         """Return the concatenated text content."""
         if self._node_type == 1:
+            self._ensure_children_materialized()
             parts: list[str] = []
             for child in self._children:
                 if child.nodeType == 8:
@@ -200,9 +289,10 @@ class VirtualDOMNode:
     @textContent.setter
     def textContent(self, value: str | None) -> None:
         if self._node_type == 1:
+            self._lazy_inner_html = None
             self._children.clear()
             if value is not None:
-                child = VirtualDOMNode("#text", node_type=3, text_content=value)
+                child = type(self)("#text", node_type=3, text_content=value)
                 child._parent = self
                 self._children.append(child)
         else:
@@ -211,7 +301,14 @@ class VirtualDOMNode:
     @property
     def childNodes(self) -> DOMNodeList:
         """Return the child node list."""
+        self._ensure_children_materialized()
         return DOMNodeList(self._children)
+
+    @property
+    def firstChild(self) -> DOMNode | None:
+        """Return the first child node, or ``None``."""
+        self._ensure_children_materialized()
+        return self._children[0] if self._children else None
 
     @property
     def parentNode(self) -> DOMNode | None:
@@ -228,6 +325,7 @@ class VirtualDOMNode:
             ``None``.
 
         """
+        self._ensure_children_materialized()
         child_v = _as_virtual(child)
         if child_v._parent is not None:
             child_v._parent.removeChild(child)
@@ -247,6 +345,7 @@ class VirtualDOMNode:
             ValueError: If ``child`` is not a child of this node.
 
         """
+        self._ensure_children_materialized()
         if child not in self._children:
             raise ValueError("Node is not a child of this element")
         self._children.remove(child)
@@ -266,6 +365,7 @@ class VirtualDOMNode:
             ValueError: If ``ref_node`` is not a child of this node.
 
         """
+        self._ensure_children_materialized()
         new_v = _as_virtual(new_node)
         if new_v._parent is not None:
             new_v._parent.removeChild(new_node)
@@ -289,6 +389,7 @@ class VirtualDOMNode:
             ValueError: If ``old_node`` is not a child of this node.
 
         """
+        self._ensure_children_materialized()
         new_v = _as_virtual(new_node)
         old_v = _as_virtual(old_node)
         if new_v._parent is not None:
