@@ -140,6 +140,7 @@
   "tests/test_template_binder.py": "top-level import of unmounted module 'tests.conftest' at line 5",
   "tests/test_template_markdown_integration.py": "module-scope side-effecting call at line 26",
   "tests/test_template_ssr.py": "module-scope side-effecting call at line 14",
+  "tests/test_template_static_subtree.py": "top-level import of 'webcompy_testing.FakeBrowserDOMPort' at line 17",
   "tests/test_tier1_component.py": "module-scope side-effecting call at line 6",
   "tests/test_tier1_static.py": "module-scope side-effecting call at line 6",
   "tests/test_tier2_interactive.py": "module-scope side-effecting call at line 8",

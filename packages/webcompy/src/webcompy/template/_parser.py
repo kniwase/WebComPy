@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import html as html_module
 import re
+from collections.abc import Callable
 from html.parser import HTMLParser
 from typing import cast
 
+from webcompy.elements.typealias._element_property import AttrValue, ElementChildren
+from webcompy.elements.typealias._html_tag_names import HtmlTags
+from webcompy.elements.types._element import Element
+from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+from webcompy.elements.types._text import NewLine
 from webcompy.exception import WebComPyException
 from webcompy.template._ast import (
     AttrSpec,
@@ -22,7 +29,7 @@ from webcompy.template._ast import (
     TemplateNode,
     TemplateText,
 )
-from webcompy.template._holes import LiteralText, protect_lbrace, split_text
+from webcompy.template._holes import Hole, LiteralText, protect_lbrace, restore_protected, split_text
 
 _RAW_BLOCK_RE = re.compile(r"\{%\s*raw\s*%\}(.*?)\{%\s*endraw\s*%\}", re.DOTALL)
 _RAW_OPEN_RE = re.compile(r"\{%\s*raw\s*%\}")
@@ -356,6 +363,218 @@ class TemplateTreeBuilder(HTMLParser):
         return
 
 
+_HTML5_VOID_ELEMENTS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+
+_STATIC_EXCLUDED_TAGS = frozenset({"svg", "math", "template", "noscript", "textarea", "keygen"})
+
+
+def _literal_text_str(node: TemplateText) -> str:
+    return "".join(restore_protected(part.text) for part in node.parts if isinstance(part, LiteralText))
+
+
+def _has_bare_tr_children(node: TemplateElement) -> bool:
+    return node.tag_name == "table" and any(
+        isinstance(child, TemplateElement) and child.tag_name == "tr" for child in node.children
+    )
+
+
+def _has_leading_pre_newline(node: TemplateElement) -> bool:
+    if node.tag_name not in ("pre", "listing") or not node.children:
+        return False
+    first = node.children[0]
+    if not isinstance(first, TemplateText):
+        return False
+    text = _literal_text_str(first)
+    return text.startswith(("\n", "\r"))
+
+
+def _has_boundary_issue(node: TemplateElement) -> bool:
+    return (
+        node.tag_name in _STATIC_EXCLUDED_TAGS
+        or "-" in node.tag_name
+        or _has_bare_tr_children(node)
+        or _has_leading_pre_newline(node)
+    )
+
+
+def _static_attrs_only(attrs: list[AttrSpec]) -> dict[str, str] | None:
+    resolved: dict[str, str] = {}
+    for attr in attrs:
+        if attr.name.startswith((":", "@")):
+            return None
+        parts: list[str] = []
+        for part in attr.value:
+            if isinstance(part, Hole):
+                return None
+            parts.append(restore_protected(part.text))
+        resolved[attr.name] = "" if attr.is_boolean else "".join(parts)
+    return resolved
+
+
+def _is_heading_anchor_ast(node: TemplateElement, attrs: dict[str, str]) -> bool:
+    if node.tag_name != "a":
+        return False
+    cls = attrs.get("class")
+    return cls is not None and "heading-anchor" in cls.split()
+
+
+def _serialize_static_children(
+    children: list[TemplateNode],
+    chunks: list[str],
+    cur_buf: list[str],
+    plain_parts: list[str],
+    tags_acc: set[str],
+) -> None:
+    for child in children:
+        if isinstance(child, TemplateText):
+            raw = _literal_text_str(child)
+            cur_buf.append(html_module.escape(raw))
+            plain_parts.append(raw)
+        elif isinstance(child, TemplateElement):
+            if child.tag_name == "br":
+                cur_buf.append("<br>")
+                continue
+            tags_acc.add(child.tag_name)
+            attrs: dict[str, str] = {}
+            for attr in child.attrs:
+                attrs[attr.name] = (
+                    ""
+                    if attr.is_boolean
+                    else "".join(restore_protected(cast("LiteralText", p).text) for p in attr.value)
+                )
+            cur_buf.append(f"<{child.tag_name}")
+            for name, value in attrs.items():
+                cur_buf.append(f' {name}="{html_module.escape(value, quote=True)}"')
+            if "webcompy-component" not in attrs:
+                chunks.append("".join(cur_buf))
+                cur_buf.clear()
+            cur_buf.append(">")
+            if child.tag_name in _HTML5_VOID_ELEMENTS:
+                continue
+            if _is_heading_anchor_ast(child, attrs):
+                ignored_plain: list[str] = []
+                _serialize_static_children(child.children, chunks, cur_buf, ignored_plain, tags_acc)
+            else:
+                _serialize_static_children(child.children, chunks, cur_buf, plain_parts, tags_acc)
+            cur_buf.append(f"</{child.tag_name}>")
+
+
+def _materialize_ast_children(nodes: tuple[TemplateNode, ...]) -> list[ElementChildren]:
+    result: list[ElementChildren] = []
+    for child in nodes:
+        if isinstance(child, TemplateText):
+            result.append(_literal_text_str(child))
+        elif isinstance(child, TemplateElement):
+            if child.tag_name == "br":
+                result.append(NewLine())
+                continue
+            attrs: dict[str, AttrValue] = {}
+            for attr in child.attrs:
+                if attr.is_boolean:
+                    attrs[attr.name] = True
+                else:
+                    attrs[attr.name] = "".join(restore_protected(cast("LiteralText", p).text) for p in attr.value)
+            mat_children = _materialize_ast_children(tuple(child.children))
+            result.append(
+                Element(
+                    tag_name=cast("HtmlTags", child.tag_name),
+                    attrs=attrs,
+                    children=mat_children,
+                )
+            )
+    return result
+
+
+def _make_materializer(children: tuple[TemplateNode, ...]) -> Callable[[], list[ElementChildren]]:
+    def _materialize() -> list[ElementChildren]:
+        return _materialize_ast_children(children)
+
+    return _materialize
+
+
+def _build_static_spec(node: TemplateElement) -> _StaticChildrenSpec:
+    children_tuple = tuple(node.children)
+    if len(children_tuple) == 1 and isinstance(children_tuple[0], TemplateText):
+        text = _literal_text_str(children_tuple[0])
+        return _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped=html_module.escape(text),
+            html_scoped_factory=None,
+            single_text=text,
+            plain_text=text,
+            subtree_tags=frozenset(),
+            materialize_children=_make_materializer(children_tuple),
+        )
+    chunks: list[str] = []
+    cur_buf: list[str] = []
+    plain_parts: list[str] = []
+    tags_acc: set[str] = set()
+    _serialize_static_children(list(children_tuple), chunks, cur_buf, plain_parts, tags_acc)
+    chunks.append("".join(cur_buf))
+    if len(chunks) <= 1:
+        html_unscoped = chunks[0] if chunks else ""
+        scoped_factory = None
+    else:
+        chunk_tuple = tuple(chunks)
+        html_unscoped = "".join(chunk_tuple)
+
+        def _scoped_factory(cid: str, pieces: tuple[str, ...] = chunk_tuple) -> str:
+            return f' webcompy-cid-{cid}=""'.join(pieces)
+
+        scoped_factory = _scoped_factory
+
+    return _StaticChildrenSpec(
+        spec_id=next_static_spec_id(),
+        html_unscoped=html_unscoped,
+        html_scoped_factory=scoped_factory,
+        single_text=None,
+        plain_text="".join(plain_parts),
+        subtree_tags=frozenset(tags_acc),
+        materialize_children=_make_materializer(children_tuple),
+    )
+
+
+def _analyze_static_subtree(node: TemplateNode) -> bool:
+    """Annotate static subtrees bottom-up and return whether ``node`` can live inside a static parent."""
+    if isinstance(node, TemplateText):
+        return all(isinstance(part, LiteralText) for part in node.parts)
+    if not isinstance(node, TemplateElement):
+        return False
+
+    children_are_static = True
+    for child in node.children:
+        if not _analyze_static_subtree(child):
+            children_are_static = False
+
+    has_boundary = _has_boundary_issue(node)
+    has_bind = any(attr.name == ":bind" for attr in node.attrs)
+    if children_are_static and node.children and node.tag_name != "br" and not has_boundary and not has_bind:
+        node._static_children = _build_static_spec(node)
+
+    if has_boundary:
+        return False
+    if _static_attrs_only(node.attrs) is None:
+        return False
+    return children_are_static
+
+
 def parse_template(source: str) -> list[TemplateNode]:
     source = _preprocess(source)
     builder = TemplateTreeBuilder(source)
@@ -367,4 +586,6 @@ def parse_template(source: str) -> list[TemplateNode]:
     roots = builder.roots
     split_roots = _split_directives_in_children(roots)
     final_roots = _restructure_directives(split_roots)
+    for root in final_roots:
+        _analyze_static_subtree(root)
     return final_roots

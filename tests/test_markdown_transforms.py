@@ -614,3 +614,53 @@ raw code
         h2_matches = _find_all(result, lambda n: isinstance(n, Element) and n._tag_name == "h2")
         assert len(h2_matches) == 1
         assert h2_matches[0]._attrs.get("class") == "sub-heading"
+
+
+class TestMarkdownTransformsStaticSubtreePreservation:
+    def test_document_transforms_preserve_unmaterialized_tables_and_paragraphs(self) -> None:
+        md = (
+            "# Title\n\n"
+            "Paragraph with **bold** and `inline`.\n\n"
+            "| Key | Type |\n|---|---|\n| `a` | `str` |\n\n"
+            "```python\nx = 1\n```\n"
+        )
+        with _markdown_component_di_scope():
+            from webcompy.template import _render_markdown_elements
+            from webcompy.template._markdown_transforms import _apply_document_transforms
+
+            roots = _render_markdown_elements(md, {})
+            toc = _apply_document_transforms(
+                roots,
+                heading_ids=True,
+                heading_anchors=True,
+                code_blocks=True,
+                copyable_code_blocks=True,
+                wrap_tables=True,
+                collect_toc=True,
+            )
+        assert [(h.level, h.text, h.id) for h in toc] == [(1, "Title", "title")]
+        paragraph = roots[1]
+        assert isinstance(paragraph, Element)
+        assert paragraph._tag_name == "p"
+        assert paragraph._static_children is not None
+        assert paragraph._children_list == []
+
+        table_wrapper = roots[2]
+        assert isinstance(table_wrapper, Element)
+        assert table_wrapper._tag_name == "div"
+        table = table_wrapper._children[0]
+        assert isinstance(table, Element)
+        assert table._tag_name == "table"
+        assert table._static_children is not None
+        assert table._children_list == []
+
+        assert roots[3]._property["component_name"] == "CodeBlock"
+
+    def test_document_transforms_descend_into_static_subtree_when_classes_target_descendants(self) -> None:
+        md = "| H |\n|---|\n| `cell` |\n\nParagraph with `code`.\n"
+        with _markdown_component_di_scope():
+            result = render_markdown(md, {}, classes={"code": "inline-code"})
+        codes = _find_all(result, lambda n: isinstance(n, Element) and n._tag_name == "code")
+        assert len(codes) == 2
+        for code_el in codes:
+            assert code_el._attrs.get("class") == "inline-code"
