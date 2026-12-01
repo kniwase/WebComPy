@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from webcompy.elements.typealias._element_property import ElementChildren
@@ -52,3 +52,16 @@ class _StaticChildrenSpec:
             self._scoped_cache.clear()
         self._scoped_cache[belonging_component] = rendered
         return rendered
+
+
+def has_unmaterialized_static_children(element: Any) -> bool:
+    """Return whether ``element`` carries an unmaterialized ``_StaticChildrenSpec``.
+
+    Args:
+        element: Candidate element instance.
+
+    Returns:
+        ``True`` if ``element._static_children`` is a ``_StaticChildrenSpec``.
+
+    """
+    return isinstance(getattr(element, "_static_children", None), _StaticChildrenSpec)

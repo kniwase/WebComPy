@@ -12,8 +12,8 @@
 
 ## 3. Hybrid Static-Subtree Element & Hydration Fast-Path
 
-- [ ] 3.1 Add hybrid `_static_children` and lazy `_children` property support on `ElementBase` / `Element` / `ElementWithChildren` (`packages/webcompy/src/webcompy/elements/types/_base.py`, `_element.py`), skipping `_children_length` excess-node trimming and descendant loops when unmaterialized, while supporting pre-mount and post-mount lazy `_children` expansion and scoped CSS `webcompy-cid-{id}` attributes on non-`<br>` descendants; verify via unit tests.
-- [ ] 3.2 Update `ElementWithChildren._hydrate_node()`, `DynamicElement._hydrate_node()`, `_subtree_has_async_setup()`, and `_is_patchable()` (`_base.py`, `_dynamic.py`) so unmaterialized static subtrees adopt at root granularity in $O(1)$, pure static adopted `Element`s omit no-op `_hydration_render` task scheduling, and `_is_patchable()` permits patching static-subtree elements only when root tags and `spec_id` match identically; verify SSR hydration, `SwitchElement` toggling, and `TestRenderer` unit tests pass.
+- [x] 3.1 Add hybrid `_static_children` and lazy `_children` property support on `ElementBase` / `Element` / `ElementWithChildren` (`packages/webcompy/src/webcompy/elements/types/_base.py`, `_element.py`), skipping `_children_length` excess-node trimming and descendant loops when unmaterialized, while supporting pre-mount and post-mount lazy `_children` expansion and scoped CSS `webcompy-cid-{id}` attributes on non-`<br>` descendants; verify via unit tests.
+- [x] 3.2 Update `ElementWithChildren._hydrate_node()`, `DynamicElement._hydrate_node()`, `_subtree_has_async_setup()`, and `_is_patchable()` (`_base.py`, `_dynamic.py`) so unmaterialized static subtrees adopt at root granularity in $O(1)$, pure static adopted `Element`s omit no-op `_hydration_render` task scheduling, and `_is_patchable()` permits patching static-subtree elements only when root tags and `spec_id` match identically; verify SSR hydration, `SwitchElement` toggling, and `TestRenderer` unit tests pass.
 
 ## 4. Template AST Static Analyzer, Binder & Markdown Transforms
 

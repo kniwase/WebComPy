@@ -286,3 +286,157 @@ class TestElementBookkeepingAndComponentMemoization:
         assert boundary_child._get_belonging_component() == "cid-a"
         boundary._parent = parent_b  # type: ignore[assignment]
         assert boundary_child._get_belonging_component() == "cid-b"
+
+
+class TestHybridStaticSubtreeElement:
+    def _make_multi_spec(self):
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+
+        return _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="<strong>bold</strong><br>tail",
+            html_scoped_factory=lambda cid: f'<strong webcompy-cid-{cid}="">bold</strong><br>tail',
+            single_text=None,
+            plain_text="boldtail",
+            subtree_tags=frozenset({"strong"}),
+            materialize_children=lambda: [
+                create_element("strong", {}, "bold"),
+                break_line(),
+                "tail",
+            ],
+        )
+
+    @pytest.mark.asyncio
+    async def test_renders_via_dom_port_without_child_allocation_or_trimming(self):
+        from webcompy.elements.types._element import Element
+        from webcompy_testing import FakeBrowserDOMPort
+
+        spec = self._make_multi_spec()
+        port = FakeBrowserDOMPort()
+        scope = DIScope()
+        scope.provide(DOM_PORT_KEY, port)
+        token = _active_di_scope.set(scope)
+        try:
+            root_dom = port.create_element("div")
+            parent = _make_parent()
+            parent._get_node.return_value = root_dom
+            parent._get_belonging_component.return_value = "42"
+
+            el = Element._with_static_children("p", {"class": "lead"}, {}, None, spec)
+            el._parent = parent
+            el._node_idx = 0
+            await el._render()
+
+            assert el._static_children is spec
+            assert el._children_list == []
+            html_out = port.render_html(root_dom)
+            assert (
+                html_out == '<div><p class="lead" webcompy-cid-42="">'
+                '<strong webcompy-cid-42="">bold</strong><br>tail</p></div>'
+            )
+
+            children = el._children
+            assert len(children) == 3
+            assert el._static_children is None
+            assert children[0]._mounted is True
+            assert children[0]._node_cache is not None
+            assert children[0]._node_cache.nodeName == "STRONG"
+            assert children[1]._mounted is True
+            assert children[2]._mounted is True
+        finally:
+            _active_di_scope.reset(token)
+            scope.dispose()
+
+    @pytest.mark.asyncio
+    async def test_fallback_to_materialized_children_when_port_returns_none(self):
+        from webcompy.elements.types._element import Element
+        from webcompy.ports._dom import DOMPort
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent, VirtualDOMNode
+
+        class _NoBatchPort(DOMPort):
+            def __init__(self) -> None:
+                self.inner = ServerDOMPort()
+
+            def create_element(self, tag: str):
+                return self.inner.create_element(tag)
+
+            def create_text_node(self, text: str):
+                return self.inner.create_text_node(text)
+
+            def create_comment(self, data: str):
+                return self.inner.create_comment(data)
+
+            def query_selector(self, selector: str):
+                return self.inner.query_selector(selector)
+
+            def query_selector_all(self, selector: str, *, root=None):
+                return self.inner.query_selector_all(selector, root=root)
+
+            def get_element_by_id(self, element_id: str):
+                return None
+
+            def set_title(self, title: str):
+                pass
+
+            def add_document_event_listener(self, event_type: str, handler, *, capture: bool = False):
+                return lambda: None
+
+            def create_event(self, event_type: str, *, bubbles: bool = False, cancelable: bool = False):
+                return VirtualDOMEvent(event_type, bubbles=bubbles, cancelable=cancelable)
+
+        spec = self._make_multi_spec()
+        port = _NoBatchPort()
+        scope = DIScope()
+        scope.provide(DOM_PORT_KEY, port)
+        token = _active_di_scope.set(scope)
+        try:
+            root_dom = port.create_element("div")
+            assert isinstance(root_dom, VirtualDOMNode)
+            parent = _make_parent()
+            parent._get_node.return_value = root_dom
+            parent._get_belonging_component.return_value = "7"
+
+            el = Element._with_static_children("p", {"class": "lead"}, {}, None, spec)
+            el._parent = parent
+            el._node_idx = 0
+            await el._render()
+
+            assert el._static_children is None
+            assert len(el._children) == 3
+            assert (
+                port.inner.render_html(root_dom)
+                == '<div><p class="lead" webcompy-cid-7=""><strong webcompy-cid-7="">bold</strong><br>tail</p></div>'
+            )
+        finally:
+            _active_di_scope.reset(token)
+            scope.dispose()
+
+    def test_collect_walkers_do_not_materialize_static_subtrees(self):
+        from webcompy.elements.types._element import Element
+        from webcompy.elements.types._suspense import SuspenseElement
+        from webcompy.hydration._collect import _walk_component_async_results, _walk_components
+
+        called = {"n": 0}
+
+        def _fail_if_called():
+            called["n"] += 1
+            return []
+
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+
+        spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="<span>hi</span>",
+            html_scoped_factory=None,
+            single_text=None,
+            plain_text="hi",
+            subtree_tags=frozenset({"span"}),
+            materialize_children=_fail_if_called,
+        )
+        el = Element._with_static_children("div", {}, {}, None, spec)
+        assert list(_walk_components(el)) == []
+        assert list(_walk_component_async_results(el)) == []
+        s = SuspenseElement(fallback=lambda: create_element("p", {}, "wait"), children=lambda: el)
+        assert s._collect_pending_coroutines([el]) == []
+        assert called["n"] == 0
+        assert el._children_list == []

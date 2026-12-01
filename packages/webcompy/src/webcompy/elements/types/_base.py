@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from webcompy.di import inject
 from webcompy.elements._dom_objs import DOMNode
@@ -16,6 +16,9 @@ from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import SignalBase
+
+if TYPE_CHECKING:
+    from webcompy.elements.types._static import _StaticChildrenSpec
 
 
 def _utf16_length(value: str) -> int:
@@ -156,12 +159,27 @@ def _normalize_hydration_text_runs(
             i += 1
 
 
+def _bind_adopted_dom_children(children: list[ElementAbstract], dom_parent: DOMNode) -> None:
+    dom_nodes = dom_parent.childNodes
+    if dom_nodes.length != len(children):
+        return
+    for idx, child in enumerate(children):
+        dom_child = dom_nodes[idx]
+        child._node_idx = idx
+        child._node_cache = dom_child
+        child._mounted = True
+        dom_child.__webcompy_node__ = True
+        if isinstance(child, ElementWithChildren):
+            _bind_adopted_dom_children(child._children, dom_child)
+
+
 class ElementWithChildren(ElementAbstract):
     _tag_name: HtmlTags
     _attrs: dict[str, AttrValue] = {}  # noqa: RUF012
     _event_handlers: dict[str, EventHandler] = {}  # noqa: RUF012
-    _children: list[ElementAbstract] = []  # noqa: RUF012
     _preserve_children: bool = False
+    _static_children: _StaticChildrenSpec | None = None
+    _static_dom_populated: bool = False
     __parent: ElementWithChildren
 
     def __init__(self) -> None:
@@ -169,6 +187,41 @@ class ElementWithChildren(ElementAbstract):
         self._belonging_component_cache = None
         self._callback_nodes: list[Any] = []
         self._event_handlers_added: dict[str, Any] = {}
+        self._static_children = None
+        self._static_dom_populated = False
+        if not hasattr(self, "_children_list"):
+            self._children_list: list[ElementAbstract] = []
+
+    @property  # type: ignore[override]
+    def _children(self) -> list[ElementAbstract]:
+        if self._static_children is not None:
+            self._materialize_static_children()
+        if not hasattr(self, "_children_list"):
+            self._children_list = []
+        return self._children_list
+
+    @_children.setter
+    def _children(self, value: list[ElementAbstract]) -> None:
+        self._static_children = None
+        self._static_dom_populated = False
+        self._children_list = value
+
+    def _materialize_static_children(self) -> None:
+        spec = self._static_children
+        if spec is None:
+            return
+        was_populated = self._static_dom_populated
+        self._static_children = None
+        self._static_dom_populated = False
+        self._children_list = []
+        idx = 0
+        for raw_child in spec.materialize_children():
+            child_ele = self._create_child_element(self, idx, raw_child)
+            if child_ele is not None:
+                self._children_list.append(child_ele)
+                idx += child_ele._node_count
+        if self._node_cache is not None and (was_populated or self._mounted):
+            _bind_adopted_dom_children(self._children_list, self._node_cache)
 
     @property
     def _parent(self) -> ElementWithChildren:
@@ -182,6 +235,8 @@ class ElementWithChildren(ElementAbstract):
 
     async def _render(self):
         await super()._render()
+        if self._static_children is not None and self._static_dom_populated:
+            return
         idx = 0
         for child in self._children:
             child._node_idx = idx
@@ -200,6 +255,10 @@ class ElementWithChildren(ElementAbstract):
 
     def _hydrate_node(self):
         result = super()._hydrate_node()
+        if self._static_children is not None:
+            if self._mounted:
+                self._static_dom_populated = True
+            return result
         if (node := self._node_cache) is not None and not self._preserve_children:
             _normalize_hydration_text_runs(self._children, node, 0, _safe_component_id(self))
         idx = 0
@@ -238,7 +297,7 @@ class ElementWithChildren(ElementAbstract):
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
         super()._remove_element(recursive, remove_node)
-        if recursive:
+        if recursive and self._static_children is None:
             for child in self._children:
                 child._remove_element(True, False)
 
@@ -300,7 +359,8 @@ class ElementWithChildren(ElementAbstract):
 
     def _clear_node_cache(self, recursive: bool = True):
         super()._clear_node_cache()
-        if recursive:
+        self._static_dom_populated = False
+        if recursive and self._static_children is None:
             for child in self._children:
                 child._clear_node_cache(True)
 

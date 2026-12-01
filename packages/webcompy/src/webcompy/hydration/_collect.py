@@ -75,8 +75,11 @@ def collect_transfer_data(root: AppDocumentRoot) -> TransferPayload:
 
 def _walk_component_async_results(root: Any):
     from webcompy.components._component import Component
+    from webcompy.elements.types._static import has_unmaterialized_static_children
 
     def _walk(element: Any):
+        if has_unmaterialized_static_children(element):
+            return
         if isinstance(element, Component):
             async_instances = _find_async_results_in_component(element)
             if async_instances:
@@ -94,8 +97,11 @@ def _find_async_results_in_component(component: Component) -> list[AsyncResult]:
 
 def _walk_components(root: Any):
     from webcompy.components._component import Component
+    from webcompy.elements.types._static import has_unmaterialized_static_children
 
     def _walk(element: Any):
+        if has_unmaterialized_static_children(element):
+            return
         if isinstance(element, Component):
             yield element
         if hasattr(element, "_children") and isinstance(element._children, (list, tuple)):

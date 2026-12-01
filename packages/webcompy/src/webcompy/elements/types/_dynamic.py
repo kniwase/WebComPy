@@ -18,14 +18,18 @@ from webcompy.elements.types._base import (
     _safe_component_id,
 )
 from webcompy.elements.types._element import ElementBase
+from webcompy.elements.types._static import has_unmaterialized_static_children
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+from webcompy.signal import SignalBase
 from webcompy.signal._graph import consumer_destroy
 
 
 def _subtree_has_async_setup(element: ElementAbstract) -> bool:
     from webcompy.components._component import Component
 
+    if has_unmaterialized_static_children(element):
+        return False
     if isinstance(element, Component) and element._pending_async_template is not None:
         return True
     if isinstance(element, (ElementWithChildren, Component)):
@@ -33,6 +37,18 @@ def _subtree_has_async_setup(element: ElementAbstract) -> bool:
             if _subtree_has_async_setup(child):
                 return True
     return False
+
+
+def _is_pure_adopted_static_element(child: ElementAbstract) -> bool:
+    if not isinstance(child, ElementBase):
+        return False
+    if not child._mounted or child._static_children is None:
+        return False
+    if child._event_handlers or child._ref is not None:
+        return False
+    if getattr(child, "_bind_property_callbacks", None):
+        return False
+    return not any(isinstance(val, SignalBase) for val in child._attrs.values())
 
 
 def _subtree_needs_render(element: ElementAbstract) -> bool:
@@ -140,6 +156,8 @@ class DynamicElement(ElementWithChildren):
             child._node_idx = idx
             child._hydrate_node()
             idx += child._node_count
+            if _is_pure_adopted_static_element(child):
+                continue
             if not child._mounted:
                 task = scheduler.schedule(child._render(), render=True)
             else:
@@ -191,8 +209,25 @@ def _is_patchable(old: ElementAbstract, new: ElementAbstract) -> bool:
     if isinstance(old, DynamicElement) or isinstance(new, DynamicElement):
         return False
     if isinstance(old, ElementBase) and isinstance(new, ElementBase):
-        return old._tag_name == new._tag_name
+        if old._tag_name != new._tag_name:
+            return False
+        old_static = old._static_children
+        new_static = new._static_children
+        if old_static is not None or new_static is not None:
+            return old_static is not None and new_static is not None and old_static.spec_id == new_static.spec_id
+        return True
     return False
+
+
+def _adopt_matched_child(old_child: ElementAbstract, new_child: ElementAbstract, old_node: DOMNode) -> None:
+    if isinstance(new_child, TextElement) and isinstance(old_child, TextElement):
+        new_child._adopt_node(old_node)
+    elif isinstance(new_child, ElementBase) and isinstance(old_child, ElementBase):
+        new_child._adopt_node(old_node)
+        if new_child._static_children is not None and old_child._static_children is not None:
+            new_child._static_dom_populated = True
+        else:
+            _patch_children(old_child._children, new_child._children)
 
 
 def _reposition_node(element: ElementAbstract, new_index: int) -> None:
@@ -231,11 +266,7 @@ def _patch_children(
             old_child = old_children[new_idx]
             old_node = old_child._node_cache
             assert old_node is not None
-            if isinstance(new_child, TextElement) and isinstance(old_child, TextElement):
-                new_child._adopt_node(old_node)
-            elif isinstance(new_child, ElementBase) and isinstance(old_child, ElementBase):
-                new_child._adopt_node(old_node)
-                _patch_children(old_child._children, new_child._children)
+            _adopt_matched_child(old_child, new_child, old_node)
             _reposition_node(new_child, node_idx_offset + new_idx)
         else:
             for old_idx, old_child in enumerate(old_children):
@@ -245,11 +276,7 @@ def _patch_children(
                     matched_old_indices.add(old_idx)
                     old_node = old_child._node_cache
                     assert old_node is not None
-                    if isinstance(new_child, TextElement) and isinstance(old_child, TextElement):
-                        new_child._adopt_node(old_node)
-                    elif isinstance(new_child, ElementBase) and isinstance(old_child, ElementBase):
-                        new_child._adopt_node(old_node)
-                        _patch_children(old_child._children, new_child._children)
+                    _adopt_matched_child(old_child, new_child, old_node)
                     _reposition_node(new_child, node_idx_offset + new_idx)
                     break
 
