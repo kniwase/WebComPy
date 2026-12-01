@@ -14,12 +14,12 @@
 
 ## 3. Unit Tests for Determinism and Exclusions
 
-- [ ] 3.1 Expand `tests/test_wheel_builder.py` to test determinism under mocked reversed/shuffled `os.walk()` output for multi-file packages, byte-identical output and hashes across `bundled_deps` permutations, invariance of `make_browser_webcompy_wheel()` and `make_webcompy_app_package()` to `version` / `app_version`, normalized `ZipInfo` fields (`create_system`, `external_attr`, `date_time`), canonical sorted order of archive entries and `RECORD`, and `.venv` / `venv` pruning; verify with `uv run python -m pytest tests/test_wheel_builder.py`.
-- [ ] 3.2 Add tests in `tests/test_detect_resources.py` and static/build artifact tests verifying `.venv` / `venv` exclusion in resource detection, deterministic sorted output of `get_static_files()` / `copy_static_files()` under mocked shuffled `iterdir()`, and deterministic `app_package_files` / materialized build output; verify with `uv run python -m pytest tests/test_detect_resources.py tests/test_build_wheels.py tests/test_build_artifacts.py`.
+- [x] 3.1 Expand `tests/test_wheel_builder.py` to test determinism under mocked reversed/shuffled `os.walk()` output for multi-file packages, byte-identical output and hashes across `bundled_deps` permutations, invariance of `make_browser_webcompy_wheel()` and `make_webcompy_app_package()` to `version` / `app_version`, normalized `ZipInfo` fields (`create_system`, `external_attr`, `date_time`), canonical sorted order of archive entries and `RECORD`, and `.venv` / `venv` pruning; verify with `uv run python -m pytest tests/test_wheel_builder.py`.
+- [x] 3.2 Add tests in `tests/test_detect_resources.py` and static/build artifact tests verifying `.venv` / `venv` exclusion in resource detection, deterministic sorted output of `get_static_files()` / `copy_static_files()` under mocked shuffled `iterdir()`, and deterministic `app_package_files` / materialized build output; verify with `uv run python -m pytest tests/test_detect_resources.py tests/test_build_wheels.py tests/test_build_artifacts.py`.
 
 ## 4. Specification, Governance & Docstring Sync
 
-- [ ] 4.1 Review and update `openspec/SPEC_INDEX.md` (`wheel-builder`, `ssg-via-ssr`, `cli` entries if descriptions need refinement) and `.agents/skills/webcompy-review/SKILL.md` to confirm File -> Spec mapping and invariants remain accurate, and confirm `docs_app/llms_preamble.md` requires no changes; verify `python3 scripts/check-doc-spec-refs.py` and `python3 scripts/check_llms_docs.py` exit 0.
+- [x] 4.1 Review and update `openspec/SPEC_INDEX.md` (`wheel-builder`, `ssg-via-ssr`, `cli` entries if descriptions need refinement) and `.agents/skills/webcompy-review/SKILL.md` to confirm File -> Spec mapping and invariants remain accurate, and confirm `docs_app/llms_preamble.md` requires no changes; verify `python3 scripts/check-doc-spec-refs.py` and `python3 scripts/check_llms_docs.py` exit 0.
 
 ## 5. Local CI & End-to-End Build Verification
 

@@ -318,3 +318,105 @@ class TestResourceVersionMetadata:
             resource_version=None,
         )
         assert "webcompy-resource-version" not in no_ver_html
+
+
+class TestDeterministicArtifactEnumerations:
+    def test_get_static_files_and_copy_static_files_sorted_under_reversed_iterdir(
+        self, tmp_path: pathlib.Path, monkeypatch
+    ) -> None:
+        from webcompy_cli._output import copy_static_files
+        from webcompy_cli._static_files import get_static_files
+
+        static_dir = tmp_path / "static"
+        (static_dir / "nested").mkdir(parents=True)
+        (static_dir / "z.txt").write_text("z", encoding="utf-8")
+        (static_dir / "a.txt").write_text("a", encoding="utf-8")
+        (static_dir / "nested" / "m.css").write_text("m", encoding="utf-8")
+        (static_dir / "nested" / "b.css").write_text("b", encoding="utf-8")
+
+        real_iterdir = pathlib.Path.iterdir
+
+        def reversed_iterdir(self: pathlib.Path):
+            return iter(reversed(list(real_iterdir(self))))
+
+        monkeypatch.setattr(pathlib.Path, "iterdir", reversed_iterdir)
+
+        expected = ("a.txt", "nested/b.css", "nested/m.css", "z.txt")
+        assert get_static_files(static_dir) == expected
+
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+        copied = copy_static_files(static_dir, out_dir)
+        assert copied == expected
+
+        out_explicit = tmp_path / "out_explicit"
+        out_explicit.mkdir()
+        copied_explicit = copy_static_files(static_dir, out_explicit, relative_paths=("z.txt", "a.txt"))
+        assert copied_explicit == ("a.txt", "z.txt")
+
+    def test_resolve_build_artifacts_and_materialize_sorted(self, tmp_path: pathlib.Path, monkeypatch, capsys) -> None:
+        import importlib.util
+        import sys
+
+        from webcompy_cli._build import resolve_build_artifacts
+        from webcompy_cli._output import materialize_build_assets
+
+        pkg = tmp_path / "ordered_app"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (pkg / "docs").mkdir()
+        (pkg / "docs" / "z.md").write_text("z", encoding="utf-8")
+        (pkg / "docs" / "a.md").write_text("a", encoding="utf-8")
+        (pkg / "static").mkdir()
+        (pkg / "app.py").write_text(
+            "from webcompy.app import WebComPyApp\n"
+            "from webcompy.components import define_component\n"
+            "from webcompy.elements import html\n"
+            "@define_component()\n"
+            "def OrderedRoot(ctx):\n"
+            "    return html.DIV({}, 'ok')\n"
+            "app = WebComPyApp(root_component=OrderedRoot)\n",
+            encoding="utf-8",
+        )
+
+        real_iterdir = pathlib.Path.iterdir
+
+        def reversed_iterdir(self: pathlib.Path):
+            return iter(reversed(list(real_iterdir(self))))
+
+        spec = importlib.util.spec_from_file_location("_tmp_ordered_app_mod", pkg / "app.py")
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_tmp_ordered_app_mod"] = mod
+        try:
+            spec.loader.exec_module(mod)
+            build_config = WebComPyBuildConfig(app_module=mod, dependencies=[], wheel_mode="split")
+            monkeypatch.setattr(pathlib.Path, "iterdir", reversed_iterdir)
+            with (
+                patch("webcompy_cli._build.resolve_dependencies"),
+                patch("webcompy_cli._build.resolve_lockfile", return_value=(None, [], [])),
+                patch("webcompy_cli._build.get_bundled_deps", return_value=[]),
+                patch("webcompy_cli._build.get_wasm_package_names", return_value=[]),
+                patch("webcompy_cli._build.get_cdn_pure_python_package_names", return_value=[]),
+            ):
+                artifacts = resolve_build_artifacts(mod.app, build_config, dev_mode=False)
+
+            assert artifacts.app_package_files is not None
+            keys = list(artifacts.app_package_files.keys())
+            assert keys == sorted(keys)
+            assert len(keys) == 2
+
+            out_dir = tmp_path / "dist"
+            out_dir.mkdir()
+            capsys.readouterr()
+            materialize_build_assets(artifacts, pkg, out_dir, verbose=True)
+            printed = capsys.readouterr().out.strip().splitlines()
+            wheel_lines = printed[:2]
+            assert wheel_lines == sorted(wheel_lines)
+            resource_lines = [line for line in printed if "_webcompy-resource" in line]
+            assert resource_lines == [
+                str(out_dir / "_webcompy-resource" / "docs" / "a.md"),
+                str(out_dir / "_webcompy-resource" / "docs" / "z.md"),
+            ]
+        finally:
+            sys.modules.pop("_tmp_ordered_app_mod", None)
