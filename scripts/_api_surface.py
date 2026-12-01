@@ -786,7 +786,7 @@ def collect_public_surface(
         if path.name != "__init__.py":
             continue
         tree = index.tree(path)
-        for stmt in top_level_statements(tree):
+        for stmt in tree.body:
             if isinstance(stmt, ast.ImportFrom) and stmt.module is not None:
                 target = import_target(module, True, stmt)
                 if target is None:

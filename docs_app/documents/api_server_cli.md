@@ -3800,7 +3800,7 @@ The message includes the requested package-relative path and the implementation 
 class ResourcePort(ABC)
 ```
 
-Key: `webcompy.ports._resource:ResourcePort` · Exports: `from webcompy.ports import ResourcePort`, `from webcompy_server import ResourcePort`
+Key: `webcompy.ports._resource:ResourcePort` · Exports: `from webcompy.ports import ResourcePort`
 
 Abstract async port for accessing application package resources.
 

@@ -520,7 +520,7 @@ class WebComPyApp:
     ) -> None
 ```
 
-Key: `webcompy.app._app:WebComPyApp` · Exports: `from webcompy.app import WebComPyApp`, `from webcompy_server import WebComPyApp`
+Key: `webcompy.app._app:WebComPyApp` · Exports: `from webcompy.app import WebComPyApp`
 
 Application object bootstrapping the root component into the page.
 
