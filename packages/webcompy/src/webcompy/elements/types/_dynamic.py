@@ -99,6 +99,7 @@ class DynamicElement(ElementWithChildren):
         self._children: list[ElementAbstract] = []
         self._pending_render_tasks: list[tuple[ElementAbstract, asyncio.Task[Any]]] = []
         self._hydrated = False
+        self._fresh_append_active = False
 
     @property
     def _node_count(self) -> int:
@@ -109,14 +110,39 @@ class DynamicElement(ElementWithChildren):
 
     async def _render(self):
         parent_node = self._parent._get_node()
-        idx = self._node_idx
-        for child in self._children:
-            child._node_idx = idx
-            if child._mounted is None and not self._hydrated:
-                await child._render()
-            idx += child._node_count
+        was_hydrated = self._hydrated
+        fresh_append = (
+            self.__class__.__name__ == "FragmentElement"
+            and getattr(self._parent, "_fresh_append_active", False)
+            and not was_hydrated
+        )
+        self._fresh_append_active = fresh_append
+        needs_reposition = not fresh_append or was_hydrated
+        try:
+            idx = self._node_idx
+            for child in self._children:
+                if (isinstance(child, DynamicElement) and child.__class__.__name__ != "FragmentElement") or getattr(
+                    child, "_pending_async_template", None
+                ) is not None:
+                    self._fresh_append_active = False
+                    needs_reposition = True
+                    if hasattr(self._parent, "_fresh_append_active"):
+                        self._parent._fresh_append_active = False
+                child._node_idx = idx
+                if child._mounted is None and not was_hydrated:
+                    if not child._render_sync():
+                        await child._render()
+                    if not self._fresh_append_active:
+                        needs_reposition = True
+                else:
+                    self._fresh_append_active = False
+                    needs_reposition = True
+                idx += child._node_count
+        finally:
+            self._fresh_append_active = False
         self._hydrated = False
-        _position_element_nodes(self, parent_node, self._node_idx)
+        if needs_reposition:
+            _position_element_nodes(self, parent_node, self._node_idx)
         self._parent._re_index_children(False)
 
     def _cancel_pending_render_tasks(self) -> None:
@@ -305,7 +331,7 @@ def _position_element_nodes(
         node = element._get_anchor_node()
         if start_idx < parent_node.childNodes.length:
             ref_node = parent_node.childNodes[start_idx]
-            if ref_node is not node:
+            if ref_node != node:
                 parent_node.insertBefore(node, ref_node)
         else:
             parent_node.appendChild(node)
@@ -321,7 +347,7 @@ def _position_element_nodes(
     if node:
         if start_idx < parent_node.childNodes.length:
             ref_node = parent_node.childNodes[start_idx]
-            if ref_node is not node:
+            if ref_node != node:
                 parent_node.insertBefore(node, ref_node)
         else:
             parent_node.appendChild(node)

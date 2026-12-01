@@ -30,6 +30,7 @@ class _StaticChildrenSpec:
     plain_text: str
     subtree_tags: frozenset[str]
     materialize_children: Callable[[], list[ElementChildren]]
+    fenced_code: tuple[str, str] | None = None
     _scoped_cache: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
 
     def render_inner_html(self, belonging_component: str = "") -> str:

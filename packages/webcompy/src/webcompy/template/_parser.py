@@ -6,7 +6,7 @@ import html as html_module
 import re
 from collections.abc import Callable
 from html.parser import HTMLParser
-from typing import cast
+from typing import NamedTuple, cast
 
 from webcompy.elements.typealias._element_property import AttrValue, ElementChildren
 from webcompy.elements.typealias._html_tag_names import HtmlTags
@@ -291,6 +291,7 @@ class TemplateTreeBuilder(HTMLParser):
         self._source = source
         self._stack: list[TemplateElement] = []
         self._roots: list[TemplateNode] = []
+        self.has_directive_syntax: bool = False
 
     @property
     def roots(self) -> list[TemplateNode]:
@@ -346,6 +347,8 @@ class TemplateTreeBuilder(HTMLParser):
         self._stack.pop()
 
     def handle_data(self, data: str) -> None:
+        if "{%" in data:
+            self.has_directive_syntax = True
         parts = split_text(data, strict=True)
         if not parts:
             return
@@ -428,6 +431,16 @@ def _static_attrs_only(attrs: list[AttrSpec]) -> dict[str, str] | None:
     return resolved
 
 
+_FENCED_LANGUAGE_RE = re.compile(r"(?:^|\s)language-([^\s]+)")
+
+
+class _SerializedNode(NamedTuple):
+    chunks: tuple[str, ...]
+    plain_text: str
+    tags: frozenset[str]
+    is_heading_anchor: bool
+
+
 def _is_heading_anchor_ast(node: TemplateElement, attrs: dict[str, str]) -> bool:
     if node.tag_name != "a":
         return False
@@ -435,45 +448,43 @@ def _is_heading_anchor_ast(node: TemplateElement, attrs: dict[str, str]) -> bool
     return cls is not None and "heading-anchor" in cls.split()
 
 
-def _serialize_static_children(
-    children: list[TemplateNode],
-    chunks: list[str],
-    cur_buf: list[str],
-    plain_parts: list[str],
-    tags_acc: set[str],
-) -> None:
-    for child in children:
-        if isinstance(child, TemplateText):
-            raw = _literal_text_str(child)
-            cur_buf.append(html_module.escape(raw))
-            plain_parts.append(raw)
-        elif isinstance(child, TemplateElement):
-            if child.tag_name == "br":
-                cur_buf.append("<br>")
-                continue
-            tags_acc.add(child.tag_name)
-            attrs: dict[str, str] = {}
-            for attr in child.attrs:
-                attrs[attr.name] = (
-                    ""
-                    if attr.is_boolean
-                    else "".join(restore_protected(cast("LiteralText", p).text) for p in attr.value)
-                )
-            cur_buf.append(f"<{child.tag_name}")
-            for name, value in attrs.items():
-                cur_buf.append(f' {name}="{html_module.escape(value, quote=True)}"')
-            if "webcompy-component" not in attrs:
-                chunks.append("".join(cur_buf))
-                cur_buf.clear()
-            cur_buf.append(">")
-            if child.tag_name in _HTML5_VOID_ELEMENTS:
-                continue
-            if _is_heading_anchor_ast(child, attrs):
-                ignored_plain: list[str] = []
-                _serialize_static_children(child.children, chunks, cur_buf, ignored_plain, tags_acc)
-            else:
-                _serialize_static_children(child.children, chunks, cur_buf, plain_parts, tags_acc)
-            cur_buf.append(f"</{child.tag_name}>")
+def _extract_fenced_code(children: list[TemplateNode]) -> tuple[str, str] | None:
+    significant = [c for c in children if not (isinstance(c, TemplateText) and not _literal_text_str(c).strip())]
+    if len(significant) != 1:
+        return None
+    code = significant[0]
+    if not isinstance(code, TemplateElement) or code.tag_name != "code":
+        return None
+    class_attr: str | None = None
+    for attr in code.attrs:
+        if attr.name == "class":
+            class_attr = (
+                "" if attr.is_boolean else "".join(restore_protected(cast("LiteralText", p).text) for p in attr.value)
+            )
+    if not class_attr:
+        return None
+    match = _FENCED_LANGUAGE_RE.search(class_attr)
+    if match is None:
+        return None
+    if not all(isinstance(c, TemplateText) for c in code.children):
+        return None
+    code_text = "".join(_literal_text_str(cast("TemplateText", c)) for c in code.children)
+    return match.group(1), code_text
+
+
+def _combine_serialized(items: list[_SerializedNode]) -> tuple[tuple[str, ...], str, frozenset[str]]:
+    acc: list[str] = [""]
+    plain_parts: list[str] = []
+    tags_acc: set[str] = set()
+    for item in items:
+        acc[-1] += item.chunks[0]
+        if len(item.chunks) > 1:
+            acc.extend(item.chunks[1:])
+        if not item.is_heading_anchor and item.plain_text:
+            plain_parts.append(item.plain_text)
+        if item.tags:
+            tags_acc.update(item.tags)
+    return tuple(acc), "".join(plain_parts), frozenset(tags_acc)
 
 
 def _materialize_ast_children(nodes: tuple[TemplateNode, ...]) -> list[ElementChildren]:
@@ -509,70 +520,111 @@ def _make_materializer(children: tuple[TemplateNode, ...]) -> Callable[[], list[
     return _materialize
 
 
-def _build_static_spec(node: TemplateElement) -> _StaticChildrenSpec:
+def _build_static_spec(
+    node: TemplateElement,
+    inner_chunks: tuple[str, ...],
+    inner_plain: str,
+    inner_tags: frozenset[str],
+) -> _StaticChildrenSpec:
     children_tuple = tuple(node.children)
     if len(children_tuple) == 1 and isinstance(children_tuple[0], TemplateText):
         text = _literal_text_str(children_tuple[0])
         return _StaticChildrenSpec(
             spec_id=next_static_spec_id(),
-            html_unscoped=html_module.escape(text),
+            html_unscoped=inner_chunks[0] if inner_chunks else "",
             html_scoped_factory=None,
             single_text=text,
             plain_text=text,
             subtree_tags=frozenset(),
             materialize_children=_make_materializer(children_tuple),
+            fenced_code=None,
         )
-    chunks: list[str] = []
-    cur_buf: list[str] = []
-    plain_parts: list[str] = []
-    tags_acc: set[str] = set()
-    _serialize_static_children(list(children_tuple), chunks, cur_buf, plain_parts, tags_acc)
-    chunks.append("".join(cur_buf))
-    if len(chunks) <= 1:
-        html_unscoped = chunks[0] if chunks else ""
+    if len(inner_chunks) <= 1:
+        html_unscoped = inner_chunks[0] if inner_chunks else ""
         scoped_factory = None
     else:
-        chunk_tuple = tuple(chunks)
-        html_unscoped = "".join(chunk_tuple)
+        html_unscoped = "".join(inner_chunks)
 
-        def _scoped_factory(cid: str, pieces: tuple[str, ...] = chunk_tuple) -> str:
+        def _scoped_factory(cid: str, pieces: tuple[str, ...] = inner_chunks) -> str:
             return f' webcompy-cid-{cid}=""'.join(pieces)
 
         scoped_factory = _scoped_factory
 
+    fenced_code = _extract_fenced_code(node.children) if node.tag_name == "pre" else None
     return _StaticChildrenSpec(
         spec_id=next_static_spec_id(),
         html_unscoped=html_unscoped,
         html_scoped_factory=scoped_factory,
         single_text=None,
-        plain_text="".join(plain_parts),
-        subtree_tags=frozenset(tags_acc),
+        plain_text=inner_plain,
+        subtree_tags=inner_tags,
         materialize_children=_make_materializer(children_tuple),
+        fenced_code=fenced_code,
     )
 
 
-def _analyze_static_subtree(node: TemplateNode) -> bool:
-    """Annotate static subtrees bottom-up and return whether ``node`` can live inside a static parent."""
+def _analyze_static_subtree(node: TemplateNode) -> _SerializedNode | None:
+    """Annotate static subtrees bottom-up and return serialized metadata when eligible."""
     if isinstance(node, TemplateText):
-        return all(isinstance(part, LiteralText) for part in node.parts)
+        if all(isinstance(part, LiteralText) for part in node.parts):
+            raw = _literal_text_str(node)
+            return _SerializedNode((html_module.escape(raw),), raw, frozenset(), False)
+        return None
     if not isinstance(node, TemplateElement):
-        return False
+        return None
 
+    child_serialized: list[_SerializedNode] = []
     children_are_static = True
     for child in node.children:
-        if not _analyze_static_subtree(child):
+        child_res = _analyze_static_subtree(child)
+        if child_res is None:
             children_are_static = False
+        elif children_are_static:
+            child_serialized.append(child_res)
 
     has_boundary = _has_boundary_issue(node)
+    static_attrs = _static_attrs_only(node.attrs)
     has_bind = any(attr.name == ":bind" for attr in node.attrs)
-    if children_are_static and node.children and node.tag_name != "br" and not has_boundary and not has_bind:
-        node._static_children = _build_static_spec(node)
 
-    if has_boundary:
-        return False
-    if _static_attrs_only(node.attrs) is None:
-        return False
-    return children_are_static
+    if node.tag_name == "br":
+        if not has_boundary and static_attrs is not None and children_are_static:
+            return _SerializedNode(("<br>",), "", frozenset(), False)
+        return None
+
+    inner_chunks: tuple[str, ...] = ()
+    inner_plain = ""
+    inner_tags: frozenset[str] = frozenset()
+    if children_are_static and node.children:
+        inner_chunks, inner_plain, inner_tags = _combine_serialized(child_serialized)
+        if not has_boundary and not has_bind:
+            node._static_children = _build_static_spec(node, inner_chunks, inner_plain, inner_tags)
+
+    if has_boundary or static_attrs is None or not children_are_static:
+        return None
+
+    open_parts = [f"<{node.tag_name}"]
+    for name, value in static_attrs.items():
+        open_parts.append(f' {name}="{html_module.escape(value, quote=True)}"')
+    open_prefix = "".join(open_parts)
+    has_cid_barrier = "webcompy-component" in static_attrs
+
+    if node.tag_name in _HTML5_VOID_ELEMENTS:
+        outer_chunks = (f"{open_prefix}>",) if has_cid_barrier else (open_prefix, ">")
+    else:
+        outer_acc = [f"{open_prefix}>"] if has_cid_barrier else [open_prefix, ">"]
+        if inner_chunks:
+            outer_acc[-1] += inner_chunks[0]
+            if len(inner_chunks) > 1:
+                outer_acc.extend(inner_chunks[1:])
+        outer_acc[-1] += f"</{node.tag_name}>"
+        outer_chunks = tuple(outer_acc)
+
+    return _SerializedNode(
+        outer_chunks,
+        inner_plain,
+        inner_tags | {node.tag_name},
+        _is_heading_anchor_ast(node, static_attrs),
+    )
 
 
 def parse_template(source: str) -> list[TemplateNode]:
@@ -584,8 +636,11 @@ def parse_template(source: str) -> list[TemplateNode]:
         names = ", ".join(f"<{t}>" for t in builder.open_tags)
         raise WebComPyException(f"Unclosed element(s) at end of template: {names}")
     roots = builder.roots
-    split_roots = _split_directives_in_children(roots)
-    final_roots = _restructure_directives(split_roots)
+    if builder.has_directive_syntax:
+        split_roots = _split_directives_in_children(roots)
+        final_roots = _restructure_directives(split_roots)
+    else:
+        final_roots = roots
     for root in final_roots:
         _analyze_static_subtree(root)
     return final_roots

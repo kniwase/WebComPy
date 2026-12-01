@@ -152,8 +152,15 @@ def _maybe_replace_code_block(child: Element, *, copyable: bool = False) -> Any 
     if child._tag_name != "pre":
         return None
     if has_unmaterialized_static_children(child):
-        assert child._static_children is not None
-        if "code" not in child._static_children.subtree_tags:
+        spec = child._static_children
+        assert spec is not None
+        if spec.fenced_code is not None:
+            lang, code_text = spec.fenced_code
+            props: dict[str, Any] = {"code": code_text, "lang": lang}
+            if copyable:
+                props["copyable"] = True
+            return CodeBlock(props)  # type: ignore[arg-type]
+        if "code" not in spec.subtree_tags:
             return None
     significant = [c for c in child._children if not (isinstance(c, TextElement) and not c._get_text().strip())]
     if len(significant) != 1:

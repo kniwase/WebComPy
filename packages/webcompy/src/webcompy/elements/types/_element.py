@@ -169,6 +169,7 @@ class ElementBase(ElementWithChildren):
                 return static_node
             self._materialize_static_children()
         node = self._create_node()
+        self._created_fresh_empty_node = True
         self._init_new_node(node)
         return node
 
@@ -318,6 +319,12 @@ class Element(ElementBase):
         for name, value in self._attrs.items():
             _claim_owned_computed(self, f"__attr_{name}", value)
         self._init_children(children)
+
+    def _render_sync(self) -> bool:
+        if type(self) is Element and self._static_children is not None:
+            self._mount_node()
+            return self._static_children is not None and self._static_dom_populated
+        return False
 
     @classmethod
     def _with_static_children(

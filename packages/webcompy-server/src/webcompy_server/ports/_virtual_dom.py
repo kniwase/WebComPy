@@ -305,12 +305,6 @@ class VirtualDOMNode:
         return DOMNodeList(self._children)
 
     @property
-    def firstChild(self) -> DOMNode | None:
-        """Return the first child node, or ``None``."""
-        self._ensure_children_materialized()
-        return self._children[0] if self._children else None
-
-    @property
     def parentNode(self) -> DOMNode | None:
         """Return the parent node."""
         return self._parent

@@ -443,7 +443,7 @@ class TestVirtualDOMNodeLazyInnerHtml:
         assert node.textContent == "hello & world"
         assert node._lazy_inner_html is None
         assert node.childNodes.length == 3
-        span_node = node.firstChild
+        span_node = node.childNodes[0]
         assert isinstance(span_node, FakeDOMNode)
         assert span_node.nodeName == "SPAN"
         assert span_node.getAttribute("class") == "a"

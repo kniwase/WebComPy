@@ -49,6 +49,12 @@ class NewLine(ElementAbstract):
         self._init_new_node(node)
         return node
 
+    def _render_sync(self) -> bool:
+        if type(self) is NewLine:
+            self._mount_node()
+            return True
+        return False
+
     def _create_node(self) -> DOMNode:
         return inject(DOM_PORT_KEY).create_element("br")
 
@@ -121,6 +127,12 @@ class TextElement(ElementAbstract):
         node = self._create_node()
         self._init_new_node(node)
         return node
+
+    def _render_sync(self) -> bool:
+        if type(self) is TextElement:
+            self._mount_node()
+            return True
+        return False
 
     def _create_node(self) -> DOMNode:
         return inject(DOM_PORT_KEY).create_text_node(self._get_text())

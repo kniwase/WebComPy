@@ -109,6 +109,10 @@ def split_text(text: str, *, strict: bool = False) -> list[LiteralText | Hole]:
 
     """
     parts: list[LiteralText | Hole] = []
+    if not text:
+        return parts
+    if "{{" not in text:
+        return [LiteralText(text)]
     buf: list[str] = []
     i = 0
     while i < len(text):

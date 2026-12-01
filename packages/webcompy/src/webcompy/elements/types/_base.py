@@ -180,6 +180,8 @@ class ElementWithChildren(ElementAbstract):
     _preserve_children: bool = False
     _static_children: _StaticChildrenSpec | None = None
     _static_dom_populated: bool = False
+    _created_fresh_empty_node: bool = False
+    _fresh_append_active: bool = False
     __parent: ElementWithChildren
 
     def __init__(self) -> None:
@@ -189,6 +191,8 @@ class ElementWithChildren(ElementAbstract):
         self._event_handlers_added: dict[str, Any] = {}
         self._static_children = None
         self._static_dom_populated = False
+        self._created_fresh_empty_node = False
+        self._fresh_append_active = False
         if not hasattr(self, "_children_list"):
             self._children_list: list[ElementAbstract] = []
 
@@ -236,13 +240,29 @@ class ElementWithChildren(ElementAbstract):
     async def _render(self):
         await super()._render()
         if self._static_children is not None and self._static_dom_populated:
+            self._created_fresh_empty_node = False
             return
-        idx = 0
-        for child in self._children:
-            child._node_idx = idx
-            await child._render()
-            idx += child._node_count
-        if (node := self._get_node()) is not None and not self._preserve_children:
+        from webcompy.elements.types._dynamic import DynamicElement
+
+        fresh_append = self._created_fresh_empty_node and not self._preserve_children
+        self._created_fresh_empty_node = False
+        self._fresh_append_active = fresh_append
+        stayed_fresh = False
+        try:
+            idx = 0
+            for child in self._children:
+                if (isinstance(child, DynamicElement) and child.__class__.__name__ != "FragmentElement") or getattr(
+                    child, "_pending_async_template", None
+                ) is not None:
+                    self._fresh_append_active = False
+                child._node_idx = idx
+                if not child._render_sync():
+                    await child._render()
+                idx += child._node_count
+            stayed_fresh = self._fresh_append_active
+        finally:
+            self._fresh_append_active = False
+        if not stayed_fresh and (node := self._get_node()) is not None and not self._preserve_children:
             extra = node.childNodes.length - self._children_length
             if extra > 0:
                 from webcompy.hydration import record_mismatch
@@ -323,6 +343,8 @@ class ElementWithChildren(ElementAbstract):
         return sum(child._node_count for child in self._children)
 
     def _re_index_children(self, recursive: bool = False):
+        if self._static_children is not None:
+            return
         from webcompy.elements.types._dynamic import DynamicElement
         from webcompy.elements.types._teleport import TeleportElement
 

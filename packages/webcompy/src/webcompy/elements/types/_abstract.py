@@ -63,6 +63,9 @@ class ElementAbstract(SignalReceivable):
         for child in self._children:
             child._invalidate_belonging_component_cache()
 
+    def _render_sync(self) -> bool:
+        return False
+
     async def _render(self):
         self._mount_node()
 
@@ -70,7 +73,10 @@ class ElementAbstract(SignalReceivable):
         if not self._mounted and (node := self._get_node()):
             parent_node = self._parent._get_node()
             if self._mounted is None:
-                if parent_node.childNodes.length <= self._node_idx:
+                if (
+                    getattr(self._parent, "_fresh_append_active", False)
+                    or parent_node.childNodes.length <= self._node_idx
+                ):
                     parent_node.appendChild(node)
                 else:
                     next_node = parent_node.childNodes[self._node_idx]
@@ -201,6 +207,8 @@ class ElementAbstract(SignalReceivable):
         self._mounted = None
 
     def _get_existing_node(self) -> DOMNode | None:
+        if getattr(self._parent, "_fresh_append_active", False):
+            return None
         if not hasattr(self, "_node_idx"):
             return None
         parent_node = self._parent._get_node()

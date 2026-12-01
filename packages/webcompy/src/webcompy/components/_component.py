@@ -35,6 +35,13 @@ _active_app_context: ContextVar[RenderContext | None] = ContextVar("_active_app_
 _app_instance: Any = None
 
 
+def _noop_lifecycle_hook() -> None:
+    return None
+
+
+cast("Any", _noop_lifecycle_hook).__webcompy_noop__ = True
+
+
 def _set_app_instance(app: Any | None) -> None:
     global _app_instance
     _app_instance = app
@@ -294,8 +301,8 @@ class Component(ElementBase):
             "on_before_rendering": hooks.get("on_before_rendering", lambda: None),
             "on_after_rendering": hooks.get("on_after_rendering", lambda: None),
             "on_before_destroy": on_before_destroy_with_scope_cleanup,
-            "on_mounted": hooks.get("on_mounted", lambda: None),
-            "on_unmounted": hooks.get("on_unmounted", lambda: None),
+            "on_mounted": hooks.get("on_mounted", _noop_lifecycle_hook),
+            "on_unmounted": hooks.get("on_unmounted", _noop_lifecycle_hook),
         }
 
     def _prepare_props_for_setup(self, props: Any) -> Any:
@@ -575,6 +582,16 @@ class Component(ElementBase):
             return None
         return super()._hydrate_node()
 
+    def _has_connection_hooks(self) -> bool:
+        if self._pending_async_template is not None:
+            return True
+        prop = getattr(self, "_property", None)
+        if prop is None:
+            return True
+        return (
+            prop.get("on_mounted") is not _noop_lifecycle_hook or prop.get("on_unmounted") is not _noop_lifecycle_hook
+        )
+
     def _bind_custom_element(self, node: DOMNode) -> None:
         generator = self._generator
         if generator is None:
@@ -605,16 +622,17 @@ class Component(ElementBase):
             generator.observed_attributes,
             generator.definition_key,
         )
+        has_conn = self._has_connection_hooks()
         binding = port.bind(
             node,
             observed_attributes=generator.observed_attributes,
-            on_connected=self._on_custom_element_connected,
-            on_disconnected=self._on_custom_element_disconnected,
+            on_connected=self._on_custom_element_connected if has_conn else _noop_lifecycle_hook,
+            on_disconnected=self._on_custom_element_disconnected if has_conn else _noop_lifecycle_hook,
             on_attribute_changed=self._on_custom_element_attribute_changed,
         )
         self._custom_element_binding = binding
         self._sync_observed_attributes(node)
-        if port.is_document_connected(node) and self._pending_async_template is None:
+        if has_conn and port.is_document_connected(node) and self._pending_async_template is None:
             self._schedule_connection_flush()
 
     def _dispose_custom_element_binding(self) -> None:
