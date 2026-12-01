@@ -71,15 +71,17 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `runtime_serving` | `None` | `"cdn"` or `"local"` for PyScript/Pyodide runtime files; defaults via `standalone` when `None` |
 | `standalone` | `False` | Serve runtime, WASM packages, and pure-Python dependencies locally without external CDNs |
 | `wheel_mode` | `"bundled"` | `"bundled"` (single combined wheel) or `"split"` (separate framework and app wheels) |
-| `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during SSG |
+| `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during pre-rendering |
+| `prebuild_dir` | `".webcompy-build"` | Default output directory for `webcompy prebuild` and `webcompy start --prebuilt` |
+| `prerender` | `"none"` | Build-time prerender depth policy for `webcompy prebuild`: `"none"`, `"static"`, or `"all"` |
 | `dist` | `"dist"` | Output directory path for `webcompy generate` (resolved relative to `app_package_path` unless `--dist` overrides) |
 | `static_files_dir` | `"static"` | Static asset directory relative to `app_package_path` |
 | `lockfile_sync_config` | `None` | Optional `LockfileSyncConfig` governing `requirements.txt` and `pyproject.toml` sync |
 | `server` | `WebComPyServerConfig()` | Serving options (`port`, `dev`, `mounts`) |
 | `pwa` | `PWAConfig()` | Progressive Web App manifest, service worker, and runtime caching rules (see [Progressive Web App](/documents/advanced/pwa)) |
-| `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` endpoints served at exact paths and exported during `webcompy generate` |
+| `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` (exported from `webcompy_server` and `webcompy_cli.config`) endpoints served at exact paths and materialized during build/export |
 
-In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
+In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`) and `prerender` (`"none"`, `"static"`, or `"all"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
 
 ## `WebComPyServerConfig` and `LockfileSyncConfig`
 
@@ -119,15 +121,15 @@ Because `WebComPyAppConfig` travels into the browser wheel while `WebComPyBuildC
 WebComPy distinguishes verbatim static assets, virtual static routes, and application resources:
 
 - **Static files (`static_files_dir`)**: Served directly at `/<relative_path>` (and `{base_url}<relative_path>` when `base_url` is non-root) and copied unchanged into `dist/`. Put stylesheets, images, favicons, and `robots.txt` here.
-- **Virtual static routes (`static_routes` + `StaticRoute`)**: Programmatic endpoints generated on demand in `create_asgi_app()` and exported into `dist/` during `webcompy generate`:
+- **Virtual static routes (`static_routes` + `StaticRoute`)**: Programmatic endpoints generated on demand in `create_asgi_app()`, materialized in `webcompy generate` (`dist/<path>`) and `webcompy prebuild` (`<prebuild_dir>/public/<path>`, recorded as `PrebuildStaticRouteMeta` in `prebuild.json`), or overridden dynamically in `create_prebuilt_asgi_app()`:
   - Configure `static_routes` as a zero-argument callable returning a sequence of `StaticRoute(path, handler, media_type=None, cache_control=None)` entries (`handler` may be sync or async and return `str` or `bytes`).
   - Registered as exact ASGI routes (never prefix mounts) before HTML fallback routes, returning `200 OK` without trailing-slash redirects and inferring UTF-8 `text/*` media types when `media_type` is `None`.
   - Paths are validated at startup/build: empty/root paths, `..` traversal, `{`/`}` braces, trailing slashes, `/_webcompy*` reserved prefixes, `index.html`/`404.html`, duplicates, directory-prefix overlaps, and collisions with page routes, PWA outputs, `WebComPyServerConfig.mounts` prefixes, or `static_files_dir` files fail fast with `WebComPyException`.
-  - In `dev` mode, handlers are evaluated per request (`Cache-Control: no-cache, must-revalidate` unless overridden); in `prod` mode, responses cache the rendered bytes per route (`Cache-Control: public, max-age=0, must-revalidate`), synchronous handlers run off the event loop, and `webcompy generate` writes each response body to `dist/<path>` before PWA precache enumeration.
+  - In `dev` mode, handlers are evaluated per request (`Cache-Control: no-cache, must-revalidate` unless overridden); in `prod` mode, responses cache the rendered bytes per route (`Cache-Control: public, max-age=0, must-revalidate`) and synchronous handlers run off the event loop; `webcompy generate` writes each response body to `dist/<path>` and `webcompy prebuild` writes it to `<prebuild_dir>/public/<path>` before PWA precache enumeration.
 - **Package resources (`resources` + `resource_exclude`)**: Walked inside `app_package_path` at startup/build to construct an explicit allow-list for `ServerResourcePort` (`load_text` / `load_bytes`) and `/_webcompy-resource/{path}`:
   - When `resources=None`, the default allow-list matches `**/*.html`, `**/*.css`, `**/*.md`, `**/*.svg`, and `**/*.txt` (matching both top-level files and nested subdirectories).
   - Setting `resources=[]` disables resource scanning and yields an empty allow-list.
-  - Directories named `__pycache__`, `.git`, and `.webcompy_modules` plus `.pyc` and `.tmp` files are always excluded.
+  - Directories named `__pycache__`, `.git`, `.webcompy_modules`, `.webcompy-build`, `.staging-*`, plus `.pyc` and `.tmp` files (and the configured `prebuild_dir` / `dist` directories) are always excluded from both resource scanning and wheel packaging.
   - Requests for paths outside the allow-list receive HTTP `404`, and traversal outside `app_package_path` is rejected with `403`.
   - Setting `resource_transfer="all-text"` pre-embeds allow-listed text files (`.md`, `.markdown`, `.txt`, `.json`, `.csv`, `.yaml`, `.yml`, `.toml`, `.svg`, `.html`, `.xml`) into every SSG HTML payload so route transitions avoid extra network requests (emitting a warning if any single text file exceeds 256 KiB or the combined set exceeds 1 MiB).
 

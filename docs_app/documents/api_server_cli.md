@@ -19,7 +19,7 @@ API reference for server integration (`webcompy_server`), CLI build and server c
 def configure_server_context(
     app: WebComPyApp,
     *,
-    resource_port: ServerResourcePort | None = None,
+    resource_port: ResourcePort | None = None,
     root_app: ASGIApp | None = None,
 ) -> None
 ```
@@ -33,7 +33,7 @@ Sets `ServerRenderContext` as the application's render context class and install
 **Args:**
 
 - `app`: Application to switch to server-side rendering.
-- `resource_port`: Optional `ServerResourcePort` serving app-package resources; when `None`, any existing resource port is left unchanged.
+- `resource_port`: Optional `ResourcePort` serving app-package resources; when `None`, any existing resource port is left unchanged.
 - `root_app`: Optional host ASGI application used for self-site fetches. When given, page routes under the configured base URL are blocked during SSR to prevent recursive self-fetches, and the fetch port is marked as embedded.
 
 ### create_asgi_app
@@ -44,6 +44,8 @@ def create_asgi_app(
     build_config: WebComPyBuildConfig,
     *,
     mode: Literal['prod', 'dev'] = 'prod',
+    prebuilt_dir: str | Path | None = None,
+    serve_assets: bool = True,
 ) -> _ServingApp
 ```
 
@@ -51,7 +53,7 @@ Key: `webcompy_cli._server:create_asgi_app` · Exports: `from webcompy_cli impor
 
 Create the ASGI application for serving the WebComPy app.
 
-Resolves build artifacts, wires static, asset, and resource routes, and mounts the HTML and optional RPC and dev-reload routes.
+When `prebuilt_dir` is omitted, resolves build artifacts, wires static, asset, and resource routes, and mounts the HTML and optional RPC and dev-reload routes. When `prebuilt_dir` is given, loads `PrebuildManifest` without running `resolve_build_artifacts()`.
 
 See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 
@@ -60,8 +62,49 @@ See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 - `app`: Application instance to serve.
 - `build_config`: Build configuration controlling artifact resolution.
 - `mode`: Serving mode, `"prod"` or `"dev"`.
+- `prebuilt_dir`: Optional directory containing prebuilt artifacts. When provided, `mode="dev"` is rejected, build-time artifact resolution is skipped, and `build_config.static_routes` is not re-evaluated because materialized static routes are served from the prebuilt `public/` directory (use `webcompy_server.create_prebuilt_asgi_app(..., static_routes=...)` when runtime static-route overrides are needed).
+- `serve_assets`: Whether asset and prebuilt static routes should be served by the ASGI application.
 
-**Returns:** A `_ServingApp` wrapping the ASGI app and its artifacts.
+**Returns:** A `_ServingApp` wrapping the ASGI app and its serving metadata.
+
+**Raises:**
+
+- `WebComPyException`: If `prebuilt_dir` is combined with `mode="dev"`, or if manifest/mount/route validation fails.
+
+### create_prebuilt_asgi_app
+
+```python
+def create_prebuilt_asgi_app(
+    app: WebComPyApp,
+    prebuilt: str | Path | PrebuildManifest | None = None,
+    *,
+    mounts: Mapping[str, ASGIApp] | Callable[[], Mapping[str, ASGIApp] | None] | None = None,
+    static_routes: Sequence[StaticRoute] | Callable[[], Sequence[StaticRoute] | None] | None = None,
+    root_app: ASGIApp | None = None,
+    serve_assets: bool = True,
+    resource_port: ResourcePort | None = None,
+    resources_dir: str | Path | None = None,
+) -> ASGIApp
+```
+
+Key: `webcompy_server._asgi:create_prebuilt_asgi_app` · Exports: `from webcompy_server import create_prebuilt_asgi_app`
+
+Create a production ASGI application from prebuilt artifacts.
+
+Loads and validates build metadata in O(1) without rewriting lockfiles, rebuilding wheels, hashing assets, or pulling CLI/dev dependencies. Fails fast with `WebComPyException` if `prebuilt` is omitted without `WEBCOMPY_PREBUILT_DIR` set, if manifest validation fails, or if mount, static-route, or asset checks detect an invalid configuration.
+
+**Args:**
+
+- `app`: Target `WebComPyApp` instance to serve.
+- `prebuilt`: Path to the prebuild directory, an in-memory `PrebuildManifest` instance, or `None` to read from `WEBCOMPY_PREBUILT_DIR`.
+- `mounts`: Optional mapping (or zero-argument callable returning a mapping) of path prefixes to sub-mounted ASGI applications.
+- `static_routes`: Optional sequence (or callable returning a sequence) of dynamic `StaticRoute` overrides registered at runtime.
+- `root_app`: Optional host ASGI application for single-call embedded self-site fetch wiring.
+- `serve_assets`: Whether this ASGI app serves files from `<prebuilt_dir>/public`. Set `False` when static assets and pre-rendered HTML are offloaded to a CDN or edge asset layer.
+- `resource_port`: Optional custom `ResourcePort` used during SSR.
+- `resources_dir`: Optional directory overriding where disk-backed resources are read from during SSR.
+
+**Returns:** Configured Starlette `ASGIApp` ready for Uvicorn, Mangum, Cloudflare Workers ASGI, or mounting into a host application.
 
 ### discover_config
 
@@ -101,6 +144,7 @@ async def generate_html(
     pwa_enabled: bool = False,
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
+    preloaded_loading_template: str | None = None,
 )
 ```
 
@@ -124,6 +168,7 @@ Generate the full HTML document for the application.
 - `pwa_enabled`: Whether to inject PWA manifest and worker registration.
 - `asset_hashes`: Optional mapping of relative asset paths (without leading slash) to short content hashes appended as `?v=<hash>` to matching same-origin `<link href>` and `<script src>` URLs.
 - `resource_version`: Optional aggregate digest for allow-listed package resources, emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
+- `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -148,6 +193,28 @@ See https://webcompy.net/llms.txt for LLM-readable SSG CLI docs.
 **Raises:**
 
 - `WebComPyException`: If fetching a registered virtual static route fails with a non-200 HTTP status.
+
+### load_prebuild_manifest
+
+```python
+def load_prebuild_manifest(prebuilt_dir: str | Path) -> PrebuildManifest
+```
+
+Key: `webcompy_server._prebuild:load_prebuild_manifest` · Exports: `from webcompy_server import load_prebuild_manifest`
+
+Load a `PrebuildManifest` from a prebuilt artifact directory.
+
+Reads only `<prebuilt_dir>/prebuild.json` without computing file hashes, fetching remote resources, or modifying the filesystem.
+
+**Args:**
+
+- `prebuilt_dir`: Directory produced by `webcompy prebuild`.
+
+**Returns:** Loaded immutable `PrebuildManifest` bound to `prebuilt_dir`.
+
+**Raises:**
+
+- `WebComPyException`: If the directory or `prebuild.json` is missing, unreadable, malformed JSON, or uses an unsupported schema version.
 
 ### LockfileSyncConfig
 
@@ -239,6 +306,255 @@ An icon entry in the Web App Manifest.
 - `type`: Optional MIME type of the icon resource.
 - `purpose`: Optional icon purpose.
 
+### prebuild_app
+
+```python
+def prebuild_app(
+    app: WebComPyApp,
+    build_config: WebComPyBuildConfig,
+    *,
+    output_dir: str | Path | None = None,
+    emit_python_path: str | Path | None = None,
+    embed_resources: bool = True,
+) -> Path
+```
+
+Key: `webcompy_cli._prebuild:prebuild_app` · Exports: `from webcompy_cli import prebuild_app`
+
+Resolve build artifacts once and materialize an atomic prebuild directory.
+
+Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten framework CSS, static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place. Rejects dangerous `output_dir` targets or `emit_python_path` values inside `build_config.app_package_path` with `WebComPyCliException`, and propagates `WebComPyException` on asset, template, static-route, or prerender errors without corrupting any existing prebuild directory.
+
+**Args:**
+
+- `app`: Target `WebComPyApp` instance to prebuild.
+- `build_config`: Build configuration describing packaging, resources, `prebuild_dir`, and `prerender` depth.
+- `output_dir`: Optional output directory override. Relative paths resolve against `build_config.app_package_path`.
+- `emit_python_path`: Optional output path for a standalone Python manifest module. Must resolve outside `build_config.app_package_path`.
+- `embed_resources`: Whether allow-listed resources are embedded in-memory when emitting a standalone Python manifest module.
+
+**Returns:** Resolved path to the materialized prebuild directory.
+
+### PREBUILD_MANIFEST_FILENAME
+
+```python
+PREBUILD_MANIFEST_FILENAME: Final[str] = 'prebuild.json'
+```
+
+Key: `webcompy_server._prebuild:PREBUILD_MANIFEST_FILENAME` · Exports: `from webcompy_server import PREBUILD_MANIFEST_FILENAME`
+
+Filename of the serialized prebuild manifest in a prebuilt directory.
+
+### PREBUILD_SCHEMA_VERSION
+
+```python
+PREBUILD_SCHEMA_VERSION: Final[int] = 1
+```
+
+Key: `webcompy_server._prebuild:PREBUILD_SCHEMA_VERSION` · Exports: `from webcompy_server import PREBUILD_SCHEMA_VERSION`
+
+Current JSON schema version for serialized `prebuild.json` manifests.
+
+### PrebuildManifest
+
+```python
+class PrebuildManifest:
+    schema_version: int
+    webcompy_version: str
+    pyscript_version: str
+    app_package_name: str
+    app_version: str
+    base_url: str
+    wheel_mode: Literal['bundled', 'split']
+    wheel_filename: str
+    fw_wheel_filename: str
+    extra_wheel_filenames: tuple[str, ...] | None
+    pyodide_package_names: tuple[str, ...]
+    wasm_serving: Literal['cdn', 'local']
+    wasm_asset_files: Mapping[str, str]
+    runtime_serving: Literal['cdn', 'local']
+    runtime_asset_files: tuple[str, ...]
+    lockfile_url: str | None
+    resource_allow_list: tuple[str, ...]
+    resource_version: str | None
+    static_files: tuple[str, ...]
+    static_routes: tuple[PrebuildStaticRouteMeta, ...]
+    asset_hashes: Mapping[str, str]
+    pwa_enabled: bool
+    loading_template_html: str | None
+    prerender_mode: Literal['none', 'static', 'all']
+    prerendered_routes: Mapping[str, str]
+    has_404_html: bool
+    ssr_enabled: bool
+    prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
+    embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
+```
+
+Key: `webcompy_server._prebuild:PrebuildManifest` · Exports: `from webcompy_server import PrebuildManifest`
+
+Immutable metadata describing prebuilt WebComPy deployment artifacts.
+
+Produced by build-time prebuild tooling and consumed by the runtime ASGI loader to start without rebuilding wheels, hashing assets, or writing to the filesystem.
+
+**Args:**
+
+- `schema_version`: Prebuild manifest schema version.
+- `webcompy_version`: Version of `webcompy` used when prebuilding.
+- `pyscript_version`: Target PyScript runtime version.
+- `app_package_name`: Importable name of the application package.
+- `app_version`: Application version used for wheel/cache keys.
+- `base_url`: Normalized application base URL (e.g. `"/"` or `"/app/"`).
+- `wheel_mode`: Wheel bundling mode (`"bundled"` or `"split"`).
+- `wheel_filename`: Filename of the generated application wheel.
+- `fw_wheel_filename`: Filename of the framework wheel in split mode, else `""`.
+- `extra_wheel_filenames`: Additional wheel filenames in split mode, or `None`.
+- `pyodide_package_names`: Additional Pyodide/WASM package names.
+- `wasm_serving`: WASM package serving mode (`"cdn"` or `"local"`).
+- `wasm_asset_files`: Mapping from package name to local wheel filename.
+- `runtime_serving`: PyScript/Pyodide runtime serving mode (`"cdn"` or `"local"`).
+- `runtime_asset_files`: Relative runtime asset paths stored under `_webcompy-assets`.
+- `lockfile_url`: Explicit Pyodide lockfile URL when applicable, else `None`.
+- `resource_allow_list`: Allow-listed package-relative resource paths.
+- `resource_version`: Aggregate resource hash digest for `<meta>`, or `None`.
+- `static_files`: Relative paths copied from the static files directory.
+- `static_routes`: Materialized virtual static route descriptors.
+- `asset_hashes`: Content hashes for framework UI stylesheets and static files.
+- `pwa_enabled`: Whether PWA manifest and Service Worker outputs were enabled.
+- `loading_template_html`: Pre-resolved custom loading template markup, or `None`.
+- `prerender_mode`: Configured prerender depth (`"none"`, `"static"`, or `"all"`).
+- `prerendered_routes`: Mapping from normalized route path to HTML path under `public/`.
+- `has_404_html`: Whether `public/404.html` was emitted.
+- `ssr_enabled`: Whether dynamic per-request SSR remains active at runtime.
+- `prebuilt_dir`: Optional directory on disk containing `prebuild.json` and `public/`.
+- `embedded_resources`: Optional in-memory resource bytes for zero-FS deployments.
+
+**Attributes:**
+
+- `schema_version`: Manifest schema version integer.
+- `webcompy_version`: Framework version string recorded at build time.
+- `pyscript_version`: PyScript version string required at runtime.
+- `app_package_name`: Importable application package name.
+- `app_version`: Resolved application version string.
+- `base_url`: Normalized application base URL.
+- `wheel_mode`: Wheel bundling mode (`"bundled"` or `"split"`).
+- `wheel_filename`: Application wheel filename.
+- `fw_wheel_filename`: Framework wheel filename in split mode, else empty string.
+- `extra_wheel_filenames`: Extra preloaded wheel filenames, or `None`.
+- `pyodide_package_names`: Extra Pyodide/WASM packages loaded by PyScript.
+- `wasm_serving`: Local or CDN WASM serving mode.
+- `wasm_asset_files`: Immutable mapping of package names to wheel filenames.
+- `runtime_serving`: Local or CDN PyScript runtime serving mode.
+- `runtime_asset_files`: Relative asset paths under the PyScript runtime prefix.
+- `lockfile_url`: Lockfile URL override or `None`.
+- `resource_allow_list`: Tuple of allow-listed relative resource paths.
+- `resource_version`: Deterministic aggregate resource version digest or `None`.
+- `static_files`: Relative static file paths present in `public/`.
+- `static_routes`: Materialized virtual static route descriptors.
+- `asset_hashes`: Immutable mapping of asset paths to short SHA-256 hashes.
+- `pwa_enabled`: Whether PWA outputs were generated.
+- `loading_template_html`: Pre-resolved custom loading template HTML or `None`.
+- `prerender_mode`: Build-time prerender depth setting.
+- `prerendered_routes`: Immutable mapping from normalized route paths to `public/` HTML files.
+- `has_404_html`: Whether `public/404.html` exists.
+- `ssr_enabled`: Whether dynamic SSR fallback is enabled at runtime.
+- `prebuilt_dir`: Resolved root prebuild directory when loaded from disk, or `None`.
+- `embedded_resources`: Immutable mapping of embedded resource bytes, or `None`.
+
+#### Members
+
+**`from_dict`** (method)
+
+```python
+@classmethod
+def from_dict(
+    cls,
+    data: Mapping[str, Any],
+    *,
+    prebuilt_dir: Path | None = None,
+    embedded_resources: Mapping[str, bytes] | None = None,
+) -> PrebuildManifest
+```
+
+Deserialize and validate schema fields into a `PrebuildManifest`.
+
+**Args:**
+
+- `data`: Deserialized JSON manifest dictionary.
+- `prebuilt_dir`: Optional directory path owning this manifest on disk.
+- `embedded_resources`: Optional pre-loaded resource byte map for zero-FS deployments.
+
+**Returns:** Immutable `PrebuildManifest` instance.
+
+**Raises:**
+
+- `WebComPyException`: If `schema_version` is unsupported or any manifest field has an invalid type or value.
+
+**`to_dict`** (method)
+
+```python
+def to_dict(self) -> dict[str, Any]
+```
+
+Serialize the manifest to a JSON-compatible dictionary.
+
+**Returns:** JSON-serializable representation conforming to `schema_version == 1`.
+
+### PrebuildStaticRouteMeta
+
+```python
+class PrebuildStaticRouteMeta:
+    path: str
+    media_type: str
+    cache_control: str
+```
+
+Key: `webcompy_server._prebuild:PrebuildStaticRouteMeta` · Exports: `from webcompy_server import PrebuildStaticRouteMeta`
+
+Serialized metadata for a materialized virtual static route.
+
+**Args:**
+
+- `path`: Normalized relative URL path (no leading slash).
+- `media_type`: Resolved MIME content type.
+- `cache_control`: Resolved `Cache-Control` response header value.
+
+**Attributes:**
+
+- `path`: Normalized relative URL path.
+- `media_type`: Resolved MIME content type.
+- `cache_control`: Resolved `Cache-Control` header value.
+
+#### Members
+
+**`from_dict`** (method)
+
+```python
+@classmethod
+def from_dict(cls, data: Mapping[str, Any]) -> PrebuildStaticRouteMeta
+```
+
+Deserialize route metadata from a dictionary.
+
+**Args:**
+
+- `data`: Mapping containing `path`, `media_type`, and `cache_control` string entries.
+
+**Returns:** Parsed `PrebuildStaticRouteMeta` instance.
+
+**Raises:**
+
+- `WebComPyException`: If any required field is missing or invalid.
+
+**`to_dict`** (method)
+
+```python
+def to_dict(self) -> dict[str, str]
+```
+
+Serialize route metadata to a JSON-compatible dictionary.
+
+**Returns:** Dictionary containing `path`, `media_type`, and `cache_control`.
+
 ### PWAConfig
 
 ```python
@@ -319,6 +635,10 @@ Run the development or production ASGI server.
 **Args:**
 
 - `app`: Application instance to serve. When `None`, the configuration is discovered via `discover_config` and CLI flags override the build and server options.
+
+**Raises:**
+
+- `WebComPyCliException`: When `--prebuilt` is combined with `--dev` or build-time override CLI flags.
 
 ### RuntimeCachingRule
 
@@ -404,11 +724,11 @@ class StaticRoute:
     cache_control: str | None = None
 ```
 
-Key: `webcompy_cli.config._build_config:StaticRoute` · Exports: `from webcompy_cli.config import StaticRoute`
+Key: `webcompy_server._static_route:StaticRoute` · Exports: `from webcompy_cli.config import StaticRoute`, `from webcompy_server import StaticRoute`
 
 Programmatic virtual static endpoint served alongside the app.
 
-Registered as an exact ASGI route during `create_asgi_app` and exported into the build output directory by `generate_static_site`. Production mode caches rendered bytes per route, whereas development mode evaluates the handler on every request.
+Registered as an exact ASGI route during serving and materialized into static or prebuild output directories during builds. Production mode caches rendered bytes per route, whereas development mode evaluates the handler on every request.
 
 **Args:**
 
@@ -423,6 +743,16 @@ Registered as an exact ASGI route during `create_asgi_app` and exported into the
 - `handler`: Zero-argument sync or async content producer.
 - `media_type`: Explicit MIME type override, or `None` for inference.
 - `cache_control`: Explicit `Cache-Control` override, or `None`.
+
+### WEBCOMPY_PREBUILT_DIR_ENV
+
+```python
+WEBCOMPY_PREBUILT_DIR_ENV: Final[str] = 'WEBCOMPY_PREBUILT_DIR'
+```
+
+Key: `webcompy_server._asgi:WEBCOMPY_PREBUILT_DIR_ENV` · Exports: `from webcompy_server import WEBCOMPY_PREBUILT_DIR_ENV`
+
+Environment variable consulted when `prebuilt` is omitted.
 
 ### WebComPyBuildConfig
 
@@ -443,6 +773,8 @@ class WebComPyBuildConfig:
     resource_transfer: Literal['used', 'all-text'] = 'used'
     dist: str = 'dist'
     static_files_dir: str = 'static'
+    prebuild_dir: str = '.webcompy-build'
+    prerender: Literal['none', 'static', 'all'] = 'none'
     lockfile_sync_config: LockfileSyncConfig | None = None
     server: WebComPyServerConfig = field(default_factory=WebComPyServerConfig)
     pwa: PWAConfig = field(default_factory=PWAConfig)
@@ -472,6 +804,8 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `resource_transfer`: How resource files are transferred to the browser.
 - `dist`: Output directory for the static site.
 - `static_files_dir`: Directory housing static files relative to the app package path.
+- `prebuild_dir`: Default directory for materialized prebuild outputs, resolved relative to `app_package_path` when relative.
+- `prerender`: Build-time prerender depth policy (`"none"`, `"static"`, or `"all"`).
 - `lockfile_sync_config`: Configuration for lock file synchronization.
 - `server`: Server configuration.
 - `pwa`: Progressive Web App build configuration.
@@ -496,6 +830,8 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `resource_transfer`: How resource files are transferred.
 - `dist`: Output directory for the static site.
 - `static_files_dir`: Directory housing static files.
+- `prebuild_dir`: Default output directory for prebuilt artifacts.
+- `prerender`: Build-time prerender depth policy.
 - `lockfile_sync_config`: Configuration for lock file synchronization.
 - `server`: Server configuration.
 - `pwa`: Progressive Web App build configuration.
@@ -3272,6 +3608,82 @@ Defer a callback to the next macrotask (via `setTimeout(callback, 0)`).
 
 - `callback`: Zero-argument callable to execute.
 
+### InMemoryServerResourcePort
+
+```python
+class InMemoryServerResourcePort(ResourcePort):
+    def __init__(self, resources: Mapping[str, bytes], allow_list: frozenset[str]) -> None
+```
+
+Key: `webcompy_server.ports._resource:InMemoryServerResourcePort` · Exports: `from webcompy_server import InMemoryServerResourcePort`, `from webcompy_server.ports import InMemoryServerResourcePort`
+
+In-memory server resource port backed by embedded prebuild bytes.
+
+Serves allow-listed resources with zero filesystem I/O while keeping recorded hydration resources strictly isolated per `.fresh()` clone.
+
+**Args:**
+
+- `resources`: Mapping from package-relative POSIX paths to raw bytes.
+- `allow_list`: Set of allowed package-relative POSIX paths.
+
+#### Members
+
+**`fresh`** (method)
+
+```python
+def fresh(self) -> InMemoryServerResourcePort
+```
+
+Create a per-request clone sharing the immutable embedded bytes map.
+
+**Returns:** New `InMemoryServerResourcePort` with empty per-request recordings.
+
+**`get_recorded_resources`** (method)
+
+```python
+def get_recorded_resources(self) -> dict[str, bytes]
+```
+
+Return recorded resource contents for the current request context.
+
+**Returns:** Mapping of loaded relative paths to raw byte contents.
+
+**`load_bytes`** (async_method)
+
+```python
+async def load_bytes(self, path: str) -> bytes
+```
+
+Load an embedded binary resource from memory.
+
+**Args:**
+
+- `path`: Relative POSIX resource path.
+
+**Returns:** Binary content of the resource.
+
+**Raises:**
+
+- `ResourceNotFoundError`: If the resource is missing or outside the allow-list.
+
+**`load_text`** (async_method)
+
+```python
+async def load_text(self, path: str) -> str
+```
+
+Load an embedded UTF-8 text resource from memory.
+
+**Args:**
+
+- `path`: Relative POSIX resource path.
+
+**Returns:** Decoded UTF-8 text content of the resource.
+
+**Raises:**
+
+- `ResourceNotFoundError`: If the resource is missing, not UTF-8, or outside the allow-list.
+
 ### MARKDOWN_PORT_KEY
 
 ```python
@@ -4267,17 +4679,30 @@ Return whether the user prefers reduced motion.
 
 ```python
 class ServerResourcePort(ResourcePort):
-    def __init__(self, app_package_path: Path, allow_list: frozenset[str]) -> None
+    def __init__(
+        self,
+        app_package_path: Path,
+        allow_list: frozenset[str],
+        *,
+        cache: bool = False,
+        _shared_cache: dict[str, bytes] | None = None,
+    ) -> None
 ```
 
 Key: `webcompy_server.ports._resource:ServerResourcePort` · Exports: `from webcompy_server import ServerResourcePort`, `from webcompy_server.ports import ServerResourcePort`
 
-Server-side resource loader that reads files from the app package.
+Server-side resource loader that reads files from an app or public directory.
 
 **Args:**
 
-- `app_package_path`: Filesystem path of the app package root.
-- `allow_list`: Set of allowed relative resource paths.
+- `app_package_path`: Filesystem root for relative resource resolution.
+- `allow_list`: Set of allowed package-relative POSIX paths.
+- `cache`: Whether to share loaded byte payloads across `.fresh()` clones. When `False` (default), every load reads directly from disk.
+- `_shared_cache`: Internal shared cache passed across `.fresh()` clones.
+
+**Attributes:**
+
+- `cache`: Whether cross-request byte caching is enabled.
 
 #### Members
 
@@ -4287,9 +4712,9 @@ Server-side resource loader that reads files from the app package.
 def fresh(self) -> ServerResourcePort
 ```
 
-Create a fresh port sharing the same configuration.
+Create a per-request clone with an empty recorded-resource buffer.
 
-**Returns:** New `ServerResourcePort` with the same paths.
+**Returns:** New `ServerResourcePort` with isolated per-request recording state.
 
 **`get_recorded_resources`** (method)
 
@@ -4297,9 +4722,9 @@ Create a fresh port sharing the same configuration.
 def get_recorded_resources(self) -> dict[str, bytes]
 ```
 
-Return recorded resource contents.
+Return recorded resource contents for the current request context.
 
-**Returns:** Mapping of paths to recorded byte contents.
+**Returns:** Mapping of loaded relative paths to raw byte contents.
 
 **`load_bytes`** (async_method)
 
@@ -4311,13 +4736,13 @@ Load a binary resource.
 
 **Args:**
 
-- `path`: Relative resource path.
+- `path`: Relative POSIX resource path.
 
 **Returns:** Binary content of the resource.
 
 **Raises:**
 
-- `ResourceNotFoundError`: If the resource is missing or invalid.
+- `ResourceNotFoundError`: If the resource is missing, unreadable, or outside the allow-list.
 
 **`load_text`** (async_method)
 
@@ -4325,17 +4750,17 @@ Load a binary resource.
 async def load_text(self, path: str) -> str
 ```
 
-Load a text resource.
+Load a UTF-8 text resource.
 
 **Args:**
 
-- `path`: Relative resource path.
+- `path`: Relative POSIX resource path.
 
-**Returns:** Text content of the resource.
+**Returns:** Decoded UTF-8 text content of the resource.
 
 **Raises:**
 
-- `ResourceNotFoundError`: If the resource is missing or invalid.
+- `ResourceNotFoundError`: If the resource is missing, unreadable, invalid UTF-8, or outside the allow-list.
 
 ### ServerTransitionPort
 

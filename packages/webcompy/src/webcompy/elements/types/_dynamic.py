@@ -49,14 +49,14 @@ def _hydration_render(child: ElementAbstract) -> Coroutine[Any, Any, None]:
 
 
 def _run_refresh_sync(refresh: Callable[..., Coroutine[Any, Any, Any]], *args: Any) -> None:
-    from webcompy.utils._environment import ENVIRONMENT
+    from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN
 
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         asyncio.run(refresh(*args))
     else:
-        if ENVIRONMENT == "pyscript":
+        if IS_EMSCRIPTEN or ENVIRONMENT == "pyscript":
             from webcompy.aio._aio import _log_error, aio_run
 
             async def _safe_refresh() -> None:

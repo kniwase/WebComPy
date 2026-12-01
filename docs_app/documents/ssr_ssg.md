@@ -7,7 +7,7 @@ description: Understand WebComPy's dual-environment render pipeline, dev/prod/ge
 
 WebComPy runs the same Python component tree in two environments: standard CPython on the server to produce complete HTML during server-side rendering (SSR) and static site generation (SSG), and PyScript/Emscripten in the browser to adopt those DOM nodes and handle live user interaction.
 
-Use SSR when requests need per-visit server rendering or live server endpoints alongside pre-rendered HTML; use SSG (`webcompy generate`) when every route can be pre-rendered into static HTML files for CDN or static hosting. Both paths execute through the exact same `create_asgi_app()` pipeline so server output and static build output match byte for byte.
+Use SSR when requests need per-visit server rendering or live server endpoints alongside pre-rendered HTML; use SSG (`webcompy generate`) when every route can be pre-rendered into static HTML files for CDN or static hosting; or use build-once prebuild (`webcompy prebuild` + `WebComPyBuildConfig.prerender`) when deploying prebuilt SSR, hybrid static+SSR, or full SSG alongside live RPC/API endpoints on traditional servers, FaaS containers, or Emscripten/edge Workers. Both build-time paths execute through the exact same `create_asgi_app()` pipeline so live server output and static build output match byte for byte.
 
 ## The dual-environment pipeline
 
@@ -61,6 +61,20 @@ During static site generation, `generate_static_site()` resolves build artifacts
 - **Lifecycle teardown**: `send_html()` wraps rendering in `try ... finally: ctx.dispose()`. Even if rendering fails halfway, DI child scopes, `EffectScope`s, and consumer subscriptions are always released.
 
 In hash mode on the server (`create_asgi_app` + `run_server`), `/` is pre-rendered once synchronously before `uvicorn` starts serving requests (`_pre_render_hash_mode_html`). If pre-rendering fails during startup, the exception propagates immediately and the server aborts cleanly instead of starting with broken HTML.
+
+## Build-once prebuild & unified `prerender` depth
+
+For production servers and serverless targets where runtime wheel compilation, asset hashing, or disk writes should not occur on cold start, run `python -m webcompy prebuild` (`prebuild_app`) ahead of time. `WebComPyBuildConfig.prerender` (`"none" | "static" | "all"`, defaulting to `"none"`) combines with per-route `RouterPage(..., prerender=True | False)` overrides to decide what HTML is baked into `<prebuilt_dir>/public/` and whether runtime SSR stays active (`ssr_enabled` in `prebuild.json`):
+
+| `prerender` (`WebComPyBuildConfig`) | Materialized HTML in `public/` | Dynamic fallback / `404.html` | Runtime SSR active (`ssr_enabled`) |
+|---|---|---|---|
+| `"none"` (default) | Only routes whose innermost chain sets `prerender=True` | No `404.html` generated | Always `True` |
+| `"static"` (hybrid) | All enumerable routes not marked `prerender=False`, plus `404.html` (history mode) | Unmatched paths use dynamic SSR when `ssr_enabled=True`, else `404.html` (`404`) | `True` if any route is omitted (`prerender=False` or unenumerated `{param}`), else `False` |
+| `"all"` | Every declared route plus `404.html` (history mode; fails build if any route lacks `path_params` or sets `prerender=False`) | `404.html` served with HTTP `404` for unmatched HTML requests | `False` (zero per-request SSR overhead; live RPC and `mounts` stay active) |
+
+In nested route hierarchies (`children`), the innermost explicit boolean `prerender` along a route's chain overrides parent layouts; omitted routes inherit `build_config.prerender`. During build-time pre-rendering inside `prebuild_app()`, WebComPy temporarily enforces the fail-fast `"ssg"` error policy without mutating `app` after completion.
+
+In hash mode, `prerender="none"` leaves SSR shell rendering enabled (`ssr_enabled=True`), while `"static"` and `"all"` bake `public/index.html` and set `ssr_enabled=False`.
 
 ## Self-site fetches and blocked paths
 

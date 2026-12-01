@@ -918,6 +918,20 @@ Current match for the active path.
 
 - `Exception`: If route matching raises and no `on_route_error` handler suppresses the error.
 
+**`get_route_prerender`** (method)
+
+```python
+def get_route_prerender(self, index: int) -> bool | None
+```
+
+Return the effective per-route prerender override for route *index*.
+
+**Args:**
+
+- `index`: Index into the flattened route table.
+
+**Returns:** `True` or `False` when an explicit `prerender` setting applies to the route, or `None` when no ancestor or leaf page specified one.
+
 **`preload_lazy_routes`** (method)
 
 ```python

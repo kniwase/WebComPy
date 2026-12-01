@@ -1,38 +1,30 @@
 """ASGI application factory and development server runner."""
 
 import asyncio
-import inspect
 import json
 import logging
 import mimetypes
 import os
 import sys
-from collections.abc import Sequence
 from functools import partial
 from importlib import import_module
-from operator import truth
-from re import compile as re_compile
-from re import escape as re_escape
+from pathlib import Path
 from typing import Any, Literal, cast
 
 import aiofiles
 import uvicorn
 from sse_starlette.sse import EventSourceResponse
-from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import FileResponse, HTMLResponse, Response
-from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
+from starlette.responses import FileResponse, Response
+from starlette.routing import BaseRoute, Route
 from starlette.types import ASGIApp
 
 from webcompy.app._app import WebComPyApp
-from webcompy.di import inject
 from webcompy.exception import WebComPyException
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-from webcompy.rpc._registry import ProcedureRegistry
-from webcompy.ui.theme._server import read_theme_from_cookie
 from webcompy_cli._argparser import get_params
 from webcompy_cli._build import BuildArtifacts, resolve_build_artifacts
+from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._pwa import (
     MANIFEST_FILENAME,
     MANIFEST_MEDIA_TYPE,
@@ -45,9 +37,17 @@ from webcompy_cli._pwa import (
 )
 from webcompy_cli._static_files import get_static_files
 from webcompy_cli._utils import discover_config
-from webcompy_cli.config._build_config import StaticRoute, WebComPyBuildConfig
-from webcompy_server._context import ServerRenderContext
+from webcompy_cli.config._build_config import WebComPyBuildConfig
+from webcompy_server._asgi import (
+    WEBCOMPY_PREBUILT_DIR_ENV,
+    _assemble_ssr_asgi,
+    _build_dynamic_static_routes,
+    _build_prebuilt_serving_components,
+    _resolve_mounts,
+    _resolve_static_routes,
+)
 from webcompy_server._html import PYSCRIPT_VERSION, generate_html, get_runtime_asset_prefix
+from webcompy_server._prebuild import load_prebuild_manifest
 
 _DEV_SERVER_ARGS_ENV = "_WEBCOMPY_DEV_SERVER_ARGS"
 _logger = logging.getLogger(__name__)
@@ -57,163 +57,25 @@ class _ServingApp:
     asgi: ASGIApp
     html_generator: partial[Any]
     hash_cache: list[str]
-    artifacts: BuildArtifacts
+    artifacts: BuildArtifacts | None
     static_route_paths: tuple[str, ...]
+    needs_hash_prerender: bool
 
     def __init__(
         self,
         asgi: ASGIApp,
         html_generator: partial[Any],
         hash_cache: list[str],
-        artifacts: BuildArtifacts,
+        artifacts: BuildArtifacts | None = None,
         static_route_paths: tuple[str, ...] = (),
+        needs_hash_prerender: bool = True,
     ) -> None:
         self.asgi = asgi
         self.html_generator = html_generator
         self.hash_cache = hash_cache
         self.artifacts = artifacts
         self.static_route_paths = static_route_paths
-
-
-def _normalize_mount_prefix(prefix: str) -> str:
-    return "/" + prefix.strip("/") if prefix.strip("/") else "/"
-
-
-def _page_static_prefix(path: str) -> list[str]:
-    segments: list[str] = []
-    for seg in path.strip("/").split("/"):
-        if not seg or "{" in seg:
-            break
-        segments.append(seg)
-    return segments
-
-
-def _resolve_mounts(app: WebComPyApp, build_config: WebComPyBuildConfig) -> list[tuple[str, ASGIApp]]:
-    mounts_factory = build_config.server.mounts
-    if mounts_factory is None:
-        return []
-
-    mount_map = mounts_factory()
-    if not isinstance(mount_map, dict):
-        raise WebComPyException(
-            f"WebComPyServerConfig.mounts callable must return a dict[str, ASGIApp], got {type(mount_map).__name__}"
-        )
-    conflicts: list[str] = []
-    resolved: list[tuple[str, ASGIApp]] = []
-    for prefix, asgi_app in mount_map.items():
-        normalized = _normalize_mount_prefix(prefix)
-        if normalized == "/":
-            conflicts.append(f"  '{prefix}': mounting at '/' would shadow all page routes")
-            continue
-        if normalized.startswith("/_webcompy"):
-            conflicts.append(f"  '{prefix}': prefixes starting with '/_webcompy' are reserved by the framework")
-            continue
-        mount_segments = normalized.strip("/").split("/")
-        for route in app.routes or []:
-            static = _page_static_prefix(route[0])
-            if len(static) >= len(mount_segments) and static[: len(mount_segments)] == mount_segments:
-                conflicts.append(f"  '{prefix}': collides with page route '/{route[0]}'")
-        resolved.append((normalized, asgi_app))
-
-    if conflicts:
-        raise WebComPyException("ASGI mount path collisions detected:\n" + "\n".join(dict.fromkeys(conflicts)))
-    return resolved
-
-
-def _resolve_static_routes(
-    app: WebComPyApp,
-    build_config: WebComPyBuildConfig,
-    static_relative_paths: tuple[str, ...],
-    mount_prefixes: tuple[str, ...] = (),
-) -> list[tuple[str, StaticRoute]]:
-    routes_factory = build_config.static_routes
-    if routes_factory is None:
-        return []
-
-    raw_routes = routes_factory()
-    if isinstance(raw_routes, (str, bytes)) or not isinstance(raw_routes, Sequence):
-        raise WebComPyException(
-            "WebComPyBuildConfig.static_routes callable must return a sequence of StaticRoute, "
-            f"got {type(raw_routes).__name__}"
-        )
-
-    page_paths = {route[0].strip("/") for route in (app.routes or []) if route[0].strip("/")}
-    static_file_set = set(static_relative_paths)
-    pwa_outputs = PWA_OUTPUT_NAMES if build_config.pwa.enabled else frozenset()
-    normalized_mounts = tuple(p.strip("/") for p in mount_prefixes if p.strip("/"))
-    seen: set[str] = set()
-    errors: list[str] = []
-    resolved: list[tuple[str, StaticRoute]] = []
-
-    for entry in raw_routes:
-        if not isinstance(entry, StaticRoute):
-            errors.append(f"  expected StaticRoute instance, got {type(entry).__name__}")
-            continue
-        raw_path = entry.path
-        if not raw_path or "\\" in raw_path or raw_path.strip("/") == "":
-            errors.append(f"  {raw_path!r}: virtual static route path must be a non-empty non-root path")
-            continue
-        if raw_path != "/" and raw_path.endswith("/"):
-            errors.append(f"  {raw_path!r}: virtual static route path must not end with '/'")
-            continue
-        if "{" in raw_path or "}" in raw_path:
-            errors.append(f"  {raw_path!r}: virtual static route path must not contain '{{' or '}}' characters")
-            continue
-        rel_path = raw_path.lstrip("/")
-        segments = rel_path.split("/")
-        if any(seg in ("", ".", "..") for seg in segments):
-            errors.append(f"  {raw_path!r}: virtual static route path contains an invalid segment")
-            continue
-        if rel_path.startswith("_webcompy"):
-            errors.append(f"  {raw_path!r}: prefixes starting with '/_webcompy' are reserved by the framework")
-            continue
-        if rel_path in ("index.html", "404.html"):
-            errors.append(f"  {raw_path!r}: collides with framework-generated HTML output '/{rel_path}'")
-            continue
-        if rel_path in seen:
-            errors.append(f"  {raw_path!r}: duplicate virtual static route path")
-            continue
-        if any(other.startswith(rel_path + "/") or rel_path.startswith(other + "/") for other in seen):
-            errors.append(f"  {raw_path!r}: directory prefix overlaps another virtual static route")
-            continue
-        if (
-            rel_path in page_paths
-            or any(page_path.startswith(rel_path + "/") for page_path in page_paths)
-            or any(rel_path == f"{page_path}/index.html" for page_path in page_paths)
-        ):
-            errors.append(f"  {raw_path!r}: collides with page route '/{rel_path}'")
-            continue
-        if rel_path in pwa_outputs:
-            errors.append(f"  {raw_path!r}: collides with framework-generated PWA output '/{rel_path}'")
-            continue
-        if rel_path in static_file_set or any(
-            sf.startswith(rel_path + "/") or rel_path.startswith(sf + "/") for sf in static_file_set
-        ):
-            errors.append(f"  {raw_path!r}: collides with static file '{rel_path}'")
-            continue
-        if any(
-            rel_path == m or rel_path.startswith(m + "/") or m.startswith(rel_path + "/") for m in normalized_mounts
-        ):
-            errors.append(f"  {raw_path!r}: collides with ASGI mount prefix '/{rel_path}'")
-            continue
-        seen.add(rel_path)
-        resolved.append((rel_path, entry))
-
-    if errors:
-        raise WebComPyException("Virtual static route errors detected:\n" + "\n".join(dict.fromkeys(errors)))
-    return resolved
-
-
-def _make_rpc_route(registry: ProcedureRegistry, path: str) -> Route:
-    from webcompy_server.rpc import create_dispatcher_app
-
-    return Route(path, create_dispatcher_app(registry), methods=["POST"])
-
-
-def _make_rpc_ws_route(registry: ProcedureRegistry, path: str) -> WebSocketRoute:
-    from webcompy_server.rpc import create_rpc_ws_endpoint
-
-    return WebSocketRoute(path, create_rpc_ws_endpoint(registry))
+        self.needs_hash_prerender = needs_hash_prerender
 
 
 def create_asgi_app(
@@ -221,11 +83,15 @@ def create_asgi_app(
     build_config: WebComPyBuildConfig,
     *,
     mode: Literal["prod", "dev"] = "prod",
+    prebuilt_dir: str | Path | None = None,
+    serve_assets: bool = True,
 ) -> _ServingApp:
     """Create the ASGI application for serving the WebComPy app.
 
-    Resolves build artifacts, wires static, asset, and resource routes,
-    and mounts the HTML and optional RPC and dev-reload routes.
+    When ``prebuilt_dir`` is omitted, resolves build artifacts, wires static,
+    asset, and resource routes, and mounts the HTML and optional RPC and
+    dev-reload routes. When ``prebuilt_dir`` is given, loads
+    ``PrebuildManifest`` without running ``resolve_build_artifacts()``.
 
     See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 
@@ -233,19 +99,49 @@ def create_asgi_app(
         app: Application instance to serve.
         build_config: Build configuration controlling artifact resolution.
         mode: Serving mode, ``"prod"`` or ``"dev"``.
+        prebuilt_dir: Optional directory containing prebuilt artifacts. When
+            provided, ``mode="dev"`` is rejected, build-time artifact
+            resolution is skipped, and ``build_config.static_routes`` is not
+            re-evaluated because materialized static routes are served from the
+            prebuilt ``public/`` directory (use
+            ``webcompy_server.create_prebuilt_asgi_app(..., static_routes=...)``
+            when runtime static-route overrides are needed).
+        serve_assets: Whether asset and prebuilt static routes should be
+            served by the ASGI application.
 
     Returns:
-        A ``_ServingApp`` wrapping the ASGI app and its artifacts.
+        A ``_ServingApp`` wrapping the ASGI app and its serving metadata.
+
+    Raises:
+        WebComPyException: If ``prebuilt_dir`` is combined with ``mode="dev"``,
+            or if manifest/mount/route validation fails.
 
     """
+    if prebuilt_dir is not None:
+        if mode == "dev":
+            raise WebComPyException("Cannot use mode='dev' with prebuilt_dir; prebuilt artifacts require mode='prod'.")
+        build_config.server.dev = False
+        manifest = load_prebuild_manifest(prebuilt_dir)
+        asgi, html_generator, hash_cache, static_route_paths, needs_hash_prerender = _build_prebuilt_serving_components(
+            app,
+            manifest,
+            mounts=build_config.server.mounts,
+            static_routes=None,
+            serve_assets=serve_assets,
+        )
+        return _ServingApp(
+            asgi=asgi,
+            html_generator=html_generator,
+            hash_cache=hash_cache,
+            artifacts=None,
+            static_route_paths=static_route_paths,
+            needs_hash_prerender=needs_hash_prerender,
+        )
+
     build_config.server.dev = mode == "dev"
     artifacts = resolve_build_artifacts(app, build_config, dev_mode=build_config.server.dev)
 
     base_url = app.config.base_url
-    base_url_stripper = partial(
-        re_compile("^" + re_escape("/" + base_url.strip("/"))).sub,
-        "",
-    )
 
     async def send_app_package_file(request: Request):
         filename: str = request.path_params.get("filename", "")  # type: ignore
@@ -428,59 +324,6 @@ def create_asgi_app(
     # Mutable cache for hash-mode pre-rendered HTML
     _hash_cache: list[str] = []
 
-    if app.router_mode == "history" and app.routes:
-
-        async def send_html(request: Request):  # type: ignore
-            path: str = request.path_params.get("path", "")  # type: ignore
-            requested_path = base_url_stripper(path).strip("/")
-            accept_types: list[str] = request.headers.get("accept", "").split(",")
-            routes = r if (r := app.routes) else []
-            is_matched = truth(tuple(filter(lambda r: r[1](requested_path), routes)))
-            if is_matched or "text/html" in accept_types:
-                cookie_header = request.headers.get("cookie", "")
-                initial_theme = _read_initial_theme(cookie_header)
-                ctx = app.create_render_context(
-                    requested_path,
-                    initial_theme=initial_theme,
-                    cookie_header=cookie_header,
-                )
-                assert isinstance(ctx, ServerRenderContext)
-                try:
-                    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
-                    await scheduler.await_pending()
-                    response = HTMLResponse(await html_generator(ctx))
-                    for header in ctx.get_pending_set_cookie_headers():
-                        response.headers.append("set-cookie", header)
-                    return response
-                finally:
-                    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
-                    await scheduler.await_pending()
-                    ctx.dispose()
-            else:
-                raise HTTPException(404)
-
-        html_route = Route("/{path:path}", send_html)
-    else:
-
-        async def send_html(request: Request):  # type: ignore
-            if _hash_cache:
-                return HTMLResponse(_hash_cache[0])
-            cookie_header = request.headers.get("cookie", "")
-            initial_theme = _read_initial_theme(cookie_header)
-            ctx = app.create_render_context(
-                "/",
-                initial_theme=initial_theme,
-                cookie_header=cookie_header,
-            )
-            try:
-                return HTMLResponse(await html_generator(ctx))
-            finally:
-                scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
-                await scheduler.await_pending()
-                ctx.dispose()
-
-        html_route = Route("/", send_html)
-
     if build_config.server.dev:
 
         async def loop():
@@ -491,95 +334,52 @@ def create_asgi_app(
         async def sse(_: Request):
             return EventSourceResponse(loop())
 
-        dev_routes = [Route("/_webcompy_reload", endpoint=sse)]
+        dev_routes: list[BaseRoute] = [Route("/_webcompy_reload", endpoint=sse)]
     else:
-        dev_routes: list[Route] = []
+        dev_routes = []
 
-    mount_entries = _resolve_mounts(app, build_config)
-    mount_routes: list[BaseRoute] = [Mount(path=prefix, app=mounted) for prefix, mounted in mount_entries]
+    mount_entries = _resolve_mounts(app, build_config.server.mounts)
 
     virtual_static_entries = _resolve_static_routes(
         app,
-        build_config,
+        build_config.static_routes,
         static_relative_paths,
+        pwa_enabled=pwa_enabled,
         mount_prefixes=tuple(prefix for prefix, _ in mount_entries),
     )
-    virtual_static_routes: list[Route] = []
-    for rel_path, static_route in virtual_static_entries:
-        resolved_media_type = static_route.media_type or mimetypes.guess_type(rel_path)[0] or "application/octet-stream"
-        if resolved_media_type.startswith("text/") and "charset=" not in resolved_media_type.lower():
-            resolved_media_type = f"{resolved_media_type}; charset=utf-8"
-        resolved_cache_control = (
-            static_route.cache_control
-            if static_route.cache_control is not None
-            else ("no-cache, must-revalidate" if artifacts.dev_mode else "public, max-age=0, must-revalidate")
-        )
-        cached_body: list[bytes] = []
+    virtual_static_routes = _build_dynamic_static_routes(
+        virtual_static_entries,
+        base_url_prefix=static_url_prefix,
+        dev_mode=artifacts.dev_mode,
+    )
 
-        async def send_virtual_static(
-            request: Request,
-            _handler=static_route.handler,
-            _media_type=resolved_media_type,
-            _cache_control=resolved_cache_control,
-            _dev_mode=artifacts.dev_mode,
-            _cache=cached_body,
-        ):
-            if not _dev_mode and _cache:
-                return Response(_cache[0], media_type=_media_type, headers={"Cache-Control": _cache_control})
+    asset_routes: list[BaseRoute] = (
+        [
+            app_package_files_route,
+            *wasm_asset_routes,
+            *runtime_asset_routes,
+            *framework_ui_routes,
+            *resource_routes,
+            *pwa_routes,
+            *static_file_routes,
+        ]
+        if serve_assets
+        else []
+    )
 
-            if inspect.iscoroutinefunction(_handler):
-                payload = await _handler()
-            else:
-                payload = await asyncio.to_thread(_handler)
-                if inspect.isawaitable(payload):
-                    payload = await payload
-            body = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
-            if not _dev_mode and not _cache:
-                _cache.append(body)
-            return Response(body, media_type=_media_type, headers={"Cache-Control": _cache_control})
-
-        virtual_static_routes.append(Route("/" + rel_path, send_virtual_static))
-        if static_url_prefix:
-            virtual_static_routes.append(Route(static_url_prefix + "/" + rel_path, send_virtual_static))
-
-    rpc_routes: list[BaseRoute] = []
-    rpc_mount_prefixes: list[str] = []
-    rpc_registry = app.rpc
-    if rpc_registry.has_procedures:
-        rpc_routes.append(_make_rpc_route(rpc_registry, rpc_registry.path))
-        rpc_routes.append(_make_rpc_ws_route(rpc_registry, rpc_registry.path))
-        prefixed_rpc_path = app.config.base_url.rstrip("/") + rpc_registry.path
-        if prefixed_rpc_path != rpc_registry.path:
-            rpc_routes.append(_make_rpc_route(rpc_registry, prefixed_rpc_path))
-            rpc_routes.append(_make_rpc_ws_route(rpc_registry, prefixed_rpc_path))
-            rpc_mount_prefixes.append(prefixed_rpc_path)
-
-    routes: list[BaseRoute] = [
-        *dev_routes,
-        app_package_files_route,
-        *wasm_asset_routes,
-        *runtime_asset_routes,
-        *framework_ui_routes,
-        *resource_routes,
-        *pwa_routes,
-        *static_file_routes,
-        *virtual_static_routes,
-        *mount_routes,
-        *rpc_routes,
-        html_route,
-    ]
-
-    asgi = Starlette(routes=routes)
-
-    fetch_port = app._server_fetch_port
-    if fetch_port is not None:
-        blocked_paths = [route[0] for route in (app.routes or []) if route[3] is not None]
-        fetch_port.configure(
-            asgi,
-            blocked_paths,
-            base_url=app.config.base_url,
-            mount_prefixes=[prefix for prefix, _ in mount_entries] + rpc_mount_prefixes,
-        )
+    asgi = _assemble_ssr_asgi(
+        app,
+        html_generator=html_generator,
+        hash_cache=_hash_cache,
+        dev_routes=dev_routes,
+        asset_routes=asset_routes,
+        virtual_static_routes=virtual_static_routes,
+        mount_entries=mount_entries,
+        ssr_enabled=True,
+        serve_prerendered=False,
+        include_html_catchall=True,
+        configure_fetch=True,
+    )
 
     return _ServingApp(
         asgi=asgi,
@@ -601,12 +401,6 @@ async def _pre_render_hash_mode_html(
         hash_cache.append(html)
     finally:
         ctx.dispose()
-
-
-def _read_initial_theme(cookie_header: str) -> Any:
-    if not cookie_header:
-        return None
-    return read_theme_from_cookie({"cookie": cookie_header})
 
 
 def _apply_cli_overrides(build_config: WebComPyBuildConfig, args: dict[str, Any]) -> None:
@@ -658,6 +452,10 @@ def run_server(app: WebComPyApp | None = None):
             configuration is discovered via ``discover_config`` and CLI
             flags override the build and server options.
 
+    Raises:
+        WebComPyCliException: When ``--prebuilt`` is combined with ``--dev`` or
+            build-time override CLI flags.
+
     """
     _, args = get_params()
     app_was_none = app is None
@@ -685,50 +483,86 @@ def run_server(app: WebComPyApp | None = None):
             importable_app_module = app_module.__name__
         build_config = WebComPyBuildConfig(app_module)
 
-    _apply_cli_overrides(build_config, args)
+    prebuilt_arg = args.get("prebuilt")
+    if prebuilt_arg is not None:
+        incompatible: list[tuple[str, bool]] = [
+            ("--dev", bool(args.get("dev"))),
+            ("--serve-all-deps / --no-serve-all-deps", args.get("serve_all_deps") is not None),
+            ("--wasm-serving", args.get("wasm_serving") is not None),
+            ("--runtime-serving", args.get("runtime_serving") is not None),
+            ("--standalone / --no-standalone", args.get("standalone") is not None),
+            ("--wheel-mode", args.get("wheel_mode") is not None),
+        ]
+        for flag_name, is_set in incompatible:
+            if is_set:
+                raise WebComPyCliException(f"Cannot combine --prebuilt with {flag_name}.")
 
-    port = args.get("port") or build_config.server.port
-    assert app is not None
-    is_dev = bool(args.get("dev") or build_config.server.dev)
+        if isinstance(prebuilt_arg, str) and prebuilt_arg.strip():
+            raw_path = Path(prebuilt_arg.strip())
+            resolved_prebuilt = raw_path.resolve() if raw_path.is_absolute() else (Path.cwd() / raw_path).resolve()
+        elif env_dir := os.environ.get(WEBCOMPY_PREBUILT_DIR_ENV, "").strip():
+            resolved_prebuilt = Path(env_dir).resolve()
+        else:
+            resolved_prebuilt = (build_config.app_package_path / build_config.prebuild_dir).resolve()
 
-    if is_dev and (app_was_none or importable_app_module is not None):
-        payload = {
-            "config": args.get("config") if app_was_none else None,
-            "app_module": importable_app_module,
-            "serve_all_deps": args.get("serve_all_deps"),
-            "wasm_serving": args.get("wasm_serving"),
-            "runtime_serving": args.get("runtime_serving"),
-            "standalone": args.get("standalone"),
-            "wheel_mode": args.get("wheel_mode"),
-        }
-        prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
-        os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
-        try:
-            uvicorn.run(
-                "webcompy_cli._server:_create_dev_asgi_app",
-                host="0.0.0.0",
-                port=port,
-                reload=True,
-                reload_dirs=[str(build_config.app_package_path)],
-                app_dir=os.getcwd(),
-                factory=True,
-            )
-        finally:
-            if prev_env is None:
-                os.environ.pop(_DEV_SERVER_ARGS_ENV, None)
-            else:
-                os.environ[_DEV_SERVER_ARGS_ENV] = prev_env
-    else:
-        if is_dev:
-            _logger.warning(
-                "File-watch reload is unavailable when passing a non-importable WebComPyApp directly to run_server(); "
-                "starting dev server with reload=False."
-            )
-
-        mode: Literal["prod", "dev"] = "dev" if is_dev else "prod"
-        serving = create_asgi_app(app, build_config, mode=mode)
-
-        if app.router_mode != "history":
+        port = args.get("port") or build_config.server.port
+        assert app is not None
+        serve_assets = not bool(args.get("no_serve_assets"))
+        serving = create_asgi_app(
+            app,
+            build_config,
+            mode="prod",
+            prebuilt_dir=resolved_prebuilt,
+            serve_assets=serve_assets,
+        )
+        if app.router_mode != "history" and getattr(serving, "needs_hash_prerender", True):
             asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
-
         uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
+    else:
+        _apply_cli_overrides(build_config, args)
+
+        port = args.get("port") or build_config.server.port
+        assert app is not None
+        is_dev = bool(args.get("dev") or build_config.server.dev)
+
+        if is_dev and (app_was_none or importable_app_module is not None):
+            payload = {
+                "config": args.get("config") if app_was_none else None,
+                "app_module": importable_app_module,
+                "serve_all_deps": args.get("serve_all_deps"),
+                "wasm_serving": args.get("wasm_serving"),
+                "runtime_serving": args.get("runtime_serving"),
+                "standalone": args.get("standalone"),
+                "wheel_mode": args.get("wheel_mode"),
+            }
+            prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
+            os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
+            try:
+                uvicorn.run(
+                    "webcompy_cli._server:_create_dev_asgi_app",
+                    host="0.0.0.0",
+                    port=port,
+                    reload=True,
+                    reload_dirs=[str(build_config.app_package_path)],
+                    app_dir=os.getcwd(),
+                    factory=True,
+                )
+            finally:
+                if prev_env is None:
+                    os.environ.pop(_DEV_SERVER_ARGS_ENV, None)
+                else:
+                    os.environ[_DEV_SERVER_ARGS_ENV] = prev_env
+        else:
+            if is_dev:
+                _logger.warning(
+                    "File-watch reload is unavailable when passing a non-importable WebComPyApp directly to run_server(); "
+                    "starting dev server with reload=False."
+                )
+
+            mode: Literal["prod", "dev"] = "dev" if is_dev else "prod"
+            serving = create_asgi_app(app, build_config, mode=mode)
+
+            if app.router_mode != "history" and getattr(serving, "needs_hash_prerender", True):
+                asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
+
+            uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)

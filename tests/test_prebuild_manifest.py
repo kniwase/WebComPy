@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+
+import pytest
+
+from webcompy.app import WebComPyApp, WebComPyAppConfig
+from webcompy.components import define_component
+from webcompy.elements import html
+from webcompy.exception import WebComPyException
+from webcompy_server import (
+    PREBUILD_MANIFEST_FILENAME,
+    PREBUILD_SCHEMA_VERSION,
+    PrebuildManifest,
+    PrebuildStaticRouteMeta,
+    load_prebuild_manifest,
+)
+from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._prebuild import validate_prebuild_manifest
+
+
+@define_component()
+def SampleApp(_ctx):
+    return html.DIV({}, "sample")
+
+
+def _sample_manifest_dict(**overrides: object) -> dict[str, object]:
+    data: dict[str, object] = {
+        "schema_version": PREBUILD_SCHEMA_VERSION,
+        "webcompy_version": "0.0.13",
+        "pyscript_version": PYSCRIPT_VERSION,
+        "app_package_name": "my_app",
+        "app_version": "0.0.0",
+        "base_url": "/",
+        "wheel_mode": "bundled",
+        "wheel_filename": "my_app-0+sha.12345678-py3-none-any.whl",
+        "fw_wheel_filename": "",
+        "extra_wheel_filenames": None,
+        "pyodide_package_names": ["numpy"],
+        "wasm_serving": "cdn",
+        "wasm_asset_files": {},
+        "runtime_serving": "cdn",
+        "runtime_asset_files": [],
+        "lockfile_url": None,
+        "resource_allow_list": ["templates/card.html"],
+        "resource_version": "9f8e7d6c",
+        "static_files": ["favicon.ico"],
+        "static_routes": [
+            {
+                "path": "llms.txt",
+                "media_type": "text/plain; charset=utf-8",
+                "cache_control": "public, max-age=0, must-revalidate",
+            }
+        ],
+        "asset_hashes": {"_webcompy-ui/index.css": "a1b2c3d4"},
+        "pwa_enabled": False,
+        "loading_template_html": None,
+        "prerender_mode": "static",
+        "prerendered_routes": {"": "index.html", "about": "about/index.html"},
+        "has_404_html": True,
+        "ssr_enabled": True,
+    }
+    data.update(overrides)
+    return data
+
+
+def test_prebuild_manifest_roundtrip_and_immutability(tmp_path: Path):
+    data = _sample_manifest_dict()
+    manifest = PrebuildManifest.from_dict(data, prebuilt_dir=tmp_path, embedded_resources={"a.txt": b"hi"})
+
+    assert manifest.schema_version == 1
+    assert manifest.static_routes == (
+        PrebuildStaticRouteMeta(
+            path="llms.txt",
+            media_type="text/plain; charset=utf-8",
+            cache_control="public, max-age=0, must-revalidate",
+        ),
+    )
+    assert manifest.prebuilt_dir == tmp_path
+    assert manifest.embedded_resources == {"a.txt": b"hi"}
+
+    serialized = manifest.to_dict()
+    assert serialized == data
+    assert "prebuilt_dir" not in serialized
+    assert "embedded_resources" not in serialized
+
+    with pytest.raises(FrozenInstanceError):
+        manifest.wheel_filename = "other.whl"  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        manifest.prerendered_routes["new"] = "new/index.html"  # type: ignore[index]
+
+
+def test_load_prebuild_manifest_errors(tmp_path: Path):
+    with pytest.raises(WebComPyException, match="Prebuild manifest not found"):
+        load_prebuild_manifest(tmp_path)
+
+    manifest_file = tmp_path / PREBUILD_MANIFEST_FILENAME
+    manifest_file.write_text("{not json", encoding="utf-8")
+    with pytest.raises(WebComPyException, match="Invalid JSON"):
+        load_prebuild_manifest(tmp_path)
+
+    manifest_file.write_text(json.dumps(_sample_manifest_dict(schema_version=99)), encoding="utf-8")
+    with pytest.raises(WebComPyException, match="Unsupported prebuild manifest schema_version=99"):
+        load_prebuild_manifest(tmp_path)
+
+
+def test_validate_prebuild_manifest_o1_checks(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+    manifest_file = tmp_path / PREBUILD_MANIFEST_FILENAME
+    manifest_file.write_text(json.dumps(_sample_manifest_dict()), encoding="utf-8")
+    manifest = load_prebuild_manifest(tmp_path)
+
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuild public directory not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    with pytest.raises(WebComPyException, match="Prebuilt application wheel not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    (pkg_dir / manifest.wheel_filename).write_bytes(b"wheel")
+    validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    bad_pyscript = PrebuildManifest.from_dict(_sample_manifest_dict(pyscript_version="2099.1.1"), prebuilt_dir=tmp_path)
+    with pytest.raises(WebComPyException, match="pyscript_version"):
+        validate_prebuild_manifest(bad_pyscript, app, serve_assets=False)
+
+    bad_base = PrebuildManifest.from_dict(_sample_manifest_dict(base_url="/sub/"), prebuilt_dir=tmp_path)
+    with pytest.raises(WebComPyException, match="base_url"):
+        validate_prebuild_manifest(bad_base, app, serve_assets=False)
+
+    old_fw = PrebuildManifest.from_dict(_sample_manifest_dict(webcompy_version="0.0.1"), prebuilt_dir=tmp_path)
+    with caplog.at_level(logging.WARNING):
+        validate_prebuild_manifest(old_fw, app, serve_assets=False)
+    assert any("webcompy 0.0.1" in r.message for r in caplog.records)
+
+    no_dir = PrebuildManifest.from_dict(_sample_manifest_dict(), prebuilt_dir=None)
+    with pytest.raises(WebComPyException, match="without a prebuilt_dir"):
+        validate_prebuild_manifest(no_dir, app, serve_assets=True)
+    validate_prebuild_manifest(no_dir, app, serve_assets=False)
+
+
+def test_webcompy_server_top_level_exports() -> None:
+    import webcompy_server
+
+    assert "ServerResourcePort" in webcompy_server.__all__
+    assert "InMemoryServerResourcePort" in webcompy_server.__all__
+    assert not hasattr(webcompy_server, "ResourcePort")

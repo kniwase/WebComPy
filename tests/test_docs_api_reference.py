@@ -118,6 +118,43 @@ class TestCheckDocstringsAndSurface:
         )
         assert mod.main(["--root", str(pkg), "--baseline", str(missing_baseline)]) == 0
 
+    def test_type_checking_imports_in_init_excluded_from_exports(self, tmp_path: Path) -> None:
+        pkg = tmp_path / "sample_pkg"
+        sub = pkg / "sub"
+        sub.mkdir(parents=True)
+        (pkg / "__init__.py").write_text(
+            '"""Sample package."""\n\n'
+            "from typing import TYPE_CHECKING\n"
+            "from ._defs import runtime_fn\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from ._defs import shared_type, type_only_fn\n\n"
+            '__all__ = ["runtime_fn"]\n',
+            encoding="utf-8",
+        )
+        (sub / "__init__.py").write_text(
+            '"""Sub package."""\n\nfrom .._defs import shared_type\n\n__all__ = ["shared_type"]\n',
+            encoding="utf-8",
+        )
+        (pkg / "_defs.py").write_text(
+            '"""Defs."""\n\n'
+            "def runtime_fn() -> None:\n"
+            '    """Runtime helper."""\n\n'
+            "def shared_type() -> None:\n"
+            '    """Shared helper."""\n\n'
+            "def type_only_fn() -> None:\n"
+            '    """Type-only helper."""\n',
+            encoding="utf-8",
+        )
+
+        surf = _load_api_surface()
+        surface = surf.collect_public_surface(roots=[pkg], important_internals=[])
+
+        assert "sample_pkg._defs:runtime_fn" in surface
+        assert surface["sample_pkg._defs:runtime_fn"].exports == (("sample_pkg", "runtime_fn"),)
+        assert "sample_pkg._defs:shared_type" in surface
+        assert surface["sample_pkg._defs:shared_type"].exports == (("sample_pkg.sub", "shared_type"),)
+        assert "sample_pkg._defs:type_only_fn" not in surface
+
 
 class TestApiReferenceGenerator:
     def _fixture_pages(self):

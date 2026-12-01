@@ -82,12 +82,17 @@ If a route fetch raises an exception, `dispose()` SHALL still be called via the 
 - **AND** the exception SHALL propagate to `generate_static_site()` for error handling
 
 ### Requirement: Shared setup logic shall be extracted into _resolve_build_artifacts()
-Dependency resolution, lockfile handling, WASM/runtime asset management, and wheel building logic SHALL be extracted from `_generate.py` and `_server.py` into a shared `resolve_build_artifacts()` function. `create_asgi_app()` SHALL be the sole caller of `resolve_build_artifacts()`; `_generate.py` SHALL obtain `BuildArtifacts` from the `_ServingApp.artifacts` field returned by `create_asgi_app()` rather than calling `resolve_build_artifacts()` directly. `cdn_temp_dir_obj` lifecycle SHALL be managed exclusively by `create_asgi_app()`, which SHALL call `__exit__()` on it immediately after wheel building.
+Dependency resolution, lockfile handling, WASM/runtime asset management, and wheel building logic SHALL be consolidated in `resolve_build_artifacts()` (`webcompy_cli._build`). In live-build mode (`prebuilt_dir=None`), `create_asgi_app()` SHALL invoke `resolve_build_artifacts()` and manage `cdn_temp_dir_obj` lifecycle around route construction, while delegating downstream ASGI route construction to the shared assembler in `webcompy_server`. When `prebuilt_dir` is provided to `create_asgi_app()`, or when `create_prebuilt_asgi_app()` is used, `resolve_build_artifacts()` SHALL NOT be invoked; the server SHALL instead load `PrebuildManifest` directly. Both `prebuild_app()` and `generate_static_site()` SHALL share asset materialization, static-route export, HTML output writing, and PWA precache generation logic while keeping `generate_static_site()` reading `BuildArtifacts` from `create_asgi_app(mode="prod").artifacts`.
 
 #### Scenario: Dev/prod server uses shared setup
-- **WHEN** `create_asgi_app()` is called
+- **WHEN** `create_asgi_app(app, build_config)` is called with `prebuilt_dir=None`
 - **THEN** it SHALL call `resolve_build_artifacts()` to obtain build artifacts
-- **AND** use those artifacts to create the ASGI app routes
+- **AND** use those artifacts to assemble the ASGI app routes via `webcompy_server`
+
+#### Scenario: Prebuilt server startup skips resolve_build_artifacts
+- **WHEN** `create_asgi_app(app, build_config, prebuilt_dir=...)` or `create_prebuilt_asgi_app(app, ...)` is called
+- **THEN** `resolve_build_artifacts()` SHALL NOT be called
+- **AND** prebuilt manifest metadata and `public/` assets SHALL be used instead
 
 #### Scenario: SSG uses shared setup
 - **WHEN** `generate_static_site()` is called
@@ -97,7 +102,7 @@ Dependency resolution, lockfile handling, WASM/runtime asset management, and whe
 - **AND** SHALL NOT manage `cdn_temp_dir_obj` lifecycle (handled by `create_asgi_app()`)
 
 #### Scenario: Build artifacts dataclass contains all resolved data
-- **THEN** `BuildArtifacts` SHALL include `app_version`, `wheel_filename`, `extra_wheel_filenames`, `pyodide_package_names`, `wasm_local_urls`, `lockfile_url`, `runtime_serving`, and mode-specific fields (in-memory file maps for dev/prod, dist directory for SSG)
+- **THEN** `BuildArtifacts` SHALL include `app_version`, `wheel_filename`, `extra_wheel_filenames`, `pyodide_package_names`, `wasm_local_urls`, `lockfile_url`, `runtime_serving`, `resource_version`, and mode-specific fields (in-memory file maps for dev/prod, dist directory for SSG)
 
 ### Requirement: create_asgi_app() shall accept a prod/dev mode parameter
 `create_asgi_app()` SHALL accept a `mode` parameter with values `"prod"` (default) and `"dev"`. The mode SHALL be the single source of truth for dev-vs-prod behavior: it SHALL set `build_config.server.dev`, control SSE endpoint inclusion, and control dev-mode cache headers.

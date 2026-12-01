@@ -11,7 +11,8 @@ WebComPy exposes its development server, static site generator, scaffolding, dep
 
 | Command | Purpose | Key options |
 |---|---|---|
-| `python -m webcompy start` | Run the dev or production ASGI server | `--dev`, `--port`, `--config`, serving overrides |
+| `python -m webcompy start` | Run the dev, production, or prebuilt ASGI server | `--dev`, `--prebuilt`, `--no-serve-assets`, `--port`, `--config`, serving overrides |
+| `python -m webcompy prebuild` | Materialize deployable prebuilt artifacts and optional Python manifest | `--out`, `--prerender`, `--emit-python`, `--embed-resources`, `--config` |
 | `python -m webcompy generate` | Pre-render routes and assets into a static output directory | `--dist`, `--config`, serving overrides |
 | `python -m webcompy init` | Scaffold a starter app package in the current directory | Interactive prompt if files exist |
 | `python -m webcompy lock` | Resolve, export, verify, or install browser dependencies | `--config`, `--export`, `--sync`, `--install` |
@@ -37,8 +38,10 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 | `--standalone` | flag | Enable standalone local asset serving (`serve_all_deps=True` plus local defaults) |
 | `--no-standalone` | flag | Disable standalone mode (CDN defaults) |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
+| `--prebuilt [DIR]` | Build dir / `WEBCOMPY_PREBUILT_DIR` / config `prebuild_dir` | Serve prebuilt artifacts with O(1) manifest validation (`mode="prod"` only) |
+| `--no-serve-assets` | flag | Skip serving static/framework assets and pre-rendered HTML from Python (for CDN / edge offload with `--prebuilt`) |
 
-`--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. CLI flags override values read from `webcompy_config.py`.
+`--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--wheel-mode`). CLI flags override values read from `webcompy_config.py`.
 
 ### `generate`
 
@@ -59,6 +62,23 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 ### `init`
 
 Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `__init__.py`) in the current working directory. `init` accepts no command-specific flags beyond `--help`. If any target file already exists, it prints the existing paths and prompts interactively to confirm overwriting (`y/N`, defaulting to abort cleanly).
+
+### `prebuild`
+
+Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
+
+| Option | Default | Description |
+|---|---|---|
+| `--out` | `config.prebuild_dir` (`".webcompy-build"`) | Output directory for materialized artifacts (resolved relative to CWD when passed on CLI) |
+| `--prerender` | `config.prerender` (`"none"`) | Prerender depth policy: `"none"` (SSR shell only), `"static"` (static routes / explicit opt-ins), or `"all"` (every concrete route plus `404.html`) |
+| `--emit-python` | `None` | Write a standalone Python module defining `PREBUILD: PrebuildManifest` for zero-filesystem runtimes (such as Cloudflare Workers Python) |
+| `--embed-resources` / `--no-embed-resources` | `--embed-resources` | Include or omit allow-listed resource bytes inside the emitted Python manifest module |
+| `--config` | Auto-detected | Path or dotted module of `WebComPyBuildConfig` |
+| `--standalone` / `--no-standalone` | From config | Bundle PyScript/Pyodide runtime files locally |
+| `--serve-all-deps` / `--no-serve-all-deps` | From config | Include/exclude `pyproject.toml` dependencies as wheels |
+| `--wasm-serving` | From config | Override where WASM wheels load from (`"cdn"` or `"local"`) |
+| `--runtime-serving` | From config | Override where PyScript and Pyodide runtime files load from (`"cdn"` or `"local"`) |
+| `--wheel-mode` | From config (`"bundled"`) | Package core framework together with app (`"bundled"`) or separately (`"split"`) |
 
 ### `lock`
 
@@ -149,6 +169,19 @@ uv run python -m webcompy start --dev --port 8000 --config my_app.webcompy_confi
 
 ```bash
 uv run python -m webcompy generate --config my_app.webcompy_config --standalone --dist ./public
+```
+
+### Build-once prebuild and read-only serving
+
+```bash
+# Materialize wheels, assets, static routes, and selected pre-rendered HTML
+uv run python -m webcompy prebuild --config my_app.webcompy_config --prerender static
+
+# Serve prebuilt artifacts without build-time resolution or disk writes
+uv run python -m webcompy start --config my_app.webcompy_config --prebuilt
+
+# Emit a standalone Python manifest outside app_package_path for zero-filesystem runtimes (e.g. Cloudflare Workers Python)
+uv run python -m webcompy prebuild --config my_app.webcompy_config --prerender all --emit-python prebuilt_manifest.py
 ```
 
 ### Lock, audit against pyproject.toml, and export pinned requirements

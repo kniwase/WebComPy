@@ -73,12 +73,16 @@ def test_documented_flags_match_parsers() -> None:
 
     start_section = text.split("### `start`", 1)[1].split("### `generate`", 1)[0]
     generate_section = text.split("### `generate`", 1)[1].split("### `init`", 1)[0]
+    prebuild_section = text.split("### `prebuild`", 1)[1].split("### `lock`", 1)[0]
     lock_section = text.split("### `lock`", 1)[1].split("## Inspect subcommands", 1)[0]
     inspect_section = text.split("## Inspect subcommands", 1)[1].split("## Exit codes", 1)[0]
 
     assert (set(_FLAG_RE.findall(start_section)) - {"--help"}) == (_long_flags(main_subparsers["start"]) - {"--help"})
     assert (set(_FLAG_RE.findall(generate_section)) - {"--help"}) == (
         _long_flags(main_subparsers["generate"]) - {"--help"}
+    )
+    assert (set(_FLAG_RE.findall(prebuild_section)) - {"--help"}) == (
+        _long_flags(main_subparsers["prebuild"]) - {"--help"}
     )
     assert (set(_FLAG_RE.findall(lock_section)) - {"--help"}) == (_long_flags(main_subparsers["lock"]) - {"--help"})
 

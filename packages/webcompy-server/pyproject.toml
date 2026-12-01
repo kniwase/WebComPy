@@ -23,6 +23,7 @@ dependencies = [
     "nest-asyncio2>=1.7.4",
     "webcompy",
     "httpx",
+    "starlette",
 ]
 
 [project.urls]

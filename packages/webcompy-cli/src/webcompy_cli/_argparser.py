@@ -5,7 +5,61 @@ from argparse import ArgumentParser
 from typing import Any, Literal
 
 
-def get_params() -> tuple[Literal["start", "generate", "init", "lock", "inspect"], dict[str, Any]]:
+def _add_shared_build_args(parser: ArgumentParser) -> None:
+    parser.add_argument(
+        "--config",
+        type=str,
+        help="Python import path for config module (e.g., my_project.webcompy_config)",
+    )
+    serve_all_deps_flags = parser.add_mutually_exclusive_group()
+    serve_all_deps_flags.add_argument(
+        "--serve-all-deps",
+        action="store_true",
+        default=None,
+        dest="serve_all_deps",
+        help="bundle all pure-Python deps into app wheel (default)",
+    )
+    serve_all_deps_flags.add_argument(
+        "--no-serve-all-deps",
+        action="store_false",
+        dest="serve_all_deps",
+        help="load CDN-available pure-Python deps from Pyodide CDN",
+    )
+    parser.add_argument(
+        "--wasm-serving",
+        choices=["cdn", "local"],
+        default=None,
+        help="WASM package serving mode: 'cdn' (default) or 'local'",
+    )
+    parser.add_argument(
+        "--runtime-serving",
+        choices=["cdn", "local"],
+        default=None,
+        help="PyScript/Pyodide runtime serving mode: 'cdn' (default) or 'local'",
+    )
+    standalone_flags = parser.add_mutually_exclusive_group()
+    standalone_flags.add_argument(
+        "--standalone",
+        action="store_true",
+        default=None,
+        dest="standalone",
+        help="enable standalone mode (all assets served locally)",
+    )
+    standalone_flags.add_argument(
+        "--no-standalone",
+        action="store_false",
+        dest="standalone",
+        help="disable standalone mode (default)",
+    )
+    parser.add_argument(
+        "--wheel-mode",
+        choices=["bundled", "split"],
+        default=None,
+        help="wheel bundling mode: 'bundled' (default) or 'split'",
+    )
+
+
+def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock", "inspect"], dict[str, Any]]:
     def _command(subcommand_name: str):
         return lambda: subcommand_name
 
@@ -34,56 +88,19 @@ def get_params() -> tuple[Literal["start", "generate", "init", "lock", "inspect"
         help="server port",
     )
     parser_start.add_argument(
-        "--config",
-        type=str,
-        help="Python import path for config module (e.g., my_project.webcompy_config)",
+        "--prebuilt",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="DIR",
+        help="serve from prebuilt artifacts without build-time resolution",
     )
-    serve_all_deps_flags = parser_start.add_mutually_exclusive_group()
-    serve_all_deps_flags.add_argument(
-        "--serve-all-deps",
+    parser_start.add_argument(
+        "--no-serve-assets",
         action="store_true",
-        default=None,
-        dest="serve_all_deps",
-        help="bundle all pure-Python deps into app wheel (default)",
+        help="disable serving framework assets and static files (for CDN / asset offloading)",
     )
-    serve_all_deps_flags.add_argument(
-        "--no-serve-all-deps",
-        action="store_false",
-        dest="serve_all_deps",
-        help="load CDN-available pure-Python deps from Pyodide CDN",
-    )
-    parser_start.add_argument(
-        "--wasm-serving",
-        choices=["cdn", "local"],
-        default=None,
-        help="WASM package serving mode: 'cdn' (default) or 'local'",
-    )
-    parser_start.add_argument(
-        "--runtime-serving",
-        choices=["cdn", "local"],
-        default=None,
-        help="PyScript/Pyodide runtime serving mode: 'cdn' (default) or 'local'",
-    )
-    standalone_flags = parser_start.add_mutually_exclusive_group()
-    standalone_flags.add_argument(
-        "--standalone",
-        action="store_true",
-        default=None,
-        dest="standalone",
-        help="enable standalone mode (all assets served locally)",
-    )
-    standalone_flags.add_argument(
-        "--no-standalone",
-        action="store_false",
-        dest="standalone",
-        help="disable standalone mode (default)",
-    )
-    parser_start.add_argument(
-        "--wheel-mode",
-        choices=["bundled", "split"],
-        default=None,
-        help="wheel bundling mode: 'bundled' (default) or 'split'",
-    )
+    _add_shared_build_args(parser_start)
     parser_start.set_defaults(__command_getter__=_command(subcommand_name))
 
     # generate
@@ -97,58 +114,49 @@ def get_params() -> tuple[Literal["start", "generate", "init", "lock", "inspect"
         type=str,
         help="dist dir",
     )
-    parser_generate.add_argument(
-        "--config",
-        type=str,
-        help="Python import path for config module (e.g., my_project.webcompy_config)",
-    )
-    serve_all_deps_flags = parser_generate.add_mutually_exclusive_group()
-    serve_all_deps_flags.add_argument(
-        "--serve-all-deps",
-        action="store_true",
-        default=None,
-        dest="serve_all_deps",
-        help="bundle all pure-Python deps into app wheel (default)",
-    )
-    serve_all_deps_flags.add_argument(
-        "--no-serve-all-deps",
-        action="store_false",
-        dest="serve_all_deps",
-        help="load CDN-available pure-Python deps from Pyodide CDN",
-    )
-    parser_generate.add_argument(
-        "--wasm-serving",
-        choices=["cdn", "local"],
-        default=None,
-        help="WASM package serving mode: 'cdn' (default) or 'local'",
-    )
-    parser_generate.add_argument(
-        "--runtime-serving",
-        choices=["cdn", "local"],
-        default=None,
-        help="PyScript/Pyodide runtime serving mode: 'cdn' (default) or 'local'",
-    )
-    standalone_flags = parser_generate.add_mutually_exclusive_group()
-    standalone_flags.add_argument(
-        "--standalone",
-        action="store_true",
-        default=None,
-        dest="standalone",
-        help="enable standalone mode (all assets served locally)",
-    )
-    standalone_flags.add_argument(
-        "--no-standalone",
-        action="store_false",
-        dest="standalone",
-        help="disable standalone mode (default)",
-    )
-    parser_generate.add_argument(
-        "--wheel-mode",
-        choices=["bundled", "split"],
-        default=None,
-        help="wheel bundling mode: 'bundled' (default) or 'split'",
-    )
+    _add_shared_build_args(parser_generate)
     parser_generate.set_defaults(__command_getter__=_command(subcommand_name))
+
+    # prebuild
+    subcommand_name = "prebuild"
+    parser_prebuild = subparsers.add_parser(
+        subcommand_name,
+        help=f"Materializes deployable prebuilt artifacts. See `{maincommand} {subcommand_name} --help` for options.",
+    )
+    parser_prebuild.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="prebuild output directory (relative to CWD)",
+    )
+    parser_prebuild.add_argument(
+        "--prerender",
+        choices=["none", "static", "all"],
+        default=None,
+        help="prerender depth policy: 'none', 'static', or 'all'",
+    )
+    parser_prebuild.add_argument(
+        "--emit-python",
+        type=str,
+        default=None,
+        help="emit standalone Python module defining PREBUILD: PrebuildManifest",
+    )
+    embed_flags = parser_prebuild.add_mutually_exclusive_group()
+    embed_flags.add_argument(
+        "--embed-resources",
+        action="store_true",
+        default=None,
+        dest="embed_resources",
+        help="embed allow-listed resources into --emit-python output (default)",
+    )
+    embed_flags.add_argument(
+        "--no-embed-resources",
+        action="store_false",
+        dest="embed_resources",
+        help="omit in-memory resource bytes from --emit-python output",
+    )
+    _add_shared_build_args(parser_prebuild)
+    parser_prebuild.set_defaults(__command_getter__=_command(subcommand_name))
 
     # init
     subcommand_name = "init"
@@ -200,6 +208,24 @@ def get_params() -> tuple[Literal["start", "generate", "init", "lock", "inspect"
     if hasattr(args, "__command_getter__"):
         subcommand_name = args.__command_getter__()
         args_dict = {n: getattr(args, n) for n in dir(args) if not n.startswith("_")}
+        if (
+            subcommand_name == "prebuild"
+            and args_dict.get("embed_resources") is not None
+            and not args_dict.get("emit_python")
+        ):
+            parser.error("--embed-resources and --no-embed-resources require --emit-python")
+        if subcommand_name == "start" and args_dict.get("prebuilt") is not None:
+            incompatible: list[tuple[str, bool]] = [
+                ("--dev", bool(args_dict.get("dev"))),
+                ("--serve-all-deps / --no-serve-all-deps", args_dict.get("serve_all_deps") is not None),
+                ("--wasm-serving", args_dict.get("wasm_serving") is not None),
+                ("--runtime-serving", args_dict.get("runtime_serving") is not None),
+                ("--standalone / --no-standalone", args_dict.get("standalone") is not None),
+                ("--wheel-mode", args_dict.get("wheel_mode") is not None),
+            ]
+            for flag_name, is_set in incompatible:
+                if is_set:
+                    parser.error(f"Cannot combine --prebuilt with {flag_name}")
         return subcommand_name, args_dict
     else:
         parser.print_help()
