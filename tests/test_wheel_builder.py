@@ -1,5 +1,4 @@
 import hashlib
-import pathlib
 import re
 import zipfile
 
@@ -826,7 +825,7 @@ class TestMakeWebcompyAppPackageSkipWebcompy:
             assert "webcompy" not in lines
 
 
-def _create_multi_file_package(root: pathlib.Path, name: str) -> pathlib.Path:
+def _create_multi_file_package(root, name: str):
     pkg = root / name
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "__init__.py").write_text(f"# {name}\n", encoding="utf-8")
@@ -853,7 +852,7 @@ class TestDeterministicWheelOutput:
 
         real_walk = os.walk
 
-        def _build_all(mode: str, out_dir: pathlib.Path, seed: int = 0):
+        def _build_all(mode: str, out_dir, seed: int = 0):
             rng = random.Random(seed)
 
             def fake_walk(top, *args, **kwargs):
