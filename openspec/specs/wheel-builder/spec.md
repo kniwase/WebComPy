@@ -8,7 +8,7 @@ In the refactored package structure, the wheel builder moves to `webcompy_cli._w
 
 ## Requirements
 
-### MODIFIED: The wheel builder shall produce PEP 427-compliant wheels without setuptools
+### Requirement: The wheel builder shall produce PEP 427-compliant wheels without setuptools
 All wheels produced by the builder SHALL be valid PEP 427 `.whl` files. The builder SHALL NOT depend on `setuptools`, `distutils`, or `wheel`. The builder module SHALL live at `packages/webcompy-cli/src/webcompy_cli/_wheel_builder.py` (formerly `webcompy/cli/_wheel_builder.py`). Each wheel SHALL contain a `.dist-info/` directory with `METADATA`, `WHEEL`, `top_level.txt`, and `RECORD` files. The `RECORD` file SHALL list every file with its `sha256` hash (URL-safe base64, no padding) and size. The `.dist-info/WHEEL` SHALL include `Wheel-Version: 1.0`, `Root-Is-Purelib: true`, and `Tag: py3-none-any`.
 
 #### Scenario: Building a wheel with no setuptools dependency
@@ -22,7 +22,7 @@ All wheels produced by the builder SHALL be valid PEP 427 `.whl` files. The buil
 - **AND** the `.dist-info/RECORD` SHALL list every file with its `sha256` hash and size
 - **AND** the `.dist-info/top_level.txt` SHALL list the top-level package name(s)
 
-### MODIFIED: The app wheel shall bundle webcompy core and bundled dependencies (bundled mode)
+### Requirement: The app wheel shall bundle webcompy core and bundled dependencies (bundled mode)
 When `wheel_mode="bundled"` (default), `make_webcompy_app_package()` SHALL produce a single PEP 427 wheel containing the `webcompy` core package (not `webcompy_cli`, `webcompy_server`, or `webcompy_testing`), the application package, and appropriate pure-Python dependencies based on `serve_all_deps`. The `_BROWSER_ONLY_EXCLUDE` mechanism is no longer needed because the packages are physically separate. The wheel filename SHALL include a content-derived hash for cache busting (see Content-hash wheel filename requirement).
 
 #### Scenario: Building an app wheel with webcompy bundled (bundled mode)
@@ -43,7 +43,7 @@ When `wheel_mode="bundled"` (default), `make_webcompy_app_package()` SHALL produ
 - **AND** `top_level.txt` SHALL list the module name alongside other top-level packages
 - **AND** importing that module SHALL work after PyScript loads the wheel
 
-### MODIFIED: The wheel builder shall support bundled dependencies in the app wheel
+### Requirement: The wheel builder shall support bundled dependencies in the app wheel
 `make_webcompy_app_package()` SHALL accept an optional `bundled_deps` parameter of type `list[tuple[str, pathlib.Path]]`. When provided, each tuple represents a package name and its installed directory path. These directories SHALL be included in the app wheel alongside the app package, and their top-level names SHALL appear in `top_level.txt`.
 
 #### Scenario: Building an app wheel with bundled dependencies
@@ -51,8 +51,8 @@ When `wheel_mode="bundled"` (default), `make_webcompy_app_package()` SHALL produ
 - **THEN** the resulting wheel SHALL contain webcompy, the app package, and `click/` directory
 - **AND** `top_level.txt` SHALL list `webcompy`, the app name, and `click`
 
-### MODIFIED: App wheel filenames shall include a content-hash for cache busting
-The app wheel filename SHALL embed a SHA-256 hash derived from the wheel file contents, enabling automatic cache busting when the application code changes. The filename SHALL follow the PEP 440 local version identifier pattern: `{normalized_name}-0+sha.{hash8}-py3-none-any.whl`, where `{hash8}` is the first 8 hex characters of the SHA-256 digest of the wheel bytes. This ensures that any change to the bundled code produces a different filename, invalidating browser and CDN caches without requiring manual version bumps.
+### Requirement: App wheel filenames shall include a content-hash for cache busting
+The app wheel filename SHALL embed a SHA-256 hash derived canonically from the sorted, uncompressed package contents and deterministic wheel metadata, enabling automatic cache busting when application code changes. The filename SHALL follow the PEP 440 local version identifier pattern: `{normalized_name}-0+sha.{hash8}-py3-none-any.whl`, where `{hash8}` is the first 8 lowercase hexadecimal characters of the SHA-256 digest computed in a single pass from canonical inputs (`normalized_name`, canonical `WHEEL` metadata bytes, sorted `top_level.txt` bytes, and lexicographically sorted `(arc_path, file_bytes)` entries), without rewriting the archive in two passes. The `{hash8}` digest SHALL be identical across filesystems, operating systems, compression library implementations, caller-supplied `package_dirs` / `bundled_deps` ordering, and unused intermediate `app_version` arguments whenever the package contents are identical.
 
 #### Scenario: Content-hash in app wheel filename
 - **WHEN** `make_webcompy_app_package()` builds an app wheel for an app named `myapp`
@@ -65,12 +65,16 @@ The app wheel filename SHALL embed a SHA-256 hash derived from the wheel file co
 - **THEN** the two wheel filenames SHALL differ in the `{hash8}` component
 - **AND** the same source code built repeatedly SHALL produce the same `{hash8}`
 
+#### Scenario: Repeated builds across filesystem or dependency ordering stay byte-identical
+- **WHEN** the same source code is built repeatedly across different directory traversal orders or `bundled_deps` ordering
+- **THEN** every build SHALL produce the exact same `{hash8}` filename and byte-identical wheel archive
+
 #### Scenario: Content-hash filename propagated to HTML
 - **WHEN** the dev server or static generator produces HTML
 - **THEN** the `py-config.packages` URL SHALL reference the content-hashed wheel filename
 - **AND** no consumer SHALL compute the wheel filename independently — it SHALL use the filename returned by `make_webcompy_app_package()`
 
-### MODIFIED: The wheel builder shall support bundling multiple packages into a single wheel
+### Requirement: The wheel builder shall support bundling multiple packages into a single wheel
 The wheel builder SHALL be able to bundle multiple top-level packages (e.g., the webcompy framework and a user application) into a single wheel. The bundled wheel SHALL list all top-level packages in `top_level.txt`. Both packages SHALL be importable after PyScript loads the wheel. The wheel filename SHALL be derived from the app package name using PEP 427 normalization (underscores, not hyphens, in the distribution name component), and a helper function SHALL compute this filename for use by all consumers.
 
 #### Scenario: Bundling framework and application
@@ -92,7 +96,7 @@ The wheel builder SHALL be able to bundle multiple top-level packages (e.g., the
 - **AND** non-app wheels SHALL use `get_wheel_filename(name, version)` from the wheel builder module
 - **AND** no consumer SHALL hardcode the wheel filename pattern
 
-### MODIFIED: The wheel builder shall produce a framework wheel in split mode
+### Requirement: The wheel builder shall produce a framework wheel in split mode
 When `wheel_mode="split"`, `make_browser_webcompy_wheel()` SHALL produce a PEP 427 wheel containing the `webcompy` core package only (not `webcompy_cli`, `webcompy_server`, or `webcompy_testing`). `_BROWSER_ONLY_EXCLUDE` is no longer needed. The wheel filename SHALL use a content-derived hash: `webcompy-0+sha.{hash8}-py3-none-any.whl`.
 
 #### Scenario: Building a framework wheel in split mode
@@ -106,7 +110,7 @@ When `wheel_mode="split"`, `make_browser_webcompy_wheel()` SHALL produce a PEP 4
 - **WHEN** a new version of webcompy is released and `make_browser_webcompy_wheel()` is called again
 - **THEN** the wheel filename SHALL change, invalidating browser caches for all users
 
-### MODIFIED: The app wheel in split mode shall bundle the app and all dependencies
+### Requirement: The app wheel in split mode shall bundle the app and all dependencies
 When `wheel_mode="split"`, `make_webcompy_app_package()` SHALL produce a wheel containing the app package, its assets, and ALL pure-Python dependencies (both locally-installed and CDN-downloaded). The wheel filename SHALL use content-hash: `{app_name}-0+sha.{hash8}-py3-none-any.whl`. Dependencies are NOT split into individual wheels.
 
 #### Scenario: Building app wheel in split mode
@@ -115,7 +119,7 @@ When `wheel_mode="split"`, `make_webcompy_app_package()` SHALL produce a wheel c
 - **AND** the wheel SHALL NOT contain `webcompy/` (framework is a separate wheel)
 - **AND** the filename SHALL follow the content-hash pattern
 
-### ADDED: Browser wheel contents shall be determined by package structure, not exclusion list
+### Requirement: Browser wheel contents shall be determined by package structure, not exclusion list
 
 With the package split, the browser wheel SHALL contain only the `webcompy` core package. Because `webcompy_cli`, `webcompy_server`, and `webcompy_testing` are physically separate packages, they SHALL NOT appear in the browser wheel without needing any explicit `_BROWSER_ONLY_EXCLUDE` mechanism. The wheel builder SHALL discover `webcompy` package files from its package root and include all `.py`, `.pyi`, and `py.typed` files.
 
@@ -123,3 +127,34 @@ With the package split, the browser wheel SHALL contain only the `webcompy` core
 - **WHEN** the wheel builder builds a browser wheel
 - **THEN** the `_BROWSER_ONLY_EXCLUDE` list SHALL be empty or removed
 - **AND** the wheel SHALL naturally contain only files under the `webcompy/` directory tree
+
+### Requirement: Content-hashed wheels shall compute hashes in a single pass independent of compression and unused version inputs
+
+Both `make_webcompy_app_package()` and `make_browser_webcompy_wheel()` SHALL compute `{hash8}` in a single pass from canonical uncompressed inputs before writing the wheel archive once, rather than building an intermediate ZIP file and hashing compressed archive bytes. Passing different `version` or `app_version` values to `make_browser_webcompy_wheel()` or `make_webcompy_app_package()` SHALL NOT alter the resulting `{hash8}` or archive bytes when package contents are unchanged.
+
+#### Scenario: Framework wheel hash is invariant to caller version parameter
+- **WHEN** `make_browser_webcompy_wheel()` is called on identical `webcompy` package contents with `"0.1.0"` and then with `"2.0.0"`
+- **THEN** both calls SHALL produce the exact same filename `webcompy-0+sha.{hash8}-py3-none-any.whl`
+- **AND** the resulting `.whl` files SHALL be byte-identical
+
+#### Scenario: App wheel hash is invariant to unused app_version and bundled dependency order
+- **WHEN** `make_webcompy_app_package()` is called on identical app and dependency contents with differing `app_version` values or differing `bundled_deps` ordering (for disjoint packages)
+- **THEN** all calls SHALL produce the exact same `{normalized_name}-0+sha.{hash8}-py3-none-any.whl` filename and byte-identical wheel archives
+
+### Requirement: Wheel archives shall be emitted deterministically across filesystems and platforms
+
+All wheels produced by `make_wheel()`, `make_bundled_wheel()`, `make_browser_webcompy_wheel()`, and `make_webcompy_app_package()` SHALL discover packages and collect files in deterministic sorted order, sort all archive payload entries (and optional extra files) lexicographically by POSIX archive path before `.dist-info/` metadata (`METADATA`, `WHEEL`, `top_level.txt`, `RECORD`), and normalize ZIP entry metadata to `date_time=(1980, 1, 1, 0, 0, 0)`, `compress_type=ZIP_DEFLATED`, `create_system=3`, and `external_attr=0o100644 << 16`. `RECORD` entries SHALL preserve that exact archive emission order.
+
+#### Scenario: Archive entries and RECORD order are independent of filesystem traversal order
+- **WHEN** a package containing multiple nested subpackages and modules is built under reversed or arbitrary filesystem directory iteration order
+- **THEN** the emitted ZIP archive entries and `.dist-info/RECORD` lines SHALL be ordered lexicographically by POSIX archive path before `.dist-info/` files
+- **AND** every archive entry SHALL report `date_time == (1980, 1, 1, 0, 0, 0)`, `create_system == 3`, and `external_attr == (0o100644 << 16)`
+
+### Requirement: Package discovery and file collection shall exclude virtual environment directories
+
+During package discovery and file collection across all wheel builders, `.venv` and `venv` directories SHALL always be pruned alongside `__pycache__`, `.git`, `.webcompy_modules`, `.webcompy-build`, and `.staging-*` directories so local virtual environments placed inside an application or package directory are never bundled into wheels.
+
+#### Scenario: Virtual environment directories inside a package tree are excluded from wheels
+- **WHEN** a package directory contains `.venv/` or `venv/` subdirectories containing `.py` files
+- **THEN** no files under `.venv/` or `venv/` SHALL be discovered as packages or included in the generated wheel
+- **AND** `.venv` and `venv` SHALL NOT appear in `.dist-info/top_level.txt` or `.dist-info/RECORD`

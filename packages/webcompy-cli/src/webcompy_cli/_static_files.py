@@ -11,9 +11,8 @@ from webcompy_cli._exception import WebComPyCliException
 
 def _list_up_files(target: pathlib.Path) -> list[pathlib.Path]:
     if target.is_dir():
-        return [f for d in target.iterdir() for f in _list_up_files(d)]
-    else:
-        return [target]
+        return [f for d in sorted(target.iterdir(), key=lambda p: p.name) for f in _list_up_files(d)]
+    return [target]
 
 
 def get_static_files(static_file_dir: pathlib.Path):
@@ -25,4 +24,4 @@ def get_static_files(static_file_dir: pathlib.Path):
             f"'{static_file_dir}' is not directory",
         )
     get_relative_path = partial(re_compile("^" + re_escape(str(static_file_dir) + os.sep)).sub, "")
-    return tuple(get_relative_path(str(p)).replace("\\", "/") for p in _list_up_files(static_file_dir))
+    return tuple(sorted(get_relative_path(str(p)).replace("\\", "/") for p in _list_up_files(static_file_dir)))

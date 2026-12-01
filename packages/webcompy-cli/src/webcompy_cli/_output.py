@@ -43,7 +43,7 @@ def copy_static_files(
         Sorted tuple of copied POSIX-relative file paths.
 
     """
-    resolved_paths = get_static_files(static_files_dir) if relative_paths is None else relative_paths
+    resolved_paths = tuple(sorted(get_static_files(static_files_dir) if relative_paths is None else relative_paths))
     for relative_path in resolved_paths:
         src = static_files_dir / relative_path
         dst = out_dir / relative_path
@@ -62,7 +62,7 @@ def materialize_build_assets(
     *,
     verbose: bool = False,
 ) -> None:
-    """Materialize wheels, local WASM/runtime assets, resources, and UI CSS.
+    """Materialize wheels, local WASM/runtime assets, resources, and UI CSS in sorted order.
 
     Args:
         artifacts: Resolved build artifacts from ``resolve_build_artifacts()``.
@@ -75,7 +75,7 @@ def materialize_build_assets(
     os.makedirs(scripts_dir, exist_ok=True)
 
     if artifacts.app_package_files:
-        for filename, (content, _media_type) in artifacts.app_package_files.items():
+        for filename, (content, _media_type) in sorted(artifacts.app_package_files.items()):
             dst = scripts_dir / filename
             dst.write_bytes(content)
             if verbose:
@@ -84,7 +84,7 @@ def materialize_build_assets(
     if artifacts.wasm_asset_files:
         wasm_assets_dir = out_dir / "_webcompy-assets" / "packages"
         os.makedirs(wasm_assets_dir, exist_ok=True)
-        for file_name, wheel_path in artifacts.wasm_asset_files.items():
+        for file_name, wheel_path in sorted(artifacts.wasm_asset_files.items()):
             dst = wasm_assets_dir / file_name
             shutil.copy(wheel_path, dst)
             if verbose:
@@ -92,7 +92,7 @@ def materialize_build_assets(
 
     if artifacts.runtime_asset_files:
         runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
-        for rel_path, src_path in artifacts.runtime_asset_files.items():
+        for rel_path, src_path in sorted(artifacts.runtime_asset_files.items()):
             dst = out_dir / runtime_prefix / rel_path
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_path, dst)
@@ -100,7 +100,7 @@ def materialize_build_assets(
                 print(dst)
 
     if artifacts.resource_allow_list:
-        for rel_path in artifacts.resource_allow_list:
+        for rel_path in sorted(artifacts.resource_allow_list):
             src = app_package_path / rel_path
             dst = out_dir / "_webcompy-resource" / rel_path
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -110,7 +110,7 @@ def materialize_build_assets(
 
     framework_ui_dir = out_dir / "_webcompy-ui"
     framework_ui_dir.mkdir(exist_ok=True)
-    for filename, content in get_styles_files().items():
+    for filename, content in sorted(get_styles_files().items()):
         if filename == "index.css" and artifacts.framework_ui_index_css is not None:
             content = artifacts.framework_ui_index_css
         (framework_ui_dir / filename).write_bytes(content)

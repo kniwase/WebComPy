@@ -51,7 +51,9 @@ _DEFAULT_INCLUDE_PATTERNS: list[str] = [
     "**/*.txt",
 ]
 
-_ALWAYS_EXCLUDED_NAMES: frozenset[str] = frozenset({"__pycache__", ".git", ".webcompy_modules", ".webcompy-build"})
+_ALWAYS_EXCLUDED_NAMES: frozenset[str] = frozenset(
+    {"__pycache__", ".git", ".venv", "venv", ".webcompy_modules", ".webcompy-build"}
+)
 _ALWAYS_EXCLUDED_SUFFIXES: frozenset[str] = frozenset({".pyc", ".tmp"})
 
 
@@ -374,10 +376,10 @@ def resolve_build_artifacts(
 
         app_package_files: dict[str, tuple[bytes, str]] = {
             p.name: (
-                p.open("rb").read(),
+                p.read_bytes(),
                 mimetypes.guess_type(str(p))[0] or "application/octet-stream",
             )
-            for p in temp_path.iterdir()
+            for p in sorted(temp_path.iterdir(), key=lambda path: path.name)
         }
 
         extra_wheel_filenames: list[str] | None = None

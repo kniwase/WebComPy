@@ -58,6 +58,20 @@ class TestDetectResourcesDefaults:
         assert "data.tmp" not in result
         assert "module.pyc" not in result
 
+    def test_venv_and_dot_venv_always_excluded(self, tmp_path) -> None:
+        _make_pkg(
+            tmp_path,
+            {
+                ".venv/lib/site.html": "<p>leak</p>",
+                ".venv/share/readme.md": "# leak",
+                "venv/docs/note.txt": "leak",
+                "venv/styles/site.css": "body{}",
+                "ok.html": "<p>ok</p>",
+            },
+        )
+        result = _detect_resources(tmp_path / "pkg", None, None)
+        assert result == frozenset({"ok.html"})
+
     def test_explicit_empty_list_disables_auto_detection(self, tmp_path) -> None:
         _make_pkg(tmp_path, {"a.html": "x", "b.md": "y"})
         result = _detect_resources(tmp_path / "pkg", [], None)

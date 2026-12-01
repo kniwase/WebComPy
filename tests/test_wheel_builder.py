@@ -823,3 +823,209 @@ class TestMakeWebcompyAppPackageSkipWebcompy:
             assert "myapp" in lines
             assert "click" in lines
             assert "webcompy" not in lines
+
+
+def _create_multi_file_package(root, name: str):
+    pkg = root / name
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "__init__.py").write_text(f"# {name}\n", encoding="utf-8")
+    (pkg / "z_mod.py").write_text("Z = 1\n", encoding="utf-8")
+    (pkg / "a_mod.py").write_text("A = 2\n", encoding="utf-8")
+    (pkg / "py.typed").write_text("", encoding="utf-8")
+    for sub_name in ("zeta", "alpha"):
+        sub = pkg / sub_name
+        sub.mkdir()
+        (sub / "__init__.py").write_text("", encoding="utf-8")
+        (sub / "sub_b.py").write_text(f"NAME = '{sub_name}_b'\n", encoding="utf-8")
+        (sub / "sub_a.pyi").write_text("NAME: str\n", encoding="utf-8")
+        (sub / "style.css").write_text(".box { color: red; }\n", encoding="utf-8")
+    return pkg
+
+
+class TestDeterministicWheelOutput:
+    def test_os_walk_order_does_not_affect_wheel_bytes_or_order(self, tmp_path, monkeypatch):
+        import os
+        import random
+
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "src", "myapp")
+
+        real_walk = os.walk
+
+        def _build_all(mode: str, out_dir, seed: int = 0):
+            rng = random.Random(seed)
+
+            def fake_walk(top, *args, **kwargs):
+                for root, dirs, files in real_walk(top, *args, **kwargs):
+                    if mode == "reversed":
+                        dirs.reverse()
+                        files = list(reversed(files))
+                    elif mode == "shuffled":
+                        rng.shuffle(dirs)
+                        files = list(files)
+                        rng.shuffle(files)
+                    yield root, dirs, files
+
+            monkeypatch.setattr(os, "walk", fake_walk)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            w1 = make_wheel("myapp", app_pkg, out_dir, "1.0.0")
+            w2 = make_bundled_wheel(
+                "bundle_app",
+                [("webcompy", webcompy_pkg), ("myapp", app_pkg)],
+                out_dir,
+                "1.0.0",
+                extra_files=[("z_extra.txt", b"z"), ("a_extra.txt", b"a")],
+            )
+            w3 = make_browser_webcompy_wheel(webcompy_pkg, out_dir / "fw", "0.0.0")
+            w4 = make_webcompy_app_package(out_dir / "app", webcompy_pkg, app_pkg, "0.0.0")
+            return [w1, w2, w3, w4]
+
+        (tmp_path / "out_fwd" / "fw").mkdir(parents=True)
+        (tmp_path / "out_fwd" / "app").mkdir(parents=True)
+        (tmp_path / "out_rev" / "fw").mkdir(parents=True)
+        (tmp_path / "out_rev" / "app").mkdir(parents=True)
+        (tmp_path / "out_shuf" / "fw").mkdir(parents=True)
+        (tmp_path / "out_shuf" / "app").mkdir(parents=True)
+
+        fwd = _build_all("forward", tmp_path / "out_fwd")
+        rev = _build_all("reversed", tmp_path / "out_rev")
+        shuf = _build_all("shuffled", tmp_path / "out_shuf", seed=42)
+
+        for a, b, c in zip(fwd, rev, shuf, strict=True):
+            assert a.name == b.name == c.name
+            assert a.read_bytes() == b.read_bytes() == c.read_bytes()
+            with zipfile.ZipFile(a) as zf:
+                names = zf.namelist()
+                payload_names = [n for n in names if ".dist-info/" not in n]
+                dist_names = [n for n in names if ".dist-info/" in n]
+                assert payload_names == sorted(payload_names)
+                assert names == payload_names + dist_names
+                assert [n.rsplit("/", 1)[-1] for n in dist_names] == [
+                    "METADATA",
+                    "WHEEL",
+                    "top_level.txt",
+                    "RECORD",
+                ]
+                record_path = dist_names[-1]
+                record_lines = zf.read(record_path).decode("utf-8").strip().splitlines()
+                assert [line.split(",")[0] for line in record_lines] == names
+
+    def test_bundled_deps_and_extra_files_order_invariance(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "w1", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "w1", "myapp")
+        dep_a = _create_multi_file_package(tmp_path / "deps", "dep_alpha")
+        dep_b = _create_multi_file_package(tmp_path / "deps", "dep_beta")
+
+        d1 = tmp_path / "d1"
+        d2 = tmp_path / "d2"
+        d1.mkdir()
+        d2.mkdir()
+
+        app1 = make_webcompy_app_package(
+            d1,
+            webcompy_pkg,
+            app_pkg,
+            "1.0.0",
+            bundled_deps=[("dep_alpha", dep_a), ("dep_beta", dep_b)],
+        )
+        app2 = make_webcompy_app_package(
+            d2,
+            webcompy_pkg,
+            app_pkg,
+            "1.0.0",
+            bundled_deps=[("dep_beta", dep_b), ("dep_alpha", dep_a)],
+        )
+        assert app1.name == app2.name
+        assert app1.read_bytes() == app2.read_bytes()
+
+        b1 = make_bundled_wheel(
+            "combo",
+            [("dep_alpha", dep_a), ("dep_beta", dep_b)],
+            d1,
+            "1.0.0",
+            extra_files=[("z.txt", b"2"), ("a.txt", b"1")],
+        )
+        b2 = make_bundled_wheel(
+            "combo",
+            [("dep_beta", dep_b), ("dep_alpha", dep_a)],
+            d2,
+            "1.0.0",
+            extra_files=[("a.txt", b"1"), ("z.txt", b"2")],
+        )
+        assert b1.read_bytes() == b2.read_bytes()
+
+    def test_content_hash_invariant_to_unused_version_and_sensitive_to_changes(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "src", "myapp")
+
+        out1 = tmp_path / "out1"
+        out2 = tmp_path / "out2"
+        out3 = tmp_path / "out3"
+        out1.mkdir()
+        out2.mkdir()
+        out3.mkdir()
+
+        fw1 = make_browser_webcompy_wheel(webcompy_pkg, out1, "0.0.1")
+        fw2 = make_browser_webcompy_wheel(webcompy_pkg, out2, "9.9.9")
+        assert fw1.name == fw2.name
+        assert fw1.read_bytes() == fw2.read_bytes()
+
+        app1 = make_webcompy_app_package(out1, webcompy_pkg, app_pkg, "0.0.1", skip_webcompy=True)
+        app2 = make_webcompy_app_package(out2, webcompy_pkg, app_pkg, "9.9.9", skip_webcompy=True)
+        assert app1.name == app2.name
+        assert app1.read_bytes() == app2.read_bytes()
+
+        (app_pkg / "a_mod.py").write_text("A = 999\n", encoding="utf-8")
+        app3 = make_webcompy_app_package(out3, webcompy_pkg, app_pkg, "0.0.1", skip_webcompy=True)
+        assert app3.name != app1.name
+
+    def test_zip_info_metadata_normalized(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "src", "myapp")
+        dest = tmp_path / "dist"
+        dest.mkdir()
+
+        whl = make_webcompy_app_package(dest, webcompy_pkg, app_pkg, "1.0.0")
+        with zipfile.ZipFile(whl) as zf:
+            for info in zf.infolist():
+                assert info.date_time == (1980, 1, 1, 0, 0, 0)
+                assert info.create_system == 3
+                assert info.external_attr == (0o100644 << 16)
+                assert info.compress_type == zipfile.ZIP_DEFLATED
+
+
+class TestVirtualEnvPruning:
+    def test_excludes_dot_venv_and_venv_from_discovery_collection_and_wheels(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "src", "myapp")
+
+        for venv_name in (".venv", "venv"):
+            venv_dir = app_pkg / venv_name / "lib" / "site_pkg"
+            venv_dir.mkdir(parents=True)
+            (venv_dir / "__init__.py").write_text("", encoding="utf-8")
+            (venv_dir / "leak.py").write_text("LEAK = True\n", encoding="utf-8")
+            (venv_dir / "data.json").write_text('{"leak": true}', encoding="utf-8")
+
+        packages = _discover_packages(app_pkg)
+        assert all(".venv" not in p and "venv" not in p.split(".") for p in packages)
+
+        collected = _collect_package_files(app_pkg, packages, {"myapp": ["**/*.json"]})
+        assert all(".venv" not in arc and not arc.startswith("myapp/venv/") for _, arc in collected)
+
+        dest = tmp_path / "dist"
+        dest.mkdir()
+        plain_whl = make_wheel("myapp", app_pkg, dest, "1.0.0", {"myapp": ["**/*.json"]})
+        app_whl = make_webcompy_app_package(dest, webcompy_pkg, app_pkg, "1.0.0")
+
+        for whl in (plain_whl, app_whl):
+            with zipfile.ZipFile(whl) as zf:
+                names = zf.namelist()
+                assert not any(".venv" in n or "/venv/" in n for n in names)
+                top_level_name = next(n for n in names if n.endswith("/top_level.txt"))
+                top_levels = zf.read(top_level_name).decode("utf-8").splitlines()
+                assert ".venv" not in top_levels
+                assert "venv" not in top_levels
+                record_name = next(n for n in names if n.endswith("/RECORD"))
+                record_text = zf.read(record_name).decode("utf-8")
+                assert ".venv" not in record_text
+                assert "/venv/" not in record_text
