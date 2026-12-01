@@ -23,5 +23,5 @@
 
 ## 5. Local CI & End-to-End Build Verification
 
-- [ ] 5.1 Run static and docstring checks (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `python3 scripts/check-docstrings.py`, `uv run pydoclint packages/`, and `openspec validate --strict`) and resolve any issues until all pass cleanly.
-- [ ] 5.2 Run unit test suite (`uv run python -m pytest tests/ --tb=short`) and execute two separate `uv run python -m webcompy generate --config docs_app.webcompy_config` builds (clean `dist/` between runs) to verify identical `webcompy-0+sha.*.whl` and `docs_app-0+sha.*.whl` filenames and SHA-256 digests.
+- [x] 5.1 Run static and docstring checks (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `python3 scripts/check-docstrings.py`, `uv run pydoclint packages/`, and `openspec validate --strict`) and resolve any issues until all pass cleanly.
+- [x] 5.2 Run unit test suite (`uv run python -m pytest tests/ --tb=short`) and execute two separate `uv run python -m webcompy generate --config docs_app.webcompy_config` builds (clean `dist/` between runs) to verify identical `webcompy-0+sha.*.whl` and `docs_app-0+sha.*.whl` filenames and SHA-256 digests.
