@@ -1,0 +1,33 @@
+# Tasks
+
+## 1. Baseline Benchmark Capture
+
+- [ ] 1.1 Run the CPython phase profiler (`api_core_reactivity.md` and `api_server_cli.md`) and Playwright Chromium SPA/hydration benchmark against current `main` (`08a9c03a`) and record baseline numbers in `design.md` (or verify against recorded pre-change timing CSV/JSON).
+
+## 2. DOMPort Hook & VirtualDOMNode Lazy Inner HTML
+
+- [ ] 2.1 Add internal concrete `DOMPort._create_static_element(self, tag, attrs, *, static_spec, belonging_component="") -> DOMNode | None` returning `None` in `packages/webcompy/src/webcompy/ports/_dom.py` and verify custom `DOMPort` subclasses stay backward-compatible via unit tests.
+- [ ] 2.2 Implement `BrowserDOMPort._create_static_element()` in `packages/webcompy/src/webcompy/ports/_browser/_dom.py` with direct `createElement` + `textContent` for single-text specs and a per-instance bounded `OrderedDict` LRU (`<= 2,048` entries, `<= 65,536` chars) of `<template>` elements keyed by `(spec_id, belonging_component)` cloned via `tpl.content.firstChild.cloneNode(True)` (updating `_browser/_raw.pyi` if needed); verify via `uv run pyright` and unit mocks.
+- [ ] 2.3 Implement `_lazy_inner_html` on `VirtualDOMNode` (`packages/webcompy-server/src/webcompy_server/ports/_virtual_dom.py`) and `ServerDOMPort._create_static_element()` (`_dom.py`), ensuring $O(1)$ `render_html()`, isolation from `RawHTMLElement` `innerHTML`, and one-time lazy `HTMLParser` expansion creating `type(self)` (`VirtualDOMNode` / `FakeDOMNode`) children on `.childNodes`, `.textContent`, `query_selector*`, and mutations; verify in `tests/test_virtual_dom.py` (or `tests/test_elements.py`).
+
+## 3. Hybrid Static-Subtree Element & Hydration Fast-Path
+
+- [ ] 3.1 Add hybrid `_static_children` and lazy `_children` property support on `ElementBase` / `Element` / `ElementWithChildren` (`packages/webcompy/src/webcompy/elements/types/_base.py`, `_element.py`), skipping `_children_length` excess-node trimming and descendant loops when unmaterialized, while supporting pre-mount and post-mount lazy `_children` expansion and scoped CSS `webcompy-cid-{id}` attributes on non-`<br>` descendants; verify via unit tests.
+- [ ] 3.2 Update `ElementWithChildren._hydrate_node()`, `DynamicElement._hydrate_node()`, `_subtree_has_async_setup()`, and `_is_patchable()` (`_base.py`, `_dynamic.py`) so unmaterialized static subtrees adopt at root granularity in $O(1)$, pure static adopted `Element`s omit no-op `_hydration_render` task scheduling, and `_is_patchable()` permits patching static-subtree elements only when root tags and `spec_id` match identically; verify SSR hydration, `SwitchElement` toggling, and `TestRenderer` unit tests pass.
+
+## 4. Template AST Static Analyzer, Binder & Markdown Transforms
+
+- [ ] 4.1 Add compile-time static-subtree descriptor (`_StaticChildrenSpec` with monotonic `spec_id`, scoped-cid HTML rendering, `plain_text`, `single_text`, `subtree_tags`, and lazy `Element` factory) and HTML5 boundary exclusions (`<svg>`, `<math>`, `<template>`, `<noscript>`, `<textarea>`, `<keygen>`, bare-`<tr>` `<table>`, leading-newline `<pre>`/`<listing>`, 14-tag HTML5 void serialization) in `packages/webcompy/src/webcompy/template/_ast.py` and `_parser.py`; verify SSR vs `<template>.innerHTML` parity in unit tests.
+- [ ] 4.2 Update `bind_element()` (`packages/webcompy/src/webcompy/template/_binder.py`) to check `subtree_tags.isdisjoint(store.components)` in $O(1)$ and construct hybrid static-subtree `Element`s when no component tag intersects, and update `_markdown_transforms.py` (`_resolve_text`, `_maybe_replace_code_block`, `_apply_document_transforms`) to preserve unmaterialized static subtrees (while recursing whenever `subtree_tags` contains transform-relevant block tags); verify in `tests/test_markdown_transforms.py`, `tests/test_markdown_document.py`, and template component/directive tests.
+
+## 5. CodeBlock Static Tokens & Zero-Signal Copy Button
+
+- [ ] 5.1 Add generation-invalidated `_get_static_token_spec(code, lang)` bounded LRU cache (`<= 512` entries, `<= 65_536` chars) with monotonic `spec_id` assignment in `packages/webcompy/src/webcompy/ui/code_block/_highlight.py` emitting escaped `<span class="tok-*">` markup without wrapper elements and lazy `Element("span", ...)` materialization parity; verify lexer override and reset invalidation in `tests/test_code_block_component.py`.
+- [ ] 5.2 Update `CodeBlock` in `packages/webcompy/src/webcompy/ui/code_block/_component.py` to attach `_get_static_token_spec()` on static `code: str` blocks and render `copyable=True` copy buttons without `Signal`/`Computed` allocation on unclicked blocks (updating button DOM attributes/text directly via `DomNodeRef` on click and reset); verify all tests in `tests/test_code_block_component.py` and reactive `CodeBlock(code: Signal[str])` behavior pass.
+
+## 6. Browser Runtime Tests, Governance Sync & Verification
+
+- [ ] 6.1 Add real PyScript `<template>.cloneNode(true)` and static-subtree hydration tests in `tests/browser/test_dom_browser.py` and update `tests/.dualrun/ineligible.json` via the dual-run classifier check (`uv run python -m pytest tests/test_browser_probes_classifier.py` or dualrun classifier command); verify `scripts/run-browser-tests.sh --probes` passes cleanly.
+- [ ] 6.2 Run full local CI checks (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `python3 scripts/check-browser-imports.py`, `python3 scripts/check-docstrings.py`, `uv run pydoclint ...`, `python3 scripts/generate_api_reference.py --check`, `python3 scripts/generate_docs_search_index.py --check`, `python3 scripts/check_llms_docs.py`, `python3 scripts/check-doc-spec-refs.py`, `uv run python -m pytest tests/ --tb=short`) and ensure zero failures.
+- [ ] 6.3 Build `docs_app` (`webcompy generate` and verify `webcompy prebuild`), run Playwright E2E suites (`scripts/run-e2e-tests.sh`), and re-run CPython + Playwright Chromium SPA/hydration benchmarks (including `api/app-and-components` and `api/server-and-cli` against the target `< 300 ms` and `< 500 ms` warm / `< 700 ms` cold thresholds) plus live SSR/SSG visual verification.
+- [ ] 6.4 Sync modified specs into `openspec/specs/` (normalizing legacy `### MODIFIED:` / `### ADDED:` headings in `openspec/specs/virtual-dom/spec.md`), keep `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `docs_app/llms_preamble.md` (if applicable) in sync, run `python3 scripts/check-doc-spec-refs.py` and `python3 scripts/check_llms_docs.py`, complete the `webcompy-review` loop until clean approval, and archive `perf-static-subtree-dom-batching` once approved.
