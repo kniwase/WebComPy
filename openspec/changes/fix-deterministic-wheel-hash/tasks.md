@@ -8,9 +8,9 @@
 
 ## 2. Adjacent Build & Static Asset Enumeration Alignment
 
-- [ ] 2.1 Add `".venv"` and `"venv"` to `_ALWAYS_EXCLUDED_NAMES` in `packages/webcompy-cli/src/webcompy_cli/_build.py` and sort `temp_path.iterdir()` when populating `app_package_files`; verify `_detect_resources` and `BuildArtifacts` tests pass.
-- [ ] 2.2 Update `_list_up_files()` and `get_static_files()` in `packages/webcompy-cli/src/webcompy_cli/_static_files.py` to traverse and return POSIX relative paths in sorted order; verify static file enumeration returns a canonically sorted tuple regardless of filesystem entry order.
-- [ ] 2.3 Update `copy_static_files()` and `materialize_build_assets()` in `packages/webcompy-cli/src/webcompy_cli/_output.py` to iterate and return entries (`app_package_files`, `wasm_asset_files`, `runtime_asset_files`, `resource_allow_list`, `get_styles_files()`) in sorted order, ensuring public docstrings under `packages/*/src` match the updated behavior; verify build artifact materialization tests pass.
+- [x] 2.1 Add `".venv"` and `"venv"` to `_ALWAYS_EXCLUDED_NAMES` in `packages/webcompy-cli/src/webcompy_cli/_build.py` and sort `temp_path.iterdir()` when populating `app_package_files`; verify `_detect_resources` and `BuildArtifacts` tests pass.
+- [x] 2.2 Update `_list_up_files()` and `get_static_files()` in `packages/webcompy-cli/src/webcompy_cli/_static_files.py` to traverse and return POSIX relative paths in sorted order; verify static file enumeration returns a canonically sorted tuple regardless of filesystem entry order.
+- [x] 2.3 Update `copy_static_files()` and `materialize_build_assets()` in `packages/webcompy-cli/src/webcompy_cli/_output.py` to iterate and return entries (`app_package_files`, `wasm_asset_files`, `runtime_asset_files`, `resource_allow_list`, `get_styles_files()`) in sorted order, ensuring public docstrings under `packages/*/src` match the updated behavior; verify build artifact materialization tests pass.
 
 ## 3. Unit Tests for Determinism and Exclusions
 
