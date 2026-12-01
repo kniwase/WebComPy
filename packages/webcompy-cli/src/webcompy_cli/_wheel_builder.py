@@ -42,6 +42,23 @@ def _is_inside_excluded_dir(
     package_dir: pathlib.Path,
     extra_rel_prefixes: frozenset[str] = frozenset(),
 ) -> bool:
+    """Return whether a file resides beneath an excluded directory inside ``package_dir``.
+
+    Walks ancestor directories within ``package_dir`` so glob-discovered
+    ``package_data`` files that bypass ``os.walk`` pruning are filtered
+    identically to walked package files.
+
+    Args:
+        filepath: Candidate file path to evaluate.
+        package_dir: Root directory of the package being scanned.
+        extra_rel_prefixes: Optional POSIX directory prefixes relative to
+            ``package_dir`` that should also be excluded.
+
+    Returns:
+        ``True`` if any ancestor directory of ``filepath`` inside
+        ``package_dir`` matches ``_is_excluded_dir()``, otherwise ``False``.
+
+    """
     try:
         rel = filepath.relative_to(package_dir)
     except ValueError:
@@ -185,7 +202,26 @@ def _compute_canonical_wheel_hash(
     top_levels: Iterable[str],
     wheel_content: bytes,
 ) -> str:
-    """Compute an 8-character content digest from canonical wheel inputs."""
+    """Compute an 8-character content digest from canonical wheel inputs.
+
+    The hash inputs, field order, and uniform length-prefixed framing
+    (``tag || NUL || 8-byte big-endian length || data``) are frozen;
+    changing them rotates all ``0+sha.<hash8>`` wheel filenames. Inputs
+    are normalized by deduplicating and sorting ``top_levels`` and
+    lexicographically sorting ``payload_entries`` by archive path.
+    ``METADATA`` (which embeds the derived version) and ``RECORD`` are
+    intentionally excluded to avoid hash circularity.
+
+    Args:
+        dist_name: Normalized PEP 427 distribution name.
+        payload_entries: Sequence of ``(arc_path, raw_bytes)`` payload entries.
+        top_levels: Discovered top-level package/module names.
+        wheel_content: Raw UTF-8 bytes of the ``.dist-info/WHEEL`` file.
+
+    Returns:
+        First 8 lowercase hexadecimal characters of the SHA-256 digest.
+
+    """
     sorted_entries = sorted(payload_entries, key=lambda item: item[0])
     top_level_bytes = ("\n".join(sorted(set(top_levels))) + "\n").encode("utf-8")
 
@@ -214,7 +250,25 @@ def _write_wheel_archive(
     payload_entries: Sequence[tuple[str, bytes]],
     top_levels: Iterable[str],
 ) -> pathlib.Path:
-    """Write a PEP 427 pure-Python wheel archive in a single deterministic pass."""
+    """Write a PEP 427 pure-Python wheel archive in a single deterministic pass.
+
+    Payload entries are sorted lexicographically by archive path and written
+    before ``{dist_info}/METADATA``, ``{dist_info}/WHEEL``,
+    ``{dist_info}/top_level.txt``, and ``{dist_info}/RECORD``, with normalized
+    ``ZipInfo`` metadata (``date_time``, ``create_system``, ``external_attr``).
+
+    Args:
+        wheel_path: Destination path for the generated ``.whl`` archive.
+        name: Distribution name written into metadata and ``.dist-info`` paths.
+        version: Distribution version written into metadata and ``.dist-info``.
+        payload_entries: Sequence of ``(arc_path, raw_bytes)`` payload entries.
+        top_levels: Discovered top-level package/module names written sorted and
+            deduplicated into ``top_level.txt``.
+
+    Returns:
+        Path to the written ``.whl`` archive.
+
+    """
     dist_name = _normalize_name(name)
     dist_info = f"{dist_name}-{version}.dist-info"
     sorted_entries = sorted(payload_entries, key=lambda item: item[0])
@@ -257,6 +311,29 @@ def _collect_multi_package_payload(
     exclude_target_name: str | None = None,
     exclude_rel_prefixes: Iterable[str] | None = None,
 ) -> tuple[list[tuple[str, bytes]], set[str]]:
+    """Collect deduplicated payload bytes and top-level names across multiple packages.
+
+    Traverses ``package_dirs`` in caller order followed by ``extra_files`` with
+    first-wins deduplication by archive path, scopes ``exclude_rel_prefixes``
+    only to the package matching ``exclude_target_name``, and returns payload
+    entries sorted lexicographically by POSIX archive path.
+
+    Args:
+        package_dirs: Sequence of ``(package_name, package_dir)`` pairs.
+        package_data: Optional mapping of dotted package names to data file glob
+            patterns.
+        extra_files: Optional ``(archive_path, raw_bytes)`` entries to include.
+        exclude_target_name: Package name to which ``exclude_rel_prefixes`` is
+            scoped; when ``None``, no prefix exclusion is applied.
+        exclude_rel_prefixes: Optional package-relative directory prefixes to
+            exclude when traversing ``exclude_target_name``.
+
+    Returns:
+        Tuple of ``(payload_entries, top_levels)`` where ``payload_entries`` is
+        a sorted list of ``(arc_path, raw_bytes)`` pairs and ``top_levels`` is
+        the set of discovered top-level package names.
+
+    """
     top_levels: set[str] = set()
     payload_entries: list[tuple[str, bytes]] = []
     seen: set[str] = set()
