@@ -50,9 +50,10 @@ After completing off-DOM router swaps, route resource prefetching with immutable
 
 ## Impact
 
-- **Core Ports (`packages/webcompy/src/webcompy/ports/`)**: `_dom.py`, `_browser/_dom.py`, `_browser/_raw.pyi` (type stub check for `<template>.content.cloneNode` if needed).
-- **Elements (`packages/webcompy/src/webcompy/elements/`)**: `types/_base.py`, `types/_element.py`, `types/_dynamic.py`.
-- **Template Engine (`packages/webcompy/src/webcompy/template/`)**: `_ast.py`, `_parser.py`, `_binder.py`, `_markdown_transforms.py`.
+- **Core Ports & Custom Elements (`packages/webcompy/src/webcompy/ports/`, `components/`)**: `_dom.py`, `_browser/_dom.py`, `_browser/_custom_element.py`, `components/_component.py`.
+- **Elements & Hydration (`packages/webcompy/src/webcompy/elements/`, `hydration/`)**: `types/_static.py`, `types/_abstract.py`, `types/_base.py`, `types/_element.py`, `types/_dynamic.py`, `types/_text.py`, `types/_suspense.py`, `hydration/_collect.py`.
+- **Template Engine (`packages/webcompy/src/webcompy/template/`)**: `_ast.py`, `_holes.py`, `_parser.py`, `_binder.py`, `_markdown_transforms.py`.
 - **UI CodeBlock (`packages/webcompy/src/webcompy/ui/code_block/`)**: `_highlight.py`, `_component.py`.
-- **Server Ports (`packages/webcompy-server/src/webcompy_server/ports/`)**: `_dom.py`, `_virtual_dom.py`.
-- **Tests (`tests/`, `tests/browser/`, `tests/.dualrun/`)**: Unit tests for `DOMPort` static creation, `VirtualDOMNode` / `FakeDOMNode` lazy parsing, hybrid `Element` rendering/hydration/patching/lazy `_children`, template AST static subtree classification & HTML5 exclusions, `CodeBlock` static tokens & copyable button, real PyScript browser test under `tests/browser/`, and dual-run classifier sync.
+- **Server & Testing Ports (`packages/webcompy-server/src/webcompy_server/ports/`, `packages/webcompy-testing/src/webcompy_testing/`)**: `_dom.py`, `_virtual_dom.py`, `_dom.py` (`FakeDOMNode` / `FakeBrowserDOMPort` via inheritance and explicit `_static_children` parity).
+- **Documentation App (`docs_app/components/`)**: `docs_page.py` (`_normalize_heading_anchors` skipping unmaterialized static subtrees with no heading descendants).
+- **Tests (`tests/`, `tests/browser/`, `tests/.dualrun/`)**: `test_virtual_dom.py`, `test_server_dom_port.py`, `test_elements.py`, `test_hydration_adopt_render.py`, `test_template_static_subtree.py`, `test_markdown_transforms.py`, `test_code_block_component.py`, `tests/browser/test_dom_browser.py`, and `tests/.dualrun/ineligible.json`.

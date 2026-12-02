@@ -95,6 +95,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `async-rendering/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`
 - **Hydration Text-Node Normalization** — `elements/spec.md`
+- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md`, `virtual-dom/spec.md`, `code-block/spec.md`
 - **Transfer Codec** — `transfer-codec/spec.md`
 - **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-api-client/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`
