@@ -106,6 +106,10 @@ class SuspenseElement(DynamicElement):
         source = children if children is not None else self._children
 
         def _walk(element: ElementAbstract) -> None:
+            from webcompy.elements.types._static import has_unmaterialized_static_children
+
+            if has_unmaterialized_static_children(element):
+                return
             if isinstance(element, Component) and element._pending_async_template is not None:
                 pairs.append((element, element._pending_async_template))
             if hasattr(element, "_children") and isinstance(element._children, (list, tuple)):
@@ -346,6 +350,10 @@ class SuspenseElement(DynamicElement):
             _active_di_scope.set(original_scope)  # type: ignore[arg-type]
 
         def _check_resolved(element: ElementAbstract) -> bool:
+            from webcompy.elements.types._static import has_unmaterialized_static_children
+
+            if has_unmaterialized_static_children(element):
+                return True
             if isinstance(element, Component):
                 key = element._property.get("transfer_id") or element._property.get("component_id", "")
                 if not has_resolved_data(key):

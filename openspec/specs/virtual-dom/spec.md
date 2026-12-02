@@ -10,7 +10,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 
 ## Requirements
 
-### MODIFIED: VirtualDOMNode shall satisfy the DOMNode Protocol
+### Requirement: VirtualDOMNode shall satisfy the DOMNode Protocol
 
 `VirtualDOMNode` SHALL be a concrete class that satisfies the `DOMNode` Protocol. It SHALL store tag name, attributes, children, event listeners, text content, and `__webcompy_node__` marker in Python data structures without any browser API access. The class SHALL be importable from `webcompy_server.ports` (formerly `webcompy.ports._server._virtual_dom`).
 
@@ -26,7 +26,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 - **AND** `textContent == "hello"`
 - **AND** `nodeType == 3` (text node)
 
-### MODIFIED: VirtualDOMNode tree operations shall match DOM semantics
+### Requirement: VirtualDOMNode tree operations shall match DOM semantics
 
 `VirtualDOMNode.appendChild(child)` SHALL append `child` to the node's children list. `insertBefore(new, ref)` SHALL insert `new` before `ref` in the children list. `replaceChild(new, old)` SHALL replace `old` with `new` at the same position. `removeChild(child)` SHALL remove `child` from the children list by identity. `remove()` SHALL remove the node from its parent's children. `childNodes` SHALL return the list of child nodes.
 
@@ -52,7 +52,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 - **WHEN** `child.remove()` is called
 - **THEN** `child` SHALL be removed from its parent's `childNodes`
 
-### MODIFIED: VirtualDOMNode shall store attributes and events
+### Requirement: VirtualDOMNode shall store attributes and events
 
 `VirtualDOMNode.setAttribute(name, value)` SHALL store the attribute. `getAttribute(name)` SHALL return the stored value or `None`. `removeAttribute(name)` SHALL remove it. `hasAttribute(name)` SHALL return `True` if stored. `getAttributeNames()` SHALL return all stored attribute names.
 
@@ -70,7 +70,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 - **WHEN** `node.removeEventListener("click", handler)` is called
 - **THEN** the handler SHALL no longer be recorded
 
-### MODIFIED: VirtualDOMEvent shall satisfy the DOMEvent Protocol
+### Requirement: VirtualDOMEvent shall satisfy the DOMEvent Protocol
 
 `VirtualDOMEvent` SHALL be a concrete class satisfying the `DOMEvent` Protocol defined in `packages/webcompy/src/webcompy/ports/_dom.py`. It SHALL provide `type`, `bubbles`, `cancelable`, `target`, `currentTarget`, `defaultPrevented`, `eventPhase`, `timeStamp`, `preventDefault()`, and `stopPropagation()`. It SHALL live in `packages/webcompy-server/src/webcompy_server/ports/_virtual_dom.py` (formerly `packages/webcompy/src/webcompy/ports/_server/_virtual_dom.py`) alongside `VirtualDOMNode`.
 
@@ -100,7 +100,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 - **WHEN** `event.stopPropagation()` is called during `dispatchEvent` handler execution
 - **THEN** further ancestor traversal SHALL be stopped
 
-### MODIFIED: VirtualDOMNode.dispatchEvent() shall implement standard event propagation
+### Requirement: VirtualDOMNode.dispatchEvent() shall implement standard event propagation
 
 `VirtualDOMNode.dispatchEvent(event: DOMEvent) -> bool` SHALL execute the at-target phase followed by the bubbling phase (if `event.bubbles` is `True`). During the at-target phase, `event.eventPhase` SHALL be `2` (AT_TARGET) and `event.target` and `event.currentTarget` SHALL both reference the dispatch target. Handlers registered via `addEventListener` with matching `event.type` SHALL be invoked synchronously. During the bubbling phase, `event.eventPhase` SHALL be `3` (BUBBLING) and `event.currentTarget` SHALL reference each ancestor. Propagation SHALL stop if `event.stopPropagation()` is called. The return value SHALL be `False` if `event.defaultPrevented` is `True` after all handlers have run, `True` otherwise. The capturing phase SHALL NOT be implemented (WebComPy event handlers always use `False` for `useCapture`).
 
@@ -138,7 +138,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 - **AND** `result = node.dispatchEvent(event)` is called
 - **THEN** `result` SHALL be `True`
 
-### MODIFIED: ServerDOMPort.render_html() shall serialize VirtualDOMNode trees to HTML
+### Requirement: ServerDOMPort.render_html() shall serialize VirtualDOMNode trees to HTML
 
 `ServerDOMPort.render_html(node: DOMNode) -> str` SHALL traverse a virtual DOM tree and produce a valid HTML string. Attributes SHALL be HTML-escaped. Text content SHALL be HTML-escaped. Void elements (br, hr, img, input, link, meta, etc.) SHALL be self-closing. The output SHALL match the element system's expected HTML structure. `ServerDOMPort` is importable from `webcompy_server.ports` (formerly `webcompy.ports._server._dom`).
 
@@ -159,7 +159,7 @@ In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `S
 - **THEN** `render_html()` SHALL escape `<`, `>`, `&`, `"` characters
 - **AND** the output SHALL NOT contain executable HTML
 
-### MODIFIED: VirtualDOMNode shall not require FFI proxy wrapping
+### Requirement: VirtualDOMNode shall not require FFI proxy wrapping
 
 Event handlers stored on `VirtualDOMNode` SHALL be plain Python callables without FFI proxy wrapping. `ServerFFIPort.create_proxy(handler)` SHALL return `handler` directly. `ServerFFIPort.destroy_proxy()` SHALL be a no-op.
 
@@ -168,7 +168,7 @@ Event handlers stored on `VirtualDOMNode` SHALL be plain Python callables withou
 - **THEN** `my_handler` SHALL be stored as-is without `create_proxy` wrapping
 - **AND** the handler SHALL be inspectable in tests
 
-### ADDED: VirtualDOMNode and VirtualDOMEvent shall be importable from webcompy_server.ports
+### Requirement: VirtualDOMNode and VirtualDOMEvent shall be importable from webcompy_server.ports
 
 `VirtualDOMNode`, `VirtualDOMEvent`, and `ServerDOMPort` SHALL be importable directly from `webcompy_server.ports`. The module file lives at `webcompy_server/ports/_virtual_dom.py`.
 
@@ -181,7 +181,7 @@ Event handlers stored on `VirtualDOMNode` SHALL be plain Python callables withou
 - **WHEN** a developer writes `from webcompy_server.ports._dom import ServerDOMPort`
 - **THEN** the import SHALL succeed
 
-### ADDED: VirtualDOMNode shall support comment nodes
+### Requirement: VirtualDOMNode shall support comment nodes
 
 `ServerDOMPort.create_comment(data)` SHALL return a `VirtualDOMNode` with `nodeName == "#comment"`, `nodeType == 8`, and `textContent == data`. Comment nodes SHALL participate in tree operations (`appendChild`, `insertBefore`, `replaceChild`, `removeChild`, `remove`, `childNodes`) identically to text nodes.
 
@@ -196,7 +196,7 @@ Event handlers stored on `VirtualDOMNode` SHALL be plain Python callables withou
 - **THEN** it SHALL appear in `parent.childNodes` at the expected position
 - **AND** `remove()` / `removeChild()` SHALL remove it like any other child node
 
-### ADDED: ServerDOMPort.render_html() shall serialize comment nodes
+### Requirement: ServerDOMPort.render_html() shall serialize comment nodes
 
 `ServerDOMPort.render_html()` SHALL serialize virtual comment nodes (`nodeType == 8`) as `<!--data-->`, where `data` is the comment's text content. Comment data SHALL be emitted inside the comment delimiters only and SHALL NOT be HTML-escaped as text content. Comment data SHALL be comment-safe: serializing a comment whose data contains `--` or ends with `-` (which would produce invalid HTML) SHALL raise `ValueError`.
 
@@ -213,7 +213,7 @@ Event handlers stored on `VirtualDOMNode` SHALL be plain Python callables withou
 - **THEN** a `ValueError` SHALL be raised
 - **AND** no partial comment markup SHALL be emitted
 
-### ADDED: Comment data shall not contribute to element text aggregation
+### Requirement: Comment data shall not contribute to element text aggregation
 
 For element nodes (`nodeType == 1`), `VirtualDOMNode.textContent` SHALL concatenate only the text content of non-comment child nodes, mirroring the DOM `Element.textContent` semantics. Comment data SHALL NOT appear in an element's aggregated `textContent`, while a comment node's own `textContent` SHALL continue to return its data.
 
@@ -271,3 +271,17 @@ For element nodes (`nodeType == 1`), `VirtualDOMNode.textContent` SHALL concaten
 - **WHEN** a query resolves over a subtree containing comment nodes between element children
 - **THEN** comments SHALL never be returned as matches
 - **AND** they SHALL NOT prevent matching of adjacent element children
+
+### Requirement: ServerDOMPort and VirtualDOMNode shall serialize static inner HTML lazily without interfering with RawHTMLElement
+
+When `ServerDOMPort` constructs a static-subtree `VirtualDOMNode` via `_create_static_element()`, it SHALL store the static descendant markup internally in `_lazy_inner_html` (distinct from `RawHTMLElement`'s `node.innerHTML` property) and omit eager child `VirtualDOMNode` instantiation. `ServerDOMPort.render_html()` SHALL emit `_lazy_inner_html` directly in $O(1)$ without constructing descendant virtual nodes (both in SSR, `webcompy generate`, and `webcompy prebuild`). Whenever code reads `.childNodes` or `.textContent`, invokes `query_selector` / `query_selector_all` over that subtree, or performs tree mutations (`appendChild`, `insertBefore`, `replaceChild`, `removeChild`), `VirtualDOMNode` SHALL lazily parse `_lazy_inner_html` once into child instances of `type(self)` (preserving `FakeDOMNode` subclasses) before completing the operation.
+
+#### Scenario: SSR and static generation emit lazy static inner HTML without child node allocation
+- **WHEN** `ServerDOMPort._create_static_element()` builds a static `<pre><code class="language-python">...</code></pre>` or nested HTML subtree and `ServerDOMPort.render_html()` serializes it
+- **THEN** the emitted HTML SHALL include the root attributes and exact inner markup without instantiating child `VirtualDOMNode` objects
+- **AND** `node.innerHTML` SHALL remain untouched (`None`) so `RawHTMLElement` mismatch logic is unaffected
+
+#### Scenario: Reading childNodes or running CSS queries triggers one-time lazy materialization preserving node class
+- **WHEN** `TestRenderer` (`FakeDOMNode`) or `ServerDOMPort.query_selector_all()` accesses `.childNodes`, `.textContent`, or descendant selectors on a `VirtualDOMNode` (or `FakeDOMNode`) holding `_lazy_inner_html`
+- **THEN** `_lazy_inner_html` SHALL be parsed once into child instances of `type(self)` (preserving `FakeDOMNode` when started on `FakeDOMNode`), with `_parent` links, attributes, text nodes, and decoded HTML entities intact
+- **AND** `_lazy_inner_html` SHALL be cleared so repeated queries do not re-parse

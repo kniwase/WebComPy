@@ -56,8 +56,15 @@ class ElementAbstract(SignalReceivable):
         if self._belonging_component_cache is None:
             return
         self._belonging_component_cache = None
+        from webcompy.elements.types._static import has_unmaterialized_static_children
+
+        if has_unmaterialized_static_children(self):
+            return
         for child in self._children:
             child._invalidate_belonging_component_cache()
+
+    def _render_sync(self) -> bool:
+        return False
 
     async def _render(self):
         self._mount_node()
@@ -66,7 +73,10 @@ class ElementAbstract(SignalReceivable):
         if not self._mounted and (node := self._get_node()):
             parent_node = self._parent._get_node()
             if self._mounted is None:
-                if parent_node.childNodes.length <= self._node_idx:
+                if (
+                    getattr(self._parent, "_fresh_append_active", False)
+                    or parent_node.childNodes.length <= self._node_idx
+                ):
                     parent_node.appendChild(node)
                 else:
                     next_node = parent_node.childNodes[self._node_idx]
@@ -139,10 +149,14 @@ class ElementAbstract(SignalReceivable):
                     self._get_belonging_component(),
                 )
                 existing.remove()
-            node = self._create_node()
-            self._init_new_node(node)
+            node = self._build_hydrated_fallback_node()
             self._node_cache = node
             return node
+
+    def _build_hydrated_fallback_node(self) -> DOMNode:
+        node = self._create_node()
+        self._init_new_node(node)
+        return node
 
     def _get_node_identity(self) -> str:
         name = getattr(self, "_tag_name", None)
@@ -193,6 +207,8 @@ class ElementAbstract(SignalReceivable):
         self._mounted = None
 
     def _get_existing_node(self) -> DOMNode | None:
+        if getattr(self._parent, "_fresh_append_active", False):
+            return None
         if not hasattr(self, "_node_idx"):
             return None
         parent_node = self._parent._get_node()

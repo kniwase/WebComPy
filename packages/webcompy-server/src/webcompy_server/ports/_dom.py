@@ -52,6 +52,21 @@ class ServerDOMPort(DOMPort):
         """
         self._document_root = root
 
+    def _create_static_element(
+        self,
+        tag: str,
+        attrs: dict[str, str | None],
+        *,
+        static_spec: Any,
+        belonging_component: str = "",
+    ) -> DOMNode:
+        node = self.create_element(tag)
+        for name, value in attrs.items():
+            if value is not None:
+                node.setAttribute(name, value)
+        node._lazy_inner_html = static_spec.render_inner_html(belonging_component)
+        return node
+
     def create_element(self, tag: str) -> DOMNode:
         """Create an element node for ``tag``.
 
@@ -344,6 +359,9 @@ def _serialize_node(node: DOMNode) -> str:
     inner_html = getattr(node, "innerHTML", None)
     if inner_html is not None:
         return f"<{tag_lower}{attrs_str}>{inner_html}</{tag_lower}>"
+    lazy_inner_html = getattr(node, "_lazy_inner_html", None)
+    if lazy_inner_html is not None:
+        return f"<{tag_lower}{attrs_str}>{lazy_inner_html}</{tag_lower}>"
     children_html = "".join(_serialize_node(node.childNodes[i]) for i in range(node.childNodes.length))
     return f"<{tag_lower}{attrs_str}>{children_html}</{tag_lower}>"
 

@@ -35,6 +35,14 @@ def _bridge_class_source(observed_json: str, key_json: str) -> str:
     )
 
 
+class _NoopBrowserCustomElementBinding(CustomElementBinding):
+    def dispose(self) -> None:
+        pass
+
+
+_NOOP_BINDING = _NoopBrowserCustomElementBinding()
+
+
 class _BrowserCustomElementBinding(CustomElementBinding):
     def __init__(self, node: DOMNode, proxy: Any, ffi: Any, marker: Any) -> None:
         self._node = node
@@ -90,6 +98,12 @@ class BrowserCustomElementPort(CustomElementPort):
         on_disconnected: Callable[[], None],
         on_attribute_changed: Callable[[str, str | None], None],
     ) -> CustomElementBinding:
+        if (
+            not observed_attributes
+            and getattr(on_connected, "__webcompy_noop__", False)
+            and getattr(on_disconnected, "__webcompy_noop__", False)
+        ):
+            return _NOOP_BINDING
         ffi = self._browser.pyscript.ffi
 
         def notify(*args: Any) -> None:

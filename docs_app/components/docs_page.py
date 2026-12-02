@@ -69,6 +69,9 @@ def _normalize_heading_anchors(node: Any, current_path: str) -> None:
             raw_class = node._attrs.get("class")
             if isinstance(raw_class, str) and "prose-table-wrapper" in raw_class.split():
                 return
+        static_spec = node._static_children
+        if static_spec is not None and static_spec.subtree_tags.isdisjoint(_ANCHOR_HEADING_TAGS):
+            return
     for lst in (getattr(node, "_children", None), getattr(node, "_pending_children", None)):
         if isinstance(lst, list):
             for child in lst:

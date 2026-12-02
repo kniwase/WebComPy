@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any
 
@@ -10,6 +11,15 @@ from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._dom import DOMEvent, DOMNode, DOMPort
 from webcompy.utils._environment import ENVIRONMENT
 
+_STATIC_TEMPLATE_CACHE_MAX_SIZE = 2048
+_STATIC_TEMPLATE_MAX_HTML_CHARS = 65_536
+
+
+def _apply_static_attrs(node: DOMNode, attrs: dict[str, str | None]) -> None:
+    for name, value in attrs.items():
+        if value is not None:
+            node.setAttribute(name, value)
+
 
 class BrowserDOMPort(DOMPort):
     def __init__(self) -> None:
@@ -17,6 +27,43 @@ class BrowserDOMPort(DOMPort):
             raise WebComPyException("BrowserDOMPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
+        self._static_template_cache: OrderedDict[tuple[int, str], Any] = OrderedDict()
+
+    def _create_static_element(
+        self,
+        tag: str,
+        attrs: dict[str, str | None],
+        *,
+        static_spec: Any,
+        belonging_component: str = "",
+    ) -> DOMNode | None:
+        single_text = static_spec.single_text
+        if single_text is not None:
+            node = self._browser.document.createElement(tag)
+            _apply_static_attrs(node, attrs)
+            if single_text:
+                node.textContent = single_text
+            return node
+        effective_cid = "" if "webcompy-component" in attrs else belonging_component
+        cid_attr = f"webcompy-cid-{effective_cid}" if effective_cid else ""
+        cache_key = (static_spec.spec_id, effective_cid)
+        tpl = self._static_template_cache.get(cache_key)
+        if tpl is not None:
+            self._static_template_cache.move_to_end(cache_key)
+        else:
+            inner_html = static_spec.render_inner_html(effective_cid)
+            full_html = f'<{tag} {cid_attr}="">{inner_html}</{tag}>' if cid_attr else f"<{tag}>{inner_html}</{tag}>"
+            tpl = self._browser.document.createElement("template")
+            tpl.innerHTML = full_html
+            if len(full_html) <= _STATIC_TEMPLATE_MAX_HTML_CHARS:
+                self._static_template_cache[cache_key] = tpl
+                if len(self._static_template_cache) > _STATIC_TEMPLATE_CACHE_MAX_SIZE:
+                    self._static_template_cache.popitem(last=False)
+        node = tpl.content.firstChild.cloneNode(True)
+        for name, value in attrs.items():
+            if value is not None and name != cid_attr:
+                node.setAttribute(name, value)
+        return node
 
     def create_element(self, tag: str) -> DOMNode:
         return self._browser.document.createElement(tag)

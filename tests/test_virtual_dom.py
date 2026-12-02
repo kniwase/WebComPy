@@ -395,3 +395,94 @@ class TestVirtualDOMEvent:
     def test_getattr_returns_none(self):
         event = VirtualDOMEvent("click")
         assert event.some_random_attr is None
+
+
+class TestVirtualDOMNodeLazyInnerHtml:
+    def test_lazy_inner_html_serializes_without_materializing_children(self):
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+        from webcompy_server.ports._dom import ServerDOMPort
+
+        spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped='<span class="tok-kw">def</span>&nbsp;<span class="tok-ident">f</span>',
+            html_scoped_factory=None,
+            single_text=None,
+            plain_text="def\u00a0f",
+            subtree_tags=frozenset({"span"}),
+            materialize_children=lambda: [],
+        )
+        port = ServerDOMPort()
+        node = port._create_static_element("code", {"class": "language-python"}, static_spec=spec)
+        assert isinstance(node, VirtualDOMNode)
+        assert node.innerHTML is None
+        assert node._children == []
+        html = port.render_html(node)
+        assert (
+            html
+            == '<code class="language-python"><span class="tok-kw">def</span>&nbsp;<span class="tok-ident">f</span></code>'
+        )
+        assert node._children == []
+        assert node._lazy_inner_html is not None
+
+    def test_lazy_inner_html_materializes_once_preserving_node_class(self):
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+        from webcompy_testing import FakeBrowserDOMPort, FakeDOMNode
+
+        spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped='<span class="a">hello &amp; world</span><br><hr class="rule">',
+            html_scoped_factory=None,
+            single_text=None,
+            plain_text="hello & world",
+            subtree_tags=frozenset({"span", "hr"}),
+            materialize_children=lambda: [],
+        )
+        port = FakeBrowserDOMPort()
+        node = port._create_static_element("p", {"id": "p1"}, static_spec=spec)
+        assert isinstance(node, FakeDOMNode)
+        assert node.textContent == "hello & world"
+        assert node._lazy_inner_html is None
+        assert node.childNodes.length == 3
+        span_node = node.childNodes[0]
+        assert isinstance(span_node, FakeDOMNode)
+        assert span_node.nodeName == "SPAN"
+        assert span_node.getAttribute("class") == "a"
+        assert span_node.textContent == "hello & world"
+        assert node.childNodes[1].nodeName == "BR"
+        assert node.childNodes[2].nodeName == "HR"
+        assert node.childNodes[2].getAttribute("class") == "rule"
+        assert port.query_selector_all('span[class="a"]', root=node) == [span_node]
+        assert port.render_html(node) == '<p id="p1"><span class="a">hello &amp; world</span><br><hr class="rule"></p>'
+
+        from webcompy_server.ports._dom import ServerDOMPort
+
+        srv_port = ServerDOMPort()
+        srv_node = srv_port._create_static_element("p", {"id": "p2"}, static_spec=spec)
+        matched = srv_port.query_selector_all("span.a", root=srv_node)
+        assert len(matched) == 1
+        assert matched[0].textContent == "hello & world"
+
+    def test_lazy_inner_html_cleared_on_text_content_setter_and_safe_on_mutations(self):
+        from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
+        from webcompy_server.ports._dom import ServerDOMPort
+
+        spec = _StaticChildrenSpec(
+            spec_id=next_static_spec_id(),
+            html_unscoped="<span>one</span>",
+            html_scoped_factory=None,
+            single_text=None,
+            plain_text="one",
+            subtree_tags=frozenset({"span"}),
+            materialize_children=lambda: [],
+        )
+        port = ServerDOMPort()
+        n1 = port._create_static_element("div", {}, static_spec=spec)
+        n1.textContent = "replaced"
+        assert n1._lazy_inner_html is None
+        assert port.render_html(n1) == "<div>replaced</div>"
+
+        n2 = port._create_static_element("div", {}, static_spec=spec)
+        extra = port.create_element("b")
+        n2.appendChild(extra)
+        assert n2._lazy_inner_html is None
+        assert port.render_html(n2) == "<div><span>one</span><b></b></div>"

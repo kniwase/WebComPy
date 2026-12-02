@@ -625,6 +625,19 @@ def bind_element(node: TemplateElement, ctx: dict[str, Any]) -> ElementChildren:
             resolved_attrs[attr.name] = resolve_attr(attr.value, ctx)
     if bind is not None:
         resolved_attrs[":bind"] = bind
+    static_spec = node._static_children
+    if (
+        static_spec is not None
+        and bind is None
+        and (not store.components or static_spec.subtree_tags.isdisjoint(store.components))
+    ):
+        return Element._with_static_children(
+            tag_name=cast("HtmlTags", node.tag_name),
+            attrs=resolved_attrs,
+            events=events,
+            ref=ref,
+            static_children=static_spec,
+        )
     children = bind_children(node.children, ctx)
     element = Element(
         tag_name=cast("HtmlTags", node.tag_name),

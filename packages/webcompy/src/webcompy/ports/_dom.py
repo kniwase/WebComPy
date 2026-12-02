@@ -292,6 +292,16 @@ class DOMPort(ABC):
     DOM trees.
     """
 
+    def _create_static_element(
+        self,
+        tag: str,
+        attrs: dict[str, str | None],
+        *,
+        static_spec: Any,
+        belonging_component: str = "",
+    ) -> DOMNode | None:
+        return None
+
     @abstractmethod
     def create_element(self, tag: str) -> DOMNode:
         """Create an HTML element.

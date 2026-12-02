@@ -8,6 +8,7 @@ from typing import Any, TypeAlias
 
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._element import Element
+from webcompy.elements.types._static import has_unmaterialized_static_children
 from webcompy.elements.types._text import TextElement
 from webcompy.template._markdown_document import HeadingInfo
 from webcompy.ui.code_block import CodeBlock
@@ -32,7 +33,21 @@ def _child_lists(element: Any) -> list[list[Any]]:
     return lists
 
 
-def _walk_elements(roots: list[Any], visit: Visitor) -> None:
+def _should_descend(element: Any, target_tags: frozenset[str] | set[str] | None) -> bool:
+    if target_tags is None or not isinstance(element, Element):
+        return True
+    spec = element._static_children
+    if spec is None:
+        return True
+    return not spec.subtree_tags.isdisjoint(target_tags)
+
+
+def _walk_elements(
+    roots: list[Any],
+    visit: Visitor,
+    *,
+    target_tags: frozenset[str] | set[str] | None = None,
+) -> None:
     for i in range(len(roots)):
         child = roots[i]
         orig_parent = getattr(child, "_parent", None)
@@ -45,8 +60,9 @@ def _walk_elements(roots: list[Any], visit: Visitor) -> None:
                 replacement._node_idx = orig_node_idx
             roots[i] = replacement
             continue
-        for lst in _child_lists(child):
-            _walk_elements(lst, visit)
+        if _should_descend(child, target_tags):
+            for lst in _child_lists(child):
+                _walk_elements(lst, visit, target_tags=target_tags)
 
 
 def _is_heading_anchor(element: Any) -> bool:
@@ -61,6 +77,9 @@ def _resolve_text(element: Any) -> str:
         return element._get_text()
     if _is_heading_anchor(element):
         return ""
+    if isinstance(element, Element) and has_unmaterialized_static_children(element):
+        assert element._static_children is not None
+        return element._static_children.plain_text
     parts: list[str] = []
     for lst in _child_lists(element):
         for child in lst:
@@ -132,6 +151,17 @@ def _collect_headings_visit_factory(
 def _maybe_replace_code_block(child: Element, *, copyable: bool = False) -> Any | None:
     if child._tag_name != "pre":
         return None
+    if has_unmaterialized_static_children(child):
+        spec = child._static_children
+        assert spec is not None
+        if spec.fenced_code is not None:
+            lang, code_text = spec.fenced_code
+            props: dict[str, Any] = {"code": code_text, "lang": lang}
+            if copyable:
+                props["copyable"] = True
+            return CodeBlock(props)  # type: ignore[arg-type]
+        if "code" not in spec.subtree_tags:
+            return None
     significant = [c for c in child._children if not (isinstance(c, TextElement) and not c._get_text().strip())]
     if len(significant) != 1:
         return None
@@ -204,7 +234,7 @@ def apply_heading_ids(root: ElementAbstract) -> None:
     Existing ``id`` attributes are reserved for deduplication and left
     unchanged.
     """
-    _walk_elements([root], _heading_id_visit_factory(_SlugDeduplicator()))
+    _walk_elements([root], _heading_id_visit_factory(_SlugDeduplicator()), target_tags=_HEADING_TAGS)
 
 
 def collect_headings(root: ElementAbstract, *, heading_ids: bool = True) -> tuple[HeadingInfo, ...]:
@@ -218,7 +248,11 @@ def collect_headings(root: ElementAbstract, *, heading_ids: bool = True) -> tupl
     """
     dedupe = _SlugDeduplicator()
     result: list[HeadingInfo] = []
-    _walk_elements([root], _collect_headings_visit_factory(dedupe, result, heading_ids=heading_ids))
+    _walk_elements(
+        [root],
+        _collect_headings_visit_factory(dedupe, result, heading_ids=heading_ids),
+        target_tags=_HEADING_TAGS,
+    )
     return tuple(result)
 
 
@@ -234,7 +268,7 @@ def replace_code_blocks(root: ElementAbstract, *, copyable: bool = False) -> Non
             ``CodeBlock`` components.
 
     """
-    _walk_elements([root], _code_block_visit(copyable=copyable))
+    _walk_elements([root], _code_block_visit(copyable=copyable), target_tags=frozenset({"pre"}))
 
 
 def apply_heading_anchors(root: ElementAbstract) -> None:
@@ -244,24 +278,26 @@ def apply_heading_anchors(root: ElementAbstract) -> None:
         root: Root element tree to transform in-place.
 
     """
-    _walk_elements([root], _heading_anchor_visit())
+    _walk_elements([root], _heading_anchor_visit(), target_tags=_ANCHOR_HEADING_TAGS)
 
 
 def apply_class_map(root: ElementAbstract, classes: Mapping[str, str]) -> None:
     """Merge tag -> CSS class mappings into matching elements additively."""
-    _walk_elements([root], _class_map_visit_factory(classes))
+    target = frozenset(tag.lower() for tag in classes)
+    _walk_elements([root], _class_map_visit_factory(classes), target_tags=target)
 
 
 def apply_heading_ids_to_roots(roots: list[ElementAbstract]) -> None:
-    _walk_elements(roots, _heading_id_visit_factory(_SlugDeduplicator()))
+    _walk_elements(roots, _heading_id_visit_factory(_SlugDeduplicator()), target_tags=_HEADING_TAGS)
 
 
 def replace_code_blocks_in_roots(roots: list[ElementAbstract], *, copyable: bool = False) -> None:
-    _walk_elements(roots, _code_block_visit(copyable=copyable))
+    _walk_elements(roots, _code_block_visit(copyable=copyable), target_tags=frozenset({"pre"}))
 
 
 def apply_class_map_to_roots(roots: list[ElementAbstract], classes: Mapping[str, str]) -> None:
-    _walk_elements(roots, _class_map_visit_factory(classes))
+    target = frozenset(tag.lower() for tag in classes)
+    _walk_elements(roots, _class_map_visit_factory(classes), target_tags=target)
 
 
 def _wrap_table_visit() -> Visitor:
@@ -280,7 +316,7 @@ def _wrap_table_visit() -> Visitor:
 def wrap_tables(root: ElementAbstract) -> ElementAbstract:
     """Wrap ``<table>`` elements in ``<div class="prose-table-wrapper">``."""
     roots: list[Any] = [root]
-    _walk_elements(roots, _wrap_table_visit())
+    _walk_elements(roots, _wrap_table_visit(), target_tags=frozenset({"table", "div"}))
     return roots[0]
 
 
@@ -317,7 +353,17 @@ def _apply_document_transforms(
     dedupe = _SlugDeduplicator()
     toc: list[HeadingInfo] | None = [] if collect_toc else None
 
+    target_tags_no_table: set[str] = set()
+    if code_blocks:
+        target_tags_no_table.add("pre")
+    if heading_ids or heading_anchors or collect_toc:
+        target_tags_no_table.update(_HEADING_TAGS)
+    if normalized_classes:
+        target_tags_no_table.update(normalized_classes.keys())
+    target_tags_with_table = target_tags_no_table | ({"table", "div"} if wrap_tables else set())
+
     def _walk(nodes: list[Any], *, allow_table_wrap: bool) -> None:
+        descend_targets = target_tags_with_table if allow_table_wrap else target_tags_no_table
         for i in range(len(nodes)):
             child = nodes[i]
             if isinstance(child, TextElement):
@@ -335,7 +381,11 @@ def _apply_document_transforms(
                             replacement._node_idx = orig_node_idx
                         nodes[i] = replacement
                         if check_code_block_classes and normalized_classes is not None:
-                            _walk_elements([replacement], _class_map_visit_factory(normalized_classes))
+                            _walk_elements(
+                                [replacement],
+                                _class_map_visit_factory(normalized_classes),
+                                target_tags=frozenset(normalized_classes.keys()),
+                            )
                         continue
 
                 if allow_table_wrap and child._tag_name == "div":
@@ -343,8 +393,9 @@ def _apply_document_transforms(
                     if isinstance(existing_cls, str) and "prose-table-wrapper" in existing_cls.split():
                         if normalized_classes is not None:
                             _apply_class_to_element(child, normalized_classes)
-                        for lst in _child_lists(child):
-                            _walk(lst, allow_table_wrap=False)
+                        if _should_descend(child, target_tags_no_table):
+                            for lst in _child_lists(child):
+                                _walk(lst, allow_table_wrap=False)
                         continue
 
                 if child._tag_name in _HEADING_TAGS:
@@ -365,8 +416,9 @@ def _apply_document_transforms(
                         if heading_text is None:
                             heading_text = _resolve_text(child)
                         toc.append(HeadingInfo(level=int(child._tag_name[1]), text=heading_text, id=heading_id))
-                    for lst in _child_lists(child):
-                        _walk(lst, allow_table_wrap=allow_table_wrap)
+                    if _should_descend(child, descend_targets):
+                        for lst in _child_lists(child):
+                            _walk(lst, allow_table_wrap=allow_table_wrap)
                     if (
                         heading_anchors
                         and child._tag_name in _ANCHOR_HEADING_TAGS
@@ -393,8 +445,9 @@ def _apply_document_transforms(
                 if allow_table_wrap and child._tag_name == "table":
                     orig_parent = getattr(child, "_parent", None)
                     orig_node_idx = getattr(child, "_node_idx", None)
-                    for lst in _child_lists(child):
-                        _walk(lst, allow_table_wrap=False)
+                    if _should_descend(child, target_tags_no_table):
+                        for lst in _child_lists(child):
+                            _walk(lst, allow_table_wrap=False)
                     wrapper = Element("div", {"class": "prose-table-wrapper"}, {}, None, [child])
                     if orig_parent is not None:
                         wrapper._parent = orig_parent
@@ -403,8 +456,9 @@ def _apply_document_transforms(
                     nodes[i] = wrapper
                     continue
 
-            for lst in _child_lists(child):
-                _walk(lst, allow_table_wrap=allow_table_wrap)
+            if _should_descend(child, descend_targets):
+                for lst in _child_lists(child):
+                    _walk(lst, allow_table_wrap=allow_table_wrap)
 
     _walk(roots, allow_table_wrap=wrap_tables)
     return tuple(toc) if toc is not None else ()

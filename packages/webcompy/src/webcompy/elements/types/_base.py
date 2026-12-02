@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from webcompy.di import inject
 from webcompy.elements._dom_objs import DOMNode
@@ -16,6 +16,9 @@ from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import SignalBase
+
+if TYPE_CHECKING:
+    from webcompy.elements.types._static import _StaticChildrenSpec
 
 
 def _utf16_length(value: str) -> int:
@@ -156,12 +159,29 @@ def _normalize_hydration_text_runs(
             i += 1
 
 
+def _bind_adopted_dom_children(children: list[ElementAbstract], dom_parent: DOMNode) -> None:
+    dom_nodes = dom_parent.childNodes
+    if dom_nodes.length != len(children):
+        return
+    for idx, child in enumerate(children):
+        dom_child = dom_nodes[idx]
+        child._node_idx = idx
+        child._node_cache = dom_child
+        child._mounted = True
+        dom_child.__webcompy_node__ = True
+        if isinstance(child, ElementWithChildren):
+            _bind_adopted_dom_children(child._children, dom_child)
+
+
 class ElementWithChildren(ElementAbstract):
     _tag_name: HtmlTags
     _attrs: dict[str, AttrValue] = {}  # noqa: RUF012
     _event_handlers: dict[str, EventHandler] = {}  # noqa: RUF012
-    _children: list[ElementAbstract] = []  # noqa: RUF012
     _preserve_children: bool = False
+    _static_children: _StaticChildrenSpec | None = None
+    _static_dom_populated: bool = False
+    _created_fresh_empty_node: bool = False
+    _fresh_append_active: bool = False
     __parent: ElementWithChildren
 
     def __init__(self) -> None:
@@ -169,6 +189,43 @@ class ElementWithChildren(ElementAbstract):
         self._belonging_component_cache = None
         self._callback_nodes: list[Any] = []
         self._event_handlers_added: dict[str, Any] = {}
+        self._static_children = None
+        self._static_dom_populated = False
+        self._created_fresh_empty_node = False
+        self._fresh_append_active = False
+        if not hasattr(self, "_children_list"):
+            self._children_list: list[ElementAbstract] = []
+
+    @property  # type: ignore[override]
+    def _children(self) -> list[ElementAbstract]:
+        if self._static_children is not None:
+            self._materialize_static_children()
+        if not hasattr(self, "_children_list"):
+            self._children_list = []
+        return self._children_list
+
+    @_children.setter
+    def _children(self, value: list[ElementAbstract]) -> None:
+        self._static_children = None
+        self._static_dom_populated = False
+        self._children_list = value
+
+    def _materialize_static_children(self) -> None:
+        spec = self._static_children
+        if spec is None:
+            return
+        was_populated = self._static_dom_populated
+        self._static_children = None
+        self._static_dom_populated = False
+        self._children_list = []
+        idx = 0
+        for raw_child in spec.materialize_children():
+            child_ele = self._create_child_element(self, idx, raw_child)
+            if child_ele is not None:
+                self._children_list.append(child_ele)
+                idx += child_ele._node_count
+        if self._node_cache is not None and (was_populated or self._mounted):
+            _bind_adopted_dom_children(self._children_list, self._node_cache)
 
     @property
     def _parent(self) -> ElementWithChildren:
@@ -182,12 +239,30 @@ class ElementWithChildren(ElementAbstract):
 
     async def _render(self):
         await super()._render()
-        idx = 0
-        for child in self._children:
-            child._node_idx = idx
-            await child._render()
-            idx += child._node_count
-        if (node := self._get_node()) is not None and not self._preserve_children:
+        if self._static_children is not None and self._static_dom_populated:
+            self._created_fresh_empty_node = False
+            return
+        from webcompy.elements.types._dynamic import DynamicElement
+
+        fresh_append = self._created_fresh_empty_node and not self._preserve_children
+        self._created_fresh_empty_node = False
+        self._fresh_append_active = fresh_append
+        stayed_fresh = False
+        try:
+            idx = 0
+            for child in self._children:
+                if (isinstance(child, DynamicElement) and child.__class__.__name__ != "FragmentElement") or getattr(
+                    child, "_pending_async_template", None
+                ) is not None:
+                    self._fresh_append_active = False
+                child._node_idx = idx
+                if not child._render_sync():
+                    await child._render()
+                idx += child._node_count
+            stayed_fresh = self._fresh_append_active
+        finally:
+            self._fresh_append_active = False
+        if not stayed_fresh and (node := self._get_node()) is not None and not self._preserve_children:
             extra = node.childNodes.length - self._children_length
             if extra > 0:
                 from webcompy.hydration import record_mismatch
@@ -200,6 +275,11 @@ class ElementWithChildren(ElementAbstract):
 
     def _hydrate_node(self):
         result = super()._hydrate_node()
+        if self._static_children is not None:
+            if self._mounted:
+                self._static_dom_populated = True
+            self._created_fresh_empty_node = False
+            return result
         if (node := self._node_cache) is not None and not self._preserve_children:
             _normalize_hydration_text_runs(self._children, node, 0, _safe_component_id(self))
         idx = 0
@@ -217,6 +297,7 @@ class ElementWithChildren(ElementAbstract):
                 )
                 for _ in range(extra):
                     node.childNodes[-1].remove()
+        self._created_fresh_empty_node = False
         return result
 
     def _get_processed_attrs(self):
@@ -238,7 +319,7 @@ class ElementWithChildren(ElementAbstract):
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
         super()._remove_element(recursive, remove_node)
-        if recursive:
+        if recursive and self._static_children is None:
             for child in self._children:
                 child._remove_element(True, False)
 
@@ -264,6 +345,8 @@ class ElementWithChildren(ElementAbstract):
         return sum(child._node_count for child in self._children)
 
     def _re_index_children(self, recursive: bool = False):
+        if self._static_children is not None:
+            return
         from webcompy.elements.types._dynamic import DynamicElement
         from webcompy.elements.types._teleport import TeleportElement
 
@@ -300,7 +383,8 @@ class ElementWithChildren(ElementAbstract):
 
     def _clear_node_cache(self, recursive: bool = True):
         super()._clear_node_cache()
-        if recursive:
+        self._static_dom_populated = False
+        if recursive and self._static_children is None:
             for child in self._children:
                 child._clear_node_cache(True)
 

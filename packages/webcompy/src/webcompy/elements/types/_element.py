@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from inspect import iscoroutinefunction
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from webcompy.aio import resolve_async
 from webcompy.di import inject
@@ -22,6 +22,9 @@ from webcompy.ports._keys import DOM_PORT_KEY, FFI_PORT_KEY
 from webcompy.signal import SignalBase
 from webcompy.signal._computed import _claim_owned_computed
 from webcompy.signal._graph import consumer_destroy
+
+if TYPE_CHECKING:
+    from webcompy.elements.types._static import _StaticChildrenSpec
 
 
 def _generate_event_handler(_event_handler: EventHandler, element: ElementBase) -> Callable[[DOMEvent], Any]:
@@ -83,6 +86,8 @@ class ElementBase(ElementWithChildren):
     def _adopt_node(self, node: DOMNode) -> None:
         self._node_cache = node
         self._mounted = True
+        if self._static_children is not None:
+            self._static_dom_populated = True
         node.__webcompy_node__ = True
         current_attrs = self._get_processed_attrs()
         existing_attr_names = set(node.getAttributeNames())
@@ -107,17 +112,7 @@ class ElementBase(ElementWithChildren):
 
                 record_mismatch("attribute", None, node.getAttribute(name), self._get_belonging_component())
                 node.removeAttribute(name)
-        for name, value in self._attrs.items():
-            if isinstance(value, SignalBase):
-                self._add_callback_node(value.on_after_updating(self._generate_attr_updater(name)))
-        self._register_bind_property_callbacks()
-        self._event_handlers_added = {}
-        for name, func in self._event_handlers.items():
-            event_handler = _generate_event_handler(func, self)
-            node.addEventListener(name, event_handler, False)
-            self._event_handlers_added[name] = event_handler
-        if self._ref:
-            self._ref.__init_node__(node)
+        self._bind_node_interactions(node)
 
     def _node_matches_existing(self, existing: DOMNode) -> bool:
         return existing.nodeName.lower() == self._tag_name
@@ -153,18 +148,35 @@ class ElementBase(ElementWithChildren):
                         self._get_belonging_component(),
                     )
                     existing_node.remove()
+        return self._build_new_or_static_node()
+
+    def _build_hydrated_fallback_node(self) -> DOMNode:
+        return self._build_new_or_static_node()
+
+    def _build_new_or_static_node(self) -> DOMNode:
+        if self._static_children is not None:
+            processed_attrs = self._get_processed_attrs()
+            belonging = "" if "webcompy-component" in self._attrs else (self._get_belonging_component() or "")
+            static_node = inject(DOM_PORT_KEY)._create_static_element(
+                self._tag_name,
+                processed_attrs,
+                static_spec=self._static_children,
+                belonging_component=belonging,
+            )
+            if static_node is not None:
+                self._static_dom_populated = True
+                self._init_static_new_node(static_node)
+                return static_node
+            self._materialize_static_children()
         node = self._create_node()
+        self._created_fresh_empty_node = True
         self._init_new_node(node)
         return node
 
     def _create_node(self) -> DOMNode:
         return inject(DOM_PORT_KEY).create_element(self._tag_name)
 
-    def _init_new_node(self, node: DOMNode) -> None:
-        node.__webcompy_node__ = True
-        for name, value in self._get_processed_attrs().items():
-            if value is not None:
-                node.setAttribute(name, value)
+    def _bind_node_interactions(self, node: DOMNode) -> None:
         for name, value in self._attrs.items():
             if isinstance(value, SignalBase):
                 self._add_callback_node(value.on_after_updating(self._generate_attr_updater(name)))
@@ -176,6 +188,17 @@ class ElementBase(ElementWithChildren):
             self._event_handlers_added[name] = event_handler
         if self._ref:
             self._ref.__init_node__(node)
+
+    def _init_static_new_node(self, node: DOMNode) -> None:
+        node.__webcompy_node__ = True
+        self._bind_node_interactions(node)
+
+    def _init_new_node(self, node: DOMNode) -> None:
+        node.__webcompy_node__ = True
+        for name, value in self._get_processed_attrs().items():
+            if value is not None:
+                node.setAttribute(name, value)
+        self._bind_node_interactions(node)
 
     def _generate_attr_updater(self, name: str):
         bind_property_attrs = getattr(self, "_bind_property_attrs", set())
@@ -233,6 +256,7 @@ class ElementBase(ElementWithChildren):
             self._ref.__reset_node__()
         self._node_cache = None
         self._mounted = None
+        self._static_dom_populated = False
         self.__purge_signal_members__()
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
@@ -295,3 +319,36 @@ class Element(ElementBase):
         for name, value in self._attrs.items():
             _claim_owned_computed(self, f"__attr_{name}", value)
         self._init_children(children)
+
+    def _render_sync(self) -> bool:
+        if type(self) is Element and self._static_children is not None:
+            self._mount_node()
+            return self._static_children is not None and self._static_dom_populated
+        return False
+
+    @classmethod
+    def _with_static_children(
+        cls,
+        tag_name: HtmlTags,
+        attrs: dict[str, AttrValue] | None,
+        events: dict[str, EventHandler] | None,
+        ref: DomNodeRef | None,
+        static_children: _StaticChildrenSpec,
+        *,
+        preserve_children: bool = False,
+    ) -> Element:
+        inst = cls.__new__(cls)
+        inst._tag_name = cast("HtmlTags", tag_name.lower())
+        inst._bind_property_attrs = set()
+        inst._bind_property_callbacks = []
+        inst._attrs = attrs if attrs else {}
+        inst._event_handlers = events if events else {}
+        inst._ref = ref
+        inst._preserve_children = preserve_children
+        inst._children_list = []
+        super(Element, inst).__init__()
+        inst._static_children = static_children
+        inst._static_dom_populated = False
+        for name, value in inst._attrs.items():
+            _claim_owned_computed(inst, f"__attr_{name}", value)
+        return inst

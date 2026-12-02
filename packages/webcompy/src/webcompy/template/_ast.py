@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from webcompy.template._holes import Hole, LiteralText
 
@@ -65,6 +66,7 @@ class TemplateElement:
     tag_name: str
     attrs: list[AttrSpec] = field(default_factory=list)
     children: list[TemplateNode] = field(default_factory=list)
+    _static_children: Any = field(default=None, init=False, repr=False, compare=False)
 
 
 @dataclass
