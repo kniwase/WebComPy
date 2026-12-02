@@ -156,3 +156,16 @@ def test_scoped_cid_applies_to_descendants_except_br_in_static_subtree():
         assert el._static_children.html_scoped_factory is None
         assert el._static_children.render_inner_html("5") == "a<br>b"
         assert isinstance(el._children[1], NewLine)
+
+
+def test_static_subtree_coalesces_adjacent_text_split_by_comment():
+    from webcompy.elements.types._text import TextElement
+
+    with _template_scope():
+        el = render_template("<p>alpha<!-- split -->beta</p>")
+        assert isinstance(el, Element)
+        assert el._static_children is not None
+        children = el._children
+        assert len(children) == 1
+        assert isinstance(children[0], TextElement)
+        assert children[0]._get_text() == "alphabeta"

@@ -278,6 +278,7 @@ class ElementWithChildren(ElementAbstract):
         if self._static_children is not None:
             if self._mounted:
                 self._static_dom_populated = True
+            self._created_fresh_empty_node = False
             return result
         if (node := self._node_cache) is not None and not self._preserve_children:
             _normalize_hydration_text_runs(self._children, node, 0, _safe_component_id(self))
@@ -296,6 +297,7 @@ class ElementWithChildren(ElementAbstract):
                 )
                 for _ in range(extra):
                     node.childNodes[-1].remove()
+        self._created_fresh_empty_node = False
         return result
 
     def _get_processed_attrs(self):

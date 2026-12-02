@@ -559,3 +559,21 @@ async def test_switch_patch_replaces_differing_static_subtrees_and_reuses_identi
     await sw2._refresh()
     assert parent_dom2.childNodes[0] is reused_dom
     assert port.render_html(parent_dom2) == '<section><div class="v2"><p>Old</p></div></section>'
+
+
+@pytest.mark.asyncio
+async def test_hydration_fallback_clears_fresh_empty_node_flag():
+    from webcompy.elements.types._text import TextElement
+
+    parent = make_prerendered_parent()
+    el = html.DIV({}, html.SPAN({}, "first"), "", html.B({}, "third"))
+    el._parent = parent
+    el._node_idx = 0
+    parent._children = [el]
+
+    el._hydrate_node()
+    assert el._created_fresh_empty_node is False
+    assert isinstance(el._children[1], TextElement)
+    await el._render()
+    assert el._node_cache is not None
+    assert el._node_cache.childNodes.length == 3

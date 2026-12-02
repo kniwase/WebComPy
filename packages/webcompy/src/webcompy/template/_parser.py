@@ -491,7 +491,11 @@ def _materialize_ast_children(nodes: tuple[TemplateNode, ...]) -> list[ElementCh
     result: list[ElementChildren] = []
     for child in nodes:
         if isinstance(child, TemplateText):
-            result.append(_literal_text_str(child))
+            text = _literal_text_str(child)
+            if result and isinstance(result[-1], str):
+                result[-1] += text
+            else:
+                result.append(text)
         elif isinstance(child, TemplateElement):
             if child.tag_name == "br":
                 result.append(NewLine())
