@@ -498,7 +498,12 @@ One-time external maintainer setup after merging the release-process change
    distributions (`kniwase/WebComPy`, workflow `release.yml`, environment
    `release`). Mirror the four Trusted Publishers on TestPyPI with environment
    `testpypi`.
-3. Create the initial `release` branch from `main` (`git push origin main:refs/heads/release`).
+3. Create the initial `release` branch from `main`
+   (`git push origin main:refs/heads/release`) and add a GitHub Ruleset for
+   `release` with **Restrict deletions** enabled (CI's `release-guards` already
+   rejects any PR targeting `release`; note that enabling push or force-push
+   restrictions on `release` blocks `release.yml`'s built-in `GITHUB_TOKEN`
+   unless a dedicated GitHub App bypass actor is configured).
 4. On Cloudflare Pages (keeping existing Cloudflare-side build scripts):
    - Create a second project bound to `main` with domain `dev.webcompy.net`,
      **Preview deployments enabled** (preserving PR preview detection), and

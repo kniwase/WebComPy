@@ -4,7 +4,7 @@ run-name: "Review #${{ github.event.pull_request.number }}"
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main, "support/*.x"]
+    branches: [main, "support/*.x", release]
 
 jobs:
   detect-scope:
@@ -40,7 +40,7 @@ jobs:
           HEAD_VER=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
           BASE_VER=$(git show "${BASE_SHA}:packages/webcompy/pyproject.toml" 2>/dev/null | python3 -c 'import sys,tomllib;d=sys.stdin.buffer.read();print(tomllib.loads(d.decode())["project"]["version"] if d else "")' || true)
           IS_RELEASE=false
-          if [[ "$HEAD_REF" =~ ^chore/release-[0-9] || "$HEAD_REF" == hotfix/* || "$BASE_REF" == support/*.x || "$HEAD_VER" != "$BASE_VER" ]]; then
+          if [[ "$HEAD_REF" =~ ^chore/release-[0-9] || "$HEAD_REF" == hotfix/* || "$BASE_REF" == support/*.x || "$BASE_REF" == "release" || "$HEAD_VER" != "$BASE_VER" ]]; then
             IS_RELEASE=true
           fi
           echo "is-release-pr=$IS_RELEASE" >> "$GITHUB_OUTPUT"
@@ -63,7 +63,10 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "$BASE_REF" = "main" ]; then
+          if [ "$BASE_REF" = "release" ]; then
+            echo "::error::Pull requests targeting the workflow-managed 'release' pointer branch are forbidden; open a chore/release-<version> PR into main instead"
+            exit 1
+          elif [ "$BASE_REF" = "main" ]; then
             if [[ ! "$HEAD_REF" =~ ^chore/release-[0-9] ]]; then
               echo "::error::Release PRs into main must originate from a chore/release-<version> branch (got '$HEAD_REF')"
               exit 1

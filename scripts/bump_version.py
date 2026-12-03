@@ -42,8 +42,8 @@ _TABLE_HEADER_RE = re.compile(r"(?m)^\[([^\[\]]+)\]\s*(?:#.*)?$")
 _PYPROJECT_VERSION_RE = re.compile(r'(?m)^version = "([^"]*)"$')
 _MODULE_VERSION_RE = re.compile(r'(?m)^__version__ = "([^"]*)"$')
 _DEP_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
-_INTERNAL_PIN_RE = re.compile(r'"(webcompy(?:-(?:server|cli|testing))?)==([^"]*)"')
-_CONVENTIONAL_RE = re.compile(r"^([a-z]+)(?:\([^)]+\))?(!)?:\s*(.+)$")
+_INTERNAL_PIN_RE = re.compile(r'"(webcompy(?:-(?:server|cli|testing))?)==([^";]*)(;[^"]*)?"')
+_CONVENTIONAL_RE = re.compile(r"^([a-z]+)(?:\([^)]+\))?(!)?:\s*(.+)$", re.IGNORECASE)
 
 _CHANGELOG_GROUPS = (
     ("feat", "Added"),
@@ -172,6 +172,14 @@ def _normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def _strip_marker(req: str) -> str:
+    return req.split(";", 1)[0].strip()
+
+
+def _replace_internal_pins(body: str, version: str) -> str:
+    return _INTERNAL_PIN_RE.sub(lambda m: f'"{m.group(1)}=={version}{m.group(3) or ""}"', body)
+
+
 def _single_match(text: str, pattern: re.Pattern[str]) -> str | None:
     matches = pattern.findall(text)
     if len(matches) != 1:
@@ -256,12 +264,13 @@ def pin_problems(expected_version: str) -> list[str]:
         except tomllib.TOMLDecodeError:
             continue
         for section, req in _iter_internal_requirements(data):
-            match = _DEP_NAME_RE.match(req)
+            head = _strip_marker(req)
+            match = _DEP_NAME_RE.match(head)
             if match is None:
                 continue
             dep_name = _normalize_name(match.group(1))
             expected_req = f"{dep_name}=={expected_version}"
-            if req != expected_req:
+            if head != expected_req:
                 problems.append(f"{_location(path)} [{section}]: expected {expected_req!r}, got {req!r}")
     return problems
 
@@ -330,14 +339,14 @@ def _rewrite_pyproject(path: Path, version: str) -> None:
     if len(_PYPROJECT_VERSION_RE.findall(project_body)) != 1:
         fail(f"{_location(path)}: expected exactly one version line inside [project]")
     new_project_body = _PYPROJECT_VERSION_RE.sub(f'version = "{version}"', project_body, count=1)
-    new_project_body = _INTERNAL_PIN_RE.sub(rf'"\1=={version}"', new_project_body)
+    new_project_body = _replace_internal_pins(new_project_body, version)
     new_text = text[:p_start] + new_project_body + text[p_end:]
 
     opt_span = _find_table_span(new_text, "project.optional-dependencies")
     if opt_span is not None:
         o_start, o_end = opt_span
         opt_body = new_text[o_start:o_end]
-        new_opt_body = _INTERNAL_PIN_RE.sub(rf'"\1=={version}"', opt_body)
+        new_opt_body = _replace_internal_pins(opt_body, version)
         new_text = new_text[:o_start] + new_opt_body + new_text[o_end:]
 
     try:
@@ -348,10 +357,11 @@ def _rewrite_pyproject(path: Path, version: str) -> None:
     if not isinstance(project_table, dict) or project_table.get("version") != version:
         fail(f"{_location(path)}: rewritten version verification failed")
     for section, req in _iter_internal_requirements(parsed):
-        match = _DEP_NAME_RE.match(req)
+        head = _strip_marker(req)
+        match = _DEP_NAME_RE.match(head)
         assert match is not None
         dep_name = _normalize_name(match.group(1))
-        if req != f"{dep_name}=={version}":
+        if head != f"{dep_name}=={version}":
             fail(f"{_location(path)} [{section}]: failed to update internal dependency {req!r} to {version}")
     path.write_text(new_text, encoding="utf-8")
 
@@ -515,7 +525,7 @@ def run_list_changes(since_tag: str | None) -> int:
     for subject in subjects:
         match = _CONVENTIONAL_RE.match(subject)
         if match is not None:
-            commit_type = match.group(1)
+            commit_type = match.group(1).lower()
             bucket = commit_type if commit_type in grouped else "other"
             grouped[bucket].append(subject)
         else:

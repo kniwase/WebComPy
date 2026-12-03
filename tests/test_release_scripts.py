@@ -190,6 +190,29 @@ class TestConsistencyAndScopedWrite:
         assert '"webcompy-server==0.0.14rc1"' in core_text
         assert '"webcompy-cli==0.0.14rc1"' in core_text
 
+    def test_environment_marker_internal_pins_are_checked_and_preserved(
+        self, bump_version: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _make_tree(tmp_path, version="0.0.13")
+        _point_at(bump_version, tmp_path, monkeypatch)
+        server_toml = tmp_path / "packages" / "webcompy-server" / "pyproject.toml"
+        server_toml.write_text(
+            server_toml.read_text(encoding="utf-8").replace(
+                '"webcompy==0.0.13"', "\"webcompy==0.0.13; python_version >= '3.12'\""
+            ),
+            encoding="utf-8",
+        )
+        problems, current = bump_version.consistency_problems(bump_version.read_tree_versions())
+        assert problems == []
+        assert current == "0.0.13"
+
+        bump_version.write_versions("0.0.14")
+        updated = server_toml.read_text(encoding="utf-8")
+        assert "\"webcompy==0.0.14; python_version >= '3.12'\"" in updated
+        problems_after, current_after = bump_version.consistency_problems(bump_version.read_tree_versions())
+        assert problems_after == []
+        assert current_after == "0.0.14"
+
 
 class TestCheckAndCliModes:
     def test_base_comparison_supports_prerelease_to_final(
@@ -231,6 +254,24 @@ class TestCheckAndCliModes:
         with pytest.raises(SystemExit) as exc2:
             bump_version.main(["--base-ref", "origin/main"])
         assert exc2.value.code == 2
+
+    def test_list_changes_matches_conventional_types_case_insensitively(
+        self, bump_version: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from subprocess import CompletedProcess
+
+        monkeypatch.setattr(bump_version, "_detect_latest_tag", lambda: "v0.0.13")
+        monkeypatch.setattr(
+            bump_version.subprocess,
+            "run",
+            lambda *args, **kwargs: CompletedProcess(
+                args=args[0], returncode=0, stdout="Feat: add widget\nFIX(core): resolve crash\n", stderr=""
+            ),
+        )
+        assert bump_version.run_list_changes(None) == 0
+        out = capsys.readouterr().out
+        assert "### Added\n\n- Feat: add widget" in out
+        assert "### Fixed\n\n- FIX(core): resolve crash" in out
 
 
 class TestChangelogSection:
@@ -289,7 +330,14 @@ class TestChangelogSection:
         assert body is None
 
 
-def _build_synthetic_dists(root: Path, version: str, *, break_pin: bool = False, drop_py_typed: bool = False) -> None:
+def _build_synthetic_dists(
+    root: Path,
+    version: str,
+    *,
+    break_pin: bool = False,
+    break_sdist_pin: bool = False,
+    drop_py_typed: bool = False,
+) -> None:
     pkgs = {
         "webcompy": ("webcompy", [f"webcompy-cli=={version}; extra == 'cli'"]),
         "webcompy-server": ("webcompy_server", [f"webcompy=={version}", "starlette"]),
@@ -314,6 +362,23 @@ def _build_synthetic_dists(root: Path, version: str, *, break_pin: bool = False,
             "",
         ]
         meta_bytes = "\n".join(meta_lines).encode("utf-8")
+        sdist_requires = (
+            ["webcompy==0.0.1", f"webcompy-server=={version}"]
+            if (break_sdist_pin and dist_name == "webcompy-cli")
+            else requires
+        )
+        sdist_meta_bytes = "\n".join(
+            [
+                "Metadata-Version: 2.4",
+                f"Name: {dist_name}",
+                f"Version: {version}",
+                "License-Expression: MIT",
+                *[f"Requires-Dist: {req}" for req in sdist_requires],
+                "",
+                f"# {dist_name}",
+                "",
+            ]
+        ).encode("utf-8")
 
         whl_path = pkg_dir / f"{dist_norm}-{version}-py3-none-any.whl"
         with zipfile.ZipFile(whl_path, "w") as zf:
@@ -335,7 +400,7 @@ def _build_synthetic_dists(root: Path, version: str, *, break_pin: bool = False,
                 ("README.md", f"# {dist_name}\n".encode()),
                 ("LICENSE", b"MIT License\n"),
                 (f"src/{import_name}/py.typed", b""),
-                ("PKG-INFO", meta_bytes),
+                ("PKG-INFO", sdist_meta_bytes),
             ):
                 info = tarfile.TarInfo(name=f"{prefix}/{rel}")
                 info.size = len(content)
@@ -357,3 +422,8 @@ class TestVerifyBuiltDistributions:
         _, errors = verify_dists.verify_archives(tmp_path, "0.0.14")
         assert any("Requires-Dist" in err for err in errors)
         assert any("py.typed" in err for err in errors)
+
+    def test_detects_mismatched_internal_pin_in_sdist_pkg_info(self, verify_dists: ModuleType, tmp_path: Path) -> None:
+        _build_synthetic_dists(tmp_path, "0.0.14", break_sdist_pin=True)
+        _, errors = verify_dists.verify_archives(tmp_path, "0.0.14")
+        assert any("webcompy_cli-0.0.14.tar.gz" in err and "Requires-Dist" in err for err in errors)

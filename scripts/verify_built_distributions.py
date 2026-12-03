@@ -134,8 +134,13 @@ def verify_archives(dist_dir: Path, expected_version: str) -> tuple[list[Path], 
                     msg = email.parser.Parser().parsestr(extracted.read().decode("utf-8"))
                     if msg["Version"] != expected_version:
                         errors.append(f"{sdist_path.name}: PKG-INFO Version {msg['Version']!r} != {expected_version!r}")
+                    if msg["License-Expression"] != "MIT":
+                        errors.append(f"{sdist_path.name}: License-Expression {msg['License-Expression']!r} != 'MIT'")
                     if not msg.get_payload().strip():
                         errors.append(f"{sdist_path.name}: PKG-INFO README description is empty")
+                    errors.extend(
+                        _check_internal_requires(sdist_path.name, msg.get_all("Requires-Dist") or [], expected_version)
+                    )
 
     return wheels, errors
 

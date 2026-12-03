@@ -83,7 +83,7 @@ The repository SHALL provide three stdlib-only utilities:
 
 ### Requirement: CI shall cover script/test changes and gate release PRs before merge
 
-`.github/workflows/ci.yml` SHALL run on pull requests targeting `main` and `support/*.x`. Its `detect-scope` job SHALL detect changes under `scripts/` and `tests/` so `lint`, `typecheck`, and `test` always execute for script and test PRs, and SHALL detect release PRs (`is-release-pr`). Every PR SHALL run a fast `bump_version.py --check` consistency validation. Release PRs SHALL run the `release-guards` job (wired into `review.needs`) verifying branch prefix, version increase and pin parity, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` validation, and full four-package `uv build` + `verify_built_distributions.py` smoke verification prior to merge.
+`.github/workflows/ci.yml` SHALL run on pull requests targeting `main`, `support/*.x`, and `release` (failing fast on any PR targeting the workflow-managed `release` pointer branch). Its `detect-scope` job SHALL detect changes under `scripts/` and `tests/` so `lint`, `typecheck`, and `test` always execute for script and test PRs, and SHALL detect release PRs (`is-release-pr`). Every PR SHALL run a fast `bump_version.py --check` consistency validation. Release PRs SHALL run the `release-guards` job (wired into `review.needs`) verifying branch prefix, version increase and pin parity, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` validation, and full four-package `uv build` + `verify_built_distributions.py` smoke verification prior to merge.
 
 #### Scenario: Script-only PR runs lint, typecheck, and unit tests
 

@@ -342,7 +342,7 @@ python3 scripts/bump_version.py --list-changes                 # 最新 v* タ�
 
 1. GitHub の Deployment Environments として `release`（本番 PyPI 用）と `testpypi`（TestPyPI dry-run 用）を作成する。
 2. PyPI 上で `webcompy-server`、`webcompy-cli`、`webcompy-testing` のドラフトプロジェクトを作成し、4 パッケージすべてに OIDC Trusted Publisher（`kniwase/WebComPy` / ワークフロー `release.yml` / 環境 `release`）を登録する。TestPyPI 側も同様に環境 `testpypi` で 4 パッケージ分を登録する。
-3. 初期の `release` ブランチを `main` から作成する（`git push origin main:refs/heads/release`）。
+3. 初期の `release` ブランチを `main` から作成し（`git push origin main:refs/heads/release`）、GitHub Ruleset で `release` に **削除禁止（Restrict deletions）** を設定する（`release` 向け PR は `ci.yml` の `release-guards` が自動で拒否します。なお push／force-push 制限を Ruleset で有効化すると標準の `GITHUB_TOKEN` はバイパスできず `release.yml` の更新が止まるため、push までロックする場合は専用の GitHub App バイパス設定が必要です）。
 4. Cloudflare Pages 側で既存ビルドスクリプトを維持したまま 2 プロジェクト構成にする：
    - 新規プロジェクトを作成し、Production ブランチを `main`、ドメインを `dev.webcompy.net`、**Preview deployments を有効**（PR 作成検知・プレビュー維持）、環境変数 `WEBCOMPY_DOCS_VARIANT=dev`（Production / Preview 双方）を設定する。
    - 既存プロジェクト（`webcompy.net`）の Production ブランチを `main` → `release` へ切り替え、Preview deployments を無効化する（環境変数なし）。

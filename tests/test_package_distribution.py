@@ -59,11 +59,12 @@ class TestPackageDistributionMetadata:
                 requirements.extend(str(item) for item in group_reqs)
 
             for req in requirements:
-                match = _DEP_NAME_RE.match(req.strip())
+                head = req.split(";", 1)[0].strip()
+                match = _DEP_NAME_RE.match(head)
                 assert match is not None
                 dep_name = _normalize_name(match.group(1))
                 if dep_name in DISTRIBUTION_NAMES:
-                    assert req.strip() == f"{dep_name}=={expected}", (
+                    assert head == f"{dep_name}=={expected}", (
                         f"{dist_name}: internal dependency {req!r} must be pinned to '{dep_name}=={expected}'"
                     )
 
