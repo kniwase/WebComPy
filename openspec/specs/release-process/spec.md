@@ -99,8 +99,8 @@ The repository SHALL provide three stdlib-only utilities:
 
 `.github/workflows/release.yml` SHALL declare `permissions: {}` at workflow level, serialize runs under a single `concurrency` group (`cancel-in-progress: false`), and separate execution into least-privilege jobs:
 1. `prepare-and-build` (`permissions: contents: read`): evaluates the Release Intent Gate (on `push` to `main` or `support/*.x` filtered to version/changelog paths, proceeds only when `v<VERSION>` tag does NOT exist on `origin` AND `scripts/changelog_section.py "$VERSION" --strict` succeeds; on `workflow_dispatch`, supports `testpypi-dry-run` and `recover-release`), verifies `bump_version.py --check` and `uv lock --check`, stamps an ephemeral `X.Y.Z.dev<run_number>` version on TestPyPI dry runs without committing, builds all four distributions without installing dev dependencies, runs `verify_built_distributions.py`, and uploads built `.whl` and `.tar.gz` artifacts.
-2. `publish-testpypi` (`environment: testpypi`, `permissions: id-token: write`) and `publish-pypi` (`environment: release`, `permissions: id-token: write`): download built artifacts only and publish in dependency order (`webcompy` → `webcompy-server` → `webcompy-cli`, `webcompy-testing`) via OIDC Trusted Publishing with `uv publish --check-url` per-file idempotence and PEP 740 digital attestations.
-3. `finalize-release` (`permissions: contents: write`): creates and pushes annotated tag `v<VERSION>` (skip if exists), advances `refs/heads/release` only for stable versions strictly newer than `origin/release`, and writes the tag name, extracted changelog section, and artifact reference to `$GITHUB_STEP_SUMMARY`. The workflow SHALL NOT invoke `gh release create`; GitHub Release pages SHALL be created and maintained manually from the pushed tags.
+2. Per-package publish jobs `publish-testpypi-<package>` (`environment: testpypi-<package>`, `permissions: id-token: write`) and `publish-pypi-<package>` (`environment: release-<package>`, `permissions: id-token: write`): download built artifacts only and publish in dependency order (`webcompy` → `webcompy-server` → `webcompy-cli`, `webcompy-testing`) via job `needs:` and OIDC Trusted Publishing with `uv publish --check-url` per-file idempotence and PEP 740 digital attestations. Per-package environments scope each OIDC token to a single distribution and satisfy PyPI's pending-publisher uniqueness constraint across monorepo packages.
+3. `finalize-release` (`permissions: contents: write`, gated on all four `publish-pypi-*` jobs): creates and pushes annotated tag `v<VERSION>` (skip if exists), advances `refs/heads/release` only for stable versions strictly newer than `origin/release`, and writes the tag name, extracted changelog section, and artifact reference to `$GITHUB_STEP_SUMMARY`. The workflow SHALL NOT invoke `gh release create`; GitHub Release pages SHALL be created and maintained manually from the pushed tags.
 
 #### Scenario: Release PR merge publishes all four distributions and tags without creating a GitHub Release
 
@@ -120,7 +120,7 @@ The repository SHALL provide three stdlib-only utilities:
 #### Scenario: Repeated TestPyPI dry runs succeed without version collision
 
 - **WHEN** `workflow_dispatch` runs with `mode=testpypi-dry-run` multiple times on the same repository version
-- **THEN** each run SHALL build and publish a distinct `X.Y.Z.dev<run_number>` version to TestPyPI under the `testpypi` environment without tagging, publishing to PyPI, or moving `release`
+- **THEN** each run SHALL build and publish a distinct `X.Y.Z.dev<run_number>` version to TestPyPI under the per-package `testpypi-<package>` environments without tagging, publishing to PyPI, or moving `release`
 
 ### Requirement: Documentation builds shall support development and release variants without in-repo hosting config
 

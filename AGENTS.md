@@ -85,6 +85,19 @@ uv run python -m webcompy inspect query <url> "h1" [--property text]            
 uv run python -m webcompy inspect click <url> "#btn" [--wait-for .result]               # Click
 uv run python -m webcompy inspect navigate <url> "/path" [--wait-for "#page"]           # Navigate
 uv run python -m webcompy inspect verify <url> --expect "h1=Title"                      # Assertions
+uv run python -m webcompy inspect pyexec "print(2+2)"                                   # Ad-hoc PyScript eval (see openspec/specs/inspect-pyexec/spec.md)
+```
+
+### Release & Maintenance
+
+See `openspec/specs/release-process/spec.md`, `openspec/specs/browser-dualrun/spec.md`, and `openspec/specs/browser-probes/spec.md` for full requirements (including PyScript version bump sweeps and dual-run baseline updates).
+
+```bash
+python3 scripts/bump_version.py <version>                                      # Set lockstep version & internal pins (then run uv lock)
+python3 scripts/bump_version.py --check --base-ref origin/main                 # Validate version, internal pins & strict PEP 440 increase
+python3 scripts/bump_version.py --list-changes                                 # List Conventional Commits since latest v* tag
+python3 scripts/changelog_section.py <version> --strict                        # Validate & extract dated CHANGELOG.md section
+python3 scripts/verify_built_distributions.py --version <v> --dist-dir <dir>   # Inspect all 4 wheels/sdists + clean-venv smoke test
 ```
 
 ## CI Pipeline
@@ -102,7 +115,7 @@ uv run python -m webcompy inspect verify <url> --expect "h1=Title"              
 | Browser Tests | `scripts/run-browser-tests.sh`: tests/browser/** inside a real PyScript runtime (allowed to fail initially) |
 | E2E | Playwright-based E2E tests (matrix per group/mode) |
 | AI Review | `webcompy-reviewer` agent does spec-driven diff review |
-| Release | On gated `main` / `support/*.x` pushes (`release.yml`): build + smoke test → OIDC PyPI publish (dependency order, `--check-url`) → `v<VERSION>` tag push + stable-only `release` pointer branch update (GitHub Releases curated manually; TestPyPI dry runs via `workflow_dispatch`) |
+| Release | On gated `main` / `support/*.x` pushes (`release.yml`): build + smoke test → per-package OIDC PyPI publish (`release-<pkg>` environments, dependency order, `--check-url`) → `v<VERSION>` tag push + stable-only `release` pointer branch update (GitHub Releases curated manually; TestPyPI dry runs via `workflow_dispatch` using `testpypi-<pkg>` environments) |
 
 On OpenSpec-only PRs (changes under `openspec/` only), code checks (lint through E2E)
 are skipped — only OpenSpec validation and AI review run.

@@ -151,12 +151,12 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  publish-testpypi:
-    name: Publish to TestPyPI (Dry Run)
+  publish-testpypi-webcompy:
+    name: Publish webcompy to TestPyPI (Dry Run)
     needs: [prepare-and-build]
     if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run == 'true'
     runs-on: ubuntu-latest
-    environment: testpypi
+    environment: testpypi-webcompy
     permissions:
       id-token: write
     steps:
@@ -170,22 +170,101 @@ jobs:
           name: ${{ needs.prepare-and-build.outputs.artifact_name }}
           path: dist
 
-      - name: Publish distributions to TestPyPI in dependency order
+      - name: Publish webcompy to TestPyPI
         run: |
-          find dist -maxdepth 2 -type f | sort
-          for p in webcompy webcompy-server webcompy-cli webcompy-testing; do
-            uv publish dist/"$p"/*.whl dist/"$p"/*.tar.gz \
-              --publish-url https://upload.test.pypi.org/legacy/ \
-              --check-url https://test.pypi.org/simple/ \
-              --trusted-publishing always
-          done
+          ls -la dist/webcompy
+          uv publish dist/webcompy/*.whl dist/webcompy/*.tar.gz \
+            --publish-url https://upload.test.pypi.org/legacy/ \
+            --check-url https://test.pypi.org/simple/ \
+            --trusted-publishing always
 
-  publish-pypi:
-    name: Publish to PyPI
+  publish-testpypi-webcompy-server:
+    name: Publish webcompy-server to TestPyPI (Dry Run)
+    needs: [prepare-and-build, publish-testpypi-webcompy]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run == 'true'
+    runs-on: ubuntu-latest
+    environment: testpypi-webcompy-server
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish webcompy-server to TestPyPI
+        run: |
+          ls -la dist/webcompy-server
+          uv publish dist/webcompy-server/*.whl dist/webcompy-server/*.tar.gz \
+            --publish-url https://upload.test.pypi.org/legacy/ \
+            --check-url https://test.pypi.org/simple/ \
+            --trusted-publishing always
+
+  publish-testpypi-webcompy-cli:
+    name: Publish webcompy-cli to TestPyPI (Dry Run)
+    needs: [prepare-and-build, publish-testpypi-webcompy-server]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run == 'true'
+    runs-on: ubuntu-latest
+    environment: testpypi-webcompy-cli
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish webcompy-cli to TestPyPI
+        run: |
+          ls -la dist/webcompy-cli
+          uv publish dist/webcompy-cli/*.whl dist/webcompy-cli/*.tar.gz \
+            --publish-url https://upload.test.pypi.org/legacy/ \
+            --check-url https://test.pypi.org/simple/ \
+            --trusted-publishing always
+
+  publish-testpypi-webcompy-testing:
+    name: Publish webcompy-testing to TestPyPI (Dry Run)
+    needs: [prepare-and-build, publish-testpypi-webcompy-server]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run == 'true'
+    runs-on: ubuntu-latest
+    environment: testpypi-webcompy-testing
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish webcompy-testing to TestPyPI
+        run: |
+          ls -la dist/webcompy-testing
+          uv publish dist/webcompy-testing/*.whl dist/webcompy-testing/*.tar.gz \
+            --publish-url https://upload.test.pypi.org/legacy/ \
+            --check-url https://test.pypi.org/simple/ \
+            --trusted-publishing always
+
+  publish-pypi-webcompy:
+    name: Publish webcompy to PyPI
     needs: [prepare-and-build]
     if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
-    environment: release
+    environment: release-webcompy
     permissions:
       id-token: write
     steps:
@@ -199,18 +278,99 @@ jobs:
           name: ${{ needs.prepare-and-build.outputs.artifact_name }}
           path: dist
 
-      - name: Publish distributions to PyPI in dependency order
+      - name: Publish webcompy to PyPI
         run: |
-          find dist -maxdepth 2 -type f | sort
-          for p in webcompy webcompy-server webcompy-cli webcompy-testing; do
-            uv publish dist/"$p"/*.whl dist/"$p"/*.tar.gz \
-              --check-url https://pypi.org/simple/ \
-              --trusted-publishing always
-          done
+          ls -la dist/webcompy
+          uv publish dist/webcompy/*.whl dist/webcompy/*.tar.gz \
+            --check-url https://pypi.org/simple/ \
+            --trusted-publishing always
+
+  publish-pypi-webcompy-server:
+    name: Publish webcompy-server to PyPI
+    needs: [prepare-and-build, publish-pypi-webcompy]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    environment: release-webcompy-server
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish webcompy-server to PyPI
+        run: |
+          ls -la dist/webcompy-server
+          uv publish dist/webcompy-server/*.whl dist/webcompy-server/*.tar.gz \
+            --check-url https://pypi.org/simple/ \
+            --trusted-publishing always
+
+  publish-pypi-webcompy-cli:
+    name: Publish webcompy-cli to PyPI
+    needs: [prepare-and-build, publish-pypi-webcompy-server]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    environment: release-webcompy-cli
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish webcompy-cli to PyPI
+        run: |
+          ls -la dist/webcompy-cli
+          uv publish dist/webcompy-cli/*.whl dist/webcompy-cli/*.tar.gz \
+            --check-url https://pypi.org/simple/ \
+            --trusted-publishing always
+
+  publish-pypi-webcompy-testing:
+    name: Publish webcompy-testing to PyPI
+    needs: [prepare-and-build, publish-pypi-webcompy-server]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    environment: release-webcompy-testing
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish webcompy-testing to PyPI
+        run: |
+          ls -la dist/webcompy-testing
+          uv publish dist/webcompy-testing/*.whl dist/webcompy-testing/*.tar.gz \
+            --check-url https://pypi.org/simple/ \
+            --trusted-publishing always
 
   finalize-release:
     name: Tag Release and Update Pointer Branch
-    needs: [prepare-and-build, publish-pypi]
+    needs:
+      - prepare-and-build
+      - publish-pypi-webcompy
+      - publish-pypi-webcompy-server
+      - publish-pypi-webcompy-cli
+      - publish-pypi-webcompy-testing
     if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     permissions:
