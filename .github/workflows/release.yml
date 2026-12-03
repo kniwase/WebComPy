@@ -174,7 +174,7 @@ jobs:
         run: |
           ls -la dist/webcompy
           uv publish dist/webcompy/*.whl dist/webcompy/*.tar.gz \
-            --publish-url https://upload.test.pypi.org/legacy/ \
+            --publish-url https://test.pypi.org/legacy/ \
             --check-url https://test.pypi.org/simple/ \
             --trusted-publishing always
 
@@ -201,7 +201,7 @@ jobs:
         run: |
           ls -la dist/webcompy-server
           uv publish dist/webcompy-server/*.whl dist/webcompy-server/*.tar.gz \
-            --publish-url https://upload.test.pypi.org/legacy/ \
+            --publish-url https://test.pypi.org/legacy/ \
             --check-url https://test.pypi.org/simple/ \
             --trusted-publishing always
 
@@ -228,7 +228,7 @@ jobs:
         run: |
           ls -la dist/webcompy-cli
           uv publish dist/webcompy-cli/*.whl dist/webcompy-cli/*.tar.gz \
-            --publish-url https://upload.test.pypi.org/legacy/ \
+            --publish-url https://test.pypi.org/legacy/ \
             --check-url https://test.pypi.org/simple/ \
             --trusted-publishing always
 
@@ -255,7 +255,7 @@ jobs:
         run: |
           ls -la dist/webcompy-testing
           uv publish dist/webcompy-testing/*.whl dist/webcompy-testing/*.tar.gz \
-            --publish-url https://upload.test.pypi.org/legacy/ \
+            --publish-url https://test.pypi.org/legacy/ \
             --check-url https://test.pypi.org/simple/ \
             --trusted-publishing always
 
