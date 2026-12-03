@@ -1,0 +1,281 @@
+name: Release
+run-name: "Release from ${{ github.ref_name }}${{ github.event_name == 'workflow_dispatch' && format(' ({0})', inputs.mode) || '' }}"
+
+on:
+  push:
+    branches:
+      - main
+      - "support/*.x"
+    paths:
+      - "packages/*/pyproject.toml"
+      - "packages/webcompy/src/webcompy/_version.py"
+      - "CHANGELOG.md"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Manual execution mode"
+        type: choice
+        default: testpypi-dry-run
+        options:
+          - testpypi-dry-run
+          - recover-release
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare-and-build:
+    name: Prepare and Build Distributions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      should: ${{ steps.plan.outputs.should }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+      version: ${{ steps.plan.outputs.version }}
+      publish_version: ${{ steps.plan.outputs.publish_version }}
+      is_prerelease: ${{ steps.plan.outputs.is_prerelease }}
+      artifact_name: ${{ steps.plan.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Resolve version and release intent
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          VERSION=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
+          IS_PRE=false
+          if python3 scripts/bump_version.py --is-prerelease "$VERSION"; then
+            IS_PRE=true
+          fi
+
+          DRY=false
+          SHOULD=false
+          PUBLISH_VERSION="$VERSION"
+          REASON=""
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_MODE" = "testpypi-dry-run" ]; then
+            DRY=true
+            SHOULD=true
+            PUBLISH_VERSION="${VERSION}.dev${GITHUB_RUN_NUMBER}"
+            REASON="dry run: building and publishing ${PUBLISH_VERSION} to TestPyPI only"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_MODE" = "recover-release" ]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" && "$GITHUB_REF" != refs/heads/support/*.x ]]; then
+              REASON="recovery run refused on non-release ref ($GITHUB_REF)"
+            elif python3 scripts/changelog_section.py "$VERSION" --strict >/dev/null 2>&1; then
+              SHOULD=true
+              REASON="recovery run: valid CHANGELOG.md section found for $VERSION"
+            else
+              REASON="recovery run refused: no valid dated CHANGELOG.md section for $VERSION"
+            fi
+          else
+            if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+              REASON="tag v$VERSION already exists on origin: not a new release push"
+            elif python3 scripts/changelog_section.py "$VERSION" --strict >/dev/null 2>&1; then
+              SHOULD=true
+              REASON="tag v$VERSION absent and CHANGELOG.md has a valid section for $VERSION: releasing"
+            else
+              REASON="no valid dated CHANGELOG.md section for $VERSION: not a release push"
+            fi
+          fi
+
+          ARTIFACT_NAME="release-dist-${PUBLISH_VERSION}"
+          {
+            echo "should=$SHOULD"
+            echo "dry_run=$DRY"
+            echo "version=$VERSION"
+            echo "publish_version=$PUBLISH_VERSION"
+            echo "is_prerelease=$IS_PRE"
+            echo "artifact_name=$ARTIFACT_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Release decision"
+            echo ""
+            echo "- Tree version: \`$VERSION\` (prerelease: \`$IS_PRE\`)"
+            echo "- Publish version: \`$PUBLISH_VERSION\`"
+            echo "- Dry run (TestPyPI): \`$DRY\`"
+            echo "- Proceed: \`$SHOULD\` — $REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$REASON"
+
+      - name: Validate versions, internal pins, and uv.lock
+        if: steps.plan.outputs.should == 'true'
+        run: |
+          python3 scripts/bump_version.py --check
+          uv lock --check
+
+      - name: Stamp ephemeral dry-run version
+        if: steps.plan.outputs.should == 'true' && steps.plan.outputs.dry_run == 'true'
+        run: |
+          STAMPED=$(python3 scripts/bump_version.py --ephemeral-dev "$GITHUB_RUN_NUMBER")
+          if [ "$STAMPED" != "${{ steps.plan.outputs.publish_version }}" ]; then
+            echo "::error::ephemeral version mismatch: expected ${{ steps.plan.outputs.publish_version }}, got $STAMPED"
+            exit 1
+          fi
+
+      - name: Build all four distributions
+        if: steps.plan.outputs.should == 'true'
+        run: |
+          for p in webcompy webcompy-server webcompy-cli webcompy-testing; do
+            uv build --package "$p" --out-dir "dist/$p"
+          done
+
+      - name: Verify built distributions
+        if: steps.plan.outputs.should == 'true'
+        run: |
+          python3 scripts/verify_built_distributions.py \
+            --version "${{ steps.plan.outputs.publish_version }}" \
+            --dist-dir dist
+
+      - name: Upload built distributions
+        if: steps.plan.outputs.should == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.plan.outputs.artifact_name }}
+          path: |
+            dist/*/*.whl
+            dist/*/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  publish-testpypi:
+    name: Publish to TestPyPI (Dry Run)
+    needs: [prepare-and-build]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run == 'true'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish distributions to TestPyPI in dependency order
+        run: |
+          find dist -maxdepth 2 -type f | sort
+          for p in webcompy webcompy-server webcompy-cli webcompy-testing; do
+            uv publish dist/"$p"/*.whl dist/"$p"/*.tar.gz \
+              --publish-url https://upload.test.pypi.org/legacy/ \
+              --check-url https://test.pypi.org/simple/ \
+              --trusted-publishing always
+          done
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [prepare-and-build]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          path: dist
+
+      - name: Publish distributions to PyPI in dependency order
+        run: |
+          find dist -maxdepth 2 -type f | sort
+          for p in webcompy webcompy-server webcompy-cli webcompy-testing; do
+            uv publish dist/"$p"/*.whl dist/"$p"/*.tar.gz \
+              --check-url https://pypi.org/simple/ \
+              --trusted-publishing always
+          done
+
+  finalize-release:
+    name: Tag Release and Update Pointer Branch
+    needs: [prepare-and-build, publish-pypi]
+    if: needs.prepare-and-build.outputs.should == 'true' && needs.prepare-and-build.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Create and push annotated release tag
+        env:
+          VERSION: ${{ needs.prepare-and-build.outputs.version }}
+        run: |
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            echo "v$VERSION already exists on origin; skipping tag creation"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "v$VERSION" -m "v$VERSION"
+            git push origin "refs/tags/v$VERSION"
+          fi
+
+      - name: Update release pointer branch (stable releases only)
+        id: pointer
+        env:
+          VERSION: ${{ needs.prepare-and-build.outputs.version }}
+          IS_PRE: ${{ needs.prepare-and-build.outputs.is_prerelease }}
+        run: |
+          if [ "$IS_PRE" = "true" ]; then
+            echo "status=skipped (pre-release $VERSION does not move release branch)" >> "$GITHUB_OUTPUT"
+            echo "Pre-release $VERSION: keeping release pointer branch unchanged"
+            exit 0
+          fi
+          if [ -z "$(git ls-remote --heads origin refs/heads/release)" ]; then
+            git push origin "${GITHUB_SHA}:refs/heads/release"
+            echo "status=created refs/heads/release at ${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch origin refs/heads/release:refs/remotes/origin/release
+          REL_SHA=$(git rev-parse origin/release)
+          REL_VER=$(git show "${REL_SHA}:packages/webcompy/pyproject.toml" | python3 -c 'import sys,tomllib;print(tomllib.loads(sys.stdin.read())["project"]["version"])')
+          if python3 scripts/bump_version.py --is-greater "$VERSION" "$REL_VER"; then
+            git push --force-with-lease="refs/heads/release:${REL_SHA}" origin "${GITHUB_SHA}:refs/heads/release"
+            echo "status=updated refs/heads/release (${REL_VER} -> ${VERSION})" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=unchanged (origin/release already at ${REL_VER} >= ${VERSION})" >> "$GITHUB_OUTPUT"
+            echo "origin/release is already at $REL_VER (>= $VERSION); skipping pointer update"
+          fi
+
+      - name: Write manual GitHub Release summary
+        env:
+          VERSION: ${{ needs.prepare-and-build.outputs.version }}
+          ARTIFACT_NAME: ${{ needs.prepare-and-build.outputs.artifact_name }}
+          POINTER_STATUS: ${{ steps.pointer.outputs.status }}
+        run: |
+          {
+            echo "## Release \`v$VERSION\` finalized"
+            echo ""
+            echo "- PyPI: published \`webcompy\`, \`webcompy-server\`, \`webcompy-cli\`, \`webcompy-testing\` at \`$VERSION\`"
+            echo "- Tag: \`v$VERSION\`"
+            echo "- \`release\` pointer branch: $POINTER_STATUS"
+            echo "- Distribution artifact: \`$ARTIFACT_NAME\` (download from this workflow run if attaching files)"
+            echo "- Create GitHub Release manually: https://github.com/${{ github.repository }}/releases/new?tag=v$VERSION"
+            echo ""
+            echo "### Extracted CHANGELOG.md section"
+            echo ""
+            python3 scripts/changelog_section.py "$VERSION" --strict
+          } >> "$GITHUB_STEP_SUMMARY"

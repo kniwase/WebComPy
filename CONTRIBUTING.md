@@ -213,10 +213,29 @@ Review results are visible as a PR comment with the history of all review rounds
 
 ## Making Changes
 
+### Branch Model
+
+The repository uses a single permanent development branch paired with a
+workflow-managed release pointer (see `openspec/specs/release-process/spec.md`):
+
+- `main` — the default integration branch. All feature, fix, documentation, and
+  release preparation PRs (`chore/release-<version>`) merge into `main` (squash
+  merges are safe; no back-merge PRs are required). Cloudflare Pages builds
+  `dev.webcompy.net` and PR previews from `main`.
+- `release` — a workflow-managed pointer branch always pointing to the latest
+  **stable** released commit of the repository. Never open PRs into `release`;
+  the Release workflow updates it automatically after PyPI publication succeeds
+  for a stable version, triggering Cloudflare Pages to build `webcompy.net`.
+- `support/<major>.<minor>.x` (optional) — created on demand from a release tag
+  only when an urgent patch must ship while `main` already carries unreleased
+  breaking changes; accepts `hotfix/*` PRs only.
+
 ### Branch Naming
 
 ```
 <type>/<description>        # e.g., feat/add-di-system, fix/reactive-update-order
+chore/release-<version>     # release preparation PR targeting main (e.g., chore/release-0.0.14)
+hotfix/<description>        # urgent patch PR targeting support/<major>.<minor>.x
 ```
 
 ### Commit Messages
@@ -394,6 +413,114 @@ uv run python -m webcompy inspect pyexec --repl              # REPL over stdin l
 - All CI checks pass
 - AI review approves (or issues are addressed)
 - No completed-but-unarchived OpenSpec changes exist (enforced by CI)
+
+---
+
+## Releases
+
+### Versioning
+
+All four published distributions (`webcompy`, `webcompy-server`, `webcompy-cli`,
+`webcompy-testing`) share one lockstep PEP 440 version across five declarations
+(the `[project].version` field in each `packages/*/pyproject.toml` and
+`packages/webcompy/src/webcompy/_version.py`) plus every inter-package
+`==<version>` dependency and optional-dependency pin. Supported release versions
+are strict `X.Y.Z` finals and `X.Y.ZaN` / `X.Y.ZbN` / `X.Y.ZrcN` pre-releases;
+while the major version is `0`, breaking changes increment the minor version.
+
+`scripts/bump_version.py` maintains all version fields and internal lockstep
+pins in one operation:
+
+```bash
+python3 scripts/bump_version.py 0.0.14                         # explicit set (final or pre-release, e.g. 0.0.14rc1)
+python3 scripts/bump_version.py --next patch                   # increment major|minor|patch|a|b|rc
+python3 scripts/bump_version.py --check --base-ref origin/main # validate versions, pins, and increase
+python3 scripts/bump_version.py --list-changes                 # categorized changes since latest v* tag
+```
+
+Always run `uv lock` after bumping and include any updated `uv.lock` in the
+release PR (`uv lock --check` is enforced by CI).
+
+### Changelog policy
+
+`CHANGELOG.md` follows Keep a Changelog with one dated section
+(`## [X.Y.Z] - YYYY-MM-DD`, newest first) per released version. Sections are
+compiled at release time (with `bump_version.py --list-changes` as a drafting
+aid) and added in the release PR itself rather than per feature PR. Combined
+with tag absence on `origin`, a valid dated section is the Release Intent Gate
+that authorizes publication.
+
+### Making a release
+
+1. Branch `chore/release-<version>` from `main` (for example,
+   `chore/release-0.0.14` or `chore/release-0.0.14rc1`).
+2. Run `python3 scripts/bump_version.py <version>` (then `uv lock`) and add the
+   dated `## [<version>] - YYYY-MM-DD` section to `CHANGELOG.md`.
+3. Open a pull request into `main`. CI runs `release-guards`, verifying branch
+   naming, lockstep versions and internal pins, `uv lock --check`, tag
+   uniqueness, strict `CHANGELOG.md` formatting, and a full four-package
+   `uv build` + clean-venv smoke test (`scripts/verify_built_distributions.py`)
+   before merge.
+4. Merging into `main` triggers `.github/workflows/release.yml` automatically
+   through four least-privilege jobs:
+   - `prepare-and-build` (`contents: read`): verifies the Release Intent Gate,
+     builds all four wheels and sdists, runs `verify_built_distributions.py`,
+     and uploads the distribution artifact.
+   - `publish-pypi` (`environment: release`, `id-token: write`): publishes in
+     dependency order (`webcompy` → `webcompy-server` → `webcompy-cli`,
+     `webcompy-testing`) via OIDC Trusted Publishing with per-file `--check-url`
+     idempotence and PEP 740 digital attestations.
+   - `finalize-release` (`contents: write`): pushes annotated tag `v<version>`,
+     advances the `release` pointer branch **for stable releases only** (which
+     notifies Cloudflare Pages to rebuild `webcompy.net`), and prints the
+     extracted changelog body, tag name, and artifact name to the workflow Job
+     Summary.
+5. Author the GitHub Release page manually from tag `v<version>` using the
+   Job Summary excerpt (and optional wheel/sdist artifact download).
+
+A `workflow_dispatch` run of `.github/workflows/release.yml` supports two modes:
+- `testpypi-dry-run`: stamps an ephemeral `<version>.dev<run_number>` inside CI
+  (never committed), smoke-tests, and publishes to TestPyPI under the `testpypi`
+  environment — repeatable without version collisions, never tagging or touching
+  PyPI or `release`.
+- `recover-release`: safely re-runs idempotent publication/tagging/pointer
+  update on `main` or `support/*.x` after a transient failure.
+
+### First release transition (runbook)
+
+One-time external maintainer setup after merging the release-process change
+(no Cloudflare config files or tokens are stored in this repository):
+
+1. Create two GitHub deployment environments: `release` (production PyPI) and
+   `testpypi` (TestPyPI dry runs).
+2. On PyPI, create draft projects for `webcompy-server`, `webcompy-cli`, and
+   `webcompy-testing`, and register OIDC Trusted Publishers for all four
+   distributions (`kniwase/WebComPy`, workflow `release.yml`, environment
+   `release`). Mirror the four Trusted Publishers on TestPyPI with environment
+   `testpypi`.
+3. Create the initial `release` branch from `main`
+   (`git push origin main:refs/heads/release`) and add a GitHub Ruleset for
+   `release` with **Restrict deletions** enabled (CI's `release-guards` already
+   rejects any PR targeting `release`; note that enabling push or force-push
+   restrictions on `release` blocks `release.yml`'s built-in `GITHUB_TOKEN`
+   unless a dedicated GitHub App bypass actor is configured).
+4. On Cloudflare Pages (keeping existing Cloudflare-side build scripts):
+   - Create a second project bound to `main` with domain `dev.webcompy.net`,
+     **Preview deployments enabled** (preserving PR preview detection), and
+     build environment variable `WEBCOMPY_DOCS_VARIANT=dev` for both Production
+     and Preview.
+   - Switch the existing `webcompy.net` project's Production branch from `main`
+     to `release` and disable its Preview deployments (no env var).
+   - Verify the development banner and `<meta name="robots" content="noindex, nofollow">`
+     appear on `dev.webcompy.net` and are absent on `webcompy.net`.
+5. Run `workflow_dispatch` on `.github/workflows/release.yml` with
+   `mode=testpypi-dry-run` to confirm build, smoke test, and TestPyPI OIDC
+   upload end-to-end.
+6. Optionally verify real PyPI + PyScript resolution with a pre-release PR
+   (`chore/release-0.0.14rc1` → `main`, which does not advance `release` or
+   `webcompy.net`), then cut the first automated release **`v0.0.14`** via
+   `chore/release-0.0.14` → `main` and create the `v0.0.14` GitHub Release page
+   manually from the pushed tag.
 
 ---
 

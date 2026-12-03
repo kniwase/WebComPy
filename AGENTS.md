@@ -91,9 +91,10 @@ uv run python -m webcompy inspect verify <url> --expect "h1=Title"              
 
 | Check | Description |
 |---|---|
-| OpenSpec validation | Validates spec schemas and change artifacts |
+| OpenSpec validation | Validates spec schemas, docstrings, API reference sync, doc-spec refs, llms.txt sync, and lockstep version/pin parity |
 | OpenSpec check | Detects completed-but-unarchived changes; validates naming conventions |
-| Lint | `ruff check` + `ruff format --check` + browser import-invariant checker |
+| Release Guards | Release/hotfix PRs only: branch prefix (`chore/release-<version>` / `hotfix/*`), PEP 440 version & pin increase, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` section, and 4-package build + smoke test |
+| Lint | `ruff check` + `ruff format --check` + `pydoclint` + browser import-invariant checker |
 | TypeCheck | `pyright` |
 | Generate | `webcompy generate` on docs_app |
 | LLM docs sync | `python3 scripts/check_llms_docs.py` validates `docs_app/llms_preamble.md` and `llms*.txt` budgets |
@@ -101,6 +102,7 @@ uv run python -m webcompy inspect verify <url> --expect "h1=Title"              
 | Browser Tests | `scripts/run-browser-tests.sh`: tests/browser/** inside a real PyScript runtime (allowed to fail initially) |
 | E2E | Playwright-based E2E tests (matrix per group/mode) |
 | AI Review | `webcompy-reviewer` agent does spec-driven diff review |
+| Release | On gated `main` / `support/*.x` pushes (`release.yml`): build + smoke test → OIDC PyPI publish (dependency order, `--check-url`) → `v<VERSION>` tag push + stable-only `release` pointer branch update (GitHub Releases curated manually; TestPyPI dry runs via `workflow_dispatch`) |
 
 On OpenSpec-only PRs (changes under `openspec/` only), code checks (lint through E2E)
 are skipped — only OpenSpec validation and AI review run.
@@ -159,6 +161,8 @@ are skipped — only OpenSpec validation and AI review run.
 ```
 
 Types: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `style`, `perf`.
+
+`main` is the single permanent default integration branch (squash-merge friendly, no back-merge PRs). Release PRs into `main` use `chore/release-<version>` (e.g., `chore/release-0.0.14`). Optional out-of-band patch branches use `support/<major>.<minor>.x` with `hotfix/*` PRs. The `release` branch is a workflow-managed pointer to the latest stable released commit (never PR target). See `openspec/specs/release-process/spec.md`.
 
 ### Commit Messages
 
