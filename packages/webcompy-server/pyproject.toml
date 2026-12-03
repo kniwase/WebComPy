@@ -6,7 +6,9 @@ build-backend = "hatchling.build"
 name = "webcompy-server"
 version = "0.0.13"
 description = "WebComPy server-side rendering and HTML generation"
+readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [
     { name = "Kento Niwase", email = "kento.niwase@gmail.com" },
@@ -16,12 +18,11 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 dependencies = [
     "nest-asyncio2>=1.7.4",
-    "webcompy",
+    "webcompy==0.0.13",
     "httpx",
     "starlette",
 ]

@@ -6,7 +6,9 @@ build-backend = "hatchling.build"
 name = "webcompy-cli"
 version = "0.0.13"
 description = "WebComPy CLI tools (dev server, SSG, project init)"
+readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [
     { name = "Kento Niwase", email = "kento.niwase@gmail.com" },
@@ -16,12 +18,11 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "webcompy",
-    "webcompy-server",
+    "webcompy==0.0.13",
+    "webcompy-server==0.0.13",
     "starlette",
     "uvicorn",
     "sse-starlette",
