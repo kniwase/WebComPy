@@ -5,8 +5,6 @@ description: How to install WebComPy and set up a project with uv or Poetry.
 
 # Installation
 
-> **Note**: Until the latest release is published to PyPI, the packages are resolved from the GitHub repository via the `git+` URLs below. Once the packages are on PyPI, the install commands can be simplified (e.g. `uv add webcompy-cli` / `poetry add webcompy-cli` / `pip install webcompy[cli]`). PyScript loads `webcompy` from PyPI and does not yet support installing from a GitHub repository, so the version loaded in PyScript is the last published one.
-
 ## Prerequisites
 
 - Python 3.12 or later.
@@ -19,9 +17,7 @@ Create a new project and set up dependencies using `uv`.
 ```bash
 mkdir webcompy-project && cd webcompy-project
 uv init
-uv add "webcompy @ git+https://github.com/kniwase/WebComPy.git#subdirectory=packages/webcompy"
-uv add "webcompy-server @ git+https://github.com/kniwase/WebComPy.git#subdirectory=packages/webcompy-server"
-uv add "webcompy-cli @ git+https://github.com/kniwase/WebComPy.git#subdirectory=packages/webcompy-cli"
+uv add webcompy-cli
 uv run python -m webcompy init
 ```
 
@@ -89,9 +85,7 @@ If you prefer Poetry, use the following setup:
 
 ```bash
 poetry new webcompy-project && cd webcompy-project
-poetry add "git+https://github.com/kniwase/WebComPy.git#subdirectory=packages/webcompy"
-poetry add "git+https://github.com/kniwase/WebComPy.git#subdirectory=packages/webcompy-server"
-poetry add "git+https://github.com/kniwase/WebComPy.git#subdirectory=packages/webcompy-cli"
+poetry add webcompy-cli
 poetry run python -m webcompy init
 ```
 

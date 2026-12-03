@@ -9,7 +9,6 @@
 - **Light DOM custom elements**: Components are Python functions decorated with `@define_component()` returning virtual element trees with props, slots, lifecycle hooks (`on_before_rendering`, `on_mounted`, `on_before_destroy`), and component-scoped CSS.
 - **SSR hydration transfer**: State created inside component setup with `use_state`, `use_computed`, `use_reactive_list`, `use_reactive_dict`, and `use_async_result` (and `HttpClient` / `load_text` results) transfers cleanly from SSR/SSG HTML into the browser without flash or double-fetching.
 - **ASGI coexistence**: WebComPy dev/prod servers are standard Starlette ASGI applications that can mount sub-apps (`WebComPyServerConfig.mounts`) or be embedded inside host FastAPI/Starlette applications, alongside typed JSON-RPC (`webcompy.rpc`).
-- **Current installation note**: Until the latest releases are published on PyPI, `webcompy`, `webcompy-server`, `webcompy-cli`, and `webcompy-testing` are installed via GitHub `#subdirectory=packages/<name>` URLs (see Installation), while PyScript resolves `webcompy` from PyPI/wheels.
 
 **Important notes**
 
