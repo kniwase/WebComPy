@@ -6,7 +6,9 @@ build-backend = "hatchling.build"
 name = "webcompy"
 version = "0.0.13"
 description = "Python frontend framework which works on Browser"
+readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [
     { name = "Kento Niwase", email = "kento.niwase@gmail.com" },
@@ -16,7 +18,6 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 
@@ -26,15 +27,14 @@ Documentation = "https://webcompy.net/documents/"
 "LLM Docs" = "https://webcompy.net/llms.txt"
 
 [project.optional-dependencies]
-server = ["webcompy-server"]
-cli = ["webcompy-cli"]
-testing = ["webcompy-testing"]
-full = ["webcompy-server", "webcompy-cli", "webcompy-testing"]
+server = ["webcompy-server==0.0.13"]
+cli = ["webcompy-cli==0.0.13"]
+testing = ["webcompy-testing==0.0.13"]
+full = [
+    "webcompy-server==0.0.13",
+    "webcompy-cli==0.0.13",
+    "webcompy-testing==0.0.13",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/webcompy"]
-
-[tool.hatch.build.targets.wheel.shared-data]
-
-[tool.hatch.build]
-exclude = ["docs_app", "docs"]
