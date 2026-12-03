@@ -1,13 +1,37 @@
+import os
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements import html
 from webcompy.router import RouterView
-from webcompy.signal import use_computed
+from webcompy.signal import use_computed, use_state
 
 from ..components.navigation import DocsNavbar, Page
 from ..components.ui import DocsLink
 from ..docs_manifest import DOCS_SECTIONS
+
+RELEASE_DOCS_URL = "https://webcompy.net"
+_BANNER_DIV_STYLE = (
+    "padding: var(--space-2) var(--space-4); "
+    "background-color: var(--color-bg-elevated); "
+    "border-bottom: 1px solid var(--color-border); "
+    "color: var(--color-fg-muted); "
+    "font-size: var(--font-size-sm); "
+    "text-align: center"
+)
+
+
+def _dev_banner():
+    return html.DIV(
+        {"class": "dev-banner", "role": "note", "style": _BANNER_DIV_STYLE},
+        "You are viewing the development documentation. ",
+        html.A(
+            {"href": RELEASE_DOCS_URL, "style": "font-weight: 600"},
+            "Read the documentation for the current release",
+        ),
+        ".",
+    )
 
 
 @define_component()
@@ -48,9 +72,11 @@ def DocsRoot(_: ComponentContext[None]):
             ],
         },
     ]
+    is_dev_docs = use_state(lambda: os.environ.get("WEBCOMPY_DOCS_VARIANT", "") == "dev")
     return html.DIV(
         {},
         html.A({"class": "skip-link", "href": skip_href}, "Skip to main content"),
+        *([_dev_banner()] if is_dev_docs.value else []),
         DocsNavbar(pages),
         html.MAIN(
             {"id": "main-content", "tabindex": "-1"},

@@ -211,10 +211,20 @@ PR 提出の具体的な手順については、**プルリクエストプロセ
 
 ## 変更の作成
 
+### ブランチモデル
+
+このリポジトリは単一の常設開発ブランチと、ワークフロー管理のリリース用ポインタブランチで運用します（詳細は `openspec/specs/release-process/spec.md` を参照）：
+
+- `main` — デフォルトの開発統合ブランチ。機能追加・修正・ドキュメント・リリース準備 PR（`chore/release-<version>`）はすべて `main` へマージします（Squash マージに対応しており、バックマージ PR は不要です）。Cloudflare Pages は `main` から `dev.webcompy.net` と PR プレビューをビルドします。
+- `release` — リポジトリ全体の**最新安定リリース時点**を指すワークフロー管理ポインタブランチ。人間が `release` へ直接 PR を出すことはなく、安定版の PyPI 公開成功後に Release ワークフローが自動更新し、Cloudflare Pages が `webcompy.net` を自動ビルドします。
+- `support/<major>.<minor>.x`（必要時のみ）— `main` に未リリースの破壊的変更が入っている状態で旧バージョンへ緊急パッチを出す場合のみタグから作成し、`hotfix/*` PR のみを受け付けます。
+
 ### ブランチ命名
 
 ```
 <type>/<description>        # 例: feat/add-di-system, fix/reactive-update-order
+chore/release-<version>     # main 向けリリース準備 PR（例: chore/release-0.0.14）
+hotfix/<description>        # support/<major>.<minor>.x 向け緊急修正 PR
 ```
 
 ### コミットメッセージ
@@ -287,6 +297,58 @@ AI アシストによるコミットでは、使用したコーディングハ�
 - すべての CI チェックを通過していること
 - AI レビューによる承認を得ていること（または指摘への対応が完了していること）
 - 完了済みで未アーカイブの OpenSpec 変更が残っていないこと（CI で確認）
+
+---
+
+## リリース
+
+### バージョニング
+
+公開する 4 パッケージ（`webcompy`、`webcompy-server`、`webcompy-cli`、`webcompy-testing`）は同一の PEP 440 バージョン（lockstep）を共有し、5 箇所のバージョン定義（各 `packages/*/pyproject.toml` の `[project].version` と `packages/webcompy/src/webcompy/_version.py`）および内部パッケージ間の `==<version>` 依存ピンを一致させます。安定版 `X.Y.Z` とプレリリース `X.Y.ZaN` / `X.Y.ZbN` / `X.Y.ZrcN` に対応し、メジャーバージョン `0` の間は破壊的変更でマイナーバージョンを上げます。
+
+`scripts/bump_version.py` で全バージョン定義と内部依存ピンを一括更新・検証できます：
+
+```bash
+python3 scripts/bump_version.py 0.0.14                         # 明示指定（0.0.14rc1 等のプレリリースも可）
+python3 scripts/bump_version.py --next patch                   # major|minor|patch|a|b|rc 増分
+python3 scripts/bump_version.py --check --base-ref origin/main # バージョン・内部ピン・増加検証
+python3 scripts/bump_version.py --list-changes                 # 最新 v* タグ以降の変更一覧（下書き補助）
+```
+
+バージョン更新後は必ず `uv lock` を実行し、更新された `uv.lock` をリリース PR に含めてください（CI で `uv lock --check` を検証します）。
+
+### CHANGELOG ポリシー
+
+`CHANGELOG.md` は Keep a Changelog 形式で管理し、リリースごとに日付付きセクション（`## [X.Y.Z] - YYYY-MM-DD`、新しい順）をリリース PR 内で追加します（機能 PR ごとの追記によるコンフリクトを回避するため）。`origin` に該当タグが未存在であることと、有効な日付付きセクションが存在することの 2 条件が公開ゲート（Release Intent Gate）になります。
+
+### リリース手順
+
+1. `main` から `chore/release-<version>` ブランチ（例: `chore/release-0.0.14` や `chore/release-0.0.14rc1`）を作成します。
+2. `python3 scripts/bump_version.py <version>` と `uv lock` を実行し、`CHANGELOG.md` に `## [<version>] - YYYY-MM-DD` セクションを追記します。
+3. `main` 向け PR を作成します。CI の `release-guards` がブランチ名、バージョン・内部ピン整合、`uv lock --check`、タグ未重複、`CHANGELOG.md` 厳格検証、および 4 パッケージの `uv build`＋クリーン環境スモークテスト（`scripts/verify_built_distributions.py`）をマージ前に検証します。
+4. PR を `main` へマージすると `.github/workflows/release.yml` が最小権限の 4 ジョブ構成で自動実行されます：
+   - `prepare-and-build`（`contents: read`）: Release Intent Gate 判定、4 パッケージのビルド＋スモークテスト、配布物 Artifact 保存
+   - `publish-pypi`（`environment: release`, `id-token: write`）: OIDC Trusted Publishing による依存順公開（`webcompy` → `webcompy-server` → `webcompy-cli`, `webcompy-testing`）、`--check-url` によるファイル単位冪等性、PEP 740 Digital Attestations 付与
+   - `finalize-release`（`contents: write`）: 注釈付きタグ `v<version>` の自動作成・push、**安定版のみ** `release` ポインタブランチ自動更新（Cloudflare Pages が `webcompy.net` を自動再ビルド）、Job Summary への CHANGELOG 抜粋・タグ・Artifact 案内出力
+5. push された `v<version>` タグと Job Summary の内容をもとに、GitHub Release ページを手動で作成・公開します（ワークフローでは `gh release create` を実行しません）。
+
+手動実行（`workflow_dispatch`）では次の 2 モードが利用できます：
+- `testpypi-dry-run`: CI 作業ツリー上のみで一時バージョン `<version>.dev<run_number>` を付与し、`testpypi` 環境で TestPyPI へのビルド・スモーク・OIDC 公開を何度でもリハーサルできます（タグ・PyPI・`release` ブランチには一切影響しません）。
+- `recover-release`: 一時障害からの復旧用に `main` / `support/*.x` 上で冪等な公開・タグ・ポインタ更新を再実行します。
+
+### 初回リリース移行ランブック（手動設定）
+
+本変更マージ後にメンテナが 1 度だけ行う外部設定（リポジトリ内に Cloudflare 設定ファイルや API トークンは置きません）：
+
+1. GitHub の Deployment Environments として `release`（本番 PyPI 用）と `testpypi`（TestPyPI dry-run 用）を作成する。
+2. PyPI 上で `webcompy-server`、`webcompy-cli`、`webcompy-testing` のドラフトプロジェクトを作成し、4 パッケージすべてに OIDC Trusted Publisher（`kniwase/WebComPy` / ワークフロー `release.yml` / 環境 `release`）を登録する。TestPyPI 側も同様に環境 `testpypi` で 4 パッケージ分を登録する。
+3. 初期の `release` ブランチを `main` から作成する（`git push origin main:refs/heads/release`）。
+4. Cloudflare Pages 側で既存ビルドスクリプトを維持したまま 2 プロジェクト構成にする：
+   - 新規プロジェクトを作成し、Production ブランチを `main`、ドメインを `dev.webcompy.net`、**Preview deployments を有効**（PR 作成検知・プレビュー維持）、環境変数 `WEBCOMPY_DOCS_VARIANT=dev`（Production / Preview 双方）を設定する。
+   - 既存プロジェクト（`webcompy.net`）の Production ブランチを `main` → `release` へ切り替え、Preview deployments を無効化する（環境変数なし）。
+   - `dev.webcompy.net` で開発版バナーと `<meta name="robots" content="noindex, nofollow">` が出力され、`webcompy.net` には一切出ないことを確認する。
+5. `.github/workflows/release.yml` を `workflow_dispatch`（`mode=testpypi-dry-run`）で手動実行し、ビルド・スモーク・TestPyPI OIDC 公開の一連の流れを確認する。
+6. 必要に応じて `0.0.14rc1`（`chore/release-0.0.14rc1` → `main`、`release` ブランチと `webcompy.net` は更新されない）で PyPI / PyScript 実機解決を確認したのち、初回自動リリース **`v0.0.14`** を `chore/release-0.0.14` → `main` で公開し、付与された `v0.0.14` タグから GitHub Release ページを手動作成する。
 
 ---
 

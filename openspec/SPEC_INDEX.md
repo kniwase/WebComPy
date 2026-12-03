@@ -57,6 +57,7 @@ the per-area reference.
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Emscripten vs. PyScript Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
+- **Release Intent Gate** — `release-process/spec.md`
 
 ## File → Spec Mapping
 
@@ -138,7 +139,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_version_sweep.py`, `scripts/run-browser-version-sweep.sh` | `browser-probes/spec.md` |
 | `webcompy_cli/_inspect_pyexec.py`, `webcompy_testing/browser_runner/` (evaluate) | `inspect-pyexec/spec.md`, `browser-test-harness/spec.md` |
 | `tests/browser/probes/` | `browser-probes/spec.md`, `browser-test-harness/spec.md` |
-| `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md` |
+| `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process/spec.md` |
+| `.github/workflows/`, `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`, `CHANGELOG.md` | `release-process/spec.md` |
 | `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings/spec.md`, `docs-api-reference/spec.md` |
 | `scripts/generate_api_reference.py` | `docs-api-reference/spec.md` |
 | `scripts/check_llms_docs.py` | `docs-llms-txt/spec.md` |
@@ -152,6 +154,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 |---|---|
 | `overview` | Framework purpose, core promises, development lifecycle; Purpose-section governance (no gap lists) |
 | `architecture` | Dual-environment model, project structure, CLI workflows, hydration |
+| `release-process` | Single permanent `main` + workflow-managed `release` pointer branch, lockstep PEP 440 versioning & internal pin tooling, strict changelog & Release Intent Gate, least-privilege 4-job OIDC PyPI/tag pipeline, manual GitHub Releases, and dev docs banner + `noindex` variant |
 | `reactive` | Reactive state primitives and change propagation |
 | `effect` | Side-effecting functions with automatic reactive dependency tracking |
 | `components` | Component definition styles, props, slots, scoped CSS, lifecycle |

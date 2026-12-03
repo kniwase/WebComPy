@@ -382,3 +382,63 @@ class TestDocsSiteLlmsDiscovery:
             '<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">' in html_str
         )
         assert "/llms.txt?v=" not in html_str
+
+
+class TestDocsRootDevBanner:
+    def test_release_build_omits_dev_banner_and_noindex(self, monkeypatch) -> None:
+        from bs4 import BeautifulSoup
+
+        from docs_app.app import create_docs_app
+        from docs_app.layout import DocsRoot
+        from webcompy_testing import render_app_html
+
+        monkeypatch.delenv("WEBCOMPY_DOCS_VARIANT", raising=False)
+        release_app = create_docs_app()
+
+        assert ".dev-banner" not in DocsRoot.scoped_style
+        html_str = render_app_html(
+            release_app,
+            path="/",
+            app_package_name="docs_app",
+            dev_mode=False,
+            prerender=True,
+            wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+        )
+        assert "dev-banner" not in html_str
+        soup = BeautifulSoup(html_str, "html.parser")
+        assert soup.select_one('meta[name="robots"]') is None
+        assert soup.select_one('meta[name="google-site-verification"]') is not None
+
+    def test_dev_variant_renders_banner_after_skip_link_and_sets_noindex(self, monkeypatch) -> None:
+        from bs4 import BeautifulSoup
+
+        from docs_app.app import create_docs_app
+        from webcompy_testing import render_app_html
+
+        monkeypatch.setenv("WEBCOMPY_DOCS_VARIANT", "dev")
+        dev_app = create_docs_app()
+        html_str = render_app_html(
+            dev_app,
+            path="/",
+            app_package_name="docs_app",
+            dev_mode=False,
+            prerender=True,
+            wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+        )
+
+        soup = BeautifulSoup(html_str, "html.parser")
+        robots = soup.select_one('meta[name="robots"]')
+        assert robots is not None
+        assert robots.get("content") == "noindex, nofollow"
+        assert soup.select_one('meta[name="google-site-verification"]') is None
+
+        banner = soup.select_one('div.dev-banner[role="note"]')
+        assert banner is not None
+        link = banner.select_one('a[href="https://webcompy.net"]')
+        assert link is not None
+        assert "--color-accent" not in str(link.get("style", ""))
+
+        skip_pos = html_str.index('class="skip-link"')
+        banner_pos = html_str.index('class="dev-banner"')
+        nav_pos = html_str.index("<nav")
+        assert skip_pos < banner_pos < nav_pos

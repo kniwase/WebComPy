@@ -4,31 +4,97 @@ run-name: "Review #${{ github.event.pull_request.number }}"
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
+    branches: [main, "support/*.x"]
 
 jobs:
   detect-scope:
     runs-on: ubuntu-latest
     outputs:
       has-code-changes: ${{ steps.check.outputs.has-code-changes }}
+      has-script-test-changes: ${{ steps.check.outputs.has-script-test-changes }}
       has-generate-changes: ${{ steps.check.outputs.has-generate-changes }}
       has-e2e-changes: ${{ steps.check.outputs.has-e2e-changes }}
       has-workflow-changes: ${{ steps.check.outputs.has-workflow-changes }}
+      is-release-pr: ${{ steps.check.outputs.is-release-pr }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - id: check
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          CHANGED=$(git diff --name-only ${{ github.event.pull_request.base.sha }} HEAD)
+          CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
           CODE=$(echo "$CHANGED" | grep -E '^(packages/|pyproject\.toml|uv\.lock)' || true)
           echo "has-code-changes=$([ -n "$CODE" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          SCRIPT_TEST=$(echo "$CHANGED" | grep -E '^(scripts/|tests/)' || true)
+          echo "has-script-test-changes=$([ -n "$SCRIPT_TEST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           GENERATE=$(echo "$CHANGED" | grep -E '^(packages/|docs_app/|pyproject\.toml)' || true)
           echo "has-generate-changes=$([ -n "$GENERATE" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           E2E=$(echo "$CHANGED" | grep -E '^(e2e/|scripts/run-e2e-tests\.sh)' || true)
           echo "has-e2e-changes=$([ -n "$E2E" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           WORKFLOW=$(echo "$CHANGED" | grep -E '^\.github/workflows/' || true)
           echo "has-workflow-changes=$([ -n "$WORKFLOW" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          HEAD_VER=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
+          BASE_VER=$(git show "${BASE_SHA}:packages/webcompy/pyproject.toml" 2>/dev/null | python3 -c 'import sys,tomllib;d=sys.stdin.buffer.read();print(tomllib.loads(d.decode())["project"]["version"] if d else "")' || true)
+          IS_RELEASE=false
+          if [[ "$HEAD_REF" =~ ^chore/release-[0-9] || "$HEAD_REF" == hotfix/* || "$BASE_REF" == support/*.x || "$HEAD_VER" != "$BASE_VER" ]]; then
+            IS_RELEASE=true
+          fi
+          echo "is-release-pr=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+
+  release-guards:
+    name: Release Guards
+    needs: [detect-scope]
+    if: ${{ needs.detect-scope.outputs.is-release-pr == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.14"
+      - name: Release branch naming guard
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            if [[ ! "$HEAD_REF" =~ ^chore/release-[0-9] ]]; then
+              echo "::error::Release PRs into main must originate from a chore/release-<version> branch (got '$HEAD_REF')"
+              exit 1
+            fi
+          elif [[ "$BASE_REF" == support/*.x ]]; then
+            if [[ "$HEAD_REF" != hotfix/* ]]; then
+              echo "::error::Pull requests into $BASE_REF must originate from a hotfix/* branch (got '$HEAD_REF')"
+              exit 1
+            fi
+          fi
+      - name: Version consistency, internal pins, and increase over base
+        run: python3 scripts/bump_version.py --check --base-ref "origin/${GITHUB_BASE_REF}"
+      - name: Verify uv.lock synchronization
+        run: uv lock --check
+      - name: Version not already released
+        id: version-check
+        run: |
+          V=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$V")" ]; then
+            echo "::error::v$V already exists on origin; the release version must be new"
+            exit 1
+          fi
+      - name: Validate strict CHANGELOG.md section
+        run: python3 scripts/changelog_section.py "${{ steps.version-check.outputs.version }}" --strict >/dev/null
+      - name: Build and smoke-test all four distributions
+        run: |
+          for p in webcompy webcompy-server webcompy-cli webcompy-testing; do
+            uv build --package "$p" --out-dir "dist/$p"
+          done
+          python3 scripts/verify_built_distributions.py --version "${{ steps.version-check.outputs.version }}" --dist-dir dist
 
   openspec:
     if: github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft
@@ -48,6 +114,8 @@ jobs:
         run: python3 scripts/check-doc-spec-refs.py
       - name: Validate llms.txt documentation sync
         run: python3 scripts/check_llms_docs.py
+      - name: Validate lockstep package versions and internal pins
+        run: python3 scripts/bump_version.py --check
 
   openspec-check:
     if: github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft
@@ -89,7 +157,7 @@ jobs:
 
   lint:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -125,7 +193,7 @@ jobs:
 
   typecheck:
     needs: [detect-scope]
-    if: ${{ needs.detect-scope.outputs.has-code-changes == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -161,7 +229,7 @@ jobs:
 
   test:
     needs: [detect-scope]
-    if: ${{ needs.detect-scope.outputs.has-code-changes == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -401,7 +469,7 @@ jobs:
   review:
     name: AI Code Review
     if: ${{ always() && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
-    needs: [detect-scope, openspec, openspec-check, lint, typecheck, generate, test, e2e-matrix, docs-e2e]
+    needs: [detect-scope, openspec, openspec-check, release-guards, lint, typecheck, generate, test, e2e-matrix, docs-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -679,12 +747,13 @@ jobs:
         id: scope-context
         run: |
           if [ "${{ needs.detect-scope.outputs.has-code-changes }}" = "false" ] && \
+             [ "${{ needs.detect-scope.outputs.has-script-test-changes }}" = "false" ] && \
              [ "${{ needs.detect-scope.outputs.has-generate-changes }}" = "false" ] && \
              [ "${{ needs.detect-scope.outputs.has-e2e-changes }}" = "false" ] && \
              [ "${{ needs.detect-scope.outputs.has-workflow-changes }}" = "false" ]; then
             {
               echo "This PR contains only documentation or OpenSpec artifacts."
-              echo "No code, generate, E2E, or workflow changes are included."
+              echo "No code, script/test, generate, E2E, or workflow changes are included."
               echo "Focus review on:"
               if echo "${{ github.event.pull_request.title }}" | grep -qi "openspec"; then
                 echo "- Design correctness and completeness"
@@ -702,6 +771,7 @@ jobs:
               echo ""
               echo "Changed scopes:"
               if [ "${{ needs.detect-scope.outputs.has-code-changes }}" = "true" ]; then echo "- Code (packages/ + deps)"; fi
+              if [ "${{ needs.detect-scope.outputs.has-script-test-changes }}" = "true" ]; then echo "- Scripts & Tests (scripts/ + tests/)"; fi
               if [ "${{ needs.detect-scope.outputs.has-generate-changes }}" = "true" ]; then echo "- Generate (docs_app/)"; fi
               if [ "${{ needs.detect-scope.outputs.has-e2e-changes }}" = "true" ]; then echo "- E2E (e2e/ + scripts)"; fi
               if [ "${{ needs.detect-scope.outputs.has-workflow-changes }}" = "true" ]; then echo "- Workflow (.github/workflows/)"; fi
