@@ -34,23 +34,55 @@ class BrowserTransitionPort(TransitionPort):
 
     def schedule_next_frame(self, callback: Callable[[], Any]) -> Callable[[], None]:
         window = self._browser.window
+        ffi = self._browser.pyscript.ffi
         first_id: Any = None
         second_id: Any = None
+        first_proxy: Any = None
+        second_proxy: Any = None
+        cancelled = False
+
+        def _destroy_first() -> None:
+            nonlocal first_proxy
+            proxy = first_proxy
+            first_proxy = None
+            if proxy is not None and hasattr(proxy, "destroy"):
+                proxy.destroy()
+
+        def _destroy_second() -> None:
+            nonlocal second_proxy
+            proxy = second_proxy
+            second_proxy = None
+            if proxy is not None and hasattr(proxy, "destroy"):
+                proxy.destroy()
 
         def _second(*_args: Any) -> None:
-            callback()
+            try:
+                if not cancelled:
+                    callback()
+            finally:
+                _destroy_second()
 
         def _first(*_args: Any) -> None:
-            nonlocal second_id
-            second_id = window.requestAnimationFrame(_second)
+            nonlocal second_id, second_proxy
+            try:
+                if not cancelled:
+                    second_proxy = ffi.create_proxy(_second)
+                    second_id = window.requestAnimationFrame(second_proxy)
+            finally:
+                _destroy_first()
 
-        first_id = window.requestAnimationFrame(_first)
+        first_proxy = ffi.create_proxy(_first)
+        first_id = window.requestAnimationFrame(first_proxy)
 
         def _cancel() -> None:
+            nonlocal cancelled
+            cancelled = True
             if first_id is not None:
                 window.cancelAnimationFrame(first_id)
             if second_id is not None:
                 window.cancelAnimationFrame(second_id)
+            _destroy_first()
+            _destroy_second()
 
         return _cancel
 
@@ -60,10 +92,31 @@ class BrowserTransitionPort(TransitionPort):
         delay_ms: float,
     ) -> Callable[[], None]:
         window = self._browser.window
-        timer_id = window.setTimeout(callback, delay_ms)
+        proxy: Any = None
+        cancelled = False
+
+        def _destroy() -> None:
+            nonlocal proxy
+            current = proxy
+            proxy = None
+            if current is not None and hasattr(current, "destroy"):
+                current.destroy()
+
+        def _run(*_args: Any) -> None:
+            try:
+                if not cancelled:
+                    callback()
+            finally:
+                _destroy()
+
+        proxy = self._browser.pyscript.ffi.create_proxy(_run)
+        timer_id = window.setTimeout(proxy, delay_ms)
 
         def _cancel() -> None:
+            nonlocal cancelled
+            cancelled = True
             window.clearTimeout(timer_id)
+            _destroy()
 
         return _cancel
 

@@ -34,17 +34,15 @@
   <meta charset="utf-8" />
   <script
     type="module"
-    src="https://pyscript.net/releases/2026.3.1/core.js">
+    src="https://pyscript.net/releases/2026.7.3/core.js">
   </script>
 </head>
 <body>
-  <py-config>
-    packages = ["webcompy"]
-  </py-config>
-  <py-script>
+  <div id="webcompy-app"></div>
+  <script type="py" config='{"packages": ["webcompy"]}'>
     from webcompy.signal import Signal
     from webcompy.elements import html
-    from webcompy.app import WebComPyApp
+    from webcompy.app import WebComPyApp, WebComPyAppConfig
     from webcompy.components import define_component, ComponentContext
 
     @define_component("counter-app")
@@ -60,9 +58,12 @@
             html.BUTTON({"@click": increment}, "+1"),
         )
 
-    app = WebComPyApp(root_component=CounterApp)
+    app = WebComPyApp(
+        root_component=CounterApp,
+        config=WebComPyAppConfig(hydrate=False),
+    )
     app.run()
-  </py-script>
+  </script>
 </body>
 </html>
 ```
