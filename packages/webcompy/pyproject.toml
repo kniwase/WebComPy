@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "webcompy"
-version = "0.0.13"
+version = "0.0.14"
 description = "Python frontend framework which works on Browser"
 readme = "README.md"
 license = "MIT"
@@ -27,13 +27,13 @@ Documentation = "https://webcompy.net/documents/"
 "LLM Docs" = "https://webcompy.net/llms.txt"
 
 [project.optional-dependencies]
-server = ["webcompy-server==0.0.13"]
-cli = ["webcompy-cli==0.0.13"]
-testing = ["webcompy-testing==0.0.13"]
+server = ["webcompy-server==0.0.14"]
+cli = ["webcompy-cli==0.0.14"]
+testing = ["webcompy-testing==0.0.14"]
 full = [
-    "webcompy-server==0.0.13",
-    "webcompy-cli==0.0.13",
-    "webcompy-testing==0.0.13",
+    "webcompy-server==0.0.14",
+    "webcompy-cli==0.0.14",
+    "webcompy-testing==0.0.14",
 ]
 
 [tool.hatch.build.targets.wheel]

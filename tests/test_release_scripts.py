@@ -319,15 +319,20 @@ class TestChangelogSection:
         body3, err3 = changelog_section.find_section(no_date, "0.0.14", strict=False)
         assert body3 == "- missing date\n" and err3 is None
 
-    def test_repo_changelog_stays_inert_for_current_version(
-        self, changelog_section: ModuleType, bump_version: ModuleType
-    ) -> None:
-        current = bump_version.read_tree_versions()[bump_version.VERSION_MODULE]
-        assert current is not None
-        body, _ = changelog_section.find_section(
-            (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), current, strict=True
-        )
-        assert body is None
+    def test_repo_changelog_sections_validate_strict(self, changelog_section: ModuleType) -> None:
+        text = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        versions = [
+            match.group(1)
+            for line in text.splitlines()
+            if (match := changelog_section._LEVEL2_RE.match(line)) is not None and match.group(1) != "Unreleased"
+        ]
+        for version in versions:
+            body, err = changelog_section.find_section(text, version, strict=True)
+            assert err is None, f"CHANGELOG.md section [{version}] failed strict validation: {err}"
+            assert body is not None
+
+        unlisted_body, unlisted_err = changelog_section.find_section(text, "999.999.999", strict=True)
+        assert unlisted_body is None and unlisted_err is not None
 
 
 def _build_synthetic_dists(
