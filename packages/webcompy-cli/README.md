@@ -5,6 +5,7 @@ Command-line tooling, development/production ASGI server, build-once prebuild pi
 Invoke via `python -m webcompy <command>`:
 
 - `init` — Scaffold a new WebComPy project
+- `lock` — Resolve and synchronize browser dependencies (`webcompy-lock.json`)
 - `start` — Run the development (`--dev`), production, or prebuilt (`--prebuilt`) server
 - `prebuild` — Materialize deployable bundles, wheels, and prerendered HTML once (`PrebuildManifest`)
 - `generate` — Export a complete static site (SSG) with wheels, assets, and optional PWA service worker

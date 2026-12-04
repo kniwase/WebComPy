@@ -4,7 +4,7 @@ Server-side rendering, HTML generation, ASGI embedding, and JSON-RPC server disp
 
 `webcompy-server` provides the server runtime layer for WebComPy applications without requiring `webcompy-cli`:
 
-- Server-side `ServerRenderContext` and virtual DOM ports (`configure_server_context`, `generate_html`)
+- Server-side `ServerRenderContext` and in-memory DOM ports (`configure_server_context`, `generate_html`)
 - Lightweight production ASGI serving from prebuilt artifacts (`create_prebuilt_asgi_app`, `PrebuildManifest`, `load_prebuild_manifest`, `validate_prebuild_manifest`) for CPython FaaS and threadless server-side Emscripten runtimes
 - JSON-RPC HTTP, streaming, and WebSocket server endpoints (`webcompy_server.rpc`)
 - Typed server response helpers (`webcompy_server.contrib`)
