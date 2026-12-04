@@ -39,7 +39,7 @@ Running `python -m webcompy init` SHALL create the necessary project structure i
 #### Scenario: Scaffolding a new project
 - **WHEN** a developer runs `python -m webcompy init`
 - **THEN** template files SHALL be copied to the current directory
-- **AND** a `static/` directory with `__init__.py` SHALL be created
+- **AND** an `app/static/` directory and root `__init__.py` SHALL be created
 - **AND** `webcompy_config.py` SHALL be created with `from webcompy_cli.config import WebComPyBuildConfig` and `config = WebComPyBuildConfig(app, ...)`
 - **AND** `app.py` SHALL be created (not `bootstrap.py`)
 

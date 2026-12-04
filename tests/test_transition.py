@@ -1194,3 +1194,109 @@ class TestReducedMotion:
 
             show.value = False
             assert result.find_by_attribute("data-testid", "box") is None
+
+
+class TestBrowserTransitionPortProxies:
+    @staticmethod
+    def _make_port(monkeypatch: pytest.MonkeyPatch):
+        from types import SimpleNamespace
+
+        from webcompy.ports._browser import _transition as browser_transition_module
+        from webcompy.ports._browser._transition import BrowserTransitionPort
+
+        class _Proxy:
+            def __init__(self, fn):
+                self._fn = fn
+                self.destroyed = False
+
+            def __call__(self, *args, **kwargs):
+                assert not self.destroyed
+                return self._fn(*args, **kwargs)
+
+            def destroy(self) -> None:
+                self.destroyed = True
+
+        proxies: list[_Proxy] = []
+        frames: list[tuple[int, Any]] = []
+        cancelled_frames: list[int] = []
+        timers: list[tuple[int, Any, float]] = []
+        cancelled_timers: list[int] = []
+
+        def _create_proxy(fn):
+            proxy = _Proxy(fn)
+            proxies.append(proxy)
+            return proxy
+
+        def _raf(cb):
+            fid = len(frames) + 1
+            frames.append((fid, cb))
+            return fid
+
+        def _set_timeout(cb, delay):
+            tid = len(timers) + 1
+            timers.append((tid, cb, delay))
+            return tid
+
+        fake_browser = SimpleNamespace(
+            pyscript=SimpleNamespace(ffi=SimpleNamespace(create_proxy=_create_proxy)),
+            window=SimpleNamespace(
+                requestAnimationFrame=_raf,
+                cancelAnimationFrame=lambda fid: cancelled_frames.append(fid),
+                setTimeout=_set_timeout,
+                clearTimeout=lambda tid: cancelled_timers.append(tid),
+            ),
+        )
+        monkeypatch.setattr(browser_transition_module, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(browser_transition_module, "_raw_browser", fake_browser)
+        return BrowserTransitionPort(), proxies, frames, cancelled_frames, timers, cancelled_timers
+
+    def test_schedule_next_frame_creates_and_destroys_proxies(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        port, proxies, frames, _, _, _ = self._make_port(monkeypatch)
+        calls: list[str] = []
+
+        port.schedule_next_frame(lambda: calls.append("done"))
+        assert len(frames) == 1
+        assert len(proxies) == 1
+        assert frames[0][1] is proxies[0]
+
+        frames[0][1](16.0)
+        assert proxies[0].destroyed
+        assert len(frames) == 2
+        assert len(proxies) == 2
+        assert frames[1][1] is proxies[1]
+        assert not proxies[1].destroyed
+
+        frames[1][1](32.0)
+        assert calls == ["done"]
+        assert proxies[1].destroyed
+
+    def test_schedule_next_frame_cancel_destroys_pending_proxy(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        port, proxies, frames, cancelled_frames, _, _ = self._make_port(monkeypatch)
+        calls: list[str] = []
+
+        cancel = port.schedule_next_frame(lambda: calls.append("should-not-run"))
+        cancel()
+        assert cancelled_frames == [frames[0][0]]
+        assert proxies[0].destroyed
+        assert calls == []
+
+    def test_schedule_timeout_creates_and_destroys_proxy_on_fire_and_cancel(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        port, proxies, _, _, timers, cancelled_timers = self._make_port(monkeypatch)
+        calls: list[str] = []
+
+        port.schedule_timeout(lambda: calls.append("fired"), 250.0)
+        assert len(timers) == 1
+        assert timers[0][1] is proxies[0]
+        assert timers[0][2] == 250.0
+        timers[0][1]()
+        assert calls == ["fired"]
+        assert proxies[0].destroyed
+
+        cancel = port.schedule_timeout(lambda: calls.append("cancelled"), 500.0)
+        assert len(proxies) == 2
+        cancel()
+        assert cancelled_timers == [timers[1][0]]
+        assert proxies[1].destroyed
+        assert calls == ["fired"]

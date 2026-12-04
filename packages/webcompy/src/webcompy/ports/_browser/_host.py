@@ -21,7 +21,20 @@ class BrowserHostPort(HostPort):
         self._browser = _raw_browser
 
     def schedule_macro_task(self, callback: Callable[..., Any]) -> None:
-        self._browser.window.setTimeout(callback, 0)
+        proxy: Any = None
+
+        def _run(*_args: Any) -> None:
+            nonlocal proxy
+            try:
+                callback()
+            finally:
+                current = proxy
+                proxy = None
+                if current is not None and hasattr(current, "destroy"):
+                    current.destroy()
+
+        proxy = self._browser.pyscript.ffi.create_proxy(_run)
+        self._browser.window.setTimeout(proxy, 0)
 
     def add_window_event_listener(self, event_type: str, handler: Any) -> Callable[[], None]:
         proxy = self._browser.pyscript.ffi.create_proxy(handler)

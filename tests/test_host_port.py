@@ -1,9 +1,78 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
+from webcompy.ports._browser import _host as browser_host_module
+from webcompy.ports._browser._host import BrowserHostPort
 from webcompy_server.ports import ServerHostPort
 from webcompy_testing import FakeBrowserDOMPort, FakeBrowserHostPort
+
+
+class _TrackedProxy:
+    def __init__(self, fn: Any) -> None:
+        self._fn = fn
+        self.destroyed = False
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        assert not self.destroyed
+        return self._fn(*args, **kwargs)
+
+    def destroy(self) -> None:
+        self.destroyed = True
+
+
+class TestBrowserHostPort:
+    def _make_port(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> tuple[BrowserHostPort, list[tuple[Any, int]], list[_TrackedProxy]]:
+        scheduled: list[tuple[Any, int]] = []
+        proxies: list[_TrackedProxy] = []
+
+        def _create_proxy(fn: Any) -> _TrackedProxy:
+            proxy = _TrackedProxy(fn)
+            proxies.append(proxy)
+            return proxy
+
+        fake_browser = SimpleNamespace(
+            pyscript=SimpleNamespace(ffi=SimpleNamespace(create_proxy=_create_proxy)),
+            window=SimpleNamespace(setTimeout=lambda cb, delay: scheduled.append((cb, delay))),
+        )
+        monkeypatch.setattr(browser_host_module, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(browser_host_module, "_raw_browser", fake_browser)
+        return BrowserHostPort(), scheduled, proxies
+
+    def test_schedule_macro_task_wraps_callback_in_self_destroying_proxy(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        port, scheduled, proxies = self._make_port(monkeypatch)
+        calls: list[str] = []
+
+        port.schedule_macro_task(lambda: calls.append("ran"))
+
+        assert len(scheduled) == 1
+        cb, delay = scheduled[0]
+        assert delay == 0
+        assert isinstance(cb, _TrackedProxy)
+        assert proxies == [cb]
+        assert not cb.destroyed
+
+        cb()
+        assert calls == ["ran"]
+        assert cb.destroyed
+
+    def test_schedule_macro_task_destroys_proxy_when_callback_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        port, scheduled, _ = self._make_port(monkeypatch)
+
+        def _boom() -> None:
+            raise RuntimeError("boom")
+
+        port.schedule_macro_task(_boom)
+        cb, _ = scheduled[0]
+        assert isinstance(cb, _TrackedProxy)
+        with pytest.raises(RuntimeError, match="boom"):
+            cb()
+        assert cb.destroyed
 
 
 class TestServerHostPort:
