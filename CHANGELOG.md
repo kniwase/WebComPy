@@ -16,6 +16,14 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.15] - 2026-12-04
+
+### Fixed
+
+- Fixed borrowed-proxy errors in standalone PyScript apps by proxying browser timer and animation-frame callbacks.
+- Fixed `webcompy init` creating `static/` at the project root instead of `app/static/`.
+- Updated the standalone PyScript HTML example in `README.md` and `README.ja.md`.
+
 ## [0.0.14] - 2026-12-04
 
 Major release introducing a four-package architecture, modernized Signal reactivity and component APIs, full SSR/SSG hydration, and first-party UI, RPC, and testing tooling. See https://webcompy.net/documents/ for full documentation.
