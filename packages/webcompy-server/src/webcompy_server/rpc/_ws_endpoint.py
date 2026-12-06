@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from webcompy.rpc._dispatch import _classify_stream_call, _error_body
 from webcompy.rpc._errors import PARSE_ERROR
 from webcompy.rpc._registry import ProcedureRegistry
 from webcompy.rpc._stream import STREAM_CANCEL_METHOD
-from webcompy_server.rpc._dispatcher import _classify_stream_call, _error_body, dispatch_payload
+from webcompy_server.rpc._dispatcher import dispatch_payload
 from webcompy_server.rpc._streams import StreamCallHub
 from webcompy_server.rpc._subscriptions import SubscriptionHub
 
