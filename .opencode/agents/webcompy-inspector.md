@@ -13,6 +13,9 @@ permissions:
     resource: ".workspace/*"
     effect: allow
   - action: shell
+    resource: "*"
+    effect: deny
+  - action: shell
     resource: "uv run python -m webcompy inspect*"
     effect: allow
   - action: shell
