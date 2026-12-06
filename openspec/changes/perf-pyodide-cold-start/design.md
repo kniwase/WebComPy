@@ -133,3 +133,28 @@ Minimal SSR (`prod`, `profile=True`) baseline `[WebComPy Profile]` median phase 
 - Cold: `pyscript_ready -> imports_done` **1.098s**, `imports_done -> init_done` **0.013s**, `init_done -> custom_elements_defined` **0.006s**, `custom_elements_defined -> run_done` **0.002s**, `run_done -> loading_removed` **0.303s** (`Total`: **1.423s** post-`pyscript_ready`).
 - Warm: `pyscript_ready -> imports_done` **1.104s**, `imports_done -> init_done` **0.013s**, `init_done -> custom_elements_defined` **0.006s**, `custom_elements_defined -> run_done` **0.002s**, `run_done -> loading_removed` **0.303s** (`Total`: **1.429s** post-`pyscript_ready`).
 
+### Task 6.2 Post-Optimization Results (Before vs After, 3 runs median)
+
+#### CPython Import Footprint (`len(sys.modules)`)
+
+| Scenario | Before (Total / `webcompy.*`) | After (Total / `webcompy.*`) | Delta (`webcompy.*`) |
+| --- | ---: | ---: | ---: |
+| `import webcompy` | 313 / 130 | 66 / 1 | -99.2% |
+| Minimal `WebComPyApp(MinRoot)` | 313 / 130 | 266 / 90 | -30.8% |
+| `ServerRenderContext` init (`/`) | 564 / 213 | 524 / 173 | -18.8% |
+
+#### Chromium Cold & Warm Startup (`#webcompy-loading` Hidden Median)
+
+| Target | Cache Mode | Before (ms) | After (ms) | Delta (ms / %) | Reqs (`Before -> After`) | `micropip` Reqs (`Before -> After`) | Preload Warnings | Console Errors |
+| --- | --- | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| Minimal SSR (`prod`, `bundled`, `profile=True`) | Cold | 6590.2 | 5924.5 | -665.7 (-10.1%) | 25 -> 23 | 1 -> 0 | 0 | 0 |
+| Minimal SSR (`prod`, `bundled`, `profile=True`) | Warm | 6994.0 | 5866.4 | -1127.6 (-16.1%) | 25 -> 23 | 1 -> 0 | 0 | 0 |
+| `docs_app` SSR (`prod`, `split`) | Cold | 7255.0 | 6576.0 | -679.0 (-9.4%) | 28 -> 26 | 1 -> 0 | 0 | 0 |
+| `docs_app` SSR (`prod`, `split`) | Warm | 7155.4 | 6186.2 | -969.2 (-13.5%) | 28 -> 26 | 1 -> 0 | 0 | 0 |
+| `docs_app` SSG (`generate`, `split`) | Cold | 7008.8 | 6465.5 | -543.3 (-7.8%) | 28 -> 26 | 1 -> 0 | 0* | 0 |
+| `docs_app` SSG (`generate`, `split`) | Warm | 7323.3 | 6162.5 | -1160.8 (-15.9%) | 28 -> 26 | 1 -> 0 | 0 | 0 |
+
+Minimal SSR (`prod`, `profile=True`) `[WebComPy Profile]` `pyscript_ready -> imports_done` median improved from **1.098s -> 0.861s** (-21.6% Cold) and **1.104s -> 0.870s** (-21.2% Warm), reducing total post-`pyscript_ready` work from **1.423s -> 1.198s** (Cold) and **1.429s -> 1.207s** (Warm).
+
+*Note on SSG cold preload warnings: in `after.json`, 1 of 3 cold benchmark iterations against Python stdlib `ThreadingHTTPServer` (HTTP/1.0 without keep-alive) exceeded Chromium's 3-second idle preload timer before `pyscript` started reading the preloaded `.zip` archives (`max_preload_unused_warnings=2`), whereas warm SSG runs, live SSG verification in `.tmp/bench/verify_live_ssr_ssg.py`, and all SSR HTTP/1.1 (`uvicorn`) runs recorded 0 preload warnings.
+
