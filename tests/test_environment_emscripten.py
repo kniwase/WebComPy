@@ -158,3 +158,57 @@ async def test_server_emscripten_drains_async_signal_callbacks_without_nest_asyn
             assert refreshed == ["dyn"]
     finally:
         ctx.dispose()
+
+
+def test_worker_logging_uses_js_console_without_touching_window(monkeypatch: pytest.MonkeyPatch):
+    import webcompy.logging as logging_mod
+
+    recorded: list[tuple[str, str]] = []
+
+    class _FakeConsole:
+        def debug(self, msg: str) -> None:
+            recorded.append(("debug", msg))
+
+        def info(self, msg: str) -> None:
+            recorded.append(("info", msg))
+
+        def warn(self, msg: str) -> None:
+            recorded.append(("warn", msg))
+
+        def error(self, msg: str) -> None:
+            recorded.append(("error", msg))
+
+    class _WindowTrap:
+        @property
+        def window(self) -> object:
+            raise AssertionError("pyscript.context.window must not be accessed inside a worker")
+
+    fake_js = types.ModuleType("js")
+    fake_js.console = _FakeConsole()  # type: ignore[attr-defined]
+    fake_pyscript = types.ModuleType("pyscript")
+    fake_pyscript.context = _WindowTrap()  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(env_mod, "ENVIRONMENT", "other")
+    monkeypatch.setattr(env_mod, "IS_WORKER", True)
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "pyscript", fake_pyscript)
+
+    try:
+        reloaded = importlib.reload(logging_mod)
+        reloaded.debug("d", 1)
+        reloaded.info("i", 2)
+        reloaded.warn("w", 3)
+        reloaded.warning("wg", 4)
+        reloaded.error("e", 5)
+
+        assert recorded == [
+            ("debug", "d\t1"),
+            ("info", "i\t2"),
+            ("warn", "w\t3"),
+            ("warn", "wg\t4"),
+            ("error", "e\t5"),
+        ]
+    finally:
+        monkeypatch.undo()
+        importlib.reload(env_mod)
+        importlib.reload(logging_mod)
