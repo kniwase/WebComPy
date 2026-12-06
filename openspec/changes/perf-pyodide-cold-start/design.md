@@ -40,7 +40,7 @@ See `proposal.md` (`Why`) for motivation. Following the architectural convergenc
 ### 2. On-Demand `_PyScriptBrowserModule` Window Proxy (`webcompy/ports/_browser/_pyscript.py`)
 - **Decision**: Remove the startup `for name in dir(js):` loop in `_PyScriptBrowserModule.__init__`:
   - Keep `self._js = import_module("js")` and eagerly store `pyscript` and `pyodide` in `self.__dict__`.
-  - Implement `__getattr__(self, name: str) -> Any` raising `AttributeError` for underscore-prefixed private names, delegating via `getattr(self._js, name)` and falling back to `import_module("js", name)` (converting `ModuleNotFoundError` to `AttributeError`).
+  - Implement `__getattr__(self, name: str) -> Any` raising `AttributeError` for underscore-prefixed private names and delegating directly via `getattr(self._js, name)`.
   - Implement `__dir__(self) -> list[str]` returning `sorted(set(self.__dict__) | set(dir(self._js)))`.
   - Intentionally do **not** cache fetched `window` properties into `self.__dict__`.
 - **Rationale**: Not caching `window` attributes prevents stale snapshots when scripts or plugins load asynchronously after startup and attach or reassign globals on `window` (for example `window.hljs` via `PluginScript`), while eliminating the ~1,000+ up-front FFI round-trips. Single attribute reads occur infrequently relative to DOM node methods (which operate on returned DOM proxies directly).
@@ -69,7 +69,7 @@ See `proposal.md` (`Why`) for motivation. Following the architectural convergenc
 
 ### 5. Zero-`micropip` `.zip` Archive Builder & `files` Boot Path
 - **Decision**:
-  - **Archive Builder (`webcompy_cli/_wheel_builder.py`)**: Extract shared payload collection + canonical hashing (`_compute_canonical_payload_hash`) and add:
+  - **Archive Builder (`webcompy_cli/_wheel_builder.py`)**: Add canonical zip hashing (`_compute_canonical_zip_hash`) + deterministic writer (`_write_zip_archive`) and expose:
     - `get_zip_filename(name, version)` -> `"{normalized_name}-{version}.zip"`
     - `make_browser_webcompy_zip(webcompy_package_dir, dest, version)` -> `webcompy-0+sha.{hash8}.zip`
     - `make_webcompy_app_zip(dest, webcompy_package_dir, package_dir, app_version, bundled_deps=None, skip_webcompy=False, exclude_rel_prefixes=None)` -> `{normalized_name}-0+sha.{hash8}.zip`

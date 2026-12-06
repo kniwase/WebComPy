@@ -42,18 +42,24 @@ Common deployment profiles:
 | Minimal app wheel (rely on Pyodide CDN for pure-Python deps) | `serve_all_deps=False` (`--no-serve-all-deps`) | Yes (PyScript CDN + Pyodide CDN pure-Python & WASM) |
 | Full self-hosted / zero-CDN deploy | `standalone=True` (`--standalone`) | **No** (all HTML, runtime, WASM, UI CSS, and wheels served from same origin) |
 
-In production mode (`mode="prod"`), locally served runtime assets carry `Cache-Control: public, max-age=31536000, immutable` keyed under the pinned `pyscript_version` prefix (`/_webcompy-assets/{pyscript_version}/`). Locally served WASM wheels (`/_webcompy-assets/packages/`) and content-hashed browser wheels (`/_webcompy-app-package/`) also emit `Cache-Control: public, max-age=31536000, immutable` in production mode, while framework UI stylesheets (`/_webcompy-ui/`) and static files receive deterministic `?v=<hash>` cache-busting query parameters in production SSR and SSG HTML (and inside `/_webcompy-ui/index.css`'s `@import` rules).
+In production mode (`mode="prod"`), locally served runtime assets carry `Cache-Control: public, max-age=31536000, immutable` keyed under the pinned `pyscript_version` prefix (`/_webcompy-assets/{pyscript_version}/`). Locally served WASM wheels (`/_webcompy-assets/packages/`) and content-hashed browser archives (`/_webcompy-app-package/`) also emit `Cache-Control: public, max-age=31536000, immutable` in production mode, while framework UI stylesheets (`/_webcompy-ui/`) and static files receive deterministic `?v=<hash>` cache-busting query parameters in production SSR and SSG HTML (and inside `/_webcompy-ui/index.css`'s `@import` rules).
 
-## Wheel modes: `bundled` vs `split`
+To eliminate sequential runtime fetch waterfalls at startup, `generate_html()` automatically injects `<head>` preload hints ahead of PyScript initialization:
+- When `runtime_serving="local"`, it emits `<link rel="modulepreload">` for `core.js`, any hashed `core-*.js` runtime entry chunks, `pyodide/pyodide.mjs`, and `pyodide/pyodide.asm.mjs` (or `<link rel="preload" as="script">` for `pyodide/pyodide.asm.js` on Pyodide below `0.30`), plus `<link rel="preload" as="fetch" crossorigin="anonymous">` for `pyodide/pyodide.asm.wasm`, `pyodide/python_stdlib.zip`, and each `/_webcompy-app-package/*` archive.
+- When `runtime_serving="cdn"`, it emits `<link rel="modulepreload">` for `https://pyscript.net/releases/{pyscript_version}/core.js` alongside `<link rel="preload" as="fetch" crossorigin="anonymous">` hints for each `/_webcompy-app-package/*` archive.
 
-Set `wheel_mode` on `WebComPyBuildConfig` (or `--wheel-mode bundled|split`) to control how PEP 427 browser wheels are emitted under `/_webcompy-app-package/`:
+## Package delivery: zero-`micropip` `.zip` `files` mode vs `.whl` wheels
 
-| Mode | Emitted wheels | Trade-offs |
+When all browser dependencies are pure Python and bundled (so no external CDN/WASM packages remain in `pyodide_package_names`), WebComPy skips `micropip` initialization entirely by emitting deterministic content-hashed `.zip` archives (`0+sha.<hash8>.zip` without `.dist-info/`) and configuring PyScript's `files` mapping directly. Whenever external `WASM` or unbundled `CDN_PURE_PYTHON` packages are required, WebComPy emits PEP 427 `.whl` wheels via `py-config.packages` instead.
+
+Set `wheel_mode` on `WebComPyBuildConfig` (or `--wheel-mode bundled|split`) to control how archives are emitted under `/_webcompy-app-package/`:
+
+| Mode | Emitted archives | Trade-offs |
 |---|---|---|
-| `"bundled"` (default) | Single `<app>.whl` containing your app, `webcompy` core, and bundled pure-Python dependencies | Single wheel HTTP request at startup; any app code edit rebuilds and invalidates the full archive |
-| `"split"` | Separate framework `webcompy-<version>.whl` (`extra_wheel_filenames`) and lighter `<app>.whl` | Better caching when application code changes more often than `webcompy`; during `webcompy start --dev`, the framework wheel uses `Cache-Control: max-age=86400, must-revalidate` while the app wheel uses `Cache-Control: no-cache` |
+| `"bundled"` (default) | Single `<app>.zip` (extracted to `./*` via `files`) or `<app>.whl` containing your app, `webcompy` core, and bundled pure-Python dependencies | Single archive HTTP request at startup; any app code edit rebuilds and invalidates the full archive |
+| `"split"` | Separate framework `webcompy-<version>.zip` / `.whl` (`extra_wheel_filenames`, extracted to `./_wc_fw/*`) and lighter `<app>.zip` / `.whl` (extracted to `./_wc_app/*` with `sys.path[:0]` bootstrap) | Better caching when application code changes more often than `webcompy`; during `webcompy start --dev`, the framework archive uses `Cache-Control: max-age=86400, must-revalidate` while the app archive uses `Cache-Control: no-cache` |
 
-Static generation (`webcompy generate`) copies every wheel produced by either mode into `dist/_webcompy-app-package/`. Build-once prebuilding (`webcompy prebuild`) produces the same layout inside `<prebuilt_dir>/public/_webcompy-app-package/`. Only `webcompy` core and bundled browser dependencies enter browser wheels — `webcompy-server`, `webcompy-cli`, and `webcompy-testing` remain server-only.
+Static generation (`webcompy generate`) copies every `.zip` or `.whl` archive produced by either mode into `dist/_webcompy-app-package/`. Build-once prebuilding (`webcompy prebuild`) produces the same layout inside `<prebuilt_dir>/public/_webcompy-app-package/`. Only `webcompy` core and bundled browser dependencies enter browser archives — `webcompy-server`, `webcompy-cli`, and `webcompy-testing` remain server-only.
 
 ## Prebuilt deployment & edge asset offload
 
