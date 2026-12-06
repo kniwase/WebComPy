@@ -710,7 +710,16 @@ jobs:
         run: git checkout -- . && git clean -fd
 
       - name: Install OpenCode
-        run: npm install -g opencode-ai@^1
+        run: |
+          V2_VERSION=$(npm view '@opencode/cli@^2' version --json | jq -r '(if type == "array" then . else [.] end) | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))) | sort_by(split(".") | map(tonumber)) | last')
+          if [ -z "$V2_VERSION" ] || [ "$V2_VERSION" = "null" ]; then
+            echo "::error::Failed to resolve latest OpenCode v2 version from npm"
+            exit 1
+          fi
+          echo "Installing OpenCode v${V2_VERSION} via official installer"
+          curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path --version "$V2_VERSION"
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          "$HOME/.opencode/bin/opencode" --version
 
       - name: Ensure scratch directory exists
         run: mkdir -p .tmp
@@ -832,6 +841,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_API_URL: ${{ secrets.OPENCODE_API_URL }}
           OPENCODE_MODEL: ${{ secrets.OPENCODE_MODEL }}
+          OPENCODE_EFFORT: ${{ secrets.OPENCODE_EFFORT }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -eo pipefail
@@ -865,16 +875,17 @@ jobs:
           - If you find any issues, rewrite the file with corrections
 
           CRITICAL — OUTPUT INSTRUCTIONS (read twice):
-          Your review is NOT complete until you have called the Write tool
-          to save your final review to .tmp/review-output.md.
+          Your review is NOT complete until you have written your final review
+          to .tmp/review-output.md on disk (using the \`write\` tool with
+          \`path=.tmp/review-output.md\`, or \`patch\` if \`write\` is unavailable).
           Writing to stdout is NOT sufficient — the file MUST exist on disk.
           If .tmp/review-output.md does not exist when you finish, your work
           will be discarded and the review step will fail.
 
           STEP-BY-STEP:
           1. Analyze the diff and write your review
-          2. Call Write tool: filePath=.tmp/review-output.md, content=<your review>
-          3. Call Read tool on .tmp/review-output.md to verify it was written correctly
+          2. Write the final review to \`.tmp/review-output.md\` (e.g., \`write\` tool: \`path=.tmp/review-output.md\`, \`content=<your review>\`, or \`patch\` with \`*** Add File: .tmp/review-output.md\`)
+          3. Call \`read\` tool on \`path=.tmp/review-output.md\` to verify it was written correctly
           4. Confirm the last line matches \`<!-- REVIEW_RESULT: approved -->\` or \`<!-- REVIEW_RESULT: changes_requested -->\`
           5. Only then are you truly done — do not stop before step 4"
 
@@ -896,14 +907,17 @@ jobs:
 
           RETRY ATTEMPT: The previous run completed without writing .tmp/review-output.md.
           Your analysis from the previous attempt is in .tmp/review-raw-output.log — recover it.
-          You MUST use the Write tool to write ONLY the final review to .tmp/review-output.md."
+          You MUST write ONLY the final review to .tmp/review-output.md (using the \`write\` tool with \`path=.tmp/review-output.md\`, or \`patch\` if \`write\` is unavailable)."
             fi
 
             opencode run \
+              --standalone \
+              --archived \
               --agent webcompy-reviewer \
               "${FILES[@]}" \
               --title "PR #$PR_NUMBER Review" \
               "$PROMPT$RETRY_MSG" \
+              < /dev/null \
               2>&1 | tee .tmp/review-raw-output.log || true
             [ $attempt -eq 1 ] && cp .tmp/review-raw-output.log .tmp/review-raw-output-init.log
 

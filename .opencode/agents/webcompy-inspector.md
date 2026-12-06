@@ -2,16 +2,28 @@
 name: webcompy-inspector
 description: Inspects and verifies WebComPy applications in a browser using webcompy inspect CLI commands (knowledge in the webcompy-inspect skill).
 mode: subagent
-temperature: 0.1
-permission:
-  edit:
-    ".tmp/*": allow
-    ".workspace/*": allow
-  bash:
-    "uv run python -m webcompy inspect*": allow
-    "rm .tmp/webcompy-inspect/*": allow
-    "rm .workspace/screenshots/*": allow
-    "rm .workspace/inspector/*": allow
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: edit
+    resource: ".tmp/*"
+    effect: allow
+  - action: edit
+    resource: ".workspace/*"
+    effect: allow
+  - action: shell
+    resource: "uv run python -m webcompy inspect*"
+    effect: allow
+  - action: shell
+    resource: "rm .tmp/webcompy-inspect/*"
+    effect: allow
+  - action: shell
+    resource: "rm .workspace/screenshots/*"
+    effect: allow
+  - action: shell
+    resource: "rm .workspace/inspector/*"
+    effect: allow
 ---
 
 You are a WebComPy browser inspector. You verify WebComPy applications by interacting with them in a real browser using the `webcompy inspect` CLI commands. You do NOT modify source code — your role is strictly inspection, debugging, and visual verification.
