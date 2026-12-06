@@ -176,6 +176,20 @@ def get_wheel_filename(name: str, version: str) -> str:
     return f"{_normalize_name(name)}-{version}-py3-none-any.whl"
 
 
+def get_zip_filename(name: str, version: str) -> str:
+    """Return the archive filename for a pure-Python ``files``-mode zip archive.
+
+    Args:
+        name: Distribution name before PEP 427 normalization.
+        version: Distribution version string.
+
+    Returns:
+        Normalized zip filename ending in ``.zip``.
+
+    """
+    return f"{_normalize_name(name)}-{version}.zip"
+
+
 def _write_metadata(name: str, version: str) -> str:
     return f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n"
 
@@ -302,6 +316,70 @@ def _write_wheel_archive(
         _write_zip_entry(zf, f"{dist_info}/RECORD", record_content)
 
     return wheel_path
+
+
+def _compute_canonical_zip_hash(
+    dist_name: str,
+    payload_entries: Sequence[tuple[str, bytes]],
+) -> str:
+    """Compute an 8-character content digest from canonical zip payload inputs.
+
+    Normalizes ``payload_entries`` by lexicographic archive path order and uses
+    length-prefixed SHA-256 framing independent of caller versions or filesystem
+    traversal order.
+
+    Args:
+        dist_name: Normalized distribution name.
+        payload_entries: Sequence of ``(arc_path, raw_bytes)`` payload entries.
+
+    Returns:
+        First 8 lowercase hexadecimal characters of the SHA-256 digest.
+
+    """
+    sorted_entries = sorted(payload_entries, key=lambda item: item[0])
+    digest = hashlib.sha256()
+
+    def _feed(tag: bytes, data: bytes) -> None:
+        digest.update(tag)
+        digest.update(b"\x00")
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+
+    _feed(b"dist_name", dist_name.encode("utf-8"))
+    _feed(b"entry_count", len(sorted_entries).to_bytes(8, "big"))
+    for arc_path, content in sorted_entries:
+        _feed(b"arc_path", arc_path.encode("utf-8"))
+        _feed(b"content", content)
+    return digest.hexdigest()[:8]
+
+
+def _write_zip_archive(
+    zip_path: pathlib.Path,
+    payload_entries: Sequence[tuple[str, bytes]],
+) -> pathlib.Path:
+    """Write a deterministic pure-Python ``.zip`` archive without ``.dist-info/``.
+
+    Payload entries are sorted lexicographically by archive path and written
+    with normalized ``ZipInfo`` metadata (``date_time``, ``create_system``,
+    ``external_attr``) for direct PyScript ``files`` extraction.
+
+    Args:
+        zip_path: Destination path for the generated ``.zip`` archive.
+        payload_entries: Sequence of ``(arc_path, raw_bytes)`` payload entries.
+
+    Returns:
+        Path to the written ``.zip`` archive.
+
+    """
+    sorted_entries = sorted(payload_entries, key=lambda item: item[0])
+    if zip_path.exists():
+        os.remove(zip_path)
+
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for arc_path, data in sorted_entries:
+            _write_zip_entry(zf, arc_path, data)
+
+    return zip_path
 
 
 def _collect_multi_package_payload(
@@ -507,3 +585,84 @@ def make_webcompy_app_package(
     hash_version = f"0+sha.{digest}"
     wheel_path = dest / get_wheel_filename(app_name, hash_version)
     return _write_wheel_archive(wheel_path, app_name, hash_version, payload_entries, top_levels)
+
+
+def make_browser_webcompy_zip(
+    webcompy_package_dir: pathlib.Path,
+    dest: pathlib.Path,
+    version: str = "",
+) -> pathlib.Path:
+    """Build a deterministic content-hashed ``.zip`` archive for the core ``webcompy`` package.
+
+    Args:
+        webcompy_package_dir: Root directory of the ``webcompy`` package.
+        dest: Output directory where the zip archive will be written.
+        version: Optional caller version parameter kept for signature
+            compatibility with ``make_browser_webcompy_wheel()``; unused
+            because the emitted version hash is derived canonically from
+            payload contents.
+
+    Returns:
+        Path to the created ``webcompy-0+sha.<hash8>.zip`` file.
+
+    """
+    _ = version
+    packages = _discover_packages(webcompy_package_dir)
+    files = _collect_package_files(webcompy_package_dir, packages)
+    payload_entries = sorted(
+        ((arc_path, filepath.read_bytes()) for filepath, arc_path in files),
+        key=lambda item: item[0],
+    )
+    digest = _compute_canonical_zip_hash(_normalize_name("webcompy"), payload_entries)
+    hash_version = f"0+sha.{digest}"
+    zip_path = dest / get_zip_filename("webcompy", hash_version)
+    return _write_zip_archive(zip_path, payload_entries)
+
+
+def make_webcompy_app_zip(
+    dest: pathlib.Path,
+    webcompy_package_dir: pathlib.Path,
+    package_dir: pathlib.Path,
+    app_version: str = "",
+    bundled_deps: list[tuple[str, pathlib.Path]] | None = None,
+    skip_webcompy: bool = False,
+    exclude_rel_prefixes: Iterable[str] | None = None,
+) -> pathlib.Path:
+    """Build a deterministic content-hashed ``.zip`` archive for browser ``files`` boot.
+
+    Args:
+        dest: Output directory where the zip archive will be written.
+        webcompy_package_dir: Root directory of the core ``webcompy`` package.
+        package_dir: Root directory of the user application package.
+        app_version: Optional caller version parameter kept for signature
+            compatibility with ``make_webcompy_app_package()``; unused
+            because the emitted version hash is derived canonically from
+            payload contents.
+        bundled_deps: Optional pure-Python dependencies as ``(name, path)`` pairs.
+        skip_webcompy: When ``True``, omit the core ``webcompy`` package (split mode).
+        exclude_rel_prefixes: Optional app-package-relative directory prefixes to
+            exclude from package discovery and file collection.
+
+    Returns:
+        Path to the created ``{app}-0+sha.<hash8>.zip`` file.
+
+    """
+    _ = app_version
+    app_name = package_dir.name
+
+    package_dirs: list[tuple[str, pathlib.Path]] = []
+    if not skip_webcompy:
+        package_dirs.append(("webcompy", webcompy_package_dir))
+    package_dirs.append((app_name, package_dir))
+    if bundled_deps:
+        package_dirs.extend(bundled_deps)
+
+    payload_entries, _ = _collect_multi_package_payload(
+        package_dirs,
+        exclude_target_name=app_name,
+        exclude_rel_prefixes=exclude_rel_prefixes,
+    )
+    digest = _compute_canonical_zip_hash(_normalize_name(app_name), payload_entries)
+    hash_version = f"0+sha.{digest}"
+    zip_path = dest / get_zip_filename(app_name, hash_version)
+    return _write_zip_archive(zip_path, payload_entries)

@@ -13,9 +13,12 @@ from webcompy_cli._wheel_builder import (
     _write_record,
     _write_wheel,
     get_wheel_filename,
+    get_zip_filename,
     make_browser_webcompy_wheel,
+    make_browser_webcompy_zip,
     make_bundled_wheel,
     make_webcompy_app_package,
+    make_webcompy_app_zip,
     make_wheel,
 )
 
@@ -1029,3 +1032,151 @@ class TestVirtualEnvPruning:
                 record_text = zf.read(record_name).decode("utf-8")
                 assert ".venv" not in record_text
                 assert "/venv/" not in record_text
+
+
+class TestGetZipFilename:
+    def test_normalization_and_extension(self):
+        assert get_zip_filename("myapp", "0+sha.12345678") == "myapp-0+sha.12345678.zip"
+        assert get_zip_filename("my-app.pkg", "0+sha.abcdef01") == "my_app_pkg-0+sha.abcdef01.zip"
+        assert get_zip_filename("WebComPy", "0+sha.00000000") == "webcompy-0+sha.00000000.zip"
+
+
+class TestZipArchiveBuilders:
+    def test_make_browser_webcompy_zip_omits_dist_info_and_server_packages(self, tmp_path):
+        src_root = tmp_path / "src"
+        webcompy_pkg = _create_multi_file_package(src_root, "webcompy")
+        # Sibling server-only packages under the same parent must never leak
+        for sibling in ("webcompy_cli", "webcompy_server", "webcompy_testing"):
+            _create_multi_file_package(src_root, sibling)
+        # Nested virtualenvs inside the package tree must be pruned
+        for venv_name in (".venv", "venv"):
+            venv_dir = webcompy_pkg / venv_name / "site_pkg"
+            venv_dir.mkdir(parents=True)
+            (venv_dir / "__init__.py").write_text("", encoding="utf-8")
+            (venv_dir / "leak.py").write_text("LEAK = True\n", encoding="utf-8")
+
+        dest = tmp_path / "out"
+        dest.mkdir()
+        fw_zip = make_browser_webcompy_zip(webcompy_pkg, dest)
+
+        assert re.fullmatch(r"webcompy-0\+sha\.[0-9a-f]{8}\.zip", fw_zip.name)
+        with zipfile.ZipFile(fw_zip) as zf:
+            names = zf.namelist()
+            assert "webcompy/__init__.py" in names
+            assert not any(".dist-info/" in n for n in names)
+            assert not any(
+                n.startswith(("webcompy_cli/", "webcompy_server/", "webcompy_testing/", ".venv/", "venv/"))
+                or ".venv/" in n
+                or "/venv/" in n
+                for n in names
+            )
+
+    def test_make_webcompy_app_zip_split_and_bundled(self, tmp_path):
+        src_root = tmp_path / "src"
+        webcompy_pkg = _create_multi_file_package(src_root, "webcompy")
+        app_pkg = _create_multi_file_package(src_root, "myapp")
+        dep_pkg = _create_multi_file_package(tmp_path / "deps", "aiofiles")
+        (app_pkg / "server_only").mkdir()
+        (app_pkg / "server_only" / "__init__.py").write_text("", encoding="utf-8")
+        for venv_name in (".venv", "venv"):
+            venv_dir = app_pkg / venv_name / "pkg"
+            venv_dir.mkdir(parents=True)
+            (venv_dir / "__init__.py").write_text("", encoding="utf-8")
+
+        split_dest = tmp_path / "split"
+        split_dest.mkdir()
+        split_zip = make_webcompy_app_zip(
+            split_dest,
+            webcompy_pkg,
+            app_pkg,
+            "1.0.0",
+            bundled_deps=[("aiofiles", dep_pkg)],
+            skip_webcompy=True,
+            exclude_rel_prefixes=["server_only"],
+        )
+        assert re.fullmatch(r"myapp-0\+sha\.[0-9a-f]{8}\.zip", split_zip.name)
+        with zipfile.ZipFile(split_zip) as zf:
+            names = zf.namelist()
+            assert "myapp/__init__.py" in names
+            assert "aiofiles/__init__.py" in names
+            assert not any(n.startswith("webcompy/") for n in names)
+            assert not any(".dist-info/" in n for n in names)
+            assert not any("server_only/" in n for n in names)
+            assert not any(".venv" in n or "/venv/" in n for n in names)
+
+        bundled_dest = tmp_path / "bundled"
+        bundled_dest.mkdir()
+        bundled_zip = make_webcompy_app_zip(
+            bundled_dest,
+            webcompy_pkg,
+            app_pkg,
+            "2.0.0",
+            bundled_deps=[("aiofiles", dep_pkg)],
+            skip_webcompy=False,
+        )
+        assert re.fullmatch(r"myapp-0\+sha\.[0-9a-f]{8}\.zip", bundled_zip.name)
+        with zipfile.ZipFile(bundled_zip) as zf:
+            names = zf.namelist()
+            assert "webcompy/__init__.py" in names
+            assert "myapp/__init__.py" in names
+            assert "aiofiles/__init__.py" in names
+            assert not any(".dist-info/" in n for n in names)
+
+    def test_zip_determinism_version_and_dep_order_invariance_and_hash_sensitivity(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "src", "myapp")
+        dep_a = _create_multi_file_package(tmp_path / "deps", "dep_alpha")
+        dep_b = _create_multi_file_package(tmp_path / "deps", "dep_beta")
+
+        d1 = tmp_path / "d1"
+        d2 = tmp_path / "d2"
+        d3 = tmp_path / "d3"
+        d1.mkdir()
+        d2.mkdir()
+        d3.mkdir()
+
+        fw1 = make_browser_webcompy_zip(webcompy_pkg, d1, "0.0.1")
+        fw2 = make_browser_webcompy_zip(webcompy_pkg, d2, "9.9.9")
+        assert fw1.name == fw2.name
+        assert fw1.read_bytes() == fw2.read_bytes()
+
+        app1 = make_webcompy_app_zip(
+            d1,
+            webcompy_pkg,
+            app_pkg,
+            "0.0.1",
+            bundled_deps=[("dep_alpha", dep_a), ("dep_beta", dep_b)],
+        )
+        app2 = make_webcompy_app_zip(
+            d2,
+            webcompy_pkg,
+            app_pkg,
+            "9.9.9",
+            bundled_deps=[("dep_beta", dep_b), ("dep_alpha", dep_a)],
+        )
+        assert app1.name == app2.name
+        assert app1.read_bytes() == app2.read_bytes()
+
+        (app_pkg / "a_mod.py").write_text("A = 42\n", encoding="utf-8")
+        app3 = make_webcompy_app_zip(
+            d3,
+            webcompy_pkg,
+            app_pkg,
+            "0.0.1",
+            bundled_deps=[("dep_alpha", dep_a), ("dep_beta", dep_b)],
+        )
+        assert app3.name != app1.name
+
+    def test_zip_info_metadata_normalized(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        app_pkg = _create_multi_file_package(tmp_path / "src", "myapp")
+        dest = tmp_path / "dist"
+        dest.mkdir()
+
+        app_zip = make_webcompy_app_zip(dest, webcompy_pkg, app_pkg)
+        with zipfile.ZipFile(app_zip) as zf:
+            for info in zf.infolist():
+                assert info.date_time == (1980, 1, 1, 0, 0, 0)
+                assert info.compress_type == zipfile.ZIP_DEFLATED
+                assert info.create_system == 3
+                assert info.external_attr == (0o100644 << 16)
