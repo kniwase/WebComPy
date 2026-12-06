@@ -6,7 +6,7 @@ WebComPy runs Python code in two environments: the browser (via PyScript/Emscrip
 
 From a developer's perspective, this means writing Python once and having it work everywhere. The framework absorbs the complexity: developers define components, state, and routing, and the framework renders to DOM nodes in the browser or HTML strings on the server, all from the same source code.
 
-**What WebComPy does not yet provide:** Browser environment detection is binary (Emscripten or other) with no partial API availability checks — code that only needs `localStorage`, for example, cannot gracefully degrade on server-side.
+**What WebComPy does not yet provide:** No fine-grained partial Web API availability checks — while runtime axes are exposed via `IS_EMSCRIPTEN`, `IS_WORKER`, and `ENVIRONMENT`, per-API availability probing (for example, gracefully degrading code that only needs `localStorage`) is not provided.
 
 ## Requirements
 
