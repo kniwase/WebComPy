@@ -2,7 +2,7 @@
 
 ## 1. Baseline Cold-Start Benchmark & Runtime Contract Verification
 
-- [ ] 1.1 Measure baseline `len(sys.modules)` after `import webcompy` and `BrowserRenderContext` setup plus Playwright Chromium cold and warm startup timings (`pyscript_ready`, `imports_done`, `init_done`, `run_done`, network request count/bytes) on `docs_app` and a minimal application, record baseline figures in `design.md`, and verify PyScript `2026.7.3` `files` `.zip` extraction (`"./*"` and `"./_wc_fw/*"` + `"./_wc_app/*"`) and `<link rel="preload" as="fetch" crossorigin="anonymous">` single-fetch reuse (zero preload-unused warnings or duplicate asset downloads) in Chromium.
+- [x] 1.1 Measure baseline `len(sys.modules)` after `import webcompy` and `BrowserRenderContext` setup plus Playwright Chromium cold and warm startup timings (`pyscript_ready`, `imports_done`, `init_done`, `run_done`, network request count/bytes) on `docs_app` and a minimal application, record baseline figures in `design.md`, and verify PyScript `2026.7.3` `files` `.zip` extraction (`"./*"` and `"./_wc_fw/*"` + `"./_wc_app/*"`) and `<link rel="preload" as="fetch" crossorigin="anonymous">` single-fetch reuse (zero preload-unused warnings or duplicate asset downloads) in Chromium.
 
 ## 2. PEP 562 Lazy `webcompy/__init__.py` & Submodule Import Hygiene
 

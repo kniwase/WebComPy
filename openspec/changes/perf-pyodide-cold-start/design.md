@@ -96,3 +96,40 @@ See `proposal.md` (`Why`) for motivation. Following the architectural convergenc
 - **[Risk: PyScript `files` unique-destination enforcement in `split` mode or missing `py:ready` handling]** -> PyScript rejects duplicate targets in `files` (`"./*"`) and might behave differently on `packages_cache` (HTTP cache vs IndexedDB) or progress events. Mitigation: run a dedicated Chromium Task 1.1 probe and browser probe verifying both `bundled` (`"./*"`) and `split` (`"./_wc_fw/*"`, `"./_wc_app/*"`) `.zip` extraction, zero `micropip` requests, warm HTTP cache reuse, and clean `#webcompy-loading` fade-out.
 - **[Risk: Runtime callers relying on `importlib.metadata.version("webcompy")` inside the browser]** -> `.zip` archives omit `.dist-info/` metadata. Mitigation: audited core runtime code (`webcompy/_version.py` exposes static `__version__`; `importlib.metadata` is used only in `webcompy_cli`/`webcompy_server`); verify via browser tests that core and all E2E apps require zero `importlib.metadata` calls in browser execution.
 - **[Risk: Stale `generate_html` API docs after adding `runtime_asset_files`]** -> Adding an optional parameter to `generate_html()` updates its public signature checked by `scripts/generate_api_reference.py --check`. Mitigation: regenerate API reference docs and run `--check`, `check-docstrings.py`, and `check_llms_docs.py` in Task 4 / Task 6.
+
+## Benchmarks
+
+### Task 1.1 Baseline (Measured on `main` / pre-implementation, Chromium Playwright + CPython 3.14, 3 runs median)
+
+#### CPython Import Footprint (`len(sys.modules)`)
+
+| Scenario | Total `sys.modules` | `webcompy.*` Modules | Notes |
+| --- | ---: | ---: | --- |
+| `import webcompy` | 313 | 130 | Eagerly imports `rpc`, `realtime`, `ajax`, `storage`, markdown parser, etc. |
+| Minimal `WebComPyApp(MinRoot)` | 313 | 130 | Eagerly constructs `ProcedureRegistry` (`app.rpc`) |
+| `ServerRenderContext` init (`/` non-Markdown route) | 564 | 213 | Eagerly instantiates optional ports in `_register_ports()` |
+
+#### PyScript `2026.7.3` Runtime Contract Probe (Chromium, local runtime)
+
+| Probe Mode | Output | `preload` Unused Warnings | Console Errors | `micropip` / `packaging` Requests | Duplicate Asset Fetches |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `bundled` (`files: {app.zip: "./*"}`, no `packages`) | `bundled:ok\|micropip=False` | 0 | 0 | 0 | 0 (all 16 URLs fetched once) |
+| `split` (`files: {fw.zip: "./_wc_fw/*", app.zip: "./_wc_app/*"}` + `sys.path[:0]`) | `split:from_fw_zip\|micropip=False` | 0 | 0 | 0 | 0 (all 17 URLs fetched once) |
+
+- Verified `<link rel="modulepreload">` (`core.js`, `core-7nKZylPm.js`, `pyodide/pyodide.mjs`, `pyodide/pyodide.asm.mjs`) and `<link rel="preload" as="fetch" crossorigin="anonymous">` (`pyodide/pyodide.asm.wasm`, `pyodide/python_stdlib.zip`, `.zip` archives) match Chromium's fetch cache key with zero unused-preload warnings and zero double fetches.
+
+#### Chromium Cold & Warm Startup Baseline
+
+| Target | Cache Mode | Median `#webcompy-loading` Hidden (ms) | Requests | Wire Bytes (CDP) | `micropip` / `packaging` Requests | Preload Warnings | Console Errors |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Minimal SSR (`prod`, `bundled`, `profile=True`) | Cold | 6590.2 | 25 | 14,303,785 | 1 | 0 | 0 |
+| Minimal SSR (`prod`, `bundled`, `profile=True`) | Warm | 6994.0 | 25 | 9,634,539 | 1 | 0 | 0 |
+| `docs_app` SSR (`prod`, `split`) | Cold | 7255.0 | 28 | 14,506,198 | 1 | 0 | 0 |
+| `docs_app` SSR (`prod`, `split`) | Warm | 7155.4 | 28 | 9,709,523 | 1 | 0 | 0 |
+| `docs_app` SSG (`generate`, `split`) | Cold | 7008.8 | 28 | 14,504,668 | 1 | 0 | 0 |
+| `docs_app` SSG (`generate`, `split`) | Warm | 7323.3 | 28 | 9,598,025 | 1 | 0 | 0 |
+
+Minimal SSR (`prod`, `profile=True`) baseline `[WebComPy Profile]` median phase breakdown (seconds):
+- Cold: `pyscript_ready -> imports_done` **1.098s**, `imports_done -> init_done` **0.013s**, `init_done -> custom_elements_defined` **0.006s**, `custom_elements_defined -> run_done` **0.002s**, `run_done -> loading_removed` **0.303s** (`Total`: **1.423s** post-`pyscript_ready`).
+- Warm: `pyscript_ready -> imports_done` **1.104s**, `imports_done -> init_done` **0.013s**, `init_done -> custom_elements_defined` **0.006s**, `custom_elements_defined -> run_done` **0.002s**, `run_done -> loading_removed` **0.303s** (`Total`: **1.429s** post-`pyscript_ready`).
+
