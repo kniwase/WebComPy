@@ -738,6 +738,18 @@ class _SymbolAccumulator:
     is_internal: bool = False
 
 
+def _extract_pep562_all_names(tree: ast.Module) -> list[str]:
+    if not any(isinstance(stmt, ast.FunctionDef) and stmt.name == "__getattr__" for stmt in tree.body):
+        return []
+    for stmt in tree.body:
+        if assignment_target(stmt, "__all__") != "__all__":
+            continue
+        value = getattr(stmt, "value", None)
+        if isinstance(value, (ast.List, ast.Tuple)):
+            return [elt.value for elt in value.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
+    return []
+
+
 def collect_public_surface(
     roots: list[Path] = PACKAGE_ROOTS,
     important_internals: list[str] = IMPORTANT_INTERNALS,
@@ -806,6 +818,12 @@ def collect_public_surface(
                 and not stmt.name.startswith("_")
             ) or (isinstance(stmt, ast.ClassDef) and not stmt.name.startswith("_")):
                 _record(module, stmt.name, (path, module, stmt))
+        for export_name in _extract_pep562_all_names(tree):
+            if export_name.startswith("_"):
+                continue
+            resolved = resolve_symbol(registry, index, module, export_name, frozenset())
+            if resolved is not None:
+                _record(module, export_name, resolved)
 
     for entry in important_internals:
         mod, _, sym = entry.partition(":")

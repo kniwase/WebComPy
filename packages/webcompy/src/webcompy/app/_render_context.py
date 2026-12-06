@@ -127,7 +127,7 @@ class RenderContext(ABC):
         self._component_store = ComponentStore()
         self._di_scope.provide(_APP_KEY, app)
         self._di_scope.provide(_COMPONENT_STORE_KEY, self._component_store)
-        self._di_scope.provide(RPC_REGISTRY_KEY, app._rpc_registry)
+        self._di_scope.provide(RPC_REGISTRY_KEY, lambda: app.rpc)
         self._di_scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())
         self._di_scope.provide(_PRE_PAINT_SIGNALS_KEY, {})
 

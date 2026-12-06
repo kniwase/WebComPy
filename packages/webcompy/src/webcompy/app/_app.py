@@ -12,12 +12,12 @@ from webcompy.components import ComponentGenerator
 from webcompy.exception import WebComPyException
 from webcompy.plugin._manager import PluginManager
 from webcompy.router import Router
-from webcompy.rpc._registry import ProcedureRegistry
 from webcompy.utils import ENVIRONMENT
 
 if TYPE_CHECKING:
     from webcompy.app._render_context import RenderContext
     from webcompy.app.styles import PrePaintStyle
+    from webcompy.rpc._registry import ProcedureRegistry
     from webcompy.signal import Computed
 
 
@@ -99,7 +99,7 @@ class WebComPyApp:
         self._server_fetch_port: Any = None
         self._server_resource_port: Any = None
         self._ssg_full_text_resources: dict[str, bytes] | None = None
-        self._rpc_registry = ProcedureRegistry(base_url=self._config.base_url)
+        self._rpc_registry: ProcedureRegistry | None = None
 
     @property
     def config(self) -> WebComPyAppConfig:
@@ -119,6 +119,10 @@ class WebComPyApp:
             The ``ProcedureRegistry`` used to register RPC procedures.
 
         """
+        if self._rpc_registry is None:
+            from webcompy.rpc._registry import ProcedureRegistry
+
+            self._rpc_registry = ProcedureRegistry(base_url=self._config.base_url)
         return self._rpc_registry
 
     @property

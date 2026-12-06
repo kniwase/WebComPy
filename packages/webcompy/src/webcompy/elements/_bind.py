@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from contextlib import suppress
 from inspect import iscoroutinefunction
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from webcompy.elements._dom_objs import DOMEvent
 from webcompy.elements.typealias._element_property import AttrValue, ElementChildren, EventHandler
 from webcompy.exception import WebComPyException
-from webcompy.forms._field import Field
 from webcompy.signal import Signal, SignalBase
 from webcompy.signal._computed import _OwnedComputed
 from webcompy.signal._graph import set_active_consumer
+
+if TYPE_CHECKING:
+    from webcompy.forms._field import Field
 
 _TEXT_TYPES = {"text", "email", "password", "search", "tel", "url"}
 _SUPPORTED_ELEMENTS = "input[type=text|email|password|search|tel|url|number|checkbox|radio], textarea, and select"
@@ -247,14 +249,17 @@ def expand_bind_attr(
     """
     bind_value = attrs.pop(":bind")
     field: Field[Any] | None
-    if isinstance(bind_value, Field):
-        field = bind_value
-        signal = field.value
-    elif is_bind_target(bind_value):
+    if is_bind_target(bind_value):
         field = None
         signal = cast("Signal[Any]", bind_value)
     else:
-        raise WebComPyException(f":bind requires a writable Signal (got {type(bind_value).__name__})")
+        from webcompy.forms._field import Field
+
+        if isinstance(bind_value, Field):
+            field = bind_value
+            signal = field.value
+        else:
+            raise WebComPyException(f":bind requires a writable Signal (got {type(bind_value).__name__})")
     dirty = field.dirty if field is not None else None
 
     type_attr = attrs.get("type")

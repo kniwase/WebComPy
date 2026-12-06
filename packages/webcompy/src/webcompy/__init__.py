@@ -4,40 +4,116 @@ LLM-friendly documentation is published at https://webcompy.net/llms.txt
 (compact: https://webcompy.net/llms-small.txt, full: https://webcompy.net/llms-full.txt).
 """
 
-from . import (  # order matters for circular imports
-    aio,
-    ajax,
-    app,
-    components,
-    di,
-    elements,
-    events,
-    exception,
-    logging,
-    realtime,
-    router,
-    rpc,
-    signal,
-    storage,
-    utils,
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from . import (
+        aio,
+        ajax,
+        app,
+        components,
+        di,
+        elements,
+        events,
+        exception,
+        logging,
+        realtime,
+        router,
+        rpc,
+        signal,
+        storage,
+        utils,
+    )
+    from ._version import __version__
+    from .app._config import WebComPyAppConfig
+    from .di import DIScope, InjectionError, InjectKey, inject, provide
+    from .events import use_document_event, use_window_event
+    from .realtime import (
+        CloseInfo,
+        ConnectionState,
+        SSEvent,
+        TypedWebSocketHandle,
+        register_realtime_type_handler,
+        use_event_source,
+        use_websocket,
+    )
+    from .resources import load_bytes, load_text
+    from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
+    from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
+    from .storage import use_local_storage, use_session_storage
+
+_SUBMODULES: frozenset[str] = frozenset(
+    {
+        "aio",
+        "ajax",
+        "app",
+        "components",
+        "di",
+        "elements",
+        "events",
+        "exception",
+        "logging",
+        "realtime",
+        "router",
+        "rpc",
+        "signal",
+        "storage",
+        "utils",
+    }
 )
-from ._version import __version__
-from .app._config import WebComPyAppConfig
-from .di import DIScope, InjectionError, InjectKey, inject, provide
-from .events import use_document_event, use_window_event
-from .realtime import (
-    CloseInfo,
-    ConnectionState,
-    SSEvent,
-    TypedWebSocketHandle,
-    register_realtime_type_handler,
-    use_event_source,
-    use_websocket,
-)
-from .resources import load_bytes, load_text
-from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
-from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
-from .storage import use_local_storage, use_session_storage
+
+_LAZY_ATTRS: dict[str, tuple[str, str]] = {
+    "CloseInfo": (".realtime", "CloseInfo"),
+    "ConnectionState": (".realtime", "ConnectionState"),
+    "DIScope": (".di", "DIScope"),
+    "InjectKey": (".di", "InjectKey"),
+    "InjectionError": (".di", "InjectionError"),
+    "RpcSubscription": (".rpc", "RpcSubscription"),
+    "RpcSubscriptionState": (".rpc", "RpcSubscriptionState"),
+    "RpcWsClient": (".rpc", "RpcWsClient"),
+    "SSEvent": (".realtime", "SSEvent"),
+    "TypedWebSocketHandle": (".realtime", "TypedWebSocketHandle"),
+    "WebComPyAppConfig": (".app._config", "WebComPyAppConfig"),
+    "__version__": ("._version", "__version__"),
+    "inject": (".di", "inject"),
+    "load_bytes": (".resources", "load_bytes"),
+    "load_text": (".resources", "load_text"),
+    "provide": (".di", "provide"),
+    "register_realtime_type_handler": (".realtime", "register_realtime_type_handler"),
+    "use_computed": (".signal", "use_computed"),
+    "use_document_event": (".events", "use_document_event"),
+    "use_event_source": (".realtime", "use_event_source"),
+    "use_local_storage": (".storage", "use_local_storage"),
+    "use_reactive_dict": (".signal", "use_reactive_dict"),
+    "use_reactive_list": (".signal", "use_reactive_list"),
+    "use_readonly_signal": (".signal", "use_readonly_signal"),
+    "use_session_storage": (".storage", "use_session_storage"),
+    "use_state": (".signal", "use_state"),
+    "use_websocket": (".realtime", "use_websocket"),
+    "use_window_event": (".events", "use_window_event"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _SUBMODULES:
+        mod = importlib.import_module(f".{name}", __name__)
+        globals()[name] = mod
+        return mod
+    if name in _LAZY_ATTRS:
+        mod_name, attr_name = _LAZY_ATTRS[name]
+        mod = importlib.import_module(mod_name, __name__)
+        value = getattr(mod, attr_name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
+
 
 __all__ = [
     "CloseInfo",

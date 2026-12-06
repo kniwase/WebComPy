@@ -6,8 +6,8 @@
 
 ## 2. PEP 562 Lazy `webcompy/__init__.py` & Submodule Import Hygiene
 
-- [ ] 2.1 Convert `packages/webcompy/src/webcompy/__init__.py` to PEP 562 `__getattr__` and `__dir__` backed by an `if TYPE_CHECKING:` block, audit and defer non-essential eager imports along the initial `app.run()` startup path, and verify `uv run pyright`, `python3 scripts/check-docstrings.py`, and `python3 scripts/generate_api_reference.py --check` pass.
-- [ ] 2.2 Add unit tests in `tests/` verifying lazy `import webcompy` `sys.modules` reduction, resolution of all symbols and submodules listed in `webcompy.__all__`, `dir(webcompy)` completeness, and isolated-subprocess import of every `webcompy.*` submodule without circular-import errors; verify `uv run python -m pytest tests/ --tb=short` passes.
+- [x] 2.1 Convert `packages/webcompy/src/webcompy/__init__.py` to PEP 562 `__getattr__` and `__dir__` backed by an `if TYPE_CHECKING:` block, audit and defer non-essential eager imports along the initial `app.run()` startup path, and verify `uv run pyright`, `python3 scripts/check-docstrings.py`, and `python3 scripts/generate_api_reference.py --check` pass.
+- [x] 2.2 Add unit tests in `tests/` verifying lazy `import webcompy` `sys.modules` reduction, resolution of all symbols and submodules listed in `webcompy.__all__`, `dir(webcompy)` completeness, and isolated-subprocess import of every `webcompy.*` submodule without circular-import errors; verify `uv run python -m pytest tests/ --tb=short` passes.
 
 ## 3. Lazy Browser Proxy, Lazy `RenderContext` Ports & Browser Probe
 

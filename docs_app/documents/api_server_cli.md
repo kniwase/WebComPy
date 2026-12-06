@@ -2221,7 +2221,7 @@ The call is threaded through the current DI scope. Registrations remain visible 
 ### ASYNC_SCHEDULER_PORT_KEY
 
 ```python
-ASYNC_SCHEDULER_PORT_KEY = InjectKey[AsyncSchedulerPort]('webcompy-port-async-scheduler')
+ASYNC_SCHEDULER_PORT_KEY: InjectKey[AsyncSchedulerPort] = InjectKey('webcompy-port-async-scheduler')
 ```
 
 Key: `webcompy.ports._keys:ASYNC_SCHEDULER_PORT_KEY` · Exports: `from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY`
@@ -2277,7 +2277,7 @@ Schedule a coroutine as an `asyncio.Task`.
 ### COOKIE_PORT_KEY
 
 ```python
-COOKIE_PORT_KEY = InjectKey[CookiePort]('webcompy-port-cookie')
+COOKIE_PORT_KEY: InjectKey[CookiePort] = InjectKey('webcompy-port-cookie')
 ```
 
 Key: `webcompy.ports._keys:COOKIE_PORT_KEY` · Exports: `from webcompy.ports import COOKIE_PORT_KEY`
@@ -2370,7 +2370,7 @@ Set a cookie.
 ### CUSTOM_ELEMENT_PORT_KEY
 
 ```python
-CUSTOM_ELEMENT_PORT_KEY = InjectKey[CustomElementPort]('webcompy-port-custom-element')
+CUSTOM_ELEMENT_PORT_KEY: InjectKey[CustomElementPort] = InjectKey('webcompy-port-custom-element')
 ```
 
 Key: `webcompy.ports._keys:CUSTOM_ELEMENT_PORT_KEY` · Exports: `from webcompy.ports import CUSTOM_ELEMENT_PORT_KEY`
@@ -2453,7 +2453,7 @@ Return whether `node` is currently connected to a document.
 ### DOM_PORT_KEY
 
 ```python
-DOM_PORT_KEY = InjectKey[DOMPort]('webcompy-port-dom')
+DOM_PORT_KEY: InjectKey[DOMPort] = InjectKey('webcompy-port-dom')
 ```
 
 Key: `webcompy.ports._keys:DOM_PORT_KEY` · Exports: `from webcompy.ports import DOM_PORT_KEY`
@@ -2994,7 +2994,7 @@ Set the document title (`document.title`).
 ### EVENT_SOURCE_PORT_KEY
 
 ```python
-EVENT_SOURCE_PORT_KEY = InjectKey[EventSourcePort]('webcompy-port-event-source')
+EVENT_SOURCE_PORT_KEY: InjectKey[EventSourcePort] = InjectKey('webcompy-port-event-source')
 ```
 
 Key: `webcompy.ports._keys:EVENT_SOURCE_PORT_KEY` · Exports: `from webcompy.ports import EVENT_SOURCE_PORT_KEY`
@@ -3046,7 +3046,7 @@ Open an SSE connection for `url` and the named `events`.
 ### FETCH_MIDDLEWARE_KEY
 
 ```python
-FETCH_MIDDLEWARE_KEY = InjectKey[FetchMiddlewareRegistry]('webcompy-fetch-middleware')
+FETCH_MIDDLEWARE_KEY: InjectKey[FetchMiddlewareRegistry] = InjectKey('webcompy-fetch-middleware')
 ```
 
 Key: `webcompy.ports._keys:FETCH_MIDDLEWARE_KEY` · Exports: `from webcompy.ports import FETCH_MIDDLEWARE_KEY`
@@ -3056,7 +3056,7 @@ Injection key for the per-context `FetchMiddlewareRegistry`.
 ### FETCH_PORT_KEY
 
 ```python
-FETCH_PORT_KEY = InjectKey[FetchPort]('webcompy-port-fetch')
+FETCH_PORT_KEY: InjectKey[FetchPort] = InjectKey('webcompy-port-fetch')
 ```
 
 Key: `webcompy.ports._keys:FETCH_PORT_KEY` · Exports: `from webcompy.ports import FETCH_PORT_KEY`
@@ -3288,7 +3288,7 @@ Abort the underlying request and mark the stream closed.
 ### FFI_PORT_KEY
 
 ```python
-FFI_PORT_KEY = InjectKey[FFIPort]('webcompy-port-ffi')
+FFI_PORT_KEY: InjectKey[FFIPort] = InjectKey('webcompy-port-ffi')
 ```
 
 Key: `webcompy.ports._keys:FFI_PORT_KEY` · Exports: `from webcompy.ports import FFI_PORT_KEY`
@@ -3379,7 +3379,7 @@ Convert a Python dict to a plain JavaScript object.
 ### HISTORY_PORT_KEY
 
 ```python
-HISTORY_PORT_KEY = InjectKey[HistoryPort]('webcompy-port-history')
+HISTORY_PORT_KEY: InjectKey[HistoryPort] = InjectKey('webcompy-port-history')
 ```
 
 Key: `webcompy.ports._keys:HISTORY_PORT_KEY` · Exports: `from webcompy.ports import HISTORY_PORT_KEY`
@@ -3538,7 +3538,7 @@ Current path value (reactive).
 ### HOST_PORT_KEY
 
 ```python
-HOST_PORT_KEY = InjectKey[HostPort]('webcompy-port-host')
+HOST_PORT_KEY: InjectKey[HostPort] = InjectKey('webcompy-port-host')
 ```
 
 Key: `webcompy.ports._keys:HOST_PORT_KEY` · Exports: `from webcompy.ports import HOST_PORT_KEY`
@@ -3687,7 +3687,7 @@ Load an embedded UTF-8 text resource from memory.
 ### MARKDOWN_PORT_KEY
 
 ```python
-MARKDOWN_PORT_KEY = InjectKey[MarkdownPort]('webcompy-port-markdown')
+MARKDOWN_PORT_KEY: InjectKey[MarkdownPort] = InjectKey('webcompy-port-markdown')
 ```
 
 Key: `webcompy.ports._keys:MARKDOWN_PORT_KEY` · Exports: `from webcompy.ports import MARKDOWN_PORT_KEY`, `from webcompy.template import MARKDOWN_PORT_KEY`
@@ -3725,7 +3725,7 @@ Render Markdown source text to HTML.
 ### MEDIA_QUERY_PORT_KEY
 
 ```python
-MEDIA_QUERY_PORT_KEY = InjectKey[MediaQueryPort]('webcompy-port-media-query')
+MEDIA_QUERY_PORT_KEY: InjectKey[MediaQueryPort] = InjectKey('webcompy-port-media-query')
 ```
 
 Key: `webcompy.ports._keys:MEDIA_QUERY_PORT_KEY` · Exports: `from webcompy.ports import MEDIA_QUERY_PORT_KEY`
@@ -3763,7 +3763,7 @@ Return whether the user prefers reduced motion.
 ### RESOURCE_PORT_KEY
 
 ```python
-RESOURCE_PORT_KEY = InjectKey[ResourcePort]('webcompy-port-resource')
+RESOURCE_PORT_KEY: InjectKey[ResourcePort] = InjectKey('webcompy-port-resource')
 ```
 
 Key: `webcompy.ports._keys:RESOURCE_PORT_KEY` · Exports: `from webcompy.ports import RESOURCE_PORT_KEY`
@@ -4883,7 +4883,7 @@ Open a websocket connection.
 ### TRANSITION_PORT_KEY
 
 ```python
-TRANSITION_PORT_KEY = InjectKey[TransitionPort]('webcompy-port-transition')
+TRANSITION_PORT_KEY: InjectKey[TransitionPort] = InjectKey('webcompy-port-transition')
 ```
 
 Key: `webcompy.ports._keys:TRANSITION_PORT_KEY` · Exports: `from webcompy.ports import TRANSITION_PORT_KEY`
@@ -5388,7 +5388,7 @@ Return the concatenated text content.
 ### WEBSOCKET_PORT_KEY
 
 ```python
-WEBSOCKET_PORT_KEY = InjectKey[WebSocketPort]('webcompy-port-websocket')
+WEBSOCKET_PORT_KEY: InjectKey[WebSocketPort] = InjectKey('webcompy-port-websocket')
 ```
 
 Key: `webcompy.ports._keys:WEBSOCKET_PORT_KEY` · Exports: `from webcompy.ports import WEBSOCKET_PORT_KEY`

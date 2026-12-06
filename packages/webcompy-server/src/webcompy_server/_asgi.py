@@ -332,6 +332,8 @@ def _make_rpc_ws_route(registry: ProcedureRegistry, path: str) -> WebSocketRoute
 
 
 def _build_rpc_routes(app: WebComPyApp) -> tuple[list[BaseRoute], list[str]]:
+    if app._rpc_registry is None:
+        return [], []
     rpc_routes: list[BaseRoute] = []
     rpc_mount_prefixes: list[str] = []
     rpc_registry = app.rpc

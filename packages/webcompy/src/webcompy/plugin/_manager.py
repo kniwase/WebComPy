@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from webcompy.app._config import PluginScript
 from webcompy.plugin._plugin import WebComPyPlugin, WebComPyPluginException
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
+    from webcompy.app._config import PluginScript
     from webcompy.app._render_context import RenderContext
 
 
