@@ -16,7 +16,7 @@
 
 ## 4. End-to-End Integration, Spec Sync, and Verification Gates
 
-- [ ] 4.1 Run the full verification suite (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `python3 scripts/check-browser-imports.py`, `python3 scripts/check-docstrings.py`, `uv run pydoclint packages/`, `uv run python scripts/generate_api_reference.py --check`, `uv run python scripts/generate_docs_search_index.py --check`, `python3 scripts/check_llms_docs.py`, `python3 scripts/check-doc-spec-refs.py`, `uv run python -m pytest tests/ --tb=short -q`, and `bash scripts/run-browser-tests.sh --probes`) and confirm zero failures.
+- [x] 4.1 Run the full verification suite (`uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `python3 scripts/check-browser-imports.py`, `python3 scripts/check-docstrings.py`, `uv run pydoclint packages/`, `uv run python scripts/generate_api_reference.py --check`, `uv run python scripts/generate_docs_search_index.py --check`, `python3 scripts/check_llms_docs.py`, `python3 scripts/check-doc-spec-refs.py`, `uv run python -m pytest tests/ --tb=short -q`, and `bash scripts/run-browser-tests.sh --probes`) and confirm zero failures.
 - [ ] 4.2 After code review approval, sync delta specs (`browser-api`, `json-rpc`, `browser-probes`) into `openspec/specs/`, update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` (File -> Spec mapping for `utils/`, `logging.py`, `aio/`, `webcompy/rpc/_envelope.py`, `webcompy/rpc/_dispatch.py`, and worker messaging probe invariant notes), and verify `npx --yes @fission-ai/openspec@latest validate --specs` and `python3 scripts/check-doc-spec-refs.py` pass.
 
 ## Workflow follow-up
