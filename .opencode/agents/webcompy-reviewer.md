@@ -2,18 +2,43 @@
 name: webcompy-reviewer
 description: Automated CI code reviewer — reviews pull request diffs against OpenSpec specs using the webcompy-review skill. Invoked by the GitHub Actions AI Code Review job (--agent webcompy-reviewer).
 mode: all
-permission:
-  edit:
-    "*": deny
-    ".tmp/*": allow
-    ".workspace/*": allow
-  bash:
-    "git commit*": deny
-    "git push*": deny
-    "gh pr merge*": deny
-    "gh pr review*": deny
-    "curl": deny
-    "rm -rf *": deny
+permissions:
+  - action: external_directory
+    resource: "*"
+    effect: deny
+  - action: external_directory
+    resource: "~/.local/share/opencode/tool-output/*"
+    effect: allow
+  - action: external_directory
+    resource: "~/.local/share/opencode/shell/*"
+    effect: allow
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: edit
+    resource: ".tmp/*"
+    effect: allow
+  - action: edit
+    resource: ".workspace/*"
+    effect: allow
+  - action: shell
+    resource: "git commit*"
+    effect: deny
+  - action: shell
+    resource: "git push*"
+    effect: deny
+  - action: shell
+    resource: "gh pr merge*"
+    effect: deny
+  - action: shell
+    resource: "gh pr review*"
+    effect: deny
+  - action: shell
+    resource: "curl *"
+    effect: deny
+  - action: shell
+    resource: "rm -rf *"
+    effect: deny
 ---
 
 You are a WebComPy-specialized code reviewer. WebComPy is a Python frontend framework running in the browser via PyScript (Emscripten). It is a dual-environment codebase: browser (PyScript/Emscripten with DOM access) and server (CPython for CLI, dev server, SSG). Both share the same source. Framework behavior is thoroughly specified in `openspec/specs/`.
