@@ -480,7 +480,6 @@ jobs:
       cancel-in-progress: true
 
     permissions:
-      id-token: write
       contents: read
       pull-requests: write
       issues: write  # required for POST/PATCH to /issues/{number}/comments via gh api
