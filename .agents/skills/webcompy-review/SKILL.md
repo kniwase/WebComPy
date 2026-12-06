@@ -132,12 +132,12 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Template Binder Component Tag Resolution** — `template-engine/spec.md`
 - **Forms** — `forms/spec.md`
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
-- **Probe Authority & Hard Gate** — `browser-probes/spec.md`
+- **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
 - **PyExec Harness Confinement** — `inspect-pyexec/spec.md`
 - **No Overview Gap List** — `overview/spec.md`
 - **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
-- **Emscripten vs. PyScript Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
+- **Emscripten, Main-Thread PyScript, and Worker Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `demo-iframe-isolation/spec.md`
