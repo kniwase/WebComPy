@@ -931,6 +931,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "ENVIRONMENT",
             "IS_EMSCRIPTEN",
             "is_json_seriarizable",
+            "IS_WORKER",
             "kebab_to_pascal",
             "kebab_to_snake",
             "pascal_to_kebab",
