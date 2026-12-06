@@ -319,6 +319,7 @@ def create_asgi_app(
         pwa_enabled=pwa_enabled,
         asset_hashes=None if artifacts.dev_mode else artifacts.asset_hashes,
         resource_version=None if artifacts.dev_mode else artifacts.resource_version,
+        runtime_asset_files=tuple(sorted(artifacts.runtime_asset_files)) if artifacts.runtime_asset_files else None,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML

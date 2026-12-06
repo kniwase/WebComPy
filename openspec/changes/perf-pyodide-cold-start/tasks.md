@@ -16,7 +16,7 @@
 
 ## 4. `<head>` Preload & Modulepreload Hint Injection
 
-- [ ] 4.1 Add optional `runtime_asset_files: Sequence[str] | None = None` to `generate_html()` in `packages/webcompy-server/src/webcompy_server/_html.py`, forward it from `webcompy_cli/_server.py` and `webcompy_server/_asgi.py` (from `manifest.runtime_asset_files`), emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints for local (including hashed `core-*.js` chunks) and CDN serving modes, regenerate API reference docs (`python3 scripts/generate_api_reference.py`), and add unit tests in `tests/test_html_generation.py`.
+- [x] 4.1 Add optional `runtime_asset_files: Sequence[str] | None = None` to `generate_html()` in `packages/webcompy-server/src/webcompy_server/_html.py`, forward it from `webcompy_cli/_server.py` and `webcompy_server/_asgi.py` (from `manifest.runtime_asset_files`), emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints for local (including hashed `core-*.js` chunks) and CDN serving modes, regenerate API reference docs (`python3 scripts/generate_api_reference.py`), and add unit tests in `tests/test_html_generation.py`.
 
 ## 5. Deterministic `.zip` Archive Builder & Zero-`micropip` `files` Boot Path
 

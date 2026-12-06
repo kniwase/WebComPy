@@ -145,6 +145,7 @@ async def generate_html(
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
+    runtime_asset_files: Sequence[str] | None = None,
 )
 ```
 
@@ -158,17 +159,18 @@ Generate the full HTML document for the application.
 - `app_package_name`: Importable name of the app package.
 - `dev_mode`: Whether to inject dev-server reload support.
 - `prerender`: Whether to prerender the app root and inject hydration data.
-- `wheel_filename`: Filename of the app package wheel.
+- `wheel_filename`: Filename of the app package wheel or zip archive.
 - `pyodide_package_names`: Extra Pyodide packages to include.
 - `wasm_local_urls`: Mapping of package names to local WASM URLs.
 - `lockfile_url`: URL of the Pyodide lock file when serving remotely.
 - `runtime_serving`: How the PyScript runtime is served.
-- `extra_wheel_filenames`: Additional wheel filenames to preload.
+- `extra_wheel_filenames`: Additional archive filenames to preload.
 - `app_package_path`: Filesystem path of the app package for template resolution.
 - `pwa_enabled`: Whether to inject PWA manifest and worker registration.
 - `asset_hashes`: Optional mapping of relative asset paths (without leading slash) to short content hashes appended as `?v=<hash>` to matching same-origin `<link href>` and `<script src>` URLs.
 - `resource_version`: Optional aggregate digest for allow-listed package resources, emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
 - `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
+- `runtime_asset_files`: Optional relative runtime asset filenames used to emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints in `<head>`.
 
 **Returns:** Rendered HTML string for the document.
 

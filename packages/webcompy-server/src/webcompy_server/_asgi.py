@@ -753,6 +753,7 @@ def _build_prebuilt_serving_components(
         asset_hashes=dict(manifest.asset_hashes) if manifest.asset_hashes else None,
         resource_version=manifest.resource_version,
         preloaded_loading_template=manifest.loading_template_html,
+        runtime_asset_files=manifest.runtime_asset_files if manifest.runtime_serving == "local" else None,
     )
 
     hash_cache: list[str] = []
