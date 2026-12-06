@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -207,7 +207,10 @@ class TestDispatchPayloadCore:
 
         captured_buffers: list[bytes] = []
 
-        def _offloading_encoder(value: Any, type_handlers: dict[Any, Any]) -> tuple[Any, dict[str, str] | None]:
+        def _offloading_encoder(
+            value: Any,
+            type_handlers: Mapping[type, tuple[str, Callable[[Any], Any]]],
+        ) -> tuple[Any, dict[str, str] | None]:
             if isinstance(value, CustomParams):
                 captured_buffers.append(value.val.tag.encode("utf-8"))
                 return {"val": {"tag": "offloaded"}}, {"/val": custom_tag}
@@ -387,3 +390,72 @@ class TestStreamDispatchAndRunner:
         assert hang_done == []
         assert hang_errs == []
         assert closed_flags == ["rpc_err_closed", "unhandled_closed", "cancelled_closed"]
+
+    @pytest.mark.asyncio
+    async def test_sync_stream_error_and_cancellation_close_generator(self) -> None:
+        registry = ProcedureRegistry()
+        closed_flags: list[str] = []
+
+        def _sync_fail(_p: EmptyParams) -> Iterator[int]:
+            try:
+                yield 1
+                raise RpcError(-32002, "sync domain failure", {"step": 1})
+            finally:
+                closed_flags.append("sync_err_closed")
+
+        def _sync_hang(_p: EmptyParams) -> Iterator[int]:
+            try:
+                yield from range(100)
+            finally:
+                closed_flags.append("sync_cancelled_closed")
+
+        registry.bind(StreamingProcedure("sync_fail", EmptyParams, int), _sync_fail)
+        registry.bind(StreamingProcedure("sync_hang", EmptyParams, int), _sync_hang)
+
+        fail_call = _classify_stream_call(
+            {"jsonrpc": "2.0", "method": "sync_fail", "params": {}, "id": 1, "stream": True},
+            registry,
+        )
+        assert fail_call is not None and not isinstance(fail_call, dict)
+        got_items: list[Any] = []
+        got_done: list[bool] = []
+        got_errs: list[tuple[int, str, Any, bool]] = []
+        await run_stream_call(
+            fail_call,
+            registry,
+            on_item=lambda d, _m: got_items.append(d),
+            on_done=lambda: got_done.append(True),
+            on_error=lambda c, m, d, r: got_errs.append((c, m, d, r)),
+        )
+        assert got_items == [1]
+        assert got_done == []
+        assert got_errs == [(-32002, "sync domain failure", {"step": 1}, True)]
+
+        hang_call = _classify_stream_call(
+            {"jsonrpc": "2.0", "method": "sync_hang", "params": {}, "id": 2, "stream": True},
+            registry,
+        )
+        assert hang_call is not None and not isinstance(hang_call, dict)
+        hang_items: list[Any] = []
+        first_seen = asyncio.Event()
+
+        def _on_sync_item(data: Any, _meta: dict[str, str] | None) -> None:
+            hang_items.append(data)
+            first_seen.set()
+
+        task = asyncio.create_task(
+            run_stream_call(
+                hang_call,
+                registry,
+                on_item=_on_sync_item,
+                on_done=lambda: None,
+                on_error=lambda _c, _m, _d, _r: None,
+            )
+        )
+        await first_seen.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert hang_items == [0]
+        assert closed_flags == ["sync_err_closed", "sync_cancelled_closed"]

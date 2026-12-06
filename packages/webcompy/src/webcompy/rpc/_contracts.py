@@ -800,9 +800,9 @@ async def _dispatch_http_batch(
         entries: ``(method, params, result_type)`` triples in call order.
         extra_headers: Headers merged onto the fixed transport headers.
         return_exceptions: Collect failures instead of raising.
-        encode: ``_encode_params`` from the client module.
+        encode: ``_encode_params`` from the envelope module.
         post: ``_post_envelope`` from the client module.
-        resolve: ``_resolve_single`` from the client module.
+        resolve: ``_resolve_single`` from the envelope module.
 
     Returns:
         Resolved results in call order; ``RpcError`` entries when

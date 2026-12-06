@@ -51,9 +51,9 @@ The `webcompy.logging` module SHALL route log calls (`debug`, `info`, `warn`, `w
 
 ### Requirement: Worker async scheduling shall run on the worker event loop
 
-Inside a PyScript Web Worker (`IS_WORKER == True`), `webcompy.aio.aio_run` SHALL schedule coroutines directly onto the running event loop with task reference retention and SHALL NOT emit `RenderContext` DI warnings or invoke `asyncio.run()`.
+Inside a PyScript Web Worker (`IS_WORKER == True`), `webcompy.aio._aio.aio_run` SHALL schedule coroutines directly onto the running event loop with task reference retention and SHALL NOT emit `RenderContext` DI warnings or invoke `asyncio.run()`.
 
 #### Scenario: Scheduling async work with aio_run inside a PyScript Web Worker
-- **WHEN** worker code passes a coroutine to `webcompy.aio.aio_run` while `IS_WORKER` is `True`
+- **WHEN** worker code passes a coroutine to `webcompy.aio._aio.aio_run` while `IS_WORKER` is `True`
 - **THEN** the coroutine SHALL be scheduled onto the active worker event loop and retained until completion
 - **AND** no missing-render-context warning SHALL be logged and `asyncio.run()` SHALL NOT be called

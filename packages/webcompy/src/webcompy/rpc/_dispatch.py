@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeAlias
 
@@ -22,10 +22,16 @@ from webcompy.rpc._registry import ProcedureInfo, ProcedureRegistry
 
 _logger = logging.getLogger(__name__)
 
-ResultEncoder: TypeAlias = Callable[[Any, dict[Any, Any]], tuple[Any, dict[str, str] | None]]
+ResultEncoder: TypeAlias = Callable[
+    [Any, Mapping[type, tuple[str, Callable[[Any], Any]]]],
+    tuple[Any, dict[str, str] | None],
+]
 
 
-def _default_result_encoder(value: Any, type_handlers: dict[Any, Any]) -> tuple[Any, dict[str, str] | None]:
+def _default_result_encoder(
+    value: Any,
+    type_handlers: Mapping[type, tuple[str, Callable[[Any], Any]]],
+) -> tuple[Any, dict[str, str] | None]:
     return encode_with_meta(value, type_handlers=type_handlers)
 
 

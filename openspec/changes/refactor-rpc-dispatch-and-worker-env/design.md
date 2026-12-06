@@ -4,14 +4,14 @@
 
 See `proposal.md` (`Why`) for motivation. WebComPy's architecture keeps component rendering and DOM reactivity on the Pyodide main thread while delegating heavy computation and third-party WASM/pure-Python dependencies to dedicated Pyodide Web Workers (`type="pyodide"`) in subsequent changes without requiring `COOP`/`COEP` headers or `SharedArrayBuffer`. Supporting typed procedure calls in a browser Web Worker requires two clean foundational changes before introducing `WorkerPort`/`WorkerDefinition`/`WorkerClient`:
 
-1. **Worker runtime detection & main-thread API isolation**: Over 60 sites across `packages/webcompy/src/webcompy/` gate browser DOM/window/hydration behavior on `ENVIRONMENT == "pyscript"`. Currently, `webcompy.utils._environment` marks every Emscripten runtime where `pyscript` is importable as `ENVIRONMENT = "pyscript"`, and `webcompy.logging` unconditionally reads `pyscript.context.window.console` when `ENVIRONMENT == "pyscript"`. Inside a Pyodide Web Worker, `window` and `document` do not exist (`context.window` touches main-thread proxy mechanics requiring COI/`SharedArrayBuffer` unless avoided), and `RenderContext` / DI scopes do not exist for `webcompy.aio.aio_run`.
+1. **Worker runtime detection & main-thread API isolation**: Over 60 sites across `packages/webcompy/src/webcompy/` gate browser DOM/window/hydration behavior on `ENVIRONMENT == "pyscript"`. Currently, `webcompy.utils._environment` marks every Emscripten runtime where `pyscript` is importable as `ENVIRONMENT = "pyscript"`, and `webcompy.logging` unconditionally reads `pyscript.context.window.console` when `ENVIRONMENT == "pyscript"`. Inside a Pyodide Web Worker, `window` and `document` do not exist (`context.window` touches main-thread proxy mechanics requiring COI/`SharedArrayBuffer` unless avoided), and `RenderContext` / DI scopes do not exist for `webcompy.aio._aio.aio_run`.
 2. **Transport-neutral JSON-RPC codec & dispatcher extraction**: `webcompy_server.rpc._dispatcher` and `_streams.py` mix Starlette ASGI/HTTP/WebSocket mechanics with pure-Python JSON-RPC 2.0 envelope validation, parameter decoding, meta allowlist checks, procedure invocation, and streaming generator cleanup. Meanwhile `webcompy/rpc/_ws_client.py` and `_contracts.py` import `_encode_params` and `_resolve_single` privately from HTTP-specific `webcompy/rpc/_client.py`. Extracting the transport-neutral layers into `webcompy.rpc` lets both the server endpoints and future in-browser workers share identical semantics.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - Distinguish all four runtime environments cleanly via `IS_EMSCRIPTEN`, `IS_WORKER`, and `ENVIRONMENT` without breaking any existing `if ENVIRONMENT == "pyscript":` or `if browser:` guard.
-- Keep `webcompy` imports, `webcompy.logging`, and `webcompy.aio.aio_run` error-free and warning-free inside a non-COI Pyodide Web Worker (`sync_main_only=True`).
+- Keep `webcompy` imports, `webcompy.logging`, and `webcompy.aio._aio.aio_run` error-free and warning-free inside a non-COI Pyodide Web Worker (`sync_main_only=True`).
 - Codify non-COI `PyWorker` startup, `MessageChannel` `port2` ownership transfer, bidirectional messaging, `ArrayBuffer` `Transferable` transfer, `worker.terminate()`, and worker-side `IS_WORKER`/`webcompy.logging` behavior in a hard-gate browser probe on pinned PyScript (`2026.7.3`).
 - Extract transport-neutral client codecs (`webcompy/rpc/_envelope.py`) and transport-neutral dispatch + shared stream execution (`webcompy/rpc/_dispatch.py`) with zero `webcompy-server` or Starlette imports, preserving all existing `webcompy_server.rpc` and `webcompy.rpc` exports and tests.
 
@@ -43,7 +43,7 @@ See `proposal.md` (`Why`) for motivation. WebComPy's architecture keeps componen
 - **Alternatives Considered**:
   - Introducing `ENVIRONMENT = "pyscript_worker"` as a third string literal. Rejected because 60+ guards already branch cleanly on `ENVIRONMENT == "pyscript"` (`True` for DOM/window/hydration main-thread, `"other"` elsewhere); adding a third `ENVIRONMENT` literal would weaken `Literal["pyscript", "other"]` typing for every consumer without benefit.
 
-### 2. Worker-Safe `webcompy.logging` and `webcompy.aio.aio_run`
+### 2. Worker-Safe `webcompy.logging` and `webcompy.aio._aio.aio_run`
 - **Decision**:
   - **`webcompy/logging.py`**: When `ENVIRONMENT == "pyscript"`, retain `context.window.console`. Add `elif IS_WORKER:` importing `js` and assigning `_handler = js.console` directly (never touching `pyscript.context.window`), falling through to `_getLogger("uvicorn")` on non-PyScript runtimes.
   - **`webcompy/aio/_aio.py`**: Keep `_aio_run_browser` (`ENVIRONMENT == "pyscript"`) and `_aio_run_server` otherwise, and select `_aio_run_worker` when `IS_WORKER` is `True`:
