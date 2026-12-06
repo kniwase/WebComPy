@@ -155,6 +155,35 @@ class TestCheckDocstringsAndSurface:
         assert surface["sample_pkg._defs:shared_type"].exports == (("sample_pkg.sub", "shared_type"),)
         assert "sample_pkg._defs:type_only_fn" not in surface
 
+    def test_pep562_lazy_init_reexports_collected_when_in_dunder_all(self, tmp_path: Path) -> None:
+        pkg = tmp_path / "lazy_pkg"
+        pkg.mkdir(parents=True)
+        (pkg / "__init__.py").write_text(
+            '"""Lazy package."""\n\n'
+            "from typing import TYPE_CHECKING\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from ._defs import exported_fn, helper_only\n\n"
+            "def __getattr__(name: str):\n"
+            "    raise AttributeError(name)\n\n"
+            '__all__ = ["exported_fn"]\n',
+            encoding="utf-8",
+        )
+        (pkg / "_defs.py").write_text(
+            '"""Defs."""\n\n'
+            "def exported_fn() -> None:\n"
+            '    """Exported lazily."""\n\n'
+            "def helper_only() -> None:\n"
+            '    """Not exported in __all__."""\n',
+            encoding="utf-8",
+        )
+
+        surf = _load_api_surface()
+        surface = surf.collect_public_surface(roots=[pkg], important_internals=[])
+
+        assert "lazy_pkg._defs:exported_fn" in surface
+        assert surface["lazy_pkg._defs:exported_fn"].exports == (("lazy_pkg", "exported_fn"),)
+        assert "lazy_pkg._defs:helper_only" not in surface
+
 
 class TestApiReferenceGenerator:
     def _fixture_pages(self):

@@ -748,7 +748,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "headings": (
             "Dependency classification",
             "Runtime, WASM, and dependency serving matrix",
-            "Wheel modes: bundled vs split",
+            "Package delivery: zero-micropip .zip files mode vs .whl wheels",
             "Prebuilt deployment & edge asset offload",
             "Cache integrity and .webcompy_modules/",
             "Offline and firewall deployment checklist",

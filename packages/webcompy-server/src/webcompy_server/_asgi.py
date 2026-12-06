@@ -332,6 +332,8 @@ def _make_rpc_ws_route(registry: ProcedureRegistry, path: str) -> WebSocketRoute
 
 
 def _build_rpc_routes(app: WebComPyApp) -> tuple[list[BaseRoute], list[str]]:
+    if app._rpc_registry is None:
+        return [], []
     rpc_routes: list[BaseRoute] = []
     rpc_mount_prefixes: list[str] = []
     rpc_registry = app.rpc
@@ -751,6 +753,7 @@ def _build_prebuilt_serving_components(
         asset_hashes=dict(manifest.asset_hashes) if manifest.asset_hashes else None,
         resource_version=manifest.resource_version,
         preloaded_loading_template=manifest.loading_template_html,
+        runtime_asset_files=manifest.runtime_asset_files if manifest.runtime_serving == "local" else None,
     )
 
     hash_cache: list[str] = []

@@ -17,8 +17,10 @@ from webcompy.elements import ErrorBoundary, html
 from webcompy.router import Router, RouterContext, RouterView
 from webcompy_cli import prebuild_app
 from webcompy_cli._exception import WebComPyCliException
+from webcompy_cli._pyodide_lock import get_pyodide_version
 from webcompy_cli.config import ManifestConfig, PWAConfig, StaticRoute, WebComPyBuildConfig
 from webcompy_server import create_prebuilt_asgi_app, load_prebuild_manifest
+from webcompy_server._html import PYSCRIPT_VERSION
 
 
 def _make_project(
@@ -33,6 +35,11 @@ def _make_project(
     pkg_dir = tmp_path / pkg_name
     pkg_dir.mkdir(parents=True, exist_ok=True)
     (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+    lock_cache = (
+        pkg_dir / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{get_pyodide_version(PYSCRIPT_VERSION)}.json"
+    )
+    lock_cache.parent.mkdir(parents=True, exist_ok=True)
+    lock_cache.write_text(json.dumps({"packages": {}}), encoding="utf-8")
 
     (pkg_dir / "static").mkdir(exist_ok=True)
     if with_static:

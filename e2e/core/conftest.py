@@ -258,8 +258,8 @@ def static_site():
     wheel_dir = dist_dir / "_webcompy-app-package"
     assert wheel_dir.exists(), f"Wheel dir not created: {wheel_dir}"
 
-    wheel_files = list(wheel_dir.glob("*.whl"))
-    assert len(wheel_files) >= 1, f"Expected at least 1 wheel, found {len(wheel_files)}: {wheel_files}"
+    wheel_files = list(wheel_dir.glob("*.zip"))
+    assert len(wheel_files) >= 1, f"Expected at least 1 archive, found {len(wheel_files)}: {wheel_files}"
 
     yield dist_dir, wheel_files[0], app_dir.name
 
@@ -308,9 +308,9 @@ def split_static_site():
     wheel_dir = dist_dir / "_webcompy-app-package"
     assert wheel_dir.exists(), f"Wheel dir not created: {wheel_dir}"
 
-    wheel_files = list(wheel_dir.glob("*.whl"))
+    wheel_files = list(wheel_dir.glob("*.zip"))
     assert len(wheel_files) == 2, (
-        f"Expected exactly 2 wheels in split mode, found {len(wheel_files)}: {[f.name for f in wheel_files]}"
+        f"Expected exactly 2 archives in split mode, found {len(wheel_files)}: {[f.name for f in wheel_files]}"
     )
 
     app_wheel = next(

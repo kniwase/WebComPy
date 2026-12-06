@@ -709,6 +709,13 @@ def test_demo_shell_supports_theme_sync_and_auto_resize():
     assert "data-demo-auto-resize" in shell_html
 
 
+def test_demo_shell_supports_zip_files_inheritance():
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert "Object.keys(config.files)" in shell_html
+    assert 'wheel.endsWith(".zip")' in shell_html
+    assert '"./*"' in shell_html
+
+
 def test_routing_demo_initial_path_and_component_scoped_styles():
     with mock_app_run():
         from static._demos.routing.app import (

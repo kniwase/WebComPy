@@ -145,6 +145,7 @@ async def generate_html(
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
+    runtime_asset_files: Sequence[str] | None = None,
 )
 ```
 
@@ -158,17 +159,18 @@ Generate the full HTML document for the application.
 - `app_package_name`: Importable name of the app package.
 - `dev_mode`: Whether to inject dev-server reload support.
 - `prerender`: Whether to prerender the app root and inject hydration data.
-- `wheel_filename`: Filename of the app package wheel.
+- `wheel_filename`: Filename of the app package wheel or zip archive.
 - `pyodide_package_names`: Extra Pyodide packages to include.
 - `wasm_local_urls`: Mapping of package names to local WASM URLs.
 - `lockfile_url`: URL of the Pyodide lock file when serving remotely.
 - `runtime_serving`: How the PyScript runtime is served.
-- `extra_wheel_filenames`: Additional wheel filenames to preload.
+- `extra_wheel_filenames`: Additional archive filenames to preload.
 - `app_package_path`: Filesystem path of the app package for template resolution.
 - `pwa_enabled`: Whether to inject PWA manifest and worker registration.
 - `asset_hashes`: Optional mapping of relative asset paths (without leading slash) to short content hashes appended as `?v=<hash>` to matching same-origin `<link href>` and `<script src>` URLs.
 - `resource_version`: Optional aggregate digest for allow-listed package resources, emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
 - `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
+- `runtime_asset_files`: Optional relative runtime asset filenames used to emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints in `<head>`.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -404,10 +406,10 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `app_package_name`: Importable name of the application package.
 - `app_version`: Application version used for wheel/cache keys.
 - `base_url`: Normalized application base URL (e.g. `"/"` or `"/app/"`).
-- `wheel_mode`: Wheel bundling mode (`"bundled"` or `"split"`).
-- `wheel_filename`: Filename of the generated application wheel.
-- `fw_wheel_filename`: Filename of the framework wheel in split mode, else `""`.
-- `extra_wheel_filenames`: Additional wheel filenames in split mode, or `None`.
+- `wheel_mode`: Browser package bundling mode (`"bundled"` or `"split"`).
+- `wheel_filename`: Filename of the generated application wheel or zip archive.
+- `fw_wheel_filename`: Filename of the framework archive in split mode, else `""`.
+- `extra_wheel_filenames`: Additional archive filenames in split mode, or `None`.
 - `pyodide_package_names`: Additional Pyodide/WASM package names.
 - `wasm_serving`: WASM package serving mode (`"cdn"` or `"local"`).
 - `wasm_asset_files`: Mapping from package name to local wheel filename.
@@ -436,10 +438,10 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `app_package_name`: Importable application package name.
 - `app_version`: Resolved application version string.
 - `base_url`: Normalized application base URL.
-- `wheel_mode`: Wheel bundling mode (`"bundled"` or `"split"`).
-- `wheel_filename`: Application wheel filename.
-- `fw_wheel_filename`: Framework wheel filename in split mode, else empty string.
-- `extra_wheel_filenames`: Extra preloaded wheel filenames, or `None`.
+- `wheel_mode`: Browser package bundling mode (`"bundled"` or `"split"`).
+- `wheel_filename`: Application wheel or zip archive filename.
+- `fw_wheel_filename`: Framework archive filename in split mode, else empty string.
+- `extra_wheel_filenames`: Extra preloaded archive filenames, or `None`.
 - `pyodide_package_names`: Extra Pyodide/WASM packages loaded by PyScript.
 - `wasm_serving`: Local or CDN WASM serving mode.
 - `wasm_asset_files`: Immutable mapping of package names to wheel filenames.
@@ -2221,7 +2223,7 @@ The call is threaded through the current DI scope. Registrations remain visible 
 ### ASYNC_SCHEDULER_PORT_KEY
 
 ```python
-ASYNC_SCHEDULER_PORT_KEY = InjectKey[AsyncSchedulerPort]('webcompy-port-async-scheduler')
+ASYNC_SCHEDULER_PORT_KEY: InjectKey[AsyncSchedulerPort] = InjectKey('webcompy-port-async-scheduler')
 ```
 
 Key: `webcompy.ports._keys:ASYNC_SCHEDULER_PORT_KEY` · Exports: `from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY`
@@ -2277,7 +2279,7 @@ Schedule a coroutine as an `asyncio.Task`.
 ### COOKIE_PORT_KEY
 
 ```python
-COOKIE_PORT_KEY = InjectKey[CookiePort]('webcompy-port-cookie')
+COOKIE_PORT_KEY: InjectKey[CookiePort] = InjectKey('webcompy-port-cookie')
 ```
 
 Key: `webcompy.ports._keys:COOKIE_PORT_KEY` · Exports: `from webcompy.ports import COOKIE_PORT_KEY`
@@ -2370,7 +2372,7 @@ Set a cookie.
 ### CUSTOM_ELEMENT_PORT_KEY
 
 ```python
-CUSTOM_ELEMENT_PORT_KEY = InjectKey[CustomElementPort]('webcompy-port-custom-element')
+CUSTOM_ELEMENT_PORT_KEY: InjectKey[CustomElementPort] = InjectKey('webcompy-port-custom-element')
 ```
 
 Key: `webcompy.ports._keys:CUSTOM_ELEMENT_PORT_KEY` · Exports: `from webcompy.ports import CUSTOM_ELEMENT_PORT_KEY`
@@ -2453,7 +2455,7 @@ Return whether `node` is currently connected to a document.
 ### DOM_PORT_KEY
 
 ```python
-DOM_PORT_KEY = InjectKey[DOMPort]('webcompy-port-dom')
+DOM_PORT_KEY: InjectKey[DOMPort] = InjectKey('webcompy-port-dom')
 ```
 
 Key: `webcompy.ports._keys:DOM_PORT_KEY` · Exports: `from webcompy.ports import DOM_PORT_KEY`
@@ -2994,7 +2996,7 @@ Set the document title (`document.title`).
 ### EVENT_SOURCE_PORT_KEY
 
 ```python
-EVENT_SOURCE_PORT_KEY = InjectKey[EventSourcePort]('webcompy-port-event-source')
+EVENT_SOURCE_PORT_KEY: InjectKey[EventSourcePort] = InjectKey('webcompy-port-event-source')
 ```
 
 Key: `webcompy.ports._keys:EVENT_SOURCE_PORT_KEY` · Exports: `from webcompy.ports import EVENT_SOURCE_PORT_KEY`
@@ -3046,7 +3048,7 @@ Open an SSE connection for `url` and the named `events`.
 ### FETCH_MIDDLEWARE_KEY
 
 ```python
-FETCH_MIDDLEWARE_KEY = InjectKey[FetchMiddlewareRegistry]('webcompy-fetch-middleware')
+FETCH_MIDDLEWARE_KEY: InjectKey[FetchMiddlewareRegistry] = InjectKey('webcompy-fetch-middleware')
 ```
 
 Key: `webcompy.ports._keys:FETCH_MIDDLEWARE_KEY` · Exports: `from webcompy.ports import FETCH_MIDDLEWARE_KEY`
@@ -3056,7 +3058,7 @@ Injection key for the per-context `FetchMiddlewareRegistry`.
 ### FETCH_PORT_KEY
 
 ```python
-FETCH_PORT_KEY = InjectKey[FetchPort]('webcompy-port-fetch')
+FETCH_PORT_KEY: InjectKey[FetchPort] = InjectKey('webcompy-port-fetch')
 ```
 
 Key: `webcompy.ports._keys:FETCH_PORT_KEY` · Exports: `from webcompy.ports import FETCH_PORT_KEY`
@@ -3288,7 +3290,7 @@ Abort the underlying request and mark the stream closed.
 ### FFI_PORT_KEY
 
 ```python
-FFI_PORT_KEY = InjectKey[FFIPort]('webcompy-port-ffi')
+FFI_PORT_KEY: InjectKey[FFIPort] = InjectKey('webcompy-port-ffi')
 ```
 
 Key: `webcompy.ports._keys:FFI_PORT_KEY` · Exports: `from webcompy.ports import FFI_PORT_KEY`
@@ -3379,7 +3381,7 @@ Convert a Python dict to a plain JavaScript object.
 ### HISTORY_PORT_KEY
 
 ```python
-HISTORY_PORT_KEY = InjectKey[HistoryPort]('webcompy-port-history')
+HISTORY_PORT_KEY: InjectKey[HistoryPort] = InjectKey('webcompy-port-history')
 ```
 
 Key: `webcompy.ports._keys:HISTORY_PORT_KEY` · Exports: `from webcompy.ports import HISTORY_PORT_KEY`
@@ -3538,7 +3540,7 @@ Current path value (reactive).
 ### HOST_PORT_KEY
 
 ```python
-HOST_PORT_KEY = InjectKey[HostPort]('webcompy-port-host')
+HOST_PORT_KEY: InjectKey[HostPort] = InjectKey('webcompy-port-host')
 ```
 
 Key: `webcompy.ports._keys:HOST_PORT_KEY` · Exports: `from webcompy.ports import HOST_PORT_KEY`
@@ -3687,7 +3689,7 @@ Load an embedded UTF-8 text resource from memory.
 ### MARKDOWN_PORT_KEY
 
 ```python
-MARKDOWN_PORT_KEY = InjectKey[MarkdownPort]('webcompy-port-markdown')
+MARKDOWN_PORT_KEY: InjectKey[MarkdownPort] = InjectKey('webcompy-port-markdown')
 ```
 
 Key: `webcompy.ports._keys:MARKDOWN_PORT_KEY` · Exports: `from webcompy.ports import MARKDOWN_PORT_KEY`, `from webcompy.template import MARKDOWN_PORT_KEY`
@@ -3725,7 +3727,7 @@ Render Markdown source text to HTML.
 ### MEDIA_QUERY_PORT_KEY
 
 ```python
-MEDIA_QUERY_PORT_KEY = InjectKey[MediaQueryPort]('webcompy-port-media-query')
+MEDIA_QUERY_PORT_KEY: InjectKey[MediaQueryPort] = InjectKey('webcompy-port-media-query')
 ```
 
 Key: `webcompy.ports._keys:MEDIA_QUERY_PORT_KEY` · Exports: `from webcompy.ports import MEDIA_QUERY_PORT_KEY`
@@ -3763,7 +3765,7 @@ Return whether the user prefers reduced motion.
 ### RESOURCE_PORT_KEY
 
 ```python
-RESOURCE_PORT_KEY = InjectKey[ResourcePort]('webcompy-port-resource')
+RESOURCE_PORT_KEY: InjectKey[ResourcePort] = InjectKey('webcompy-port-resource')
 ```
 
 Key: `webcompy.ports._keys:RESOURCE_PORT_KEY` · Exports: `from webcompy.ports import RESOURCE_PORT_KEY`
@@ -4883,7 +4885,7 @@ Open a websocket connection.
 ### TRANSITION_PORT_KEY
 
 ```python
-TRANSITION_PORT_KEY = InjectKey[TransitionPort]('webcompy-port-transition')
+TRANSITION_PORT_KEY: InjectKey[TransitionPort] = InjectKey('webcompy-port-transition')
 ```
 
 Key: `webcompy.ports._keys:TRANSITION_PORT_KEY` · Exports: `from webcompy.ports import TRANSITION_PORT_KEY`
@@ -5388,7 +5390,7 @@ Return the concatenated text content.
 ### WEBSOCKET_PORT_KEY
 
 ```python
-WEBSOCKET_PORT_KEY = InjectKey[WebSocketPort]('webcompy-port-websocket')
+WEBSOCKET_PORT_KEY: InjectKey[WebSocketPort] = InjectKey('webcompy-port-websocket')
 ```
 
 Key: `webcompy.ports._keys:WEBSOCKET_PORT_KEY` · Exports: `from webcompy.ports import WEBSOCKET_PORT_KEY`

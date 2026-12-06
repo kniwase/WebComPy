@@ -267,7 +267,11 @@
         if (parentScript) {
           const raw = parentScript.getAttribute("config").replace(/&quot;/g, '"');
           const config = JSON.parse(raw);
-          wheel = config.packages.find(function (pkg) { return pkg.indexOf("webcompy-") !== -1; }) || "";
+          const candidateArchives = [
+            ...(Array.isArray(config.packages) ? config.packages : []),
+            ...(config.files && typeof config.files === "object" ? Object.keys(config.files) : []),
+          ];
+          wheel = candidateArchives.find(function (pkg) { return pkg.indexOf("webcompy-") !== -1; }) || "";
           parentInterpreter = config.interpreter || "";
           parentLockfileUrl = config.lockFileURL || "";
         }
@@ -300,10 +304,16 @@
     }
 
     const extra = APP_PACKAGES[app];
-    const config = {
-      packages: [wheel, ...extra],
-      experimental_create_proxy: "auto",
-    };
+    const config = wheel.endsWith(".zip")
+      ? {
+          files: { [wheel]: "./*" },
+          experimental_create_proxy: "auto",
+          ...(extra.length > 0 ? { packages: [...extra] } : {}),
+        }
+      : {
+          packages: [wheel, ...extra],
+          experimental_create_proxy: "auto",
+        };
     if (extra.length === 0 && isSafeLocalRuntimeUrl(parentInterpreter) && isSafeLocalRuntimeUrl(parentLockfileUrl)) {
       config.interpreter = parentInterpreter;
       config.lockFileURL = parentLockfileUrl;

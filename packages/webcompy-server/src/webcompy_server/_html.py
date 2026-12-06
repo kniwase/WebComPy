@@ -22,6 +22,8 @@ from webcompy_server._teleport_emission import emit_teleport_blocks
 from webcompy_server.ports._dom import ServerDOMPort
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from webcompy.app._render_context import RenderContext
 
 _logger = getLogger(__name__)
@@ -591,6 +593,82 @@ def _render_plugin_script(
     return _HtmlElement("script", {}, "\n".join(js_parts))
 
 
+def _build_runtime_preload_links(
+    *,
+    base_url: str,
+    runtime_serving: str,
+    runtime_prefix: str,
+    wheel_filename: str,
+    extra_wheel_filenames: Sequence[str] | None = None,
+    runtime_asset_files: Sequence[str] | None = None,
+) -> list[_HtmlElement]:
+    archive_urls = [f"{base_url}_webcompy-app-package/{name}" for name in (extra_wheel_filenames or ())]
+    archive_urls.append(f"{base_url}_webcompy-app-package/{wheel_filename}")
+
+    links: list[_HtmlElement] = []
+    if runtime_serving == "local":
+        base_runtime_url = f"{base_url}{runtime_prefix}"
+        links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/core.js"}))
+        core_chunks = sorted(
+            rel
+            for rel in (runtime_asset_files or ())
+            if "/" not in rel and rel.startswith("core-") and rel.endswith((".js", ".mjs"))
+        )
+        for chunk in core_chunks:
+            links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/{chunk}"}))
+        links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/pyodide/pyodide.mjs"}))
+
+        asset_set = set(runtime_asset_files or ())
+        if "pyodide/pyodide.asm.js" in asset_set and "pyodide/pyodide.asm.mjs" not in asset_set:
+            links.append(
+                _HtmlElement(
+                    "link", {"rel": "preload", "href": f"{base_runtime_url}/pyodide/pyodide.asm.js", "as": "script"}
+                )
+            )
+        else:
+            links.append(
+                _HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/pyodide/pyodide.asm.mjs"})
+            )
+        links.append(
+            _HtmlElement(
+                "link",
+                {
+                    "rel": "preload",
+                    "href": f"{base_runtime_url}/pyodide/pyodide.asm.wasm",
+                    "as": "fetch",
+                    "crossorigin": "anonymous",
+                },
+            )
+        )
+        links.append(
+            _HtmlElement(
+                "link",
+                {
+                    "rel": "preload",
+                    "href": f"{base_runtime_url}/pyodide/python_stdlib.zip",
+                    "as": "fetch",
+                    "crossorigin": "anonymous",
+                },
+            )
+        )
+    else:
+        links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{PYSCRIPT_BASE_URL}/core.js"}))
+
+    for archive_url in archive_urls:
+        links.append(
+            _HtmlElement(
+                "link",
+                {
+                    "rel": "preload",
+                    "href": archive_url,
+                    "as": "fetch",
+                    "crossorigin": "anonymous",
+                },
+            )
+        )
+    return links
+
+
 async def generate_html(
     ctx: RenderContext,
     app_package_name: str,
@@ -607,6 +685,7 @@ async def generate_html(
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
+    runtime_asset_files: Sequence[str] | None = None,
 ):
     """Generate the full HTML document for the application.
 
@@ -615,12 +694,12 @@ async def generate_html(
         app_package_name: Importable name of the app package.
         dev_mode: Whether to inject dev-server reload support.
         prerender: Whether to prerender the app root and inject hydration data.
-        wheel_filename: Filename of the app package wheel.
+        wheel_filename: Filename of the app package wheel or zip archive.
         pyodide_package_names: Extra Pyodide packages to include.
         wasm_local_urls: Mapping of package names to local WASM URLs.
         lockfile_url: URL of the Pyodide lock file when serving remotely.
         runtime_serving: How the PyScript runtime is served.
-        extra_wheel_filenames: Additional wheel filenames to preload.
+        extra_wheel_filenames: Additional archive filenames to preload.
         app_package_path: Filesystem path of the app package for template resolution.
         pwa_enabled: Whether to inject PWA manifest and worker registration.
         asset_hashes: Optional mapping of relative asset paths (without
@@ -631,6 +710,9 @@ async def generate_html(
             in non-dev builds.
         preloaded_loading_template: Pre-resolved and pre-validated custom
             loading template markup used without disk reads when provided.
+        runtime_asset_files: Optional relative runtime asset filenames
+            used to emit version-aware ``<link rel="modulepreload">`` and
+            ``<link rel="preload">`` hints in ``<head>``.
 
     Returns:
         Rendered HTML string for the document.
@@ -655,6 +737,7 @@ async def generate_html(
             asset_hashes,
             resource_version,
             preloaded_loading_template,
+            runtime_asset_files,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
@@ -717,6 +800,7 @@ async def _generate_html_impl(
     asset_hashes: dict[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
+    runtime_asset_files: Sequence[str] | None = None,
 ):
     app = ctx._app
     base_url = ctx.config.base_url
@@ -756,16 +840,28 @@ async def _generate_html_impl(
     )
 
     app_wheel_url = f"{base_url}_webcompy-app-package/{wheel_filename}"
-    py_packages = [app_wheel_url]
-    if extra_wheel_filenames:
-        for name in extra_wheel_filenames:
-            py_packages.insert(0, f"{base_url}_webcompy-app-package/{name}")
-    for name in pyodide_package_names or []:
-        if wasm_local_urls and name in wasm_local_urls:
-            py_packages.append(wasm_local_urls[name])
+    use_files_zip = wheel_filename.endswith(".zip") and not pyodide_package_names
+    if use_files_zip:
+        if extra_wheel_filenames:
+            files_map: dict[str, str] = {}
+            for idx, name in enumerate(extra_wheel_filenames):
+                dest_dir = "./_wc_fw/*" if name.startswith("webcompy-") else f"./_wc_extra_{idx}/*"
+                files_map[f"{base_url}_webcompy-app-package/{name}"] = dest_dir
+            files_map[app_wheel_url] = "./_wc_app/*"
         else:
-            py_packages.append(name)
-    py_config_dict: dict = {"packages": py_packages, "experimental_create_proxy": "auto"}
+            files_map = {app_wheel_url: "./*"}
+        py_config_dict: dict = {"files": files_map, "experimental_create_proxy": "auto"}
+    else:
+        py_packages = [app_wheel_url]
+        if extra_wheel_filenames:
+            for name in extra_wheel_filenames:
+                py_packages.insert(0, f"{base_url}_webcompy-app-package/{name}")
+        for name in pyodide_package_names or []:
+            if wasm_local_urls and name in wasm_local_urls:
+                py_packages.append(wasm_local_urls[name])
+            else:
+                py_packages.append(name)
+        py_config_dict = {"packages": py_packages, "experimental_create_proxy": "auto"}
     if runtime_serving == "local":
         py_config_dict["interpreter"] = f"{base_url}{runtime_prefix}/pyodide/pyodide.mjs"
         py_config_dict["lockFileURL"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
@@ -779,6 +875,13 @@ async def _generate_html_impl(
     if ctx.config.profile:
         py_script_lines.append("import time")
         py_script_lines.append("_pyscript_ready = time.perf_counter()")
+    if use_files_zip and extra_wheel_filenames:
+        import_paths = ["./_wc_app"] + [
+            "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
+            for idx, name in enumerate(extra_wheel_filenames)
+        ]
+        py_script_lines.append("import sys")
+        py_script_lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
     py_script_lines.append(f"from {app_package_name}.app import app")
     if ctx.config.profile:
         py_script_lines.append('app._profile_data["pyscript_ready"] = _pyscript_ready')
@@ -860,6 +963,15 @@ async def _generate_html_impl(
             _HtmlElement("meta", {"name": "webcompy-resource-version", "content": resource_version}),
         )
 
+    runtime_preload_links = _build_runtime_preload_links(
+        base_url=base_url,
+        runtime_serving=runtime_serving,
+        runtime_prefix=runtime_prefix,
+        wheel_filename=wheel_filename,
+        extra_wheel_filenames=extra_wheel_filenames,
+        runtime_asset_files=runtime_asset_files,
+    )
+
     document = _HtmlElement(
         "html",
         ctx._root.html_attrs,
@@ -877,6 +989,7 @@ async def _generate_html_impl(
                 {"rel": "stylesheet", "href": core_css_url},
             ),
             *pwa_head_links,
+            *runtime_preload_links,
             *_load_scripts(scripts_head, base_url=base_url, asset_hashes=asset_hashes),
             *plugin_head_scripts,
         ),

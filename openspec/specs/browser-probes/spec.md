@@ -20,11 +20,11 @@ Probe tests SHALL reside in `tests/browser/probes/test_probe_*.py` and SHALL be 
 
 ### Requirement: Initial probe set shall cover the core environment contracts
 
-The initial probe set SHALL include at least one probe for each of the following contracts: `asyncio.sleep(0)` and scheduler microtask ordering under Pyodide WebLoop, `create_proxy`/`destroy` lifecycle (including idempotent destroy and proxy survival across awaits), `js` `to_js`/`is_none`/`undefined` interop contracts, and `Text.splitText` UTF-16 boundary (including surrogate-half splitting mirroring `FakeDOMNode.splitText`'s spec). Each probe file SHALL document the contract it codifies in its module docstring (the text of which is the human-readable contract statement).
+The initial probe set SHALL include probes for: `asyncio.sleep(0)` and scheduler microtask ordering under WebLoop, `create_proxy`/`destroy` lifecycle (including idempotent destroy and survival across awaits), `js` `to_js`/`is_none`/`undefined` interop, lazy `_PyScriptBrowserModule` live `window` global delegation (and `dir(browser)`), and `Text.splitText` UTF-16 boundary splitting. Each probe file SHALL document its contract in its module docstring.
 
 #### Scenario: Initial probes are present
 - **WHEN** the `tests/browser/probes/` directory is listed
-- **THEN** at least one file matching each of the four contract areas above SHALL exist
+- **THEN** at least one file matching each of the five contract areas above SHALL exist
 
 ### Requirement: Version-bump sweep shall execute probes (and optionally dual-run) at two PyScript versions and emit a delta
 

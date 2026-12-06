@@ -332,3 +332,149 @@ class TestHtmlAttrsInSsgOutput:
         )
         ctx.dispose()
         assert '<html class="light">' in html_str
+
+
+def _extract_head_html(html_str: str) -> str:
+    match = re.search(r"<head>(.*?)</head>", html_str, re.DOTALL)
+    assert match is not None
+    return match.group(1)
+
+
+class TestGenerateHtmlPreloadHints:
+    def test_local_runtime_emits_modulepreload_chunks_and_fetch_preloads_before_core_js(self):
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+            extra_wheel_filenames=["webcompy-0+sha.11223344-py3-none-any.whl"],
+            runtime_serving="local",
+            runtime_asset_files=(
+                "core.js",
+                "core-7nKZylPm.js",
+                "core.css",
+                "pyodide/pyodide.mjs",
+                "pyodide/pyodide.asm.mjs",
+                "pyodide/pyodide.asm.wasm",
+                "pyodide/python_stdlib.zip",
+            ),
+        )
+        head = _extract_head_html(html_str)
+        prefix = f"/_webcompy-assets/{PYSCRIPT_VERSION}"
+        expected_links = [
+            f'<link rel="modulepreload" href="{prefix}/core.js">',
+            f'<link rel="modulepreload" href="{prefix}/core-7nKZylPm.js">',
+            f'<link rel="modulepreload" href="{prefix}/pyodide/pyodide.mjs">',
+            f'<link rel="modulepreload" href="{prefix}/pyodide/pyodide.asm.mjs">',
+            f'<link rel="preload" href="{prefix}/pyodide/pyodide.asm.wasm" as="fetch" crossorigin="anonymous">',
+            f'<link rel="preload" href="{prefix}/pyodide/python_stdlib.zip" as="fetch" crossorigin="anonymous">',
+            '<link rel="preload" href="/_webcompy-app-package/webcompy-0+sha.11223344-py3-none-any.whl" as="fetch" crossorigin="anonymous">',
+            '<link rel="preload" href="/_webcompy-app-package/test_pkg-0+sha.abcdef12-py3-none-any.whl" as="fetch" crossorigin="anonymous">',
+        ]
+        core_script = f'<script type="module" src="{prefix}/core.js">'
+        core_pos = head.index(core_script)
+        for tag in expected_links:
+            assert tag in head
+            assert head.index(tag) < core_pos
+
+    def test_legacy_pyodide_below_0_30_emits_script_preload_for_asm_js(self):
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+            runtime_serving="local",
+            runtime_asset_files=(
+                "core.js",
+                "pyodide/pyodide.mjs",
+                "pyodide/pyodide.asm.js",
+                "pyodide/pyodide.asm.wasm",
+                "pyodide/python_stdlib.zip",
+            ),
+        )
+        head = _extract_head_html(html_str)
+        prefix = f"/_webcompy-assets/{PYSCRIPT_VERSION}"
+        assert f'<link rel="preload" href="{prefix}/pyodide/pyodide.asm.js" as="script">' in head
+        assert f"{prefix}/pyodide/pyodide.asm.mjs" not in head
+
+    def test_cdn_runtime_emits_safe_preloads_without_hashed_core_chunks(self):
+        app = _make_app(base_url="/sub/")
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+            runtime_serving="cdn",
+            runtime_asset_files=("core-7nKZylPm.js",),
+        )
+        head = _extract_head_html(html_str)
+        assert f'<link rel="modulepreload" href="https://pyscript.net/releases/{PYSCRIPT_VERSION}/core.js">' in head
+        assert (
+            '<link rel="preload" href="/sub/_webcompy-app-package/test_pkg-0+sha.abcdef12-py3-none-any.whl" '
+            'as="fetch" crossorigin="anonymous">'
+        ) in head
+        assert "core-7nKZylPm.js" not in head
+        assert "python_stdlib.zip" not in head
+
+
+class TestGenerateHtmlFilesZipMode:
+    def test_bundled_zip_uses_files_without_packages(self):
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            pyodide_package_names=[],
+        )
+        config = _extract_py_config(html_str)
+        assert "packages" not in config
+        assert config["files"] == {"/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./*"}
+        assert "sys.path[:0]" not in html_str
+
+    def test_split_zip_uses_isolated_dirs_and_sys_path_with_profile(self):
+        app = _make_app(profile=True)
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            extra_wheel_filenames=["webcompy-0+sha.11223344.zip"],
+            pyodide_package_names=[],
+        )
+        config = _extract_py_config(html_str)
+        assert "packages" not in config
+        assert config["files"] == {
+            "/_webcompy-app-package/webcompy-0+sha.11223344.zip": "./_wc_fw/*",
+            "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./_wc_app/*",
+        }
+        files_keys = list(config["files"].keys())
+        assert files_keys.index("/_webcompy-app-package/webcompy-0+sha.11223344.zip") < files_keys.index(
+            "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip"
+        )
+        profile_pos = html_str.index("_pyscript_ready = time.perf_counter()")
+        sys_path_pos = html_str.index('sys.path[:0] = ["./_wc_app", "./_wc_fw"]')
+        import_pos = html_str.index("from test_pkg.app import app")
+        assert profile_pos < sys_path_pos < import_pos
+
+    def test_zip_filename_with_external_packages_falls_back_to_packages(self):
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            pyodide_package_names=["numpy"],
+        )
+        config = _extract_py_config(html_str)
+        assert "files" not in config
+        assert "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip" in config["packages"]
+        assert "numpy" in config["packages"]

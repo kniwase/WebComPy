@@ -5,10 +5,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Coroutine
 from logging import getLogger
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from webcompy.components._component import Component
-from webcompy.components._context_manager import component_context
 from webcompy.di import inject
 from webcompy.di._keys import SUSPENSE_RESOLVING_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
@@ -18,12 +16,17 @@ from webcompy.elements.types._dynamic import DynamicElement, _patch_children, _p
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.utils._environment import ENVIRONMENT
 
+if TYPE_CHECKING:
+    from webcompy.components._component import Component
+
 _logger = getLogger(__name__)
 
 _UNSET: Any = object()
 
 
 async def _resolve_with_context(component: Component, coro: Coroutine[Any, Any, Any]) -> Any:
+    from webcompy.components._context_manager import component_context
+
     with component_context(component._render_state):
         return await coro
 
@@ -102,6 +105,8 @@ class SuspenseElement(DynamicElement):
         self,
         children: list[ElementAbstract] | None = None,
     ) -> list[tuple[Component, Coroutine[Any, Any, Any]]]:
+        from webcompy.components._component import Component
+
         pairs: list[tuple[Component, Coroutine[Any, Any, Any]]] = []
         source = children if children is not None else self._children
 

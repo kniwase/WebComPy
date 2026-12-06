@@ -13,8 +13,10 @@ from webcompy.exception import WebComPyException
 from webcompy_cli._argparser import get_params
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._prebuild import prebuild_app, run_prebuild
+from webcompy_cli._pyodide_lock import get_pyodide_version
 from webcompy_cli._server import run_server
 from webcompy_server import WEBCOMPY_PREBUILT_DIR_ENV, PrebuildManifest, create_prebuilt_asgi_app
+from webcompy_server._html import PYSCRIPT_VERSION
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,6 +25,11 @@ def _write_cli_project(root: Path, *, with_resources: bool = True, with_static_r
     pkg = root / "my_cli_app"
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "__init__.py").write_text("", encoding="utf-8")
+    lock_cache = (
+        pkg / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{get_pyodide_version(PYSCRIPT_VERSION)}.json"
+    )
+    lock_cache.parent.mkdir(parents=True, exist_ok=True)
+    lock_cache.write_text('{"packages": {}}', encoding="utf-8")
     (pkg / "static").mkdir(exist_ok=True)
     (pkg / "static" / "app.css").write_text("body{color:black;}", encoding="utf-8")
     if with_resources:

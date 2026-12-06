@@ -46,7 +46,7 @@ def CounterApp(context: ComponentContext[None]):
 app = WebComPyApp(root_component=CounterApp)
 ```
 
-Serve locally with `uv run python -m webcompy start --dev`, materialize deployable artifacts once with `uv run python -m webcompy prebuild` (and run `start --prebuilt`), or export static HTML/wheels with `uv run python -m webcompy generate` (browser-only standalone usage calls `app.run()`).
+Serve locally with `uv run python -m webcompy start --dev`, materialize deployable artifacts once with `uv run python -m webcompy prebuild` (and run `start --prebuilt`), or export static HTML and browser archives (`.zip`/wheels) with `uv run python -m webcompy generate` (browser-only standalone usage calls `app.run()`).
 
 **Essential API cheat sheet**
 

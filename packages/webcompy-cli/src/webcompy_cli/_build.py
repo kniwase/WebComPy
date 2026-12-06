@@ -36,7 +36,9 @@ from webcompy_cli._utils import (
 )
 from webcompy_cli._wheel_builder import (
     make_browser_webcompy_wheel,
+    make_browser_webcompy_zip,
     make_webcompy_app_package,
+    make_webcompy_app_zip,
 )
 from webcompy_cli.config._build_config import WebComPyBuildConfig
 from webcompy_server import configure_server_context
@@ -340,35 +342,63 @@ def resolve_build_artifacts(
 
     app_version = generate_app_version(build_config.version)
     wheel_mode = build_config.wheel_mode
+    pyodide_package_names = wasm_package_names + cdn_pure_python_names
+    use_files_zip = not pyodide_package_names
 
     with TemporaryDirectory() as _temp:
         temp_path = pathlib.Path(_temp)
         if wheel_mode == "split":
-            fw_wheel = make_browser_webcompy_wheel(
-                get_webcompy_packge_dir(),
-                temp_path,
-                app_version,
-            )
-            app_wheel_path = make_webcompy_app_package(
-                temp_path,
-                get_webcompy_packge_dir(),
-                build_config.app_package_path,
-                app_version,
-                bundled_deps=all_bundled_deps or None,
-                skip_webcompy=True,
-                exclude_rel_prefixes=extra_excluded_prefixes,
-            )
+            if use_files_zip:
+                fw_wheel = make_browser_webcompy_zip(
+                    get_webcompy_packge_dir(),
+                    temp_path,
+                    app_version,
+                )
+                app_wheel_path = make_webcompy_app_zip(
+                    temp_path,
+                    get_webcompy_packge_dir(),
+                    build_config.app_package_path,
+                    app_version,
+                    bundled_deps=all_bundled_deps or None,
+                    skip_webcompy=True,
+                    exclude_rel_prefixes=extra_excluded_prefixes,
+                )
+            else:
+                fw_wheel = make_browser_webcompy_wheel(
+                    get_webcompy_packge_dir(),
+                    temp_path,
+                    app_version,
+                )
+                app_wheel_path = make_webcompy_app_package(
+                    temp_path,
+                    get_webcompy_packge_dir(),
+                    build_config.app_package_path,
+                    app_version,
+                    bundled_deps=all_bundled_deps or None,
+                    skip_webcompy=True,
+                    exclude_rel_prefixes=extra_excluded_prefixes,
+                )
             app_wheel_filename = app_wheel_path.name
             fw_wheel_filename = fw_wheel.name
         else:
-            app_wheel_path = make_webcompy_app_package(
-                temp_path,
-                get_webcompy_packge_dir(),
-                build_config.app_package_path,
-                app_version,
-                bundled_deps=all_bundled_deps or None,
-                exclude_rel_prefixes=extra_excluded_prefixes,
-            )
+            if use_files_zip:
+                app_wheel_path = make_webcompy_app_zip(
+                    temp_path,
+                    get_webcompy_packge_dir(),
+                    build_config.app_package_path,
+                    app_version,
+                    bundled_deps=all_bundled_deps or None,
+                    exclude_rel_prefixes=extra_excluded_prefixes,
+                )
+            else:
+                app_wheel_path = make_webcompy_app_package(
+                    temp_path,
+                    get_webcompy_packge_dir(),
+                    build_config.app_package_path,
+                    app_version,
+                    bundled_deps=all_bundled_deps or None,
+                    exclude_rel_prefixes=extra_excluded_prefixes,
+                )
             app_wheel_filename = app_wheel_path.name
             fw_wheel_filename = ""
 
@@ -385,10 +415,10 @@ def resolve_build_artifacts(
         extra_wheel_filenames: list[str] | None = None
         if wheel_mode == "split":
             extra_wheel_filenames = sorted(
-                f.name for f in temp_path.iterdir() if f.name.endswith(".whl") and f.name != app_wheel_filename
+                f.name
+                for f in temp_path.iterdir()
+                if f.name.endswith((".whl", ".zip")) and f.name != app_wheel_filename
             )
-
-    pyodide_package_names = wasm_package_names + cdn_pure_python_names
 
     if cdn_temp_dir_obj is not None:
         cdn_temp_dir_obj.__exit__(None, None, None)

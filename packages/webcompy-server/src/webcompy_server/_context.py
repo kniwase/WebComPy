@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from webcompy.app._render_context import RenderContext
 from webcompy.ports._keys import (
@@ -21,27 +21,28 @@ from webcompy.ports._keys import (
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
 )
-from webcompy.template._markdown_default import DefaultMarkdownParser
 from webcompy_server._html import generate_html
 from webcompy_server.ports._async_scheduler import ServerAsyncSchedulerPort
-from webcompy_server.ports._cookie import ServerCookiePort
-from webcompy_server.ports._custom_element import ServerCustomElementPort
 from webcompy_server.ports._dom import ServerDOMPort
-from webcompy_server.ports._event_source import ServerEventSourcePort
 from webcompy_server.ports._fetch import ServerFetchPort
 from webcompy_server.ports._ffi import ServerFFIPort
 from webcompy_server.ports._history import ServerHistoryPort
 from webcompy_server.ports._host import ServerHostPort
-from webcompy_server.ports._media_query import ServerMediaQueryPort
 from webcompy_server.ports._resource import _RecordingResourcePortAdapter
-from webcompy_server.ports._transition import ServerTransitionPort
-from webcompy_server.ports._websocket import ServerWebSocketPort
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class ServerRenderContext(RenderContext):
     """Server-side ``RenderContext`` that provides server port implementations."""
 
+    _lazy_cookie_factory: Callable[[], Any] | None = None
+
     def _register_ports(self) -> None:
+        from webcompy.di._keys import RPC_MIDDLEWARE_KEY
+        from webcompy.ports._keys import FETCH_MIDDLEWARE_KEY
+
         assert self._di_scope is not None
         router_mode = self._router.__mode__ if self._router else "history"
         override_scheduler = getattr(self._app, "_test_async_scheduler_port", None)
@@ -49,10 +50,7 @@ class ServerRenderContext(RenderContext):
             self._di_scope.provide(ASYNC_SCHEDULER_PORT_KEY, override_scheduler)
         else:
             self._di_scope.provide(ASYNC_SCHEDULER_PORT_KEY, ServerAsyncSchedulerPort())
-        self._di_scope.provide(COOKIE_PORT_KEY, ServerCookiePort(self._cookie_header))
-        self._di_scope.provide(CUSTOM_ELEMENT_PORT_KEY, ServerCustomElementPort())
         self._di_scope.provide(DOM_PORT_KEY, ServerDOMPort())
-        self._di_scope.provide(EVENT_SOURCE_PORT_KEY, ServerEventSourcePort())
         fetch_prototype = self._app._server_fetch_port or ServerFetchPort()
         self._di_scope.provide(FETCH_PORT_KEY, fetch_prototype._clone_for_context())
         resource_prototype = getattr(self._app, "_server_resource_port", None)
@@ -66,18 +64,62 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(FFI_PORT_KEY, ServerFFIPort())
         self._di_scope.provide(HISTORY_PORT_KEY, ServerHistoryPort(mode=router_mode))
         self._di_scope.provide(HOST_PORT_KEY, ServerHostPort())
-        self._di_scope.provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
-        self._di_scope.provide(MEDIA_QUERY_PORT_KEY, ServerMediaQueryPort())
-        self._di_scope.provide(TRANSITION_PORT_KEY, ServerTransitionPort())
-        self._di_scope.provide(WEBSOCKET_PORT_KEY, ServerWebSocketPort())
 
-        from webcompy.di._keys import RPC_MIDDLEWARE_KEY
-        from webcompy.ports._keys import FETCH_MIDDLEWARE_KEY
-        from webcompy.ports._middleware import FetchMiddlewareRegistry
-        from webcompy.rpc._middleware import RpcMiddlewareRegistry
+        def _make_cookie_port():
+            from webcompy_server.ports._cookie import ServerCookiePort
 
-        self._di_scope.provide(FETCH_MIDDLEWARE_KEY, FetchMiddlewareRegistry())
-        self._di_scope.provide(RPC_MIDDLEWARE_KEY, RpcMiddlewareRegistry())
+            return ServerCookiePort(self._cookie_header)
+
+        def _make_custom_element_port():
+            from webcompy_server.ports._custom_element import ServerCustomElementPort
+
+            return ServerCustomElementPort()
+
+        def _make_event_source_port():
+            from webcompy_server.ports._event_source import ServerEventSourcePort
+
+            return ServerEventSourcePort()
+
+        def _make_markdown_port():
+            from webcompy.template._markdown_default import DefaultMarkdownParser
+
+            return DefaultMarkdownParser()
+
+        def _make_media_query_port():
+            from webcompy_server.ports._media_query import ServerMediaQueryPort
+
+            return ServerMediaQueryPort()
+
+        def _make_transition_port():
+            from webcompy_server.ports._transition import ServerTransitionPort
+
+            return ServerTransitionPort()
+
+        def _make_websocket_port():
+            from webcompy_server.ports._websocket import ServerWebSocketPort
+
+            return ServerWebSocketPort()
+
+        def _make_fetch_middleware():
+            from webcompy.ports._middleware import FetchMiddlewareRegistry
+
+            return FetchMiddlewareRegistry()
+
+        def _make_rpc_middleware():
+            from webcompy.rpc._middleware import RpcMiddlewareRegistry
+
+            return RpcMiddlewareRegistry()
+
+        self._lazy_cookie_factory = _make_cookie_port
+        self._di_scope.provide(COOKIE_PORT_KEY, _make_cookie_port)
+        self._di_scope.provide(CUSTOM_ELEMENT_PORT_KEY, _make_custom_element_port)
+        self._di_scope.provide(EVENT_SOURCE_PORT_KEY, _make_event_source_port)
+        self._di_scope.provide(MARKDOWN_PORT_KEY, _make_markdown_port)
+        self._di_scope.provide(MEDIA_QUERY_PORT_KEY, _make_media_query_port)
+        self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
+        self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
+        self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
+        self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 
     async def render_html(self, **kwargs: Any) -> str:
         """Render the application to an HTML string.
@@ -100,7 +142,16 @@ class ServerRenderContext(RenderContext):
         """
         self._check_disposed()
         assert self._di_scope is not None
-        port = self._di_scope.inject(COOKIE_PORT_KEY)
+        if (
+            self._lazy_cookie_factory is not None
+            and self._di_scope._providers.get(COOKIE_PORT_KEY) is self._lazy_cookie_factory
+        ):
+            return []
+        port = self._di_scope.inject(COOKIE_PORT_KEY, default=None)
+        if port is None:
+            return []
+        from webcompy_server.ports._cookie import ServerCookiePort
+
         if isinstance(port, ServerCookiePort):
             return port.get_pending_set_cookie_headers()
         return []

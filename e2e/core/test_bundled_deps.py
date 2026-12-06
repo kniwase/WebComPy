@@ -9,7 +9,7 @@ from webcompy_cli._lockfile import LOCKFILE_NAME, load_lockfile
 
 E2E_DIR = pathlib.Path(__file__).parent
 
-_WHEEL_FILENAME_RE = re.compile(r"\w+-0\+sha\.[0-9a-f]{8}-py3-none-any\.whl")
+_WHEEL_FILENAME_RE = re.compile(r"\w+-0\+sha\.[0-9a-f]{8}\.zip")
 
 
 @pytest.mark.e2e
@@ -51,8 +51,8 @@ class TestBundledDepsWheel:
             names = zf.namelist()
             has_aiofiles = any(n.startswith("aiofiles/") for n in names)
             assert has_aiofiles, (
-                f"Wheel does not contain aiofiles package. "
-                f"Top-level entries: {sorted(n.split('/')[0] for n in names if '/' in names)[:20]}"
+                f"Archive does not contain aiofiles package. "
+                f"Top-level entries: {sorted(n.split('/')[0] for n in names if '/' in n)[:20]}"
             )
 
     def test_wheel_excludes_cli(self, static_site):
@@ -60,22 +60,20 @@ class TestBundledDepsWheel:
         with zipfile.ZipFile(wheel_file) as zf:
             names = zf.namelist()
             cli_files = [n for n in names if n.startswith("webcompy_cli/")]
-            assert len(cli_files) == 0, f"Wheel contains webcompy_cli/ files: {cli_files[:5]}"
+            assert len(cli_files) == 0, f"Archive contains webcompy_cli/ files: {cli_files[:5]}"
 
     def test_wheel_top_level_includes_bundled_deps(self, static_site):
         _, wheel_file, _ = static_site
         with zipfile.ZipFile(wheel_file) as zf:
-            top_level_entries = [n for n in zf.namelist() if n.endswith("/top_level.txt")]
-            assert len(top_level_entries) == 1
-            top_level_content = zf.read(top_level_entries[0]).decode()
-            top_levels = [line.strip() for line in top_level_content.strip().split("\n") if line.strip()]
-            assert "webcompy" in top_levels
-            assert "aiofiles" in top_levels, f"aiofiles not in top_level.txt: {top_levels}"
+            names = zf.namelist()
+            assert not any(".dist-info/" in n for n in names), "Zero-dep zip archive should not contain .dist-info/"
+            assert any(n.startswith("webcompy/") for n in names)
+            assert any(n.startswith("aiofiles/") for n in names), "aiofiles/ entries missing from archive"
 
     def test_wheel_filename_has_content_hash(self, static_site):
         _, wheel_file, _ = static_site
         assert _WHEEL_FILENAME_RE.match(wheel_file.name), (
-            f"Wheel filename {wheel_file.name!r} does not match content-hash pattern"
+            f"Archive filename {wheel_file.name!r} does not match content-hash pattern"
         )
 
 
@@ -89,7 +87,12 @@ class TestBundledDepsHTML:
         assert expected_url in html_content
 
     def test_html_does_not_list_bundled_deps_in_packages(self, static_site):
-        dist_dir, _, _ = static_site
+        dist_dir, wheel_file, _ = static_site
         html_path = dist_dir / "index.html"
         html_content = html_path.read_text(encoding="utf-8")
-        assert '"aiofiles"' not in html_content, "aiofiles should not appear in py-config.packages (it is bundled)"
+        match = re.search(r'config="([^"]+)"', html_content)
+        assert match is not None
+        config = json.loads(match.group(1).replace("&quot;", '"'))
+        assert "packages" not in config, "Zero-external-dep page should omit py-config.packages"
+        assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
+        assert '"aiofiles"' not in html_content, "aiofiles should not appear in py-config (it is bundled)"

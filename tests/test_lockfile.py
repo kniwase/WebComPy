@@ -459,16 +459,18 @@ class TestLockfileRuntimeServing:
 
 class TestGenerateLockfileRuntimeAssets:
     def test_runtime_local_populates_urls(self, tmp_path):
+        from unittest.mock import patch
 
         from webcompy_cli._lockfile import generate_lockfile
 
         modules_dir = tmp_path / ".webcompy_modules"
-        lockfile, _errors, _warnings = generate_lockfile(
-            dependencies=[],
-            pyscript_version="2026.3.1",
-            modules_dir=modules_dir,
-            runtime_serving="local",
-        )
+        with patch("webcompy_cli._lockfile.fetch_pyodide_lock", return_value={"packages": {}}):
+            lockfile, _errors, _warnings = generate_lockfile(
+                dependencies=[],
+                pyscript_version="2026.3.1",
+                modules_dir=modules_dir,
+                runtime_serving="local",
+            )
         assert lockfile.runtime_serving == "local"
         assert "core.js" in lockfile.runtime_assets
         assert "core.css" in lockfile.runtime_assets
@@ -479,15 +481,18 @@ class TestGenerateLockfileRuntimeAssets:
         assert lockfile.runtime_assets["pyodide.mjs"].sha256 is None
 
     def test_runtime_cdn_no_runtime_assets(self, tmp_path):
+        from unittest.mock import patch
+
         from webcompy_cli._lockfile import generate_lockfile
 
         modules_dir = tmp_path / ".webcompy_modules"
-        lockfile, _errors, _warnings = generate_lockfile(
-            dependencies=[],
-            pyscript_version="2026.3.1",
-            modules_dir=modules_dir,
-            runtime_serving="cdn",
-        )
+        with patch("webcompy_cli._lockfile.fetch_pyodide_lock", return_value={"packages": {}}):
+            lockfile, _errors, _warnings = generate_lockfile(
+                dependencies=[],
+                pyscript_version="2026.3.1",
+                modules_dir=modules_dir,
+                runtime_serving="cdn",
+            )
         assert lockfile.runtime_serving == "cdn"
         assert lockfile.runtime_assets == {}
 

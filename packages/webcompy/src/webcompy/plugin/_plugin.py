@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from webcompy.app._config import PluginScript
-
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
+    from webcompy.app._config import PluginScript
     from webcompy.app._render_context import RenderContext
 
 

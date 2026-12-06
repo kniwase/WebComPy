@@ -8,7 +8,6 @@ from inspect import iscoroutinefunction
 from typing import Any
 
 from webcompy import logging
-from webcompy.components._component import end_defer_after_rendering, start_defer_after_rendering
 from webcompy.di import inject
 from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements.typealias._element_property import ElementChildren
@@ -238,6 +237,8 @@ class TransitionElement(DynamicElement):
     async def _render_child_deferred(self, child: ElementAbstract) -> None:
         should_defer = self._signal_activated
         if should_defer:
+            from webcompy.components._component import end_defer_after_rendering, start_defer_after_rendering
+
             start_defer_after_rendering()
         try:
             await child._render()

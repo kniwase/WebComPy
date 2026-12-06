@@ -7,7 +7,6 @@ from inspect import iscoroutinefunction
 from operator import truth
 from typing import Any, TypeAlias, cast
 
-from webcompy.components._component import end_defer_after_rendering, start_defer_after_rendering
 from webcompy.di import inject
 from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.types._abstract import ElementAbstract
@@ -133,6 +132,8 @@ class SwitchElement(DynamicElement):
             self._children = _patch_children(old_children, new_children, self._node_idx)
             should_defer = self._signal_activated
             if should_defer:
+                from webcompy.components._component import end_defer_after_rendering, start_defer_after_rendering
+
                 start_defer_after_rendering()
             try:
                 idx = self._node_idx
