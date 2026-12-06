@@ -1,0 +1,91 @@
+# Web Workers Specification
+
+## Purpose
+
+Define the core `webcompy.worker` runtime for declaring dedicated Python Web Workers, executing RPC and streaming calls across worker boundaries with zero-copy `Transferable` binary framing, running worker entrypoints, and managing per-`RenderContext` pooled worker lifetimes.
+
+## ADDED Requirements
+
+### Requirement: WebWorker declarations and WorkerRegistry shall organize worker handlers
+
+`webcompy.worker` SHALL expose `WebWorker` and `WorkerRegistry` (lazily re-exported from `webcompy`). `WebWorker(name, *, script=None, entrypoint="")` SHALL own a dedicated `ProcedureRegistry` (`worker.rpc` and `worker.bind`) supporting `Procedure` and `StreamingProcedure` contracts. `WorkerRegistry` SHALL register uniquely named non-empty workers, resolve workers by name, and reject duplicate names.
+
+#### Scenario: Binding contracts to a WebWorker
+
+- **WHEN** a `WebWorker("math")` is created and `Procedure` or `StreamingProcedure` implementations are bound via `worker.bind(contract, impl)` or `@worker.bind(contract)`
+- **THEN** the implementations SHALL register on `worker.rpc` with contract signature validation
+
+#### Scenario: WorkerRegistry enforces unique non-empty names
+
+- **WHEN** two `WebWorker` instances sharing the same `name` or an empty `name` are registered on a `WorkerRegistry`
+- **THEN** `WorkerRegistry.register()` SHALL raise `ValueError`
+
+### Requirement: WorkerClient shall implement RpcTransport over WorkerConnection
+
+`WorkerClient` SHALL implement `RpcTransport` backed by a `WorkerConnection`. It SHALL execute `Procedure`, `StreamingProcedure`, `batch()`, and `notify()` calls by encoding envelopes via `webcompy.rpc._envelope`, framing outbound payloads over the connection, correlating responses by request `id`, and decoding typed results and stream items. `WorkerClient.subscribe()` SHALL raise `RpcError`, and `RpcStream.cancel()` SHALL emit `STREAM_CANCEL_METHOD`.
+
+#### Scenario: Unary Procedure call over WorkerClient
+
+- **WHEN** a `Procedure` is invoked against a connected `WorkerClient`
+- **THEN** the framed JSON-RPC request SHALL be posted to the worker and the decoded typed result SHALL resolve the awaited call
+
+#### Scenario: StreamingProcedure and early cancellation
+
+- **WHEN** a `StreamingProcedure` is iterated over `WorkerClient` and the caller closes the `RpcStream` early
+- **THEN** yielded items SHALL decode to the contract element type and closing the stream SHALL send `STREAM_CANCEL_METHOD` to cancel worker generation
+
+#### Scenario: Subscription is rejected on WorkerClient
+
+- **WHEN** a `Subscription` contract is invoked with `WorkerClient`
+- **THEN** `WorkerClient.subscribe()` SHALL raise `RpcError` indicating subscriptions are unsupported on worker transports
+
+### Requirement: Worker framing shall offload binary leaves via Transferable sidecar buffers
+
+`webcompy.worker` SHALL inspect outbound RPC parameters, results, and stream items before base64 encoding, extracting `bytes`, `bytearray`, and `memoryview` values into an ordered buffer list paired with an outer-frame RFC 6901 JSON Pointer sidecar map (`{"rpc": ..., "bin": ...}`), without mutating JSON-RPC `meta` or `BUILTIN_META_TAGS`. Receivers SHALL rehydrate transferred buffers before `apply_transfer_meta` and `from_json` decoding.
+
+#### Scenario: Binary payloads avoid base64 overhead and round-trip with preserved types
+
+- **WHEN** parameters or return values contain `bytes`, `bytearray`, or `memoryview` values at top-level or nested inside containers or dataclasses
+- **THEN** the codec SHALL extract each binary value into the transfer buffer list with a JSON Pointer entry and rehydrate it on receipt without base64 encoding
+
+#### Scenario: Non-binary payloads pass empty transfer buffer lists
+
+- **WHEN** a request or response contains no `bytes`, `bytearray`, or `memoryview` leaves
+- **THEN** the transfer buffer list SHALL be empty and `BUILTIN_META_TAGS` metadata SHALL remain unchanged
+
+### Requirement: Worker entrypoint runtime shall dispatch single, batch, notify, and stream calls
+
+`webcompy.worker` SHALL expose a worker entrypoint runtime (`run_worker` / `WorkerServer`) that negotiates the main-thread `MessageChannel` handoff via `polyscript.xworker.onmessage` in PyScript workers, processes incoming framed single requests, batch arrays, notifications, streaming calls, and `STREAM_CANCEL_METHOD` notifications using `webcompy.rpc._dispatch`, and posts framed responses with extracted transfer buffers back to the main thread.
+
+#### Scenario: Dispatching single, batch, and notification frames in a worker
+
+- **WHEN** the worker runtime receives framed single-request, batch-array, or id-less notification messages
+- **THEN** it SHALL invoke `dispatch_payload` against the worker's `ProcedureRegistry`, emit no response for notifications, and post framed results with transferables for requests and batches
+
+#### Scenario: Streaming dispatch honors STREAM_CANCEL_METHOD
+
+- **WHEN** a worker starts a `StreamingProcedure` task via `run_stream_call` and subsequently receives `STREAM_CANCEL_METHOD` for that request `id`
+- **THEN** the worker runtime SHALL cancel the active stream task and clean up its tracking entry
+
+### Requirement: use_worker shall pool connections per RenderContext and degrade safely in SSR
+
+`use_worker(worker, *, shared=True)` SHALL resolve `WORKER_PORT_KEY` from the active `RenderContext`. With `shared=True`, it SHALL share ref-counted connections via DI-scoped `_WorkerClientPool` (`_WORKER_CLIENT_POOL_KEY`) and release leases via `_register_before_destroy_chained`; with `shared=False`, it SHALL close dedicated connections on unmount. During SSR with `port.noop == True`, it SHALL return a closed SSR handle.
+
+#### Scenario: Sibling components share one pooled worker connection per RenderContext
+
+- **WHEN** two components inside the same `RenderContext` call `use_worker(worker, shared=True)` and the first unmounts
+- **THEN** both components SHALL share one underlying `WorkerConnection` until the second component unmounts or the `RenderContext` is disposed
+
+#### Scenario: SSR skips worker spawning via noop port
+
+- **WHEN** `use_worker(worker)` runs during SSR with `ServerWorkerPort` (`noop == True`)
+- **THEN** no worker SHALL be spawned and the returned `WorkerClient` SHALL report a closed/SSR state while raising `RpcError` if RPC methods are awaited during SSR
+
+### Requirement: Worker failures and teardown shall fail pending requests cleanly
+
+When a worker throws an uncaught runtime error, disconnects unexpectedly, or is closed explicitly, `WorkerClient` SHALL transition to a closed state, cancel active streams, reject all pending RPC futures with `RpcError`, and refuse subsequent calls immediately with `RpcError`.
+
+#### Scenario: Pending futures fail on worker crash or premature close
+
+- **WHEN** an in-flight RPC request is awaiting a worker response and the worker emits an error event or closes
+- **THEN** the pending future SHALL reject with `RpcError` and subsequent `call()` attempts SHALL fail immediately without hanging
