@@ -137,21 +137,25 @@ class TestBrowserResourcePortWiring:
         instance._router = None
         instance._load_hydration_payload = lambda: None  # type: ignore[method-assign]
 
+        def _resolve_resource_port():
+            raw = provided[RESOURCE_PORT_KEY]
+            return raw() if callable(raw) and not isinstance(raw, type) else raw
+
         BrowserRenderContext._register_ports(instance)
-        port = provided[RESOURCE_PORT_KEY]
+        port = _resolve_resource_port()
         assert isinstance(port, BrowserResourcePort)
         assert port._resource_version == "a1b2c3d4"
 
         fake_dom.query_selector.return_value = None
         BrowserRenderContext._register_ports(instance)
-        assert provided[RESOURCE_PORT_KEY]._resource_version is None
+        assert _resolve_resource_port()._resource_version is None
 
         blank_meta = FakeDOMNode("meta")
         blank_meta.setAttribute("name", "webcompy-resource-version")
         blank_meta.setAttribute("content", "   ")
         fake_dom.query_selector.return_value = blank_meta
         BrowserRenderContext._register_ports(instance)
-        assert provided[RESOURCE_PORT_KEY]._resource_version is None
+        assert _resolve_resource_port()._resource_version is None
 
 
 class _FakeElement:

@@ -73,6 +73,7 @@
   "tests/test_inspect_pyexec_unit.py": "top-level import from 'webcompy_cli._inspect' at line 5",
   "tests/test_keyed_repeat.py": "top-level import of unmounted module 'tests.conftest' at line 5",
   "tests/test_lazy_imports.py": "pragma 'browser-dualrun: skip'",
+  "tests/test_lazy_ports.py": "pragma 'browser-dualrun: skip'",
   "tests/test_lazy_routing.py": "top-level import of unmounted module 'tests.conftest' at line 6",
   "tests/test_loading_screen_html.py": "module-scope side-effecting call at line 9",
   "tests/test_location.py": "top-level import of unmounted module 'tests.conftest' at line 1",

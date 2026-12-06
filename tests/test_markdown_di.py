@@ -158,7 +158,8 @@ class TestBrowserRenderContextMarkdownPortDefault:
         instance._register_ports()
 
         assert "port" in captured
-        assert isinstance(captured["port"], DefaultMarkdownParser)
+        resolved = captured["port"]() if callable(captured["port"]) else captured["port"]
+        assert isinstance(resolved, DefaultMarkdownParser)
 
     def test_default_markdown_parser_is_markdown_port_subclass(self, monkeypatch) -> None:
         _stub_browser_ports(monkeypatch)
@@ -184,7 +185,8 @@ class TestBrowserRenderContextMarkdownPortDefault:
         instance._register_ports()
 
         assert MARKDOWN_PORT_KEY in provided
-        port = provided[MARKDOWN_PORT_KEY]
+        raw = provided[MARKDOWN_PORT_KEY]
+        port = raw() if callable(raw) and not isinstance(raw, type) else raw
         assert isinstance(port, MarkdownPort)
         assert isinstance(port, DefaultMarkdownParser)
 

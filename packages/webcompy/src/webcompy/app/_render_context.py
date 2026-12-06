@@ -237,16 +237,31 @@ class RenderContext(ABC):
     def _register_ports(self) -> None: ...
 
     def _assemble_fetch_middleware(self) -> None:
-        """Wrap the fetch port in the registry's middleware chain."""
-
+        """Wrap the fetch port in the registry's middleware chain lazily."""
         from webcompy.ports._keys import FETCH_MIDDLEWARE_KEY, FETCH_PORT_KEY
-        from webcompy.ports._middleware import _MiddlewareFetchPort
 
-        registry = self._di_scope.inject(FETCH_MIDDLEWARE_KEY, default=None)  # type: ignore[type-var]
-        port = self._di_scope.inject(FETCH_PORT_KEY, default=None)  # type: ignore[type-var]
-        if registry is None or port is None:
+        scope = self._di_scope
+        assert scope is not None
+        if FETCH_PORT_KEY not in scope._providers or FETCH_MIDDLEWARE_KEY not in scope._providers:
             return
-        self._di_scope.provide(FETCH_PORT_KEY, _MiddlewareFetchPort(port, registry))  # type: ignore[type-var]
+        raw_port_provider = scope._providers[FETCH_PORT_KEY]
+
+        def _make_wrapped_fetch_port() -> Any:
+            from webcompy.ports._middleware import _MiddlewareFetchPort
+
+            base_port = (
+                raw_port_provider()
+                if (callable(raw_port_provider) and not isinstance(raw_port_provider, type))
+                else raw_port_provider
+            )
+            if base_port is None:
+                return None
+            registry = scope.inject(FETCH_MIDDLEWARE_KEY, default=None)  # type: ignore[type-var]
+            if registry is None:
+                return base_port
+            return _MiddlewareFetchPort(base_port, registry)  # type: ignore[arg-type]
+
+        scope.provide(FETCH_PORT_KEY, _make_wrapped_fetch_port)  # type: ignore[type-var]
 
     async def render_html(self, **kwargs: Any) -> str:
         """Render the document into an HTML string.
@@ -650,19 +665,12 @@ class RenderContext(ABC):
 
 class BrowserRenderContext(RenderContext):
     def _register_ports(self) -> None:
+        from webcompy.di._keys import RPC_MIDDLEWARE_KEY
         from webcompy.ports._browser._async_scheduler import BrowserAsyncSchedulerPort
-        from webcompy.ports._browser._cookie import BrowserCookiePort
-        from webcompy.ports._browser._custom_element import BrowserCustomElementPort
         from webcompy.ports._browser._dom import BrowserDOMPort
-        from webcompy.ports._browser._event_source import BrowserEventSourcePort
-        from webcompy.ports._browser._fetch import BrowserFetchPort
         from webcompy.ports._browser._ffi import BrowserFFIPort
         from webcompy.ports._browser._history import BrowserHistoryPort
         from webcompy.ports._browser._host import BrowserHostPort
-        from webcompy.ports._browser._media_query import BrowserMediaQueryPort
-        from webcompy.ports._browser._resource import BrowserResourcePort
-        from webcompy.ports._browser._transition import BrowserTransitionPort
-        from webcompy.ports._browser._websocket import BrowserWebSocketPort
         from webcompy.ports._keys import (
             ASYNC_SCHEDULER_PORT_KEY,
             COOKIE_PORT_KEY,
@@ -680,46 +688,93 @@ class BrowserRenderContext(RenderContext):
             TRANSITION_PORT_KEY,
             WEBSOCKET_PORT_KEY,
         )
-        from webcompy.template._markdown_default import DefaultMarkdownParser
 
         assert self._di_scope is not None
         router_mode = self._router.__mode__ if self._router else "history"
         self._di_scope.provide(ASYNC_SCHEDULER_PORT_KEY, BrowserAsyncSchedulerPort())
-        self._di_scope.provide(COOKIE_PORT_KEY, BrowserCookiePort())
-        self._di_scope.provide(CUSTOM_ELEMENT_PORT_KEY, BrowserCustomElementPort())
         dom_port = BrowserDOMPort()
         self._di_scope.provide(DOM_PORT_KEY, dom_port)
-        resource_version: str | None = None
-        try:
-            meta_el = dom_port.query_selector('meta[name="webcompy-resource-version"]')
-        except ValueError:
-            meta_el = None
-        if meta_el is not None:
-            raw_version = meta_el.getAttribute("content")
-            if isinstance(raw_version, str) and raw_version.strip():
-                resource_version = raw_version.strip()
-        self._di_scope.provide(EVENT_SOURCE_PORT_KEY, BrowserEventSourcePort())
-        self._di_scope.provide(FETCH_PORT_KEY, BrowserFetchPort())
-        self._di_scope.provide(
-            RESOURCE_PORT_KEY,
-            BrowserResourcePort(self._config.base_url, resource_version=resource_version),
-        )
         self._di_scope.provide(FFI_PORT_KEY, BrowserFFIPort())
         history_port = BrowserHistoryPort(mode=router_mode, base_url=self._config.base_url)
         self._di_scope.provide(HISTORY_PORT_KEY, history_port)
         host_port = BrowserHostPort()
         self._di_scope.provide(HOST_PORT_KEY, host_port)
-        self._di_scope.provide(MEDIA_QUERY_PORT_KEY, BrowserMediaQueryPort())
-        self._di_scope.provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
-        self._di_scope.provide(TRANSITION_PORT_KEY, BrowserTransitionPort())
-        self._di_scope.provide(WEBSOCKET_PORT_KEY, BrowserWebSocketPort())
 
-        from webcompy.di._keys import RPC_MIDDLEWARE_KEY
-        from webcompy.ports._middleware import FetchMiddlewareRegistry
-        from webcompy.rpc._middleware import RpcMiddlewareRegistry
+        def _make_cookie_port():
+            from webcompy.ports._browser._cookie import BrowserCookiePort
 
-        self._di_scope.provide(FETCH_MIDDLEWARE_KEY, FetchMiddlewareRegistry())
-        self._di_scope.provide(RPC_MIDDLEWARE_KEY, RpcMiddlewareRegistry())
+            return BrowserCookiePort()
+
+        def _make_custom_element_port():
+            from webcompy.ports._browser._custom_element import BrowserCustomElementPort
+
+            return BrowserCustomElementPort()
+
+        def _make_event_source_port():
+            from webcompy.ports._browser._event_source import BrowserEventSourcePort
+
+            return BrowserEventSourcePort()
+
+        def _make_fetch_port():
+            from webcompy.ports._browser._fetch import BrowserFetchPort
+
+            return BrowserFetchPort()
+
+        def _make_resource_port():
+            from webcompy.ports._browser._resource import BrowserResourcePort
+
+            resource_version: str | None = None
+            try:
+                meta_el = dom_port.query_selector('meta[name="webcompy-resource-version"]')
+            except ValueError:
+                meta_el = None
+            if meta_el is not None:
+                raw_version = meta_el.getAttribute("content")
+                if isinstance(raw_version, str) and raw_version.strip():
+                    resource_version = raw_version.strip()
+            return BrowserResourcePort(self._config.base_url, resource_version=resource_version)
+
+        def _make_media_query_port():
+            from webcompy.ports._browser._media_query import BrowserMediaQueryPort
+
+            return BrowserMediaQueryPort()
+
+        def _make_markdown_port():
+            from webcompy.template._markdown_default import DefaultMarkdownParser
+
+            return DefaultMarkdownParser()
+
+        def _make_transition_port():
+            from webcompy.ports._browser._transition import BrowserTransitionPort
+
+            return BrowserTransitionPort()
+
+        def _make_websocket_port():
+            from webcompy.ports._browser._websocket import BrowserWebSocketPort
+
+            return BrowserWebSocketPort()
+
+        def _make_fetch_middleware():
+            from webcompy.ports._middleware import FetchMiddlewareRegistry
+
+            return FetchMiddlewareRegistry()
+
+        def _make_rpc_middleware():
+            from webcompy.rpc._middleware import RpcMiddlewareRegistry
+
+            return RpcMiddlewareRegistry()
+
+        self._di_scope.provide(COOKIE_PORT_KEY, _make_cookie_port)
+        self._di_scope.provide(CUSTOM_ELEMENT_PORT_KEY, _make_custom_element_port)
+        self._di_scope.provide(EVENT_SOURCE_PORT_KEY, _make_event_source_port)
+        self._di_scope.provide(FETCH_PORT_KEY, _make_fetch_port)
+        self._di_scope.provide(RESOURCE_PORT_KEY, _make_resource_port)
+        self._di_scope.provide(MEDIA_QUERY_PORT_KEY, _make_media_query_port)
+        self._di_scope.provide(MARKDOWN_PORT_KEY, _make_markdown_port)
+        self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
+        self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
+        self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
+        self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 
         if self._config.scroll_restoration and ENVIRONMENT == "pyscript":
             from webcompy.ports._browser._raw import browser as _raw_browser
@@ -751,9 +806,10 @@ class BrowserRenderContext(RenderContext):
         try:
             payload = deserialize_payload(str(data_el.textContent))
             if payload is not None:
-                fetch_port = self._di_scope.inject(FETCH_PORT_KEY, default=None)
-                if fetch_port is not None and hasattr(fetch_port, "populate_from_transfer"):
-                    fetch_port.populate_from_transfer(payload.fetches)
+                if payload.fetches:
+                    fetch_port = self._di_scope.inject(FETCH_PORT_KEY, default=None)
+                    if fetch_port is not None and hasattr(fetch_port, "populate_from_transfer"):
+                        fetch_port.populate_from_transfer(payload.fetches)
                 self._di_scope.provide(HYDRATION_DATA_KEY, payload.async_results)
                 self._di_scope.provide(HYDRATION_SIGNAL_DATA_KEY, payload.signals)
                 self._di_scope.provide(RESOURCE_DATA_KEY, payload.resources)

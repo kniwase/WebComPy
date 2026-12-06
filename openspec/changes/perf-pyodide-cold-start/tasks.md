@@ -12,7 +12,7 @@
 ## 3. Lazy Browser Proxy, Lazy `RenderContext` Ports & Browser Probe
 
 - [x] 3.1 Refactor `_PyScriptBrowserModule` in `packages/webcompy/src/webcompy/ports/_browser/_pyscript.py` to resolve attributes lazily via `__getattr__` and `__dir__` without iterating `dir(js)` at import time or caching mutable `window` globals, and add `tests/browser/probes/test_probe_lazy_browser_proxy.py` verifying pre-existing and late-attached `window` globals plus `dir(browser)` in real PyScript (`scripts/run-browser-tests.sh --probes`).
-- [ ] 3.2 Update `BrowserRenderContext._register_ports()`, `_load_hydration_payload()`, and `_assemble_fetch_middleware()` in `packages/webcompy/src/webcompy/app/_render_context.py` (plus optional ports in `packages/webcompy-server/src/webcompy_server/_context.py`) to register optional ports via lazy `DIScope` callable factories and skip `FETCH_PORT_KEY` instantiation when hydration `fetches` is empty; add unit tests verifying lazy instantiation, single-instance caching on `inject()`, and plugin override precedence.
+- [x] 3.2 Update `BrowserRenderContext._register_ports()`, `_load_hydration_payload()`, and `_assemble_fetch_middleware()` in `packages/webcompy/src/webcompy/app/_render_context.py` (plus optional ports in `packages/webcompy-server/src/webcompy_server/_context.py`) to register optional ports via lazy `DIScope` callable factories and skip `FETCH_PORT_KEY` instantiation when hydration `fetches` is empty; add unit tests verifying lazy instantiation, single-instance caching on `inject()`, and plugin override precedence.
 
 ## 4. `<head>` Preload & Modulepreload Hint Injection
 
