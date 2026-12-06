@@ -7,8 +7,8 @@ Contracts codified as observed on the pinned PyScript runtime without
   package URLs for ``blob:`` scripts) boots cleanly and resolves
   ``await worker.ready`` without ``SharedArrayBuffer``.
 - Handing over a ``MessageChannel`` ``port2`` via a tagged ``{"type": "wc_init"}``
-  ``worker.postMessage`` avoids colliding with PolyScript's worker control
-  handler and establishes bidirectional messaging.
+  ``worker.postMessage`` handled by ``polyscript.xworker.onmessage`` establishes
+  bidirectional messaging without triggering ``worker.onerror`` postbacks.
 - ``Transferable`` ``ArrayBuffer`` transfer detaches the sender's buffer
   (``byteLength == 0``) and preserves exact byte contents on the receiver in both
   main-to-worker and worker-to-main directions.
@@ -34,6 +34,7 @@ if os.path.isdir("/home/pyodide/_wc_src") and "/home/pyodide/_wc_src" not in sys
 
 import js
 import pyscript
+from polyscript import xworker
 from pyodide.ffi import create_proxy, to_js
 
 _port = None
@@ -132,7 +133,7 @@ def _on_init(event):
 
 _init_proxy = create_proxy(_on_init)
 _proxies.append(_init_proxy)
-js.addEventListener("message", _init_proxy)
+xworker.onmessage = _init_proxy
 """
 
 
@@ -174,6 +175,15 @@ async def test_non_coi_pyworker_message_channel_transferable_and_worker_env(app)
     blob = js.Blob.new([_WORKER_SCRIPT], to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries))
     blob_url = str(js.URL.createObjectURL(blob))
     worker = PyWorker(blob_url, type="pyodide", config=to_js(worker_cfg, dict_converter=js.Object.fromEntries))
+
+    worker_errors: list[str] = []
+
+    def _on_worker_error(event) -> None:
+        err = getattr(event, "error", None)
+        worker_errors.append(str(err) if err is not None else str(event))
+
+    worker_error_proxy = ffi.create_proxy(_on_worker_error)
+    worker.onerror = worker_error_proxy
 
     channel = js.MessageChannel.new()
     port1 = channel.port1
@@ -269,8 +279,10 @@ async def test_non_coi_pyworker_message_channel_transferable_and_worker_env(app)
             "worker_out_len_before": 5,
             "worker_out_len_after": 0,
         }
+        assert worker_errors == []
     finally:
         port1.close()
         main_proxy.destroy()
+        worker_error_proxy.destroy()
         worker.terminate()
         js.URL.revokeObjectURL(blob_url)
