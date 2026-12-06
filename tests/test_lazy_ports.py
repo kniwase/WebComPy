@@ -27,6 +27,7 @@ from webcompy.ports._keys import (
     RESOURCE_PORT_KEY,
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
+    WORKER_PORT_KEY,
 )
 from webcompy.ports._middleware import FetchRequest, _MiddlewareFetchPort, add_fetch_middleware
 from webcompy.ports._resource import ResourcePort
@@ -62,7 +63,7 @@ def test_server_render_context_defers_markdown_and_optional_port_factories_in_su
                     "from webcompy.ports._keys import (",
                     "    COOKIE_PORT_KEY, CUSTOM_ELEMENT_PORT_KEY, EVENT_SOURCE_PORT_KEY,",
                     "    FETCH_MIDDLEWARE_KEY, MARKDOWN_PORT_KEY, MEDIA_QUERY_PORT_KEY,",
-                    "    TRANSITION_PORT_KEY, WEBSOCKET_PORT_KEY,",
+                    "    TRANSITION_PORT_KEY, WEBSOCKET_PORT_KEY, WORKER_PORT_KEY,",
                     ")",
                     "@define_component('lazy-ssr-root')",
                     "def LazySsrRoot(ctx):",
@@ -76,7 +77,7 @@ def test_server_render_context_defers_markdown_and_optional_port_factories_in_su
                     "    uninvoked = all(callable(providers[k]) and not isinstance(providers[k], type) for k in (",
                     "        COOKIE_PORT_KEY, CUSTOM_ELEMENT_PORT_KEY, EVENT_SOURCE_PORT_KEY,",
                     "        FETCH_MIDDLEWARE_KEY, MARKDOWN_PORT_KEY, MEDIA_QUERY_PORT_KEY,",
-                    "        TRANSITION_PORT_KEY, WEBSOCKET_PORT_KEY,",
+                    "        TRANSITION_PORT_KEY, WEBSOCKET_PORT_KEY, WORKER_PORT_KEY,",
                     "    ))",
                     "    cookie_still_uninvoked = providers[COOKIE_PORT_KEY] is ctx._lazy_cookie_factory",
                     "    has_md_before = 'webcompy.template._markdown_default' in sys.modules",
@@ -149,6 +150,7 @@ def test_browser_render_context_skips_importing_optional_ports_in_isolated_subpr
                     "    'webcompy.ports._browser._resource',",
                     "    'webcompy.ports._browser._transition',",
                     "    'webcompy.ports._browser._websocket',",
+                    "    'webcompy.ports._browser._worker',",
                     "    'webcompy.template._markdown_default',",
                     ")",
                     "loaded = [m for m in optional if m in sys.modules]",
@@ -189,6 +191,7 @@ def test_browser_render_context_registers_optional_ports_lazily_and_caches_on_in
         MARKDOWN_PORT_KEY,
         TRANSITION_PORT_KEY,
         WEBSOCKET_PORT_KEY,
+        WORKER_PORT_KEY,
         FETCH_MIDDLEWARE_KEY,
         RPC_MIDDLEWARE_KEY,
     ):

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from webcompy.ports._resource import ResourcePort
     from webcompy.ports._transition import TransitionPort
     from webcompy.ports._websocket import WebSocketPort
+    from webcompy.ports._worker import WorkerPort
 
 DOM_PORT_KEY: InjectKey[DOMPort] = InjectKey("webcompy-port-dom")
 """Injection key for the ``DOMPort`` implementation."""
@@ -51,5 +52,7 @@ TRANSITION_PORT_KEY: InjectKey[TransitionPort] = InjectKey("webcompy-port-transi
 """Injection key for the ``TransitionPort`` implementation."""
 WEBSOCKET_PORT_KEY: InjectKey[WebSocketPort] = InjectKey("webcompy-port-websocket")
 """Injection key for the ``WebSocketPort`` implementation."""
+WORKER_PORT_KEY: InjectKey[WorkerPort] = InjectKey("webcompy-port-worker")
+"""Injection key for the ``WorkerPort`` implementation."""
 FETCH_MIDDLEWARE_KEY: InjectKey[FetchMiddlewareRegistry] = InjectKey("webcompy-fetch-middleware")
 """Injection key for the per-context ``FetchMiddlewareRegistry``."""

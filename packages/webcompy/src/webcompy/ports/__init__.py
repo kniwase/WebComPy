@@ -31,6 +31,7 @@ if TYPE_CHECKING:
         RESOURCE_PORT_KEY,
         TRANSITION_PORT_KEY,
         WEBSOCKET_PORT_KEY,
+        WORKER_PORT_KEY,
     )
     from webcompy.ports._markdown import MarkdownPort
     from webcompy.ports._media_query import MediaQueryPort
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
     from webcompy.ports._transition import TransitionPort
     from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
+    from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ASYNC_SCHEDULER_PORT_KEY": ("._keys", "ASYNC_SCHEDULER_PORT_KEY"),
@@ -61,6 +63,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "RESOURCE_PORT_KEY": ("._keys", "RESOURCE_PORT_KEY"),
     "TRANSITION_PORT_KEY": ("._keys", "TRANSITION_PORT_KEY"),
     "WEBSOCKET_PORT_KEY": ("._keys", "WEBSOCKET_PORT_KEY"),
+    "WORKER_PORT_KEY": ("._keys", "WORKER_PORT_KEY"),
     "AsyncSchedulerPort": ("._async_scheduler", "AsyncSchedulerPort"),
     "CookiePort": ("._cookie", "CookiePort"),
     "CustomElementPort": ("._custom_element", "CustomElementPort"),
@@ -85,6 +88,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "TransitionPort": ("._transition", "TransitionPort"),
     "WebSocketConnection": ("._websocket", "WebSocketConnection"),
     "WebSocketPort": ("._websocket", "WebSocketPort"),
+    "WorkerConnection": ("._worker", "WorkerConnection"),
+    "WorkerDescriptor": ("._worker", "WorkerDescriptor"),
+    "WorkerPort": ("._worker", "WorkerPort"),
     "add_fetch_middleware": ("._middleware", "add_fetch_middleware"),
 }
 
@@ -119,6 +125,7 @@ __all__ = [
     "RESOURCE_PORT_KEY",
     "TRANSITION_PORT_KEY",
     "WEBSOCKET_PORT_KEY",
+    "WORKER_PORT_KEY",
     "AsyncSchedulerPort",
     "CookiePort",
     "CustomElementPort",
@@ -143,5 +150,8 @@ __all__ = [
     "TransitionPort",
     "WebSocketConnection",
     "WebSocketPort",
+    "WorkerConnection",
+    "WorkerDescriptor",
+    "WorkerPort",
     "add_fetch_middleware",
 ]

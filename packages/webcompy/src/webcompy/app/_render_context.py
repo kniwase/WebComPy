@@ -687,6 +687,7 @@ class BrowserRenderContext(RenderContext):
             RESOURCE_PORT_KEY,
             TRANSITION_PORT_KEY,
             WEBSOCKET_PORT_KEY,
+            WORKER_PORT_KEY,
         )
 
         assert self._di_scope is not None
@@ -754,6 +755,11 @@ class BrowserRenderContext(RenderContext):
 
             return BrowserWebSocketPort()
 
+        def _make_worker_port():
+            from webcompy.ports._browser._worker import BrowserWorkerPort
+
+            return BrowserWorkerPort()
+
         def _make_fetch_middleware():
             from webcompy.ports._middleware import FetchMiddlewareRegistry
 
@@ -773,6 +779,7 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(MARKDOWN_PORT_KEY, _make_markdown_port)
         self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
         self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
+        self._di_scope.provide(WORKER_PORT_KEY, _make_worker_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 

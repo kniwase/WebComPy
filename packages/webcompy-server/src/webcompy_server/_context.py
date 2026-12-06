@@ -20,6 +20,7 @@ from webcompy.ports._keys import (
     RESOURCE_PORT_KEY,
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
+    WORKER_PORT_KEY,
 )
 from webcompy_server._html import generate_html
 from webcompy_server.ports._async_scheduler import ServerAsyncSchedulerPort
@@ -100,6 +101,11 @@ class ServerRenderContext(RenderContext):
 
             return ServerWebSocketPort()
 
+        def _make_worker_port():
+            from webcompy_server.ports._worker import ServerWorkerPort
+
+            return ServerWorkerPort()
+
         def _make_fetch_middleware():
             from webcompy.ports._middleware import FetchMiddlewareRegistry
 
@@ -118,6 +124,7 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(MEDIA_QUERY_PORT_KEY, _make_media_query_port)
         self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
         self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
+        self._di_scope.provide(WORKER_PORT_KEY, _make_worker_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 

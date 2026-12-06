@@ -14,6 +14,7 @@ from webcompy_server.ports._resource import InMemoryServerResourcePort, ServerRe
 from webcompy_server.ports._transition import ServerTransitionPort
 from webcompy_server.ports._virtual_dom import VirtualDOMEvent, VirtualDOMNode
 from webcompy_server.ports._websocket import ServerWebSocketPort
+from webcompy_server.ports._worker import ServerWorkerPort
 
 __all__ = [
     "InMemoryServerResourcePort",
@@ -30,6 +31,7 @@ __all__ = [
     "ServerResourcePort",
     "ServerTransitionPort",
     "ServerWebSocketPort",
+    "ServerWorkerPort",
     "VirtualDOMEvent",
     "VirtualDOMNode",
 ]

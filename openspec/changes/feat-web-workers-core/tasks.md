@@ -2,10 +2,10 @@
 
 ## 1. Port Abstraction, Provisioning & Async Scheduler
 
-- [ ] 1.1 Define `WorkerConnection` and `WorkerPort` ABCs in `packages/webcompy/src/webcompy/ports/_worker.py`, add `WORKER_PORT_KEY` in `packages/webcompy/src/webcompy/ports/_keys.py`, re-export lazily in `packages/webcompy/src/webcompy/ports/__init__.py`, and verify with unit tests asserting interface contracts and zero imports of component, signal, or worker runtime modules.
-- [ ] 1.2 Implement `BrowserWorkerPort` and `BrowserWorkerConnection` in `packages/webcompy/src/webcompy/ports/_browser/_worker.py` (PyScript `PyWorker` + `MessageChannel` handshake and explicit `create_proxy`/listener/port cleanup in `close()`), register `WORKER_PORT_KEY` lazily in `BrowserRenderContext._register_ports()`, and verify lazy factory registration and mocked proxy disposal via unit tests.
-- [ ] 1.3 Implement no-op `ServerWorkerPort` (`noop = True`) in `packages/webcompy-server/src/webcompy_server/ports/_worker.py`, register `WORKER_PORT_KEY` lazily in `ServerRenderContext._register_ports()`, and verify SSR no-op spawning and lazy provisioning via server unit tests.
-- [ ] 1.4 Add the `IS_WORKER` scheduling branch to `_aio_run_task` in `packages/webcompy/src/webcompy/aio/_aio.py` tracking tasks in `_aio_run_worker_tasks`, and verify worker task scheduling, cleanup on completion, and absence of missing-`RenderContext` warnings via unit tests.
+- [x] 1.1 Define `WorkerConnection` and `WorkerPort` ABCs in `packages/webcompy/src/webcompy/ports/_worker.py`, add `WORKER_PORT_KEY` in `packages/webcompy/src/webcompy/ports/_keys.py`, re-export lazily in `packages/webcompy/src/webcompy/ports/__init__.py`, and verify with unit tests asserting interface contracts and zero imports of component, signal, or worker runtime modules.
+- [x] 1.2 Implement `BrowserWorkerPort` and `BrowserWorkerConnection` in `packages/webcompy/src/webcompy/ports/_browser/_worker.py` (PyScript `PyWorker` + `MessageChannel` handshake and explicit `create_proxy`/listener/port cleanup in `close()`), register `WORKER_PORT_KEY` lazily in `BrowserRenderContext._register_ports()`, and verify lazy factory registration and mocked proxy disposal via unit tests.
+- [x] 1.3 Implement no-op `ServerWorkerPort` (`noop = True`) in `packages/webcompy-server/src/webcompy_server/ports/_worker.py`, register `WORKER_PORT_KEY` lazily in `ServerRenderContext._register_ports()`, and verify SSR no-op spawning and lazy provisioning via server unit tests.
+- [x] 1.4 Add the `IS_WORKER` scheduling branch to `_aio_run_task` in `packages/webcompy/src/webcompy/aio/_aio.py` tracking tasks in `_aio_run_worker_tasks`, and verify worker task scheduling, cleanup on completion, and absence of missing-`RenderContext` warnings via unit tests.
 
 ## 2. Core `webcompy.worker` Declarations, Binary Codec & Dispatch Hooks
 
