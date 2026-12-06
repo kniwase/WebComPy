@@ -57,6 +57,8 @@ the per-area reference.
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Emscripten vs. PyScript Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
+- **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
+- **Zero-Micropip Archive & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `demo-iframe-isolation/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 ## File → Spec Mapping
@@ -65,6 +67,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 
 | Changed files | Specs to read |
 |---|---|
+| `webcompy/__init__.py` | `architecture/spec.md` |
 | `webcompy/signal/` | `reactive/spec.md`, `effect/spec.md`, `signal-value-transfer/spec.md`, `error-handling/spec.md` |
 | `webcompy/signal/_readonly.py` | `readonly-signal/spec.md`, `reactive/spec.md` |
 | `webcompy/events/` | `readonly-signal/spec.md` |
@@ -107,13 +110,13 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ports/_browser/` | `browser-api/spec.md`, `custom-element-components/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/ports/_event_source.py`, `webcompy/ports/_browser/_event_source.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `sse-composable/spec.md` |
 | `webcompy/ports/_websocket.py`, `webcompy/ports/_browser/_websocket.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `websocket-composable/spec.md` |
-| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md` |
+| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `architecture/spec.md` |
 | `webcompy/ports/_markdown.py` | `port-abstraction/spec.md` |
 | `webcompy/ports/_resource.py`, `webcompy/ports/_browser/_resource.py`, `webcompy_server/ports/_resource.py` | `resource-port/spec.md` |
-| `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md` |
+| `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md` |
 | `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md` |
 | `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md` |
-| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md` |
+| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `pyscript-bundle/spec.md` |
 | `webcompy_server/contrib/` | `typed-response/spec.md` |
 | `webcompy_server/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md` |
 | `webcompy_server/rpc/_dispatcher.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md` |
@@ -153,7 +156,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | Spec | Description |
 |---|---|
 | `overview` | Framework purpose, core promises, development lifecycle; Purpose-section governance (no gap lists) |
-| `architecture` | Dual-environment model, project structure, CLI workflows, hydration |
+| `architecture` | Dual-environment model, PEP 562 lazy top-level imports, project structure, CLI workflows, `.zip` `files` / `.whl` `packages` delivery, hydration |
 | `release-process` | Single permanent `main` + workflow-managed `release` pointer branch, lockstep PEP 440 versioning & internal pin tooling, strict changelog & Release Intent Gate, least-privilege 4-job OIDC PyPI/tag pipeline, manual GitHub Releases, and dev docs banner + `noindex` variant |
 | `reactive` | Reactive state primitives and change propagation |
 | `effect` | Side-effecting functions with automatic reactive dependency tracking |
@@ -180,9 +183,10 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `app-config` | AppConfig, ServerConfig, GenerateConfig dataclasses |
 | `config-separation` | Separation of browser-relevant config from server-only build config |
 | `project-config` | Two-file project configuration |
-| `cli` | Dev server, SSG, project scaffolding, configuration, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable wheel/WASM cache headers |
-| `browser-api` | Browser environment detection and API abstraction |
+| `cli` | Dev server, SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
+| `browser-api` | Browser environment detection and lazy `_PyScriptBrowserModule` live `window` proxy abstraction |
 | `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser`, including internal static-subtree bulk element creation hooks |
+| `port-provisioning` | Subclass-polymorphic `_register_ports()` provisioning and lazy `DIScope` callable factories for optional ports |
 | `fetch-middleware` | Stackable `FetchMiddleware` chains around `FetchPort.fetch/stream`: registries on DI, plugin hooks, `next(response=...)` interception with hydration/blocked-path delegation, header-commit-time streaming resolution |
 | `resource-port` | Async `ResourcePort` ABC + `ServerResourcePort`/`BrowserResourcePort` for app-package resource files, singleflight in-flight deduplication, and versioned `?v=<hash>` fetches (replaces legacy `load_asset`) |
 | `virtual-dom` | Server-side virtual DOM tree for SSG and testing, CSS selector resolution over the virtual tree, and lazy static inner-HTML serialization/expansion |
@@ -206,13 +210,13 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `internal-naming` | Correct English spelling of internal/private API identifiers |
 | `package-kind` | `PackageKind` enum for classifying browser dependencies |
 | `lockfile` | Reproducible builds via `webcompy-lock.json` |
-| `pyscript-bundle` | Local serving of complete PyScript offline bundle |
-| `wheel-builder` | Deterministic single-pass PEP 427 Python wheel production and canonical content hashing |
+| `pyscript-bundle` | Local serving of complete PyScript offline bundle and `<head>` `modulepreload`/`preload` hint injection |
+| `wheel-builder` | Deterministic single-pass PEP 427 Python wheel and zero-`.dist-info` content-hashed `.zip` archive production |
 | `project-local-cache` | Per-app `.webcompy_modules/` cache for runtime assets |
 | `plugin-system` | Extension mechanism via `WebComPyPlugin` base class |
 | `plugin-script` | Declarative loading of JavaScript resources, including synchronous pre-paint `<head>` scheduling before stylesheets |
 | `reactive-dropdown` | Demonstration of reactive dropdown menus |
-| `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos, parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
+| `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos (supporting `.zip` framework inheritance via `config.files`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
 | `json-rpc` | JSON-RPC 2.0 dispatcher, procedure registry, metadata extension, allowlist type decoding, typed browser client |
 | `rpc-middleware` | Stackable `RpcMiddleware` chains over HTTP RPC: typed args/headers context with batch/streaming metadata, validated `next(response=...)` synthesis through `_resolve_single`, registries on DI and plugin hooks |

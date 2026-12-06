@@ -8,7 +8,7 @@ In the refactored package structure, CLI functionality lives in the `webcompy_cl
 
 ## Requirements
 
-### MODIFIED: The dev server shall serve the application with hot-reload
+### Requirement: The dev server shall serve the application with hot-reload
 The development server SHALL be startable via `python -m webcompy start --dev` or `run_server(app)`. Both SHALL start a Starlette+uvicorn server that serves the application with SSE-based hot-reload. Dev mode is determined by `WebComPyServerConfig.dev` or the `--dev` CLI flag (which overrides the config file value). Server configuration SHALL be read from `WebComPyBuildConfig.server`. `WebComPyBuildConfig` and `WebComPyServerConfig` are imported from `webcompy_cli.config` (legacy shim `webcompy.cli.config` also works).
 
 #### Scenario: Starting dev server via CLI
@@ -21,7 +21,7 @@ The development server SHALL be startable via `python -m webcompy start --dev` o
 - **THEN** the server SHALL start on port 3000
 - **AND** the `--port` flag SHALL override `WebComPyServerConfig.port`
 
-### MODIFIED: The generate command shall produce deployable static files
+### Requirement: The generate command shall produce deployable static files
 Static site generation SHALL be available via `python -m webcompy generate`. SSG settings SHALL be read from `WebComPyBuildConfig` (formerly `GenerateConfig`), imported from `webcompy_cli.config` (legacy shim `webcompy.cli.config` also works). The SSG process SHALL enter the app's DI scope for the entire generation pipeline.
 
 #### Scenario: Generating via generate_static_site(app)
@@ -33,7 +33,7 @@ Static site generation SHALL be available via `python -m webcompy generate`. SSG
 - **THEN** static files SHALL be generated in the `out` directory
 - **AND** the `--dist` flag SHALL override `WebComPyBuildConfig.dist`
 
-### MODIFIED: The init command shall scaffold a new project
+### Requirement: The init command shall scaffold a new project
 Running `python -m webcompy init` SHALL create the necessary project structure including an `app.py` file (not `bootstrap.py`), a static directory, and a single `webcompy_config.py` configuration file containing `WebComPyBuildConfig`. The generated `webcompy_config.py` template SHALL import `WebComPyBuildConfig` from `webcompy_cli.config`.
 
 #### Scenario: Scaffolding a new project
@@ -43,7 +43,7 @@ Running `python -m webcompy init` SHALL create the necessary project structure i
 - **AND** `webcompy_config.py` SHALL be created with `from webcompy_cli.config import WebComPyBuildConfig` and `config = WebComPyBuildConfig(app, ...)`
 - **AND** `app.py` SHALL be created (not `bootstrap.py`)
 
-### MODIFIED: Application configuration shall be discovered via --config or webcompy_config.py
+### Requirement: Application configuration shall be discovered via --config or webcompy_config.py
 The CLI SHALL discover the app instance using `--config <import_path>` or by finding `webcompy_config.py` in the current working directory. The `--app` flag is removed. The config module SHALL contain a `config` attribute of type `WebComPyBuildConfig`. The CLI SHALL derive `app` (via `getattr(config.app_module, config.app_var)`), `app_package_path` (via `Path(config.app_module.__file__).parent`), and server settings (via `config.server`) from the `WebComPyBuildConfig` instance. The generated `webcompy_config.py` template SHALL import `WebComPyBuildConfig` from `webcompy_cli.config`.
 
 #### Scenario: Discovery via --config flag
@@ -63,7 +63,7 @@ The CLI SHALL discover the app instance using `--config <import_path>` or by fin
 - **AND** no `webcompy_config.py` exists at the project root
 - **THEN** a clear error SHALL be raised: "Either --config flag or webcompy_config.py is required"
 
-### MODIFIED: Generated HTML shall include PyScript bootstrapping
+### Requirement: Generated HTML shall include PyScript bootstrapping
 Every generated HTML page SHALL include PyScript bootstrapping. The bootstrap import SHALL use `from {package}.app import app` (not `from {package}.bootstrap import app`). The mount div SHALL use the ID from `WebComPyAppConfig.selector` (without the `#` prefix).
 
 #### Scenario: Inspecting generated HTML
@@ -85,7 +85,7 @@ Every generated HTML page SHALL include PyScript bootstrapping. The bootstrap im
 - **WHEN** `WebComPyAppConfig(profile=False)` (default) and a generated `index.html` is examined
 - **THEN** the `<script type="py">` tag SHALL contain only `from <package>.app import app; app.run()`
 
-### MODIFIED: CLI flags shall override build config values
+### Requirement: CLI flags shall override build config values
 CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags SHALL be supported: `--dev`, `--port`, `--dist`, `--config`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--standalone`, `--no-standalone`, `--wheel-mode`.
 
 #### Scenario: Overriding with --no-serve-all-deps
@@ -104,7 +104,7 @@ CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags 
 - **WHEN** a developer runs `python -m webcompy generate --standalone`
 - **THEN** `WebComPyBuildConfig.standalone` SHALL be `True` for the session
 
-### MODIFIED: The dev server and SSG shall support both bundled and split wheel mode
+### Requirement: The dev server and SSG shall support both bundled and split wheel mode
 The dev server SHALL build wheel(s) containing the webcompy framework and application code. In the refactored package structure, the browser wheel contains only the `webcompy` core package (not `webcompy_cli`, `webcompy_server`, or `webcompy_testing`). The `_BROWSER_ONLY_EXCLUDE` mechanism is no longer needed because the packages are physically separate. When `wheel_mode="bundled"` (default), a single Python wheel is produced. When `wheel_mode="split"`, two wheel files are produced: a framework wheel (`webcompy` core only) and an app wheel (app code + all dependencies bundled). All wheels SHALL be served from a `/_webcompy-app-package/` endpoint.
 
 #### Scenario: Starting the dev server with serve_all_deps=True
@@ -129,7 +129,7 @@ The dev server SHALL build wheel(s) containing the webcompy framework and applic
 - **THEN** two wheel files SHALL be placed in `dist/_webcompy-app-package/`
 - **AND** the generated HTML SHALL reference both wheel URLs and WASM package names
 
-### MODIFIED: Dependency classification behavior SHALL depend on serve_all_deps
+### Requirement: Dependency classification behavior SHALL depend on serve_all_deps
 The behavior of pure-Python packages available in the Pyodide CDN SHALL depend on `WebComPyBuildConfig.serve_all_deps`. Dependencies listed in `WebComPyBuildConfig.dependencies` SHALL be classified using Pyodide lock data and local package inspection.
 
 #### Scenario: serve_all_deps=True (default)
@@ -142,7 +142,7 @@ The behavior of pure-Python packages available in the Pyodide CDN SHALL depend o
 - **THEN** it SHALL be loaded from the CDN by name via `py-config.packages`
 - **AND** it SHALL NOT be bundled into the app wheel
 
-### MODIFIED: The CLI shall download pure-Python packages from Pyodide CDN when serve_all_deps is True
+### Requirement: The CLI shall download pure-Python packages from Pyodide CDN when serve_all_deps is True
 When `serve_all_deps=True`, the CLI SHALL download pure-Python package wheels from the Pyodide CDN, verify their SHA256 hashes against the lock file, cache them locally, extract them, and bundle them into the app wheel.
 
 #### Scenario: Downloading and bundling CDN packages
@@ -152,7 +152,7 @@ When `serve_all_deps=True`, the CLI SHALL download pure-Python package wheels fr
 - **AND** their SHA256 hashes SHALL be verified against the lock file
 - **AND** the wheels SHALL be extracted and bundled into the app wheel
 
-### MODIFIED: The CLI shall pass CDN pure-Python package names to HTML when serve_all_deps is False
+### Requirement: The CLI shall pass CDN pure-Python package names to HTML when serve_all_deps is False
 When `serve_all_deps=False`, pure-Python packages available in the Pyodide CDN SHALL be loaded from the CDN by name. Their package names SHALL appear in `py-config.packages` alongside WASM package names.
 
 #### Scenario: Starting dev server with serve_all_deps=False
@@ -166,7 +166,7 @@ When `serve_all_deps=False`, pure-Python packages available in the Pyodide CDN S
 - **THEN** CDN pure-Python package names SHALL appear in the generated HTML `py-config.packages`
 - **AND** the app wheel SHALL NOT contain those packages
 
-### MODIFIED: The webcompy lock command shall generate or update the lock file
+### Requirement: The webcompy lock command shall generate or update the lock file
 Running `webcompy lock` SHALL generate or update `webcompy-lock.json` in the app package directory. The lock file records Pyodide CDN package versions, bundled package versions and sources, and the Pyodide/PyScript versions used for classification.
 
 #### Scenario: Generating a lock file
@@ -181,7 +181,7 @@ Running `webcompy lock` SHALL generate or update `webcompy-lock.json` in the app
 - **WHEN** `webcompy-lock.json` exists but `WebComPyBuildConfig.dependencies` has changed
 - **THEN** the lock file SHALL be regenerated
 
-### MODIFIED: The lock file shall be auto-generated on start and generate
+### Requirement: The lock file shall be auto-generated on start and generate
 The `webcompy start` and `webcompy generate` commands SHALL auto-generate `webcompy-lock.json` if it does not exist or is stale.
 
 #### Scenario: Starting dev server without lock file
@@ -192,7 +192,7 @@ The `webcompy start` and `webcompy generate` commands SHALL auto-generate `webco
 - **WHEN** a developer runs `python -m webcompy generate` and the lock file is stale
 - **THEN** the lock file SHALL be regenerated before building wheels
 
-### MODIFIED: The webcompy lock command shall support dependency export, sync, and install operations
+### Requirement: The webcompy lock command shall support dependency export, sync, and install operations
 The `webcompy lock` command SHALL support `--export`, `--sync`, and `--install` operations. All three operations use `WebComPyBuildConfig.lockfile_sync_config` for configuration. The command is invoked as `webcompy_cli lock` in the new package structure (legacy shim `webcompy lock` also works via `webcompy.__main__`).
 
 #### Scenario: Running webcompy lock --export
@@ -208,14 +208,14 @@ The `webcompy lock` command SHALL support `--export`, `--sync`, and `--install` 
 - **WHEN** a developer runs `webcompy lock --install`
 - **THEN** `uv pip install -r {path}` SHALL be executed if `uv` is available, otherwise `sys.executable -m pip install -r {path}`
 
-### MODIFIED: The dev server shall serve runtime assets locally
+### Requirement: The dev server shall serve runtime assets locally
 When `runtime_serving="local"`, the dev server SHALL serve all PyScript core bundle files and Pyodide runtime files from memory.
 
 #### Scenario: Dev server with runtime_serving=local serves all PyScript bundle files
 - **WHEN** a developer starts the dev server with `runtime_serving="local"`
 - **THEN** all PyScript core bundle `.js` and `.css` files SHALL be available at `/_webcompy-assets/{PYSCRIPT_VERSION}/{filename}`
 
-### MODIFIED: The dev server shall serve runtime and WASM assets from disk
+### Requirement: The dev server shall serve runtime and WASM assets from disk
 When `runtime_serving="local"` or `wasm_serving="local"`, the dev server SHALL serve assets directly from the project-local cache directory using `FileResponse` or equivalent disk-based streaming.
 
 #### Scenario: Serving a local runtime asset
@@ -223,7 +223,7 @@ When `runtime_serving="local"` or `wasm_serving="local"`, the dev server SHALL s
 - **THEN** the server SHALL stream the file from the project-local cache directory
 - **AND** the file SHALL NOT be fully loaded into memory before the response begins
 
-### MODIFIED: Downloaded runtime assets SHALL be verified against lock file hashes
+### Requirement: Downloaded runtime assets SHALL be verified against lock file hashes
 When `runtime_serving="local"`, the CLI SHALL compute SHA256 hashes of all downloaded runtime assets and verify them against the lock file.
 
 #### Scenario: First build with runtime_serving=local
@@ -290,7 +290,7 @@ When the loading configuration provides a custom `template` (HTML string or file
 - **WHEN** `template` references a file path that does not exist relative to the app package
 - **THEN** generation SHALL fail with an error naming the path
 
-### MODIFIED: Temporary directories used for runtime asset downloads SHALL be cleaned up
+### Requirement: Temporary directories used for runtime asset downloads SHALL be cleaned up
 When `webcompy generate` or `webcompy start` creates temporary directories for CDN pure-Python wheel extraction for bundling, those directories SHALL be cleaned up after use.
 
 #### Scenario: Temporary directory cleanup after CDN wheel extraction
@@ -298,7 +298,7 @@ When `webcompy generate` or `webcompy start` creates temporary directories for C
 - **AND** CDN pure-Python wheels were extracted for bundling
 - **THEN** any temporary directories created for wheel extraction SHALL be removed
 
-### MODIFIED: Runtime-local HTML shall reference local runtime asset URLs and configure PyScript for local Pyodide
+### Requirement: Runtime-local HTML shall reference local runtime asset URLs and configure PyScript for local Pyodide
 In runtime-local mode, `generate_html()` SHALL replace PyScript and Pyodide CDN URLs with same-origin paths under `/_webcompy-assets/{PYSCRIPT_VERSION}/`. The PyScript `py-config` SHALL include `interpreter` and `lockFileURL` pointing to local Pyodide assets.
 
 #### Scenario: Runtime-local PyScript script tag
@@ -311,14 +311,14 @@ In runtime-local mode, `generate_html()` SHALL replace PyScript and Pyodide CDN 
 - **THEN** `py-config` SHALL NOT include `interpreter` or `lockFileURL`
 - **AND** script and CSS tags SHALL reference CDN URLs
 
-### MODIFIED: CLI --wheel-mode flag shall override WebComPyBuildConfig.wheel_mode
+### Requirement: CLI --wheel-mode flag shall override WebComPyBuildConfig.wheel_mode
 The `start` and `generate` CLI subcommands SHALL accept `--wheel-mode <mode>` where `<mode>` is `"bundled"` or `"split"`. This SHALL override `WebComPyBuildConfig.wheel_mode`.
 
 #### Scenario: Overriding with --wheel-mode split
 - **WHEN** a developer runs `python -m webcompy start --dev --wheel-mode split`
 - **THEN** split mode SHALL be used regardless of `WebComPyBuildConfig.wheel_mode`
 
-### MODIFIED: The CLI shall accept --runtime-serving value flag
+### Requirement: The CLI shall accept --runtime-serving value flag
 The `start`, `generate`, and `inspect serve` CLI subcommands SHALL accept `--runtime-serving <mode>` where `<mode>` is `"cdn"` or `"local"`. This overrides `WebComPyBuildConfig.runtime_serving`.
 
 #### Scenario: Overriding with --runtime-serving local
@@ -329,7 +329,7 @@ The `start`, `generate`, and `inspect serve` CLI subcommands SHALL accept `--run
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config --runtime-serving local`
 - **THEN** `runtime_serving` SHALL be `"local"` for the session
 
-### MODIFIED: The CLI shall support standalone build mode as an orchestration of all local-serving modes
+### Requirement: The CLI shall support standalone build mode as an orchestration of all local-serving modes
 When `standalone=True` is set, the CLI SHALL enable all local-serving modes and orchestrate the download of all required assets from CDN.
 
 #### Scenario: Generating a standalone static site
@@ -339,7 +339,7 @@ When `standalone=True` is set, the CLI SHALL enable all local-serving modes and 
 - **AND** pure-Python packages from the Pyodide CDN SHALL be bundled into the app wheel
 - **AND** the generated HTML SHALL reference all local asset URLs
 
-### MODIFIED: The CLI shall support switching between standalone and non-standalone modes across invocations
+### Requirement: The CLI shall support switching between standalone and non-standalone modes across invocations
 Each CLI invocation creates a fresh `WebComPyBuildConfig` instance. The `--standalone` and `--no-standalone` CLI flags SHALL toggle all local-serving modes simultaneously in the new execution context.
 
 #### Scenario: Switching from non-standalone to standalone across invocations
@@ -347,7 +347,7 @@ Each CLI invocation creates a fresh `WebComPyBuildConfig` instance. The `--stand
 - **THEN** a fresh `WebComPyBuildConfig` SHALL be created with `standalone=True`
 - **AND** the lock file SHALL be regenerated with `standalone: true`, `wasm_serving: "local"`, `runtime_serving: "local"`
 
-### MODIFIED: The dev server and SSG shall serve application resource files
+### Requirement: The dev server and SSG shall serve application resource files
 
 The dev/prod SSR server SHALL expose a `GET {base_url}_webcompy-resource/{path:path}` endpoint that serves allow-listed application resource files. The endpoint SHALL be registered in both dev and prod modes. `WebComPyBuildConfig` SHALL accept `resources: list[str] | None` and `resource_exclude: list[str] | None` fields for configuring which files are served via the resource endpoint. The `assets: dict[str, str] | None` field is REMOVED (superseded by the resource auto-detection mechanism). Resource paths SHALL be package-relative (POSIX-style, no `..` segments).
 
@@ -375,7 +375,7 @@ The dev/prod SSR server SHALL expose a `GET {base_url}_webcompy-resource/{path:p
 - **WHEN** the server runs in prod mode and serves an unversioned request (without `?v=`)
 - **THEN** resource responses SHALL include `Cache-Control: public, max-age=3600`
 
-### MODIFIED: Static site generation shall copy allow-listed resources to dist
+### Requirement: Static site generation shall copy allow-listed resources to dist
 
 `generate_static_site` SHALL copy every allow-listed resource to `{dist_dir}/_webcompy-resource/{path}` preserving the package-relative path's directory structure. The copy SHALL happen after the dist directory is created and before static-file and app-package copies.
 
@@ -398,7 +398,7 @@ The dev/prod SSR server SHALL expose a `GET {base_url}_webcompy-resource/{path:p
 - **AND** a browser fetches `{base_url}_webcompy-resource/templates/card.html`
 - **THEN** the host SHALL serve the copied file with the same content as the live SSR endpoint would have
 
-### ADDED: The server shall mount user-provided ASGI applications
+### Requirement: The server shall mount user-provided ASGI applications
 The dev/prod server SHALL support mounting user-provided ASGI applications at configured path prefixes. Mounts SHALL be declared via `WebComPyServerConfig.mounts`, a zero-argument callable returning `dict[str, ASGIApp]` (path prefix → ASGI app) or `None`. `create_asgi_app()` SHALL invoke the callable at most once per serving app construction and SHALL insert one Starlette `Mount` per entry into the route list immediately before the SSR catch-all route (`/{path:path}`), after all framework-internal and static-file routes. Mount path prefixes SHALL NOT be prefixed by `app.base_url`.
 
 #### Scenario: Mounting a FastAPI app at /api
@@ -419,7 +419,7 @@ The dev/prod server SHALL support mounting user-provided ASGI applications at co
 - **WHEN** `mounts` is `None` (default)
 - **THEN** the route table SHALL be exactly as before this change
 
-### ADDED: Mount path collisions shall fail fast at startup
+### Requirement: Mount path collisions shall fail fast at startup
 `create_asgi_app()` SHALL validate mount prefixes before constructing the ASGI app. A mount prefix that starts with `/_webcompy` (framework-reserved) SHALL be rejected. A mount prefix that normalizes to `/` (root mounting) SHALL be rejected, as it would shadow the SSR catch-all and all page routes. A mount prefix that collides with a registered page route SHALL be rejected. On any collision, the server SHALL raise an error listing all conflicting paths before serving begins; the same validation SHALL apply during SSG.
 
 #### Scenario: Reserved prefix collision
@@ -452,12 +452,12 @@ When one or more RPC contracts are bound, the dev/prod server SHALL expose the J
 
 ### Requirement: Production ASGI server shall emit immutable cache headers for content-hashed and version-tagged wheels
 
-When `create_asgi_app()` serves application or framework wheels from `/_webcompy-app-package/{filename:path}` or local WASM package wheels from `/_webcompy-assets/packages/{filename:path}`, responses in production mode (`mode="prod"`) SHALL include `Cache-Control: public, max-age=31536000, immutable`. In development mode (`mode="dev"`), `/_webcompy-app-package/*` SHALL retain its existing dev cache headers (`Cache-Control: max-age=86400, must-revalidate` for the framework wheel in split mode and `Cache-Control: no-cache` for the app wheel), and `/_webcompy-assets/packages/*` SHALL include `Cache-Control: max-age=86400, must-revalidate`.
+When `create_asgi_app()` serves application or framework package archives (`.whl` or `.zip`) from `/_webcompy-app-package/{filename:path}` or local WASM wheels from `/_webcompy-assets/packages/{filename:path}`, `mode="prod"` SHALL emit `Cache-Control: public, max-age=31536000, immutable`. In `mode="dev"`, `/_webcompy-app-package/*` SHALL retain `max-age=86400, must-revalidate` (split framework archive) and `no-cache` (app archive), and `/_webcompy-assets/packages/*` SHALL emit `max-age=86400, must-revalidate`.
 
 #### Scenario: Production server marks app and framework wheels immutable
 
 - **WHEN** `create_asgi_app()` is created with `mode="prod"`
-- **AND** a client requests a built wheel under `/_webcompy-app-package/`
+- **AND** a client requests a built wheel or `.zip` package archive under `/_webcompy-app-package/`
 - **THEN** the response status SHALL be `200`
 - **AND** the `Cache-Control` header SHALL be `public, max-age=31536000, immutable`
 
@@ -474,6 +474,12 @@ When `create_asgi_app()` serves application or framework wheels from `/_webcompy
 - **AND** a client requests a WASM wheel under `/_webcompy-assets/packages/`
 - **THEN** the response status SHALL be `200`
 - **AND** the `Cache-Control` header SHALL be `max-age=86400, must-revalidate`
+
+#### Scenario: Dev server preserves revalidating cache headers for split framework archive
+
+- **WHEN** `create_asgi_app()` is created with `mode="dev"` and `wheel_mode="split"`
+- **THEN** the framework `.zip` or `.whl` archive under `/_webcompy-app-package/` SHALL include `Cache-Control: max-age=86400, must-revalidate`
+- **AND** the app `.zip` or `.whl` archive under `/_webcompy-app-package/` SHALL include `Cache-Control: no-cache`
 
 ### Requirement: Production SSR and SSG builds shall cache-bust framework UI and static assets via content hashes
 
@@ -619,4 +625,24 @@ Static file discovery, build artifact resolution (`app_package_files`), and outp
 - **WHEN** `static_files_dir`, allow-listed application resources, and generated wheels are enumerated during build artifact resolution or static output materialization
 - **THEN** returned relative static file paths and collected `app_package_files` keys SHALL be in sorted lexicographical order
 - **AND** `PrebuildManifest.static_files` SHALL match that deterministic sorted order across builds
+
+### Requirement: Builds without external Pyodide packages shall boot via PyScript files zip extraction without micropip
+
+When `pyodide_package_names` is empty, `resolve_build_artifacts()` SHALL emit `.zip` archive(s) (recording split extras in `extra_wheel_filenames`) and `generate_html()` SHALL omit `"packages"` and emit `"files"` extraction targets (distinct subdirectories plus `sys.path[:0]` bootstrap in `split` mode) so `micropip` is skipped. When external packages exist or a `.whl` filename is used, `.whl` and `"packages"` behavior SHALL be preserved.
+
+#### Scenario: Bundled zero-external-dep build configures files without packages
+- **WHEN** `resolve_build_artifacts()` and `generate_html()` run with `wheel_mode="bundled"` and empty `pyodide_package_names`
+- **THEN** `_webcompy-app-package/` SHALL contain `{app_name}-0+sha.{hash8}.zip`
+- **AND** `py-config` SHALL set `files` to `{"{base_url}_webcompy-app-package/{app_zip}": "./*"}` and SHALL NOT include `"packages"`
+- **AND** PyScript SHALL execute the application without fetching or initializing `micropip`
+
+#### Scenario: Split zero-external-dep build uses unique extraction directories and prepends sys.path
+- **WHEN** `resolve_build_artifacts()` and `generate_html()` run with `wheel_mode="split"` and empty `pyodide_package_names`
+- **THEN** `_webcompy-app-package/` SHALL contain `webcompy-0+sha.{hash8}.zip` and `{app_name}-0+sha.{hash8}.zip`, with the framework filename tracked in `extra_wheel_filenames`
+- **AND** `py-config["files"]` SHALL map those archives to distinct `"./_wc_fw/*"` and `"./_wc_app/*"` destinations and omit `"packages"`
+- **AND** the inline `<script type="py">` bootstrap SHALL prepend `"./_wc_app"` and `"./_wc_fw"` to `sys.path` before importing `{app_package_name}.app`
+
+#### Scenario: External Pyodide dependencies preserve wheel and packages boot path
+- **WHEN** `resolve_build_artifacts()` runs with non-empty `pyodide_package_names` (such as `"numpy"`)
+- **THEN** the build SHALL emit PEP 427 `.whl` wheel(s) and `generate_html()` SHALL configure `py-config["packages"]` with the wheel URLs and external package entries
 
