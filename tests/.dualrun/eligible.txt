@@ -57,6 +57,7 @@ tests/test_root_component_hydration_timing.py
 tests/test_router.py
 tests/test_rpc_client.py
 tests/test_rpc_contracts.py
+tests/test_rpc_dispatch_core.py
 tests/test_rpc_dispatcher.py
 tests/test_rpc_registry.py
 tests/test_rpc_stream.py
