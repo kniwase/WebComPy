@@ -78,7 +78,7 @@ Tasks scheduled with `render=True` are render/hydration tasks that MUST complete
 
 ### Requirement: aio_run shall delegate to AsyncSchedulerPort when a DI scope is active
 
-The `aio_run` function (environment-selected from `_aio_run_browser` and `_aio_run_server`) SHALL attempt `inject(ASYNC_SCHEDULER_PORT_KEY)` at call time. If injection succeeds, the coroutine SHALL be scheduled via `scheduler.schedule(coro)`. If injection fails (no active DI scope), the fallback SHALL create the task directly (`asyncio.ensure_future` on browser, `loop.create_task` on server) and SHALL log a warning indicating the task may not be awaited on the server.
+The `aio_run` function (environment-selected from `_aio_run_browser`, `_aio_run_worker`, and `_aio_run_server`) SHALL attempt `inject(ASYNC_SCHEDULER_PORT_KEY)` on main-thread browser and server runtimes. If injection succeeds, it SHALL call `scheduler.schedule(coro)`; if it fails, the fallback SHALL schedule directly and log a missing-context warning. Inside PyScript Web Workers (`IS_WORKER == True`), `_aio_run_worker` SHALL schedule directly onto the worker event loop without a DI attempt (per `openspec/specs/browser-api/spec.md`).
 
 #### Scenario: aio_run within a render context
 - **WHEN** `aio_run(coro)` is called during a render (DI scope active)
@@ -90,12 +90,17 @@ The `aio_run` function (environment-selected from `_aio_run_browser` and `_aio_r
 - **THEN** the fallback SHALL create the task directly via `asyncio.ensure_future` or `loop.create_task`
 - **AND** a warning SHALL be logged indicating the task is not registry-tracked
 
+#### Scenario: aio_run inside a PyScript Web Worker
+- **WHEN** `webcompy.aio._aio.aio_run(coro)` runs inside a PyScript Web Worker (`IS_WORKER == True`)
+- **THEN** `_aio_run_worker` SHALL create the task directly via `asyncio.ensure_future` and retain its reference until completion
+- **AND** no DI injection attempt, missing-render-context warning, or `asyncio.run()` call SHALL occur
+
 ### Requirement: No bare asyncio scheduling shall exist outside AsyncSchedulerPort
 
-The framework codebase SHALL NOT contain direct `asyncio.ensure_future()` or `asyncio.get_event_loop().create_task()` calls in the `webcompy`, `webcompy-server`, or `webcompy-cli` packages, except within `AsyncSchedulerPort` implementations and the `aio_run` fallback path. All async task scheduling SHALL route through `AsyncSchedulerPort.schedule()` or `aio_run()`. This invariant SHALL be enforced by CI review.
+The framework codebase SHALL NOT contain direct `asyncio.ensure_future()` or `asyncio.get_event_loop().create_task()` calls in the `webcompy`, `webcompy-server`, or `webcompy-cli` packages, except within `AsyncSchedulerPort` implementations, `_aio_run_worker`, and the `aio_run` fallback path. All async task scheduling SHALL route through `AsyncSchedulerPort.schedule()` or `aio_run()`. This invariant SHALL be enforced by CI review.
 
 #### Scenario: Code review detects bare ensure_future
-- **WHEN** a pull request introduces a new `asyncio.ensure_future()` call outside `AsyncSchedulerPort` implementations or `aio_run`
+- **WHEN** a pull request introduces a new `asyncio.ensure_future()` call outside `AsyncSchedulerPort` implementations, `_aio_run_worker`, or `aio_run`
 - **THEN** the CI review SHALL flag it as an invariant violation
 
 ### Requirement: A FakeAsyncSchedulerPort shall be provided for testing

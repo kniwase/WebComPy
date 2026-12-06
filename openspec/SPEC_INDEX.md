@@ -47,7 +47,7 @@ the per-area reference.
 - **Node Cache Strict is-None Check** — `async-rendering/spec.md`
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
-- **Probe Authority & Hard Gate** — `browser-probes/spec.md`
+- **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
 - **PyExec Harness Confinement** — `inspect-pyexec/spec.md`
 - **No Overview Gap List** — `overview/spec.md`
 - **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings/spec.md`
@@ -55,7 +55,7 @@ the per-area reference.
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
 - **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
-- **Emscripten vs. PyScript Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
+- **Emscripten, Main-Thread PyScript, and Worker Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `demo-iframe-isolation/spec.md`
@@ -104,6 +104,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/router/_scroll.py` | `scroll-restoration/spec.md` |
 | `webcompy/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-contracts/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy/rpc/_contracts.py` | `rpc-contracts/spec.md`, `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md` |
+| `webcompy/rpc/_envelope.py` | `json-rpc/spec.md`, `rpc-contracts/spec.md`, `rpc-websocket/spec.md` |
+| `webcompy/rpc/_dispatch.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md` |
 | `webcompy/rpc/_ws_client.py` | `rpc-websocket/spec.md`, `websocket-composable/spec.md`, `typed-realtime/spec.md`, `typed-api-client/spec.md`, `typed-response/spec.md`, `json-rpc/spec.md`, `rpc-streaming/spec.md` |
 | `webcompy/rpc/_client.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy/rpc/_stream.py` | `rpc-streaming/spec.md` |
@@ -147,7 +149,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings/spec.md`, `docs-api-reference/spec.md` |
 | `scripts/generate_api_reference.py` | `docs-api-reference/spec.md` |
 | `scripts/check_llms_docs.py` | `docs-llms-txt/spec.md` |
-| other directories (`exception/`, `utils/`) | `overview/spec.md`, `architecture/spec.md`, `browser-api/spec.md`, `prebuild/spec.md` |
+| other directories (`exception/`, `utils/`, `logging.py`) | `overview/spec.md`, `architecture/spec.md`, `browser-api/spec.md`, `prebuild/spec.md` |
 
 Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architecture/spec.md`.
 
@@ -184,7 +186,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `config-separation` | Separation of browser-relevant config from server-only build config |
 | `project-config` | Two-file project configuration |
 | `cli` | Dev server, SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
-| `browser-api` | Browser environment detection and lazy `_PyScriptBrowserModule` live `window` proxy abstraction |
+| `browser-api` | Browser and worker environment detection (`IS_EMSCRIPTEN`, `IS_WORKER`, `ENVIRONMENT`), worker-safe console logging and `aio_run` scheduling, and lazy `_PyScriptBrowserModule` live `window` proxy abstraction |
 | `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser`, including internal static-subtree bulk element creation hooks |
 | `port-provisioning` | Subclass-polymorphic `_register_ports()` provisioning and lazy `DIScope` callable factories for optional ports |
 | `fetch-middleware` | Stackable `FetchMiddleware` chains around `FetchPort.fetch/stream`: registries on DI, plugin hooks, `next(response=...)` interception with hydration/blocked-path delegation, header-commit-time streaming resolution |
@@ -218,7 +220,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `reactive-dropdown` | Demonstration of reactive dropdown menus |
 | `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos (supporting `.zip` framework inheritance via `config.files`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
-| `json-rpc` | JSON-RPC 2.0 dispatcher, procedure registry, metadata extension, allowlist type decoding, typed browser client |
+| `json-rpc` | JSON-RPC 2.0 dispatcher, transport-neutral core envelope/dispatch/stream-runner helpers (`webcompy.rpc._envelope`, `_dispatch`), procedure registry, metadata extension, allowlist type decoding, typed browser client |
 | `rpc-middleware` | Stackable `RpcMiddleware` chains over HTTP RPC: typed args/headers context with batch/streaming metadata, validated `next(response=...)` synthesis through `_resolve_single`, registries on DI and plugin hooks |
 | `rpc-contracts` | Declarative RPC contracts (`Procedure`/`StreamingProcedure`/`Subscription`/`RpcCall`/`batch`/`notify`/`RpcTransport`/`RpcHttpClient`/`bind`) with registration validation and transport dispatch |
 | `rpc-streaming` | Finite, call-scoped streaming RPC responses: generator-function procedure registration with element-schema extraction, `RpcStream` typed async iterator with state and close semantics, HTTP SSE and WebSocket transport, mid-stream error propagation, client cancellation, and SSR degradation to an empty finished stream |
@@ -251,7 +253,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `pwa` | Declarative Progressive Web App support: Web App Manifest generation/serving/injection, build-time framework-owned Service Worker template (no user JS, no third-party libraries), precache enumeration of build output with clean-URL index resolution and opt-in runtime precache, same-origin runtime caching rules (cache-first/network-first/stale-while-revalidate) with isolated caches and eviction, immediate activation with old-cache cleanup, offline navigation fallback, base-URL-scoped registration injection, and dev-mode-off-by-default |
 | `test-execution-paths` | Physical separation between unit (`tests/`), browser (`tests/browser/`), and E2E (`e2e/`) tiers; opt-in `WEBCOMPY_RUN_E2E=1` / `WEBCOMPY_RUN_BROWSER=1` gates; `scripts/run-e2e-tests.sh` and `scripts/run-browser-tests.sh` canonical entry points |
 | `browser-dualrun` | Classification of `tests/` modules for PyScript dual-run eligibility (read-only AST pass with pragma overrides), in-page execution of the eligible subset via the harness mount, and bucketed CPython-vs-PyScript divergence reporting (`artifacts/browser-dualrun.json`, informational) |
-| `browser-probes` | Environment probe battery under `tests/browser/probes/` codifying PyScript-only contracts as a hard-gate suite, plus a manually-triggered version-bump sweep diffing probe outcomes across the pinned and a candidate PyScript version |
+| `browser-probes` | Environment probe battery under `tests/browser/probes/` codifying PyScript-only contracts (including non-COI `PyWorker` + `MessageChannel` + `Transferable` handshakes) as a hard-gate suite, plus a manually-triggered version-bump sweep diffing probe outcomes across the pinned and a candidate PyScript version |
 | `inspect-pyexec` | `webcompy inspect pyexec`: single-shot and REPL evaluation of Python code inside the harness PyScript interpreter with structured JSON output; confined to the harness session, independent from `inspect-cli` |
 | `browser-test-harness` | PyScript-native in-browser unit testing: harness server (runtime assets, py-config, manifest, harness page), in-page runner with `app`/`dom_root` fixtures and per-test isolation, pytest dispatch over `window.__webcompy_test__.run_one`, wheel vs source-mount supply modes, crash containment, and console-error capture |
 | `doc-spec-references` | Governance of how universal docs reference `openspec/specs/`; retired API-name blocklist; `scripts/check-doc-spec-refs.py` guardrail |

@@ -1,9 +1,9 @@
-"""Thin logging facade routing to the browser console or ``uvicorn``."""
+"""Thin logging facade routing to the browser/worker console or ``uvicorn``."""
 
 from logging import getLogger as _getLogger
 from typing import Any, Protocol
 
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import ENVIRONMENT, IS_WORKER
 
 
 class _Handler(Protocol):
@@ -16,10 +16,15 @@ class _Handler(Protocol):
     def error(self, msg: str): ...
 
 
+_handler: _Handler
 if ENVIRONMENT == "pyscript":
     from pyscript import context
 
-    _handler: _Handler = context.window.console
+    _handler = context.window.console
+elif IS_WORKER:
+    import js  # type: ignore[import-not-found]
+
+    _handler = js.console
 else:
     _handler = _getLogger("uvicorn")
 

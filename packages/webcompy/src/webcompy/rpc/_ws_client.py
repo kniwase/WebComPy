@@ -16,7 +16,8 @@ from webcompy.di import inject
 from webcompy.hydration._transfer_meta import apply_transfer_meta, encode_with_meta
 from webcompy.ports._keys import WEBSOCKET_PORT_KEY
 from webcompy.realtime import ConnectionState, use_websocket
-from webcompy.rpc._client import _encode_params, _registry_or_error, _resolve_single
+from webcompy.rpc._client import _registry_or_error
+from webcompy.rpc._envelope import _encode_params, _resolve_single
 from webcompy.rpc._errors import SERVER_ERROR, RpcError
 from webcompy.rpc._stream import (
     STREAM_CANCEL_METHOD,

@@ -1997,7 +1997,7 @@ ENVIRONMENT: Final[Literal['pyscript', 'other']] = _get_environment()
 
 Key: `webcompy.utils._environment:ENVIRONMENT` · Exports: `from webcompy.utils import ENVIRONMENT`
 
-Active runtime marker, `"pyscript"` in the PyScript browser runtime and `"other"` elsewhere.
+Active runtime marker, `"pyscript"` on the PyScript browser main thread and `"other"` elsewhere.
 
 ### IS_EMSCRIPTEN
 
@@ -2024,6 +2024,16 @@ Return whether `obj` is JSON-serializable as a top-level list or dict.
 - `obj`: Value to test.
 
 **Returns:** `True` if `obj` is a `list` or `dict` whose contents are recursively JSON-serializable (string-keyed dicts, primitives, `None`, and nested lists/dicts).
+
+### IS_WORKER
+
+```python
+IS_WORKER: Final[bool] = _is_worker()
+```
+
+Key: `webcompy.utils._environment:IS_WORKER` · Exports: `from webcompy.utils import IS_WORKER`
+
+Whether the active Python runtime executes inside a PyScript Web Worker.
 
 ### kebab_to_pascal
 

@@ -565,13 +565,13 @@ async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> t
     for c in calls:
         c._awaited = True
     transport = next(iter(transports))
-    from webcompy.rpc._client import _encode_params as _http_encode
     from webcompy.rpc._client import _registry_or_error as _reg
+    from webcompy.rpc._envelope import _encode_params as _http_encode
+    from webcompy.rpc._envelope import _resolve_single as _resolve
 
     registry = _reg()
     if isinstance(transport, RpcHttpClient):
         from webcompy.rpc._client import _post_envelope as _post
-        from webcompy.rpc._client import _resolve_single as _resolve
         from webcompy.rpc._client import _rpc_middlewares as _mws
 
         middlewares = _mws()
@@ -635,7 +635,7 @@ async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return
     import asyncio
     import json
 
-    from webcompy.hydration._transfer_meta import encode_with_meta
+    from webcompy.rpc._envelope import _encode_params, _resolve_single
 
     registry = transport._registry
     handle = transport._check_usable()
@@ -648,10 +648,7 @@ async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return
     for c in calls:
         req_id = registry.next_id()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": c._name, "id": req_id}
-        json_params, meta = encode_with_meta(c._params, type_handlers=registry.meta_encoders)
-        envelope["params"] = json_params
-        if meta:
-            envelope["meta"] = meta
+        _encode_params(registry, envelope, c._params)
         envelopes.append(envelope)
         fut: asyncio.Future[Any] = asyncio.Future()
         transport._in_flight[req_id] = fut
@@ -662,9 +659,7 @@ async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return
         for _req_id, result_type, fut in futures:
             try:
                 data = await fut
-                from webcompy.rpc._client import _resolve_single as _resolve
-
-                results.append(_resolve(data, result_type, registry))
+                results.append(_resolve_single(data, result_type, registry))
             except RpcError as err:
                 if return_exceptions:
                     results.append(err)
@@ -721,10 +716,10 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
         c._awaited = True
     transport = next(iter(transports))
     from webcompy.rpc._client import _registry_or_error as _reg
+    from webcompy.rpc._envelope import _encode_params as _encode
 
     registry = _reg()
     if isinstance(transport, RpcHttpClient):
-        from webcompy.rpc._client import _encode_params as _http_encode
         from webcompy.rpc._client import _post_envelope as _post
         from webcompy.rpc._client import _rpc_middlewares as _mws
 
@@ -734,7 +729,7 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
             for c in calls:
                 envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": c._name}
                 if c._params is not None:
-                    _http_encode(registry, envelope, c._params)
+                    _encode(registry, envelope, c._params)
                 envelopes.append(envelope)
 
             await _post(registry, envelopes)
@@ -748,7 +743,7 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
             for entry in context.batch_entries or []:
                 envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": entry.method}
                 if entry.params is not None:
-                    _http_encode(registry, envelope, entry.params)
+                    _encode(registry, envelope, entry.params)
                 envelopes.append(envelope)
             await _post(registry, envelopes, extra_headers=context.headers)
 
@@ -762,7 +757,6 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
     if isinstance(transport, _Ws):
         import json
 
-        from webcompy.hydration._transfer_meta import encode_with_meta
         from webcompy.realtime import ConnectionState as _CS
 
         handle = transport._check_usable()
@@ -771,10 +765,7 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
         envelopes = []
         for c in calls:
             envelope = {"jsonrpc": "2.0", "method": c._name}
-            json_params, meta = encode_with_meta(c._params, type_handlers=registry.meta_encoders)
-            envelope["params"] = json_params
-            if meta:
-                envelope["meta"] = meta
+            _encode(registry, envelope, c._params)
             envelopes.append(envelope)
         handle.send(json.dumps(envelopes))
         return None
@@ -809,9 +800,9 @@ async def _dispatch_http_batch(
         entries: ``(method, params, result_type)`` triples in call order.
         extra_headers: Headers merged onto the fixed transport headers.
         return_exceptions: Collect failures instead of raising.
-        encode: ``_encode_params`` from the client module.
+        encode: ``_encode_params`` from the envelope module.
         post: ``_post_envelope`` from the client module.
-        resolve: ``_resolve_single`` from the client module.
+        resolve: ``_resolve_single`` from the envelope module.
 
     Returns:
         Resolved results in call order; ``RpcError`` entries when

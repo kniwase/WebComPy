@@ -1,4 +1,4 @@
-"""Runtime environment detection: ``IS_EMSCRIPTEN`` and ``ENVIRONMENT`` markers."""
+"""Runtime environment detection: ``IS_EMSCRIPTEN``, ``IS_WORKER``, and ``ENVIRONMENT`` markers."""
 
 import importlib.util
 import platform
@@ -19,8 +19,20 @@ def _has_pyscript() -> bool:
         return False
 
 
+def _is_worker() -> bool:
+    if not (_is_emscripten() and _has_pyscript()):
+        return False
+    import pyscript  # type: ignore[import-not-found]
+
+    running_in_worker = getattr(pyscript, "RUNNING_IN_WORKER", None)
+    if running_in_worker is None:
+        context = getattr(pyscript, "context", None)
+        running_in_worker = getattr(context, "RUNNING_IN_WORKER", False)
+    return bool(running_in_worker)
+
+
 def _get_environment() -> Literal["pyscript", "other"]:
-    if _is_emscripten() and _has_pyscript():
+    if _is_emscripten() and _has_pyscript() and not _is_worker():
         return "pyscript"
     return "other"
 
@@ -28,5 +40,8 @@ def _get_environment() -> Literal["pyscript", "other"]:
 IS_EMSCRIPTEN: Final[bool] = _is_emscripten()
 """Whether the active Python runtime executes under Emscripten/Pyodide."""
 
+IS_WORKER: Final[bool] = _is_worker()
+"""Whether the active Python runtime executes inside a PyScript Web Worker."""
+
 ENVIRONMENT: Final[Literal["pyscript", "other"]] = _get_environment()
-"""Active runtime marker, ``"pyscript"`` in the PyScript browser runtime and ``"other"`` elsewhere."""
+"""Active runtime marker, ``"pyscript"`` on the PyScript browser main thread and ``"other"`` elsewhere."""

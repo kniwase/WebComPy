@@ -158,3 +158,60 @@ class TestAioRunTaskDelegation:
             assert task is None
         finally:
             _active_di_scope.reset(token)
+
+
+class TestAioRunWorker:
+    @pytest.mark.asyncio
+    async def test_worker_aio_run_schedules_on_running_loop_without_warnings_or_asyncio_run(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        import webcompy.aio._aio as aio_mod
+
+        def fail_asyncio_run(*_args, **_kwargs):
+            raise AssertionError("asyncio.run must not be called in worker runtime")
+
+        monkeypatch.setattr(asyncio, "run", fail_asyncio_run)
+
+        scope = DIScope()
+        scope.dispose()
+        token = _active_di_scope.set(scope)
+        try:
+            gate = asyncio.Event()
+            executed: list[str] = []
+
+            async def _coro() -> None:
+                await gate.wait()
+                executed.append("worker-ok")
+
+            with caplog.at_level(logging.WARNING, logger="uvicorn"):
+                aio_mod._aio_run_worker(_coro())
+
+            assert len(aio_mod._aio_run_worker_tasks) == 1
+            assert not any("outside render context" in record.message for record in caplog.records)
+
+            gate.set()
+            await asyncio.gather(*list(aio_mod._aio_run_worker_tasks))
+            await asyncio.sleep(0)
+
+            assert executed == ["worker-ok"]
+            assert aio_mod._aio_run_worker_tasks == []
+        finally:
+            _active_di_scope.reset(token)
+
+    def test_aio_run_alias_selects_worker_function_when_is_worker_true(self, monkeypatch: pytest.MonkeyPatch):
+        import importlib
+
+        import webcompy.aio._aio as aio_mod
+        import webcompy.utils._environment as env_mod
+
+        monkeypatch.setattr(env_mod, "ENVIRONMENT", "other")
+        monkeypatch.setattr(env_mod, "IS_WORKER", True)
+        try:
+            reloaded = importlib.reload(aio_mod)
+            assert reloaded.aio_run is reloaded._aio_run_worker
+        finally:
+            monkeypatch.undo()
+            importlib.reload(env_mod)
+            importlib.reload(aio_mod)

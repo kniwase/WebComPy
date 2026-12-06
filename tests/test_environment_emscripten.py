@@ -22,7 +22,12 @@ from webcompy.signal import Signal
 from webcompy_server._context import ServerRenderContext
 
 
-def _reload_env(monkeypatch: pytest.MonkeyPatch, system: str, find_spec_result: object) -> tuple[bool, str]:
+def _reload_env(
+    monkeypatch: pytest.MonkeyPatch,
+    system: str,
+    find_spec_result: object,
+    pyscript_mod: types.ModuleType | None = None,
+) -> tuple[bool, bool, str]:
     monkeypatch.setattr(platform, "system", lambda: system)
 
     def fake_find_spec(name: str, package: str | None = None):
@@ -31,26 +36,56 @@ def _reload_env(monkeypatch: pytest.MonkeyPatch, system: str, find_spec_result: 
         return None
 
     monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
+    if pyscript_mod is not None:
+        monkeypatch.setitem(sys.modules, "pyscript", pyscript_mod)
+    else:
+        monkeypatch.delitem(sys.modules, "pyscript", raising=False)
     reloaded = importlib.reload(env_mod)
-    return reloaded.IS_EMSCRIPTEN, reloaded.ENVIRONMENT
+    return reloaded.IS_EMSCRIPTEN, reloaded.IS_WORKER, reloaded.ENVIRONMENT
 
 
-def test_environment_detection_three_runtime_modes(monkeypatch: pytest.MonkeyPatch):
+def test_environment_detection_four_runtime_modes(monkeypatch: pytest.MonkeyPatch):
     try:
-        is_em, env = _reload_env(monkeypatch, "Emscripten", object())
+        main_pyscript = types.ModuleType("pyscript")
+        main_pyscript.RUNNING_IN_WORKER = False  # type: ignore[attr-defined]
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", object(), main_pyscript)
         assert is_em is True
+        assert is_worker is False
         assert env == "pyscript"
 
-        is_em, env = _reload_env(monkeypatch, "Emscripten", None)
+        worker_pyscript = types.ModuleType("pyscript")
+        worker_pyscript.RUNNING_IN_WORKER = True  # type: ignore[attr-defined]
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", object(), worker_pyscript)
         assert is_em is True
+        assert is_worker is True
         assert env == "other"
 
-        is_em, env = _reload_env(monkeypatch, "Linux", None)
+        ctx_worker_pyscript = types.ModuleType("pyscript")
+        ctx_worker_pyscript.context = types.SimpleNamespace(RUNNING_IN_WORKER=True)  # type: ignore[attr-defined]
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", object(), ctx_worker_pyscript)
+        assert is_em is True
+        assert is_worker is True
+        assert env == "other"
+
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", None)
+        assert is_em is True
+        assert is_worker is False
+        assert env == "other"
+        assert "pyscript" not in sys.modules
+
+        is_em, is_worker, env = _reload_env(monkeypatch, "Linux", None)
         assert is_em is False
+        assert is_worker is False
         assert env == "other"
     finally:
         monkeypatch.undo()
         importlib.reload(env_mod)
+
+
+def test_utils_reexports_is_worker():
+    from webcompy.utils import IS_WORKER
+
+    assert IS_WORKER is env_mod.IS_WORKER
 
 
 def test_has_pyscript_handles_value_error_from_find_spec(monkeypatch: pytest.MonkeyPatch):
@@ -60,8 +95,16 @@ def test_has_pyscript_handles_value_error_from_find_spec(monkeypatch: pytest.Mon
     monkeypatch.setattr(platform, "system", lambda: "Emscripten")
     monkeypatch.setattr(importlib.util, "find_spec", raising_find_spec)
 
-    monkeypatch.setitem(sys.modules, "pyscript", types.ModuleType("pyscript"))
+    main_mod = types.ModuleType("pyscript")
+    main_mod.RUNNING_IN_WORKER = False  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pyscript", main_mod)
     assert env_mod._get_environment() == "pyscript"
+
+    worker_mod = types.ModuleType("pyscript")
+    worker_mod.RUNNING_IN_WORKER = True  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pyscript", worker_mod)
+    assert env_mod._is_worker() is True
+    assert env_mod._get_environment() == "other"
 
     monkeypatch.setitem(sys.modules, "pyscript", None)  # type: ignore[arg-type]
     assert env_mod._get_environment() == "other"
@@ -115,3 +158,57 @@ async def test_server_emscripten_drains_async_signal_callbacks_without_nest_asyn
             assert refreshed == ["dyn"]
     finally:
         ctx.dispose()
+
+
+def test_worker_logging_uses_js_console_without_touching_window(monkeypatch: pytest.MonkeyPatch):
+    import webcompy.logging as logging_mod
+
+    recorded: list[tuple[str, str]] = []
+
+    class _FakeConsole:
+        def debug(self, msg: str) -> None:
+            recorded.append(("debug", msg))
+
+        def info(self, msg: str) -> None:
+            recorded.append(("info", msg))
+
+        def warn(self, msg: str) -> None:
+            recorded.append(("warn", msg))
+
+        def error(self, msg: str) -> None:
+            recorded.append(("error", msg))
+
+    class _WindowTrap:
+        @property
+        def window(self) -> object:
+            raise AssertionError("pyscript.context.window must not be accessed inside a worker")
+
+    fake_js = types.ModuleType("js")
+    fake_js.console = _FakeConsole()  # type: ignore[attr-defined]
+    fake_pyscript = types.ModuleType("pyscript")
+    fake_pyscript.context = _WindowTrap()  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(env_mod, "ENVIRONMENT", "other")
+    monkeypatch.setattr(env_mod, "IS_WORKER", True)
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "pyscript", fake_pyscript)
+
+    try:
+        reloaded = importlib.reload(logging_mod)
+        reloaded.debug("d", 1)
+        reloaded.info("i", 2)
+        reloaded.warn("w", 3)
+        reloaded.warning("wg", 4)
+        reloaded.error("e", 5)
+
+        assert recorded == [
+            ("debug", "d\t1"),
+            ("info", "i\t2"),
+            ("warn", "w\t3"),
+            ("warn", "wg\t4"),
+            ("error", "e\t5"),
+        ]
+    finally:
+        monkeypatch.undo()
+        importlib.reload(env_mod)
+        importlib.reload(logging_mod)

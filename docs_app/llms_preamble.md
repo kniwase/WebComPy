@@ -4,7 +4,7 @@
 
 **Core concepts**
 
-- **Dual-environment execution**: The same Python `webcompy` core code renders live DOM nodes in the browser (PyScript/Pyodide) and HTML strings on the server (CPython or server-side Emscripten/Pyodide ASGI), separating browser PyScript detection (`ENVIRONMENT == "pyscript"`) from Emscripten runtime mechanics (`IS_EMSCRIPTEN`, i.e., `platform.system() == "Emscripten"`) and switching ports via dependency injection (`RenderContext`).
+- **Dual-environment execution**: The same Python `webcompy` core code renders live DOM nodes in the browser (PyScript/Pyodide) and HTML strings on the server (CPython or server-side Emscripten/Pyodide ASGI), separating main-thread PyScript detection (`ENVIRONMENT == "pyscript"`) from PyScript Web Workers (`IS_WORKER == True`, `ENVIRONMENT == "other"`) and Emscripten runtime mechanics (`IS_EMSCRIPTEN`, i.e., `platform.system() == "Emscripten"`) while switching ports via dependency injection (`RenderContext`).
 - **Reactivity by default**: `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` track dependencies automatically and update bound DOM text, attributes, lists (`repeat`), and conditional branches (`switch`) without manual DOM orchestration.
 - **Light DOM custom elements**: Components are Python functions decorated with `@define_component()` returning virtual element trees with props, slots, lifecycle hooks (`on_before_rendering`, `on_mounted`, `on_before_destroy`), and component-scoped CSS.
 - **SSR hydration transfer**: State created inside component setup with `use_state`, `use_computed`, `use_reactive_list`, `use_reactive_dict`, and `use_async_result` (and `HttpClient` / `load_text` results) transfers cleanly from SSR/SSG HTML into the browser without flash or double-fetching.

@@ -10,12 +10,13 @@ from traceback import TracebackException
 from typing import Any, Generic, ParamSpec, TypeAlias, TypeVar
 
 from webcompy import logging
-from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN
+from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
 AsyncResolver: TypeAlias = Callable[[Coroutine[Any, Any, Any]], None]
 
 
 _aio_run_browser_tasks: list[asyncio.Task[Any]] = []
+_aio_run_worker_tasks: list[asyncio.Task[Any]] = []
 
 
 def _schedule_via_port_or_fallback(
@@ -47,6 +48,12 @@ def _aio_run_browser(coro: Coroutine[Any, Any, Any]) -> None:
     _schedule_via_port_or_fallback(coro, _fallback, "browser")
 
 
+def _aio_run_worker(coro: Coroutine[Any, Any, Any]) -> None:
+    task = asyncio.ensure_future(coro)
+    _aio_run_worker_tasks.append(task)
+    task.add_done_callback(lambda t, _tasks=_aio_run_worker_tasks: _tasks.remove(t) if t in _tasks else None)
+
+
 def _aio_run_server(coro: Coroutine[Any, Any, Any]) -> None:
     def _fallback(c: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
         try:
@@ -59,7 +66,9 @@ def _aio_run_server(coro: Coroutine[Any, Any, Any]) -> None:
     _schedule_via_port_or_fallback(coro, _fallback, "server")
 
 
-aio_run: AsyncResolver = _aio_run_browser if ENVIRONMENT == "pyscript" else _aio_run_server
+aio_run: AsyncResolver = (
+    _aio_run_browser if ENVIRONMENT == "pyscript" else (_aio_run_worker if IS_WORKER else _aio_run_server)
+)
 
 
 def _aio_run_task(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:

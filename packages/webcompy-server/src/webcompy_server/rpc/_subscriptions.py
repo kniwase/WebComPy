@@ -10,9 +10,9 @@ from collections import deque
 from typing import Any
 
 from webcompy.hydration._transfer_meta import encode_with_meta
+from webcompy.rpc._dispatch import _decode_params, _error_body, _ParamError
 from webcompy.rpc._errors import INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND
 from webcompy.rpc._registry import ProcedureRegistry, SubscriptionInfo
-from webcompy_server.rpc._dispatcher import _decode_params, _error_body, _ParamError
 
 _logger = logging.getLogger(__name__)
 

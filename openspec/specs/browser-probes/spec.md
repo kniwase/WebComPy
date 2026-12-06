@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Environment probes codify PyScript-only contracts (WebLoop ordering, FFI lifecycle, JS interop, UTF-16 DOM behavior) as a small authoritative battery, and a version-bump sweep executes the same battery (and optionally the dual-run tier) at two PyScript versions to surface behavioral deltas before the pinned PYSCRIPT_VERSION is changed.
+Environment probes codify PyScript-only contracts (WebLoop ordering, FFI lifecycle, JS interop, UTF-16 DOM behavior, and non-COI `PyWorker` messaging) as a small authoritative battery, and a version-bump sweep executes the same battery (and optionally the dual-run tier) at two PyScript versions to surface behavioral deltas before the pinned PYSCRIPT_VERSION is changed.
 
 ## Requirements
 
@@ -20,11 +20,15 @@ Probe tests SHALL reside in `tests/browser/probes/test_probe_*.py` and SHALL be 
 
 ### Requirement: Initial probe set shall cover the core environment contracts
 
-The initial probe set SHALL include probes for: `asyncio.sleep(0)` and scheduler microtask ordering under WebLoop, `create_proxy`/`destroy` lifecycle (including idempotent destroy and survival across awaits), `js` `to_js`/`is_none`/`undefined` interop, lazy `_PyScriptBrowserModule` live `window` global delegation (and `dir(browser)`), and `Text.splitText` UTF-16 boundary splitting. Each probe file SHALL document its contract in its module docstring.
+The initial probe set SHALL cover: `asyncio.sleep(0)` WebLoop ordering, `create_proxy`/`destroy` lifecycle, `js` `to_js`/`is_none`/`undefined` interop, lazy `_PyScriptBrowserModule` global resolution, `Text.splitText` UTF-16 splitting, and non-COI `PyWorker` startup with `MessageChannel` messaging, `ArrayBuffer` transfer, `terminate()`, and worker `IS_WORKER`/`logging` parity. Each probe SHALL document its contract in its module docstring.
 
 #### Scenario: Initial probes are present
 - **WHEN** the `tests/browser/probes/` directory is listed
-- **THEN** at least one file matching each of the five contract areas above SHALL exist
+- **THEN** at least one file matching each of the six contract areas above SHALL exist
+
+#### Scenario: Non-COI PyWorker messaging probe verifies worker contract
+- **WHEN** `scripts/run-browser-tests.sh --probes` runs in headless Chromium without `COOP`/`COEP` headers
+- **THEN** `tests/browser/probes/test_probe_worker_messaging.py` SHALL verify booting a Pyodide `PyWorker` with `sync_main_only=True`, transferring a `MessageChannel` port for bidirectional messaging, transferring `ArrayBuffer` ownership in both directions (`byteLength == 0` on sender), importing `webcompy` with `IS_WORKER is True` and `ENVIRONMENT == "other"`, logging via `webcompy.logging`, and calling `worker.terminate()` with zero console errors
 
 ### Requirement: Version-bump sweep shall execute probes (and optionally dual-run) at two PyScript versions and emit a delta
 
