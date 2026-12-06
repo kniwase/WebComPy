@@ -11,14 +11,13 @@ from json import loads as json_loads
 from typing import Any, TypeVar, cast
 
 from webcompy.aio._aio import _aio_run_task
-from webcompy.ajax._serde import from_json
 from webcompy.ajax._sse import _SSEParser
 from webcompy.di import inject
 from webcompy.di._keys import RPC_MIDDLEWARE_KEY, RPC_REGISTRY_KEY
-from webcompy.hydration._transfer_meta import apply_transfer_meta, encode_with_meta
 from webcompy.ports._fetch import FetchStream
 from webcompy.ports._keys import FETCH_PORT_KEY
-from webcompy.rpc._errors import INTERNAL_ERROR, SERVER_ERROR, RpcError
+from webcompy.rpc._envelope import _encode_params, _resolve_single
+from webcompy.rpc._errors import SERVER_ERROR, RpcError
 from webcompy.rpc._middleware import (
     RpcContext,
     merge_extra_headers,
@@ -43,42 +42,6 @@ def _rpc_middlewares() -> tuple[Any, ...]:
     if registry is None:
         return ()
     return tuple(getattr(registry, "middlewares", ()))
-
-
-def _encode_params(registry: ProcedureRegistry, envelope: dict[str, Any], params: Any) -> None:
-    json_params, meta = encode_with_meta(params, type_handlers=registry.meta_encoders)
-    envelope["params"] = json_params
-    if meta:
-        envelope["meta"] = meta
-
-
-def _resolve_single(data: Any, result_type: type[T] | None, registry: ProcedureRegistry) -> Any:
-    if not isinstance(data, dict) or data.get("jsonrpc") != "2.0":
-        raise RpcError(SERVER_ERROR, "Malformed JSON-RPC response")
-    if "error" in data:
-        error = data["error"]
-        if not isinstance(error, dict):
-            raise RpcError(SERVER_ERROR, "Malformed JSON-RPC error response")
-        code = error.get("code", INTERNAL_ERROR)
-        message = error.get("message", "Unknown error")
-        if not isinstance(code, int) or not isinstance(message, str):
-            raise RpcError(SERVER_ERROR, "Malformed JSON-RPC error response")
-        raise RpcError(code, message, error.get("data"))
-    result = data.get("result")
-    meta = data.get("meta")
-    if meta is not None:
-        if not isinstance(meta, Mapping):
-            raise RpcError(SERVER_ERROR, "Malformed meta in RPC response")
-        try:
-            result = apply_transfer_meta(result, meta, strict=False, decoders=registry.meta_decoders)
-        except ValueError as err:
-            raise RpcError(INTERNAL_ERROR, f"Failed to apply response meta: {err}") from err
-    if result_type is None:
-        return result
-    try:
-        return from_json(result_type, result)
-    except (TypeError, ValueError) as err:
-        raise RpcError(INTERNAL_ERROR, f"RPC result does not match schema: {err}") from err
 
 
 async def _post_envelope(registry: ProcedureRegistry, payload: Any, extra_headers: dict[str, str] | None = None) -> Any:
