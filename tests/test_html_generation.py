@@ -420,3 +420,61 @@ class TestGenerateHtmlPreloadHints:
         ) in head
         assert "core-7nKZylPm.js" not in head
         assert "python_stdlib.zip" not in head
+
+
+class TestGenerateHtmlFilesZipMode:
+    def test_bundled_zip_uses_files_without_packages(self):
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            pyodide_package_names=[],
+        )
+        config = _extract_py_config(html_str)
+        assert "packages" not in config
+        assert config["files"] == {"/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./*"}
+        assert "sys.path[:0]" not in html_str
+
+    def test_split_zip_uses_isolated_dirs_and_sys_path_with_profile(self):
+        app = _make_app(profile=True)
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            extra_wheel_filenames=["webcompy-0+sha.11223344.zip"],
+            pyodide_package_names=[],
+        )
+        config = _extract_py_config(html_str)
+        assert "packages" not in config
+        assert config["files"] == {
+            "/_webcompy-app-package/webcompy-0+sha.11223344.zip": "./_wc_fw/*",
+            "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./_wc_app/*",
+        }
+        files_keys = list(config["files"].keys())
+        assert files_keys.index("/_webcompy-app-package/webcompy-0+sha.11223344.zip") < files_keys.index(
+            "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip"
+        )
+        profile_pos = html_str.index("_pyscript_ready = time.perf_counter()")
+        sys_path_pos = html_str.index('sys.path[:0] = ["./_wc_app", "./_wc_fw"]')
+        import_pos = html_str.index("from test_pkg.app import app")
+        assert profile_pos < sys_path_pos < import_pos
+
+    def test_zip_filename_with_external_packages_falls_back_to_packages(self):
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            pyodide_package_names=["numpy"],
+        )
+        config = _extract_py_config(html_str)
+        assert "files" not in config
+        assert "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip" in config["packages"]
+        assert "numpy" in config["packages"]

@@ -150,3 +150,32 @@ def test_webcompy_server_top_level_exports() -> None:
     assert "ServerResourcePort" in webcompy_server.__all__
     assert "InMemoryServerResourcePort" in webcompy_server.__all__
     assert not hasattr(webcompy_server, "ResourcePort")
+
+
+def test_validate_prebuild_manifest_accepts_zip_archives(tmp_path: Path):
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    app_zip = "my_app-0+sha.12345678.zip"
+    fw_zip = "webcompy-0+sha.abcdef01.zip"
+
+    manifest = PrebuildManifest.from_dict(
+        _sample_manifest_dict(
+            wheel_mode="split",
+            wheel_filename=app_zip,
+            fw_wheel_filename=fw_zip,
+            extra_wheel_filenames=[fw_zip],
+            pyodide_package_names=[],
+        ),
+        prebuilt_dir=tmp_path,
+    )
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuilt application wheel not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    (pkg_dir / app_zip).write_bytes(b"zip")
+    with pytest.raises(WebComPyException, match="Prebuilt extra wheel not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    (pkg_dir / fw_zip).write_bytes(b"fw")
+    validate_prebuild_manifest(manifest, app, serve_assets=True)

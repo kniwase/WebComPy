@@ -840,16 +840,28 @@ async def _generate_html_impl(
     )
 
     app_wheel_url = f"{base_url}_webcompy-app-package/{wheel_filename}"
-    py_packages = [app_wheel_url]
-    if extra_wheel_filenames:
-        for name in extra_wheel_filenames:
-            py_packages.insert(0, f"{base_url}_webcompy-app-package/{name}")
-    for name in pyodide_package_names or []:
-        if wasm_local_urls and name in wasm_local_urls:
-            py_packages.append(wasm_local_urls[name])
+    use_files_zip = wheel_filename.endswith(".zip") and not pyodide_package_names
+    if use_files_zip:
+        if extra_wheel_filenames:
+            files_map: dict[str, str] = {}
+            for idx, name in enumerate(extra_wheel_filenames):
+                dest_dir = "./_wc_fw/*" if name.startswith("webcompy-") else f"./_wc_extra_{idx}/*"
+                files_map[f"{base_url}_webcompy-app-package/{name}"] = dest_dir
+            files_map[app_wheel_url] = "./_wc_app/*"
         else:
-            py_packages.append(name)
-    py_config_dict: dict = {"packages": py_packages, "experimental_create_proxy": "auto"}
+            files_map = {app_wheel_url: "./*"}
+        py_config_dict: dict = {"files": files_map, "experimental_create_proxy": "auto"}
+    else:
+        py_packages = [app_wheel_url]
+        if extra_wheel_filenames:
+            for name in extra_wheel_filenames:
+                py_packages.insert(0, f"{base_url}_webcompy-app-package/{name}")
+        for name in pyodide_package_names or []:
+            if wasm_local_urls and name in wasm_local_urls:
+                py_packages.append(wasm_local_urls[name])
+            else:
+                py_packages.append(name)
+        py_config_dict = {"packages": py_packages, "experimental_create_proxy": "auto"}
     if runtime_serving == "local":
         py_config_dict["interpreter"] = f"{base_url}{runtime_prefix}/pyodide/pyodide.mjs"
         py_config_dict["lockFileURL"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
@@ -863,6 +875,13 @@ async def _generate_html_impl(
     if ctx.config.profile:
         py_script_lines.append("import time")
         py_script_lines.append("_pyscript_ready = time.perf_counter()")
+    if use_files_zip and extra_wheel_filenames:
+        import_paths = ["./_wc_app"] + [
+            "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
+            for idx, name in enumerate(extra_wheel_filenames)
+        ]
+        py_script_lines.append("import sys")
+        py_script_lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
     py_script_lines.append(f"from {app_package_name}.app import app")
     if ctx.config.profile:
         py_script_lines.append('app._profile_data["pyscript_ready"] = _pyscript_ready')

@@ -147,10 +147,10 @@ class PrebuildManifest:
         app_package_name: Importable name of the application package.
         app_version: Application version used for wheel/cache keys.
         base_url: Normalized application base URL (e.g. ``"/"`` or ``"/app/"``).
-        wheel_mode: Wheel bundling mode (``"bundled"`` or ``"split"``).
-        wheel_filename: Filename of the generated application wheel.
-        fw_wheel_filename: Filename of the framework wheel in split mode, else ``""``.
-        extra_wheel_filenames: Additional wheel filenames in split mode, or ``None``.
+        wheel_mode: Browser package bundling mode (``"bundled"`` or ``"split"``).
+        wheel_filename: Filename of the generated application wheel or zip archive.
+        fw_wheel_filename: Filename of the framework archive in split mode, else ``""``.
+        extra_wheel_filenames: Additional archive filenames in split mode, or ``None``.
         pyodide_package_names: Additional Pyodide/WASM package names.
         wasm_serving: WASM package serving mode (``"cdn"`` or ``"local"``).
         wasm_asset_files: Mapping from package name to local wheel filename.
@@ -178,10 +178,10 @@ class PrebuildManifest:
         app_package_name: Importable application package name.
         app_version: Resolved application version string.
         base_url: Normalized application base URL.
-        wheel_mode: Wheel bundling mode (``"bundled"`` or ``"split"``).
-        wheel_filename: Application wheel filename.
-        fw_wheel_filename: Framework wheel filename in split mode, else empty string.
-        extra_wheel_filenames: Extra preloaded wheel filenames, or ``None``.
+        wheel_mode: Browser package bundling mode (``"bundled"`` or ``"split"``).
+        wheel_filename: Application wheel or zip archive filename.
+        fw_wheel_filename: Framework archive filename in split mode, else empty string.
+        extra_wheel_filenames: Extra preloaded archive filenames, or ``None``.
         pyodide_package_names: Extra Pyodide/WASM packages loaded by PyScript.
         wasm_serving: Local or CDN WASM serving mode.
         wasm_asset_files: Immutable mapping of package names to wheel filenames.

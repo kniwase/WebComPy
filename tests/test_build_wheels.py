@@ -9,7 +9,7 @@ from webcompy_cli._lockfile import LOCKFILE_NAME, load_lockfile
 
 E2E_DIR = pathlib.Path(__file__).parent.parent / "e2e" / "core"
 
-_WHEEL_FILENAME_RE = re.compile(r"\w+-0\+sha\.[0-9a-f]{8}-py3-none-any\.whl")
+_WHEEL_FILENAME_RE = re.compile(r"\w+-0\+sha\.[0-9a-f]{8}\.zip")
 
 
 @pytest.fixture(scope="module")
@@ -55,7 +55,7 @@ def static_site():
     wheel_dir = dist_dir / "_webcompy-app-package"
     assert wheel_dir.exists()
 
-    wheel_files = list(wheel_dir.glob("*.whl"))
+    wheel_files = list(wheel_dir.glob("*.zip"))
     assert len(wheel_files) >= 1
 
     app_dir = E2E_DIR / "my_app"
@@ -114,12 +114,10 @@ class TestBundledDepsWheel:
     def test_wheel_top_level_includes_bundled_deps(self, static_site):
         _, wheel_file, _ = static_site
         with zipfile.ZipFile(wheel_file) as zf:
-            top_level_entries = [n for n in zf.namelist() if n.endswith("/top_level.txt")]
-            assert len(top_level_entries) == 1
-            top_level_content = zf.read(top_level_entries[0]).decode()
-            top_levels = [line.strip() for line in top_level_content.strip().split("\n") if line.strip()]
-            assert "webcompy" in top_levels
-            assert "aiofiles" in top_levels
+            names = zf.namelist()
+            assert not any(".dist-info/" in n for n in names)
+            assert any(n.startswith("webcompy/") for n in names)
+            assert any(n.startswith("aiofiles/") for n in names)
 
     def test_wheel_filename_has_content_hash(self, static_site):
         _, wheel_file, _ = static_site
@@ -134,8 +132,13 @@ class TestBundledDepsHTML:
         assert expected_url in html_content
 
     def test_html_does_not_list_bundled_deps_in_packages(self, static_site):
-        dist_dir, _, _ = static_site
+        dist_dir, wheel_file, _ = static_site
         html_content = (dist_dir / "index.html").read_text(encoding="utf-8")
+        match = re.search(r'config="([^"]+)"', html_content)
+        assert match is not None
+        config = json.loads(match.group(1).replace("&quot;", '"'))
+        assert "packages" not in config
+        assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
         assert '"aiofiles"' not in html_content
 
 
