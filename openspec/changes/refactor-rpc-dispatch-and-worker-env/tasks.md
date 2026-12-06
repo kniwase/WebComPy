@@ -6,7 +6,7 @@
 
 ## 2. Non-COI PyWorker Messaging Browser Probe
 
-- [ ] 2.1 Add `tests/browser/probes/test_probe_worker_messaging.py` (with module docstring and inline browser imports only) verifying non-COI `PyWorker` creation (`sync_main_only=True`, `type="pyodide"`, origin-prefixed URLs for `blob:` scripts), `await worker.ready`, tagged `wc_init` `MessageChannel` `port2` handover without PolyScript `Array.isArray(e.data)` handler collisions, bidirectional messaging, bidirectional `ArrayBuffer` `Transferable` transfer (`byteLength == 0` on sender after transfer), worker-side `import webcompy` (`IS_WORKER is True`, `ENVIRONMENT == "other"`, `webcompy.logging.info(...)`), and `worker.terminate()`. Verify with `bash scripts/run-browser-tests.sh --probes` (zero console errors) and `python3 scripts/check-browser-imports.py`.
+- [x] 2.1 Add `tests/browser/probes/test_probe_worker_messaging.py` (with module docstring and inline browser imports only) verifying non-COI `PyWorker` creation (`sync_main_only=True`, `type="pyodide"`, origin-prefixed URLs for `blob:` scripts), `await worker.ready`, tagged `wc_init` `MessageChannel` `port2` handover without PolyScript `Array.isArray(e.data)` handler collisions, bidirectional messaging, bidirectional `ArrayBuffer` `Transferable` transfer (`byteLength == 0` on sender after transfer), worker-side `import webcompy` (`IS_WORKER is True`, `ENVIRONMENT == "other"`, `webcompy.logging.info(...)`), and `worker.terminate()`. Verify with `bash scripts/run-browser-tests.sh --probes` (zero console errors) and `python3 scripts/check-browser-imports.py`.
 
 ## 3. Transport-Neutral JSON-RPC Envelope and Dispatch Extraction
 
