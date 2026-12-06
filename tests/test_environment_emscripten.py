@@ -22,7 +22,12 @@ from webcompy.signal import Signal
 from webcompy_server._context import ServerRenderContext
 
 
-def _reload_env(monkeypatch: pytest.MonkeyPatch, system: str, find_spec_result: object) -> tuple[bool, str]:
+def _reload_env(
+    monkeypatch: pytest.MonkeyPatch,
+    system: str,
+    find_spec_result: object,
+    pyscript_mod: types.ModuleType | None = None,
+) -> tuple[bool, bool, str]:
     monkeypatch.setattr(platform, "system", lambda: system)
 
     def fake_find_spec(name: str, package: str | None = None):
@@ -31,26 +36,56 @@ def _reload_env(monkeypatch: pytest.MonkeyPatch, system: str, find_spec_result: 
         return None
 
     monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
+    if pyscript_mod is not None:
+        monkeypatch.setitem(sys.modules, "pyscript", pyscript_mod)
+    else:
+        monkeypatch.delitem(sys.modules, "pyscript", raising=False)
     reloaded = importlib.reload(env_mod)
-    return reloaded.IS_EMSCRIPTEN, reloaded.ENVIRONMENT
+    return reloaded.IS_EMSCRIPTEN, reloaded.IS_WORKER, reloaded.ENVIRONMENT
 
 
-def test_environment_detection_three_runtime_modes(monkeypatch: pytest.MonkeyPatch):
+def test_environment_detection_four_runtime_modes(monkeypatch: pytest.MonkeyPatch):
     try:
-        is_em, env = _reload_env(monkeypatch, "Emscripten", object())
+        main_pyscript = types.ModuleType("pyscript")
+        main_pyscript.RUNNING_IN_WORKER = False  # type: ignore[attr-defined]
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", object(), main_pyscript)
         assert is_em is True
+        assert is_worker is False
         assert env == "pyscript"
 
-        is_em, env = _reload_env(monkeypatch, "Emscripten", None)
+        worker_pyscript = types.ModuleType("pyscript")
+        worker_pyscript.RUNNING_IN_WORKER = True  # type: ignore[attr-defined]
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", object(), worker_pyscript)
         assert is_em is True
+        assert is_worker is True
         assert env == "other"
 
-        is_em, env = _reload_env(monkeypatch, "Linux", None)
+        ctx_worker_pyscript = types.ModuleType("pyscript")
+        ctx_worker_pyscript.context = types.SimpleNamespace(RUNNING_IN_WORKER=True)  # type: ignore[attr-defined]
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", object(), ctx_worker_pyscript)
+        assert is_em is True
+        assert is_worker is True
+        assert env == "other"
+
+        is_em, is_worker, env = _reload_env(monkeypatch, "Emscripten", None)
+        assert is_em is True
+        assert is_worker is False
+        assert env == "other"
+        assert "pyscript" not in sys.modules
+
+        is_em, is_worker, env = _reload_env(monkeypatch, "Linux", None)
         assert is_em is False
+        assert is_worker is False
         assert env == "other"
     finally:
         monkeypatch.undo()
         importlib.reload(env_mod)
+
+
+def test_utils_reexports_is_worker():
+    from webcompy.utils import IS_WORKER
+
+    assert IS_WORKER is env_mod.IS_WORKER
 
 
 def test_has_pyscript_handles_value_error_from_find_spec(monkeypatch: pytest.MonkeyPatch):
@@ -60,8 +95,16 @@ def test_has_pyscript_handles_value_error_from_find_spec(monkeypatch: pytest.Mon
     monkeypatch.setattr(platform, "system", lambda: "Emscripten")
     monkeypatch.setattr(importlib.util, "find_spec", raising_find_spec)
 
-    monkeypatch.setitem(sys.modules, "pyscript", types.ModuleType("pyscript"))
+    main_mod = types.ModuleType("pyscript")
+    main_mod.RUNNING_IN_WORKER = False  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pyscript", main_mod)
     assert env_mod._get_environment() == "pyscript"
+
+    worker_mod = types.ModuleType("pyscript")
+    worker_mod.RUNNING_IN_WORKER = True  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pyscript", worker_mod)
+    assert env_mod._is_worker() is True
+    assert env_mod._get_environment() == "other"
 
     monkeypatch.setitem(sys.modules, "pyscript", None)  # type: ignore[arg-type]
     assert env_mod._get_environment() == "other"
