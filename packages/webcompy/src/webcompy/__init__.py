@@ -6,7 +6,7 @@ LLM-friendly documentation is published at https://webcompy.net/llms.txt
 
 from __future__ import annotations
 
-import importlib
+import importlib as _importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
         exception,
         logging,
         realtime,
+        resources,
         router,
         rpc,
         signal,
@@ -57,6 +58,7 @@ _SUBMODULES: frozenset[str] = frozenset(
         "exception",
         "logging",
         "realtime",
+        "resources",
         "router",
         "rpc",
         "signal",
@@ -99,12 +101,12 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
 
 def __getattr__(name: str) -> Any:
     if name in _SUBMODULES:
-        mod = importlib.import_module(f".{name}", __name__)
+        mod = _importlib.import_module(f".{name}", __name__)
         globals()[name] = mod
         return mod
     if name in _LAZY_ATTRS:
         mod_name, attr_name = _LAZY_ATTRS[name]
-        mod = importlib.import_module(mod_name, __name__)
+        mod = _importlib.import_module(mod_name, __name__)
         value = getattr(mod, attr_name)
         globals()[name] = value
         return value
@@ -143,6 +145,7 @@ __all__ = [
     "provide",
     "realtime",
     "register_realtime_type_handler",
+    "resources",
     "router",
     "rpc",
     "signal",

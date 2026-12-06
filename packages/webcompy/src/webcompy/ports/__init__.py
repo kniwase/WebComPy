@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import importlib
+import importlib as _importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -92,7 +92,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
 def __getattr__(name: str) -> Any:
     if name in _LAZY_ATTRS:
         mod_name, attr_name = _LAZY_ATTRS[name]
-        mod = importlib.import_module(mod_name, __name__)
+        mod = _importlib.import_module(mod_name, __name__)
         value = getattr(mod, attr_name)
         globals()[name] = value
         return value

@@ -32,13 +32,15 @@ def test_import_webcompy_does_not_eagerly_load_optional_subsystems() -> None:
             [
                 "import json, sys, webcompy",
                 "wc = sorted(k for k in sys.modules if k == 'webcompy' or k.startswith('webcompy.'))",
-                "print(json.dumps({'total': len(sys.modules), 'wc': wc}))",
+                "print(json.dumps({'total': len(sys.modules), 'wc': wc, 'has_importlib': 'importlib' in webcompy.__dict__}))",
             ]
         )
     )
     data = json.loads(out)
+    assert data["has_importlib"] is False
     loaded = data["wc"]
     assert len(loaded) < 15, f"Expected minimal modules on import webcompy, got {loaded}"
+    assert "webcompy.resources" not in loaded
     for optional in ("webcompy.rpc", "webcompy.realtime", "webcompy.forms", "webcompy.ajax", "webcompy.storage"):
         assert not any(m == optional or m.startswith(f"{optional}.") for m in loaded), (
             f"Optional subsystem {optional} loaded eagerly: {loaded}"
@@ -107,11 +109,39 @@ def test_unknown_top_level_attribute_raises_attribute_error() -> None:
         _ = webcompy.nonexistent_lazy_symbol_xyz  # type: ignore[attr-defined]
 
 
+def test_webcompy_resources_submodule_resolves_lazily_and_is_listed_in_dir() -> None:
+    out = _run_python(
+        "\n".join(
+            [
+                "import json, sys, types, webcompy",
+                "in_dir_before = 'resources' in dir(webcompy)",
+                "loaded_before = 'webcompy.resources' in sys.modules",
+                "mod = webcompy.resources",
+                "is_module = isinstance(mod, types.ModuleType)",
+                "cached = webcompy.__dict__.get('resources') is mod",
+                "same_load_text = mod.load_text is webcompy.load_text",
+                "same_load_bytes = mod.load_bytes is webcompy.load_bytes",
+                "print(json.dumps({'in_dir_before': in_dir_before, 'loaded_before': loaded_before, 'is_module': is_module, 'cached': cached, 'same_load_text': same_load_text, 'same_load_bytes': same_load_bytes}))",
+            ]
+        )
+    )
+    data = json.loads(out)
+    assert data == {
+        "in_dir_before": True,
+        "loaded_before": False,
+        "is_module": True,
+        "cached": True,
+        "same_load_text": True,
+        "same_load_bytes": True,
+    }
+
+
 def test_ports_package_exports_lazy_keys_without_eager_port_imports() -> None:
     out = _run_python(
         "\n".join(
             [
                 "import json, sys, webcompy.ports as ports",
+                "assert 'importlib' not in ports.__dict__",
                 "assert sorted(ports._LAZY_ATTRS) == sorted(ports.__all__)",
                 "assert all(n in dir(ports) for n in ports.__all__)",
                 "key = ports.DOM_PORT_KEY",
