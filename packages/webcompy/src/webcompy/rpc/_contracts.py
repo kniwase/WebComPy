@@ -565,6 +565,9 @@ async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> t
     for c in calls:
         c._awaited = True
     transport = next(iter(transports))
+    if callable(getattr(transport, "_dispatch_batch", None)):
+        hook_transport: Any = transport
+        return await hook_transport._dispatch_batch(calls, return_exceptions=return_exceptions)
     from webcompy.rpc._client import _registry_or_error as _reg
     from webcompy.rpc._envelope import _encode_params as _http_encode
     from webcompy.rpc._envelope import _resolve_single as _resolve
@@ -715,6 +718,10 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
     for c in calls:
         c._awaited = True
     transport = next(iter(transports))
+    if callable(getattr(transport, "_dispatch_notify", None)):
+        hook_transport: Any = transport
+        await hook_transport._dispatch_notify(calls)
+        return None
     from webcompy.rpc._client import _registry_or_error as _reg
     from webcompy.rpc._envelope import _encode_params as _encode
 

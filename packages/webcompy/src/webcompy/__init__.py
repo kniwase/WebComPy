@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         signal,
         storage,
         utils,
+        worker,
     )
     from ._version import __version__
     from .app._config import WebComPyAppConfig
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
     from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
     from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
     from .storage import use_local_storage, use_session_storage
+    from .worker import WebWorker, WorkerRegistry
 
 _SUBMODULES: frozenset[str] = frozenset(
     {
@@ -64,6 +66,7 @@ _SUBMODULES: frozenset[str] = frozenset(
         "signal",
         "storage",
         "utils",
+        "worker",
     }
 )
 
@@ -79,6 +82,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "SSEvent": (".realtime", "SSEvent"),
     "TypedWebSocketHandle": (".realtime", "TypedWebSocketHandle"),
     "WebComPyAppConfig": (".app._config", "WebComPyAppConfig"),
+    "WebWorker": (".worker", "WebWorker"),
+    "WorkerRegistry": (".worker", "WorkerRegistry"),
     "__version__": ("._version", "__version__"),
     "inject": (".di", "inject"),
     "load_bytes": (".resources", "load_bytes"),
@@ -129,6 +134,8 @@ __all__ = [
     "SSEvent",
     "TypedWebSocketHandle",
     "WebComPyAppConfig",
+    "WebWorker",
+    "WorkerRegistry",
     "__version__",
     "aio",
     "ajax",
@@ -162,4 +169,5 @@ __all__ = [
     "use_websocket",
     "use_window_event",
     "utils",
+    "worker",
 ]

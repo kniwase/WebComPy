@@ -161,5 +161,7 @@
   "tests/test_websocket_composable.py": "top-level import of 'webcompy_testing.FakeWebSocketPort' at line 20",
   "tests/test_websocket_port.py": "top-level import of 'webcompy_testing.FakeWebSocketPort' at line 10",
   "tests/test_wheel_builder.py": "top-level import from 'webcompy_cli._wheel_builder' at line 7",
+  "tests/test_worker_codec.py": "module-scope side-effecting call at line 17",
+  "tests/test_worker_definitions_and_hooks.py": "module-scope side-effecting call at line 21",
   "tests/test_worker_ports.py": "pragma 'browser-dualrun: skip'"
 }

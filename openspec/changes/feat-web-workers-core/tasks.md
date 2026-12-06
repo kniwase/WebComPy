@@ -9,9 +9,9 @@
 
 ## 2. Core `webcompy.worker` Declarations, Binary Codec & Dispatch Hooks
 
-- [ ] 2.1 Implement `WebWorker` (wrapping `ProcedureRegistry` via `.rpc` and `.bind()`) and `WorkerRegistry` in `packages/webcompy/src/webcompy/worker/_definition.py`, add the lazy `WebComPyApp.workers` property in `packages/webcompy/src/webcompy/app/_app.py`, wire PEP 562 exports in `webcompy.worker.__init__` and `webcompy.__init__`, and verify unique registration, contract binding, and zero eager import via unit tests.
-- [ ] 2.2 Implement zero-copy `Transferable` sidecar framing (`pack_frame` / `unpack_frame` with RFC 6901 JSON Pointer `bin` map and unique pre-encode placeholders) in `packages/webcompy/src/webcompy/worker/_codec.py`, and verify round-trips across `bytes`, `bytearray`, `memoryview`, tuples, sets, dataclasses, and unchanged `BUILTIN_META_TAGS` via unit tests.
-- [ ] 2.3 Add `_dispatch_notify` and `_dispatch_batch` transport hooks to `notify()` and `batch()` in `packages/webcompy/src/webcompy/rpc/_contracts.py`, and verify custom transport delegation, mixed-transport rejection, and streaming/subscription rejection via RPC unit tests.
+- [x] 2.1 Implement `WebWorker` (wrapping `ProcedureRegistry` via `.rpc` and `.bind()`) and `WorkerRegistry` in `packages/webcompy/src/webcompy/worker/_definition.py`, add the lazy `WebComPyApp.workers` property in `packages/webcompy/src/webcompy/app/_app.py`, wire PEP 562 exports in `webcompy.worker.__init__` and `webcompy.__init__`, and verify unique registration, contract binding, and zero eager import via unit tests.
+- [x] 2.2 Implement zero-copy `Transferable` sidecar framing (`pack_frame` / `unpack_frame` with RFC 6901 JSON Pointer `bin` map and unique pre-encode placeholders) in `packages/webcompy/src/webcompy/worker/_codec.py`, and verify round-trips across `bytes`, `bytearray`, `memoryview`, tuples, sets, dataclasses, and unchanged `BUILTIN_META_TAGS` via unit tests.
+- [x] 2.3 Add `_dispatch_notify` and `_dispatch_batch` transport hooks to `notify()` and `batch()` in `packages/webcompy/src/webcompy/rpc/_contracts.py`, and verify custom transport delegation, mixed-transport rejection, and streaming/subscription rejection via RPC unit tests.
 
 ## 3. WorkerClient, Worker Entrypoint Runtime & Pooled Lifecycle
 
