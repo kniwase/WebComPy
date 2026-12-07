@@ -21,7 +21,7 @@
 
 ## 4. `webcompy-testing` InProcessWorkerPort Support
 
-- [ ] 4.1 Implement `InProcessWorkerPort` and `InProcessWorkerConnection` in `packages/webcompy-testing/src/webcompy_testing/`, wire `WORKER_PORT_KEY` and `TestRendererResult.worker_port` in `TestRenderer.render()`, and verify component and RPC tests exercise real framing, streaming, cancellation, and handler error paths in-process.
+- [x] 4.1 Implement `InProcessWorkerPort` and `InProcessWorkerConnection` in `packages/webcompy-testing/src/webcompy_testing/`, wire `WORKER_PORT_KEY` and `TestRendererResult.worker_port` in `TestRenderer.render()`, and verify component and RPC tests exercise real framing, streaming, cancellation, and handler error paths in-process.
 
 ## 5. Browser E2E Integration & API/LLM Documentation Sync
 

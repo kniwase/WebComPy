@@ -1,0 +1,247 @@
+"""Tests for InProcessWorkerPort and TestRenderer worker integration."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from webcompy.components import define_component
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.elements import html
+from webcompy.exception import WebComPyException
+from webcompy.rpc import Procedure, RpcError, StreamingProcedure, Subscription, batch, notify
+from webcompy.worker import WebWorker, WorkerClient, use_worker
+from webcompy_testing import InProcessWorkerConnection, InProcessWorkerPort, TestRenderer
+
+
+@dataclass
+class _BinJob:
+    tag: str
+    data: bytes
+    buf: bytearray
+
+
+@dataclass
+class _BinOut:
+    tag: str
+    reversed_data: bytes
+    upper_buf: bytearray
+
+
+@dataclass
+class _CountParams:
+    count: int
+
+
+@dataclass
+class _StreamChunk:
+    idx: int
+    raw: bytes
+
+
+@dataclass
+class _MockDescriptor:
+    name: str
+    script: str | None = None
+    entrypoint: str = "demo.worker"
+    config: dict[str, Any] | None = None
+
+
+def _build_math_worker() -> tuple[WebWorker, dict[str, Any], list[bool]]:
+    state: dict[str, Any] = {"sum": 0}
+    cancelled: list[bool] = []
+    worker = WebWorker("math-worker")
+
+    echo_bin = Procedure("echo_bin", _BinJob, _BinOut)
+    add_proc = Procedure("add", _CountParams, int)
+    crash_proc = Procedure("crash", _CountParams, int)
+    slow_proc = Procedure("slow", _CountParams, int)
+    stream_sync = StreamingProcedure("stream_sync", _CountParams, _StreamChunk)
+    stream_fail = StreamingProcedure("stream_fail", _CountParams, _StreamChunk)
+
+    @worker.bind(echo_bin)
+    async def _echo_bin(job: _BinJob) -> _BinOut:
+        return _BinOut(
+            tag=f"{job.tag}:ok",
+            reversed_data=bytes(memoryview(job.data)[::-1]),
+            upper_buf=bytearray(job.buf.upper()),
+        )
+
+    @worker.bind(add_proc)
+    def _add(p: _CountParams) -> int:
+        state["sum"] += p.count
+        return state["sum"]
+
+    @worker.bind(crash_proc)
+    def _crash(p: _CountParams) -> int:
+        raise RuntimeError(f"boom {p.count}")
+
+    @worker.bind(slow_proc)
+    async def _slow(p: _CountParams) -> int:
+        await asyncio.sleep(p.count)
+        return p.count
+
+    @worker.bind(stream_sync)
+    def _stream_sync(p: _CountParams) -> Iterator[_StreamChunk]:
+        try:
+            for i in range(p.count):
+                yield _StreamChunk(idx=i, raw=f"chunk-{i}".encode())
+        finally:
+            cancelled.append(True)
+
+    @worker.bind(stream_fail)
+    async def _stream_fail(p: _CountParams) -> AsyncIterator[_StreamChunk]:
+        yield _StreamChunk(idx=0, raw=b"head")
+        raise RpcError(-32010, "stream failure", {"step": p.count})
+
+    return worker, state, cancelled
+
+
+def test_test_renderer_exposes_worker_port_and_keeps_pool_lazy() -> None:
+    @define_component("plain-no-worker")
+    def PlainComp(context):
+        return html.DIV({}, "hello")
+
+    with TestRenderer.render(PlainComp) as rendered:
+        assert isinstance(rendered.worker_port, InProcessWorkerPort)
+        assert rendered.worker_port.spawn_calls == []
+        assert rendered.worker_port.active_connections == []
+        raw_pool = rendered._scope._providers.get(_WORKER_CLIENT_POOL_KEY)
+        assert callable(raw_pool)
+
+
+def test_test_renderer_component_executes_worker_rpc_transferables_streams_and_disposes() -> None:
+    worker, state, cancelled = _build_math_worker()
+    captured: list[WorkerClient] = []
+
+    @define_component("worker-consumer")
+    def WorkerConsumer(context):
+        captured.append(use_worker(worker))
+        return html.DIV({}, "consumer")
+
+    echo_bin = Procedure("echo_bin", _BinJob, _BinOut)
+    add_proc = Procedure("add", _CountParams, int)
+    crash_proc = Procedure("crash", _CountParams, int)
+    stream_sync = StreamingProcedure("stream_sync", _CountParams, _StreamChunk)
+    stream_fail = StreamingProcedure("stream_fail", _CountParams, _StreamChunk)
+    sub = Subscription("ticker", _CountParams, int)
+
+    rendered = TestRenderer.render(WorkerConsumer)
+    try:
+        port = rendered.worker_port
+        assert isinstance(port, InProcessWorkerPort)
+        assert len(captured) == 1
+        client = captured[0]
+
+        async def _exercise() -> None:
+            view_src = bytearray(b"abcd")
+            out = await echo_bin(
+                client,
+                _BinJob(tag="t", data=memoryview(view_src).tobytes(), buf=bytearray(b"ab")),
+            )
+            assert out == _BinOut(tag="t:ok", reversed_data=b"dcba", upper_buf=bytearray(b"AB"))
+            assert port.spawn_calls == ["math-worker"]
+            assert len(port.active_connections) == 1
+            conn = port.active_connections[0]
+            assert isinstance(conn, InProcessWorkerConnection)
+            assert any(len(bufs) > 0 for _, bufs in conn.sent_frames)
+            assert any(len(bufs) > 0 for _, bufs in conn.received_frames)
+
+            batch_res = await batch(
+                add_proc(client, _CountParams(2)),
+                crash_proc(client, _CountParams(9)),
+                return_exceptions=True,
+            )
+            assert batch_res[0] == 2
+            assert isinstance(batch_res[1], RpcError)
+            assert batch_res[1].code == -32603
+            assert batch_res[1].message == "Internal error"
+
+            await notify(add_proc(client, _CountParams(5)))
+            await asyncio.sleep(0.02)
+            assert state["sum"] == 7
+
+            with pytest.raises(RpcError, match="Subscriptions are not supported"):
+                sub(client, _CountParams(1))
+
+            stream_items = [item async for item in stream_sync(client, _CountParams(3))]
+            assert stream_items == [
+                _StreamChunk(idx=0, raw=b"chunk-0"),
+                _StreamChunk(idx=1, raw=b"chunk-1"),
+                _StreamChunk(idx=2, raw=b"chunk-2"),
+            ]
+
+            cancelled.clear()
+            early = stream_sync(client, _CountParams(100))
+            assert await early.__anext__() == _StreamChunk(idx=0, raw=b"chunk-0")
+            early.close()
+            await asyncio.sleep(0.02)
+            assert cancelled == [True]
+
+            failing = stream_fail(client, _CountParams(42))
+            assert await failing.__anext__() == _StreamChunk(idx=0, raw=b"head")
+            with pytest.raises(RpcError) as exc_info:
+                await failing.__anext__()
+            assert exc_info.value.code == -32010
+            assert exc_info.value.data == {"step": 42}
+
+        asyncio.run(_exercise())
+        assert len(port.active_connections) == 1
+    finally:
+        rendered.close()
+
+    assert port.active_connections == []
+    assert captured[0].closed is True
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_register_fail_worker_and_errors() -> None:
+    worker, _, _ = _build_math_worker()
+    override = WebWorker("math-worker")
+    double_proc = Procedure("double", _CountParams, int)
+
+    @override.bind(double_proc)
+    def _double(p: _CountParams) -> int:
+        return p.count * 2
+
+    port = InProcessWorkerPort()
+    port.register(override)
+
+    # Descriptor-only spawn resolves via registered worker override
+    conn = await port.spawn(_MockDescriptor(name="math-worker"))
+    client = WorkerClient(conn, registry=override.rpc)
+    assert await double_proc(client, _CountParams(7)) == 14
+    assert port.spawn_calls == ["math-worker"]
+    assert len(port.active_connections) == 1
+
+    # Inject active worker crash mid-flight
+    port.register(worker)
+    conn2 = await port.spawn(worker)
+    client2 = WorkerClient(conn2, registry=worker.rpc)
+    slow_proc = Procedure("slow", _CountParams, int)
+
+    async def _invoke_slow() -> int:
+        return await slow_proc(client2, _CountParams(30))
+
+    pending = asyncio.get_running_loop().create_task(_invoke_slow())
+    await asyncio.sleep(0.01)
+
+    port.fail_worker("math-worker", WebComPyException("simulated crash"))
+    with pytest.raises(RpcError, match="simulated crash"):
+        await pending
+    assert port.active_connections == []
+    assert client.closed is True
+    assert client2.closed is True
+
+    # Failure queued before spawn raises on next spawn()
+    port.fail_worker("math-worker", RuntimeError("startup crashed"))
+    with pytest.raises(RuntimeError, match="startup crashed"):
+        await port.spawn(worker)
+
+    # Unregistered non-WebWorker descriptor raises cleanly
+    with pytest.raises(WebComPyException, match="No WebWorker registered"):
+        await port.spawn(_MockDescriptor(name="unknown-worker"))

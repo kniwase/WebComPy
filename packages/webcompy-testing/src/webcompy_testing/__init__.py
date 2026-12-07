@@ -34,6 +34,7 @@ from webcompy_testing._renderer import TestRenderer, TestRendererResult
 from webcompy_testing._restore import restore_signal_values
 from webcompy_testing._scope import create_test_app
 from webcompy_testing._utils import run_sync
+from webcompy_testing._worker import InProcessWorkerConnection, InProcessWorkerPort
 
 __all__ = [
     "FakeAsyncSchedulerPort",
@@ -48,6 +49,8 @@ __all__ = [
     "FakeMediaQueryPort",
     "FakeTransitionPort",
     "FakeWebSocketPort",
+    "InProcessWorkerConnection",
+    "InProcessWorkerPort",
     "RecordedRequest",
     "TestRenderer",
     "TestRendererResult",
