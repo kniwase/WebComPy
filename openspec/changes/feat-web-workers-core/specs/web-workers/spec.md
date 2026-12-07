@@ -22,7 +22,7 @@ Define the core `webcompy.worker` runtime for declaring dedicated Python Web Wor
 
 ### Requirement: WorkerClient shall implement RpcTransport over WorkerConnection
 
-`WorkerClient` SHALL implement `RpcTransport` backed by a `WorkerConnection`. It SHALL execute `Procedure`, `StreamingProcedure`, `batch()`, and `notify()` calls by encoding envelopes via `webcompy.rpc._envelope`, framing outbound payloads over the connection, correlating responses by request `id`, and decoding typed results and stream items. `WorkerClient.subscribe()` SHALL raise `RpcError`, and `RpcStream.cancel()` SHALL emit `STREAM_CANCEL_METHOD`.
+`WorkerClient` SHALL implement `RpcTransport` backed by a `WorkerConnection`. It SHALL execute `Procedure`, `StreamingProcedure`, `batch()`, and `notify()` calls by encoding envelopes via `webcompy.rpc._envelope`, framing outbound payloads over the connection, correlating responses by request `id`, and decoding typed results and stream items. `WorkerClient.subscribe()` SHALL raise `RpcError`, and `RpcStream.close()` SHALL emit `STREAM_CANCEL_METHOD`.
 
 #### Scenario: Unary Procedure call over WorkerClient
 

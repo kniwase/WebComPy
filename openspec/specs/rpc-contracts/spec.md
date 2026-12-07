@@ -64,7 +64,7 @@ The framework SHALL provide a `Subscription` contract class declaring a subscrip
 
 ### Requirement: notify shall send RpcCalls as fire-and-forget notifications
 
-The framework SHALL provide a `notify(*calls: RpcCall)` free function (importable from `webcompy.rpc`) that sends 0 or more `RpcCall`s as JSON-RPC notifications (envelopes without `id`) in a single transport round-trip: over `RpcHttpClient` as one HTTP POST with a JSON array (or no request for 0 calls, returning `None`), over `RpcWsClient` as one WebSocket text frame with a JSON array (no `Future`s). All calls SHALL share the same transport instance; mixed transports SHALL raise `RpcError`. Empty input SHALL be a no-op with no I/O and no hydration transfer entry. Streaming or subscription `RpcCall`s SHALL be rejected. Notifications reuse the existing `dispatch_payload` batch wire as an id-less array (server returns `None` → `204` / no frame).
+`notify(*calls: RpcCall)` (importable from `webcompy.rpc`) SHALL send 0 or more `RpcCall`s as JSON-RPC notifications (envelopes without `id`) in one round-trip over `RpcHttpClient`, `RpcWsClient`, or any transport implementing `_dispatch_notify(calls)` (including `WorkerClient`). Mixed transports, empty batches with I/O, or streaming/subscription calls SHALL be handled identically: empty input returns `None` without I/O, mixed transports raise `RpcError`, and streaming or subscription calls raise `RpcError`. Notifications reuse the existing `dispatch_payload` batch wire as an id-less array (server returns `None` → `204` / no frame).
 
 #### Scenario: Single notify
 
@@ -77,6 +77,11 @@ The framework SHALL provide a `notify(*calls: RpcCall)` free function (importabl
 - **WHEN** `c1 = add(client, AddParams(1, 0))` and `c2 = add(client, AddParams(2, 0))` and `await notify(c1, c2)` is evaluated
 - **THEN** one HTTP POST with a JSON array of id-less envelopes (or one WebSocket array frame) SHALL be sent
 - **AND** the server SHALL execute both procedures with no response body
+
+#### Scenario: Notify over a hook-based transport such as WorkerClient
+
+- **WHEN** `await notify(c1, c2)` is evaluated with calls targeting a transport exposing `_dispatch_notify` (such as `WorkerClient`)
+- **THEN** `notify` SHALL delegate the calls to `_dispatch_notify(calls)` in one worker frame without returning results
 
 #### Scenario: Empty notify is a no-op
 
@@ -148,7 +153,7 @@ The framework SHALL provide an `RpcCall[P, R]` class (importable from `webcompy.
 
 ### Requirement: batch shall execute multiple RpcCalls in one round-trip
 
-The framework SHALL provide a `batch(*calls: RpcCall, return_exceptions=False)` free function (importable from `webcompy.rpc`) that executes 0 or more `RpcCall`s in a single transport round-trip: over `RpcHttpClient` as one HTTP POST with a JSON array, over `RpcWsClient` as one WebSocket text frame with a JSON array, reusing the existing `dispatch_payload` batch path. 0 calls SHALL be a no-op returning `()` with no I/O and no hydration transfer entry. All calls SHALL share the same transport instance; mixed transports SHALL raise `RpcError`. Streaming or subscription calls SHALL be rejected. The function SHALL provide 0..6 heterogeneous overloads inferring `tuple[()]` / `tuple[R1, ..., Rn]` (gather-style) with a variadic fallback inferring `tuple[R, ...]`; with `return_exceptions=False` (default) the first per-call `RpcError` SHALL propagate as a raised exception, with `return_exceptions=True` each entry SHALL be `R | RpcError` and the tuple SHALL be returned in input order. Notifications (no `id`) SHALL NOT be batched via `batch` (use `notify` instead).
+`batch(*calls: RpcCall, return_exceptions=False)` (importable from `webcompy.rpc`) SHALL execute 0 or more `RpcCall`s in a single round-trip over `RpcHttpClient`, `RpcWsClient`, or any transport implementing `_dispatch_batch(calls, *, return_exceptions=False)` (including `WorkerClient`). Empty batches return `()`, mixed transports or streaming/subscription calls raise `RpcError`, 0..6 heterogeneous overloads preserve return types, and `return_exceptions=True` returns `R | RpcError` entries in input order. Notifications (no `id`) SHALL NOT be batched via `batch` (use `notify` instead).
 
 #### Scenario: Heterogeneous batch over HTTP
 
@@ -159,6 +164,11 @@ The framework SHALL provide a `batch(*calls: RpcCall, return_exceptions=False)` 
 
 - **WHEN** `c1 = add(ws_client, AddParams(1, 0))` and `c2 = add(ws_client, AddParams(2, 0))` and `await batch(c1, c2)` is evaluated over an open `RpcWsClient`
 - **THEN** one WebSocket array frame SHALL be sent and the result SHALL be `tuple[int, int]` in input order
+
+#### Scenario: Batch over a hook-based transport such as WorkerClient
+
+- **WHEN** `await batch(c1, c2, return_exceptions=return_exceptions)` targets a transport exposing `_dispatch_batch` (such as `WorkerClient`)
+- **THEN** `batch` SHALL delegate execution to `_dispatch_batch(calls, return_exceptions=return_exceptions)` and return the typed tuple in input order
 
 #### Scenario: return_exceptions surfaces per-call errors
 

@@ -30,10 +30,10 @@
 
 ## 6. Spec/Skill Sync & Final Verification Gates
 
-- [ ] 6.1 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to synchronize file-to-spec mappings, Current Specs list (`web-workers`), and framework invariants for Web Workers, and verify OpenSpec references validate cleanly.
-- [ ] 6.2 Run full workspace lint, typecheck (`pyright`), unit/component `pytest` suite across all packages, browser E2E suite, and `openspec validate --all` (confirming zero errors).
+- [x] 6.1 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to synchronize file-to-spec mappings, Current Specs list (`web-workers`), and framework invariants for Web Workers, and verify OpenSpec references validate cleanly.
+- [x] 6.2 Run full workspace lint, typecheck (`pyright`), unit/component `pytest` suite across all packages, browser E2E suite, and `openspec validate --all` (confirming zero errors).
 
 ## Workflow follow-up
 
-- Run project code/spec review checks and address any findings before finalizing.
-- Sync delta specs and archive `feat-web-workers-core` once implementation and review are complete.
+- [x] Run project code/spec review checks and address any findings before finalizing.
+- [x] Sync delta specs and archive `feat-web-workers-core` once implementation and review are complete.
