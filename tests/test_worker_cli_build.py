@@ -379,3 +379,78 @@ class TestWorkerServingAndSSG:
         dist_dir = pkg_dir / "dist"
         assert dist_dir.is_dir()
         assert not (dist_dir / "_webcompy-worker").exists()
+
+
+class TestWorkerHtmlMetadata:
+    def test_generate_html_emits_worker_meta_only_when_non_empty(self) -> None:
+        from bs4 import BeautifulSoup
+
+        from webcompy_testing import create_test_app, render_app_html
+
+        @define_component()
+        def MetaRoot(_ctx: Any):
+            return html.DIV({}, "meta-root")
+
+        app_default = create_test_app(root_component=MetaRoot, base_url="/")
+        html_without = render_app_html(
+            app_default,
+            app_package_name="meta_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="meta_pkg.zip",
+        )
+        assert 'name="webcompy-workers"' not in html_without
+
+        html_empty = render_app_html(
+            app_default,
+            app_package_name="meta_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="meta_pkg.zip",
+            worker_scripts={},
+        )
+        assert 'name="webcompy-workers"' not in html_empty
+
+        app_sub = create_test_app(root_component=MetaRoot, base_url="/sub/")
+        html_with = render_app_html(
+            app_sub,
+            app_package_name="meta_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="meta_pkg.zip",
+            worker_scripts={"zeta": "zeta-bbbb2222.py", "math": "math-aaaa1111.py"},
+        )
+        soup = BeautifulSoup(html_with, "html.parser")
+        head = soup.find("head")
+        assert head is not None
+        meta = head.find("meta", attrs={"name": "webcompy-workers"})
+        assert meta is not None
+        assert json.loads(str(meta.get("content", ""))) == {
+            "math": "/sub/_webcompy-worker/math-aaaa1111.py",
+            "zeta": "/sub/_webcompy-worker/zeta-bbbb2222.py",
+        }
+
+    def test_create_asgi_app_forwards_worker_script_map_to_html(self, tmp_path: Path) -> None:
+        from bs4 import BeautifulSoup
+
+        worker = WebWorker("math", entrypoint="worker_pkg.workers:worker")
+        _pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            base_url="/sub/",
+            worker_source="# worker\n",
+            workers=[worker],
+        )
+
+        serving = create_asgi_app(app, config, mode="prod")
+        assert serving.artifacts is not None and serving.artifacts.worker_script_map is not None
+        expected_filename = serving.artifacts.worker_script_map["math"]
+
+        client = TestClient(serving.asgi)
+        resp = client.get("/sub/")
+        assert resp.status_code == 200
+        soup = BeautifulSoup(resp.text, "html.parser")
+        meta = soup.find("meta", attrs={"name": "webcompy-workers"})
+        assert meta is not None
+        assert json.loads(str(meta.get("content", ""))) == {
+            "math": f"/sub/_webcompy-worker/{expected_filename}",
+        }

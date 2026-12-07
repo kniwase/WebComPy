@@ -474,3 +474,105 @@ async def test_browser_worker_port_ready_reject_after_onerror_retrieves_ready_fu
         assert loop_errors == []
     finally:
         loop.set_exception_handler(prev_handler)
+
+
+def _install_worker_meta(
+    monkeypatch: pytest.MonkeyPatch,
+    bw_mod: Any,
+    meta_content: str | None,
+    *,
+    location_href: str | None = None,
+) -> None:
+    orig_query = bw_mod._raw_browser.document.querySelector
+    meta_el = (
+        None
+        if meta_content is None
+        else SimpleNamespace(getAttribute=lambda name: meta_content if name == "content" else None)
+    )
+
+    def _query(sel: str) -> Any:
+        if sel == 'meta[name="webcompy-workers"]':
+            return meta_el
+        return orig_query(sel)
+
+    monkeypatch.setattr(bw_mod._raw_browser.document, "querySelector", _query)
+    if location_href is not None:
+        monkeypatch.setattr(bw_mod._raw_browser.window.location, "href", location_href)
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_resolves_omitted_and_empty_script_from_meta(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_worker_meta(
+        monkeypatch,
+        bw_mod,
+        json.dumps({"math": "/sub/_webcompy-worker/math-1234abcd.py", "other": "/sub/_webcompy-worker/other-0000.py"}),
+        location_href="https://example.test/sub/page",
+    )
+    port = bw_mod.BrowserWorkerPort()
+    loop = asyncio.get_running_loop()
+
+    async def _send_ready(idx: int) -> None:
+        while len(workers) <= idx or not workers[idx].posted:
+            await asyncio.sleep(0)
+        channels[idx].port1.onmessage(SimpleNamespace(data=SimpleNamespace(type="__webcompy_ready__")))
+
+    t1 = loop.create_task(_send_ready(0))
+    conn1 = await port.spawn(_FakeDescriptor(name="math", script=None, entrypoint="worker_app.workers:worker"))
+    await t1
+    assert workers[0].script_url == "https://example.test/sub/_webcompy-worker/math-1234abcd.py"
+    await conn1.close()
+
+    t2 = loop.create_task(_send_ready(1))
+    conn2 = await port.spawn(_FakeDescriptor(name="other", script="   ", entrypoint="worker_app.workers:other"))
+    await t2
+    assert workers[1].script_url == "https://example.test/sub/_webcompy-worker/other-0000.py"
+    await conn2.close()
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_explicit_script_overrides_meta(monkeypatch: pytest.MonkeyPatch) -> None:
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_worker_meta(
+        monkeypatch,
+        bw_mod,
+        json.dumps({"math": "/_webcompy-worker/math-1234abcd.py"}),
+    )
+    port = bw_mod.BrowserWorkerPort()
+    loop = asyncio.get_running_loop()
+
+    async def _send_ready() -> None:
+        while not workers or not workers[0].posted:
+            await asyncio.sleep(0)
+        channels[0].port1.onmessage(SimpleNamespace(data=SimpleNamespace(type="__webcompy_ready__")))
+
+    ready_task = loop.create_task(_send_ready())
+    conn = await port.spawn(_FakeDescriptor(name="math", script="/custom/override.py"))
+    await ready_task
+    assert workers[0].script_url == "https://example.test/custom/override.py"
+    await conn.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "meta_content",
+    [
+        None,
+        "",
+        "{invalid json",
+        '["math"]',
+        json.dumps({"other": "/_webcompy-worker/other-0000.py"}),
+    ],
+)
+async def test_browser_worker_port_meta_resolution_errors_name_worker(
+    monkeypatch: pytest.MonkeyPatch,
+    meta_content: str | None,
+) -> None:
+    bw_mod, _proxies, _channels, _workers = _make_fake_browser(monkeypatch)
+    _install_worker_meta(monkeypatch, bw_mod, meta_content)
+    port = bw_mod.BrowserWorkerPort()
+
+    with pytest.raises(WebComPyException, match="calc_worker"):
+        await port.spawn(_FakeDescriptor(name="calc_worker", script=None))

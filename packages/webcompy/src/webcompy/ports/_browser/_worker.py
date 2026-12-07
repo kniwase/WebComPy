@@ -206,23 +206,63 @@ class BrowserWorkerPort(WorkerPort):
         assert _raw_browser is not None
         self._browser = _raw_browser
 
+    def _resolve_worker_script_url(self, worker: WorkerDescriptor) -> str:
+        explicit = worker.script.strip() if isinstance(worker.script, str) else ""
+        if explicit:
+            return explicit
+        meta = self._browser.document.querySelector('meta[name="webcompy-workers"]')
+        if meta is None:
+            raise WebComPyException(
+                f"WebWorker {worker.name!r} requires a script URL: no explicit script "
+                'and no <meta name="webcompy-workers"> element found in document.'
+            )
+        raw_content = meta.getAttribute("content")
+        if not isinstance(raw_content, str) or not raw_content.strip():
+            raise WebComPyException(
+                f'WebWorker {worker.name!r} cannot resolve script URL: <meta name="webcompy-workers"> content is empty.'
+            )
+        try:
+            mapping = json.loads(raw_content)
+        except (ValueError, TypeError) as exc:
+            raise WebComPyException(
+                f"WebWorker {worker.name!r} cannot resolve script URL: "
+                f'invalid <meta name="webcompy-workers"> JSON ({exc}).'
+            ) from exc
+        if not isinstance(mapping, Mapping):
+            raise WebComPyException(
+                f"WebWorker {worker.name!r} cannot resolve script URL: "
+                '<meta name="webcompy-workers"> payload must be a JSON object.'
+            )
+        resolved = mapping.get(worker.name)
+        if not isinstance(resolved, str) or not resolved.strip():
+            raise WebComPyException(
+                f"WebWorker {worker.name!r} cannot resolve script URL: "
+                'worker entry was not found in <meta name="webcompy-workers">.'
+            )
+        return resolved.strip()
+
     async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
         """Spawn a PyScript ``PyWorker`` and complete the ``MessageChannel`` handshake.
 
+        Uses ``worker.script`` directly when non-empty, or falls back to resolving
+        ``worker.name`` from ``<meta name="webcompy-workers">`` in the document.
+
         Args:
-            worker: Worker descriptor providing ``name``, ``script``, and ``config``.
+            worker: Worker descriptor providing ``name``, optional ``script``,
+                and ``config``.
 
         Returns:
             Connected :class:`BrowserWorkerConnection`.
 
         Raises:
-            WebComPyException: If ``worker.script`` is missing or worker initialization fails.
+            WebComPyException: If the worker script URL cannot be resolved or
+                worker initialization fails.
 
         """
-        if not worker.script:
+        raw_script = self._resolve_worker_script_url(worker)
+        if not raw_script:
             raise WebComPyException(f"WebWorker {worker.name!r} requires a script URL in the browser")
-
-        script_url = str(self._browser.window.URL.new(worker.script, str(self._browser.window.location.href)).href)
+        script_url = str(self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href)
         cfg = _normalize_worker_config(self._browser, worker.config)
         ffi = self._browser.pyscript.ffi
         py_worker = self._browser.pyscript.PyWorker(  # type: ignore[attr-defined]
