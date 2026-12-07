@@ -93,6 +93,7 @@ class WebWorker:
             omitted.
 
         Raises:
+            TypeError: If ``contract`` is not a valid RPC contract type.
             WebComPyException: If ``contract`` is a ``Subscription`` or fails
                 contract signature validation.
 
@@ -101,7 +102,10 @@ class WebWorker:
 
         if isinstance(contract, Subscription):
             raise WebComPyException("Subscriptions are not supported on WebWorker")
-        return self._rpc.bind(contract, impl)
+        try:
+            return self._rpc.bind(contract, impl)
+        except TypeError:
+            raise
 
 
 class WorkerRegistry:

@@ -4892,6 +4892,10 @@ Key: `webcompy_server.ports._worker:ServerWorkerPort` · Exports: `from webcompy
 
 Server-side no-op `WorkerPort`.
 
+**Attributes:**
+
+- `noop`: Always `True` for SSR no-op ports.
+
 #### Members
 
 **`spawn`** (async_method)
@@ -5511,6 +5515,11 @@ Active bidirectional messaging handle to a spawned Web Worker.
 
 Frames consist of a serialized control string paired with an ordered tuple of detached binary buffers transferred alongside the frame.
 
+**Attributes:**
+
+- `noop`: Whether this connection is an SSR no-op placeholder.
+- `ready`: Whether the connection is ready to exchange messages.
+
 #### Members
 
 **`close`** (async_method)
@@ -5646,6 +5655,10 @@ class WorkerPort(ABC)
 Key: `webcompy.ports._worker:WorkerPort` · Exports: `from webcompy.ports import WorkerPort`
 
 Port interface for spawning Web Worker connections.
+
+**Attributes:**
+
+- `noop`: Whether this port operates as an SSR no-op placeholder.
 
 #### Members
 

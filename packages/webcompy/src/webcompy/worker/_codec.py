@@ -118,8 +118,19 @@ class _FrameBuilder:
             Tuple of ``(json_value, meta_dict_or_none)``.
 
         """
-        prepared = self.extract(value, type_handlers=type_handlers)
-        json_val, meta = encode_with_meta(prepared, type_handlers=type_handlers)
+        prev_buf_count = len(self._buffers)
+        prev_markers = set(self._markers)
+        succeeded = False
+        try:
+            prepared = self.extract(value, type_handlers=type_handlers)
+            json_val, meta = encode_with_meta(prepared, type_handlers=type_handlers)
+            succeeded = True
+        finally:
+            if not succeeded:
+                del self._buffers[prev_buf_count:]
+                for marker in list(self._markers):
+                    if marker not in prev_markers:
+                        del self._markers[marker]
         return json_val, meta or None
 
     def _strip_markers(self, node: Any, path: str, bin_map: dict[str, list[Any]]) -> Any:

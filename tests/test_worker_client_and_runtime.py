@@ -389,3 +389,123 @@ async def test_run_worker_binds_main_xworker_and_completes_init_handshake(monkey
         assert '"result": 9' in posted[1][0]["payload"]
     finally:
         server.close()
+
+
+@pytest.mark.asyncio
+async def test_lazy_stream_spawn_failure_fails_all_streams_cleanly() -> None:
+    from webcompy.ports._worker import WorkerPort
+    from webcompy.rpc._stream import RpcStreamState
+    from webcompy.worker._client import _WorkerSession
+
+    class _FailingPort(WorkerPort):
+        async def spawn(self, worker: Any) -> Any:
+            raise WebComPyException("missing script URL")
+
+    worker, _, _ = _make_worker()
+    session = _WorkerSession(port=_FailingPort(), worker=worker)
+    c1 = WorkerClient._from_session(session, worker.rpc)
+    c2 = WorkerClient._from_session(session, worker.rpc)
+
+    s1 = c1.stream("stream_async", _RangeParams(2), result_type=_Chunk)
+    s2 = c2.stream("stream_async", _RangeParams(2), result_type=_Chunk)
+
+    with pytest.raises(RpcError, match="missing script URL"):
+        await s1.__anext__()
+    assert s1.state.value == RpcStreamState.FAILED
+    # Subsequent iteration terminates immediately rather than hanging
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(s1.__anext__(), timeout=0.5)
+
+    # Sibling unstarted stream on the failed session also transitioned cleanly
+    with pytest.raises(RpcError, match="missing script URL"):
+        await asyncio.wait_for(s2.__anext__(), timeout=0.5)
+    assert s2.state.value == RpcStreamState.FAILED
+    assert session._streams == {}
+
+
+@pytest.mark.asyncio
+async def test_lazy_stream_pre_failed_session_and_send_error_states() -> None:
+    from webcompy.ports._worker import WorkerPort
+    from webcompy.rpc._stream import RpcStreamState
+    from webcompy.worker._client import _WorkerSession
+
+    worker, _, _ = _make_worker()
+
+    class _NoopSpawnPort(WorkerPort):
+        async def spawn(self, worker: Any) -> Any:
+            return _LoopbackConnection(worker)
+
+    session = _WorkerSession(port=_NoopSpawnPort(), worker=worker)
+    client = WorkerClient._from_session(session, worker.rpc)
+    stream = client.stream("stream_async", _RangeParams(2), result_type=_Chunk)
+    # Fail session before stream is ever iterated
+    session._on_error(WebComPyException("crash before start"))
+
+    with pytest.raises(RpcError, match="crash before start"):
+        await stream.__anext__()
+    assert stream.state.value == RpcStreamState.FAILED
+    with pytest.raises(StopAsyncIteration):
+        await stream.__anext__()
+
+    # Send error inside _starter transitions once to FAILED and ends on next __anext__
+    class _SendFailConn(_LoopbackConnection):
+        def send(self, payload: str, buffers: Sequence[bytes] = ()) -> None:
+            raise OSError("broken pipe")
+
+    class _SendFailPort(WorkerPort):
+        async def spawn(self, worker: Any) -> Any:
+            return _SendFailConn(worker)
+
+    s2_session = _WorkerSession(port=_SendFailPort(), worker=worker)
+    c2 = WorkerClient._from_session(s2_session, worker.rpc)
+    s2 = c2.stream("stream_async", _RangeParams(1), result_type=_Chunk)
+    with pytest.raises(RpcError, match="broken pipe"):
+        await s2.__anext__()
+    assert s2.state.value == RpcStreamState.FAILED
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(s2.__anext__(), timeout=0.5)
+    assert s2_session._streams == {}
+
+
+@pytest.mark.asyncio
+async def test_batch_rollback_unretrieved_futures_closed_ready_and_unhashable_cancel() -> None:
+    worker, _, _ = _make_worker()
+    conn = _LoopbackConnection(worker)
+    client = WorkerClient(conn, registry=worker.rpc)
+
+    echo_bin = Procedure("echo_bin", _BytesJob, _BytesOut)
+    slow_proc = Procedure("slow", _RangeParams, int)
+
+    # Second entry encoding failure leaves no leaked in-flight futures
+    with pytest.raises(WebComPyException):
+        await batch(
+            echo_bin(client, _BytesJob(label="ok", data=b"12", buf=bytearray(b"ab"))),
+            slow_proc(client, _RangeParams(object())),  # type: ignore[arg-type]
+        )
+    assert client._session._in_flight == {}
+
+    # Early failure with return_exceptions=False retrieves unawaited future exceptions cleanly
+    async def _fail_batch() -> None:
+        await batch(
+            slow_proc(client, _RangeParams(30)),
+            slow_proc(client, _RangeParams(30)),
+            return_exceptions=False,
+        )
+
+    t = asyncio.get_running_loop().create_task(_fail_batch())
+    await asyncio.sleep(0.01)
+    conn.trigger_error(WebComPyException("batch abort"))
+    with pytest.raises(RpcError, match="batch abort"):
+        await t
+    assert client.closed is True
+
+    # Client wrapped around an unready connection immediately reports closed=True
+    dead_conn = _LoopbackConnection(worker)
+    dead_conn._close_sync()
+    dead_client = WorkerClient(dead_conn, registry=worker.rpc)
+    assert dead_client.closed is True
+
+    # WorkerServer tolerates unhashable STREAM_CANCEL_METHOD id payloads safely
+    srv = WorkerServer(worker, lambda _f, _b: None)
+    srv.handle_message('{"rpc": {"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"id": ["bad"]}}}')
+    srv.close()

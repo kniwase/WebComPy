@@ -43,7 +43,7 @@ class _WorkerRpcStream(RpcStream[T]):
         self._started = starter is None
 
     async def __anext__(self) -> T:
-        if self._starter is not None and not self._started and not self._done:
+        if self._starter is not None and not self._started and not self._finished and not self._done:
             starter, self._starter = self._starter, None
             self._started = True
             await starter()
@@ -112,12 +112,15 @@ class _WorkerSession:
                 return self._conn
             try:
                 conn = await self._port.spawn(self._worker)
-            except RpcError:
+            except RpcError as err:
                 self._closed = True
+                self._fail_all(err)
                 raise
             except Exception as err:
+                rpc_err = RpcError(SERVER_ERROR, str(err))
                 self._closed = True
-                raise RpcError(SERVER_ERROR, str(err)) from err
+                self._fail_all(rpc_err)
+                raise rpc_err from err
             if self._closed:
                 with contextlib.suppress(Exception):
                     await conn.close()
@@ -342,22 +345,31 @@ class WorkerClient:
     @property
     def closed(self) -> bool:
         """Whether this client handle is closed or in SSR no-op mode."""
-        return self._closed or self._ssr or self._session.is_closed
+        conn = self._session.connection
+        return self._closed or self._ssr or self._session.is_closed or (conn is not None and not conn.ready)
 
     async def connect(self) -> None:
         """Ensure the underlying worker connection is spawned and ready.
 
-        Raises ``RpcError`` if this client is closed, running in SSR no-op mode,
-        or worker spawning fails.
+        Raises:
+            RpcError: If this client is closed, running in SSR no-op mode, or
+                worker spawning fails.
+
         """
-        self._check_usable()
-        await self._session.ensure_connected()
+        try:
+            self._check_usable()
+            await self._session.ensure_connected()
+        except RpcError:
+            raise
 
     def _check_usable(self) -> None:
         if self._ssr:
             raise RpcError(SERVER_ERROR, "WorkerClient is not available during SSR")
         if self._closed or self._session.is_closed:
             raise RpcError(SERVER_ERROR, "WorkerClient is closed")
+        conn = self._session.connection
+        if conn is not None and not conn.ready:
+            raise RpcError(SERVER_ERROR, "WorkerClient connection is closed")
 
     def _encode_request(
         self,
@@ -439,8 +451,6 @@ class WorkerClient:
     def stream(self, method: str, params: Any = None, *, result_type: Any = None) -> RpcStream[Any]:
         """Invoke a streaming RPC procedure in the worker.
 
-        Raises ``RpcError`` when invoked on a closed non-SSR client handle.
-
         Args:
             method: RPC method name.
             params: Parameters dataclass or mapping for the procedure.
@@ -450,10 +460,16 @@ class WorkerClient:
             An :class:`RpcStream` yielding decoded items from the worker (already
             closed under SSR no-op mode).
 
+        Raises:
+            RpcError: If invoked on a closed non-SSR client handle.
+
         """
         if self._ssr:
             return RpcStream(closed=True)
-        self._check_usable()
+        try:
+            self._check_usable()
+        except RpcError:
+            raise
         req_id = self._session.next_id()
         envelope, builder = self._encode_request(method, params, req_id=req_id, stream=True)
         raw, bufs = builder.finalize(envelope)
@@ -483,18 +499,23 @@ class WorkerClient:
 
         async def _starter() -> None:
             nonlocal sent
-            self._check_usable()
-            active_conn = await self._session.ensure_connected()
-            if stream_obj._finished or stream_obj._done:
-                return
-            sent = True
             try:
+                self._check_usable()
+                active_conn = await self._session.ensure_connected()
+                if stream_obj._finished or stream_obj._done:
+                    return
+                sent = True
                 active_conn.send(raw, bufs)
+            except RpcError as err:
+                self._session._streams.pop(req_id, None)
+                stream_obj._fail(err)
+            except asyncio.CancelledError:
+                self._session._streams.pop(req_id, None)
+                stream_obj._fail(RpcError(SERVER_ERROR, "Worker stream cancelled during startup"))
+                raise
             except Exception as err:
                 self._session._streams.pop(req_id, None)
-                rpc_err = RpcError(SERVER_ERROR, str(err))
-                stream_obj._fail(rpc_err)
-                raise rpc_err from err
+                stream_obj._fail(RpcError(SERVER_ERROR, str(err)))
 
         stream_obj = _WorkerRpcStream(
             cancel=_cancel,
@@ -531,20 +552,21 @@ class WorkerClient:
         self._check_usable()
         conn = await self._session.ensure_connected()
         builder = _FrameBuilder()
-        envelopes: list[dict[str, Any]] = []
-        loop = asyncio.get_running_loop()
-        futures: list[tuple[int, Any, asyncio.Future[Any]]] = []
+        encoded: list[tuple[int, Any, dict[str, Any]]] = []
         for call in calls:
             req_id = self._session.next_id()
             envelope, _ = self._encode_request(call._name, call._params, req_id=req_id, builder=builder)
-            envelopes.append(envelope)
-            fut: asyncio.Future[Any] = loop.create_future()
-            self._session._in_flight[req_id] = (self, fut)
-            futures.append((req_id, call._result_type, fut))
+            encoded.append((req_id, call._result_type, envelope))
 
-        raw, bufs = builder.finalize(envelopes)
+        raw, bufs = builder.finalize([envelope for _, _, envelope in encoded])
+        loop = asyncio.get_running_loop()
+        futures: list[tuple[int, Any, asyncio.Future[Any]]] = []
         results: list[Any] = []
         try:
+            for req_id, result_type, _ in encoded:
+                fut: asyncio.Future[Any] = loop.create_future()
+                self._session._in_flight[req_id] = (self, fut)
+                futures.append((req_id, result_type, fut))
             conn.send(raw, bufs)
             for _req_id, result_type, fut in futures:
                 try:
@@ -570,8 +592,11 @@ class WorkerClient:
         except Exception as err:
             raise RpcError(SERVER_ERROR, str(err)) from err
         finally:
-            for req_id, _, _ in futures:
+            for req_id, _, fut in futures:
                 self._session._in_flight.pop(req_id, None)
+                if fut.done() and not fut.cancelled():
+                    with contextlib.suppress(BaseException):
+                        fut.exception()
         return tuple(results)
 
     async def _dispatch_notify(self, calls: Sequence[RpcCall[Any, Any]]) -> None:

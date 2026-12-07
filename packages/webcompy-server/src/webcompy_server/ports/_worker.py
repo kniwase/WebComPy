@@ -8,7 +8,13 @@ from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPor
 
 
 class ServerWorkerConnection(WorkerConnection):
-    """Server-side no-op ``WorkerConnection``."""
+    """Server-side no-op ``WorkerConnection``.
+
+    Attributes:
+        noop: Always ``True`` during server rendering.
+        ready: Always ``False`` because no worker is running.
+
+    """
 
     @property
     def noop(self) -> bool:
@@ -53,7 +59,12 @@ class ServerWorkerConnection(WorkerConnection):
 
 
 class ServerWorkerPort(WorkerPort):
-    """Server-side no-op ``WorkerPort``."""
+    """Server-side no-op ``WorkerPort``.
+
+    Attributes:
+        noop: Always ``True`` for SSR no-op ports.
+
+    """
 
     noop: bool = True
 

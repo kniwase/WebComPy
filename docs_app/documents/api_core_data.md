@@ -1687,6 +1687,10 @@ Inside the browser (or under an in-process test port), resolves `WORKER_PORT_KEY
 
 **Returns:** A `WorkerClient` transport bound to the worker.
 
+**Raises:**
+
+- `ValueError`: If another `WebWorker` declaration with conflicting `script` or `entrypoint` is already pooled under the same name in this `RenderContext`.
+
 ### WebWorker
 
 ```python
@@ -1745,6 +1749,7 @@ Bind an RPC implementation to a contract on this worker.
 
 **Raises:**
 
+- `TypeError`: If `contract` is not a valid RPC contract type.
 - `WebComPyException`: If `contract` is a `Subscription` or fails contract signature validation.
 
 **`config`** (property)
@@ -1866,6 +1871,10 @@ async def connect(self) -> None
 
 Ensure the underlying worker connection is spawned and ready.
 
+**Raises:**
+
+- `RpcError`: If this client is closed, running in SSR no-op mode, or worker spawning fails.
+
 **`notify`** (async_method)
 
 ```python
@@ -1904,6 +1913,10 @@ Invoke a streaming RPC procedure in the worker.
 - `result_type`: Optional element type used to decode yielded items.
 
 **Returns:** An `RpcStream` yielding decoded items from the worker (already closed under SSR no-op mode).
+
+**Raises:**
+
+- `RpcError`: If invoked on a closed non-SSR client handle.
 
 **`subscribe`** (method)
 

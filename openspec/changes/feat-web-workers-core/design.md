@@ -20,13 +20,12 @@ Change 1 (`refactor-rpc-dispatch-and-worker-env`) established runtime environmen
 ## Decisions
 
 ### 1. Package Layout & Lazy Entrypoints
-- New subpackage `packages/webcompy/src/webcompy/worker/`:
+- `packages/webcompy/src/webcompy/worker/`:
   - `_definition.py`: `WebWorker(name, *, script=None, entrypoint="", config=None)` owning a dedicated `ProcedureRegistry` (`.rpc` and `.bind()`), plus `WorkerRegistry` for per-app lookup and uniqueness checks.
   - `_codec.py`: Pure-Python zero-copy `Transferable` buffer extraction/rehydration codec (`pack_frame` / `unpack_frame`).
-  - `_client.py`: `WorkerClient` implementing `RpcTransport`, `_dispatch_batch`, `_dispatch_notify`, pending response correlation, stream demultiplexing (`STREAM_DONE_METHOD` / `STREAM_ERROR_METHOD`), `RpcStream.cancel()` propagation (`STREAM_CANCEL_METHOD`), and closed/SSR behavior.
+  - `_client.py`: `WorkerClient` implementing `RpcTransport`, `_dispatch_batch`, `_dispatch_notify`, pending response correlation, stream demultiplexing (`STREAM_DONE_METHOD` / `STREAM_ERROR_METHOD`), `RpcStream.close()` propagation (`STREAM_CANCEL_METHOD`), and closed/SSR behavior.
   - `_runtime.py`: `WorkerServer` and `run_worker(worker)` bootstrapping the worker-side `MessageChannel` listener via `polyscript.xworker.onmessage` and dispatching incoming frames via `dispatch_payload`, `_classify_stream_call`, and `run_stream_call`.
   - `_composable.py`: `_WorkerClientPool`, `_WORKER_CLIENT_POOL_KEY`, and `use_worker(worker, *, shared=True)`.
-  - `__init__.py`: Public re-exports (`WebWorker`, `WorkerRegistry`, `WorkerClient`, `WorkerServer`, `use_worker`, `run_worker`).
 - `packages/webcompy/src/webcompy/__init__.py`: Register `"worker"` in `_SUBMODULES` and re-export core worker symbols lazily in `_LAZY_ATTRS` (PEP 562).
 - `packages/webcompy/src/webcompy/app/_app.py`: Add lazy `WebComPyApp.workers` property caching `self._worker_registry` (`WorkerRegistry`) on first access, mirroring `WebComPyApp.rpc`.
 - **Alternative rejected**: Eagerly importing `webcompy.worker` during `WebComPyApp.__init__` or putting worker logic inside `webcompy.rpc`, which would add bundle/startup weight to apps not using workers and blur HTTP/WS vs. worker ownership.
@@ -55,13 +54,13 @@ Change 1 (`refactor-rpc-dispatch-and-worker-env`) established runtime environmen
   1. Checks SSR degradation first (`ENVIRONMENT != "pyscript" and getattr(port, "noop", False)` -> returns a non-spawning closed SSR `WorkerClient` handle).
   2. Resolves `_WorkerClientPool` via `inject(_WORKER_CLIENT_POOL_KEY)`. When `shared=True`, acquires or creates a single underlying `WorkerConnection` keyed by worker identity (`worker.name` checked for descriptor consistency), increments its refcount, and returns a per-caller `WorkerClient` lease whose `_register_before_destroy_chained` teardown decrements the refcount and closes the connection only when refcount reaches 0. When `shared=False`, creates an isolated connection registered for teardown on component unmount and tracked on the pool for context disposal.
   3. Because `WorkerConnection` spawning is async (`await port.spawn(...)`), `WorkerClient` lazily triggers / shares an in-flight connection `asyncio.Task` awaited transparently by the first `call()`, `notify()`, `stream()`, or `batch()`, rather than forcing `use_worker()` itself to become `async` inside synchronous `define` components.
-- `RenderContext.dispose()` checks whether `_WORKER_CLIENT_POOL_KEY` was materialized in `self._di_scope` and triggers synchronous/scheduled teardown (`dispose_sync()` detaching proxies/terminating workers cleanly + scheduling async `close()` where needed).
+- `RenderContext.dispose()` checks whether `_WORKER_CLIENT_POOL_KEY` was materialized in `self._di_scope` and calls synchronous `pool.dispose()`, which invokes `_close_sync()` on every tracked session to detach JS proxies, close ports, and terminate workers cleanly.
 
 ### 6. `rpc.batch()` / `rpc.notify()` Extensibility Hooks
 - `webcompy/rpc/_contracts.py` preserves `RpcHttpClient` and `RpcWsClient` fast paths and adds duck-typed delegation checks (`_dispatch_notify` in `notify()`, `_dispatch_batch` in `batch()`) after common upfront validation (empty input, mixed transport rejection, rejecting `StreamingProcedure` and `Subscription`). `WorkerClient` implements both hooks cleanly without importing `WorkerClient` from `webcompy.rpc`.
 
 ### 7. `InProcessWorkerPort` & API Reference Registration
-- `webcompy_testing` adds `InProcessWorkerPort(workers=...)` executing `pack_frame`/`unpack_frame` + `WorkerServer` RPC dispatch over an in-process async queue pair against `worker.rpc`, automatically wired in `TestRenderer.render()` (seeded with `app.workers`) and exposed as `TestRendererResult.worker_port`.
+- `webcompy_testing` adds `InProcessWorkerPort(*, noop=False)` with `.register()` executing `pack_frame`/`unpack_frame` + `WorkerServer` RPC dispatch via `asyncio.get_running_loop().call_soon` against bound worker handlers, automatically wired in `TestRenderer.render()` and exposed as `TestRendererResult.worker_port`.
 - `scripts/generate_api_reference.py` registers `ApiClusterRule("Web Workers", ("webcompy.worker",))` under `api_core_data.md` so doc checks succeed cleanly.
 
 ## Risks / Trade-offs

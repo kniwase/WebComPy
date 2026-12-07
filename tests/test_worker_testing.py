@@ -245,3 +245,10 @@ async def test_in_process_worker_port_register_fail_worker_and_errors() -> None:
     # Unregistered non-WebWorker descriptor raises cleanly
     with pytest.raises(WebComPyException, match="No WebWorker registered"):
         await port.spawn(_MockDescriptor(name="unknown-worker"))
+
+    # noop=True port degrades gracefully even for unregistered descriptor stubs
+    noop_port = InProcessWorkerPort(noop=True)
+    noop_conn = await noop_port.spawn(_MockDescriptor(name="unknown-worker"))
+    assert noop_conn.noop is True
+    assert noop_conn.ready is False
+    assert noop_port.active_connections == []

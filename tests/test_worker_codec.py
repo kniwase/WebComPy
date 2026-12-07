@@ -169,3 +169,16 @@ def test_codec_error_cases() -> None:
         unpack_frame('{"rpc": {"a": null}, "bin": {"/a": [0, "bytes"]}}', ())
     with pytest.raises(ValueError, match="Unsupported binary buffer kind"):
         unpack_frame('{"rpc": {"a": null}, "bin": {"/a": [0, "other"]}}', (b"1",))
+
+
+def test_frame_builder_rolls_back_buffers_on_encode_failure() -> None:
+    from webcompy.exception import WebComPyException
+    from webcompy.worker._codec import _FrameBuilder
+
+    builder = _FrameBuilder()
+    with pytest.raises(WebComPyException):
+        builder.encode_value({"payload": b"secret", "bad": object()}, {})
+
+    raw, bufs = builder.finalize({"jsonrpc": "2.0", "error": {"code": -32603, "message": "Internal error"}, "id": 1})
+    assert bufs == ()
+    assert '"bin"' not in raw

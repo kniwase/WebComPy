@@ -47,6 +47,11 @@ class WorkerConnection(ABC):
 
     Frames consist of a serialized control string paired with an ordered tuple
     of detached binary buffers transferred alongside the frame.
+
+    Attributes:
+        noop: Whether this connection is an SSR no-op placeholder.
+        ready: Whether the connection is ready to exchange messages.
+
     """
 
     @property
@@ -106,14 +111,17 @@ class WorkerConnection(ABC):
         """Terminate or detach the connection and release its listeners."""
         ...
 
-    @abstractmethod
-    def _close_sync(self) -> None:
+    def _close_sync(self) -> None:  # noqa: B027
         """Synchronously release listeners and handles during scope disposal."""
-        ...
 
 
 class WorkerPort(ABC):
-    """Port interface for spawning Web Worker connections."""
+    """Port interface for spawning Web Worker connections.
+
+    Attributes:
+        noop: Whether this port operates as an SSR no-op placeholder.
+
+    """
 
     noop: bool = False
 

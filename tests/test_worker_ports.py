@@ -317,3 +317,56 @@ async def test_browser_worker_port_requires_script_url(monkeypatch: pytest.Monke
 
     with pytest.raises(WebComPyException, match="script URL"):
         await port.spawn(_FakeDescriptor(name="missing", script=None))
+
+
+def test_worker_connection_minimal_documented_subclass_instantiates() -> None:
+    class _MinimalConn(WorkerConnection):
+        @property
+        def ready(self) -> bool:
+            return True
+
+        def send(self, payload: str, buffers: Any = ()) -> None:
+            return None
+
+        def on_message(self, callback: Any) -> None:
+            return None
+
+        def on_error(self, callback: Any) -> None:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    conn = _MinimalConn()
+    assert conn.noop is False
+    assert conn.ready is True
+    conn._close_sync()
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_spawn_cancellation_cleans_up_resources_and_port2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bw_mod, proxies, channels, workers = _make_fake_browser(monkeypatch)
+    orig_pyworker = bw_mod._raw_browser.pyscript.PyWorker
+
+    def _pending_ready_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
+        w = orig_pyworker(script_url, type=type, config=config)
+        w.ready = asyncio.get_running_loop().create_future()
+        return w
+
+    bw_mod._raw_browser.pyscript.PyWorker = _pending_ready_worker
+    port = bw_mod.BrowserWorkerPort()
+
+    loop = asyncio.get_running_loop()
+    spawn_task = loop.create_task(port.spawn(_FakeDescriptor(name="cancel-me", script="/workers/c.py")))
+    await asyncio.sleep(0)
+    assert workers and workers[0].posted == []
+    spawn_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await spawn_task
+
+    assert workers[0].terminated is True
+    assert channels[0].port1.closed is True
+    assert channels[0].port2.closed is True
+    assert all(p.destroyed for p in proxies)

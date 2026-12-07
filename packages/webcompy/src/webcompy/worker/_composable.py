@@ -118,6 +118,11 @@ def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient:
     Returns:
         A :class:`WorkerClient` transport bound to the worker.
 
+    Raises:
+        ValueError: If another ``WebWorker`` declaration with conflicting
+            ``script`` or ``entrypoint`` is already pooled under the same name
+            in this ``RenderContext``.
+
     """
     port = inject(WORKER_PORT_KEY, default=None)
     if port is None:
@@ -129,7 +134,10 @@ def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient:
 
     pool = inject(_WORKER_CLIENT_POOL_KEY, default=None)
     if isinstance(pool, _WorkerClientPool):
-        client = pool.acquire_shared(worker, port) if shared else pool.acquire_dedicated(worker, port)
+        try:
+            client = pool.acquire_shared(worker, port) if shared else pool.acquire_dedicated(worker, port)
+        except ValueError:
+            raise
     else:
         ephemeral = _WorkerClientPool()
         client = ephemeral.acquire_dedicated(worker, port)

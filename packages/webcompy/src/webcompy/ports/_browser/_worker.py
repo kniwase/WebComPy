@@ -238,8 +238,13 @@ class BrowserWorkerPort(WorkerPort):
         ready_future: asyncio.Future[None] = loop.create_future()
         proxies: list[Any] = []
         conn: BrowserWorkerConnection | None = None
+        port2_transferred = False
+        connected = False
 
         def _cleanup_on_failure() -> None:
+            if not port2_transferred:
+                with contextlib.suppress(Exception):
+                    port2.close()
             if conn is not None:
                 conn._close_sync()
                 return
@@ -276,31 +281,37 @@ class BrowserWorkerPort(WorkerPort):
                     conn._deliver_message(payload, buffers)
 
         try:
-            err_proxy = ffi.create_proxy(_on_worker_error)
-            proxies.append(err_proxy)
-            msg_err_proxy = ffi.create_proxy(_on_message_error)
-            proxies.append(msg_err_proxy)
-            msg_proxy = ffi.create_proxy(_on_port_message)
-            proxies.append(msg_proxy)
+            try:
+                err_proxy = ffi.create_proxy(_on_worker_error)
+                proxies.append(err_proxy)
+                msg_err_proxy = ffi.create_proxy(_on_message_error)
+                proxies.append(msg_err_proxy)
+                msg_proxy = ffi.create_proxy(_on_port_message)
+                proxies.append(msg_proxy)
 
-            py_worker.onerror = err_proxy
-            port1.onmessageerror = msg_err_proxy
-            port1.onmessage = msg_proxy
-            port1.start()
+                py_worker.onerror = err_proxy
+                port1.onmessageerror = msg_err_proxy
+                port1.onmessage = msg_proxy
+                port1.start()
 
-            conn = BrowserWorkerConnection(self._browser, py_worker, port1, proxies)
+                conn = BrowserWorkerConnection(self._browser, py_worker, port1, proxies)
 
-            await py_worker.ready
-            py_worker.postMessage(
-                ffi.to_js({"type": "wc_init", "name": worker.name}, dict_converter=self._browser.Object.fromEntries),
-                ffi.to_js([port2]),
-            )
-            await ready_future
-        except WebComPyException:
-            _cleanup_on_failure()
-            raise
-        except Exception as err:
-            _cleanup_on_failure()
-            raise WebComPyException(f"Failed to spawn WebWorker {worker.name!r}: {err}") from err
+                await py_worker.ready
+                py_worker.postMessage(
+                    ffi.to_js(
+                        {"type": "wc_init", "name": worker.name}, dict_converter=self._browser.Object.fromEntries
+                    ),
+                    ffi.to_js([port2]),
+                )
+                port2_transferred = True
+                await ready_future
+                connected = True
+            except WebComPyException:
+                raise
+            except Exception as err:
+                raise WebComPyException(f"Failed to spawn WebWorker {worker.name!r}: {err}") from err
+        finally:
+            if not connected:
+                _cleanup_on_failure()
 
         return conn

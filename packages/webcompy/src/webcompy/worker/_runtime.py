@@ -83,9 +83,11 @@ class WorkerServer:
         if isinstance(payload, dict) and payload.get("method") == STREAM_CANCEL_METHOD and "id" not in payload:
             params = payload.get("params")
             if isinstance(params, dict) and "id" in params:
-                task = self._stream_tasks.pop(params["id"], None)
-                if task is not None:
-                    task.cancel()
+                cancel_id = params["id"]
+                if isinstance(cancel_id, (int, str)):
+                    task = self._stream_tasks.pop(cancel_id, None)
+                    if task is not None:
+                        task.cancel()
             return
 
         classified = _classify_stream_call(payload, self._worker.rpc)
@@ -94,7 +96,9 @@ class WorkerServer:
             if stream_task is not None:
                 self._stream_tasks[classified.req_id] = stream_task
                 stream_task.add_done_callback(
-                    lambda _t, _tasks=self._stream_tasks, _rid=classified.req_id: _tasks.pop(_rid, None)
+                    lambda _t, _tasks=self._stream_tasks, _rid=classified.req_id: (
+                        _tasks.pop(_rid, None) if _tasks.get(_rid) is _t else None
+                    )
                 )
             return
         if isinstance(classified, dict):

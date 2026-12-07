@@ -22,6 +22,10 @@ class InProcessWorkerConnection(WorkerConnection):
         worker: Target :class:`WebWorker` declaration handling inbound calls.
 
     Attributes:
+        noop: Whether this connection runs in SSR no-op mode.
+        worker_name: Logical name of the backing worker declaration.
+        server: Backing :class:`WorkerServer` dispatcher instance.
+        ready: Whether the connection is ready to exchange messages.
         sent_frames: Ordered ``(payload, buffers)`` tuples sent to the worker.
         received_frames: Ordered ``(payload, buffers)`` tuples received from
             the worker.
@@ -157,6 +161,7 @@ class InProcessWorkerPort(WorkerPort):
     Attributes:
         noop: Whether this port runs in SSR no-op mode.
         spawn_calls: Recorded worker names requested via :meth:`spawn`.
+        active_connections: Currently open in-process worker connections.
 
     """
 
@@ -216,6 +221,8 @@ class InProcessWorkerPort(WorkerPort):
         if target is None:
             if isinstance(worker, WebWorker):
                 target = worker
+            elif self.noop:
+                target = WebWorker(worker.name)
             else:
                 raise WebComPyException(f"No WebWorker registered for worker {worker.name!r}")
 
