@@ -277,6 +277,25 @@ def create_asgi_app(
         Route("/_webcompy-ui/{filename:path}", send_framework_ui_css),
     ]
 
+    worker_script_routes: list[Route] = []
+    worker_script_files = artifacts.worker_script_files
+    if worker_script_files:
+
+        async def send_worker_script(request: Request) -> Response:
+            filename = str(request.path_params.get("filename", ""))
+            entry = worker_script_files.get(filename)
+            if entry is None:
+                raise HTTPException(404)
+            content, media_type = entry
+            headers = {"Cache-Control": ("no-cache" if artifacts.dev_mode else "public, max-age=31536000, immutable")}
+            return Response(content, media_type=media_type, headers=headers)
+
+        worker_script_routes.append(Route("/_webcompy-worker/{filename:path}", send_worker_script))
+        if static_url_prefix:
+            worker_script_routes.append(
+                Route(f"{static_url_prefix}/_webcompy-worker/{{filename:path}}", send_worker_script)
+            )
+
     pwa_enabled = build_config.pwa.enabled
     pwa_routes: list[Route] = []
     if pwa_enabled:
@@ -360,6 +379,7 @@ def create_asgi_app(
             *wasm_asset_routes,
             *runtime_asset_routes,
             *framework_ui_routes,
+            *worker_script_routes,
             *resource_routes,
             *pwa_routes,
             *static_file_routes,

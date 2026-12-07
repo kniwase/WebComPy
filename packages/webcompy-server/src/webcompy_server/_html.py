@@ -669,6 +669,13 @@ def _build_runtime_preload_links(
     return links
 
 
+def _split_zip_import_paths(extra_wheel_filenames: Sequence[str]) -> list[str]:
+    return ["./_wc_app"] + [
+        "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
+        for idx, name in enumerate(extra_wheel_filenames)
+    ]
+
+
 async def generate_html(
     ctx: RenderContext,
     app_package_name: str,
@@ -876,10 +883,7 @@ async def _generate_html_impl(
         py_script_lines.append("import time")
         py_script_lines.append("_pyscript_ready = time.perf_counter()")
     if use_files_zip and extra_wheel_filenames:
-        import_paths = ["./_wc_app"] + [
-            "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
-            for idx, name in enumerate(extra_wheel_filenames)
-        ]
+        import_paths = _split_zip_import_paths(extra_wheel_filenames)
         py_script_lines.append("import sys")
         py_script_lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
     py_script_lines.append(f"from {app_package_name}.app import app")
