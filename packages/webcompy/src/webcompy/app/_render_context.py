@@ -21,6 +21,7 @@ from webcompy.di._keys import (
     _COMPONENT_STORE_KEY,
     _PRE_PAINT_SIGNALS_KEY,
     _TELEPORT_REGISTRY_KEY,
+    _WORKER_CLIENT_POOL_KEY,
     RPC_REGISTRY_KEY,
 )
 from webcompy.di._scope import (
@@ -130,6 +131,13 @@ class RenderContext(ABC):
         self._di_scope.provide(RPC_REGISTRY_KEY, lambda: app.rpc)
         self._di_scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())
         self._di_scope.provide(_PRE_PAINT_SIGNALS_KEY, {})
+
+        def _make_worker_pool():
+            from webcompy.worker._composable import _WorkerClientPool
+
+            return _WorkerClientPool()
+
+        self._di_scope.provide(_WORKER_CLIENT_POOL_KEY, _make_worker_pool)
 
         self._router = None
         if app._router:
@@ -584,6 +592,11 @@ class RenderContext(ABC):
         self._di_scope_token = None
         if di_scope._token is not None:
             di_scope._token = None
+        raw_worker_pool = di_scope._providers.get(_WORKER_CLIENT_POOL_KEY)
+        if raw_worker_pool is not None and not callable(raw_worker_pool):
+            dispose_fn = getattr(raw_worker_pool, "dispose", None)
+            if callable(dispose_fn):
+                dispose_fn()
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
         if root is not None:

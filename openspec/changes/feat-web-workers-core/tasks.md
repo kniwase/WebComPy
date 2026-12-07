@@ -15,9 +15,9 @@
 
 ## 3. WorkerClient, Worker Entrypoint Runtime & Pooled Lifecycle
 
-- [ ] 3.1 Implement `WorkerClient` (`RpcTransport`, unary `call`, `notify`, `stream`, `batch`, `subscribe` -> `RpcError`, `STREAM_CANCEL_METHOD`, and crash/teardown future rejection) in `packages/webcompy/src/webcompy/worker/_client.py` with Google-style docstrings, and verify unary, streaming, cancellation, batch, notify, subscribe, and close-error scenarios in unit tests.
-- [ ] 3.2 Implement `WorkerServer` and `run_worker` in `packages/webcompy/src/webcompy/worker/_runtime.py` (`polyscript.xworker.onmessage` `MessageChannel` attach, `__webcompy_ready__`, single/batch/notify `dispatch_payload`, `run_stream_call`, and `STREAM_CANCEL_METHOD` cancellation), and verify full inbound/outbound frame handling in unit tests.
-- [ ] 3.3 Implement `_WorkerClientPool`, `_WORKER_CLIENT_POOL_KEY`, and `use_worker(worker, *, shared=True)` in `packages/webcompy/src/webcompy/worker/_composable.py` plus materialized pool disposal in `RenderContext.dispose()` (`packages/webcompy/src/webcompy/app/_render_context.py`), and verify ref-counted sharing across sibling components, `shared=False` isolation, SSR `noop` degradation, and `RenderContext.dispose()` teardown via tests.
+- [x] 3.1 Implement `WorkerClient` (`RpcTransport`, unary `call`, `notify`, `stream`, `batch`, `subscribe` -> `RpcError`, `STREAM_CANCEL_METHOD`, and crash/teardown future rejection) in `packages/webcompy/src/webcompy/worker/_client.py` with Google-style docstrings, and verify unary, streaming, cancellation, batch, notify, subscribe, and close-error scenarios in unit tests.
+- [x] 3.2 Implement `WorkerServer` and `run_worker` in `packages/webcompy/src/webcompy/worker/_runtime.py` (`polyscript.xworker.onmessage` `MessageChannel` attach, `__webcompy_ready__`, single/batch/notify `dispatch_payload`, `run_stream_call`, and `STREAM_CANCEL_METHOD` cancellation), and verify full inbound/outbound frame handling in unit tests.
+- [x] 3.3 Implement `_WorkerClientPool`, `_WORKER_CLIENT_POOL_KEY`, and `use_worker(worker, *, shared=True)` in `packages/webcompy/src/webcompy/worker/_composable.py` plus materialized pool disposal in `RenderContext.dispose()` (`packages/webcompy/src/webcompy/app/_render_context.py`), and verify ref-counted sharing across sibling components, `shared=False` isolation, SSR `noop` degradation, and `RenderContext.dispose()` teardown via tests.
 
 ## 4. `webcompy-testing` InProcessWorkerPort Support
 

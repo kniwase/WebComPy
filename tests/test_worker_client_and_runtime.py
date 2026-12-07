@@ -1,0 +1,296 @@
+"""Tests for WorkerClient, WorkerServer runtime dispatch, streaming cancellation, and error propagation."""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import pathlib
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from webcompy.exception import WebComPyException
+from webcompy.ports._worker import WorkerConnection
+from webcompy.rpc import Procedure, RpcError, StreamingProcedure, Subscription, batch, notify
+from webcompy.worker import WebWorker, WorkerClient, WorkerServer, run_worker
+
+
+@dataclass
+class _BytesJob:
+    label: str
+    data: bytes
+    buf: bytearray
+
+
+@dataclass
+class _BytesOut:
+    ok: bool
+    echo: bytes
+    mut: bytearray
+
+
+@dataclass
+class _RangeParams:
+    count: int
+
+
+@dataclass
+class _Chunk:
+    idx: int
+    payload: bytes
+
+
+class _LoopbackConnection(WorkerConnection):
+    """In-memory bidirectional connection linking WorkerClient and WorkerServer."""
+
+    def __init__(self, worker: WebWorker) -> None:
+        self._ready = True
+        self._closed = False
+        self._on_message: Callable[[str, tuple[bytes, ...]], None] | None = None
+        self._on_error: Callable[[Exception], None] | None = None
+        self.sent_frames: list[tuple[str, tuple[bytes, ...]]] = []
+        self.closed_calls = 0
+        self.server = WorkerServer(
+            worker,
+            self._deliver_from_worker,
+            task_runner=lambda coro: asyncio.get_running_loop().create_task(coro),
+        )
+
+    @property
+    def ready(self) -> bool:
+        return self._ready and not self._closed
+
+    def _deliver_from_worker(self, raw_frame: str, buffers: tuple[bytes, ...]) -> None:
+        if self._closed:
+            return
+        cb = self._on_message
+        if cb is not None:
+            cb(raw_frame, tuple(bytes(b) for b in buffers))
+
+    def send(self, payload: str, buffers: Sequence[bytes] = ()) -> None:
+        if not self.ready:
+            raise WebComPyException("connection closed")
+        copied = tuple(bytes(b) for b in buffers)
+        self.sent_frames.append((payload, copied))
+        loop = asyncio.get_running_loop()
+        loop.call_soon(self.server.handle_message, payload, copied)
+
+    def on_message(self, callback: Callable[[str, tuple[bytes, ...]], None]) -> None:
+        self._on_message = callback
+
+    def on_error(self, callback: Callable[[Exception], None]) -> None:
+        self._on_error = callback
+
+    def trigger_error(self, exc: Exception) -> None:
+        self._ready = False
+        if self._on_error is not None:
+            self._on_error(exc)
+
+    def _close_sync(self) -> None:
+        self._closed = True
+        self._ready = False
+        self.closed_calls += 1
+        self.server.close()
+
+    async def close(self) -> None:
+        self._close_sync()
+
+
+def _make_worker() -> tuple[WebWorker, dict[str, Any], list[bool]]:
+    notifications: dict[str, Any] = {}
+    cancelled_flags: list[bool] = []
+    worker = WebWorker("test-worker")
+
+    echo_bin = Procedure("echo_bin", _BytesJob, _BytesOut)
+    slow_proc = Procedure("slow", _RangeParams, int)
+    boom_proc = Procedure("boom", _RangeParams, int)
+    record_proc = Procedure("record", _RangeParams, int)
+    stream_sync = StreamingProcedure("stream_sync", _RangeParams, _Chunk)
+    stream_async = StreamingProcedure("stream_async", _RangeParams, _Chunk)
+    stream_boom = StreamingProcedure("stream_boom", _RangeParams, _Chunk)
+
+    @worker.bind(echo_bin)
+    async def _echo_bin(p: _BytesJob) -> _BytesOut:
+        return _BytesOut(ok=True, echo=p.data[::-1], mut=bytearray(p.buf.upper()))
+
+    @worker.bind(slow_proc)
+    async def _slow(p: _RangeParams) -> int:
+        await asyncio.sleep(p.count)
+        return p.count
+
+    @worker.bind(boom_proc)
+    def _boom(p: _RangeParams) -> int:
+        if p.count < 0:
+            raise RpcError(-32005, "negative input", {"got": p.count})
+        raise RuntimeError("secret crash")
+
+    @worker.bind(record_proc)
+    def _record(p: _RangeParams) -> int:
+        notifications["last"] = notifications.get("last", 0) + p.count
+        return notifications["last"]
+
+    @worker.bind(stream_sync)
+    def _stream_sync(p: _RangeParams) -> Iterator[_Chunk]:
+        try:
+            for i in range(p.count):
+                yield _Chunk(idx=i, payload=f"sync-{i}".encode())
+        finally:
+            cancelled_flags.append(True)
+
+    @worker.bind(stream_async)
+    async def _stream_async(p: _RangeParams) -> AsyncIterator[_Chunk]:
+        try:
+            for i in range(p.count):
+                await asyncio.sleep(0)
+                yield _Chunk(idx=i, payload=f"async-{i}".encode())
+        finally:
+            cancelled_flags.append(True)
+
+    @worker.bind(stream_boom)
+    async def _stream_boom(p: _RangeParams) -> AsyncIterator[_Chunk]:
+        yield _Chunk(idx=0, payload=b"head")
+        raise RpcError(-32005, "stream boom", {"idx": 1})
+
+    return worker, notifications, cancelled_flags
+
+
+def test_no_bare_asyncio_scheduling_in_worker_package() -> None:
+    worker_dir = (
+        pathlib.Path(__file__).resolve().parent.parent / "packages" / "webcompy" / "src" / "webcompy" / "worker"
+    )
+    for py_file in worker_dir.glob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "asyncio"
+            ):
+                assert node.func.attr not in {"create_task", "ensure_future"}, (
+                    f"Disallowed bare asyncio scheduling in {py_file.name}: {node.func.attr}"
+                )
+
+
+@pytest.mark.asyncio
+async def test_worker_client_procedure_binary_batch_notify_and_subscribe() -> None:
+    worker, notifications, _ = _make_worker()
+    conn = _LoopbackConnection(worker)
+    client = WorkerClient(conn, registry=worker.rpc)
+
+    echo_bin = Procedure("echo_bin", _BytesJob, _BytesOut)
+    record_proc = Procedure("record", _RangeParams, int)
+    boom_proc = Procedure("boom", _RangeParams, int)
+    missing_proc = Procedure("missing", _RangeParams, int)
+    sub = Subscription("ticker", _RangeParams, int)
+
+    res = await echo_bin(client, _BytesJob(label="x", data=b"abcd", buf=bytearray(b"hi")))
+    assert res == _BytesOut(ok=True, echo=b"dcba", mut=bytearray(b"HI"))
+    assert isinstance(res.mut, bytearray)
+
+    b_bin = await batch(
+        echo_bin(client, _BytesJob(label="a", data=b"12", buf=bytearray(b"ab"))),
+        echo_bin(client, _BytesJob(label="b", data=b"345", buf=bytearray(b"cde"))),
+    )
+    assert b_bin == (
+        _BytesOut(ok=True, echo=b"21", mut=bytearray(b"AB")),
+        _BytesOut(ok=True, echo=b"543", mut=bytearray(b"CDE")),
+    )
+
+    b_ok = await batch(
+        record_proc(client, _RangeParams(2)),
+        record_proc(client, _RangeParams(3)),
+    )
+    assert b_ok == (2, 5)
+
+    b_mixed = await batch(
+        record_proc(client, _RangeParams(1)),
+        missing_proc(client, _RangeParams(0)),
+        boom_proc(client, _RangeParams(1)),
+        return_exceptions=True,
+    )
+    assert b_mixed[0] == 6
+    assert isinstance(b_mixed[1], RpcError)
+    assert b_mixed[1].code == -32601
+    assert isinstance(b_mixed[2], RpcError)
+    assert b_mixed[2].code == -32603
+    assert b_mixed[2].message == "Internal error"
+
+    await notify(record_proc(client, _RangeParams(10)), record_proc(client, _RangeParams(20)))
+    await asyncio.sleep(0.02)
+    assert notifications["last"] == 36
+
+    with pytest.raises(RpcError, match="Subscriptions are not supported"):
+        sub(client, _RangeParams(1))
+
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_client_streaming_and_early_cancel() -> None:
+    worker, _, cancelled_flags = _make_worker()
+    conn = _LoopbackConnection(worker)
+    client = WorkerClient(conn, registry=worker.rpc)
+
+    stream_async = StreamingProcedure("stream_async", _RangeParams, _Chunk)
+    stream_sync = StreamingProcedure("stream_sync", _RangeParams, _Chunk)
+    stream_boom = StreamingProcedure("stream_boom", _RangeParams, _Chunk)
+
+    chunks = [chunk async for chunk in stream_async(client, _RangeParams(3))]
+    assert chunks == [
+        _Chunk(idx=0, payload=b"async-0"),
+        _Chunk(idx=1, payload=b"async-1"),
+        _Chunk(idx=2, payload=b"async-2"),
+    ]
+
+    cancelled_flags.clear()
+    s = stream_sync(client, _RangeParams(50))
+    first = await s.__anext__()
+    assert first == _Chunk(idx=0, payload=b"sync-0")
+    s.close()
+    await asyncio.sleep(0.02)
+    assert cancelled_flags == [True]
+
+    err_stream = stream_boom(client, _RangeParams(1))
+    assert await err_stream.__anext__() == _Chunk(idx=0, payload=b"head")
+    with pytest.raises(RpcError) as exc_info:
+        await err_stream.__anext__()
+    assert exc_info.value.code == -32005
+    assert "stream boom" in exc_info.value.message
+    assert exc_info.value.data == {"idx": 1}
+
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_crash_and_close_reject_pending_futures_and_future_calls() -> None:
+    worker, _, _ = _make_worker()
+    conn = _LoopbackConnection(worker)
+    client = WorkerClient(conn, registry=worker.rpc)
+    slow_proc = Procedure("slow", _RangeParams, int)
+
+    async def _invoke_slow() -> int:
+        return await slow_proc(client, _RangeParams(60))
+
+    pending_task = asyncio.get_running_loop().create_task(_invoke_slow())
+    await asyncio.sleep(0.01)
+    conn.trigger_error(WebComPyException("worker died unexpectedly"))
+
+    with pytest.raises(RpcError, match="worker died unexpectedly"):
+        await pending_task
+
+    assert client.closed is True
+    with pytest.raises(RpcError, match="closed"):
+        await slow_proc(client, _RangeParams(1))
+    with pytest.raises(RpcError, match="closed"):
+        await notify(slow_proc(client, _RangeParams(1)))
+    with pytest.raises(RpcError, match="closed"):
+        client.stream("stream_async", _RangeParams(1), result_type=_Chunk)
+
+
+def test_run_worker_rejects_non_worker_runtime() -> None:
+    worker = WebWorker("not-a-worker")
+    with pytest.raises(WebComPyException, match="only be called inside a PyScript Web Worker"):
+        run_worker(worker)

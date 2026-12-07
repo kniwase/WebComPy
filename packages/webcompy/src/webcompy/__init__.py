@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
     from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
     from .storage import use_local_storage, use_session_storage
-    from .worker import WebWorker, WorkerRegistry
+    from .worker import WebWorker, WorkerClient, WorkerRegistry, WorkerServer, run_worker, use_worker
 
 _SUBMODULES: frozenset[str] = frozenset(
     {
@@ -83,13 +83,16 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "TypedWebSocketHandle": (".realtime", "TypedWebSocketHandle"),
     "WebComPyAppConfig": (".app._config", "WebComPyAppConfig"),
     "WebWorker": (".worker", "WebWorker"),
+    "WorkerClient": (".worker", "WorkerClient"),
     "WorkerRegistry": (".worker", "WorkerRegistry"),
+    "WorkerServer": (".worker", "WorkerServer"),
     "__version__": ("._version", "__version__"),
     "inject": (".di", "inject"),
     "load_bytes": (".resources", "load_bytes"),
     "load_text": (".resources", "load_text"),
     "provide": (".di", "provide"),
     "register_realtime_type_handler": (".realtime", "register_realtime_type_handler"),
+    "run_worker": (".worker", "run_worker"),
     "use_computed": (".signal", "use_computed"),
     "use_document_event": (".events", "use_document_event"),
     "use_event_source": (".realtime", "use_event_source"),
@@ -101,6 +104,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "use_state": (".signal", "use_state"),
     "use_websocket": (".realtime", "use_websocket"),
     "use_window_event": (".events", "use_window_event"),
+    "use_worker": (".worker", "use_worker"),
 }
 
 
@@ -135,7 +139,9 @@ __all__ = [
     "TypedWebSocketHandle",
     "WebComPyAppConfig",
     "WebWorker",
+    "WorkerClient",
     "WorkerRegistry",
+    "WorkerServer",
     "__version__",
     "aio",
     "ajax",
@@ -155,6 +161,7 @@ __all__ = [
     "resources",
     "router",
     "rpc",
+    "run_worker",
     "signal",
     "storage",
     "use_computed",
@@ -168,6 +175,7 @@ __all__ = [
     "use_state",
     "use_websocket",
     "use_window_event",
+    "use_worker",
     "utils",
     "worker",
 ]
