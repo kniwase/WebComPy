@@ -84,7 +84,7 @@ class WorkerServer:
             params = payload.get("params")
             if isinstance(params, dict) and "id" in params:
                 cancel_id = params["id"]
-                if isinstance(cancel_id, (int, str)):
+                if isinstance(cancel_id, (int, str)) and not isinstance(cancel_id, bool):
                     task = self._stream_tasks.pop(cancel_id, None)
                     if task is not None:
                         task.cancel()

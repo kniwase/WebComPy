@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import inspect
 import json
 from dataclasses import dataclass
@@ -370,3 +371,106 @@ async def test_browser_worker_port_spawn_cancellation_cleans_up_resources_and_po
     assert channels[0].port1.closed is True
     assert channels[0].port2.closed is True
     assert all(p.destroyed for p in proxies)
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_onerror_during_pending_ready_fails_immediately_without_unretrieved_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bw_mod, proxies, channels, workers = _make_fake_browser(monkeypatch)
+    orig_pyworker = bw_mod._raw_browser.pyscript.PyWorker
+
+    def _pending_ready_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
+        w = orig_pyworker(script_url, type=type, config=config)
+        w.ready = asyncio.get_running_loop().create_future()
+        return w
+
+    bw_mod._raw_browser.pyscript.PyWorker = _pending_ready_worker
+    port = bw_mod.BrowserWorkerPort()
+
+    loop = asyncio.get_running_loop()
+    loop_errors: list[dict[str, Any]] = []
+    prev_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+    try:
+
+        async def _trigger_error() -> None:
+            while not workers or workers[0].onerror is None:
+                await asyncio.sleep(0)
+            workers[0].onerror(SimpleNamespace(message="boot syntax error"))
+
+        err_task = loop.create_task(_trigger_error())
+        with pytest.raises(WebComPyException, match="boot syntax error"):
+            await asyncio.wait_for(
+                port.spawn(_FakeDescriptor(name="syntax-broken", script="/workers/broken.py")),
+                timeout=1.0,
+            )
+        await err_task
+
+        assert workers[0].terminated is True
+        assert channels[0].port1.closed is True
+        assert channels[0].port2.closed is True
+        assert all(p.destroyed for p in proxies)
+
+        await asyncio.sleep(0)
+        gc.collect()
+        assert loop_errors == []
+    finally:
+        loop.set_exception_handler(prev_handler)
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_ready_reject_after_onerror_retrieves_ready_future_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    orig_pyworker = bw_mod._raw_browser.pyscript.PyWorker
+    loop = asyncio.get_running_loop()
+    loop_errors: list[dict[str, Any]] = []
+    prev_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+    try:
+        # Scenario 1: worker_ready_future fails via onerror, then py_worker.ready rejects as well.
+        def _pending_ready_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
+            w = orig_pyworker(script_url, type=type, config=config)
+            w.ready = loop.create_future()
+            return w
+
+        bw_mod._raw_browser.pyscript.PyWorker = _pending_ready_worker
+        port = bw_mod.BrowserWorkerPort()
+
+        async def _fail_both() -> None:
+            while not workers or workers[0].onerror is None:
+                await asyncio.sleep(0)
+            workers[0].onerror(SimpleNamespace(message="boot crash"))
+            workers[0].ready.set_exception(RuntimeError("ready rejected"))
+
+        t1 = loop.create_task(_fail_both())
+        with pytest.raises(WebComPyException, match="boot crash"):
+            await port.spawn(_FakeDescriptor(name="reject-ready", script="/workers/r1.py"))
+        await t1
+
+        # Scenario 2: onerror sets ready_future exception before postMessage raises, so ready_future is unawaited.
+        def _error_on_post_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
+            w = orig_pyworker(script_url, type=type, config=config)
+
+            def _failing_post(_msg: Any, _transfer: Any = None) -> None:
+                w.onerror(SimpleNamespace(message="error during init post"))
+                raise RuntimeError("postMessage failed")
+
+            w.postMessage = _failing_post  # type: ignore[method-assign]
+            return w
+
+        bw_mod._raw_browser.pyscript.PyWorker = _error_on_post_worker
+        port2 = bw_mod.BrowserWorkerPort()
+        with pytest.raises(WebComPyException, match="postMessage failed"):
+            await port2.spawn(_FakeDescriptor(name="post-fail", script="/workers/r2.py"))
+
+        assert channels[1].port1.closed is True
+        assert channels[1].port2.closed is True
+
+        await asyncio.sleep(0)
+        gc.collect()
+        assert loop_errors == []
+    finally:
+        loop.set_exception_handler(prev_handler)

@@ -153,7 +153,7 @@ class _WorkerSession:
             if not isinstance(params, dict):
                 return
             req_id = params.get("id")
-            if not isinstance(req_id, int):
+            if isinstance(req_id, bool) or not isinstance(req_id, int):
                 return
             if method == STREAM_ITEM_METHOD:
                 target = self._streams.get(req_id)
@@ -174,7 +174,7 @@ class _WorkerSession:
                     code = params.get("code", INTERNAL_ERROR)
                     message = params.get("message", "Unknown worker error")
                     err = RpcError(
-                        code if isinstance(code, int) else INTERNAL_ERROR,
+                        code if isinstance(code, int) and not isinstance(code, bool) else INTERNAL_ERROR,
                         message if isinstance(message, str) else "Unknown worker error",
                         params.get("data"),
                     )
@@ -183,7 +183,7 @@ class _WorkerSession:
 
         if "id" in entry:
             req_id = entry.get("id")
-            if not isinstance(req_id, int):
+            if isinstance(req_id, bool) or not isinstance(req_id, int):
                 return
             in_flight = self._in_flight.pop(req_id, None)
             if in_flight is not None:
@@ -199,6 +199,7 @@ class _WorkerSession:
                     if (
                         isinstance(err_obj, dict)
                         and isinstance(err_obj.get("code"), int)
+                        and not isinstance(err_obj.get("code"), bool)
                         and isinstance(err_obj.get("message"), str)
                     ):
                         err = RpcError(err_obj["code"], err_obj["message"], err_obj.get("data"))
@@ -359,6 +360,7 @@ class WorkerClient:
         try:
             self._check_usable()
             await self._session.ensure_connected()
+            self._check_usable()
         except RpcError:
             raise
 
@@ -410,6 +412,7 @@ class WorkerClient:
         """
         self._check_usable()
         conn = await self._session.ensure_connected()
+        self._check_usable()
         req_id = self._session.next_id()
         envelope, builder = self._encode_request(method, params, req_id=req_id)
         raw, bufs = builder.finalize(envelope)
@@ -441,6 +444,7 @@ class WorkerClient:
         """
         self._check_usable()
         conn = await self._session.ensure_connected()
+        self._check_usable()
         envelope, builder = self._encode_request(method, params)
         raw, bufs = builder.finalize(envelope)
         try:
@@ -504,6 +508,7 @@ class WorkerClient:
                 active_conn = await self._session.ensure_connected()
                 if stream_obj._finished or stream_obj._done:
                     return
+                self._check_usable()
                 sent = True
                 active_conn.send(raw, bufs)
             except RpcError as err:
@@ -551,6 +556,7 @@ class WorkerClient:
     ) -> tuple[Any, ...]:
         self._check_usable()
         conn = await self._session.ensure_connected()
+        self._check_usable()
         builder = _FrameBuilder()
         encoded: list[tuple[int, Any, dict[str, Any]]] = []
         for call in calls:
@@ -602,6 +608,7 @@ class WorkerClient:
     async def _dispatch_notify(self, calls: Sequence[RpcCall[Any, Any]]) -> None:
         self._check_usable()
         conn = await self._session.ensure_connected()
+        self._check_usable()
         builder = _FrameBuilder()
         envelopes = [self._encode_request(call._name, call._params, builder=builder)[0] for call in calls]
         raw, bufs = builder.finalize(envelopes)

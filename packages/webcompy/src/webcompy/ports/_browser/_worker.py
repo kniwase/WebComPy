@@ -235,13 +235,21 @@ class BrowserWorkerPort(WorkerPort):
         port1 = channel.port1
         port2 = channel.port2
         loop = asyncio.get_running_loop()
+        worker_ready_future: asyncio.Future[None] = loop.create_future()
         ready_future: asyncio.Future[None] = loop.create_future()
+        worker_ready_task: asyncio.Task[None] | None = None
         proxies: list[Any] = []
         conn: BrowserWorkerConnection | None = None
         port2_transferred = False
         connected = False
 
         def _cleanup_on_failure() -> None:
+            if worker_ready_task is not None and not worker_ready_task.done():
+                worker_ready_task.cancel()
+            for fut in (worker_ready_future, ready_future):
+                if fut.done() and not fut.cancelled():
+                    with contextlib.suppress(BaseException):
+                        fut.exception()
             if not port2_transferred:
                 with contextlib.suppress(Exception):
                     port2.close()
@@ -251,7 +259,9 @@ class BrowserWorkerPort(WorkerPort):
             _teardown_worker_resources(py_worker, port1, proxies)
 
         def _fail(exc: Exception) -> None:
-            if not ready_future.done():
+            if not worker_ready_future.done():
+                worker_ready_future.set_exception(exc)
+            elif not ready_future.done():
                 ready_future.set_exception(exc)
             elif conn is not None:
                 conn._deliver_error(exc)
@@ -280,6 +290,23 @@ class BrowserWorkerPort(WorkerPort):
                 if conn is not None:
                     conn._deliver_message(payload, buffers)
 
+        async def _await_py_worker_ready() -> None:
+            try:
+                await py_worker.ready
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:
+                if not worker_ready_future.done():
+                    worker_ready_future.set_exception(err)
+            else:
+                if not worker_ready_future.done():
+                    worker_ready_future.set_result(None)
+
+        def _consume_ready_task(task: asyncio.Task[None]) -> None:
+            if not task.cancelled():
+                with contextlib.suppress(BaseException):
+                    task.exception()
+
         try:
             try:
                 err_proxy = ffi.create_proxy(_on_worker_error)
@@ -296,7 +323,9 @@ class BrowserWorkerPort(WorkerPort):
 
                 conn = BrowserWorkerConnection(self._browser, py_worker, port1, proxies)
 
-                await py_worker.ready
+                worker_ready_task = loop.create_task(_await_py_worker_ready())
+                worker_ready_task.add_done_callback(_consume_ready_task)
+                await worker_ready_future
                 py_worker.postMessage(
                     ffi.to_js(
                         {"type": "wc_init", "name": worker.name}, dict_converter=self._browser.Object.fromEntries

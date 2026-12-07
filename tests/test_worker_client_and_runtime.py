@@ -509,3 +509,144 @@ async def test_batch_rollback_unretrieved_futures_closed_ready_and_unhashable_ca
     srv = WorkerServer(worker, lambda _f, _b: None)
     srv.handle_message('{"rpc": {"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"id": ["bad"]}}}')
     srv.close()
+
+
+@pytest.mark.asyncio
+async def test_shared_session_closed_lease_during_spawn_does_not_dispatch() -> None:
+    from webcompy.ports._worker import WorkerPort
+    from webcompy.worker._client import _WorkerSession
+
+    worker, _, _ = _make_worker()
+    spawn_gate = asyncio.Event()
+    spawned: list[_LoopbackConnection] = []
+
+    class _GatedPort(WorkerPort):
+        async def spawn(self, desc: Any) -> Any:
+            await spawn_gate.wait()
+            conn = _LoopbackConnection(worker)
+            spawned.append(conn)
+            return conn
+
+    async def _noop_release() -> None:
+        return None
+
+    session = _WorkerSession(port=_GatedPort(), worker=worker)
+    c1 = WorkerClient._from_session(session, worker.rpc, release_sync=lambda: None, release_async=_noop_release)
+    c2 = WorkerClient._from_session(session, worker.rpc, release_sync=lambda: None, release_async=_noop_release)
+
+    record_proc = Procedure("record", _RangeParams, int)
+
+    async def _call_proc() -> Any:
+        return await record_proc(c1, _RangeParams(1))
+
+    t_conn = asyncio.create_task(c1.connect())
+    t_call = asyncio.create_task(_call_proc())
+    t_notify = asyncio.create_task(c1.notify("record", _RangeParams(2)))
+    t_batch = asyncio.create_task(batch(record_proc(c1, _RangeParams(3))))
+    t_batch_notify = asyncio.create_task(notify(record_proc(c1, _RangeParams(4))))
+    s1 = c1.stream("stream_async", _RangeParams(2), result_type=_Chunk)
+    t_stream = asyncio.create_task(s1.__anext__())
+
+    # Allow c1 tasks to enter ensure_connected() before closing c1 while c2 keeps session alive.
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    await c1.close()
+    assert c2.closed is False
+
+    spawn_gate.set()
+
+    for task in (t_conn, t_call, t_notify, t_batch, t_batch_notify):
+        with pytest.raises(RpcError, match="closed"):
+            await task
+
+    with pytest.raises(StopAsyncIteration):
+        await t_stream
+
+    assert len(spawned) == 1
+    assert spawned[0].sent_frames == []
+    assert session._in_flight == {}
+    assert session._streams == {}
+
+    # Sibling lease c2 remains fully operational on the shared session.
+    assert await record_proc(c2, _RangeParams(5)) == 5
+    await c2._session.close()
+
+
+@pytest.mark.asyncio
+async def test_bool_ids_do_not_collide_with_int_id_one() -> None:
+    from webcompy.rpc._errors import INTERNAL_ERROR, SERVER_ERROR
+    from webcompy.rpc._stream import STREAM_DONE_METHOD, STREAM_ERROR_METHOD, RpcStream
+    from webcompy.worker._client import STREAM_ITEM_METHOD
+
+    worker, _, _ = _make_worker()
+
+    # WorkerServer: STREAM_CANCEL_METHOD with bool True must NOT cancel active stream id=1.
+    sent: list[str] = []
+    srv = WorkerServer(
+        worker,
+        lambda raw, _b: sent.append(raw),
+        task_runner=lambda coro: asyncio.get_running_loop().create_task(coro),
+    )
+    srv.handle_message(
+        '{"rpc": {"jsonrpc": "2.0", "id": 1, "method": "stream_async", "stream": true, "params": {"count": 2}}}'
+    )
+    await asyncio.sleep(0)
+    srv.handle_message('{"rpc": {"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"id": true}}}')
+    await asyncio.sleep(0.02)
+    srv.close()
+    assert any(STREAM_DONE_METHOD in frame for frame in sent)
+
+    # _WorkerSession: bool ids and bool error codes must be ignored rather than matching id=1.
+    conn = _LoopbackConnection(worker)
+    client = WorkerClient(conn, registry=worker.rpc)
+    loop = asyncio.get_running_loop()
+    fut: asyncio.Future[Any] = loop.create_future()
+    client._session._in_flight[1] = (client, fut)
+
+    stream = RpcStream[Any]()
+    client._session._streams[1] = (client, stream)
+
+    conn._deliver_from_worker('{"rpc": {"jsonrpc": "2.0", "id": true, "result": 99}}', ())
+    conn._deliver_from_worker(
+        f'{{"rpc": {{"jsonrpc": "2.0", "method": "{STREAM_ITEM_METHOD}", "params": {{"id": true, "data": 1}}}}}}',
+        (),
+    )
+    conn._deliver_from_worker(
+        f'{{"rpc": {{"jsonrpc": "2.0", "method": "{STREAM_DONE_METHOD}", "params": {{"id": true}}}}}}',
+        (),
+    )
+    conn._deliver_from_worker(
+        f'{{"rpc": {{"jsonrpc": "2.0", "method": "{STREAM_ERROR_METHOD}", "params": {{"id": true, "code": 1, "message": "nope"}}}}}}',
+        (),
+    )
+    conn._deliver_from_worker(
+        '{"rpc": {"jsonrpc": "2.0", "id": true, "error": {"code": true, "message": "bad"}}}',
+        (),
+    )
+
+    assert not fut.done()
+    assert 1 in client._session._in_flight
+    assert 1 in client._session._streams
+    assert stream._done is False
+
+    # Bool error codes on real stream id=1 fall back to INTERNAL_ERROR / SERVER_ERROR.
+    client._session._in_flight.pop(1)
+    conn._deliver_from_worker(
+        f'{{"rpc": {{"jsonrpc": "2.0", "method": "{STREAM_ERROR_METHOD}", "params": {{"id": 1, "code": true, "message": "notif bool code"}}}}}}',
+        (),
+    )
+    with pytest.raises(RpcError) as exc1:
+        await stream.__anext__()
+    assert exc1.value.code == INTERNAL_ERROR
+
+    stream2 = RpcStream[Any]()
+    client._session._streams[1] = (client, stream2)
+    conn._deliver_from_worker(
+        '{"rpc": {"jsonrpc": "2.0", "id": 1, "error": {"code": true, "message": "resp bool code"}}}',
+        (),
+    )
+    with pytest.raises(RpcError) as exc2:
+        await stream2.__anext__()
+    assert exc2.value.code == SERVER_ERROR
+
+    await client.close()
