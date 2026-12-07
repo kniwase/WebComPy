@@ -423,6 +423,7 @@ def _emit_python_manifest(
             f"    prerendered_routes={_format_str_dict(manifest.prerendered_routes)},",
             f"    has_404_html={manifest.has_404_html!r},",
             f"    ssr_enabled={manifest.ssr_enabled!r},",
+            f"    worker_scripts={_format_str_dict(manifest.worker_scripts)},",
             f"    embedded_resources={_format_embedded_resources(embedded)},",
             ")",
             "",
@@ -474,14 +475,14 @@ def prebuild_app(
 
     Writes a self-contained directory containing ``.gitignore``, ``public/``
     (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten
-    framework CSS, static files, materialized virtual static routes,
-    pre-rendered HTML pages, and optional PWA assets), and ``prebuild.json``
-    written last inside a staging directory before swapping atomically into
-    place. Rejects dangerous ``output_dir`` targets or ``emit_python_path``
-    values inside ``build_config.app_package_path`` with
-    ``WebComPyCliException``, and propagates ``WebComPyException`` on asset,
-    template, static-route, or prerender errors without corrupting any existing
-    prebuild directory.
+    framework CSS, generated worker bootstrap scripts, static files,
+    materialized virtual static routes, pre-rendered HTML pages, and optional
+    PWA assets), and ``prebuild.json`` written last inside a staging directory
+    before swapping atomically into place. Rejects dangerous ``output_dir``
+    targets or ``emit_python_path`` values inside ``build_config.app_package_path``
+    with ``WebComPyCliException``, and propagates ``WebComPyException`` on
+    asset, template, static-route, or prerender errors without corrupting any
+    existing prebuild directory.
 
     Args:
         app: Target ``WebComPyApp`` instance to prebuild.
@@ -589,6 +590,7 @@ def prebuild_app(
             prerendered_routes=prerendered_routes,
             has_404_html=plan.has_404_html,
             ssr_enabled=plan.ssr_enabled,
+            worker_scripts=dict(artifacts.worker_script_map) if artifacts.worker_script_map else {},
         )
         (staging_dir / PREBUILD_MANIFEST_FILENAME).write_text(
             json.dumps(manifest.to_dict(), indent=2) + "\n",

@@ -425,3 +425,30 @@ class TestPrebuildPwaAndIdempotency:
         with zipfile.ZipFile(wheel_path) as zf:
             names = zf.namelist()
         assert not any(".webcompy-build" in n or ".staging-" in n for n in names)
+
+
+class TestPrebuildWorkers:
+    def test_prebuild_app_materializes_workers_and_emits_python_manifest(self, tmp_path: Path) -> None:
+        from webcompy.worker import WebWorker
+
+        app = _make_basic_app()
+        app.workers.register(WebWorker("math", entrypoint="demo_site.workers:worker"))
+        pkg_dir, mod = _make_project(tmp_path / "repo", app, with_static=False, with_resource=False)
+        (pkg_dir / "workers.py").write_text("# browser-only worker\n", encoding="utf-8")
+
+        cfg = WebComPyBuildConfig(mod, dependencies=[], serve_all_deps=False, prerender="none")
+        emit_path = tmp_path / "generated_prebuilt.py"
+        prebuilt = prebuild_app(app, cfg, emit_python_path=emit_path)
+
+        manifest = load_prebuild_manifest(prebuilt)
+        assert set(manifest.worker_scripts.keys()) == {"math"}
+        filename = manifest.worker_scripts["math"]
+        script_file = prebuilt / "public" / "_webcompy-worker" / filename
+        assert script_file.is_file()
+        assert "demo_site.workers" in script_file.read_text(encoding="utf-8")
+
+        spec = importlib.util.spec_from_file_location("emitted_worker_prebuilt", emit_path)
+        assert spec is not None and spec.loader is not None
+        emitted_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(emitted_mod)
+        assert dict(emitted_mod.PREBUILD.worker_scripts) == dict(manifest.worker_scripts)

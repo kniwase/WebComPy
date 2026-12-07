@@ -179,3 +179,50 @@ def test_validate_prebuild_manifest_accepts_zip_archives(tmp_path: Path):
 
     (pkg_dir / fw_zip).write_bytes(b"fw")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+
+def test_prebuild_manifest_worker_scripts_roundtrip_and_backward_compat(tmp_path: Path) -> None:
+    legacy_dict = _sample_manifest_dict()
+    assert "worker_scripts" not in legacy_dict
+    legacy_manifest = PrebuildManifest.from_dict(legacy_dict)
+    assert dict(legacy_manifest.worker_scripts) == {}
+    assert "worker_scripts" not in legacy_manifest.to_dict()
+    assert legacy_manifest.to_dict() == legacy_dict
+
+    with_workers_dict = _sample_manifest_dict(worker_scripts={"math": "math-1234abcd.py"})
+    worker_manifest = PrebuildManifest.from_dict(with_workers_dict, prebuilt_dir=tmp_path)
+    assert dict(worker_manifest.worker_scripts) == {"math": "math-1234abcd.py"}
+    assert worker_manifest.to_dict()["worker_scripts"] == {"math": "math-1234abcd.py"}
+    with pytest.raises(TypeError):
+        worker_manifest.worker_scripts["x"] = "x.py"  # type: ignore[index]
+
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / worker_manifest.wheel_filename).write_bytes(b"whl")
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuilt worker script not found"):
+        validate_prebuild_manifest(worker_manifest, app, serve_assets=True)
+
+    worker_file = tmp_path / "public" / "_webcompy-worker" / "math-1234abcd.py"
+    worker_file.parent.mkdir(parents=True)
+    worker_file.write_text("run_worker(worker)\n", encoding="utf-8")
+    validate_prebuild_manifest(worker_manifest, app, serve_assets=True)
+
+
+@pytest.mark.parametrize(
+    "bad_worker_scripts",
+    [
+        "not-a-dict",
+        ["math.py"],
+        {"": "math-1234.py"},
+        {"math": "../escape.py"},
+        {"math": "sub/dir.py"},
+        {"math": "a\\b.py"},
+        {"math": ".hidden.py"},
+        {"math": "not_python.js"},
+    ],
+)
+def test_prebuild_manifest_rejects_invalid_worker_scripts(bad_worker_scripts: object) -> None:
+    with pytest.raises(WebComPyException, match="worker"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(worker_scripts=bad_worker_scripts))

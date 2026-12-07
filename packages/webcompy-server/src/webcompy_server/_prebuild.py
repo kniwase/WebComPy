@@ -75,6 +75,36 @@ def _require_str_dict(data: Mapping[str, Any], key: str) -> dict[str, str]:
     return dict(raw)
 
 
+def _is_safe_worker_filename(filename: str) -> bool:
+    return (
+        bool(filename)
+        and bool(filename.strip())
+        and "/" not in filename
+        and "\\" not in filename
+        and ".." not in filename
+        and not filename.startswith(".")
+        and filename.endswith(".py")
+    )
+
+
+def _optional_worker_scripts(data: Mapping[str, Any]) -> dict[str, str]:
+    if "worker_scripts" not in data or data["worker_scripts"] is None:
+        return {}
+    raw = data["worker_scripts"]
+    if not isinstance(raw, Mapping):
+        raise WebComPyException("Invalid prebuild manifest: 'worker_scripts' must be a mapping")
+    validated: dict[str, str] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key.strip():
+            raise WebComPyException("Invalid prebuild manifest: 'worker_scripts' keys must be non-empty strings")
+        if not isinstance(value, str) or not _is_safe_worker_filename(value):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: worker script filename {value!r} for {key!r} must be a safe '.py' filename"
+            )
+        validated[key] = value
+    return validated
+
+
 @dataclass(frozen=True)
 class PrebuildStaticRouteMeta:
     """Serialized metadata for a materialized virtual static route.
@@ -168,6 +198,8 @@ class PrebuildManifest:
         prerendered_routes: Mapping from normalized route path to HTML path under ``public/``.
         has_404_html: Whether ``public/404.html`` was emitted.
         ssr_enabled: Whether dynamic per-request SSR remains active at runtime.
+        worker_scripts: Optional mapping from registered worker name to generated
+            script filename under ``public/_webcompy-worker/``.
         prebuilt_dir: Optional directory on disk containing ``prebuild.json`` and ``public/``.
         embedded_resources: Optional in-memory resource bytes for zero-FS deployments.
 
@@ -199,6 +231,8 @@ class PrebuildManifest:
         prerendered_routes: Immutable mapping from normalized route paths to ``public/`` HTML files.
         has_404_html: Whether ``public/404.html`` exists.
         ssr_enabled: Whether dynamic SSR fallback is enabled at runtime.
+        worker_scripts: Immutable mapping from worker name to generated script
+            filename under ``public/_webcompy-worker/``.
         prebuilt_dir: Resolved root prebuild directory when loaded from disk, or ``None``.
         embedded_resources: Immutable mapping of embedded resource bytes, or ``None``.
 
@@ -231,6 +265,7 @@ class PrebuildManifest:
     prerendered_routes: Mapping[str, str]
     has_404_html: bool
     ssr_enabled: bool
+    worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 
@@ -248,19 +283,22 @@ class PrebuildManifest:
         object.__setattr__(self, "static_routes", tuple(self.static_routes))
         object.__setattr__(self, "asset_hashes", MappingProxyType(dict(self.asset_hashes)))
         object.__setattr__(self, "prerendered_routes", MappingProxyType(dict(self.prerendered_routes)))
+        object.__setattr__(self, "worker_scripts", MappingProxyType(dict(self.worker_scripts)))
         if self.embedded_resources is not None:
             object.__setattr__(self, "embedded_resources", MappingProxyType(dict(self.embedded_resources)))
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the manifest to a JSON-compatible dictionary.
 
-        Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields.
+        Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields
+        and omits ``worker_scripts`` when empty to preserve compact
+        ``schema_version == 1`` compatibility.
 
         Returns:
             JSON-serializable representation conforming to ``schema_version == 1``.
 
         """
-        return {
+        result: dict[str, Any] = {
             "schema_version": self.schema_version,
             "webcompy_version": self.webcompy_version,
             "pyscript_version": self.pyscript_version,
@@ -291,6 +329,9 @@ class PrebuildManifest:
             "has_404_html": self.has_404_html,
             "ssr_enabled": self.ssr_enabled,
         }
+        if self.worker_scripts:
+            result["worker_scripts"] = dict(self.worker_scripts)
+        return result
 
     @classmethod
     def from_dict(
@@ -376,6 +417,7 @@ class PrebuildManifest:
             prerendered_routes=_require_str_dict(data, "prerendered_routes"),
             has_404_html=_require_bool(data, "has_404_html"),
             ssr_enabled=_require_bool(data, "ssr_enabled"),
+            worker_scripts=_optional_worker_scripts(data),
             prebuilt_dir=prebuilt_dir,
             embedded_resources=embedded_resources,
         )
@@ -482,6 +524,14 @@ def validate_prebuild_manifest(
             extra_path = public_dir / "_webcompy-app-package" / extra_wheel
             if not extra_path.is_file():
                 raise WebComPyException(f"Prebuilt extra wheel not found: {extra_path}")
+        for worker_name, worker_file in manifest.worker_scripts.items():
+            if not _is_safe_worker_filename(worker_file):
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: unsafe worker script filename {worker_file!r} for {worker_name!r}"
+                )
+            worker_path = public_dir / "_webcompy-worker" / worker_file
+            if not worker_path.is_file():
+                raise WebComPyException(f"Prebuilt worker script not found: {worker_path}")
 
     if manifest.loading_template_html is not None:
         _validate_loading_template(manifest.loading_template_html)

@@ -222,3 +222,109 @@ class TestCreateAsgiAppPrebuiltDelegation:
             assert (await client.get("/")).status_code == 404
             assert (await client.get("/robots.txt")).status_code == 404
             assert (await client.get("/api/ping")).json() == {"ok": True}
+
+    @pytest.mark.asyncio
+    async def test_prebuilt_serves_worker_scripts_and_injects_html_meta_threadlessly(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        import asyncio
+
+        from bs4 import BeautifulSoup
+
+        import webcompy.utils._environment as env_mod
+        import webcompy_server._asgi as asgi_mod
+        from webcompy_server import create_prebuilt_asgi_app
+
+        pkg_dir, mod, _ = _make_package_module(tmp_path / "pkg")
+        prebuilt_dir = tmp_path / "prebuilt"
+        public_dir = prebuilt_dir / "public"
+        (public_dir / "_webcompy-app-package").mkdir(parents=True)
+        (public_dir / "_webcompy-ui").mkdir(parents=True)
+        (public_dir / "_webcompy-worker").mkdir(parents=True)
+        (public_dir / "_webcompy-app-package" / "demo_pkg-0.1.0-py3-none-any.whl").write_bytes(b"whl")
+        (public_dir / "_webcompy-ui" / "index.css").write_bytes(b"body{}")
+        (public_dir / "_webcompy-worker" / "math-1234abcd.py").write_bytes(b"run_worker(worker)\n")
+        manifest = {
+            "schema_version": PREBUILD_SCHEMA_VERSION,
+            "webcompy_version": importlib.metadata.version("webcompy"),
+            "pyscript_version": PYSCRIPT_VERSION,
+            "app_package_name": "demo_pkg",
+            "app_version": "0.1.0",
+            "base_url": "/sub/",
+            "wheel_mode": "bundled",
+            "wheel_filename": "demo_pkg-0.1.0-py3-none-any.whl",
+            "fw_wheel_filename": "",
+            "extra_wheel_filenames": None,
+            "pyodide_package_names": [],
+            "wasm_serving": "cdn",
+            "wasm_asset_files": {},
+            "runtime_serving": "cdn",
+            "runtime_asset_files": [],
+            "lockfile_url": None,
+            "resource_allow_list": [],
+            "resource_version": None,
+            "static_files": [],
+            "static_routes": [],
+            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "pwa_enabled": False,
+            "loading_template_html": None,
+            "prerender_mode": "none",
+            "prerendered_routes": {},
+            "has_404_html": False,
+            "ssr_enabled": True,
+            "worker_scripts": {"math": "math-1234abcd.py"},
+        }
+        (prebuilt_dir / PREBUILD_MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+
+        @define_component()
+        def SubHome(_ctx: Any):
+            return html.DIV({}, "subhome")
+
+        @define_component()
+        def SubShell(_ctx: Any):
+            return html.DIV({}, RouterView())
+
+        from webcompy.app import WebComPyAppConfig
+
+        sub_app = WebComPyApp(
+            root_component=SubShell,
+            router=Router({"path": "/", "component": SubHome}, mode="history", preload=False),
+            config=WebComPyAppConfig(base_url="/sub/"),
+        )
+        asgi = create_prebuilt_asgi_app(sub_app, prebuilt_dir)
+
+        def _forbid_file_response(*_a: Any, **_kw: Any) -> Any:
+            raise AssertionError("FileResponse must not be constructed when IS_EMSCRIPTEN=True")
+
+        async def _forbid_to_thread(*_a: Any, **_kw: Any) -> Any:
+            raise AssertionError("asyncio.to_thread must not be called when IS_EMSCRIPTEN=True")
+
+        monkeypatch.setattr(env_mod, "IS_EMSCRIPTEN", True)
+        monkeypatch.setattr(asgi_mod, "FileResponse", _forbid_file_response)
+        monkeypatch.setattr(asyncio, "to_thread", _forbid_to_thread)
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=asgi),
+            base_url="http://testserver",
+        ) as client:
+            r_html = await client.get("/sub/")
+            r_worker_prefixed = await client.get("/sub/_webcompy-worker/math-1234abcd.py")
+            r_worker_root = await client.get("/_webcompy-worker/math-1234abcd.py")
+            r_worker_404 = await client.get("/sub/_webcompy-worker/unknown.py")
+
+        assert r_html.status_code == 200
+        soup = BeautifulSoup(r_html.text, "html.parser")
+        meta = soup.find("meta", attrs={"name": "webcompy-workers"})
+        assert meta is not None
+        assert json.loads(str(meta.get("content", ""))) == {"math": "/sub/_webcompy-worker/math-1234abcd.py"}
+
+        for resp in (r_worker_prefixed, r_worker_root):
+            assert resp.status_code == 200
+            assert resp.headers["content-type"].lower() == "text/x-python; charset=utf-8"
+            assert resp.headers["cache-control"] == "public, max-age=31536000, immutable"
+            assert resp.content == b"run_worker(worker)\n"
+
+        assert r_worker_404.status_code == 404
+        _ = (pkg_dir, mod)
