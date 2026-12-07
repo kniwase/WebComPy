@@ -22,7 +22,7 @@ from webcompy_server._teleport_emission import emit_teleport_blocks
 from webcompy_server.ports._dom import ServerDOMPort
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from webcompy.app._render_context import RenderContext
 
@@ -669,6 +669,13 @@ def _build_runtime_preload_links(
     return links
 
 
+def _split_zip_import_paths(extra_wheel_filenames: Sequence[str]) -> list[str]:
+    return ["./_wc_app"] + [
+        "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
+        for idx, name in enumerate(extra_wheel_filenames)
+    ]
+
+
 async def generate_html(
     ctx: RenderContext,
     app_package_name: str,
@@ -686,6 +693,7 @@ async def generate_html(
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
+    worker_scripts: Mapping[str, str] | None = None,
 ):
     """Generate the full HTML document for the application.
 
@@ -713,6 +721,9 @@ async def generate_html(
         runtime_asset_files: Optional relative runtime asset filenames
             used to emit version-aware ``<link rel="modulepreload">`` and
             ``<link rel="preload">`` hints in ``<head>``.
+        worker_scripts: Optional mapping of registered worker names to generated
+            bootstrap script filenames under ``_webcompy-worker/``, emitted as
+            ``<meta name="webcompy-workers">`` when non-empty.
 
     Returns:
         Rendered HTML string for the document.
@@ -738,6 +749,7 @@ async def generate_html(
             resource_version,
             preloaded_loading_template,
             runtime_asset_files,
+            worker_scripts,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
@@ -801,6 +813,7 @@ async def _generate_html_impl(
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
+    worker_scripts: Mapping[str, str] | None = None,
 ):
     app = ctx._app
     base_url = ctx.config.base_url
@@ -876,10 +889,7 @@ async def _generate_html_impl(
         py_script_lines.append("import time")
         py_script_lines.append("_pyscript_ready = time.perf_counter()")
     if use_files_zip and extra_wheel_filenames:
-        import_paths = ["./_wc_app"] + [
-            "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
-            for idx, name in enumerate(extra_wheel_filenames)
-        ]
+        import_paths = _split_zip_import_paths(extra_wheel_filenames)
         py_script_lines.append("import sys")
         py_script_lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
     py_script_lines.append(f"from {app_package_name}.app import app")
@@ -961,6 +971,19 @@ async def _generate_html_impl(
     if not dev_mode and resource_version:
         meta_elements.append(
             _HtmlElement("meta", {"name": "webcompy-resource-version", "content": resource_version}),
+        )
+    if worker_scripts:
+        worker_url_map = {
+            name: f"{base_url}_webcompy-worker/{filename}" for name, filename in sorted(worker_scripts.items())
+        }
+        meta_elements.append(
+            _HtmlElement(
+                "meta",
+                {
+                    "name": "webcompy-workers",
+                    "content": json.dumps(worker_url_map, separators=(",", ":")),
+                },
+            )
         )
 
     runtime_preload_links = _build_runtime_preload_links(

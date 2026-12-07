@@ -62,7 +62,7 @@ def materialize_build_assets(
     *,
     verbose: bool = False,
 ) -> None:
-    """Materialize wheels, local WASM/runtime assets, resources, and UI CSS in sorted order.
+    """Materialize wheels, local WASM/runtime assets, resources, worker scripts, and UI CSS in sorted order.
 
     Args:
         artifacts: Resolved build artifacts from ``resolve_build_artifacts()``.
@@ -77,6 +77,15 @@ def materialize_build_assets(
     if artifacts.app_package_files:
         for filename, (content, _media_type) in sorted(artifacts.app_package_files.items()):
             dst = scripts_dir / filename
+            dst.write_bytes(content)
+            if verbose:
+                print(dst)
+
+    if artifacts.worker_script_files:
+        worker_dir = out_dir / "_webcompy-worker"
+        os.makedirs(worker_dir, exist_ok=True)
+        for filename, (content, _media_type) in sorted(artifacts.worker_script_files.items()):
+            dst = worker_dir / filename
             dst.write_bytes(content)
             if verbose:
                 print(dst)

@@ -357,6 +357,8 @@ jobs:
             files: e2e/core/test_pwa.py
           - name: prebuild
             files: e2e/core/test_prebuild.py
+          - name: web-workers
+            files: e2e/core/test_web_workers.py
         serving_mode: [prod, static]
     steps:
       - uses: actions/checkout@v5

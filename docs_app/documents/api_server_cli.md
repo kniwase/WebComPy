@@ -146,6 +146,7 @@ async def generate_html(
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
+    worker_scripts: Mapping[str, str] | None = None,
 )
 ```
 
@@ -171,6 +172,7 @@ Generate the full HTML document for the application.
 - `resource_version`: Optional aggregate digest for allow-listed package resources, emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
 - `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
 - `runtime_asset_files`: Optional relative runtime asset filenames used to emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints in `<head>`.
+- `worker_scripts`: Optional mapping of registered worker names to generated bootstrap script filenames under `_webcompy-worker/`, emitted as `<meta name="webcompy-workers">` when non-empty.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -325,7 +327,7 @@ Key: `webcompy_cli._prebuild:prebuild_app` · Exports: `from webcompy_cli import
 
 Resolve build artifacts once and materialize an atomic prebuild directory.
 
-Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten framework CSS, static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place. Rejects dangerous `output_dir` targets or `emit_python_path` values inside `build_config.app_package_path` with `WebComPyCliException`, and propagates `WebComPyException` on asset, template, static-route, or prerender errors without corrupting any existing prebuild directory.
+Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten framework CSS, generated worker bootstrap scripts, static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place. Rejects dangerous `output_dir` targets or `emit_python_path` values inside `build_config.app_package_path` with `WebComPyCliException`, and propagates `WebComPyException` on asset, template, static-route, or prerender errors without corrupting any existing prebuild directory.
 
 **Args:**
 
@@ -388,6 +390,7 @@ class PrebuildManifest:
     prerendered_routes: Mapping[str, str]
     has_404_html: bool
     ssr_enabled: bool
+    worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 ```
@@ -427,6 +430,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `prerendered_routes`: Mapping from normalized route path to HTML path under `public/`.
 - `has_404_html`: Whether `public/404.html` was emitted.
 - `ssr_enabled`: Whether dynamic per-request SSR remains active at runtime.
+- `worker_scripts`: Optional mapping from registered worker name to generated script filename under `public/_webcompy-worker/`.
 - `prebuilt_dir`: Optional directory on disk containing `prebuild.json` and `public/`.
 - `embedded_resources`: Optional in-memory resource bytes for zero-FS deployments.
 
@@ -459,6 +463,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `prerendered_routes`: Immutable mapping from normalized route paths to `public/` HTML files.
 - `has_404_html`: Whether `public/404.html` exists.
 - `ssr_enabled`: Whether dynamic SSR fallback is enabled at runtime.
+- `worker_scripts`: Immutable mapping from worker name to generated script filename under `public/_webcompy-worker/`.
 - `prebuilt_dir`: Resolved root prebuild directory when loaded from disk, or `None`.
 - `embedded_resources`: Immutable mapping of embedded resource bytes, or `None`.
 

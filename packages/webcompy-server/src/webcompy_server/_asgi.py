@@ -579,6 +579,24 @@ def _build_prebuilt_asset_routes(
     if base_url_stripped:
         asset_routes.append(Route(f"{base_url_stripped}/_webcompy-ui/{{filename:path}}", send_framework_ui_css))
 
+    if manifest.worker_scripts:
+        allowed_workers = frozenset(manifest.worker_scripts.values())
+
+        async def send_worker_script(request: Request) -> Response:
+            filename = str(request.path_params.get("filename", ""))
+            if filename not in allowed_workers:
+                raise HTTPException(404)
+            script_path = public_dir / "_webcompy-worker" / filename
+            return _file_response(
+                script_path,
+                media_type="text/x-python; charset=utf-8",
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+
+        asset_routes.append(Route("/_webcompy-worker/{filename:path}", send_worker_script))
+        if base_url_stripped:
+            asset_routes.append(Route(f"{base_url_stripped}/_webcompy-worker/{{filename:path}}", send_worker_script))
+
     resource_root = public_dir / "_webcompy-resource"
     allow_list = frozenset(manifest.resource_allow_list)
     if allow_list or resource_root.is_dir():
@@ -754,6 +772,7 @@ def _build_prebuilt_serving_components(
         resource_version=manifest.resource_version,
         preloaded_loading_template=manifest.loading_template_html,
         runtime_asset_files=manifest.runtime_asset_files if manifest.runtime_serving == "local" else None,
+        worker_scripts=manifest.worker_scripts if manifest.worker_scripts else None,
     )
 
     hash_cache: list[str] = []

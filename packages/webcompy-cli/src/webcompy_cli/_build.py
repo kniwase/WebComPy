@@ -40,6 +40,7 @@ from webcompy_cli._wheel_builder import (
     make_webcompy_app_package,
     make_webcompy_app_zip,
 )
+from webcompy_cli._workers import resolve_worker_scripts
 from webcompy_cli.config._build_config import WebComPyBuildConfig
 from webcompy_server import configure_server_context
 from webcompy_server._html import PYSCRIPT_VERSION
@@ -204,6 +205,8 @@ class BuildArtifacts:
     resource_version: str | None = None
     asset_hashes: dict[str, str] | None = None
     framework_ui_index_css: bytes | None = None
+    worker_script_files: dict[str, tuple[bytes, str]] | None = None
+    worker_script_map: dict[str, str] | None = None
     dist_dir: pathlib.Path | None = None
     dev_mode: bool = False
     cdn_temp_dir_obj: TemporaryDirectory | None = None
@@ -433,6 +436,13 @@ def resolve_build_artifacts(
         framework_ui_index_css = None
         resource_version = None
 
+    worker_script_files, worker_script_map = resolve_worker_scripts(
+        app,
+        app_package_path=build_config.app_package_path,
+        use_files_zip=app_wheel_filename.endswith(".zip") and not pyodide_package_names,
+        extra_wheel_filenames=extra_wheel_filenames,
+    )
+
     return BuildArtifacts(
         app_version=app_version,
         wheel_filename=app_wheel_filename,
@@ -449,6 +459,8 @@ def resolve_build_artifacts(
         resource_version=resource_version,
         asset_hashes=asset_hashes,
         framework_ui_index_css=framework_ui_index_css,
+        worker_script_files=worker_script_files,
+        worker_script_map=worker_script_map,
         dist_dir=dist_dir,
         dev_mode=dev_mode,
         cdn_temp_dir_obj=cdn_temp_dir_obj,
