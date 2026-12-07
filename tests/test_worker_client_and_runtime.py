@@ -294,3 +294,98 @@ def test_run_worker_rejects_non_worker_runtime() -> None:
     worker = WebWorker("not-a-worker")
     with pytest.raises(WebComPyException, match="only be called inside a PyScript Web Worker"):
         run_worker(worker)
+
+
+@pytest.mark.asyncio
+async def test_run_worker_binds_main_xworker_and_completes_init_handshake(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    import webcompy.worker._runtime as rt
+
+    worker, _, _ = _make_worker()
+
+    class _FakeUint8Array:
+        @staticmethod
+        def new(raw: Any) -> Any:
+            data = bytes(raw)
+            buf = types.SimpleNamespace(byteLength=len(data), raw=data, slice=lambda s, e: data[s:e])
+            return types.SimpleNamespace(
+                buffer=buf,
+                byteOffset=0,
+                byteLength=len(data),
+                length=len(data),
+                to_bytes=lambda: data,
+            )
+
+    fake_js = types.ModuleType("js")
+    fake_js.Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))  # type: ignore[attr-defined]
+    fake_js.Uint8Array = _FakeUint8Array  # type: ignore[attr-defined]
+
+    fake_xworker = types.SimpleNamespace(onmessage=None)
+    fake_polyscript = types.ModuleType("polyscript")
+    fake_polyscript.xworker = fake_xworker  # type: ignore[attr-defined]
+
+    fake_pyodide = types.ModuleType("pyodide")
+    fake_pyodide_ffi = types.ModuleType("pyodide.ffi")
+    fake_pyodide_ffi.create_proxy = lambda fn: fn  # type: ignore[attr-defined]
+    fake_pyodide_ffi.to_js = lambda val, dict_converter=None: (  # type: ignore[attr-defined]
+        dict_converter(val.items()) if dict_converter and isinstance(val, dict) else val
+    )
+    fake_pyodide.ffi = fake_pyodide_ffi  # type: ignore[attr-defined]
+
+    fake_main = types.ModuleType("__main__")
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "polyscript", fake_polyscript)
+    monkeypatch.setitem(sys.modules, "pyodide", fake_pyodide)
+    monkeypatch.setitem(sys.modules, "pyodide.ffi", fake_pyodide_ffi)
+    monkeypatch.setitem(sys.modules, "__main__", fake_main)
+    monkeypatch.setattr(rt, "IS_WORKER", True)
+    monkeypatch.setattr(rt, "_aio_run_task", lambda coro: asyncio.get_running_loop().create_task(coro))
+
+    server = run_worker(worker)
+    try:
+        assert getattr(fake_main, "xworker", None) is fake_xworker
+        assert callable(fake_xworker.onmessage)
+
+        posted: list[tuple[Any, Any]] = []
+        started = False
+
+        class _FakePort:
+            def __init__(self) -> None:
+                self.onmessage: Any = None
+
+            def start(self) -> None:
+                nonlocal started
+                started = True
+
+            def postMessage(self, msg: Any, transfer: Any = None) -> None:
+                posted.append((msg, transfer))
+
+        class _FakePorts(list):
+            @property
+            def length(self) -> int:
+                return len(self)
+
+        port = _FakePort()
+        init_event = types.SimpleNamespace(
+            data=types.SimpleNamespace(type="wc_init"),
+            ports=_FakePorts([port]),
+        )
+        fake_xworker.onmessage(init_event)
+
+        assert started is True
+        assert callable(port.onmessage)
+        assert posted[0][0] == {"type": "__webcompy_ready__"}
+
+        rpc_frame = '{"rpc": {"jsonrpc": "2.0", "id": 7, "method": "record", "params": {"count": 9}}}'
+        port.onmessage(
+            types.SimpleNamespace(data=types.SimpleNamespace(type="wc_rpc", payload=rpc_frame, buffers=None))
+        )
+        await asyncio.sleep(0.02)
+
+        assert len(posted) == 2
+        assert posted[1][0]["type"] == "wc_rpc"
+        assert '"result": 9' in posted[1][0]["payload"]
+    finally:
+        server.close()

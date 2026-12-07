@@ -1,0 +1,418 @@
+"""End-to-end PyScript Web Worker RPC, binary transfer, streaming, and lifecycle tests.
+
+Top-level imports stay strictly CPython-importable; browser-only modules
+(``js``, ``pyodide``) are imported inside test function bodies.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from webcompy.components import ComponentContext, define_component
+from webcompy.di import inject
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.elements.types._element import Element
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY, WORKER_PORT_KEY
+from webcompy.rpc import Procedure, RpcError, StreamingProcedure, Subscription, batch, notify
+from webcompy.template import render_template
+from webcompy.worker import WebWorker, WorkerClient, use_worker
+
+_BROWSER_WORKER_SCRIPT = """
+import asyncio
+import os
+import sys
+from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
+
+for _candidate in ("/home/pyodide/_wc_src", "./_wc_fw", "_wc_fw"):
+    if os.path.isdir(_candidate) and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
+
+from webcompy.rpc import Procedure, RpcError, StreamingProcedure
+from webcompy.worker import WebWorker, run_worker
+
+
+@dataclass
+class _AddParams:
+    a: int
+    b: int
+
+
+@dataclass
+class _BinReq:
+    label: str
+    data: bytes
+    buf: bytearray
+
+
+@dataclass
+class _BinRes:
+    label: str
+    reversed_data: bytes
+    upper_buf: bytearray
+
+
+@dataclass
+class _CountParams:
+    count: int
+
+
+@dataclass
+class _Chunk:
+    idx: int
+    payload: bytes
+
+
+_state = {
+    "notify_total": 0,
+    "cancelled_count": 0,
+    "calls": 0,
+}
+
+worker = WebWorker("browser-e2e")
+
+add_proc = Procedure("add", _AddParams, int)
+echo_bin_proc = Procedure("echo_bin", _BinReq, _BinRes)
+crash_proc = Procedure("crash", _CountParams, int)
+record_notify_proc = Procedure("record_notify", _CountParams, int)
+get_stats_proc = Procedure("get_stats", _CountParams, int)
+stream_async_proc = StreamingProcedure("stream_async", _CountParams, _Chunk)
+stream_cancel_proc = StreamingProcedure("stream_cancel", _CountParams, _Chunk)
+stream_err_proc = StreamingProcedure("stream_err", _CountParams, _Chunk)
+
+
+@worker.bind(add_proc)
+def _add(p: _AddParams) -> int:
+    _state["calls"] += 1
+    return p.a + p.b
+
+
+@worker.bind(echo_bin_proc)
+async def _echo_bin(p: _BinReq) -> _BinRes:
+    return _BinRes(
+        label=f"{p.label}:done",
+        reversed_data=bytes(p.data[::-1]),
+        upper_buf=bytearray(p.buf.upper()),
+    )
+
+
+@worker.bind(crash_proc)
+def _crash(p: _CountParams) -> int:
+    raise RuntimeError(f"boom:{p.count}")
+
+
+@worker.bind(record_notify_proc)
+def _record_notify(p: _CountParams) -> int:
+    _state["notify_total"] += p.count
+    return _state["notify_total"]
+
+
+@worker.bind(get_stats_proc)
+def _get_stats(p: _CountParams) -> int:
+    if p.count == 1:
+        return _state["notify_total"]
+    if p.count == 2:
+        return _state["cancelled_count"]
+    return _state["calls"]
+
+
+@worker.bind(stream_async_proc)
+async def _stream_async(p: _CountParams) -> AsyncIterator[_Chunk]:
+    for i in range(p.count):
+        await asyncio.sleep(0)
+        yield _Chunk(idx=i, payload=f"chunk-{i}".encode())
+
+
+@worker.bind(stream_cancel_proc)
+async def _stream_cancel(p: _CountParams) -> AsyncIterator[_Chunk]:
+    try:
+        for i in range(p.count):
+            yield _Chunk(idx=i, payload=f"tick-{i}".encode())
+            await asyncio.sleep(0.05)
+    finally:
+        _state["cancelled_count"] += 1
+
+
+@worker.bind(stream_err_proc)
+async def _stream_err(p: _CountParams) -> AsyncIterator[_Chunk]:
+    yield _Chunk(idx=0, payload=b"head")
+    raise RpcError(-32011, "stream boom", {"step": p.count})
+
+
+run_worker(worker)
+"""
+
+
+@dataclass
+class _AddParams:
+    a: int
+    b: int
+
+
+@dataclass
+class _BinReq:
+    label: str
+    data: bytes
+    buf: bytearray
+
+
+@dataclass
+class _BinRes:
+    label: str
+    reversed_data: bytes
+    upper_buf: bytearray
+
+
+@dataclass
+class _CountParams:
+    count: int
+
+
+@dataclass
+class _Chunk:
+    idx: int
+    payload: bytes
+
+
+class _BrowserRootHost(Element):
+    def _get_belonging_component(self) -> str:
+        return ""
+
+    def _get_belonging_components(self) -> tuple[()]:
+        return ()
+
+
+def _build_worker_config(js_mod: Any) -> dict[str, Any]:
+    py_script = js_mod.document.querySelector('script[type="py"][config]')
+    raw_cfg = json.loads(py_script.getAttribute("config"))
+    origin = str(js_mod.location.origin).rstrip("/")
+
+    def _abs_url(url: str) -> str:
+        return f"{origin}{url}" if url.startswith("/") else url
+
+    worker_cfg: dict[str, Any] = {
+        "sync_main_only": True,
+        "experimental_create_proxy": "auto",
+        "interpreter": _abs_url(raw_cfg["interpreter"]),
+        "lockFileURL": _abs_url(raw_cfg["lockFileURL"]),
+    }
+    packages = [_abs_url(pkg) for pkg in raw_cfg.get("packages", []) if "webcompy-" in pkg and "webcompy_" not in pkg]
+    if packages:
+        worker_cfg["packages"] = packages
+    files = {
+        _abs_url(src): dst
+        for src, dst in raw_cfg.get("files", {}).items()
+        if "/_webcompy-test/files/webcompy/" in src or ("webcompy-" in src and "webcompy_" not in src)
+    }
+    if files:
+        worker_cfg["files"] = files
+    return worker_cfg
+
+
+async def test_browser_worker_rpc_transferables_streams_batch_notify_and_errors(app) -> None:
+    import js
+    from pyodide.ffi import to_js
+
+    assert not bool(getattr(js, "crossOriginIsolated", False))
+
+    worker_cfg = _build_worker_config(js)
+    blob = js.Blob.new([_BROWSER_WORKER_SCRIPT], to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries))
+    blob_url = str(js.URL.createObjectURL(blob))
+
+    port = inject(WORKER_PORT_KEY)
+    assert port.noop is False
+
+    worker_decl = WebWorker("browser-e2e", script=blob_url, config=worker_cfg)
+    client: WorkerClient | None = None
+
+    add_proc = Procedure("add", _AddParams, int)
+    echo_bin_proc = Procedure("echo_bin", _BinReq, _BinRes)
+    crash_proc = Procedure("crash", _CountParams, int)
+    missing_proc = Procedure("missing", _CountParams, int)
+    record_notify_proc = Procedure("record_notify", _CountParams, int)
+    get_stats_proc = Procedure("get_stats", _CountParams, int)
+    stream_async_proc = StreamingProcedure("stream_async", _CountParams, _Chunk)
+    stream_cancel_proc = StreamingProcedure("stream_cancel", _CountParams, _Chunk)
+    stream_err_proc = StreamingProcedure("stream_err", _CountParams, _Chunk)
+    sub = Subscription("ticker", _CountParams, int)
+
+    try:
+        conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
+        client = WorkerClient(conn)
+        assert await asyncio.wait_for(add_proc(client, _AddParams(a=19, b=23)), timeout=20.0) == 42
+
+        src_mv = memoryview(bytearray(b"wxyz"))
+        bin_res = await asyncio.wait_for(
+            echo_bin_proc(
+                client,
+                _BinReq(label="bin", data=src_mv.tobytes(), buf=bytearray(b"hello")),
+            ),
+            timeout=20.0,
+        )
+        assert bin_res == _BinRes(label="bin:done", reversed_data=b"zyxw", upper_buf=bytearray(b"HELLO"))
+        assert isinstance(bin_res.upper_buf, bytearray)
+
+        bin_batch = await batch(
+            echo_bin_proc(client, _BinReq(label="b1", data=b"12", buf=bytearray(b"aa"))),
+            echo_bin_proc(client, _BinReq(label="b2", data=b"345", buf=bytearray(b"bb"))),
+        )
+        assert bin_batch == (
+            _BinRes(label="b1:done", reversed_data=b"21", upper_buf=bytearray(b"AA")),
+            _BinRes(label="b2:done", reversed_data=b"543", upper_buf=bytearray(b"BB")),
+        )
+
+        mixed_batch = await batch(
+            add_proc(client, _AddParams(a=2, b=3)),
+            missing_proc(client, _CountParams(0)),
+            crash_proc(client, _CountParams(99)),
+            return_exceptions=True,
+        )
+        assert mixed_batch[0] == 5
+        assert isinstance(mixed_batch[1], RpcError)
+        assert mixed_batch[1].code == -32601
+        assert isinstance(mixed_batch[2], RpcError)
+        assert mixed_batch[2].code == -32603
+        assert mixed_batch[2].message == "Internal error"
+
+        await notify(record_notify_proc(client, _CountParams(11)), record_notify_proc(client, _CountParams(22)))
+        for _ in range(40):
+            total = await get_stats_proc(client, _CountParams(1))
+            if total == 33:
+                break
+            await asyncio.sleep(0.05)
+        assert await get_stats_proc(client, _CountParams(1)) == 33
+
+        sub_error: RpcError | None = None
+        try:
+            sub(client, _CountParams(1))
+        except RpcError as exc:
+            sub_error = exc
+        assert sub_error is not None
+        assert "Subscriptions are not supported" in str(sub_error)
+
+        chunks = [c async for c in stream_async_proc(client, _CountParams(3))]
+        assert chunks == [
+            _Chunk(idx=0, payload=b"chunk-0"),
+            _Chunk(idx=1, payload=b"chunk-1"),
+            _Chunk(idx=2, payload=b"chunk-2"),
+        ]
+
+        cancellable = stream_cancel_proc(client, _CountParams(20))
+        first = await cancellable.__anext__()
+        assert first == _Chunk(idx=0, payload=b"tick-0")
+        cancellable.close()
+        for _ in range(40):
+            if await get_stats_proc(client, _CountParams(2)) >= 1:
+                break
+            await asyncio.sleep(0.05)
+        assert await get_stats_proc(client, _CountParams(2)) >= 1
+
+        err_stream = stream_err_proc(client, _CountParams(7))
+        assert await err_stream.__anext__() == _Chunk(idx=0, payload=b"head")
+        stream_error: RpcError | None = None
+        try:
+            await err_stream.__anext__()
+        except RpcError as exc:
+            stream_error = exc
+        assert stream_error is not None
+        assert stream_error.code == -32011
+        assert "stream boom" in stream_error.message
+        assert stream_error.data == {"step": 7}
+
+        await client.close()
+        assert client.closed is True
+        closed_error: RpcError | None = None
+        try:
+            await add_proc(client, _AddParams(a=1, b=1))
+        except RpcError as exc:
+            closed_error = exc
+        assert closed_error is not None
+        assert "closed" in str(closed_error)
+    finally:
+        if client is not None and not client.closed:
+            await client.close()
+        js.URL.revokeObjectURL(blob_url)
+
+
+async def test_browser_use_worker_shared_pooling_and_teardown(app, dom_root) -> None:
+    import js
+    from pyodide.ffi import to_js
+
+    worker_cfg = _build_worker_config(js)
+    blob = js.Blob.new([_BROWSER_WORKER_SCRIPT], to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries))
+    blob_url = str(js.URL.createObjectURL(blob))
+    worker_decl = WebWorker("browser-pooled", script=blob_url, config=worker_cfg)
+
+    clients: dict[str, WorkerClient] = {}
+
+    @define_component()
+    def SharedWorkerUserA(context: ComponentContext[None]):
+        clients["a"] = use_worker(worker_decl, shared=True)
+        return render_template("<span>A</span>", {})
+
+    @define_component()
+    def SharedWorkerUserB(context: ComponentContext[None]):
+        clients["b"] = use_worker(worker_decl, shared=True)
+        return render_template("<span>B</span>", {})
+
+    @define_component()
+    def DedicatedWorkerUser(context: ComponentContext[None]):
+        clients["c"] = use_worker(worker_decl, shared=False)
+        return render_template("<span>C</span>", {})
+
+    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
+    dom_port = inject(DOM_PORT_KEY)
+    pool = inject(_WORKER_CLIENT_POOL_KEY)
+    host = _BrowserRootHost("div")
+    host._node_cache = dom_port.query_selector("[data-webcompy-test-root]")
+    host._mounted = True
+
+    comp_a = SharedWorkerUserA(None)
+    comp_b = SharedWorkerUserB(None)
+    comp_c = DedicatedWorkerUser(None)
+    add_proc = Procedure("add", _AddParams, int)
+    get_stats_proc = Procedure("get_stats", _CountParams, int)
+
+    try:
+        for idx, comp in enumerate((comp_a, comp_b, comp_c)):
+            comp._parent = host
+            comp._node_idx = idx
+            await comp._render()
+        await scheduler.await_pending()
+
+        assert len(pool._shared) == 1
+        assert len(pool._dedicated) == 1
+        assert pool._shared["browser-pooled"][2] == 2
+
+        assert await add_proc(clients["a"], _AddParams(a=10, b=5)) == 15
+        # Shared sibling observes same stateful worker call counter
+        assert await get_stats_proc(clients["b"], _CountParams(3)) == 1
+        # Dedicated client spawns an isolated worker whose call counter starts at 0
+        assert await get_stats_proc(clients["c"], _CountParams(3)) == 0
+
+        # Unmounting first shared sibling keeps shared connection alive for sibling B
+        comp_a._remove_element()
+        assert clients["a"].closed is True
+        assert clients["b"].closed is False
+        assert pool._shared["browser-pooled"][2] == 1
+        assert await add_proc(clients["b"], _AddParams(a=20, b=22)) == 42
+
+        # Unmounting remaining components closes shared & dedicated worker connections cleanly
+        comp_b._remove_element()
+        comp_c._remove_element()
+        assert clients["b"].closed is True
+        assert clients["c"].closed is True
+        assert pool._shared == {}
+        assert len(pool._dedicated) == 0
+    finally:
+        for comp in (comp_a, comp_b, comp_c):
+            with contextlib.suppress(Exception):
+                comp._remove_element()
+        for client in clients.values():
+            if not client.closed:
+                await client.close()
+        js.URL.revokeObjectURL(blob_url)

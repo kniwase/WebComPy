@@ -25,7 +25,7 @@
 
 ## 5. Browser E2E Integration & API/LLM Documentation Sync
 
-- [ ] 5.1 Add a browser E2E Playwright test verifying real PyScript `PyWorker` communication end-to-end (unary call, streaming + early cancel, `batch`, `notify`, zero-copy binary `Transferable` buffers, worker error propagation, and shared connection lifecycle cleanup) and verify tests pass against a real local server.
+- [x] 5.1 Add a browser E2E Playwright test verifying real PyScript `PyWorker` communication end-to-end (unary call, streaming + early cancel, `batch`, `notify`, zero-copy binary `Transferable` buffers, worker error propagation, and shared connection lifecycle cleanup) and verify tests pass against a real local server.
 - [ ] 5.2 Add `ApiClusterRule("Web Workers", ("webcompy.worker",))` under `api_core_data.md` in `scripts/generate_api_reference.py`, run `uv run python scripts/generate_api_reference.py` and `uv run python scripts/build_search_index.py`, review/update `docs_app/llms_preamble.md`, and verify `uv run python scripts/generate_api_reference.py --check` and `python3 scripts/check_llms_docs.py` pass.
 
 ## 6. Spec/Skill Sync & Final Verification Gates

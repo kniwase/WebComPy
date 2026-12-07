@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Callable, Coroutine, Sequence
 from typing import Any
 
@@ -266,4 +267,7 @@ def run_worker(worker: WebWorker) -> WorkerServer:
     init_proxy = create_proxy(_on_init)
     proxies.append(init_proxy)
     xworker.onmessage = init_proxy
+    main_mod = sys.modules.get("__main__")
+    if main_mod is not None and getattr(main_mod, "xworker", None) is None:
+        main_mod.xworker = xworker  # type: ignore[attr-defined]
     return server
