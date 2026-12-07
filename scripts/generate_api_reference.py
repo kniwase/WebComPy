@@ -141,15 +141,16 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_core_data.md",
         slug="data",
         title="Data, Forms & i18n API",
-        description="API reference for webcompy.ajax, webcompy.aio, webcompy.forms, webcompy.storage, webcompy.events, webcompy.resources, webcompy.realtime, and webcompy.i18n.",
+        description="API reference for webcompy.ajax, webcompy.aio, webcompy.forms, webcompy.storage, webcompy.events, webcompy.resources, webcompy.realtime, webcompy.worker, and webcompy.i18n.",
         clusters=(
             ApiClusterRule("HTTP, Async & Resources", ("webcompy.ajax", "webcompy.aio", "webcompy.resources")),
             ApiClusterRule("Forms & Validation", ("webcompy.forms",)),
             ApiClusterRule("Storage & Browser Events", ("webcompy.storage", "webcompy.events")),
             ApiClusterRule("Realtime (SSE & WebSocket)", ("webcompy.realtime",)),
+            ApiClusterRule("Web Workers", ("webcompy.worker",)),
             ApiClusterRule("Internationalization (i18n)", ("webcompy.i18n",)),
         ),
-        default_intro="Reference for HTTP requests, async utilities, resources, form state and validation, browser storage, document events, realtime streams, and i18n.",
+        default_intro="Reference for HTTP requests, async utilities, resources, form state and validation, browser storage, document events, realtime streams, Web Workers, and i18n.",
         default_see_also="- Concept guides: [HTTP & Async](/documents/basic/http-and-async), [Forms](/documents/basic/forms), [Storage](/documents/basic/storage), [Typed Realtime](/documents/advanced/typed-realtime), and [Internationalization](/documents/advanced/i18n).",
     ),
     ApiPageSpec(

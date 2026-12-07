@@ -6,7 +6,7 @@ description: API reference for webcompy.ajax, webcompy.aio, webcompy.forms, webc
 # Data, Forms & i18n API
 
 <!-- author:start:intro -->
-API reference for data-layer modules: HTTP fetching (`webcompy.ajax`), async helpers and streams (`webcompy.aio`), embedded resources (`webcompy.resources`), forms and validators (`webcompy.forms`), browser storage (`webcompy.storage`), document events (`webcompy.events`), typed realtime (`webcompy.realtime`), and internationalization (`webcompy.i18n`).
+API reference for data-layer modules: HTTP fetching (`webcompy.ajax`), async helpers and streams (`webcompy.aio`), embedded resources (`webcompy.resources`), forms and validators (`webcompy.forms`), browser storage (`webcompy.storage`), document events (`webcompy.events`), typed realtime (`webcompy.realtime`), Web Workers (`webcompy.worker`), and internationalization (`webcompy.i18n`).
 <!-- author:end:intro -->
 
 <!-- generated:start -->
@@ -1643,6 +1643,388 @@ def state(self) -> Signal[ConnectionState]
 The state of the underlying connection.
 
 **Returns:** A signal exposing `ConnectionState`.
+
+## Web Workers
+
+### run_worker
+
+```python
+def run_worker(worker: WebWorker) -> WorkerServer
+```
+
+Key: `webcompy.worker._runtime:run_worker` · Exports: `from webcompy import run_worker`, `from webcompy.worker import run_worker`
+
+Bind `worker` to the active PyScript Web Worker `MessageChannel` loop.
+
+Must be invoked inside a PyScript Web Worker runtime (`IS_WORKER == True`). Installs the initialization handler on `polyscript.xworker.onmessage`, accepts the transferred `MessagePort`, signals readiness, and dispatches all incoming frames to `worker`.
+
+**Args:**
+
+- `worker`: `WebWorker` instance declaring bound handlers.
+
+**Returns:** Active `WorkerServer` serving inbound messages on the channel.
+
+**Raises:**
+
+- `WebComPyException`: If called outside a PyScript Web Worker environment.
+
+### use_worker
+
+```python
+def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient
+```
+
+Key: `webcompy.worker._composable:use_worker` · Exports: `from webcompy import use_worker`, `from webcompy.worker import use_worker`
+
+Acquire a `WorkerClient` scoped to the active component lifecycle.
+
+Inside the browser (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a single reference-counted worker connection until the last handle closes or the render context disposes. When `shared=False`, a dedicated worker connection is opened for the caller and closed on component destruction. During SSR with a no-op port, returns a closed non-spawning client handle.
+
+**Args:**
+
+- `worker`: `WebWorker` declaration to connect to.
+- `shared`: Whether to share a pooled worker connection per `RenderContext` (default `True`).
+
+**Returns:** A `WorkerClient` transport bound to the worker.
+
+### WebWorker
+
+```python
+class WebWorker:
+    def __init__(
+        self,
+        name: str,
+        *,
+        script: str | None = None,
+        entrypoint: str = '',
+        config: Mapping[str, Any] | None = None,
+    ) -> None
+```
+
+Key: `webcompy.worker._definition:WebWorker` · Exports: `from webcompy import WebWorker`, `from webcompy.worker import WebWorker`
+
+Declaration and local RPC contract registry for a dedicated Web Worker.
+
+A `WebWorker` identifies a logical background worker by unique `name`, tracks optional worker entry configuration (`script`, `entrypoint`, `config`), and owns a dedicated `ProcedureRegistry` where `Procedure` and `StreamingProcedure` contracts are bound.
+
+**Args:**
+
+- `name`: Logical non-empty unique identifier for this worker.
+- `script`: Worker entry script URL or path loaded in browser runtimes.
+- `entrypoint`: Dotted import specification of the worker handler module.
+- `config`: Optional PyScript configuration mapping passed to `PyWorker`.
+
+**Attributes:**
+
+- `name`: Logical unique identifier of the worker.
+- `script`: Configured worker script URL or `None`.
+- `entrypoint`: Dotted import specification of the worker handler module.
+- `config`: Optional PyScript worker configuration mapping or `None`.
+- `rpc`: Dedicated `ProcedureRegistry` holding bound contracts.
+
+**Raises:**
+
+- `ValueError`: If `name` is not a non-empty string.
+
+#### Members
+
+**`bind`** (method)
+
+```python
+def bind(self, contract: Any, impl: Callable[..., Any] | None = None) -> Any
+```
+
+Bind an RPC implementation to a contract on this worker.
+
+**Args:**
+
+- `contract`: RPC contract declaration to bind.
+- `impl`: Implementation function or generator, or `None` to act as a decorator factory.
+
+**Returns:** `None` when bound directly, or a decorator when `impl` is omitted.
+
+**Raises:**
+
+- `WebComPyException`: If `contract` is a `Subscription` or fails contract signature validation.
+
+**`config`** (property)
+
+```python
+@property
+def config(self) -> Mapping[str, Any] | None
+```
+
+Return a copy of the optional PyScript configuration mapping, or `None`.
+
+**`entrypoint`** (property)
+
+```python
+@property
+def entrypoint(self) -> str
+```
+
+Return the dotted worker handler entrypoint specification.
+
+**`name`** (property)
+
+```python
+@property
+def name(self) -> str
+```
+
+Return the logical unique name of this worker.
+
+**`rpc`** (property)
+
+```python
+@property
+def rpc(self) -> ProcedureRegistry
+```
+
+Return the `ProcedureRegistry` scoped to this worker.
+
+**`script`** (property)
+
+```python
+@property
+def script(self) -> str | None
+```
+
+Return the configured worker script URL or `None`.
+
+### WorkerClient
+
+```python
+class WorkerClient:
+    def __init__(
+        self,
+        connection: WorkerConnection,
+        *,
+        registry: ProcedureRegistry | None = None,
+    ) -> None
+```
+
+Key: `webcompy.worker._client:WorkerClient` · Exports: `from webcompy import WorkerClient`, `from webcompy.worker import WorkerClient`
+
+Typed JSON-RPC transport backed by a `WorkerConnection`.
+
+Supports unary `Procedure` calls, `StreamingProcedure` streams (including early cancellation), `batch`, and `notify` calls with automatic zero-copy transferable offloading for binary leaves. Calling `subscribe` raises `RpcError`.
+
+**Args:**
+
+- `connection`: Active `WorkerConnection` communicating with a worker.
+- `registry`: Optional `ProcedureRegistry` supplying custom metadata type encoders/decoders.
+
+**Attributes:**
+
+- `closed`: Whether this client handle has been closed or represents an SSR no-op placeholder.
+
+#### Members
+
+**`call`** (async_method)
+
+```python
+async def call(self, method: str, params: Any = None, *, result_type: Any = None) -> Any
+```
+
+Execute a unary request/response JSON-RPC call in the worker.
+
+**Args:**
+
+- `method`: RPC method name.
+- `params`: Parameters dataclass or mapping for the procedure.
+- `result_type`: Optional target type used to deserialize the result.
+
+**Returns:** Decoded RPC response value.
+
+**Raises:**
+
+- `RpcError`: If the client is closed, the worker fails, or decoding fails.
+
+**`close`** (async_method)
+
+```python
+async def close(self) -> None
+```
+
+Close this client handle and release its underlying session lease.
+
+**`closed`** (property)
+
+```python
+@property
+def closed(self) -> bool
+```
+
+Whether this client handle is closed or in SSR no-op mode.
+
+**`connect`** (async_method)
+
+```python
+async def connect(self) -> None
+```
+
+Ensure the underlying worker connection is spawned and ready.
+
+**`notify`** (async_method)
+
+```python
+async def notify(self, method: str, params: Any = None) -> None
+```
+
+Send a fire-and-forget notification frame to the worker.
+
+**Args:**
+
+- `method`: RPC method name.
+- `params`: Parameters dataclass or mapping for the procedure.
+
+**Raises:**
+
+- `RpcError`: If the client is closed or sending fails.
+
+**`stream`** (method)
+
+```python
+def stream(
+    self,
+    method: str,
+    params: Any = None,
+    *,
+    result_type: Any = None,
+) -> RpcStream[Any]
+```
+
+Invoke a streaming RPC procedure in the worker.
+
+**Args:**
+
+- `method`: RPC method name.
+- `params`: Parameters dataclass or mapping for the procedure.
+- `result_type`: Optional element type used to decode yielded items.
+
+**Returns:** An `RpcStream` yielding decoded items from the worker (already closed under SSR no-op mode).
+
+**`subscribe`** (method)
+
+```python
+def subscribe(self, method: str, params: Any = None, *, event_type: Any = None) -> Any
+```
+
+Reject subscription attempts cleanly with `RpcError`.
+
+**Args:**
+
+- `method`: Unused subscription method name.
+- `params`: Unused subscription parameters.
+- `event_type`: Unused event schema type.
+
+**Returns:** Never returns; always raises `RpcError`.
+
+**Raises:**
+
+- `RpcError`: Always raised because subscriptions are not supported over worker transports.
+
+### WorkerRegistry
+
+```python
+class WorkerRegistry:
+    def __init__(self) -> None
+```
+
+Key: `webcompy.worker._definition:WorkerRegistry` · Exports: `from webcompy import WorkerRegistry`, `from webcompy.worker import WorkerRegistry`
+
+Registry storing unique `WebWorker` declarations per application.
+
+#### Members
+
+**`get`** (method)
+
+```python
+def get(self, name: str) -> WebWorker | None
+```
+
+Return the registered worker for `name`, or `None` if absent.
+
+**Args:**
+
+- `name`: Logical name of the worker to resolve.
+
+**Returns:** The matching `WebWorker`, or `None`.
+
+**`names`** (method)
+
+```python
+def names(self) -> tuple[str, ...]
+```
+
+Return registered worker names in registration order.
+
+**Returns:** Tuple of registered worker names.
+
+**`register`** (method)
+
+```python
+def register(self, worker: WebWorker) -> WebWorker
+```
+
+Register a `WebWorker` instance under its unique name.
+
+**Args:**
+
+- `worker`: Worker declaration to register.
+
+**Returns:** The registered `WebWorker`.
+
+**Raises:**
+
+- `ValueError`: If the worker name is empty or already registered.
+
+### WorkerServer
+
+```python
+class WorkerServer:
+    def __init__(
+        self,
+        worker: WebWorker,
+        send: Callable[[str, tuple[bytes, ...]], None],
+        *,
+        task_runner: TaskRunner | None = None,
+    ) -> None
+```
+
+Key: `webcompy.worker._runtime:WorkerServer` · Exports: `from webcompy import WorkerServer`, `from webcompy.worker import WorkerServer`
+
+In-worker JSON-RPC dispatcher driving unary, batch, notify, and stream calls.
+
+**Args:**
+
+- `worker`: `WebWorker` declaration owning the bound procedures.
+- `send`: Callback invoked with `(serialized_frame, binary_buffers)` to transmit responses back to the main thread.
+- `task_runner`: Optional coroutine scheduler used to run asynchronous dispatch and stream tasks. Defaults to the worker task scheduler.
+
+#### Members
+
+**`close`** (method)
+
+```python
+def close(self) -> None
+```
+
+Cancel all active worker stream and dispatch tasks.
+
+**`handle_message`** (method)
+
+```python
+def handle_message(self, raw_frame: str, buffers: Sequence[bytes] = ()) -> None
+```
+
+Decode and dispatch an inbound frame from the main thread.
+
+**Args:**
+
+- `raw_frame`: JSON-serialized outer frame carrying `"rpc"` and optional `"bin"` pointers.
+- `buffers`: Ordered sequence of transferred binary buffers.
 
 ## Internationalization (i18n)
 
