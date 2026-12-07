@@ -79,6 +79,15 @@ def _aio_run_task(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
     decides how to proceed. Long-running coroutines (e.g. realtime pumps)
     that must be cancellable shall be scheduled through this helper.
     """
+    if IS_WORKER:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+        task = loop.create_task(coro)
+        _aio_run_worker_tasks.append(task)
+        task.add_done_callback(lambda t, _tasks=_aio_run_worker_tasks: _tasks.remove(t) if t in _tasks else None)
+        return task
 
     def _fallback(c: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
         try:

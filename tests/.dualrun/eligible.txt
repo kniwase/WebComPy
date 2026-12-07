@@ -103,3 +103,5 @@ tests/test_use_theme_imports.py
 tests/test_utils.py
 tests/test_virtual_dom.py
 tests/test_virtual_dom_selector.py
+tests/test_worker_client_and_runtime.py
+tests/test_worker_testing.py

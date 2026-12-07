@@ -539,6 +539,7 @@ See https://webcompy.net/llms.txt for LLM-readable API documentation.
 
 - `config`: The `WebComPyAppConfig` of this application.
 - `rpc`: The `ProcedureRegistry` used to register RPC procedures.
+- `workers`: The `WorkerRegistry` tracking declared Web Workers.
 - `profile_data`: Mapping of phase names to timestamps when profiling is enabled, `None` otherwise.
 - `di_scope`: DI scope of the active render context; raises `AttributeError` without an active context.
 - `router`: The configured `Router`, or `None` when unset.
@@ -875,6 +876,17 @@ Merge data into the head VDOM, deferring the call until a render context exists.
 **Args:**
 
 - `head`: Head data merged into the current head.
+
+**`workers`** (property)
+
+```python
+@property
+def workers(self) -> WorkerRegistry
+```
+
+Return the Web Worker registry of this application lazily.
+
+**Returns:** The `WorkerRegistry` for registering and resolving Web Workers.
 
 ### WebComPyAppConfig
 

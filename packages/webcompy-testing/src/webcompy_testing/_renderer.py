@@ -6,6 +6,7 @@ import contextvars
 from typing import TYPE_CHECKING
 
 from webcompy import logging
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.ports._keys import (
     ASYNC_SCHEDULER_PORT_KEY,
@@ -17,7 +18,9 @@ from webcompy.ports._keys import (
     MEDIA_QUERY_PORT_KEY,
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
+    WORKER_PORT_KEY,
 )
+from webcompy.worker._composable import _WorkerClientPool
 from webcompy_server.ports import VirtualDOMNode
 from webcompy_testing._asgi import format_html
 from webcompy_testing._ports import (
@@ -32,9 +35,23 @@ from webcompy_testing._ports import (
     FakeWebSocketPort,
 )
 from webcompy_testing._utils import run_sync
+from webcompy_testing._worker import InProcessWorkerPort
 
 if TYPE_CHECKING:
     from webcompy.components._generator import ComponentGenerator
+
+
+def _make_worker_pool() -> _WorkerClientPool:
+    return _WorkerClientPool()
+
+
+def _has_provider(scope: DIScope | None, key: object) -> bool:
+    cur = scope
+    while cur is not None:
+        if key in cur._providers:
+            return True
+        cur = cur._parent
+    return False
 
 
 class TestRendererResult:
@@ -60,6 +77,8 @@ class TestRendererResult:
         event_source_port: ``FakeEventSourcePort`` installed for the
             render, or ``None``.
         websocket_port: ``FakeWebSocketPort`` installed for the render,
+            or ``None``.
+        worker_port: ``InProcessWorkerPort`` installed for the render,
             or ``None``.
 
     """
@@ -180,6 +199,9 @@ class TestRendererResult:
 
     def close(self) -> None:
         """Dispose the DI scope and reset the active scope token."""
+        raw_pool = self._scope._providers.get(_WORKER_CLIENT_POOL_KEY)
+        if raw_pool is not None and not callable(raw_pool):
+            raw_pool.dispose()
         self._scope.dispose()
         if self._di_token is not None:
             try:
@@ -218,6 +240,11 @@ class TestRendererResult:
     def websocket_port(self) -> FakeWebSocketPort | None:
         """Return the ``FakeWebSocketPort`` installed for the render."""
         return self._scope.inject(WEBSOCKET_PORT_KEY, default=None)
+
+    @property
+    def worker_port(self) -> InProcessWorkerPort | None:
+        """Return the ``InProcessWorkerPort`` installed for the render."""
+        return self._scope.inject(WORKER_PORT_KEY, default=None)
 
 
 class TestRenderer:
@@ -268,6 +295,10 @@ class TestRenderer:
             scope.provide(TRANSITION_PORT_KEY, FakeTransitionPort())
             scope.provide(MEDIA_QUERY_PORT_KEY, FakeMediaQueryPort())
             scope.provide(WEBSOCKET_PORT_KEY, FakeWebSocketPort())
+            if not _has_provider(parent_scope, WORKER_PORT_KEY):
+                scope.provide(WORKER_PORT_KEY, InProcessWorkerPort())
+            if not _has_provider(parent_scope, _WORKER_CLIENT_POOL_KEY):
+                scope.provide(_WORKER_CLIENT_POOL_KEY, _make_worker_pool)
             scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
             scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
             scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())

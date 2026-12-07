@@ -4882,6 +4882,36 @@ Open a websocket connection.
 
 **Returns:** No-op connection.
 
+### ServerWorkerPort
+
+```python
+class ServerWorkerPort(WorkerPort)
+```
+
+Key: `webcompy_server.ports._worker:ServerWorkerPort` · Exports: `from webcompy_server.ports import ServerWorkerPort`
+
+Server-side no-op `WorkerPort`.
+
+**Attributes:**
+
+- `noop`: Always `True` for SSR no-op ports.
+
+#### Members
+
+**`spawn`** (async_method)
+
+```python
+async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection
+```
+
+Return a closed no-op connection without spawning a worker.
+
+**Args:**
+
+- `worker`: Worker descriptor.
+
+**Returns:** No-op `ServerWorkerConnection`.
+
 ### TRANSITION_PORT_KEY
 
 ```python
@@ -5462,6 +5492,189 @@ def open(
 ```
 
 Open a WebSocket connection for `url` and `protocols`.
+
+### WORKER_PORT_KEY
+
+```python
+WORKER_PORT_KEY: InjectKey[WorkerPort] = InjectKey('webcompy-port-worker')
+```
+
+Key: `webcompy.ports._keys:WORKER_PORT_KEY` · Exports: `from webcompy.ports import WORKER_PORT_KEY`
+
+Injection key for the `WorkerPort` implementation.
+
+### WorkerConnection
+
+```python
+class WorkerConnection(ABC)
+```
+
+Key: `webcompy.ports._worker:WorkerConnection` · Exports: `from webcompy.ports import WorkerConnection`
+
+Active bidirectional messaging handle to a spawned Web Worker.
+
+Frames consist of a serialized control string paired with an ordered tuple of detached binary buffers transferred alongside the frame.
+
+**Attributes:**
+
+- `noop`: Whether this connection is an SSR no-op placeholder.
+- `ready`: Whether the connection is ready to exchange messages.
+
+#### Members
+
+**`close`** (async_method)
+
+```python
+async def close(self) -> None
+```
+
+Terminate or detach the connection and release its listeners.
+
+**`noop`** (property)
+
+```python
+@property
+def noop(self) -> bool
+```
+
+Whether this connection is an SSR no-op placeholder.
+
+**Returns:** `True` for server no-op connections, `False` otherwise.
+
+**`on_error`** (method)
+
+```python
+def on_error(self, callback: Callable[[Exception], None]) -> None
+```
+
+Register the callback invoked when the worker reports a fatal error.
+
+**Args:**
+
+- `callback`: Callable receiving the error instance.
+
+**`on_message`** (method)
+
+```python
+def on_message(self, callback: Callable[[str, tuple[bytes, ...]], None]) -> None
+```
+
+Register the callback invoked for each inbound worker frame.
+
+**Args:**
+
+- `callback`: Callable receiving `(payload, buffers)` tuples.
+
+**`ready`** (property)
+
+```python
+@property
+def ready(self) -> bool
+```
+
+Whether the worker connection is ready to exchange messages.
+
+**Returns:** `True` while connected and open, `False` once closed.
+
+**`send`** (method)
+
+```python
+def send(self, payload: str, buffers: Sequence[bytes] = ()) -> None
+```
+
+Send an encoded frame paired with optional transferable buffers.
+
+**Args:**
+
+- `payload`: Serialized JSON frame payload string.
+- `buffers`: Ordered binary buffers referenced by the payload.
+
+### WorkerDescriptor
+
+```python
+class WorkerDescriptor(Protocol)
+```
+
+Key: `webcompy.ports._worker:WorkerDescriptor` · Exports: `from webcompy.ports import WorkerDescriptor`
+
+Minimal structural description of a Web Worker target.
+
+Allows port implementations to spawn workers without importing concrete worker definition classes from the worker runtime subpackage.
+
+**Attributes:**
+
+- `name`: Logical unique name identifying the worker.
+- `script`: Worker entry script URL or path, if configured.
+- `entrypoint`: Dotted import specification of the worker handler module.
+- `config`: Optional PyScript worker configuration mapping.
+
+#### Members
+
+**`config`** (property)
+
+```python
+@property
+def config(self) -> Mapping[str, Any] | None
+```
+
+Return the optional PyScript configuration mapping.
+
+**`entrypoint`** (property)
+
+```python
+@property
+def entrypoint(self) -> str
+```
+
+Return the worker entrypoint module specification.
+
+**`name`** (property)
+
+```python
+@property
+def name(self) -> str
+```
+
+Return the logical unique name of the worker.
+
+**`script`** (property)
+
+```python
+@property
+def script(self) -> str | None
+```
+
+Return the worker entry script URL or `None` if unset.
+
+### WorkerPort
+
+```python
+class WorkerPort(ABC)
+```
+
+Key: `webcompy.ports._worker:WorkerPort` · Exports: `from webcompy.ports import WorkerPort`
+
+Port interface for spawning Web Worker connections.
+
+**Attributes:**
+
+- `noop`: Whether this port operates as an SSR no-op placeholder.
+
+#### Members
+
+**`spawn`** (async_method)
+
+```python
+async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection
+```
+
+Spawn or connect to a worker described by `worker`.
+
+**Args:**
+
+- `worker`: Descriptor specifying worker identity, script, and config.
+
+**Returns:** An open `WorkerConnection` ready for messaging.
 
 <!-- generated:end -->
 

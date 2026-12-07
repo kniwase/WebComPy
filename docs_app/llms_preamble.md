@@ -16,7 +16,7 @@
 - Create reactive state via `use_state` / `use_reactive_list` / `use_reactive_dict` inside component setup functions when SSR-to-browser value transfer is needed.
 - No JavaScript build step or Node.js bundler is required for WebComPy applications.
 - Keep server/build configuration (`WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`) in `webcompy_config.py`; keep browser-visible runtime config (`WebComPyAppConfig`) in your app module so server-only code never enters the browser wheel.
-- Prefer typed RPC contracts (`Procedure`, `StreamingProcedure`, `Subscription`) bound to `app.rpc` (`ProcedureRegistry`) and called via `RpcHttpClient` / `RpcWsClient` over ad-hoc untyped RPC endpoints.
+- Prefer typed RPC contracts (`Procedure`, `StreamingProcedure`, `Subscription`) bound to `app.rpc` (`ProcedureRegistry`) and called via `RpcHttpClient` / `RpcWsClient` over ad-hoc untyped RPC endpoints, and use `webcompy.worker` (`WebWorker`, `use_worker`, `run_worker`) for background PyScript Web Worker RPC with zero-copy `bytes`/`bytearray`/`memoryview` transfers and `InProcessWorkerPort` (`webcompy_testing`) in tests.
 
 **Minimal working example**
 
@@ -59,8 +59,9 @@ Serve locally with `uv run python -m webcompy start --dev`, materialize deployab
 | Routing & DI | `webcompy.router`, `webcompy.di` | `Router`, `RouterLink`, `RouterView`, `RouterContext`, `use_router`, `lazy`, `InjectKey`, `provide`, `inject` | History/hash SPA routing, lazy routes, scoped dependency injection |
 | Async, HTTP & Forms | `webcompy.components`, `webcompy.ajax`, `webcompy.forms` | `use_async_result`, `use_async`, `HttpClient`, `Response`, `from_json`, `Field`, `Form`, `use_field`, `use_form`, `required`, `email` | Async setup data, typed HTTP client, reactive fields and validation |
 | Realtime & RPC | `webcompy.realtime`, `webcompy.rpc` | `use_event_source`, `use_websocket`, `Procedure`, `StreamingProcedure`, `Subscription`, `RpcHttpClient`, `RpcWsClient`, `ProcedureRegistry`, `batch`, `notify` | Shared SSE/WebSocket composables and contract-first typed JSON-RPC |
+| Web Workers | `webcompy.worker` | `WebWorker`, `WorkerRegistry`, `WorkerClient`, `WorkerServer`, `use_worker`, `run_worker` | PyScript Web Worker runtime, pooled component composables, binary Transferable JSON-RPC |
 | UI & i18n | `webcompy.ui`, `webcompy.ui.code_block`, `webcompy.i18n` | `CodeBlock`, `Input`, `Select`, `Modal`, `Drawer`, `Dropdown`, `Tabs`, `Alert`, `Card`, `Spinner`, `use_i18n`, `I18nManager` | First-party accessible UI primitives and SSR-consistent internationalization |
-| Server, CLI & Testing | `webcompy_server`, `webcompy_cli`, `webcompy_cli.config`, `webcompy_testing` | `configure_server_context`, `generate_html`, `create_asgi_app`, `create_prebuilt_asgi_app`, `prebuild_app`, `generate_static_site`, `run_server`, `PrebuildManifest`, `WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`, `PWAConfig`, `TestRenderer`, `create_test_asgi_app`, `render_app_html` | ASGI embedding, dev/prod/prebuilt server, SSG export, headless component & ASGI testing |
+| Server, CLI & Testing | `webcompy_server`, `webcompy_cli`, `webcompy_cli.config`, `webcompy_testing` | `configure_server_context`, `generate_html`, `create_asgi_app`, `create_prebuilt_asgi_app`, `prebuild_app`, `generate_static_site`, `run_server`, `PrebuildManifest`, `WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`, `PWAConfig`, `TestRenderer`, `InProcessWorkerPort`, `create_test_asgi_app`, `render_app_html` | ASGI embedding, dev/prod/prebuilt server, SSG export, headless component, worker & ASGI testing |
 
 **Context bundles and Markdown endpoints**
 

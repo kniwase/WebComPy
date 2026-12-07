@@ -21,6 +21,7 @@ from webcompy.di._keys import (
     _COMPONENT_STORE_KEY,
     _PRE_PAINT_SIGNALS_KEY,
     _TELEPORT_REGISTRY_KEY,
+    _WORKER_CLIENT_POOL_KEY,
     RPC_REGISTRY_KEY,
 )
 from webcompy.di._scope import (
@@ -130,6 +131,13 @@ class RenderContext(ABC):
         self._di_scope.provide(RPC_REGISTRY_KEY, lambda: app.rpc)
         self._di_scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())
         self._di_scope.provide(_PRE_PAINT_SIGNALS_KEY, {})
+
+        def _make_worker_pool():
+            from webcompy.worker._composable import _WorkerClientPool
+
+            return _WorkerClientPool()
+
+        self._di_scope.provide(_WORKER_CLIENT_POOL_KEY, _make_worker_pool)
 
         self._router = None
         if app._router:
@@ -584,6 +592,11 @@ class RenderContext(ABC):
         self._di_scope_token = None
         if di_scope._token is not None:
             di_scope._token = None
+        raw_worker_pool = di_scope._providers.get(_WORKER_CLIENT_POOL_KEY)
+        if raw_worker_pool is not None and not callable(raw_worker_pool):
+            dispose_fn = getattr(raw_worker_pool, "dispose", None)
+            if callable(dispose_fn):
+                dispose_fn()
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
         if root is not None:
@@ -687,6 +700,7 @@ class BrowserRenderContext(RenderContext):
             RESOURCE_PORT_KEY,
             TRANSITION_PORT_KEY,
             WEBSOCKET_PORT_KEY,
+            WORKER_PORT_KEY,
         )
 
         assert self._di_scope is not None
@@ -754,6 +768,11 @@ class BrowserRenderContext(RenderContext):
 
             return BrowserWebSocketPort()
 
+        def _make_worker_port():
+            from webcompy.ports._browser._worker import BrowserWorkerPort
+
+            return BrowserWorkerPort()
+
         def _make_fetch_middleware():
             from webcompy.ports._middleware import FetchMiddlewareRegistry
 
@@ -773,6 +792,7 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(MARKDOWN_PORT_KEY, _make_markdown_port)
         self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
         self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
+        self._di_scope.provide(WORKER_PORT_KEY, _make_worker_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 

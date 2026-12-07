@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from webcompy.app.styles import PrePaintStyle
     from webcompy.rpc._registry import ProcedureRegistry
     from webcompy.signal import Computed
+    from webcompy.worker._definition import WorkerRegistry
 
 
 class WebComPyApp:
@@ -42,6 +43,7 @@ class WebComPyApp:
     Attributes:
         config: The ``WebComPyAppConfig`` of this application.
         rpc: The ``ProcedureRegistry`` used to register RPC procedures.
+        workers: The ``WorkerRegistry`` tracking declared Web Workers.
         profile_data: Mapping of phase names to timestamps when profiling
             is enabled, ``None`` otherwise.
         di_scope: DI scope of the active render context; raises
@@ -100,6 +102,7 @@ class WebComPyApp:
         self._server_resource_port: Any = None
         self._ssg_full_text_resources: dict[str, bytes] | None = None
         self._rpc_registry: ProcedureRegistry | None = None
+        self._worker_registry: WorkerRegistry | None = None
 
     @property
     def config(self) -> WebComPyAppConfig:
@@ -124,6 +127,20 @@ class WebComPyApp:
 
             self._rpc_registry = ProcedureRegistry(base_url=self._config.base_url)
         return self._rpc_registry
+
+    @property
+    def workers(self) -> WorkerRegistry:
+        """Return the Web Worker registry of this application lazily.
+
+        Returns:
+            The ``WorkerRegistry`` for registering and resolving Web Workers.
+
+        """
+        if self._worker_registry is None:
+            from webcompy.worker._definition import WorkerRegistry
+
+            self._worker_registry = WorkerRegistry()
+        return self._worker_registry
 
     @property
     def profile_data(self) -> dict[str, float] | None:

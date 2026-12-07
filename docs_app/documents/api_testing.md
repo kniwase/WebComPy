@@ -1177,6 +1177,197 @@ Format raw HTML for readable output.
 
 **Returns:** Pretty-printed HTML string produced by BeautifulSoup.
 
+### InProcessWorkerConnection
+
+```python
+class InProcessWorkerConnection(WorkerConnection):
+    def __init__(self, port: InProcessWorkerPort, worker: WebWorker) -> None
+```
+
+Key: `webcompy_testing._worker:InProcessWorkerConnection` · Exports: `from webcompy_testing import InProcessWorkerConnection`
+
+In-process worker connection routing frames to a `WorkerServer`.
+
+Drives the real `webcompy.worker` binary sidecar framing and `webcompy.rpc._dispatch` execution loop without spawning browser workers.
+
+**Args:**
+
+- `port`: Owning `InProcessWorkerPort` tracking connection state.
+- `worker`: Target `WebWorker` declaration handling inbound calls.
+
+**Attributes:**
+
+- `noop`: Whether this connection runs in SSR no-op mode.
+- `worker_name`: Logical name of the backing worker declaration.
+- `server`: Backing `WorkerServer` dispatcher instance.
+- `ready`: Whether the connection is ready to exchange messages.
+- `sent_frames`: Ordered `(payload, buffers)` tuples sent to the worker.
+- `received_frames`: Ordered `(payload, buffers)` tuples received from the worker.
+
+#### Members
+
+**`close`** (async_method)
+
+```python
+async def close(self) -> None
+```
+
+Terminate the in-process connection and release listeners.
+
+**`noop`** (property)
+
+```python
+@property
+def noop(self) -> bool
+```
+
+Whether this connection is an SSR no-op placeholder.
+
+**`on_error`** (method)
+
+```python
+def on_error(self, callback: Callable[[Exception], None]) -> None
+```
+
+Register the callback invoked when a worker error is simulated.
+
+**Args:**
+
+- `callback`: Callable receiving the error instance.
+
+**`on_message`** (method)
+
+```python
+def on_message(self, callback: Callable[[str, tuple[bytes, ...]], None]) -> None
+```
+
+Register the callback invoked for each inbound worker frame.
+
+**Args:**
+
+- `callback`: Callable receiving `(payload, buffers)` tuples.
+
+**`ready`** (property)
+
+```python
+@property
+def ready(self) -> bool
+```
+
+Whether the worker connection is ready to exchange messages.
+
+**`send`** (method)
+
+```python
+def send(self, payload: str, buffers: Sequence[bytes] = ()) -> None
+```
+
+Deliver an encoded main-to-worker frame to the in-process server.
+
+**Args:**
+
+- `payload`: Serialized JSON frame payload string.
+- `buffers`: Ordered binary buffers referenced by the payload.
+
+**Raises:**
+
+- `WebComPyException`: If the connection has already closed.
+
+**`server`** (property)
+
+```python
+@property
+def server(self) -> WorkerServer
+```
+
+Return the in-process `WorkerServer` instance.
+
+**`worker_name`** (property)
+
+```python
+@property
+def worker_name(self) -> str
+```
+
+Return the logical name of the backing worker.
+
+### InProcessWorkerPort
+
+```python
+class InProcessWorkerPort(WorkerPort):
+    def __init__(self, *, noop: bool = False) -> None
+```
+
+Key: `webcompy_testing._worker:InProcessWorkerPort` · Exports: `from webcompy_testing import InProcessWorkerPort`
+
+In-process `WorkerPort` executing `WebWorker` handlers directly.
+
+Tracks spawned worker names, maintains open connections, allows overriding worker declarations via `register`, and simulates worker crashes via `fail_worker`.
+
+**Args:**
+
+- `noop`: When `True`, behave like SSR no-op mode without running frames.
+
+**Attributes:**
+
+- `noop`: Whether this port runs in SSR no-op mode.
+- `spawn_calls`: Recorded worker names requested via `spawn`.
+- `active_connections`: Currently open in-process worker connections.
+
+#### Members
+
+**`active_connections`** (property)
+
+```python
+@property
+def active_connections(self) -> list[InProcessWorkerConnection]
+```
+
+Return currently open in-process worker connections.
+
+**`fail_worker`** (method)
+
+```python
+def fail_worker(self, name: str, error: Exception | None = None) -> None
+```
+
+Simulate a crash or startup failure for `name`.
+
+**Args:**
+
+- `name`: Logical name of the target worker.
+- `error`: Exception instance to deliver. Defaults to a `WebComPyException`.
+
+**`register`** (method)
+
+```python
+def register(self, worker: WebWorker) -> None
+```
+
+Register a `WebWorker` declaration for in-process spawning.
+
+**Args:**
+
+- `worker`: Worker instance providing bound procedures and name.
+
+**`spawn`** (async_method)
+
+```python
+async def spawn(self, worker: WorkerDescriptor) -> InProcessWorkerConnection
+```
+
+Spawn an in-process connection to `worker`.
+
+**Args:**
+
+- `worker`: Worker descriptor identifying the target worker.
+
+**Returns:** An open `InProcessWorkerConnection` bound to the worker.
+
+**Raises:**
+
+- `WebComPyException`: If `worker.name` is not registered and `worker` is not a `WebWorker`.
+
 ### mock_app_run
 
 ```python
@@ -1332,6 +1523,7 @@ Provides query helpers and accessors for fake ports installed during rendering.
 - `media_query_port`: `FakeMediaQueryPort` installed for the render, or `None`.
 - `event_source_port`: `FakeEventSourcePort` installed for the render, or `None`.
 - `websocket_port`: `FakeWebSocketPort` installed for the render, or `None`.
+- `worker_port`: `InProcessWorkerPort` installed for the render, or `None`.
 
 #### Members
 
@@ -1483,6 +1675,15 @@ def websocket_port(self) -> FakeWebSocketPort | None
 ```
 
 Return the `FakeWebSocketPort` installed for the render.
+
+**`worker_port`** (property)
+
+```python
+@property
+def worker_port(self) -> InProcessWorkerPort | None
+```
+
+Return the `InProcessWorkerPort` installed for the render.
 
 ## Browser Test Runner
 

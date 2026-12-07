@@ -215,3 +215,60 @@ class TestAioRunWorker:
             monkeypatch.undo()
             importlib.reload(env_mod)
             importlib.reload(aio_mod)
+
+    @pytest.mark.asyncio
+    async def test_aio_run_task_schedules_tracked_task_when_is_worker_true(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        import webcompy.aio._aio as aio_mod
+
+        monkeypatch.setattr(aio_mod, "IS_WORKER", True)
+        scope = DIScope()
+        scope.dispose()
+        token = _active_di_scope.set(scope)
+        try:
+            gate = asyncio.Event()
+            done_flag = False
+
+            async def _worker_job() -> str:
+                nonlocal done_flag
+                await gate.wait()
+                done_flag = True
+                return "done"
+
+            with caplog.at_level(logging.WARNING, logger="uvicorn"):
+                task = aio_mod._aio_run_task(_worker_job())
+
+            assert task is not None
+            assert task in aio_mod._aio_run_worker_tasks
+            assert not any("outside render context" in record.message for record in caplog.records)
+
+            gate.set()
+            result = await task
+            await asyncio.sleep(0)
+            assert result == "done"
+            assert done_flag is True
+            assert task not in aio_mod._aio_run_worker_tasks
+        finally:
+            _active_di_scope.reset(token)
+
+    def test_aio_run_task_in_worker_without_running_loop_returns_none(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        import webcompy.aio._aio as aio_mod
+
+        monkeypatch.setattr(aio_mod, "IS_WORKER", True)
+
+        async def _noop() -> None:
+            return None
+
+        coro = _noop()
+        try:
+            task = aio_mod._aio_run_task(coro)
+        finally:
+            if task is None:
+                coro.close()
+        assert task is None
