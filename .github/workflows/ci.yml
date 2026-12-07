@@ -838,7 +838,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OPENCODE_CONFIG_CONTENT: ${{ secrets.OPENCODE_CONFIG_CONTENT }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_API_URL: ${{ secrets.OPENCODE_API_URL }}
           OPENCODE_MODEL: ${{ secrets.OPENCODE_MODEL }}
           OPENCODE_EFFORT: ${{ secrets.OPENCODE_EFFORT }}
           OPENCODE_PROVIDER_API_KEY: ${{ secrets.OPENCODE_PROVIDER_API_KEY }}
