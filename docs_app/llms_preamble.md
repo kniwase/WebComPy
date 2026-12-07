@@ -16,7 +16,7 @@
 - Create reactive state via `use_state` / `use_reactive_list` / `use_reactive_dict` inside component setup functions when SSR-to-browser value transfer is needed.
 - No JavaScript build step or Node.js bundler is required for WebComPy applications.
 - Keep server/build configuration (`WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`) in `webcompy_config.py`; keep browser-visible runtime config (`WebComPyAppConfig`) in your app module so server-only code never enters the browser wheel.
-- Prefer typed RPC contracts (`Procedure`, `StreamingProcedure`, `Subscription`) bound to `app.rpc` (`ProcedureRegistry`) and called via `RpcHttpClient` / `RpcWsClient` over ad-hoc untyped RPC endpoints, and use `webcompy.worker` (`WebWorker`, `use_worker`, `run_worker`) for background PyScript Web Worker RPC with zero-copy `bytes`/`bytearray`/`memoryview` transfers and `InProcessWorkerPort` (`webcompy_testing`) in tests.
+- Prefer typed RPC contracts (`Procedure`, `StreamingProcedure`, `Subscription`) bound to `app.rpc` (`ProcedureRegistry`) and called via `RpcHttpClient` / `RpcWsClient` over ad-hoc untyped RPC endpoints, and use `webcompy.worker` (`WebWorker`, `use_worker`, `run_worker`) registered via `app.workers.register(...)` (with `entrypoint="<module>:<attr>"` for automatic CLI/SSR/SSG/prebuild bootstrap generation under `/_webcompy-worker/`) for background PyScript Web Worker RPC with zero-copy `bytes`/`bytearray`/`memoryview` transfers and `InProcessWorkerPort` (`webcompy_testing`) in tests.
 
 **Minimal working example**
 
