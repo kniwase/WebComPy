@@ -716,6 +716,13 @@ def test_demo_shell_supports_zip_files_inheritance():
     assert '"./*"' in shell_html
 
 
+def test_demo_shell_waits_for_loading_parent_py_config():
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert 'readyState === "loading"' in shell_html
+    assert "DOMContentLoaded" in shell_html
+    assert "bootDemo" in shell_html
+
+
 def test_routing_demo_initial_path_and_component_scoped_styles():
     with mock_app_run():
         from static._demos.routing.app import (
