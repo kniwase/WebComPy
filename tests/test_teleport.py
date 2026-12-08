@@ -2053,3 +2053,93 @@ class TestTeleportLiveDOMAnchoring:
         assert inline_tp._inline is True
         assert inline_tp._is_remote_teleport_target is False
         assert inline_child._is_remote_teleport_target is False
+
+    def test_same_dom_node_treats_falsy_jsnull_like_objects_as_not_equal(self) -> None:
+        from webcompy.elements.types._teleport import _same_dom_node
+
+        class _FakeJsNull:
+            def __bool__(self) -> bool:
+                return False
+
+            def __eq__(self, other: object) -> bool:
+                return isinstance(other, _FakeJsNull)
+
+        n1 = _FakeJsNull()
+        n2 = _FakeJsNull()
+        real_node = FakeDOMNode("div")
+        assert n1 == n2
+        assert _same_dom_node(n1, n2) is False  # type: ignore[arg-type]
+        assert _same_dom_node(n1, real_node) is False  # type: ignore[arg-type]
+        assert _same_dom_node(None, None) is False
+        assert _same_dom_node(real_node, real_node) is True
+
+    @pytest.mark.asyncio
+    async def test_ssr_empty_middle_teleport_preserves_anchor_after_interleaved_external_node(
+        self, monkeypatch, fake_browser_full
+    ):
+        from webcompy.di import inject
+        from webcompy.elements import Transition
+        from webcompy.elements.types._teleport import block_end_data, block_start_data
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+
+        page_div = FakeDOMNode("div")
+        page_div.setAttribute("id", "webcompy-app")
+        page_div.__webcompy_prerendered_node__ = True
+        a0 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a1 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a2 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        for n in (a0, a1, a2):
+            n.__webcompy_prerendered_node__ = True
+            page_div.appendChild(n)
+        body.appendChild(page_div)
+
+        start0 = dom_port.create_comment(block_start_data(0, "body"))
+        tp0_node = dom_port.create_element("div")
+        tp0_node.setAttribute("id", "tp0-el")
+        end0 = dom_port.create_comment(block_end_data(0))
+        ext_mid = dom_port.create_element("div")
+        ext_mid.setAttribute("id", "ext-mid")
+        start1 = dom_port.create_comment(block_start_data(1, "body"))
+        end1 = dom_port.create_comment(block_end_data(1))
+        ext_after = dom_port.create_element("div")
+        ext_after.setAttribute("id", "ext-after")
+        start2 = dom_port.create_comment(block_start_data(2, "body"))
+        tp2_node = dom_port.create_element("div")
+        tp2_node.setAttribute("id", "tp2-el")
+        end2 = dom_port.create_comment(block_end_data(2))
+
+        for n in (start0, tp0_node, end0, ext_mid, start1, end1, ext_after, start2, tp2_node, end2):
+            n.__webcompy_prerendered_node__ = True
+            body.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = page_div
+        root._mounted = True
+
+        open1 = Signal(False)
+        tp0 = Teleport({"to": "body"}, html.DIV({"id": "tp0-el"}, "first"))
+        tp1 = Teleport(
+            {"to": "body"},
+            Transition(
+                {"name": "mid", "duration": 0},
+                lambda: html.DIV({"id": "tp1-el"}, "middle") if open1.value else None,
+            ),
+        )
+        tp2 = Teleport({"to": "body"}, html.DIV({"id": "tp2-el"}, "third"))
+        for idx, tp in enumerate((tp0, tp1, tp2)):
+            tp._parent = root
+            tp._node_idx = idx
+            tp._hydrate_node()
+
+        await tp0._render()
+        await tp1._render()
+        await tp2._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        open1.value = True
+        ids = [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)]
+        assert ids == ["webcompy-app", "tp0-el", "ext-mid", "tp1-el", "ext-after", "tp2-el"]

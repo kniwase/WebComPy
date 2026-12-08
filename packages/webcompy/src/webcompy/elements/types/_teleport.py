@@ -56,7 +56,7 @@ class _TargetEntry:
 
 
 def _same_dom_node(a: DOMNode | None, b: DOMNode | None) -> bool:
-    if a is None or b is None:
+    if not a or not b:
         return False
     return a is b or bool(a == b)
 
@@ -406,7 +406,7 @@ class TeleportElement(DynamicElement):
                 parent_node.replaceChild(node, self._remount_to)
                 self._remount_to = None
             self._mounted = True
-        elif node.parentNode is None:
+        elif not node.parentNode:
             parent_node = self._parent._get_node()
             if parent_node.childNodes.length <= self._node_idx:
                 parent_node.appendChild(node)
@@ -439,7 +439,7 @@ class TeleportElement(DynamicElement):
         if not self._resolved:
             self._resolve_target()
         if self._inline:
-            if self._node_cache is not None and self._node_cache.parentNode is not None:
+            if self._node_cache is not None and self._node_cache.parentNode:
                 self._node_cache.remove()
             if not self._children_rendered:
                 self._children_rendered = True
@@ -672,23 +672,24 @@ class TeleportElement(DynamicElement):
                         if end_indices[k] is not None:
                             preceding_end = end_indices[k]
                             break
-                    if preceding_end is not None:
+                    following_start: int | None = None
+                    for j in range(i + 1, len(teleports)):
+                        if first_indices[j] is not None:
+                            following_start = first_indices[j]
+                            break
+                    anchor_idx = self._resolve_anchor_index(target, tp, child_nodes, registry)
+                    if anchor_idx is not None:
+                        base = anchor_idx
+                        if preceding_end is not None:
+                            base = max(base, preceding_end)
+                        if following_start is not None:
+                            base = min(base, following_start)
+                    elif preceding_end is not None:
                         base = preceding_end
+                    elif following_start is not None:
+                        base = following_start
                     else:
-                        following_start: int | None = None
-                        for j in range(i + 1, len(teleports)):
-                            if first_indices[j] is not None:
-                                following_start = first_indices[j]
-                                break
-                        anchor_idx = self._resolve_anchor_index(target, tp, child_nodes, registry)
-                        if following_start is not None and anchor_idx is not None:
-                            base = min(anchor_idx, following_start)
-                        elif following_start is not None:
-                            base = following_start
-                        elif anchor_idx is not None:
-                            base = anchor_idx
-                        else:
-                            base = len(child_nodes)
+                        base = len(child_nodes)
 
                 idx = base
                 for child in tp._children:

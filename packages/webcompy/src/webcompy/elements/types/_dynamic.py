@@ -275,10 +275,10 @@ def _reposition_node(element: ElementAbstract, new_index: int) -> None:
     if node is None:
         return
     parent = node.parentNode
-    if parent is None and not isinstance(element, DynamicElement):
+    if not parent and not isinstance(element, DynamicElement):
         with suppress(AttributeError):
             parent = element._parent._get_node()
-    if parent is None or not parent:
+    if not parent:
         return
     if new_index < parent.childNodes.length:
         target = parent.childNodes[new_index]

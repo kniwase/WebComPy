@@ -85,7 +85,7 @@ class ElementAbstract(SignalReceivable):
                 parent_node.replaceChild(node, self._remount_to)
                 self._remount_to = None
             self._mounted = True
-        elif self._mounted and (node := self._get_node()) and node.parentNode is None:
+        elif self._mounted and (node := self._get_node()) and not node.parentNode:
             parent = self._parent
             if getattr(parent, "_is_remote_teleport_target", False):
                 parent._sync_remote_teleport_target()
