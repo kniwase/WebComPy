@@ -38,38 +38,106 @@ class _PendingTeleportEntry:
 
 
 @dataclass
-class _BlockSlot:
-    """Client-side bookkeeping for one teleported block under a target."""
+class _SlotAnchors:
+    """Live DOM sibling anchors captured when claiming a server-emitted block."""
 
     ordinal: int
-    base: int
-    teleport: TeleportElement | None = field(default=None)
+    following_anchors: list[DOMNode] = field(default_factory=list)
+    preceding_anchor: DOMNode | None = field(default=None)
+
+
+@dataclass
+class _TargetEntry:
+    """Per-target registration and anchor bookkeeping."""
+
+    target: DOMNode
+    teleports: list[TeleportElement] = field(default_factory=list)
+    slot_anchors: dict[int, _SlotAnchors] = field(default_factory=dict)
+
+
+def _same_dom_node(a: DOMNode | None, b: DOMNode | None) -> bool:
+    if a is None or b is None:
+        return False
+    return a is b or bool(a == b)
+
+
+def _index_of_child(children: list[DOMNode], target_child: DOMNode) -> int | None:
+    for index, candidate in enumerate(children):
+        if _same_dom_node(candidate, target_child):
+            return index
+    return None
 
 
 class _TeleportTargetRegistry:
     def __init__(self) -> None:
-        self._registrations: dict[int, list[TeleportElement]] = {}
+        self._targets: list[_TargetEntry] = []
         self._pending: list[_PendingTeleportEntry] = []
         self._next_ordinal = 0
         self._consumed: set[int] = set()
-        self._slots: dict[int, list[_BlockSlot]] = {}
+        self._reindexing_targets: list[DOMNode] = []
+
+    def _find_entry(self, target: DOMNode) -> _TargetEntry | None:
+        for entry in self._targets:
+            if _same_dom_node(entry.target, target):
+                return entry
+        return None
+
+    def _ensure_entry(self, target: DOMNode) -> _TargetEntry:
+        entry = self._find_entry(target)
+        if entry is None:
+            entry = _TargetEntry(target=target)
+            self._targets.append(entry)
+        return entry
 
     def register(self, target: DOMNode, teleport: TeleportElement) -> None:
-        registrations = self._registrations.setdefault(id(target), [])
-        if teleport not in registrations:
-            registrations.append(teleport)
+        entry = self._ensure_entry(target)
+        if teleport not in entry.teleports:
+            entry.teleports.append(teleport)
 
     def unregister(self, target: DOMNode, teleport: TeleportElement) -> None:
-        registrations = self._registrations.get(id(target))
-        if registrations is None:
+        entry = self._find_entry(target)
+        if entry is None:
             return
-        if teleport in registrations:
-            registrations.remove(teleport)
-        if not registrations:
-            del self._registrations[id(target)]
+        if teleport in entry.teleports:
+            entry.teleports.remove(teleport)
+        entry.slot_anchors.pop(id(teleport), None)
+        if not entry.teleports and not entry.slot_anchors:
+            self._targets.remove(entry)
 
     def shared_target_teleports(self, target: DOMNode) -> list[TeleportElement]:
-        return list(self._registrations.get(id(target), ()))
+        entry = self._find_entry(target)
+        return list(entry.teleports) if entry is not None else []
+
+    def set_slot_anchors(
+        self,
+        target: DOMNode,
+        teleport: TeleportElement,
+        anchors: _SlotAnchors,
+    ) -> None:
+        entry = self._ensure_entry(target)
+        entry.slot_anchors[id(teleport)] = anchors
+
+    def get_slot_anchors(
+        self,
+        target: DOMNode,
+        teleport: TeleportElement,
+    ) -> _SlotAnchors | None:
+        entry = self._find_entry(target)
+        if entry is None:
+            return None
+        return entry.slot_anchors.get(id(teleport))
+
+    def is_reindexing(self, target: DOMNode) -> bool:
+        return any(_same_dom_node(item, target) for item in self._reindexing_targets)
+
+    def enter_reindex(self, target: DOMNode) -> None:
+        self._reindexing_targets.append(target)
+
+    def exit_reindex(self, target: DOMNode) -> None:
+        for idx in range(len(self._reindexing_targets) - 1, -1, -1):
+            if _same_dom_node(self._reindexing_targets[idx], target):
+                self._reindexing_targets.pop(idx)
+                break
 
     def enqueue_pending(self, to: str, teleport: TeleportElement) -> int:
         """Record a server-side emission request and return its ordinal.
@@ -133,75 +201,38 @@ class _TeleportTargetRegistry:
         """
         self._consumed.add(ordinal)
 
-    def slots_for(self, target: DOMNode) -> list[_BlockSlot] | None:
-        """Return tracked slot ledger for ``target`` or ``None``.
 
-        Args:
-            target: Shared target node.
-
-        Returns:
-            Ordered slot ledger when any Teleport under this target has a
-            claimed/tracked block; otherwise ``None``.
-
-        """
-        return self._slots.get(id(target))
-
-    def ensure_slots(self, target: DOMNode) -> list[_BlockSlot]:
-        """Return (creating if absent) the ordered slot ledger for ``target``.
-
-        Args:
-            target: Shared target node.
-
-        Returns:
-            Ordered slot ledger list.
-
-        """
-        return self._slots.setdefault(id(target), [])
-
-    def set_slots(self, target: DOMNode, slots: list[_BlockSlot]) -> None:
-        """Replace the slot ledger for ``target``.
-
-        Args:
-            target: Shared target node.
-            slots: New ordered slot ledger.
-
-        Returns:
-            ``None``.
-
-        """
-        self._slots[id(target)] = slots
-
-    def drop_slots_if_empty(self, target: DOMNode) -> None:
-        """Remove the ledger for ``target`` when it holds no slots.
-
-        Args:
-            target: Shared target node.
-
-        Returns:
-            ``None``.
-
-        """
-        slots = self._slots.get(id(target))
-        if slots is not None and not slots:
-            del self._slots[id(target)]
+def _collect_mounted_direct_nodes(
+    target: DOMNode,
+    element: ElementAbstract,
+    acc: list[DOMNode],
+) -> None:
+    if isinstance(element, TeleportElement):
+        if element._inline:
+            for child in element._children:
+                _collect_mounted_direct_nodes(target, child, acc)
+            return
+        if not _same_dom_node(element._target_node, target):
+            node = element._node_cache
+            if node is not None and _same_dom_node(node.parentNode, target):
+                acc.append(node)
+            return
+        for child in element._children:
+            _collect_mounted_direct_nodes(target, child, acc)
+        return
+    if isinstance(element, DynamicElement):
+        for child in element._children:
+            _collect_mounted_direct_nodes(target, child, acc)
+        return
+    node = element._node_cache
+    if node is not None and _same_dom_node(node.parentNode, target):
+        acc.append(node)
 
 
 def _mounted_direct_count(target: DOMNode, element: ElementAbstract) -> int:
-    if isinstance(element, TeleportElement):
-        if element._inline:
-            return sum(_mounted_direct_count(target, child) for child in element._children)
-        if element._target_node is not target:
-            node = element._node_cache
-            if node is None or node.parentNode is not target:
-                return 0
-            return 1
-        return sum(_mounted_direct_count(target, child) for child in element._children)
-    if isinstance(element, DynamicElement):
-        return sum(_mounted_direct_count(target, child) for child in element._children)
-    node = element._node_cache
-    if node is None or node.parentNode is not target:
-        return 0
-    return 1
+    nodes: list[DOMNode] = []
+    _collect_mounted_direct_nodes(target, element, nodes)
+    return len(nodes)
 
 
 class _TeleportPropsOptional(TypedDict, total=False):
@@ -305,7 +336,6 @@ class TeleportElement(DynamicElement):
         self._ssr_ordinal = -1
         self._enqueued = False
         self._claimed_slot: int | None = None
-        self._claimed_anchor: DOMNode | None = None
         self._target_node: DOMNode | None = None
         self._inline = False
         self._resolved = False
@@ -326,6 +356,14 @@ class TeleportElement(DynamicElement):
         if self._inline:
             return sum(child._node_count for child in self._children)
         return 1
+
+    @property
+    def _is_remote_teleport_target(self) -> bool:
+        return not self._inline and self._target_node is not None
+
+    def _sync_remote_teleport_target(self) -> None:
+        if self._is_remote_teleport_target:
+            self._re_index_shared_target()
 
     def _on_set_parent(self) -> None:
         if self._pending_children:
@@ -423,21 +461,10 @@ class TeleportElement(DynamicElement):
                 if target is None:
                     return
                 self._children_rendered = True
-                anchor = self._claimed_anchor
-                if anchor is not None and anchor.parentNode is not target:
-                    anchor = None
-                if anchor is not None:
-                    idx = 0
-                    while idx < target.childNodes.length and target.childNodes[idx] is not anchor:
-                        idx += 1
-                else:
-                    idx = target.childNodes.length
                 for child in self._children:
-                    child._node_idx = idx
+                    self._re_index_shared_target()
                     if child._mounted is None:
                         await child._render()
-                    idx += child._node_count
-                self._claimed_anchor = None
             self._re_index_shared_target()
         self._parent._re_index_children(False)
 
@@ -466,16 +493,24 @@ class TeleportElement(DynamicElement):
             return
         registry.mark_consumed(self._ssr_ordinal)
         self._claimed_slot = slot
-        anchor = self._find_stable_following_anchor(target, slot)
-        if anchor is not None:
-            anchor.__webcompy_teleport_slot_boundary__ = True
-        self._claimed_anchor = anchor
-        slots = registry.ensure_slots(target)
-        slots.append(_BlockSlot(self._ssr_ordinal, slot, self))
-        slots.sort(key=lambda entry: entry.base)
+        following_anchors = self._collect_following_anchors(target, slot)
+        preceding_anchor = self._find_preceding_anchor(target, slot)
+        registry.set_slot_anchors(
+            target,
+            self,
+            _SlotAnchors(self._ssr_ordinal, following_anchors, preceding_anchor),
+        )
 
-    def _find_stable_following_anchor(self, target: DOMNode, slot: int) -> DOMNode | None:
+    @staticmethod
+    def _is_marker_comment(node: DOMNode) -> bool:
+        if getattr(node, "nodeType", 0) != 8:
+            return False
+        data = str(node.textContent or "")
+        return data.startswith((_BLOCK_START_PREFIX, _BLOCK_END_PREFIX))
+
+    def _collect_following_anchors(self, target: DOMNode, slot: int) -> list[DOMNode]:
         children = target.childNodes
+        anchors: list[DOMNode] = []
         depth = 0
         for index in range(slot, children.length):
             node = children[index]
@@ -485,9 +520,18 @@ class TeleportElement(DynamicElement):
                     depth += 1
                     continue
                 if data.startswith(_BLOCK_END_PREFIX):
-                    depth -= 1
+                    depth = max(0, depth - 1)
                     continue
             if depth > 0:
+                continue
+            anchors.append(node)
+        return anchors
+
+    def _find_preceding_anchor(self, target: DOMNode, slot: int) -> DOMNode | None:
+        children = target.childNodes
+        for index in range(min(slot, children.length) - 1, -1, -1):
+            node = children[index]
+            if self._is_marker_comment(node):
                 continue
             return node
         return None
@@ -566,6 +610,26 @@ class TeleportElement(DynamicElement):
             return
         self._re_index_shared_target()
 
+    def _resolve_anchor_index(
+        self,
+        target: DOMNode,
+        teleport: TeleportElement,
+        child_nodes: list[DOMNode],
+        registry: _TeleportTargetRegistry,
+    ) -> int | None:
+        anchors = registry.get_slot_anchors(target, teleport)
+        if anchors is None:
+            return None
+        for anchor in anchors.following_anchors:
+            idx = _index_of_child(child_nodes, anchor)
+            if idx is not None:
+                return idx
+        if anchors.preceding_anchor is not None:
+            prev_idx = _index_of_child(child_nodes, anchors.preceding_anchor)
+            if prev_idx is not None:
+                return prev_idx + 1
+        return None
+
     def _re_index_shared_target(self) -> None:
         target = self._target_node
         if target is None:
@@ -573,62 +637,68 @@ class TeleportElement(DynamicElement):
         registry = cast("_TeleportTargetRegistry", inject(_TELEPORT_REGISTRY_KEY, default=None))
         if registry is None:
             return
+        if registry.is_reindexing(target):
+            return
         teleports = registry.shared_target_teleports(target)
         if not teleports:
             return
-        slots = registry.slots_for(target)
-        measured: dict[int, int] = {id(tp): _mounted_direct_count(target, tp) for tp in teleports}
-        if slots is None:
-            base = target.childNodes.length - sum(measured.values())
-            self._assign_block_indices(target, teleports, measured, base)
-            return
-        ledger = [slot for slot in slots if slot.teleport is not None and id(slot.teleport) in measured]
-        untracked = [tp for tp in teleports if all(slot.teleport is not tp for slot in ledger)]
-        for teleport in untracked:
-            last_end = max((slot.base + measured.get(id(slot.teleport), 0) for slot in ledger), default=None)
-            anchor_base = (
-                target.childNodes.length - sum(measured.values())
-                if not ledger
-                else (last_end if last_end is not None else target.childNodes.length)
-            )
-            slot = _BlockSlot(-1, anchor_base, teleport)
-            ledger.append(slot)
-        registry.set_slots(target, ledger)
-        ledger.sort(key=lambda entry: entry.base)
-        position = ledger[0].base
-        ordered = []
-        for slot in ledger:
-            count = measured.get(id(slot.teleport), 0) if slot.teleport is not None else 0
-            slot.base = position
-            position += count
-            ordered.append(slot)
-        for slot in ordered:
-            if slot.teleport is None or id(slot.teleport) not in measured:
-                continue
-            idx = slot.base
-            for child in slot.teleport._children:
-                child._node_idx = idx
-                idx += _mounted_direct_count(target, child)
-            for child in slot.teleport._children:
-                if isinstance(child, DynamicElement):
-                    child._re_index_children(True)
+        registry.enter_reindex(target)
+        try:
+            child_nodes = [target.childNodes[i] for i in range(target.childNodes.length)]
+            first_indices: list[int | None] = []
+            end_indices: list[int | None] = []
+            for tp in teleports:
+                owned: list[DOMNode] = []
+                _collect_mounted_direct_nodes(target, tp, owned)
+                indices: list[int] = []
+                for node in owned:
+                    node_idx = _index_of_child(child_nodes, node)
+                    if node_idx is not None:
+                        indices.append(node_idx)
+                if indices:
+                    first_indices.append(min(indices))
+                    end_indices.append(max(indices) + 1)
+                else:
+                    first_indices.append(None)
+                    end_indices.append(None)
 
-    def _assign_block_indices(
-        self,
-        target: DOMNode,
-        teleports: list[TeleportElement],
-        measured: dict[int, int],
-        base: int,
-    ) -> None:
-        for teleport in teleports:
-            idx = base
-            for child in teleport._children:
-                child._node_idx = idx
-                idx += _mounted_direct_count(target, child)
-            for child in teleport._children:
-                if isinstance(child, DynamicElement):
-                    child._re_index_children(True)
-            base = idx
+            for i, tp in enumerate(teleports):
+                first_idx = first_indices[i]
+                if first_idx is not None:
+                    base = first_idx
+                else:
+                    preceding_end: int | None = None
+                    for k in range(i - 1, -1, -1):
+                        if end_indices[k] is not None:
+                            preceding_end = end_indices[k]
+                            break
+                    if preceding_end is not None:
+                        base = preceding_end
+                    else:
+                        following_start: int | None = None
+                        for j in range(i + 1, len(teleports)):
+                            if first_indices[j] is not None:
+                                following_start = first_indices[j]
+                                break
+                        anchor_idx = self._resolve_anchor_index(target, tp, child_nodes, registry)
+                        if following_start is not None and anchor_idx is not None:
+                            base = min(anchor_idx, following_start)
+                        elif following_start is not None:
+                            base = following_start
+                        elif anchor_idx is not None:
+                            base = anchor_idx
+                        else:
+                            base = len(child_nodes)
+
+                idx = base
+                for child in tp._children:
+                    child._node_idx = idx
+                    idx += _mounted_direct_count(target, child)
+                for child in tp._children:
+                    if isinstance(child, DynamicElement) and (not isinstance(child, TeleportElement) or child._inline):
+                        child._re_index_children(True)
+        finally:
+            registry.exit_reindex(target)
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True) -> None:
         self._cancel_pending_render_tasks()
