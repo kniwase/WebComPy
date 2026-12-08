@@ -86,6 +86,7 @@ class SwitchElement(DynamicElement):
         has_async = bool(self._children) and _subtree_has_async_setup(self)
         if self._children and all(child._mounted is None for child in self._children):
             self._cancel_pending_render_tasks()
+            self._sync_remote_teleport_target()
             parent_node = self._parent._get_node()
             idx = self._node_idx
             for child in self._children:

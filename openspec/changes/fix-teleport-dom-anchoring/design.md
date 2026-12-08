@@ -29,8 +29,8 @@ The current implementation breaks under real PyScript/Pyodide pages because:
 ### D1: Proxy-safe DOM node equality helper (`_teleport.py`)
 
 Introduce two small internal helpers in `webcompy/elements/types/_teleport.py`:
-- `_same_dom_node(a: DOMNode | None, b: DOMNode | None) -> bool`: returns `False` if either argument is `None`, `True` if `a is b`, and `bool(a == b)` otherwise.
-- `_index_of_child(children: Sequence[DOMNode], target_child: DOMNode) -> int | None`: finds the current index of `target_child` using `_same_dom_node`.
+- `_same_dom_node(a: DOMNode | None, b: DOMNode | None) -> bool`: returns `False` if `not a or not b` (covering `None` and falsy Pyodide `JsNull` wrappers), `True` if `a is b`, and `bool(a == b)` otherwise.
+- `_index_of_child(children: list[DOMNode], target_child: DOMNode) -> int | None`: finds the current index of `target_child` using `_same_dom_node`.
 
 Update `_TeleportTargetRegistry` to match target entries via `_same_dom_node(entry.target, target)` instead of keying dicts by `id(target)` (avoiding reliance on Python object identity or `JsProxy` hash stability). Replace every `is` / `is not` comparison against DOM nodes in `_mounted_direct_count` and `TeleportElement._render` with `_same_dom_node`.
 
@@ -43,17 +43,20 @@ Replace static numeric `_BlockSlot.base` assumptions with live DOM resolution:
    - `following_anchors: list[DOMNode]` — all remaining non-marker sibling nodes following the unclaimed block regions at claim time (skipping enclosed `wc-teleport-block*` spans), so removal of `#__webcompy_data__` automatically falls back to the next attached host sibling (`#text`, `<script type="py">`, etc.).
    - `preceding_anchor: DOMNode | None` — the immediate non-marker sibling node preceding `slot` (walking backward past any marker comments), providing a stable lower-bound anchor (e.g., `#webcompy-app`) even if all following host nodes are later replaced or removed.
 2. **Live slot calculation in `_re_index_shared_target()`**:
-   Guard against re-entrant re-indexing for the same target using a per-target active set (`_reindexing_targets` matched via `_same_dom_node` inside `try ... finally`) so nested/inline fallback paths cannot recurse into an active target re-index.
+   Guard against re-entrant re-indexing for the same target using a per-target active list (`_reindexing_targets` matched via `_same_dom_node` inside `try ... finally`) so nested/inline fallback paths cannot recurse into an active target re-index.
    Snapshot `child_nodes = [target.childNodes[i] for i in range(target.childNodes.length)]` once per re-index pass to minimize JS-bridge crossings. For each registered Teleport in order:
    - Collect its direct mounted DOM nodes currently present in `target` (using `_same_dom_node(node.parentNode, target)`) and find their first/last indices in `child_nodes`.
-   - When mounted nodes exist, anchor the Teleport at `[first_idx, first_idx + len(owned)]` and update its children's `_node_idx` sequentially from `first_idx`. Using the Teleport's own live first node guarantees preceding external additions/removals (`#webcompy-loading`) shift the tracked slot automatically, and trailing/between-block external nodes are never absorbed.
-   - When a registered Teleport currently has no mounted nodes (e.g., a closed `Modal`, empty `Repeat`, or pending async subtree), resolve its insertion slot in mount order as:
-     1. End index of the nearest preceding mounted Teleport if any precedes it in the registry order;
-     2. Otherwise, compute `anchor_idx` from the Teleport's captured `following_anchors` / `preceding_anchor`, and if a following mounted Teleport starts at `first_idx[j]`, take `min(anchor_idx, first_idx[j])` (or `first_idx[j]` when `anchor_idx` is absent) so pending `A` mounts ahead of `B`;
-     3. Otherwise, index of the first still-attached node in `following_anchors`;
-     4. Otherwise, `index(preceding_anchor) + 1` if `preceding_anchor` is still attached in `child_nodes`;
-     5. Otherwise, `len(child_nodes)`.
-   - On first client-only mount (`_claimed_slot is None`, not yet in a slot ledger or preceded by no mounted Teleports), compute initial insertion index from preceding/following registered Teleports if any sibling exists, otherwise append at `len(child_nodes)` so existing client mount order under pre-populated `<body>` targets stays append-by-default.
+   - When mounted nodes exist, anchor the Teleport at `[first_idx, max_idx + 1]` and update its children's `_node_idx` sequentially from `first_idx`. Using the Teleport's own live first node guarantees preceding external additions/removals (`#webcompy-loading`) shift the tracked slot automatically, and trailing/between-block external nodes are never absorbed.
+   - When a registered Teleport currently has no mounted nodes (e.g., a closed `Modal`, empty `Repeat`, or pending async subtree), compute:
+     - `preceding_end`: end index (`max_idx + 1`) of the nearest preceding mounted Teleport in registry order, if any;
+     - `following_start`: start index (`first_idx`) of the nearest following mounted Teleport in registry order, if any;
+     - `anchor_idx`: index of the first still-attached node in `following_anchors`, or `index(preceding_anchor) + 1` if `preceding_anchor` is still attached in `child_nodes`, or `None`.
+     Then resolve its insertion slot `base` as:
+     1. If `anchor_idx is not None`, start with `base = anchor_idx`, clamp forward past `preceding_end` (`max(base, preceding_end)` if present), and clamp backward before `following_start` (`min(base, following_start)` if present) — preserving the SSR slot relative to interleaved external host nodes while keeping sibling Teleports ordered;
+     2. Otherwise, `preceding_end` if present;
+     3. Otherwise, `following_start` if present;
+     4. Otherwise, `len(child_nodes)`.
+   - On first client-only mount (without captured anchors), `anchor_idx` is `None`, so resolution uses `preceding_end` when a preceding Teleport is mounted, `following_start` when a following Teleport is mounted, or `len(child_nodes)` otherwise (preserving append-by-default under pre-populated `<body>` targets).
 
 *Alternatives*: Appending permanent invisible `#comment` boundary anchors inside `<body>`. Rejected: violates clean-DOM expectations in existing unit and E2E tests (`test_ssr_emitted_block_consumed_without_duplication_after_boot`, `test_shared_target_hydration_preserves_mount_order_before_payload`) and is unnecessary when live child nodes plus captured SSR sibling anchors already provide exact bounds.
 

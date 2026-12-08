@@ -701,7 +701,7 @@ Key: `webcompy.elements.types._teleport:TeleportElement` · Exports: `from webco
 
 Element rendering its children inside a remote DOM target.
 
-The children are mounted into the first element matching the `to` CSS selector, while an anchor comment node marks the position in the source tree (or the children render inline when no target matches). Targets shared by multiple teleports interleave their children by registration.
+The children are mounted into the first element matching the `to` CSS selector, while an anchor comment node marks the position in the source tree (or the children render inline when no target matches). Multiple teleports sharing a target render contiguous per-teleport blocks in registration order without interleaving, preserving non-teleport target siblings via live DOM node anchoring.
 
 **Args:**
 
