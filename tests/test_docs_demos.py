@@ -766,3 +766,91 @@ def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
         assert ".task-list" in mod.TodoAllPage.scoped_style
         assert ".task-list" in mod.TodoActivePage.scoped_style
         assert ".task-list" in mod.TodoDonePage.scoped_style
+
+
+@pytest.mark.asyncio
+async def test_web_workers_demo_runs_worker_contracts_in_process():
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+    from webcompy_testing import InProcessWorkerPort
+
+    with mock_app_run():
+        from static._demos.web_workers.app import WebWorkersDemo as App
+        from static._demos.web_workers.worker import compute_worker
+
+        with TestRenderer.render(App) as result:
+            port = result.worker_port
+            assert isinstance(port, InProcessWorkerPort)
+            port.register(compute_worker)
+            assert port.spawn_calls == []
+            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+
+            primes_btn = result.find_by_attribute("data-testid", "run-primes")
+            assert primes_btn is not None
+            primes_btn.dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            primes_text = result.find_by_attribute("data-testid", "primes-result").textContent
+            assert "count=5,133" in primes_text
+            assert "largest=49,999" in primes_text
+            assert port.spawn_calls == ["compute"]
+
+            stream_btn = result.find_by_attribute("data-testid", "start-stream")
+            assert stream_btn is not None
+            stream_btn.dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            assert "Status: completed (12/12)" in result.to_html()
+            assert len(result.find_by_attribute("data-testid", "stream-log").childNodes) >= 12
+
+            binary_btn = result.find_by_attribute("data-testid", "run-binary")
+            assert binary_btn is not None
+            binary_btn.dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            binary_text = result.find_by_attribute("data-testid", "binary-result").textContent
+            assert "4096 bytes transformed" in binary_text
+            assert "checksum 63488" in binary_text
+            assert "round-trip verified" in binary_text
+
+            counter_btn = result.find_by_attribute("data-testid", "main-counter-btn")
+            assert counter_btn is not None
+            counter_btn.dispatchEvent(VirtualDOMEvent("click"))
+            assert "Main-thread clicks: 1" in result.to_html()
+            assert port.spawn_calls == ["compute"]
+            assert any(len(bufs) > 0 for _, bufs in port.active_connections[0].sent_frames)
+
+
+@pytest.mark.asyncio
+async def test_web_workers_worker_stream_cancellation_and_cpython_import():
+    from static._demos.web_workers import worker as worker_mod
+
+    from webcompy.utils import IS_WORKER
+    from webcompy.worker import WorkerClient
+    from webcompy_testing import InProcessWorkerPort
+
+    assert IS_WORKER is False
+    port = InProcessWorkerPort()
+    client = WorkerClient(await port.spawn(worker_mod.compute_worker), registry=worker_mod.compute_worker.rpc)
+    try:
+        stream = worker_mod.stream_steps(client, worker_mod.StepParams(steps=50, delay_ms=1))
+        first = await stream.__anext__()
+        assert (first.step, first.total, first.value) == (1, 50, 1)
+        stream.close()
+        assert [chunk async for chunk in stream] == []
+
+        masked = await worker_mod.xor_mask(client, worker_mod.MaskJob(payload=b"\x00\xff", mask=0x0F))
+        assert (masked.payload, masked.length) == (b"\x0f\xf0", 2)
+    finally:
+        await client.close()
+
+
+def test_docs_app_registers_no_workers_and_shell_whitelists_web_workers():
+    from docs_app.app import app as docs_app_instance
+
+    registry = getattr(docs_app_instance, "_worker_registry", None)
+    assert registry is None or len(registry) == 0
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert "web_workers: []" in shell_html
+
+
+def test_web_workers_example_lists_complete_worker_source():
+    worker_src = (DOCS_APP_DIR / "static" / "_demos" / "web_workers" / "worker.py").read_text().rstrip("\n")
+    example_md = (DOCS_APP_DIR / "documents" / "example_web_workers.md").read_text()
+    assert f"```python\n{worker_src}\n```" in example_md

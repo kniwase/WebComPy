@@ -270,5 +270,6 @@ console.log("caches:", await caches.keys());
 - Understand the build pipeline and `create_asgi_app()` modes in [SSR & SSG](/documents/advanced/ssr-and-ssg).
 - Layer offline asset caching onto transferred text resources in [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer).
 - Configure the boot experience shown while PyScript loads in [Loading Screen](/documents/advanced/loading-screen).
+- Offload CPU-heavy Python to background workers whose generated `_webcompy-worker/` scripts are precached with the rest of the build in [Web Workers](/documents/advanced/web-workers).
 - Compare client storage and cookie lifecycles in [Persistence Patterns](/documents/advanced/persistence-patterns).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

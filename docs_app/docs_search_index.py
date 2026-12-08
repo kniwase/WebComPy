@@ -529,6 +529,28 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Pitfalls",
         ),
     },
+    "/documents/advanced/web-workers": {
+        "description": "Offload CPU-heavy Python to background PyScript Web Workers "
+        "with WebWorker, typed RPC contracts, use_worker(), zero-copy "
+        "binary transfers, CLI-generated worker bootstrap scripts, and "
+        "browserless testing with InProcessWorkerPort.",
+        "headings": (
+            "When to use",
+            "Setup",
+            "1. Define contracts and bind handlers",
+            "2. Register the worker on the app",
+            "3. Call the worker from a component",
+            "Recipes",
+            "Stream progress and cancel early",
+            "Batch calls and fire-and-forget notifications",
+            "Send binary data without base64",
+            "Use a dedicated worker per component",
+            "Point at a hand-written worker script",
+            "Behavior notes",
+            "Testing",
+            "Pitfalls",
+        ),
+    },
     "/documents/advanced/dependency-injection-deep-dive": {
         "description": "Understand WebComPy's hierarchical DIScope "
         "tree, lazy component child scopes, "
@@ -749,6 +771,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Dependency classification",
             "Runtime, WASM, and dependency serving matrix",
             "Package delivery: zero-micropip .zip files mode vs .whl wheels",
+            "Web Worker bootstrap scripts",
             "Prebuilt deployment & edge asset offload",
             "Cache integrity and .webcompy_modules/",
             "Offline and firewall deployment checklist",
@@ -765,6 +788,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Fake ports inventory",
             "App, SSR, and ASGI test helpers",
             "Recipe: testing a component that fetches data",
+            "Recipe: testing Web Worker handlers and components",
             "Behavior notes and pitfalls",
         ),
     },
@@ -839,6 +863,13 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "answered in-browser by RpcMiddleware response synthesis, "
         "plus server registration reference.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt", "Real server wiring"),
+    },
+    "/documents/examples/web-workers": {
+        "description": "Live demo running Python in a background Pyodide Web Worker — "
+        "typed Unary RPC offloading, streaming progress with "
+        "cancellation, zero-copy binary transfer, and a responsive "
+        "main thread — plus production CLI entrypoint wiring.",
+        "headings": ("What this demonstrates", "How it works", "Production CLI entrypoint wiring"),
     },
     "/documents/migration/from-jinja2-fastapi": {
         "description": "Architecture guide, ASGI strangler integration, live "

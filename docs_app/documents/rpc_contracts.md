@@ -363,5 +363,6 @@ moved = await move_marker(client, MoveParams(target=Point(x=2.0, y=5.0)))
 - Inspect HTTP transport internals, custom endpoint paths, Starlette mounting, and the manual transport appendix in [RPC](/documents/advanced/rpc).
 - Stream finite request-scoped generator outputs in [RPC Streaming](/documents/advanced/rpc-streaming).
 - Run cursor-replayed pub/sub feeds and multiplexed calls over one socket in [RPC over WebSocket](/documents/advanced/rpc-websocket).
+- Call the same `Procedure` and `StreamingProcedure` contracts in a background PyScript worker with `use_worker()` in [Web Workers](/documents/advanced/web-workers).
 - Review plain REST fetching and mock middleware in [HTTP & Async](/documents/basic/http-and-async) and [Step 5: Remote Data](/documents/guides/todo-remote-data).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

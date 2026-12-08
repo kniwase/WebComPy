@@ -25,9 +25,9 @@ class TestLlmsGeneration:
     def test_collects_all_manifest_pages_and_demos(self) -> None:
         pages = collect_llms_pages()
         expected_count = sum(len(section["pages"]) for section in DOCS_SECTIONS)
-        assert len(pages) == expected_count == 79
+        assert len(pages) == expected_count == 81
         demos = [page for page in pages if page.demo_rel is not None]
-        assert len(demos) == 19
+        assert len(demos) == 20
 
     def test_rendered_outputs_strip_markers_and_inline_demos(self) -> None:
         ui_md = render_page_markdown("/documents/basic/ui-primitives")
@@ -131,7 +131,7 @@ class TestDocsAppLlmsWiring:
         from webcompy_server import configure_server_context
 
         routes = build_llms_static_routes()
-        assert len(routes) == 3 + 79
+        assert len(routes) == 3 + 81
 
         fake_artifacts = BuildArtifacts(
             app_version="test-version",

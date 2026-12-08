@@ -273,6 +273,36 @@ def test_basic_and_advanced_split_policy_pairs_are_reciprocal() -> None:
             "migration_compatibility_notes.md",
             "/documents/migration/compatibility-notes",
         ),
+        (
+            "rpc_contracts.md",
+            "/documents/advanced/rpc-contracts",
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+        ),
+        (
+            "pwa.md",
+            "/documents/advanced/pwa",
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+        ),
+        (
+            "server_testing.md",
+            "/documents/server/testing",
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+        ),
+        (
+            "server_serving_modes.md",
+            "/documents/server/serving-modes",
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+        ),
+        (
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+            "example_web_workers.md",
+            "/documents/examples/web-workers",
+        ),
     ]
     by_file: dict[str, set[str]] = {}
     for name, _lineno, target in _body_link_targets():
