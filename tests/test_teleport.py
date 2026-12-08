@@ -1868,3 +1868,188 @@ class TestTeleportLiveDOMAnchoring:
             if dom_port._body.childNodes[i] is not page_div
         ]
         assert summary == ["ext-top-2", "ext-top", "A1", "A2", "B1", "B2", "py", "ext-tail"]
+
+    @pytest.mark.asyncio
+    async def test_ssr_empty_modal_open_after_loading_removal_preserves_py_script(self, monkeypatch, fake_browser_full):
+        from webcompy.di import inject
+        from webcompy.elements import Transition
+        from webcompy.elements.types._teleport import block_end_data, block_start_data
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+
+        style = dom_port.create_element("style")
+        style.setAttribute("id", "boot-style")
+        loading = dom_port.create_element("div")
+        loading.setAttribute("id", "webcompy-loading")
+        boot_script = dom_port.create_element("script")
+        boot_script.setAttribute("id", "boot-js")
+        page_div = FakeDOMNode("div")
+        page_div.setAttribute("id", "webcompy-app")
+
+        for n in (style, loading, boot_script, page_div):
+            n.__webcompy_prerendered_node__ = True
+            body.appendChild(n)
+
+        start0 = dom_port.create_comment(block_start_data(0, "body"))
+        dd = dom_port.create_element("ul")
+        dd.setAttribute("id", "nav-dropdown")
+        end0 = dom_port.create_comment(block_end_data(0))
+        start1 = dom_port.create_comment(block_start_data(1, "body"))
+        end1 = dom_port.create_comment(block_end_data(1))
+        data_script = dom_port.create_element("script")
+        data_script.setAttribute("id", "__webcompy_data__")
+        trailing_ws = dom_port.create_text_node("\n")
+        py_script = dom_port.create_element("script")
+        py_script.setAttribute("type", "py")
+        py_script.setAttribute("config", "/_webcompy/pyscript.json")
+        py_exec = dom_port.create_element("script-py")
+        py_exec.setAttribute("id", "py-0")
+
+        for n in (start0, dd, end0, start1, end1, data_script, trailing_ws, py_script, py_exec):
+            n.__webcompy_prerendered_node__ = True
+            body.appendChild(n)
+
+        a0 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a1 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        for n in (a0, a1):
+            n.__webcompy_prerendered_node__ = True
+            page_div.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = page_div
+        root._mounted = True
+
+        modal_open = Signal(False)
+        tp_nav = Teleport({"to": "body"}, html.UL({"id": "nav-dropdown"}, html.LI({}, "Docs")))
+        tp_modal = Teleport(
+            {"to": "body"},
+            Transition(
+                {"name": "modal", "duration": 0},
+                lambda: html.DIV({"id": "search-modal"}, "Search") if modal_open.value else None,
+            ),
+        )
+        tp_nav._parent = root
+        tp_nav._node_idx = 0
+        tp_modal._parent = root
+        tp_modal._node_idx = 1
+
+        tp_nav._hydrate_node()
+        tp_modal._hydrate_node()
+        data_script.remove()
+        await tp_nav._render()
+        await tp_modal._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+        loading.remove()
+
+        modal_open.value = True
+        assert body.childNodes.length == 8
+        ids_and_tags = [
+            body.childNodes[i].getAttribute("id")
+            or (
+                f"script:{body.childNodes[i].getAttribute('config')}" if body.childNodes[i].nodeName == "SCRIPT" else ""
+            )
+            or body.childNodes[i].nodeName
+            for i in range(body.childNodes.length)
+        ]
+        assert ids_and_tags == [
+            "boot-style",
+            "boot-js",
+            "webcompy-app",
+            "nav-dropdown",
+            "search-modal",
+            "#text",
+            "script:/_webcompy/pyscript.json",
+            "py-0",
+        ]
+
+        modal_open.value = False
+        modal_open.value = True
+        scripts = [
+            body.childNodes[i]
+            for i in range(body.childNodes.length)
+            if body.childNodes[i].nodeName == "SCRIPT" and body.childNodes[i].getAttribute("type") == "py"
+        ]
+        assert len(scripts) == 1
+        assert scripts[0].getAttribute("config") == "/_webcompy/pyscript.json"
+
+    @pytest.mark.asyncio
+    async def test_remote_teleport_preserves_foreign_nodes_for_all_leaf_and_element_types(
+        self, monkeypatch, fake_browser_full
+    ):
+        from webcompy.components._component import _active_app_context
+        from webcompy.di import inject
+        from webcompy.elements.types._dynamic import DynamicElement
+        from webcompy.elements.types._fragment import FragmentElement
+        from webcompy.elements.types._text import NewLine, RawHTMLElement
+        from webcompy.hydration._report import HydrationReporter
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        class _FakeHydrationCtx:
+            def __init__(self) -> None:
+                self._hydration_in_progress = True
+                self._hydration_reporter = HydrationReporter()
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+        foreign_text = dom_port.create_text_node("host-text")
+        foreign_script = dom_port.create_element("script")
+        foreign_script.setAttribute("id", "host-script")
+        foreign_div = dom_port.create_element("div")
+        foreign_div.setAttribute("id", "host-div")
+        foreign_br = dom_port.create_element("p")
+        foreign_br.setAttribute("id", "host-p")
+        for n in (foreign_text, foreign_script, foreign_div, foreign_br):
+            body.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = FakeDOMNode("div")
+        root._mounted = True
+
+        frag = FragmentElement(
+            [
+                Element("div", {"id": "tp-el"}, {}, None, []),
+                TextElement("tp-text"),
+                NewLine(),
+                RawHTMLElement("<b>tp-raw</b>"),
+            ]
+        )
+        tp = Teleport({"to": "body"}, frag)
+        tp._parent = root
+        tp._node_idx = 0
+
+        await tp._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        assert tp._is_remote_teleport_target is True
+        assert frag._is_remote_teleport_target is True
+        assert foreign_text.parentNode is body
+        assert foreign_script.parentNode is body
+        assert foreign_div.parentNode is body
+        assert foreign_br.parentNode is body
+
+        ctx = _FakeHydrationCtx()
+        token = _active_app_context.set(ctx)  # type: ignore[arg-type]
+        try:
+            assert isinstance(frag, DynamicElement)
+            frag._node_idx = 0
+            frag._hydrate_node()
+            await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+        finally:
+            _active_app_context.reset(token)
+
+        assert foreign_text.textContent == "host-text"
+        assert foreign_text.parentNode is body
+        assert len(ctx._hydration_reporter.records) == 0
+
+        inline_child = FragmentElement([TextElement("inline")])
+        inline_tp = Teleport({"to": "#does-not-exist"}, inline_child)
+        inline_tp._parent = root
+        inline_tp._node_idx = 0
+        await inline_tp._render()
+        assert inline_tp._inline is True
+        assert inline_tp._is_remote_teleport_target is False
+        assert inline_child._is_remote_teleport_target is False

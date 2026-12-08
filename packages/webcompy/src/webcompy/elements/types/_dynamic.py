@@ -105,10 +105,23 @@ class DynamicElement(ElementWithChildren):
     def _node_count(self) -> int:
         return sum(child._node_count for child in self._children)
 
+    @property
+    def _is_remote_teleport_target(self) -> bool:
+        try:
+            parent = self._parent
+        except AttributeError:
+            return False
+        return bool(getattr(parent, "_is_remote_teleport_target", False))
+
+    def _sync_remote_teleport_target(self) -> None:
+        if self._is_remote_teleport_target:
+            self._parent._sync_remote_teleport_target()
+
     def _get_node(self) -> DOMNode:
         return self._parent._get_node()
 
     async def _render(self):
+        self._sync_remote_teleport_target()
         parent_node = self._parent._get_node()
         was_hydrated = self._hydrated
         fresh_append = (
@@ -173,9 +186,10 @@ class DynamicElement(ElementWithChildren):
 
     def _hydrate_node(self) -> None:
         self._hydrated = True
-        _normalize_hydration_text_runs(
-            self._children, self._parent._get_node(), self._node_idx, _safe_component_id(self)
-        )
+        if not self._is_remote_teleport_target:
+            _normalize_hydration_text_runs(
+                self._children, self._parent._get_node(), self._node_idx, _safe_component_id(self)
+            )
         idx = self._node_idx
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         for child in self._children:

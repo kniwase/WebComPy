@@ -114,6 +114,7 @@ class SwitchElement(DynamicElement):
             if branch_idx == self._rendered_idx:
                 if self._children and all(child._mounted is None for child in self._children):
                     self._cancel_pending_render_tasks()
+                    self._sync_remote_teleport_target()
                     parent_node = self._parent._get_node()
                     idx = self._node_idx
                     for child in self._children:
@@ -126,6 +127,7 @@ class SwitchElement(DynamicElement):
             parent_node = self._parent._get_node()
             if not parent_node:
                 raise WebComPyException(f"'{self.__class__.__name__}' does not have its parent.")
+            self._sync_remote_teleport_target()
             self._rendered_idx = branch_idx
             new_children = self._generate_children(generator)
             old_children = self._children

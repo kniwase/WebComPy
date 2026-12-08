@@ -282,6 +282,7 @@ class SuspenseElement(DynamicElement):
                     if isinstance(result, Exception):
                         raise result
                 self._resolve_component_templates(pairs, results)
+            self._sync_remote_teleport_target()
             old_children = self._children
             self._cancel_pending_render_tasks()
             self._children = _patch_children(old_children, children, self._node_idx)
@@ -319,6 +320,7 @@ class SuspenseElement(DynamicElement):
             finally:
                 if app_ctx is not None:
                     app_ctx._transfer_probe_depth = probe_depth
+            self._sync_remote_teleport_target()
             old_children = self._children
             self._cancel_pending_render_tasks()
             self._children = _patch_children(old_children, error_fallback, self._node_idx)
