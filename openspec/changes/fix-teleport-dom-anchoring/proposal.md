@@ -42,6 +42,6 @@ Four defects introduced around SSR Teleport block emission cause this failure:
 
 ## Impact
 
-- **Core framework (`packages/webcompy/src/webcompy/elements/types/`)**: `_teleport.py`, `_abstract.py`, `_dynamic.py`, `_switch.py`, `_repeat.py`, `_transition.py`.
-- **Tests**: Unit tests in `tests/test_teleport.py`, browser runtime tests in `tests/browser/test_teleport_browser.py`, core E2E tests in `e2e/core/test_teleport.py`, and docs E2E tests in `e2e/docs/test_demo_navigation.py`.
+- **Core framework (`packages/webcompy/src/webcompy/elements/types/`)**: `_teleport.py`, `_abstract.py`, `_dynamic.py`, `_switch.py`, `_repeat.py`, `_transition.py`, `_suspense.py`, `_error_boundary.py`.
+- **Tests**: Unit tests in `tests/test_teleport.py`, browser runtime tests in `tests/browser/test_teleport_browser.py`, core E2E tests in `e2e/core/test_teleport.py` and `e2e/core/test_overlay.py`, and docs E2E tests in `e2e/docs/test_documents.py` and `e2e/docs/test_demo_navigation.py`.
 - **Documentation & Governance**: Review `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and run `check-doc-spec-refs.py`, `check-docstrings.py`, and `check_llms_docs.py`.

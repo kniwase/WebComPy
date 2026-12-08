@@ -43,12 +43,13 @@ Replace static numeric `_BlockSlot.base` assumptions with live DOM resolution:
    - `following_anchors: list[DOMNode]` — all remaining non-marker sibling nodes following the unclaimed block regions at claim time (skipping enclosed `wc-teleport-block*` spans), so removal of `#__webcompy_data__` automatically falls back to the next attached host sibling (`#text`, `<script type="py">`, etc.).
    - `preceding_anchor: DOMNode | None` — the immediate non-marker sibling node preceding `slot` (walking backward past any marker comments), providing a stable lower-bound anchor (e.g., `#webcompy-app`) even if all following host nodes are later replaced or removed.
 2. **Live slot calculation in `_re_index_shared_target()`**:
+   Guard against re-entrant re-indexing for the same target using a per-target active set (`_reindexing_targets` matched via `_same_dom_node` inside `try ... finally`) so nested/inline fallback paths cannot recurse into an active target re-index.
    Snapshot `child_nodes = [target.childNodes[i] for i in range(target.childNodes.length)]` once per re-index pass to minimize JS-bridge crossings. For each registered Teleport in order:
    - Collect its direct mounted DOM nodes currently present in `target` (using `_same_dom_node(node.parentNode, target)`) and find their first/last indices in `child_nodes`.
    - When mounted nodes exist, anchor the Teleport at `[first_idx, first_idx + len(owned)]` and update its children's `_node_idx` sequentially from `first_idx`. Using the Teleport's own live first node guarantees preceding external additions/removals (`#webcompy-loading`) shift the tracked slot automatically, and trailing/between-block external nodes are never absorbed.
    - When a registered Teleport currently has no mounted nodes (e.g., a closed `Modal`, empty `Repeat`, or pending async subtree), resolve its insertion slot in mount order as:
-     1. End index of the nearest preceding mounted Teleport (or already-resolved preceding empty SSR Teleport) if any precedes it in the registry order;
-     2. Otherwise, `first_idx` of the nearest following mounted Teleport (so pending `A` mounts ahead of `B`);
+     1. End index of the nearest preceding mounted Teleport if any precedes it in the registry order;
+     2. Otherwise, compute `anchor_idx` from the Teleport's captured `following_anchors` / `preceding_anchor`, and if a following mounted Teleport starts at `first_idx[j]`, take `min(anchor_idx, first_idx[j])` (or `first_idx[j]` when `anchor_idx` is absent) so pending `A` mounts ahead of `B`;
      3. Otherwise, index of the first still-attached node in `following_anchors`;
      4. Otherwise, `index(preceding_anchor) + 1` if `preceding_anchor` is still attached in `child_nodes`;
      5. Otherwise, `len(child_nodes)`.
@@ -56,7 +57,7 @@ Replace static numeric `_BlockSlot.base` assumptions with live DOM resolution:
 
 *Alternatives*: Appending permanent invisible `#comment` boundary anchors inside `<body>`. Rejected: violates clean-DOM expectations in existing unit and E2E tests (`test_ssr_emitted_block_consumed_without_duplication_after_boot`, `test_shared_target_hydration_preserves_mount_order_before_payload`) and is unnecessary when live child nodes plus captured SSR sibling anchors already provide exact bounds.
 
-### D3: Foreign target-node protection & pre-mount synchronization (`_abstract.py`, `_dynamic.py`, `_teleport.py`, `_switch.py`, `_repeat.py`, `_transition.py`)
+### D3: Foreign target-node protection & pre-mount synchronization (`_abstract.py`, `_dynamic.py`, `_teleport.py`, `_switch.py`, `_repeat.py`, `_transition.py`, `_suspense.py`, `_error_boundary.py`)
 
 1. **Remote-target ownership property**:
    - Add `_is_remote_teleport_target -> bool` (`False` by default) on `ElementAbstract`.
@@ -64,11 +65,12 @@ Replace static numeric `_BlockSlot.base` assumptions with live DOM resolution:
    - Override on `DynamicElement` to delegate to `self._parent._is_remote_teleport_target` (guarded when `_parent` is unbound). Node-owning `ElementBase` / `Component` keep `False`, scoping protection precisely to nodes whose immediate DOM container is the external Teleport target even through nested `Transition`, `Switch`, `Repeat`, `Fragment`, `Suspense`, `ClientOnly`, or `ErrorBoundary` wrappers.
 2. **Guard `_get_existing_node()` and `_hydrate_node()`**:
    - In `ElementAbstract._get_existing_node()`, return `None` immediately when `getattr(self._parent, "_is_remote_teleport_target", False)` is `True`. Every concrete leaf/element class (`ElementBase._init_node`, `TextElement._init_node`, `NewLine._init_node`, `RawHTMLElement._init_node`, `Component`) already calls `_get_existing_node()`, so this prevents any element mounting directly under a remote Teleport target from adopting or mismatch-removing foreign nodes in `target` (e.g., `<script type="py" config="...">`).
-   - Remove the obsolete single-node `__webcompy_teleport_slot_boundary__` expando from `_teleport.py` and `_abstract.py` (keep `_is_teleport_block_marker` in `_element.py` untouched unless dead).
+   - Remove the obsolete single-node `__webcompy_teleport_slot_boundary__` expando from `_teleport.py` and `_abstract.py` (keep `_is_teleport_block_marker` in `_element.py` untouched as harmless defense-in-depth).
    - In `DynamicElement._hydrate_node()`, skip `_normalize_hydration_text_runs(...)` when `self._is_remote_teleport_target` is `True` so host `#text` siblings in `target` are never coalesced, split, or flagged as mismatches.
 3. **Pre-mount & pre-refresh live synchronization**:
    - Add `_sync_remote_teleport_target() -> None` on `ElementAbstract` (no-op), forwarded through `DynamicElement` when `_is_remote_teleport_target` is `True`, and calling `self._re_index_shared_target()` on a remote `TeleportElement`.
-   - Invoke `_sync_remote_teleport_target()` before DOM index reads in `ElementAbstract._mount_node()`, and before resolving branch/list insertion indices in `TransitionElement._refresh_pass()`, `SwitchElement._refresh()`, and `RepeatElement._refresh()`.
+   - Invoke `_sync_remote_teleport_target()` before DOM index reads in `ElementAbstract._mount_node()`, and before resolving branch/list/async insertion indices in `DynamicElement._render()`, `TransitionElement._refresh_pass()`, `SwitchElement._refresh()`, `RepeatElement._refresh()`, `SuspenseElement._browser_resolve()`, `SuspenseElement._handle_error()`, and `ErrorBoundaryElement._swap_children()`.
+   - Update `RepeatElement._reconcile_children()` (`ref_node != node` instead of `is not node`) so `JsProxy` wrapper non-identity does not trigger redundant `insertBefore` calls on already-aligned nodes.
 
 ### D4: Edge-case matrix
 
