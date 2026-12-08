@@ -4,7 +4,7 @@
 
 Changes 1–3 established the full `webcompy.worker` stack:
 - `webcompy.utils.IS_WORKER` and worker-safe `logging` / `aio_run` (`ENVIRONMENT == "other"`, `IS_EMSCRIPTEN == True`).
-- `WebWorker`, `WorkerClient`, `WorkerServer`, `use_worker()`, `run_worker()`, zero-copy binary `Transferable` sidecar framing, `app.workers`, `BrowserWorkerPort`, `ServerWorkerPort`, and `InProcessWorkerPort` (`TestRenderer.worker_port`).
+- `WebWorker`, `WorkerClient`, `WorkerServer`, `use_worker()`, `run_worker()`, zero-copy binary transferable sidecar framing, `app.workers`, `BrowserWorkerPort`, `ServerWorkerPort`, and `InProcessWorkerPort` (`TestRenderer.worker_port`).
 - Automatic `webcompy-cli` / `webcompy-server` bootstrap script codegen (`/_webcompy-worker/{slug}-{hash8}.py`), `<meta name="webcompy-workers">` emission, `BrowserWorkerPort` auto-resolution, `PrebuildManifest.worker_scripts`, PWA precache inclusion, API reference skeletons (`api_core_data.md`, `api_core_app_components.md`, `api_server_cli.md`, `api_testing.md`), and `llms_preamble.md` cheat-sheet updates.
 
 What remains in `docs_app` (see `proposal.md` - Why) is user-facing conceptual documentation, an interactive live showcase app running inside the isolated `docs_app/static/_demos/standard.html` shell, updated Server & Tooling guides (`server_testing.md`, `server_cli_reference.md`, `server_serving_modes.md`), regenerated search metadata, and docs E2E regression tests.
@@ -46,14 +46,15 @@ What remains in `docs_app` (see `proposal.md` - Why) is user-facing conceptual d
     before importing `webcompy.*` so the unpacked `./*` framework `.zip` is always resolvable on `sys.path` inside Pyodide `PyWorker`.
 
 ### 3. Single-App Dual Compatibility for Browser PyWorker and CPython `TestRenderer`
-- **Choice**: Keep the showcase worker logic and shared contracts in `docs_app/static/_demos/web_workers/worker.py` and guard startup with `if IS_WORKER: run_worker(compute_worker)`.
+- **Choice**: Keep the showcase worker handlers in `docs_app/static/_demos/web_workers/worker.py` (guarding startup with `if IS_WORKER: run_worker(compute_worker)`), and declare identical, self-contained dataclasses and `Procedure` / `StreamingProcedure` contracts in both `app.py` and `worker.py`.
 - **Rationale**:
-  - Note that `demo-iframe-isolation` forbids mapping extra demo `.py` files via PyScript `files` in `standard.html`; inside the browser iframe, `app.py` (loaded from `/_demos/web_workers/app.py`) declares local copies of the `Procedure` / `StreamingProcedure` contracts matching `worker.py` without cross-module relative imports that would fail `/_demos/web_workers/app.py` single-file resolution under PyScript `src`. (Wait — verify whether `worker.py` vs `app.py` need shared contracts: keeping contracts self-contained inside both `app.py` and `worker.py` guarantees `app.py` executes stand-alone cleanly with `files: { [fw_zip]: "./*" }` and zero sibling imports over HTTP, just like `helloworld` and `rpc_middleware_mock`!).
-  - Under CPython unit tests (`tests/test_docs_demos.py`), adding `docs_app/static/_demos/web_workers` to `sys.path` lets tests import `worker.compute_worker` cleanly (`IS_WORKER` is `False`, so `run_worker()` is not entered), register it with `InProcessWorkerPort`, and drive every UI interaction via `TestRenderer.render(WebWorkersDemo)`.
+  - `demo-iframe-isolation` forbids mapping extra demo `.py` files via PyScript `files` in `standard.html`, and `app.py` is loaded as a single file via `<script type="py" src="/_demos/web_workers/app.py">`. Self-contained contracts in each file guarantee `app.py` executes stand-alone with `files: { [fw_zip]: "./*" }` and zero sibling imports over HTTP, just like `helloworld` and `rpc_middleware_mock`. Contracts match by method name and dataclass shape, so duplicated declarations interoperate over the worker channel.
+  - Under CPython unit tests (`tests/test_docs_demos.py`), the existing `docs_app` `sys.path` fixture lets tests import `static._demos.web_workers.worker.compute_worker` cleanly (`IS_WORKER` is `False`, so `run_worker()` is not entered), register it on `TestRenderer`'s `InProcessWorkerPort` via `worker_port.register(...)`, and drive every UI interaction via `TestRenderer.render(WebWorkersDemo)`.
+- **Example page label**: The Examples entry uses the label/title `Web Worker Showcase` so it stays distinguishable from the `Web Workers` Advanced guide in Prev/Next links and site search.
 - **Demo Capabilities Showcased (fast, deterministic, offline-safe)**:
   1. **Unary CPU offload (`compute.primes`)**: Counts prime numbers up to a user-selected limit (`2000` / `10000` / `25000`) on the worker thread and returns `{limit, count, largest, duration_ms}` via a typed `Procedure`.
-  2. **Streaming progress & cancellation (`compute.stream_steps`)**: Streams deterministic incremental steps (`StepParams` -> `StepChunk`) over `asyncio.sleep(0.05)` via `StreamingProcedure`, with an active `"Cancel Stream"` button exercising stream cancellation (`aclose()` / `cancel()`) and clean status updates.
-  3. **Zero-copy binary `Transferable` (`compute.xor_mask`)**: Packs sample byte payload `bytes` using typed `Transferable` sidecar framing (`@dataclass` with `payload: bytes` + `mask: int`), transforms bytes inside the worker without base64 serialization, and displays transferred byte count and SHA/prefix preview.
+  2. **Streaming progress & cancellation (`compute.stream_steps`)**: Streams deterministic incremental steps (`StepParams` -> `StepChunk`) over `asyncio.sleep(0.05)` via `StreamingProcedure`, with an active `"Cancel Stream"` button exercising stream cancellation (`RpcStream.close()`) and clean status updates.
+  3. **Zero-copy binary transferable (`compute.xor_mask`)**: Packs sample byte payload `bytes` using typed transferable sidecar framing (`@dataclass` with `payload: bytes` + `mask: int`), transforms bytes inside the worker without base64 serialization, and displays transferred byte count and a hex prefix preview.
   4. **Main-thread responsiveness check**: A local UI counter button (`+1 on Main Thread`) alongside worker actions lets users and Playwright verify the main thread stays interactive.
 - **Theme Token Parity**: All styles in `WebWorkersDemo.scoped_style` use `--color-bg-card`, `--color-bg-elevated`, `--color-fg`, `--color-fg-muted`, `--color-border`, `--color-accent`, `--color-on-accent`, `--color-success`, `--color-danger`, meeting WCAG AA `>= 4.5:1` contrast in both light and dark modes (verified in E2E).
 
@@ -69,7 +70,7 @@ What remains in `docs_app` (see `proposal.md` - Why) is user-facing conceptual d
 
 ### 5. Docs E2E Coverage & Matrix Distribution
 - Add `e2e/docs/test_web_workers.py` to `docs-documents` (runs `prod` + `static` in CI) covering `/documents/advanced/web-workers` rendering, group header order (`Realtime & RPC`, `Rendering & Performance`, `Architecture & Integration`), Prev/Next links (`Progressive Web App` / `Dependency Injection Deep Dive`), TOC links, and zero console errors.
-- Add `e2e/docs/test_examples_web_workers.py` to `docs-fetch` (runs `static` in CI alongside `test_examples_rpc_middleware.py`) verifying real browser `PyWorker` execution inside `iframe` (`_wait_for_demo_iframe(page, "web_workers")`) for Unary, Streaming + cancel, and `Transferable` binary transfer with zero console errors or Python tracebacks.
+- Add `e2e/docs/test_examples_web_workers.py` to `docs-fetch` (runs `static` in CI alongside `test_examples_rpc_middleware.py`) verifying real browser `PyWorker` execution inside `iframe` (`_wait_for_demo_iframe(page, "web_workers")`) for Unary, Streaming + cancel, and transferable binary transfer with zero console errors or Python tracebacks.
 
 ## Risks / Trade-offs
 

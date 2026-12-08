@@ -4,7 +4,7 @@
 
 ### Requirement: The Rendering & Performance block shall include a Web Workers guide
 
-The `Advanced Usage` category SHALL include `web-workers` at `/documents/advanced/web-workers` under `group: "Rendering & Performance"` immediately after `pwa`. The guide SHALL explain `WebWorker` (`entrypoint` and `script`), `use_worker()`, typed RPC contracts (`Procedure`, `StreamingProcedure`, `batch`, `notify`), zero-copy `Transferable` payloads, `IS_WORKER` rules, SSR/SSG/Prebuild/PWA integration, and `TestRenderer.worker_port` testing.
+The `Advanced Usage` category SHALL include `web-workers` at `/documents/advanced/web-workers` under `group: "Rendering & Performance"` immediately after `pwa`. The guide SHALL explain `WebWorker` (`entrypoint` and `script`), `use_worker()`, typed RPC contracts (`Procedure`, `StreamingProcedure`, `batch`, `notify`), zero-copy transferable payloads, `IS_WORKER` rules, SSR/SSG/Prebuild/PWA integration, and `TestRenderer.worker_port` testing.
 
 #### Scenario: Web Workers conceptual guide registered in Rendering & Performance order
 

@@ -10,7 +10,7 @@
 
 - **WHEN** a user visits `/documents/advanced/web-workers` or `/documents/examples/web-workers`
 - **THEN** the parent `docs_app` document SHALL NOT contain `<meta name="webcompy-workers">` or `/_webcompy-worker/` script tags
-- **AND** the embedded `/_demos/standard.html?app=web_workers` iframe SHALL spawn `/_demos/web_workers/worker.py` as a Pyodide Web Worker and execute Unary RPC, `StreamingProcedure`, and zero-copy `Transferable` `bytes` calls cleanly
+- **AND** the embedded `/_demos/standard.html?app=web_workers` iframe SHALL spawn `/_demos/web_workers/worker.py` as a Pyodide Web Worker and execute Unary RPC, `StreamingProcedure`, and zero-copy transferable `bytes` calls cleanly
 
 #### Scenario: Worker demo executes under CPython TestRenderer without starting worker loop
 
