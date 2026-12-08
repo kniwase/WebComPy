@@ -11,7 +11,7 @@ from typing import Any
 from webcompy import logging
 from webcompy.di import inject
 from webcompy.elements._dom_objs import DOMNode
-from webcompy.elements.types._abstract import ElementAbstract
+from webcompy.elements.types._abstract import ElementAbstract, _is_null_dom_node
 from webcompy.elements.types._base import (
     ElementWithChildren,
     _normalize_hydration_text_runs,
@@ -275,7 +275,7 @@ def _reposition_node(element: ElementAbstract, new_index: int) -> None:
     if node is None:
         return
     parent = node.parentNode
-    if not parent and not isinstance(element, DynamicElement):
+    if _is_null_dom_node(parent) and not isinstance(element, DynamicElement):
         with suppress(AttributeError):
             parent = element._parent._get_node()
     if parent is None or not parent:
@@ -358,7 +358,7 @@ def _position_element_nodes(
             idx = _position_element_nodes(child, parent_node, idx)
         return idx
     node = element._get_node()
-    if node:
+    if not _is_null_dom_node(node):
         if start_idx < parent_node.childNodes.length:
             ref_node = parent_node.childNodes[start_idx]
             if ref_node != node:

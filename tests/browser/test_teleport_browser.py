@@ -185,3 +185,53 @@ async def test_teleport_remote_target_preserves_host_nodes_across_elements(app, 
             tp._remove_element(True, True)
         if target_el.parentNode:
             target_el.remove()
+
+
+async def test_teleport_falsy_live_form_element_preserves_order_and_cleanup(app, dom_root):
+    import js
+
+    from webcompy.di import inject
+    from webcompy.elements import Teleport, html
+    from webcompy.elements.types._abstract import _is_null_dom_node
+    from webcompy.elements.types._element import Element
+    from webcompy.elements.types._teleport import _same_dom_node
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+    body = js.document.body
+    teleports: list[object] = []
+    try:
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = dom_root
+        root._mounted = True
+
+        tp_form = Teleport({"to": "body"}, html.FORM({"id": "wc-browser-empty-form"}, html.DIV({}, "loading")))
+        tp_after = Teleport({"to": "body"}, html.DIV({"id": "wc-browser-after-form"}, "after"))
+        teleports.extend([tp_form, tp_after])
+        tp_form._parent = root
+        tp_form._node_idx = 0
+        tp_after._parent = root
+        tp_after._node_idx = 1
+
+        await tp_form._render()
+        await tp_after._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        raw_form = js.document.getElementById("wc-browser-empty-form")
+        raw_after = js.document.getElementById("wc-browser-after-form")
+        assert not _is_null_dom_node(raw_form)
+        assert not _is_null_dom_node(raw_after)
+        assert raw_form.nodeType == 1
+        assert raw_form.length == 0
+        assert _same_dom_node(raw_form, raw_form) is True
+
+        children = [body.childNodes[i] for i in range(body.childNodes.length)]
+        idx_form = next(i for i, n in enumerate(children) if n == raw_form)
+        idx_after = next(i for i, n in enumerate(children) if n == raw_after)
+        assert idx_form < idx_after
+
+        teleports.remove(tp_form)
+        tp_form._remove_element(True, True)
+        assert _is_null_dom_node(js.document.getElementById("wc-browser-empty-form")) is True
+    finally:
+        for tp in teleports:
+            tp._remove_element(True, True)  # type: ignore[attr-defined]

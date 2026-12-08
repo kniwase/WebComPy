@@ -11,7 +11,7 @@ from webcompy.di import inject
 from webcompy.di._keys import _TELEPORT_REGISTRY_KEY
 from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements.typealias._element_property import ElementChildren
-from webcompy.elements.types._abstract import ElementAbstract
+from webcompy.elements.types._abstract import ElementAbstract, _is_null_dom_node
 from webcompy.elements.types._dynamic import DynamicElement, _position_element_nodes
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
@@ -56,7 +56,7 @@ class _TargetEntry:
 
 
 def _same_dom_node(a: DOMNode | None, b: DOMNode | None) -> bool:
-    if not a or not b:
+    if _is_null_dom_node(a) or _is_null_dom_node(b):
         return False
     return a is b or bool(a == b)
 
@@ -408,7 +408,7 @@ class TeleportElement(DynamicElement):
                 parent_node.replaceChild(node, self._remount_to)
                 self._remount_to = None
             self._mounted = True
-        elif not node.parentNode:
+        elif _is_null_dom_node(node.parentNode):
             parent_node = self._parent._get_node()
             if parent_node.childNodes.length <= self._node_idx:
                 parent_node.appendChild(node)
@@ -441,7 +441,7 @@ class TeleportElement(DynamicElement):
         if not self._resolved:
             self._resolve_target()
         if self._inline:
-            if self._node_cache is not None and self._node_cache.parentNode:
+            if self._node_cache is not None and not _is_null_dom_node(self._node_cache.parentNode):
                 self._node_cache.remove()
             if not self._children_rendered:
                 self._children_rendered = True

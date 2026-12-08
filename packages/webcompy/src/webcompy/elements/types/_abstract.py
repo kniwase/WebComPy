@@ -13,6 +13,10 @@ from webcompy.signal._container import SignalReceivable
 from webcompy.signal._graph import consumer_destroy
 
 
+def _is_null_dom_node(node: DOMNode | None) -> bool:
+    return node is None or (not node and getattr(node, "nodeType", None) is None)
+
+
 class ElementAbstract(SignalReceivable):
     """Base class of all virtual DOM nodes.
 
@@ -70,7 +74,7 @@ class ElementAbstract(SignalReceivable):
         self._mount_node()
 
     def _mount_node(self):
-        if not self._mounted and (node := self._get_node()):
+        if not self._mounted and not _is_null_dom_node(node := self._get_node()):
             parent = self._parent
             if getattr(parent, "_is_remote_teleport_target", False):
                 parent._sync_remote_teleport_target()
@@ -85,7 +89,7 @@ class ElementAbstract(SignalReceivable):
                 parent_node.replaceChild(node, self._remount_to)
                 self._remount_to = None
             self._mounted = True
-        elif self._mounted and (node := self._get_node()) and not node.parentNode:
+        elif self._mounted and not _is_null_dom_node(node := self._get_node()) and _is_null_dom_node(node.parentNode):
             parent = self._parent
             if getattr(parent, "_is_remote_teleport_target", False):
                 parent._sync_remote_teleport_target()
@@ -189,7 +193,8 @@ class ElementAbstract(SignalReceivable):
         for callback_node in self._callback_nodes:
             consumer_destroy(callback_node)
         self._callback_nodes.clear()
-        if remove_node and self._node_cache:
+        if remove_node and not _is_null_dom_node(self._node_cache):
+            assert self._node_cache is not None
             self._node_cache.remove()
         self._clear_node_cache(False)
         self.__purge_signal_members__()

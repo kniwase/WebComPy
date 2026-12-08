@@ -2143,3 +2143,57 @@ class TestTeleportLiveDOMAnchoring:
         open1.value = True
         ids = [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)]
         assert ids == ["webcompy-app", "tp0-el", "ext-mid", "tp1-el", "ext-after", "tp2-el"]
+
+    @pytest.mark.asyncio
+    async def test_same_dom_node_and_reindexing_handle_falsy_live_dom_nodes(
+        self, monkeypatch, fake_browser_full
+    ) -> None:
+        from webcompy.di import inject
+        from webcompy.elements.types._abstract import _is_null_dom_node
+        from webcompy.elements.types._teleport import _same_dom_node
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        class _FalsyLiveDOMNode(FakeDOMNode):
+            def __bool__(self) -> bool:
+                return False
+
+        class _FakeJsNull:
+            def __bool__(self) -> bool:
+                return False
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+        falsy_live = _FalsyLiveDOMNode("form")
+        falsy_live.setAttribute("id", "falsy-form")
+
+        assert _is_null_dom_node(None) is True
+        assert _is_null_dom_node(_FakeJsNull()) is True  # type: ignore[arg-type]
+        assert _is_null_dom_node(falsy_live) is False
+        assert _same_dom_node(falsy_live, falsy_live) is True
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = FakeDOMNode("div")
+        root._mounted = True
+
+        form_el = Element("form", {"id": "falsy-form"}, {}, None, [])
+        form_el._node_cache = falsy_live
+        tp0 = Teleport({"to": "body"}, form_el)
+        tp1 = Teleport({"to": "body"}, html.DIV({"id": "after-form"}, "after"))
+        tp0._parent = root
+        tp0._node_idx = 0
+        tp1._parent = root
+        tp1._node_idx = 1
+
+        await tp0._render()
+        await tp1._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        assert [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)] == [
+            "falsy-form",
+            "after-form",
+        ]
+
+        tp0._remove_element(True, True)
+        assert [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)] == ["after-form"]
+        tp1._remove_element(True, True)
