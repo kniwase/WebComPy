@@ -7,7 +7,7 @@ description: Live demo running Python in a background Pyodide Web Worker — typ
 
 This example runs real Python code in a background Pyodide Web Worker spawned from the demo below. A typed `Procedure` counts primes off the main thread, a `StreamingProcedure` streams progress that you can cancel mid-flight, and a `bytes` payload travels to the worker and back without base64 encoding. While the worker is busy, the main-thread counter keeps responding to clicks.
 
-The demo declares `WebWorker("compute", script="/_demos/web_workers/worker.py")` and calls it through `use_worker()`. In a regular application built with the CLI you use `entrypoint=` instead and let WebComPy generate the worker script, as shown in [Production CLI entrypoint wiring](#production-cli-entrypoint-wiring).
+The demo declares `WebWorker("compute", script="/_demos/web_workers/worker.py")` and calls it through `use_worker()`. In a regular application built with the CLI you use `entrypoint=` instead and let WebComPy generate the worker script, as shown in [Production CLI entrypoint wiring](/documents/examples/web-workers#production-cli-entrypoint-wiring).
 
 ## What this demonstrates
 
@@ -178,7 +178,7 @@ app = WebComPyApp(root_component=Root, router=router)
 app.workers.register(worker)
 ```
 
-`webcompy start`, `webcompy generate`, and `webcompy prebuild` then generate `/_webcompy-worker/compute-<hash>.py`, which configures `sys.path`, imports `my_app.workers`, and calls `run_worker(worker)`. Every rendered page carries `<meta name="webcompy-workers">`, so `use_worker(worker)` finds the script without a hard-coded URL. Use an explicit `script=` only for standalone pages that the CLI does not build, like this demo.
+`webcompy start`, `webcompy generate`, and `webcompy prebuild` then generate `/_webcompy-worker/compute-<hash>.py`, which configures `sys.path` (when packaged as a `.zip` archive), imports `my_app.workers`, and calls `run_worker(worker)`. Every rendered page carries `<meta name="webcompy-workers">`, so `use_worker(worker)` finds the script without a hard-coded URL. Use an explicit `script=` only for standalone pages that the CLI does not build, like this demo.
 
 ## Next steps
 

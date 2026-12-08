@@ -29,6 +29,9 @@ def test_docs_body_links_resolve_to_manifest_paths() -> None:
     valid_paths = {DOCS_INDEX["path"], *(page["path"] for page in flatten_pages())}
     failures: list[str] = []
     for name, lineno, target in _body_link_targets():
+        if target.startswith("#"):
+            failures.append(f"{name}:{lineno}: {target} (bare fragment breaks under <base href='/'>)")
+            continue
         path = target.split("#", 1)[0]
         if path != DOCS_ROOT and not path.startswith(DOCS_ROOT + "/"):
             continue

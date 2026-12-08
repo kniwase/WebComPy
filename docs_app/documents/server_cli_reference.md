@@ -47,7 +47,7 @@ When the app registers Web Workers with `entrypoint=`, `start` (without `--prebu
 
 ### `generate`
 
-Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), generated Web Worker bootstrap scripts under `_webcompy-worker/` (when workers are registered), and optional PWA files into the output directory (`dist` by default).
+Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), generated Web Worker bootstrap scripts under `_webcompy-worker/` (when entrypoint workers are registered), and optional PWA files into the output directory (`dist` by default).
 
 | Flag | Values / type | Description |
 |---|---|---|

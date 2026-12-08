@@ -63,7 +63,7 @@ Static generation (`webcompy generate`) copies every `.zip` or `.whl` archive pr
 
 ## Web Worker bootstrap scripts
 
-Apps that register a [Web Worker](/documents/advanced/web-workers) with `entrypoint="<module>:<attr>"` get one generated bootstrap script per worker, named `{slug}-{hash8}.py` after the worker name and a content hash. Each script configures `sys.path` for the archive layout of the current `wheel_mode`, imports the entrypoint module, and calls `run_worker(...)`. Rendered pages list the script URLs in `<meta name="webcompy-workers">`, so the browser never needs a hard-coded worker URL.
+Apps that register a [Web Worker](/documents/advanced/web-workers) with `entrypoint="<module>:<attr>"` get one generated bootstrap script per worker, named `{slug}-{hash8}.py` after the worker name and a content hash. Each script configures `sys.path` when packaged as a `.zip` archive (for the layout of the current `wheel_mode`), imports the entrypoint module, and calls `run_worker(...)`. Rendered pages list the script URLs in `<meta name="webcompy-workers">`, so the browser never needs a hard-coded worker URL.
 
 | Mode | Where `_webcompy-worker/` scripts come from |
 |---|---|

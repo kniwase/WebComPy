@@ -22,6 +22,13 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
     expect(page.locator('meta[name="webcompy-workers"]')).to_have_count(0)
     expect(page.locator('script[src*="/_webcompy-worker/"]')).to_have_count(0)
 
+    anchor_link = page.locator(
+        'article.prose a[href="/documents/examples/web-workers#production-cli-entrypoint-wiring"]'
+    )
+    expect(anchor_link).to_be_visible()
+    anchor_link.click()
+    expect(page).to_have_url(re.compile(r"/documents/examples/web-workers#production-cli-entrypoint-wiring$"))
+
     frame = _wait_for_demo_iframe(page, "web_workers")
 
     primes_result = frame.locator(".primes-result")
@@ -61,8 +68,18 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
     expect(binary_result).to_contain_text("checksum 63488")
     expect(binary_result).to_contain_text("round-trip verified")
 
+    _assert_iframe_theme_contrast(page, frame, include_log=True)
+
+    assert not [url for url in failed_requests if "/_demos/web_workers/" in url or "/_webcompy-" in url]
+    expect(frame.get_by_text("Traceback")).to_have_count(0)
+
+
+def _assert_iframe_theme_contrast(page, frame, *, include_log: bool = False) -> None:
     toggle = page.locator("button.theme-toggle")
     expect(toggle).to_be_visible()
+    selector = ".ww-demo h1, .ww-demo h2, .ww-demo p, .ww-demo button, .ww-demo span"
+    if include_log:
+        selector += ", .ww-demo li"
     for expected_scheme in ("light", "dark"):
         toggle.click()
         page.wait_for_function(
@@ -72,7 +89,7 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
             f"() => (document.querySelector('style[data-webcompy-dynamic=\"0\"]')?.textContent || '').includes('color-scheme: {expected_scheme};')"
         )
         samples = frame.evaluate(
-            "() => {"
+            "(sel) => {"
             "  function parseRgba(str) {"
             "    const m = str.match(/rgba?\\(([^)]+)\\)/);"
             "    if (!m) return [0, 0, 0, 0];"
@@ -97,15 +114,15 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
             "    }"
             "    return curRgb;"
             "  }"
-            "  const els = [...document.querySelectorAll('.ww-demo h1, .ww-demo h2, .ww-demo p, .ww-demo li, .ww-demo button, .ww-demo span')];"
-            "  return els.map((el) => ({"
+            "  return [...document.querySelectorAll(sel)].map((el) => ({"
             "    tag: el.tagName,"
             "    text: (el.textContent || '').trim().slice(0, 40),"
             "    colorScheme: getComputedStyle(el).colorScheme,"
             "    fg: parseRgba(getComputedStyle(el).color).slice(0, 3),"
             "    bg: effectiveBg(el),"
             "  }));"
-            "}"
+            "}",
+            selector,
         )
         assert len(samples) > 0
         for sample in samples:
@@ -113,5 +130,9 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
             ratio = _contrast_ratio(sample["fg"], sample["bg"])
             assert ratio >= 4.5, f"Low iframe contrast {ratio:.2f}:1 on {sample} (site={expected_scheme})"
 
-    assert not [url for url in failed_requests if "/_demos/web_workers/" in url or "/_webcompy-" in url]
-    expect(frame.get_by_text("Traceback")).to_have_count(0)
+
+def test_examples_web_workers_dark_os_inverted_contrast(page, docs_page_on, assert_no_console_errors):
+    page.emulate_media(color_scheme="dark")
+    docs_page_on("/documents/examples/web-workers")
+    frame = _wait_for_demo_iframe(page, "web_workers")
+    _assert_iframe_theme_contrast(page, frame)
