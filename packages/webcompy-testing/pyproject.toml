@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "webcompy-testing"
-version = "0.0.15"
+version = "0.0.16"
 description = "WebComPy testing utilities (TestRenderer, fake ports, ASGI test client)"
 readme = "README.md"
 license = "MIT"
@@ -21,8 +21,8 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "webcompy==0.0.15",
-    "webcompy-server==0.0.15",
+    "webcompy==0.0.16",
+    "webcompy-server==0.0.16",
     "starlette",
     "beautifulsoup4",
 ]
