@@ -12,7 +12,7 @@ The demo declares `WebWorker("compute", script="/_demos/web_workers/worker.py")`
 ## What this demonstrates
 
 - **Unary CPU offloading**: `count_primes = Procedure("compute.primes", PrimeParams, PrimeResult)` runs a deliberately simple trial-division loop inside the worker. Pick a larger limit and click `"Count primes"`, then click `"+1 on main thread"` while it runs — the counter updates immediately because the main thread is free.
-- **Streaming progress with cancellation**: `stream_steps = StreamingProcedure("compute.stream_steps", StepParams, StepChunk)` yields one chunk every 120 ms. `"Cancel stream"` calls `close()` on the returned stream, which tells the worker to stop the async generator.
+- **Streaming progress with cancellation**: `stream_steps = StreamingProcedure("compute.stream_steps", StepParams, StepChunk)` yields one chunk every 250 ms. `"Cancel stream"` calls `close()` on the returned stream, which tells the worker to stop the async generator.
 - **Zero-copy binary transfer**: `MaskJob.payload` is a `bytes` field. WebComPy moves it out of the JSON-RPC frame into a separate binary buffer, transfers it to the worker, and rebuilds it as `bytes` on the other side. The demo XORs the result again on the main thread to verify the round trip.
 - **Shared, lazily spawned worker**: `use_worker(compute)` returns a `WorkerClient`, and the worker only starts on the first call. All three demos share one worker connection.
 

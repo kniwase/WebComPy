@@ -11,7 +11,7 @@ from webcompy.worker import WebWorker, use_worker
 
 PRIME_LIMITS = (50_000, 150_000, 400_000)
 STREAM_STEPS = 12
-STREAM_DELAY_MS = 120
+STREAM_DELAY_MS = 250
 SAMPLE_PAYLOAD = bytes(range(256)) * 16
 SAMPLE_MASK = 0x5A
 

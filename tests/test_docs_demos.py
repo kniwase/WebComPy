@@ -769,13 +769,16 @@ def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
 
 
 @pytest.mark.asyncio
-async def test_web_workers_demo_runs_worker_contracts_in_process():
+async def test_web_workers_demo_runs_worker_contracts_in_process(monkeypatch):
     from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
     from webcompy_testing import InProcessWorkerPort
 
     with mock_app_run():
+        import static._demos.web_workers.app as demo_app
         from static._demos.web_workers.app import WebWorkersDemo as App
         from static._demos.web_workers.worker import compute_worker
+
+        monkeypatch.setattr(demo_app, "STREAM_DELAY_MS", 1)
 
         with TestRenderer.render(App) as result:
             port = result.worker_port

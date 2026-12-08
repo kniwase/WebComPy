@@ -35,7 +35,7 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
     expect(frame.get_by_test_id("primes-result")).to_contain_text("count=33,860", timeout=_WORKER_TIMEOUT)
 
     frame.get_by_test_id("start-stream").click()
-    expect(frame.get_by_test_id("stream-log").locator("li")).to_have_count(2, timeout=_WORKER_TIMEOUT)
+    frame.get_by_test_id("stream-log").locator("li").nth(1).wait_for(timeout=_WORKER_TIMEOUT)
     frame.get_by_test_id("cancel-stream").click()
     expect(frame.get_by_test_id("stream-status")).to_have_text(re.compile(r"Status: cancelled at \d+/12"))
     cancelled_count = frame.get_by_test_id("stream-log").locator("li").count()
