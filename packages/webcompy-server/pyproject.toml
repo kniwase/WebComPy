@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "webcompy-server"
-version = "0.0.15"
+version = "0.0.16"
 description = "WebComPy server-side rendering and HTML generation"
 readme = "README.md"
 license = "MIT"
@@ -22,7 +22,7 @@ classifiers = [
 ]
 dependencies = [
     "nest-asyncio2>=1.7.4",
-    "webcompy==0.0.15",
+    "webcompy==0.0.16",
     "httpx",
     "starlette",
 ]

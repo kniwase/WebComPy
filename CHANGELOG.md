@@ -16,6 +16,22 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.16] - 2026-12-08
+
+### Added
+
+- Added first-party PyScript Web Workers support (`webcompy.worker`: `WebWorker`, `WorkerRegistry`, `WorkerClient`, `WorkerServer`, `use_worker`, `run_worker`, and `IS_WORKER`) with typed JSON-RPC 2.0 (`Procedure`, `StreamingProcedure`, `batch`, `notify`), zero-copy Transferable binary framing (`bytes` / `bytearray` / `memoryview`), DI-scoped pooling, and headless `InProcessWorkerPort` / `TestRenderer.worker_port` testing (#339, #342).
+- Added CLI, dev/prod server, SSG, `prebuild`, and PWA integration for Web Workers via `app.workers.register(...)` and automatic `/_webcompy-worker/` bootstrap generation and packaging (#343).
+- Added the Web Workers conceptual guide, live Pyodide Web Worker Showcase example, updated server/CLI/PWA/RPC documentation, and E2E coverage (#344).
+
+### Performance
+
+- Optimized the Pyodide cold-start boot path to reduce browser initialization latency (#337).
+
+### Fixed
+
+- Fixed `Teleport` live DOM anchoring, proxy-safe DOM node equality (`JsProxy` / `JsNull` / falsy live elements), and remote-target foreign sibling preservation so opening overlays targeting `document.body` never removes `<script type="py" config="...">` (#345).
+
 ## [0.0.15] - 2026-12-04
 
 ### Fixed
