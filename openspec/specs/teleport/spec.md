@@ -134,7 +134,7 @@ When the `to` selector matches no node at mount time, the Teleport SHALL log a w
 
 ### Requirement: Multiple Teleports targeting the same node shall append in mount order
 
-When multiple Teleport elements resolve to the same target node, each SHALL append its children to the target when it mounts, and no reordering pass SHALL run afterwards. The observable order of teleported content under a shared target SHALL be the mount order of the Teleport elements, both for client-mounted blocks and for server-emitted blocks consumed during hydration. Shared-target bookkeeping SHALL be anchored at each block's start marker (client-side, at the claimed block's insertion slot) instead of assuming teleported blocks are the trailing nodes of the target; nodes appended to the target by anything other than Teleports (hydration payload scripts, host-page code, external widgets) SHALL NOT skew sibling-block positioning. Shared-target guarantees SHALL apply only to Teleports that are not nested within one another; a Teleport nested inside another Teleport SHALL NOT target the same node as its ancestor, because the block model cannot represent such nesting. Shared-target bookkeeping is scoped per app: the registry tracks Teleports of a single `RenderContext`, so mount-order guarantees apply between Teleports of the same app instance.
+Multiple Teleports resolving to the same target SHALL render in mount order without post-mount reordering. Shared-target bookkeeping SHALL anchor blocks to live DOM child nodes and captured non-marker sibling anchors rather than numeric offsets or tail assumptions, so external DOM mutations SHALL NOT skew sibling positions. Remote-target children SHALL synchronize live indices before mount or dynamic refresh. Guarantees are scoped per `RenderContext` and exclude same-target nesting.
 
 #### Scenario: Two teleports to body
 
@@ -166,6 +166,17 @@ When multiple Teleport elements resolve to the same target node, each SHALL appe
 - **THEN** subsequent A/B block growth SHALL remain anchored at the respective block positions
 - **AND** external nodes SHALL NOT be absorbed into either block
 
+#### Scenario: Preceding external node removal does not skew subsequent empty Teleport mount
+
+- **WHEN** multiple SSR-emitted Teleports share `body` ahead of host elements (`#__webcompy_data__`, `<script type="py">`), `#__webcompy_data__` and a preceding `#webcompy-loading` element are removed after hydration claims the blocks, and a previously empty second Teleport wrapped in a dynamic container (`Transition`, `Switch`, `Repeat`, `Fragment`, `Suspense`, `ErrorBoundary`) subsequently mounts content
+- **THEN** the second Teleport SHALL synchronize against the first Teleport's live DOM position and insert immediately after the first Teleport's block
+- **AND** host nodes following the Teleport blocks (including `<script type="py">`) SHALL remain intact and in place
+
+#### Scenario: Preceding external insertion does not skew subsequent Teleport growth
+
+- **WHEN** Teleport A and Teleport B share `body` and an external node is subsequently inserted into `body` before Teleport A
+- **THEN** opening, closing, or mutating Teleport A or Teleport B SHALL anchor at each Teleport's live DOM position rather than stale numerical indices
+
 ### Requirement: Removing a Teleport shall remove both teleported nodes and the anchor
 
 When a Teleport element is removed from the element tree (conditional removal, parent removal, reconciliation replacement), the framework SHALL remove the teleported child nodes from the target container and the anchor placeholder from the logical parent, and SHALL destroy the element's callback consumers through the standard removal path. No orphaned nodes SHALL remain under the target or at the logical position.
@@ -186,3 +197,33 @@ Documentation and the spec SHALL require `to` selectors to address stable nodes 
 - **WHEN** a developer chooses a teleport target
 - **THEN** the documentation SHALL direct them to stable nodes outside the app's reactive tree (e.g. `body`)
 - **AND** the framework SHALL NOT provide automatic recovery if the target node is removed externally
+
+### Requirement: Teleport DOM identity checks shall tolerate distinct host proxy wrappers
+
+Shared-target registry lookup, mounted-node ownership checks, and sibling-index scans SHALL compare DOM nodes via structural equality (`==`) rather than Python `id()` or `is` identity checks. When DOM bindings yield distinct wrapper instances across calls for the same underlying node, multiple Teleports targeting that container SHALL share one registry entry and accurately locate their mounted nodes and anchors.
+
+#### Scenario: Distinct proxy wrappers for the same target share a registry bucket
+
+- **WHEN** two Teleports resolve `to="body"` via a `DOMPort` whose `query_selector`, `parentNode`, and `childNodes` return fresh distinct wrapper objects supporting `==` for the same underlying DOM node
+- **THEN** both Teleports SHALL register under the same shared-target entry in mount order
+- **AND** direct mounted-node counting and sibling anchor lookups SHALL recognize nodes owned by each Teleport despite wrapper non-identity
+
+### Requirement: Children mounting into a remote Teleport target shall preserve non-Teleport target siblings
+
+For non-inline Teleports targeting an external container, child node resolution during mount, hydration fallback, or dynamic refresh SHALL skip existing-node probing (`_get_existing_node()`) on that target instead of adopting or removing target siblings, and dynamic-container hydration SHALL skip target text-run normalization. Inline-fallback Teleports SHALL retain normal probing. No persistent synthetic comments SHALL remain after SSR consumption.
+
+#### Scenario: Opening an initially empty modal targeting body preserves host script elements
+
+- **WHEN** an empty Teleport (`Modal` inside `Transition`) targeting `body` opens after `#webcompy-loading` and `#__webcompy_data__` are removed from `body` while `<script type="py" config="...">` remains in `body`
+- **THEN** mounting the modal element SHALL insert before `<script type="py" config="...">` without probing or calling `.remove()` on any host or `<script>` node in `body`
+- **AND** `document.querySelector('script[type="py"][config]')` SHALL remain present in `document.body`
+
+#### Scenario: Concrete, text, and line-break children preserve foreign nodes in a remote target
+
+- **WHEN** a remote `Teleport({"to": "body"}, ...)` renders `ElementBase`, `TextElement`, or `NewLine` children (directly or inside a `DynamicElement`) into a `body` containing pre-existing foreign elements
+- **THEN** no pre-existing child in `body` SHALL be removed, coalesced, or overwritten as a hydration tag mismatch
+
+#### Scenario: DynamicElement hydration text-run normalization is skipped on remote Teleport targets
+
+- **WHEN** a `DynamicElement` child of a remote `Teleport` executes `_hydrate_node()` against a target containing host `#text` siblings
+- **THEN** `_normalize_hydration_text_runs` SHALL NOT modify, split, coalesce, or record mismatches against those host `#text` siblings
