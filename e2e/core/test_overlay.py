@@ -25,6 +25,30 @@ def test_modal_escape_closes(page_on):
     expect(page.locator("[role='dialog']")).to_have_count(0)
 
 
+def test_overlay_preserves_py_script_in_body(page_on):
+    page = page_on("/overlay")
+    assert page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+
+    page.locator("[data-testid='open-modal']").click()
+    expect(page.locator("[role='dialog']")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("[role='dialog']")).to_have_count(0)
+    assert page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+
+    page.locator("[data-testid='open-drawer']").click()
+    expect(page.locator("[role='dialog']")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("[role='dialog']")).to_have_count(0)
+    assert page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+
+    page.locator("[data-testid='dropdown-wrapper'] button").click()
+    expect(page.locator("[data-testid='dropdown-item-1']")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("[data-testid='dropdown-item-1']")).to_have_count(0)
+    assert page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert page.evaluate("() => document.querySelector('#webcompy-loading') === null")
+
+
 def test_modal_backdrop_closes(page_on):
     page = page_on("/overlay")
     page.locator("[data-testid='open-modal']").click()

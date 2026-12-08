@@ -260,6 +260,7 @@ class TransitionElement(DynamicElement):
             if self._disposed or not self._initial_rendered:
                 return
             self._cancel_pending_render_tasks()
+            self._sync_remote_teleport_target()
             desired = self._normalize_child(self._child_computed.value)
             current = self._children[0] if self._children else None
 

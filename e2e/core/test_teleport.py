@@ -92,3 +92,29 @@ def test_ssr_multiple_static_teleports_preserve_mount_order_under_body(page_on):
         "}"
     )
     assert 0 <= order["first"] < order["second"]
+
+
+def test_teleport_preserves_py_script_in_body_across_toggles(page_on):
+    page = page_on("/teleport")
+    for _ in range(2):
+        page.locator("[data-testid='toggle-modal']").click()
+        expect(page.locator("[data-testid='teleport-modal']")).to_be_visible()
+        page.locator("[data-testid='toggle-modal']").click()
+        expect(page.locator("[data-testid='teleport-modal']")).to_have_count(0)
+
+    state = page.evaluate(
+        "() => {"
+        "  const kids = [...document.body.childNodes];"
+        "  const indexOf = (testid) => kids.findIndex("
+        "    n => n.nodeType === 1 && n.dataset && n.dataset.testid === testid);"
+        "  return {"
+        "    scriptCount: document.querySelectorAll('script[type=\"py\"][config]').length,"
+        "    loadingCount: document.querySelectorAll('#webcompy-loading').length,"
+        "    first: indexOf('static-teleport'),"
+        "    second: indexOf('static-teleport-2'),"
+        "  };"
+        "}"
+    )
+    assert state["scriptCount"] == 1
+    assert state["loadingCount"] == 0
+    assert 0 <= state["first"] < state["second"]

@@ -191,6 +191,7 @@ class RepeatElement(DynamicElement):
             parent_node = self._parent._get_node()
             if not parent_node:
                 raise WebComPyException(f"'{self.__class__.__name__}' does not have its parent.")
+            self._sync_remote_teleport_target()
             if self._has_key and self._signal_activated and self._children_keys:
                 await self._reconcile_children()
             elif self._adoption_preserved and self._children and any(c._mounted for c in self._children):
@@ -277,7 +278,7 @@ class RepeatElement(DynamicElement):
                     expected_idx = child._node_idx
                     if expected_idx < parent_node.childNodes.length:
                         ref_node = parent_node.childNodes[expected_idx]
-                        if ref_node is not node:
+                        if ref_node != node:
                             parent_node.insertBefore(node, ref_node)
                     elif expected_idx >= parent_node.childNodes.length:
                         parent_node.appendChild(node)

@@ -13,6 +13,10 @@ from webcompy.signal._container import SignalReceivable
 from webcompy.signal._graph import consumer_destroy
 
 
+def _is_null_dom_node(node: DOMNode | None) -> bool:
+    return node is None or (not node and getattr(node, "nodeType", None) is None)
+
+
 class ElementAbstract(SignalReceivable):
     """Base class of all virtual DOM nodes.
 
@@ -70,13 +74,13 @@ class ElementAbstract(SignalReceivable):
         self._mount_node()
 
     def _mount_node(self):
-        if not self._mounted and (node := self._get_node()):
-            parent_node = self._parent._get_node()
+        if not self._mounted and not _is_null_dom_node(node := self._get_node()):
+            parent = self._parent
+            if getattr(parent, "_is_remote_teleport_target", False):
+                parent._sync_remote_teleport_target()
+            parent_node = parent._get_node()
             if self._mounted is None:
-                if (
-                    getattr(self._parent, "_fresh_append_active", False)
-                    or parent_node.childNodes.length <= self._node_idx
-                ):
+                if getattr(parent, "_fresh_append_active", False) or parent_node.childNodes.length <= self._node_idx:
                     parent_node.appendChild(node)
                 else:
                     next_node = parent_node.childNodes[self._node_idx]
@@ -85,8 +89,11 @@ class ElementAbstract(SignalReceivable):
                 parent_node.replaceChild(node, self._remount_to)
                 self._remount_to = None
             self._mounted = True
-        elif self._mounted and (node := self._get_node()) and node.parentNode is None:
-            parent_node = self._parent._get_node()
+        elif self._mounted and not _is_null_dom_node(node := self._get_node()) and _is_null_dom_node(node.parentNode):
+            parent = self._parent
+            if getattr(parent, "_is_remote_teleport_target", False):
+                parent._sync_remote_teleport_target()
+            parent_node = parent._get_node()
             if parent_node.childNodes.length <= self._node_idx:
                 parent_node.appendChild(node)
             else:
@@ -100,6 +107,13 @@ class ElementAbstract(SignalReceivable):
             self._remount_to = remount
             parent_node.replaceChild(remount, self._node_cache)
             self._mounted = False
+
+    @property
+    def _is_remote_teleport_target(self) -> bool:
+        return False
+
+    def _sync_remote_teleport_target(self) -> None:
+        return None
 
     @abstractmethod
     def _init_node(self) -> DOMNode: ...
@@ -179,7 +193,8 @@ class ElementAbstract(SignalReceivable):
         for callback_node in self._callback_nodes:
             consumer_destroy(callback_node)
         self._callback_nodes.clear()
-        if remove_node and self._node_cache:
+        if remove_node and not _is_null_dom_node(self._node_cache):
+            assert self._node_cache is not None
             self._node_cache.remove()
         self._clear_node_cache(False)
         self.__purge_signal_members__()
@@ -209,15 +224,11 @@ class ElementAbstract(SignalReceivable):
     def _get_existing_node(self) -> DOMNode | None:
         if getattr(self._parent, "_fresh_append_active", False):
             return None
+        if getattr(self._parent, "_is_remote_teleport_target", False):
+            return None
         if not hasattr(self, "_node_idx"):
             return None
         parent_node = self._parent._get_node()
         if parent_node.childNodes.length > self._node_idx:
-            existing_node: DOMNode = parent_node.childNodes[self._node_idx]
-            if getattr(existing_node, "__webcompy_teleport_slot_boundary__", False):
-                # A claimed Teleport block's stable insertion anchor is a
-                # boundary sibling: never an adoption or mismatch-removal
-                # candidate for elements rebuilding at the reclaimed slot.
-                return None
-            return existing_node
+            return parent_node.childNodes[self._node_idx]
         return None

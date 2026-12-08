@@ -213,6 +213,7 @@ class ErrorBoundaryElement(DynamicElement):
     async def _swap_children(self, new_children: list[ElementAbstract]) -> None:
         self._swapping = True
         try:
+            self._sync_remote_teleport_target()
             old_children = self._children
             self._cancel_pending_render_tasks()
             self._children = _patch_children(old_children, new_children, self._node_idx)

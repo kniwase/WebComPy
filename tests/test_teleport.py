@@ -1606,3 +1606,594 @@ class TestTeleportSSRHydrationRoundTrip:
             and str(dom_port._body.childNodes[i].textContent or "").startswith("wc-teleport-block")
         ]
         assert remaining == ["wc-teleport-block:1:%23footer%2Droot", "wc-teleport-block-end:1"]
+
+
+class _ProxyChildNodes:
+    def __init__(self, child_nodes) -> None:
+        self._child_nodes = child_nodes
+
+    @property
+    def length(self) -> int:
+        return self._child_nodes.length
+
+    def __getitem__(self, idx: int):
+        return _DistinctProxyDOMNode(self._child_nodes[idx])
+
+    def __iter__(self):
+        for i in range(self._child_nodes.length):
+            yield _DistinctProxyDOMNode(self._child_nodes[i])
+
+
+class _DistinctProxyDOMNode:
+    def __init__(self, raw: FakeDOMNode) -> None:
+        object.__setattr__(self, "_raw", raw)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, _DistinctProxyDOMNode):
+            return object.__getattribute__(self, "_raw") is object.__getattribute__(other, "_raw")
+        return object.__getattribute__(self, "_raw") is other
+
+    def __hash__(self) -> int:
+        raise TypeError("unhashable proxy")
+
+    @property
+    def parentNode(self):
+        raw = object.__getattribute__(self, "_raw")
+        parent = raw.parentNode
+        return _DistinctProxyDOMNode(parent) if parent is not None else None
+
+    @property
+    def childNodes(self):
+        raw = object.__getattribute__(self, "_raw")
+        return _ProxyChildNodes(raw.childNodes)
+
+    def __getattr__(self, name: str):
+        raw = object.__getattribute__(self, "_raw")
+        if name == "_raw":
+            return raw
+        return getattr(raw, name)
+
+    def __setattr__(self, name: str, value) -> None:
+        setattr(object.__getattribute__(self, "_raw"), name, value)
+
+    def appendChild(self, child):
+        return _DistinctProxyDOMNode(object.__getattribute__(self, "_raw").appendChild(_unwrap_dom_node(child)))
+
+    def insertBefore(self, new_child, ref_child):
+        return _DistinctProxyDOMNode(
+            object.__getattribute__(self, "_raw").insertBefore(_unwrap_dom_node(new_child), _unwrap_dom_node(ref_child))
+        )
+
+    def removeChild(self, child):
+        return _DistinctProxyDOMNode(object.__getattribute__(self, "_raw").removeChild(_unwrap_dom_node(child)))
+
+    def replaceChild(self, new_child, old_child):
+        return _DistinctProxyDOMNode(
+            object.__getattribute__(self, "_raw").replaceChild(_unwrap_dom_node(new_child), _unwrap_dom_node(old_child))
+        )
+
+
+def _unwrap_dom_node(node):
+    if isinstance(node, _DistinctProxyDOMNode):
+        return object.__getattribute__(node, "_raw")
+    return node
+
+
+class _ProxyWrappedDOMPort:
+    def __init__(self, inner) -> None:
+        self._inner = inner
+
+    @property
+    def body(self):
+        return _DistinctProxyDOMNode(self._inner._body)
+
+    def create_element(self, tag: str):
+        return _DistinctProxyDOMNode(self._inner.create_element(tag))
+
+    def create_text_node(self, text: str):
+        return _DistinctProxyDOMNode(self._inner.create_text_node(text))
+
+    def create_comment(self, data: str):
+        return _DistinctProxyDOMNode(self._inner.create_comment(data))
+
+    def query_selector(self, selector: str):
+        found = self._inner.query_selector(selector)
+        return _DistinctProxyDOMNode(found) if found is not None else None
+
+    def query_selector_all(self, selector: str, *, root=None):
+        return [
+            _DistinctProxyDOMNode(n)
+            for n in self._inner.query_selector_all(selector, root=_unwrap_dom_node(root) if root is not None else None)
+        ]
+
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+
+class TestTeleportLiveDOMAnchoring:
+    @pytest.mark.asyncio
+    async def test_distinct_proxy_wrappers_share_target_and_keep_order(self, monkeypatch, fake_browser_full):
+        from webcompy.di import inject
+        from webcompy.di._keys import _TELEPORT_REGISTRY_KEY
+        from webcompy.di._scope import _active_di_scope
+        from webcompy.elements.types._teleport import _mounted_direct_count, block_end_data, block_start_data
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
+
+        dom_port, _, _ = fake_browser_full
+
+        for ordinal, child_id, text in ((0, "proxy-a", "A1"), (1, "proxy-b", "B1")):
+            start = dom_port.create_comment(block_start_data(ordinal, "body"))
+            content = dom_port.create_element("div")
+            content.setAttribute("id", child_id)
+            content.appendChild(dom_port.create_text_node(text))
+            end = dom_port.create_comment(block_end_data(ordinal))
+            for n in (start, content, end):
+                n.__webcompy_prerendered_node__ = True
+                dom_port._body.appendChild(n)
+
+        tail = dom_port.create_element("script")
+        tail.setAttribute("type", "py")
+        dom_port._body.appendChild(tail)
+
+        page_div = FakeDOMNode("div")
+        a0 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a1 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        for n in (page_div, a0, a1):
+            n.__webcompy_prerendered_node__ = True
+        page_div.appendChild(a0)
+        page_div.appendChild(a1)
+        dom_port._body.appendChild(page_div)
+
+        proxy_port = _ProxyWrappedDOMPort(dom_port)
+        _active_di_scope.get().provide(DOM_PORT_KEY, proxy_port)
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = _DistinctProxyDOMNode(page_div)
+        root._mounted = True
+
+        a_items = ReactiveList(["A1"])
+        b_items = ReactiveList(["B1"])
+        tp_a = Teleport({"to": "body"}, repeat(a_items, lambda x: html.DIV({"data-p": "a"}, x)))
+        tp_b = Teleport({"to": "body"}, repeat(b_items, lambda x: html.DIV({"data-p": "b"}, x)))
+        tp_a._parent = root
+        tp_a._node_idx = 0
+        tp_b._parent = root
+        tp_b._node_idx = 1
+
+        tp_a._hydrate_node()
+        tp_b._hydrate_node()
+        await tp_a._render()
+        await tp_b._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        registry = inject(_TELEPORT_REGISTRY_KEY)
+        shared = registry.shared_target_teleports(_DistinctProxyDOMNode(dom_port._body))
+        assert shared == [tp_a, tp_b]
+        assert _mounted_direct_count(_DistinctProxyDOMNode(dom_port._body), tp_a) == 1
+        assert _mounted_direct_count(_DistinctProxyDOMNode(dom_port._body), tp_b) == 1
+
+        a_items.append("A2")
+        b_items.append("B2")
+        tags = [
+            dom_port._body.childNodes[i].textContent or dom_port._body.childNodes[i].getAttribute("type") or ""
+            for i in range(dom_port._body.childNodes.length)
+            if dom_port._body.childNodes[i] is not page_div
+        ]
+        assert tags == ["A1", "A2", "B1", "B2", "py"]
+
+    @pytest.mark.asyncio
+    async def test_preceding_external_insert_and_removal_reanchor_shared_teleports(
+        self, monkeypatch, fake_browser_full
+    ):
+        from webcompy.di import inject
+        from webcompy.elements.types._teleport import block_end_data, block_start_data
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        dom_port, _, _ = fake_browser_full
+        loading = dom_port.create_element("div")
+        loading.setAttribute("id", "webcompy-loading")
+        dom_port._body.appendChild(loading)
+
+        page_div = FakeDOMNode("div")
+        page_div.__webcompy_prerendered_node__ = True
+        dom_port._body.appendChild(page_div)
+
+        for ordinal, child_id, text in ((0, "m-a", "A1"), (1, "m-b", "B1")):
+            start = dom_port.create_comment(block_start_data(ordinal, "body"))
+            content = dom_port.create_element("div")
+            content.setAttribute("id", child_id)
+            content.appendChild(dom_port.create_text_node(text))
+            end = dom_port.create_comment(block_end_data(ordinal))
+            for n in (start, content, end):
+                n.__webcompy_prerendered_node__ = True
+                dom_port._body.appendChild(n)
+
+        py_script = dom_port.create_element("script")
+        py_script.setAttribute("type", "py")
+        dom_port._body.appendChild(py_script)
+
+        a0 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a1 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        for n in (a0, a1):
+            n.__webcompy_prerendered_node__ = True
+            page_div.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = page_div
+        root._mounted = True
+
+        a_items = ReactiveList(["A1"])
+        b_items = ReactiveList(["B1"])
+        tp_a = Teleport({"to": "body"}, repeat(a_items, lambda x: html.DIV({"data-tag": "a"}, x)))
+        tp_b = Teleport({"to": "body"}, repeat(b_items, lambda x: html.DIV({"data-tag": "b"}, x)))
+        tp_a._parent = root
+        tp_a._node_idx = 0
+        tp_b._parent = root
+        tp_b._node_idx = 1
+
+        tp_a._hydrate_node()
+        tp_b._hydrate_node()
+        await tp_a._render()
+        await tp_b._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        loading.remove()
+        tp_a._re_index_shared_target()
+        assert tp_a._children[0]._node_idx == 1
+        assert tp_b._children[0]._node_idx == 2
+
+        ext_top = dom_port.create_element("div")
+        ext_top.setAttribute("id", "ext-top")
+        dom_port._body.insertBefore(ext_top, dom_port._body.childNodes[0])
+        ext_top_2 = dom_port.create_element("div")
+        ext_top_2.setAttribute("id", "ext-top-2")
+        dom_port._body.insertBefore(ext_top_2, dom_port._body.childNodes[0])
+        tp_a._re_index_shared_target()
+        assert tp_a._children[0]._node_idx == 3
+        assert tp_b._children[0]._node_idx == 4
+
+        ext_tail = dom_port.create_element("div")
+        ext_tail.setAttribute("id", "ext-tail")
+        dom_port._body.appendChild(ext_tail)
+
+        a_items.append("A2")
+        b_items.append("B2")
+        summary = [
+            dom_port._body.childNodes[i].getAttribute("id")
+            or dom_port._body.childNodes[i].getAttribute("type")
+            or (dom_port._body.childNodes[i].textContent or "")
+            for i in range(dom_port._body.childNodes.length)
+            if dom_port._body.childNodes[i] is not page_div
+        ]
+        assert summary == ["ext-top-2", "ext-top", "A1", "A2", "B1", "B2", "py", "ext-tail"]
+
+    @pytest.mark.asyncio
+    async def test_ssr_empty_modal_open_after_loading_removal_preserves_py_script(self, monkeypatch, fake_browser_full):
+        from webcompy.di import inject
+        from webcompy.elements import Transition
+        from webcompy.elements.types._teleport import block_end_data, block_start_data
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+
+        style = dom_port.create_element("style")
+        style.setAttribute("id", "boot-style")
+        loading = dom_port.create_element("div")
+        loading.setAttribute("id", "webcompy-loading")
+        boot_script = dom_port.create_element("script")
+        boot_script.setAttribute("id", "boot-js")
+        page_div = FakeDOMNode("div")
+        page_div.setAttribute("id", "webcompy-app")
+
+        for n in (style, loading, boot_script, page_div):
+            n.__webcompy_prerendered_node__ = True
+            body.appendChild(n)
+
+        start0 = dom_port.create_comment(block_start_data(0, "body"))
+        dd = dom_port.create_element("ul")
+        dd.setAttribute("id", "nav-dropdown")
+        end0 = dom_port.create_comment(block_end_data(0))
+        start1 = dom_port.create_comment(block_start_data(1, "body"))
+        end1 = dom_port.create_comment(block_end_data(1))
+        data_script = dom_port.create_element("script")
+        data_script.setAttribute("id", "__webcompy_data__")
+        trailing_ws = dom_port.create_text_node("\n")
+        py_script = dom_port.create_element("script")
+        py_script.setAttribute("type", "py")
+        py_script.setAttribute("config", "/_webcompy/pyscript.json")
+        py_exec = dom_port.create_element("script-py")
+        py_exec.setAttribute("id", "py-0")
+
+        for n in (start0, dd, end0, start1, end1, data_script, trailing_ws, py_script, py_exec):
+            n.__webcompy_prerendered_node__ = True
+            body.appendChild(n)
+
+        a0 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a1 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        for n in (a0, a1):
+            n.__webcompy_prerendered_node__ = True
+            page_div.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = page_div
+        root._mounted = True
+
+        modal_open = Signal(False)
+        tp_nav = Teleport({"to": "body"}, html.UL({"id": "nav-dropdown"}, html.LI({}, "Docs")))
+        tp_modal = Teleport(
+            {"to": "body"},
+            Transition(
+                {"name": "modal", "duration": 0},
+                lambda: html.DIV({"id": "search-modal"}, "Search") if modal_open.value else None,
+            ),
+        )
+        tp_nav._parent = root
+        tp_nav._node_idx = 0
+        tp_modal._parent = root
+        tp_modal._node_idx = 1
+
+        tp_nav._hydrate_node()
+        tp_modal._hydrate_node()
+        data_script.remove()
+        await tp_nav._render()
+        await tp_modal._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+        loading.remove()
+
+        modal_open.value = True
+        assert body.childNodes.length == 8
+        ids_and_tags = [
+            body.childNodes[i].getAttribute("id")
+            or (
+                f"script:{body.childNodes[i].getAttribute('config')}" if body.childNodes[i].nodeName == "SCRIPT" else ""
+            )
+            or body.childNodes[i].nodeName
+            for i in range(body.childNodes.length)
+        ]
+        assert ids_and_tags == [
+            "boot-style",
+            "boot-js",
+            "webcompy-app",
+            "nav-dropdown",
+            "search-modal",
+            "#text",
+            "script:/_webcompy/pyscript.json",
+            "py-0",
+        ]
+
+        modal_open.value = False
+        modal_open.value = True
+        scripts = [
+            body.childNodes[i]
+            for i in range(body.childNodes.length)
+            if body.childNodes[i].nodeName == "SCRIPT" and body.childNodes[i].getAttribute("type") == "py"
+        ]
+        assert len(scripts) == 1
+        assert scripts[0].getAttribute("config") == "/_webcompy/pyscript.json"
+
+    @pytest.mark.asyncio
+    async def test_remote_teleport_preserves_foreign_nodes_for_all_leaf_and_element_types(
+        self, monkeypatch, fake_browser_full
+    ):
+        from webcompy.components._component import _active_app_context
+        from webcompy.di import inject
+        from webcompy.elements.types._dynamic import DynamicElement
+        from webcompy.elements.types._fragment import FragmentElement
+        from webcompy.elements.types._text import NewLine, RawHTMLElement
+        from webcompy.hydration._report import HydrationReporter
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        class _FakeHydrationCtx:
+            def __init__(self) -> None:
+                self._hydration_in_progress = True
+                self._hydration_reporter = HydrationReporter()
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+        foreign_text = dom_port.create_text_node("host-text")
+        foreign_script = dom_port.create_element("script")
+        foreign_script.setAttribute("id", "host-script")
+        foreign_div = dom_port.create_element("div")
+        foreign_div.setAttribute("id", "host-div")
+        foreign_br = dom_port.create_element("p")
+        foreign_br.setAttribute("id", "host-p")
+        for n in (foreign_text, foreign_script, foreign_div, foreign_br):
+            body.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = FakeDOMNode("div")
+        root._mounted = True
+
+        frag = FragmentElement(
+            [
+                Element("div", {"id": "tp-el"}, {}, None, []),
+                TextElement("tp-text"),
+                NewLine(),
+                RawHTMLElement("<b>tp-raw</b>"),
+            ]
+        )
+        tp = Teleport({"to": "body"}, frag)
+        tp._parent = root
+        tp._node_idx = 0
+
+        await tp._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        assert tp._is_remote_teleport_target is True
+        assert frag._is_remote_teleport_target is True
+        assert foreign_text.parentNode is body
+        assert foreign_script.parentNode is body
+        assert foreign_div.parentNode is body
+        assert foreign_br.parentNode is body
+
+        ctx = _FakeHydrationCtx()
+        token = _active_app_context.set(ctx)  # type: ignore[arg-type]
+        try:
+            assert isinstance(frag, DynamicElement)
+            frag._node_idx = 0
+            frag._hydrate_node()
+            await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+        finally:
+            _active_app_context.reset(token)
+
+        assert foreign_text.textContent == "host-text"
+        assert foreign_text.parentNode is body
+        assert len(ctx._hydration_reporter.records) == 0
+
+        inline_child = FragmentElement([TextElement("inline")])
+        inline_tp = Teleport({"to": "#does-not-exist"}, inline_child)
+        inline_tp._parent = root
+        inline_tp._node_idx = 0
+        await inline_tp._render()
+        assert inline_tp._inline is True
+        assert inline_tp._is_remote_teleport_target is False
+        assert inline_child._is_remote_teleport_target is False
+
+    def test_same_dom_node_treats_falsy_jsnull_like_objects_as_not_equal(self) -> None:
+        from webcompy.elements.types._teleport import _same_dom_node
+
+        class _FakeJsNull:
+            def __bool__(self) -> bool:
+                return False
+
+            def __eq__(self, other: object) -> bool:
+                return isinstance(other, _FakeJsNull)
+
+        n1 = _FakeJsNull()
+        n2 = _FakeJsNull()
+        real_node = FakeDOMNode("div")
+        assert n1 == n2
+        assert _same_dom_node(n1, n2) is False  # type: ignore[arg-type]
+        assert _same_dom_node(n1, real_node) is False  # type: ignore[arg-type]
+        assert _same_dom_node(None, None) is False
+        assert _same_dom_node(real_node, real_node) is True
+
+    @pytest.mark.asyncio
+    async def test_ssr_empty_middle_teleport_preserves_anchor_after_interleaved_external_node(
+        self, monkeypatch, fake_browser_full
+    ):
+        from webcompy.di import inject
+        from webcompy.elements import Transition
+        from webcompy.elements.types._teleport import block_end_data, block_start_data
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+
+        page_div = FakeDOMNode("div")
+        page_div.setAttribute("id", "webcompy-app")
+        page_div.__webcompy_prerendered_node__ = True
+        a0 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a1 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        a2 = FakeDOMNode("#comment", text_content="webcompy-teleport-anchor")
+        for n in (a0, a1, a2):
+            n.__webcompy_prerendered_node__ = True
+            page_div.appendChild(n)
+        body.appendChild(page_div)
+
+        start0 = dom_port.create_comment(block_start_data(0, "body"))
+        tp0_node = dom_port.create_element("div")
+        tp0_node.setAttribute("id", "tp0-el")
+        end0 = dom_port.create_comment(block_end_data(0))
+        ext_mid = dom_port.create_element("div")
+        ext_mid.setAttribute("id", "ext-mid")
+        start1 = dom_port.create_comment(block_start_data(1, "body"))
+        end1 = dom_port.create_comment(block_end_data(1))
+        ext_after = dom_port.create_element("div")
+        ext_after.setAttribute("id", "ext-after")
+        start2 = dom_port.create_comment(block_start_data(2, "body"))
+        tp2_node = dom_port.create_element("div")
+        tp2_node.setAttribute("id", "tp2-el")
+        end2 = dom_port.create_comment(block_end_data(2))
+
+        for n in (start0, tp0_node, end0, ext_mid, start1, end1, ext_after, start2, tp2_node, end2):
+            n.__webcompy_prerendered_node__ = True
+            body.appendChild(n)
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = page_div
+        root._mounted = True
+
+        open1 = Signal(False)
+        tp0 = Teleport({"to": "body"}, html.DIV({"id": "tp0-el"}, "first"))
+        tp1 = Teleport(
+            {"to": "body"},
+            Transition(
+                {"name": "mid", "duration": 0},
+                lambda: html.DIV({"id": "tp1-el"}, "middle") if open1.value else None,
+            ),
+        )
+        tp2 = Teleport({"to": "body"}, html.DIV({"id": "tp2-el"}, "third"))
+        for idx, tp in enumerate((tp0, tp1, tp2)):
+            tp._parent = root
+            tp._node_idx = idx
+            tp._hydrate_node()
+
+        await tp0._render()
+        await tp1._render()
+        await tp2._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        open1.value = True
+        ids = [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)]
+        assert ids == ["webcompy-app", "tp0-el", "ext-mid", "tp1-el", "ext-after", "tp2-el"]
+
+    @pytest.mark.asyncio
+    async def test_same_dom_node_and_reindexing_handle_falsy_live_dom_nodes(
+        self, monkeypatch, fake_browser_full
+    ) -> None:
+        from webcompy.di import inject
+        from webcompy.elements.types._abstract import _is_null_dom_node
+        from webcompy.elements.types._teleport import _same_dom_node
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        class _FalsyLiveDOMNode(FakeDOMNode):
+            def __bool__(self) -> bool:
+                return False
+
+        class _FakeJsNull:
+            def __bool__(self) -> bool:
+                return False
+
+        dom_port, _, _ = fake_browser_full
+        body = dom_port._body
+        falsy_live = _FalsyLiveDOMNode("form")
+        falsy_live.setAttribute("id", "falsy-form")
+
+        assert _is_null_dom_node(None) is True
+        assert _is_null_dom_node(_FakeJsNull()) is True  # type: ignore[arg-type]
+        assert _is_null_dom_node(falsy_live) is False
+        assert _same_dom_node(falsy_live, falsy_live) is True
+
+        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        root = Element("div", {}, {}, None, None)
+        root._node_cache = FakeDOMNode("div")
+        root._mounted = True
+
+        form_el = Element("form", {"id": "falsy-form"}, {}, None, [])
+        form_el._node_cache = falsy_live
+        tp0 = Teleport({"to": "body"}, form_el)
+        tp1 = Teleport({"to": "body"}, html.DIV({"id": "after-form"}, "after"))
+        tp0._parent = root
+        tp0._node_idx = 0
+        tp1._parent = root
+        tp1._node_idx = 1
+
+        await tp0._render()
+        await tp1._render()
+        await inject(ASYNC_SCHEDULER_PORT_KEY).await_pending()
+
+        assert [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)] == [
+            "falsy-form",
+            "after-form",
+        ]
+
+        tp0._remove_element(True, True)
+        assert [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)] == ["after-form"]
+        tp1._remove_element(True, True)
