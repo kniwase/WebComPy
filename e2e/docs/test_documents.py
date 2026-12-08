@@ -323,6 +323,7 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     modal_link.click()
     expect(search_input).not_to_be_visible()
     assert "/documents/basic/overlay" in docs_app_page.url
+    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
 
     docs_app_page.keyboard.press("/")
     expect(search_input).to_be_visible()
@@ -347,6 +348,8 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     expect(search_input).not_to_be_visible()
     assert "/documents/advanced/hydration-and-transfer" in docs_app_page.url
     expect(docs_app_page.locator("article.prose h1")).to_have_text("Hydration & Data Transfer")
+    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert docs_app_page.evaluate("() => document.querySelector('#webcompy-loading') === null")
 
 
 @pytest.mark.e2e

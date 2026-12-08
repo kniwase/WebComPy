@@ -152,3 +152,27 @@ def test_standard_html_standalone_fallback_no_errors(page, docs_server_url, docs
     assert "dark" in page.evaluate("() => getComputedStyle(document.documentElement).colorScheme")
     assert page_errors == []
     assert [m for m in docs_console_messages if m.type == "error"] == []
+
+
+@pytest.mark.e2e
+def test_search_navigation_to_demo_preserves_py_script_and_workers(docs_app_page, assert_no_console_errors):
+    from e2e.docs.conftest import _wait_for_demo_iframe
+
+    docs_app_page.keyboard.press("/")
+    search_input = docs_app_page.locator("#docs-search-input")
+    expect(search_input).to_be_visible()
+    expect(search_input).to_be_focused()
+    docs_app_page.keyboard.type("worker")
+
+    worker_link = docs_app_page.locator(".docs-search-result-link").filter(has_text="Web Worker Showcase").first
+    expect(worker_link).to_be_visible()
+    worker_link.click()
+    expect(search_input).not_to_be_visible()
+    assert "/documents/examples/web-workers" in docs_app_page.url
+    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert docs_app_page.evaluate("() => document.querySelector('#webcompy-loading') === null")
+
+    frame = _wait_for_demo_iframe(docs_app_page, "web_workers")
+    expect(frame.get_by_text("Wheel URL not found.")).to_have_count(0)
+    frame.get_by_role("button", name="Count primes").click()
+    expect(frame.locator(".primes-result")).to_contain_text("count=5,133", timeout=60_000)
