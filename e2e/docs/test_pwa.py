@@ -35,4 +35,4 @@ def test_pwa_page_pager(docs_page_on, assert_no_console_errors):
     expect(page.locator(".docs-pager-prev")).to_have_count(1)
     expect(page.locator(".docs-pager-prev a")).to_have_text("Styling Deep Dive")
     expect(page.locator(".docs-pager-next")).to_have_count(1)
-    expect(page.locator(".docs-pager-next a")).to_have_text("Dependency Injection Deep Dive")
+    expect(page.locator(".docs-pager-next a")).to_have_text("Web Workers")

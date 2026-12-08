@@ -55,6 +55,7 @@ the per-area reference.
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
 - **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
+- **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
 - **Emscripten, Main-Thread PyScript, and Worker Runtime Separation** — `browser-api/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Web Workers Transport, Transferable Framing & Pooled Lifecycle** — `web-workers/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `rpc-contracts/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `prebuild/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
@@ -149,6 +150,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_inspect_pyexec.py`, `webcompy_testing/browser_runner/` (evaluate) | `inspect-pyexec/spec.md`, `browser-test-harness/spec.md` |
 | `tests/browser/probes/` | `browser-probes/spec.md`, `browser-test-harness/spec.md` |
 | `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process/spec.md` |
+| `docs_app/static/_demos/` | `demo-iframe-isolation/spec.md`, `docs-site-documents/spec.md`, `theme-system/spec.md`, `design-tokens/spec.md`, `web-workers/spec.md` |
+| `e2e/docs/` | `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `test-execution-paths/spec.md` |
 | `.github/workflows/`, `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`, `CHANGELOG.md` | `release-process/spec.md` |
 | `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings/spec.md`, `docs-api-reference/spec.md` |
 | `scripts/generate_api_reference.py` | `docs-api-reference/spec.md` |
@@ -207,9 +210,9 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `di-injection` | Provide/inject pattern for scoped dependency resolution |
 | `dependency-resolver` | Classification of app dependencies for browser deployment |
 | `e2e-testing` | Browser-based validation of WebComPy apps |
-| `docs-e2e` | E2E testing for docs_app pages |
+| `docs-e2e` | E2E testing for `docs_app` pages (`docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`), role/text/class selectors without `data-testid`, console/traceback guards, and interactive demo iframe + live PyWorker showcase verification |
 | `docs-site-home` | docs_app Home landing page: four-band landing layout (hero, balanced feature-card grid without margin drift, quick-start teaser, footer), deduplication from installation guides, and symmetric CodeBlock vertical spacing via docs_app stylesheet |
-| `docs-site-documents` | docs_app documentation section: category section model manifest (`Getting Started` / `Guides` / `Basic Usage` / `Advanced Usage` / `Server & Tooling` / `Examples` / `Migration` / `API Reference`), manifest-driven routes and grouped scrollable dropdown, deduplicated layout CSS, inline `DocsRoot` skip-link styling, viewport-bounded sticky sidebar and TOC, Prev/Next paging, `resource_transfer="used"` payload minimization, Cloudflare Pages immutable `_headers`, client-side search, ARIA landmarks/controls/`404` recovery layout, copyable `CodeBlock` and heading permalinks, and current `@define_component()` example convention |
+| `docs-site-documents` | docs_app documentation section: category section model manifest (`Getting Started` / `Guides` / `Basic Usage` / `Advanced Usage` incl. Web Workers / `Server & Tooling` incl. `InProcessWorkerPort` & `/_webcompy-worker/` / `Examples` / `Migration` / `API Reference`), manifest-driven routes and grouped scrollable dropdown, deduplicated layout CSS, inline `DocsRoot` skip-link styling, viewport-bounded sticky sidebar and TOC, Prev/Next paging, `resource_transfer="used"` payload minimization, Cloudflare Pages immutable `_headers`, client-side search, ARIA landmarks/controls/`404` recovery layout, copyable `CodeBlock` and heading permalinks, absolute-URL cross-link validation (no bare `#fragment` or `.md` links), and current `@define_component()` example convention |
 | `docs-migration-guide` | Migration guides under `/documents/migration/`: FastAPI + Jinja2 architecture shift, ASGI strangler strategies, live mocked before/after comparison, conversion tables, exact template compatibility/error matrix, and phased exit-criteria checklist |
 | `docs-api-reference` | Generated-plus-authored `/documents/api/` reference skeletons (`scripts/_api_surface.py`, `scripts/generate_api_reference.py`, `--check` CI drift gate, full public API coverage across all four packages, author-region preservation, and non-duplication with conceptual guides) |
 | `docs-llms-txt` | LLM-readable documentation endpoints under `docs_app/` (`/llms.txt`, `/llms-small.txt`, `/llms-full.txt`, URL-mirrored `.md` pages), discovery links across site/README/docstrings/metadata/CLI, CI sync validation (`scripts/check_llms_docs.py`), and `docs_app/llms_preamble.md` maintenance rules |
@@ -222,7 +225,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `plugin-system` | Extension mechanism via `WebComPyPlugin` base class |
 | `plugin-script` | Declarative loading of JavaScript resources, including synchronous pre-paint `<head>` scheduling before stylesheets |
 | `reactive-dropdown` | Demonstration of reactive dropdown menus |
-| `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos (supporting `.zip` framework inheritance via `config.files`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
+| `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos (supporting `.zip` framework inheritance via `config.files` and isolated Pyodide `PyWorker` demos without registering workers on the docs shell), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
 | `json-rpc` | JSON-RPC 2.0 dispatcher, transport-neutral core envelope/dispatch/stream-runner helpers (`webcompy.rpc._envelope`, `_dispatch`), procedure registry, metadata extension, allowlist type decoding, typed browser client |
 | `rpc-middleware` | Stackable `RpcMiddleware` chains over HTTP RPC: typed args/headers context with batch/streaming metadata, validated `next(response=...)` synthesis through `_resolve_single`, registries on DI and plugin hooks |

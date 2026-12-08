@@ -43,9 +43,11 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 
 `--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--wheel-mode`). CLI flags override values read from `webcompy_config.py`.
 
+When the app registers Web Workers with `entrypoint=`, `start` (without `--prebuilt`) validates each entrypoint at startup and serves the generated bootstrap scripts at `/_webcompy-worker/`. An invalid entrypoint stops the server with an error instead of failing later in the browser.
+
 ### `generate`
 
-Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), and optional PWA files into the output directory (`dist` by default).
+Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), generated Web Worker bootstrap scripts under `_webcompy-worker/` (when entrypoint workers are registered), and optional PWA files into the output directory (`dist` by default).
 
 | Flag | Values / type | Description |
 |---|---|---|
@@ -65,7 +67,7 @@ Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `_
 
 ### `prebuild`
 
-Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
+Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, Web Worker bootstrap scripts (`public/_webcompy-worker/`, listed in `worker_scripts`), and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
 
 | Option | Default | Description |
 |---|---|---|

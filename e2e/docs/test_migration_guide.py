@@ -19,7 +19,7 @@ def test_migration_from_jinja2_fastapi_page_and_demo(page, docs_page_on, assert_
     expect(page.get_by_role("heading", name="Phased strangler checklist", level=2)).to_be_visible()
     expect(page.get_by_role("heading", name="Next steps", level=2)).to_be_visible()
     expect(page.locator(".docs-toc")).to_be_visible()
-    expect(page.locator(".docs-pager-prev a")).to_have_text("RPC Middleware")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Web Worker Showcase")
     expect(page.locator(".docs-pager-next a")).to_have_text("Compatibility Notes")
 
     toc_link = page.locator(".docs-toc a", has_text="Phased strangler checklist").first

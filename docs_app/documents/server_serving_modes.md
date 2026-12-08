@@ -61,13 +61,25 @@ Set `wheel_mode` on `WebComPyBuildConfig` (or `--wheel-mode bundled|split`) to c
 
 Static generation (`webcompy generate`) copies every `.zip` or `.whl` archive produced by either mode into `dist/_webcompy-app-package/`. Build-once prebuilding (`webcompy prebuild`) produces the same layout inside `<prebuilt_dir>/public/_webcompy-app-package/`. Only `webcompy` core and bundled browser dependencies enter browser archives — `webcompy-server`, `webcompy-cli`, and `webcompy-testing` remain server-only.
 
+## Web Worker bootstrap scripts
+
+Apps that register a [Web Worker](/documents/advanced/web-workers) with `entrypoint="<module>:<attr>"` get one generated bootstrap script per worker, named `{slug}-{hash8}.py` after the worker name and a content hash. Each script configures `sys.path` when packaged as a `.zip` archive (for the layout of the current `wheel_mode`), imports the entrypoint module, and calls `run_worker(...)`. Rendered pages list the script URLs in `<meta name="webcompy-workers">`, so the browser never needs a hard-coded worker URL.
+
+| Mode | Where `_webcompy-worker/` scripts come from |
+|---|---|
+| `webcompy start` (dev and production) | Generated in memory at startup and served at `/_webcompy-worker/` (also under `base_url`) as `text/x-python` |
+| `webcompy generate` | Written to `dist/_webcompy-worker/`; with PWA `precache="auto"` they are precached like other build output |
+| `webcompy prebuild` | Written to `<prebuilt_dir>/public/_webcompy-worker/` and recorded in `PrebuildManifest.worker_scripts`; `create_prebuilt_asgi_app()` serves only the listed files with `Cache-Control: public, max-age=31536000, immutable` |
+
+Workers declared with an explicit `script=` URL are not generated; serve that file yourself. Apps without registered workers emit neither the metadata tag nor the `_webcompy-worker/` directory.
+
 ## Prebuilt deployment & edge asset offload
 
 Running `python -m webcompy prebuild` writes three things cleanly:
 
 - `<prebuilt_dir>/.gitignore` (`*`) so build outputs stay untracked without editing project-root ignore rules.
-- `<prebuilt_dir>/public/` mirroring URL paths 1:1 (`_webcompy-app-package/`, rewritten `_webcompy-ui/`, `_webcompy-resource/`, copied static files, materialized `StaticRoute`s, pre-rendered HTML pages, and optional PWA outputs).
-- `<prebuilt_dir>/prebuild.json` (`PrebuildManifest`) recording asset hashes, `resource_version`, resolved `loading_template_html`, `prerender` decisions, and `ssr_enabled`.
+- `<prebuilt_dir>/public/` mirroring URL paths 1:1 (`_webcompy-app-package/`, rewritten `_webcompy-ui/`, `_webcompy-resource/`, generated `_webcompy-worker/` scripts, copied static files, materialized `StaticRoute`s, pre-rendered HTML pages, and optional PWA outputs).
+- `<prebuilt_dir>/prebuild.json` (`PrebuildManifest`) recording asset hashes, `resource_version`, resolved `loading_template_html`, `prerender` decisions, `ssr_enabled`, and `worker_scripts`.
 
 At startup, `create_prebuilt_asgi_app()` from `webcompy_server` (without importing `webcompy_cli`, `uvicorn`, `sse-starlette`, or `aiofiles`) validates `prebuild.json` in `O(1)` time without writing `.webcompy_modules/`, touching `webcompy-lock.json`, or hashing assets:
 
@@ -115,6 +127,7 @@ config = WebComPyBuildConfig(
 
 - See an isolated iframe loading NumPy and Matplotlib WASM wheels on demand in the [Matplotlib](/documents/examples/matplotlib) example.
 - Pair self-hosted serving with precaching and runtime cache rules in [Progressive Web App](/documents/advanced/pwa).
+- Declare background workers whose bootstrap scripts are generated for every serving mode in [Web Workers](/documents/advanced/web-workers).
 - Configure `standalone`, `wheel_mode`, and `lockfile_sync_config` in [Project Configuration](/documents/server/project-configuration).
 - Override serving flags per run from the CLI in [CLI Reference](/documents/server/cli-reference).
 - Reduce initial page payload and navigation requests with `resource_transfer="all-text"` in [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer).

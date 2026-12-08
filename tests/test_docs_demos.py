@@ -716,6 +716,13 @@ def test_demo_shell_supports_zip_files_inheritance():
     assert '"./*"' in shell_html
 
 
+def test_demo_shell_waits_for_loading_parent_py_config():
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert 'readyState === "loading"' in shell_html
+    assert "DOMContentLoaded" in shell_html
+    assert "bootDemo" in shell_html
+
+
 def test_routing_demo_initial_path_and_component_scoped_styles():
     with mock_app_run():
         from static._demos.routing.app import (
@@ -766,3 +773,95 @@ def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
         assert ".task-list" in mod.TodoAllPage.scoped_style
         assert ".task-list" in mod.TodoActivePage.scoped_style
         assert ".task-list" in mod.TodoDonePage.scoped_style
+
+
+@pytest.mark.asyncio
+async def test_web_workers_demo_runs_worker_contracts_in_process(monkeypatch):
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+    from webcompy_testing import InProcessWorkerPort
+
+    with mock_app_run():
+        import static._demos.web_workers.app as demo_app
+        from static._demos.web_workers.app import WebWorkersDemo as App
+        from static._demos.web_workers.worker import compute_worker
+
+        monkeypatch.setattr(demo_app, "STREAM_DELAY_MS", 1)
+
+        def _find_by_class(tag: str, class_name: str):
+            matches = [
+                n for n in result.query_selector_all(tag) if class_name in (n.getAttribute("class") or "").split()
+            ]
+            assert len(matches) == 1
+            return matches[0]
+
+        with TestRenderer.render(App) as result:
+            port = result.worker_port
+            assert isinstance(port, InProcessWorkerPort)
+            port.register(compute_worker)
+            assert port.spawn_calls == []
+            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            buttons = {b.textContent: b for b in result.query_selector_all("button")}
+
+            buttons["Count primes"].dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            primes_text = _find_by_class("p", "primes-result").textContent
+            assert "count=5,133" in primes_text
+            assert "largest=49,999" in primes_text
+            assert port.spawn_calls == ["compute"]
+
+            buttons["Start stream"].dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            assert "Status: completed (12/12)" in result.to_html()
+            log_ul = _find_by_class("ul", "ww-log")
+            assert sum(1 for c in log_ul.childNodes if getattr(c, "nodeName", "") == "LI") == 12
+
+            buttons["Transform bytes"].dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            binary_text = _find_by_class("p", "binary-result").textContent
+            assert "4096 bytes transformed" in binary_text
+            assert "checksum 63488" in binary_text
+            assert "round-trip verified" in binary_text
+
+            buttons["+1 on main thread"].dispatchEvent(VirtualDOMEvent("click"))
+            assert "Main-thread clicks: 1" in _find_by_class("span", "main-counter").textContent
+            assert port.spawn_calls == ["compute"]
+            assert any(len(bufs) > 0 for _, bufs in port.active_connections[0].sent_frames)
+
+
+@pytest.mark.asyncio
+async def test_web_workers_worker_stream_cancellation_and_cpython_import():
+    from static._demos.web_workers import worker as worker_mod
+
+    from webcompy.utils import IS_WORKER
+    from webcompy.worker import WorkerClient
+    from webcompy_testing import InProcessWorkerPort
+
+    assert IS_WORKER is False
+    port = InProcessWorkerPort()
+    client = WorkerClient(await port.spawn(worker_mod.compute_worker), registry=worker_mod.compute_worker.rpc)
+    try:
+        stream = worker_mod.stream_steps(client, worker_mod.StepParams(steps=50, delay_ms=1))
+        first = await stream.__anext__()
+        assert (first.step, first.total, first.value) == (1, 50, 1)
+        stream.close()
+        assert [chunk async for chunk in stream] == []
+
+        masked = await worker_mod.xor_mask(client, worker_mod.MaskJob(payload=b"\x00\xff", mask=0x0F))
+        assert (masked.payload, masked.length) == (b"\x0f\xf0", 2)
+    finally:
+        await client.close()
+
+
+def test_docs_app_registers_no_workers_and_shell_whitelists_web_workers():
+    from docs_app.app import app as docs_app_instance
+
+    registry = getattr(docs_app_instance, "_worker_registry", None)
+    assert registry is None or len(registry) == 0
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert "web_workers: []" in shell_html
+
+
+def test_web_workers_example_lists_complete_worker_source():
+    worker_src = (DOCS_APP_DIR / "static" / "_demos" / "web_workers" / "worker.py").read_text().rstrip("\n")
+    example_md = (DOCS_APP_DIR / "documents" / "example_web_workers.md").read_text()
+    assert f"```python\n{worker_src}\n```" in example_md

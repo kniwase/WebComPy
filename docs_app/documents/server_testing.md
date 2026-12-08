@@ -76,6 +76,7 @@ Because Signal bindings mutate the `VirtualDOMNode` tree directly inside the fak
 | `media_query_port` | `FakeMediaQueryPort \| None` | Installed media-query double (`set_prefers_dark()`, `set_prefers_reduced_motion()`) |
 | `event_source_port` | `FakeEventSourcePort \| None` | Installed SSE double (`emit_open()`, `emit_event()`, `emit_error()`, `emit_close()`) |
 | `websocket_port` | `FakeWebSocketPort \| None` | Installed WebSocket double (`emit_open()`, `emit_message()`, `emit_close()`, `sent_frames()`) |
+| `worker_port` | `InProcessWorkerPort \| None` | In-process Web Worker port (`register()`, `spawn_calls`, `active_connections`, `fail_worker()`) |
 | `close()` | `None` | Disposes the render `DIScope` and resets `_active_di_scope` |
 
 ## Fake ports inventory
@@ -95,6 +96,7 @@ Because Signal bindings mutate the `VirtualDOMNode` tree directly inside the fak
 | `FakeWebSocketPort` | `WEBSOCKET_PORT_KEY` | Instance-local connection map recording sent text frames (`sent_frames(url)`) plus `emit_*` helpers |
 | `FakeTransitionPort` | `TRANSITION_PORT_KEY` | Logical frame queue and virtual clock (`flush_frame`, `advance_time`, `flush_all`, `set_style`, `set_enabled`) |
 | `FakeMediaQueryPort` | `MEDIA_QUERY_PORT_KEY` | Controllable `prefers_dark` and `prefers_reduced_motion` flags |
+| `InProcessWorkerPort` + `InProcessWorkerConnection` | `WORKER_PORT_KEY` | Runs `WebWorker` handlers in the test process through the real frame codec (binary fields included); `register(worker)` overrides a declaration by name, `spawn_calls` and `active_connections` record usage, `fail_worker(name, error)` simulates a crash, and `noop=True` mimics the SSR no-op port. Installed by `TestRenderer` unless the parent scope already provides `WORKER_PORT_KEY` |
 
 ## App, SSR, and ASGI test helpers
 
@@ -159,6 +161,40 @@ def test_task_summary_fetches_and_renders() -> None:
 
 Pass the same `FakeFetchPort` pattern (or `create_test_asgi_app(app)` with `app.provide(FETCH_PORT_KEY, fake_fetch)`) when verifying full-route SSR output with `httpx`.
 
+## Recipe: testing Web Worker handlers and components
+
+`InProcessWorkerPort` executes the handlers bound to a `WebWorker` without spawning a browser worker, so you can test [Web Workers](/documents/advanced/web-workers) contracts directly or through a component:
+
+```python
+import asyncio
+
+from webcompy.worker import WorkerClient
+from webcompy_testing import InProcessWorkerPort, TestRenderer
+
+from my_app.components import PrimeCounter
+from my_app.workers import PrimeParams, count_primes, worker
+
+
+def test_count_primes_handler() -> None:
+    async def scenario() -> None:
+        port = InProcessWorkerPort()
+        client = WorkerClient(await port.spawn(worker), registry=worker.rpc)
+        result = await count_primes(client, PrimeParams(limit=100))
+        assert (result.count, result.largest) == (25, 97)
+        await client.close()
+
+    asyncio.run(scenario())
+
+
+def test_prime_counter_spawns_worker_lazily() -> None:
+    with TestRenderer.render(PrimeCounter) as rendered:
+        port = rendered.worker_port
+        assert isinstance(port, InProcessWorkerPort)
+        assert port.spawn_calls == []
+```
+
+When the main thread only has a declaration without handlers (for example `WebWorker("compute", script="/workers/compute.py")`), call `rendered.worker_port.register(handler_worker)` with the `WebWorker` that has the bound handlers before triggering the first call. Use `fail_worker("compute")` to check how your UI reacts when the worker crashes.
+
 ## Behavior notes and pitfalls
 
 - **`on_mounted` vs fake DOM connection**: `FakeCustomElementPort.is_document_connected()` returns `False` by default and synthetic appends to `FakeDOMNode` do not fire browser `connectedCallback` hooks automatically unless driving adoption; validate real browser DOM connection lifecycles in Playwright E2E tests (see [Custom Elements](/documents/advanced/custom-elements)).
@@ -168,6 +204,7 @@ Pass the same `FakeFetchPort` pattern (or `create_test_asgi_app(app)` with `app.
 ## Next steps
 
 - Learn how `DIScope` child scoping and port injection work internally in [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).
+- Declare and call background workers that `InProcessWorkerPort` runs in tests in [Web Workers](/documents/advanced/web-workers).
 - Test HTTP status codes and error states alongside typed responses in [HTTP & Async](/documents/basic/http-and-async).
 - Embed or mount full ASGI applications under test in [ASGI Integration](/documents/server/asgi-integration).
 - Run browser assertions and headless PyScript checks with `webcompy inspect` in [CLI Reference](/documents/server/cli-reference).

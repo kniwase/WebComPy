@@ -168,7 +168,7 @@ All demo apps under `docs_app/static/_demos/` SHALL derive surface, text, border
 
 #### Scenario: Interactive demos remain legible in dark and OS-inverted themes
 
-- **WHEN** `fetch_sample`, `transition`, `storage_sync`, `todo`, `teleport`, `matplotlib_sample`, `ui_form_controls`, `rpc_middleware_mock`, `fetch_middleware_mock`, `i18n_playground`, and `todo_tutorial/step1..step6` render inside an iframe under both light and dark modes (across OS light and OS dark preferences)
+- **WHEN** `fetch_sample`, `transition`, `storage_sync`, `todo`, `teleport`, `matplotlib_sample`, `ui_form_controls`, `rpc_middleware_mock`, `fetch_middleware_mock`, `i18n_playground`, `web_workers`, and `todo_tutorial/step1..step6` render inside an iframe under both light and dark modes (across OS light and OS dark preferences)
 - **THEN** all readable text, status badges, buttons, inputs, modals, and dropdowns SHALL maintain at least 4.5:1 foreground-to-background contrast
 
 #### Scenario: Cross-component styles apply to child routes, slots, and task lists
@@ -184,3 +184,19 @@ All demo apps under `docs_app/static/_demos/` SHALL derive surface, text, border
 
 - **WHEN** a user opens `/documents/examples/forms` or `/documents/examples/http-fetch`
 - **THEN** the embedded `<iframe>` height SHALL accommodate the rendered demo UI without clipping primary controls below `400px`
+
+### Requirement: Web Worker showcase demo SHALL execute in an isolated standard.html iframe without registering workers on the docs shell
+
+`standard.html` SHALL whitelist `"web_workers": []` to run `/_demos/web_workers/app.py` in an isolated iframe spawning `WebWorker("compute", script="/_demos/web_workers/worker.py")`. `worker.py` SHALL add `"."` to `sys.path` and guard `run_worker(...)` under `if IS_WORKER:` for CPython `TestRenderer` unit tests, while `docs_app/app.py` registers no workers.
+
+#### Scenario: Docs shell pages emit zero worker metadata while showcase spawns real PyWorker
+
+- **WHEN** a user visits `/documents/advanced/web-workers` or `/documents/examples/web-workers`
+- **THEN** the parent `docs_app` document SHALL NOT contain `<meta name="webcompy-workers">` or `/_webcompy-worker/` script tags
+- **AND** the embedded `/_demos/standard.html?app=web_workers` iframe SHALL spawn `/_demos/web_workers/worker.py` as a Pyodide Web Worker and execute Unary RPC, `StreamingProcedure`, and zero-copy transferable `bytes` calls cleanly
+
+#### Scenario: Worker demo executes under CPython TestRenderer without starting worker loop
+
+- **WHEN** `tests/test_docs_demos.py` imports `static._demos.web_workers.worker` under CPython and renders `WebWorkersDemo` with `TestRenderer`
+- **THEN** `IS_WORKER` is `False` so module-level `run_worker()` is skipped
+- **AND** `TestRenderer.worker_port` (`InProcessWorkerPort`) executes Unary, Streaming, and binary contracts in-process

@@ -296,6 +296,12 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "group": "Rendering & Performance",
             },
             {
+                "label": "Web Workers",
+                "path": "/documents/advanced/web-workers",
+                "source": "documents/web_workers.md",
+                "group": "Rendering & Performance",
+            },
+            {
                 "label": "Dependency Injection Deep Dive",
                 "path": "/documents/advanced/dependency-injection-deep-dive",
                 "source": "documents/dependency_injection_deep_dive.md",
@@ -443,6 +449,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "label": "RPC Middleware",
                 "path": "/documents/examples/rpc-middleware",
                 "source": "documents/example_rpc_middleware.md",
+            },
+            {
+                "label": "Web Worker Showcase",
+                "path": "/documents/examples/web-workers",
+                "source": "documents/example_web_workers.md",
             },
         ],
     },

@@ -215,7 +215,7 @@ class TestManifestContent:
             "/documents/migration/compatibility-notes",
         ]
         prev_first, next_first = prev_next("/documents/migration/from-jinja2-fastapi")
-        assert prev_first is not None and prev_first["path"] == "/documents/examples/rpc-middleware"
+        assert prev_first is not None and prev_first["path"] == "/documents/examples/web-workers"
         assert next_first is not None and next_first["path"] == "/documents/migration/compatibility-notes"
         prev_second, next_second = prev_next("/documents/migration/compatibility-notes")
         assert prev_second is not None and prev_second["path"] == "/documents/migration/from-jinja2-fastapi"
@@ -255,6 +255,7 @@ class TestManifestContent:
             "/documents/examples/http-fetch",
             "/documents/examples/fetch-middleware",
             "/documents/examples/rpc-middleware",
+            "/documents/examples/web-workers",
         ]
         prev_first, next_first = prev_next("/documents/examples/hello-world")
         assert prev_first is not None and prev_first["path"] == "/documents/server/testing"
@@ -301,7 +302,7 @@ class TestManifestContent:
             "/documents/advanced/styling-deep-dive",
         ]
         assert rendering_paths[: len(expected_prefix)] == expected_prefix
-        assert rendering_paths[-1] == "/documents/advanced/pwa"
+        assert rendering_paths[-2:] == ["/documents/advanced/pwa", "/documents/advanced/web-workers"]
 
     def test_architecture_and_integration_group_order(self) -> None:
         advanced = next(section for section in DOCS_SECTIONS if section["title"] == "Advanced Usage")
@@ -332,7 +333,11 @@ class TestManifestContent:
 
         prev_pwa, next_pwa = prev_next("/documents/advanced/pwa")
         assert prev_pwa is not None and prev_pwa["path"] == "/documents/advanced/styling-deep-dive"
-        assert next_pwa is not None and next_pwa["path"] == "/documents/advanced/dependency-injection-deep-dive"
+        assert next_pwa is not None and next_pwa["path"] == "/documents/advanced/web-workers"
+
+        prev_ww, next_ww = prev_next("/documents/advanced/web-workers")
+        assert prev_ww is not None and prev_ww["path"] == "/documents/advanced/pwa"
+        assert next_ww is not None and next_ww["path"] == "/documents/advanced/dependency-injection-deep-dive"
 
     def test_sidebar_renders_group_subheaders(self) -> None:
         from docs_app.components.docs_sidebar import DocsSidebar
