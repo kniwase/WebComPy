@@ -780,42 +780,43 @@ async def test_web_workers_demo_runs_worker_contracts_in_process(monkeypatch):
 
         monkeypatch.setattr(demo_app, "STREAM_DELAY_MS", 1)
 
+        def _find_by_class(tag: str, class_name: str):
+            matches = [
+                n for n in result.query_selector_all(tag) if class_name in (n.getAttribute("class") or "").split()
+            ]
+            assert len(matches) == 1
+            return matches[0]
+
         with TestRenderer.render(App) as result:
             port = result.worker_port
             assert isinstance(port, InProcessWorkerPort)
             port.register(compute_worker)
             assert port.spawn_calls == []
             scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            buttons = {b.textContent: b for b in result.query_selector_all("button")}
 
-            primes_btn = result.find_by_attribute("data-testid", "run-primes")
-            assert primes_btn is not None
-            primes_btn.dispatchEvent(VirtualDOMEvent("click"))
+            buttons["Count primes"].dispatchEvent(VirtualDOMEvent("click"))
             await scheduler.drain()
-            primes_text = result.find_by_attribute("data-testid", "primes-result").textContent
+            primes_text = _find_by_class("p", "primes-result").textContent
             assert "count=5,133" in primes_text
             assert "largest=49,999" in primes_text
             assert port.spawn_calls == ["compute"]
 
-            stream_btn = result.find_by_attribute("data-testid", "start-stream")
-            assert stream_btn is not None
-            stream_btn.dispatchEvent(VirtualDOMEvent("click"))
+            buttons["Start stream"].dispatchEvent(VirtualDOMEvent("click"))
             await scheduler.drain()
             assert "Status: completed (12/12)" in result.to_html()
-            assert len(result.find_by_attribute("data-testid", "stream-log").childNodes) >= 12
+            log_ul = _find_by_class("ul", "ww-log")
+            assert sum(1 for c in log_ul.childNodes if getattr(c, "nodeName", "") == "LI") == 12
 
-            binary_btn = result.find_by_attribute("data-testid", "run-binary")
-            assert binary_btn is not None
-            binary_btn.dispatchEvent(VirtualDOMEvent("click"))
+            buttons["Transform bytes"].dispatchEvent(VirtualDOMEvent("click"))
             await scheduler.drain()
-            binary_text = result.find_by_attribute("data-testid", "binary-result").textContent
+            binary_text = _find_by_class("p", "binary-result").textContent
             assert "4096 bytes transformed" in binary_text
             assert "checksum 63488" in binary_text
             assert "round-trip verified" in binary_text
 
-            counter_btn = result.find_by_attribute("data-testid", "main-counter-btn")
-            assert counter_btn is not None
-            counter_btn.dispatchEvent(VirtualDOMEvent("click"))
-            assert "Main-thread clicks: 1" in result.to_html()
+            buttons["+1 on main thread"].dispatchEvent(VirtualDOMEvent("click"))
+            assert "Main-thread clicks: 1" in _find_by_class("span", "main-counter").textContent
             assert port.spawn_calls == ["compute"]
             assert any(len(bufs) > 0 for _, bufs in port.active_connections[0].sent_frames)
 

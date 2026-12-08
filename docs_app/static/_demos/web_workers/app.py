@@ -174,13 +174,12 @@ def WebWorkersDemo(_: ComponentContext[None]):
                     {
                         "type": "button",
                         "class": "primary-btn",
-                        "data-testid": "run-primes",
                         "@click": _run_primes,
                     },
                     "Count primes",
                 ),
             ),
-            html.P({"class": "ww-result", "data-testid": "primes-result"}, primes_output),
+            html.P({"class": "ww-result primes-result"}, primes_output),
         ),
         html.SECTION(
             {"class": "ww-card"},
@@ -191,22 +190,21 @@ def WebWorkersDemo(_: ComponentContext[None]):
                     {
                         "type": "button",
                         "class": "primary-btn",
-                        "data-testid": "start-stream",
                         "@click": _start_stream,
                     },
                     "Start stream",
                 ),
                 html.BUTTON(
-                    {"type": "button", "data-testid": "cancel-stream", "@click": _cancel_stream},
+                    {"type": "button", "@click": _cancel_stream},
                     "Cancel stream",
                 ),
             ),
             html.P(
-                {"class": "ww-result", "data-testid": "stream-status"},
+                {"class": "ww-result stream-status"},
                 use_computed(lambda: f"Status: {stream_status.value}"),
             ),
             html.UL(
-                {"class": "ww-log", "data-testid": "stream-log"},
+                {"class": "ww-log"},
                 repeat(stream_log, lambda entry: html.LI({}, entry)),
             ),
         ),
@@ -219,13 +217,12 @@ def WebWorkersDemo(_: ComponentContext[None]):
                     {
                         "type": "button",
                         "class": "primary-btn",
-                        "data-testid": "run-binary",
                         "@click": _run_binary,
                     },
                     "Transform bytes",
                 ),
             ),
-            html.P({"class": "ww-result", "data-testid": "binary-result"}, binary_output),
+            html.P({"class": "ww-result binary-result"}, binary_output),
         ),
         html.SECTION(
             {"class": "ww-card"},
@@ -233,11 +230,11 @@ def WebWorkersDemo(_: ComponentContext[None]):
             html.DIV(
                 {"class": "ww-row"},
                 html.BUTTON(
-                    {"type": "button", "data-testid": "main-counter-btn", "@click": _bump_main},
+                    {"type": "button", "@click": _bump_main},
                     "+1 on main thread",
                 ),
                 html.SPAN(
-                    {"class": "ww-result", "data-testid": "main-counter"},
+                    {"class": "ww-result main-counter"},
                     use_computed(lambda: f"Main-thread clicks: {main_clicks.value}"),
                 ),
             ),

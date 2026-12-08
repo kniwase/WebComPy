@@ -20,7 +20,7 @@ The demo declares `WebWorker("compute", script="/_demos/web_workers/worker.py")`
 
 The demo consists of two files:
 
-- `app.py` (shown in full at the bottom of this page) runs on the main thread inside the demo iframe. It declares the same dataclasses and contracts as the worker, creates `WebWorker("compute", script=...)`, and renders the UI.
+- `app.py` (shown in the Code card above) runs on the main thread inside the demo iframe. It declares the same dataclasses and contracts as the worker, creates `WebWorker("compute", script=...)`, and renders the UI.
 - `worker.py` runs inside the worker. It binds a handler to each contract with `@compute_worker.bind(...)` and starts the worker loop with `run_worker(compute_worker)`.
 
 Both files declare their own copies of the contracts because each one is loaded as a single standalone script. Contracts match by method name and dataclass shape, so the copies interoperate over the worker channel. In a packaged application you define them once in a module and import it from both sides.

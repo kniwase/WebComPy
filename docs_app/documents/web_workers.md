@@ -12,7 +12,7 @@ You declare a `WebWorker`, bind handler functions to contracts, register the wor
 ## When to use
 
 - **CPU-bound Python work in the browser** — number crunching, parsing, compression, or simulations that would otherwise freeze rendering and input handling on the main thread.
-- **Large binary payloads** — `bytes`, `bytearray`, and `memoryview` fields are moved to the worker as transferable buffers instead of being serialized into JSON text.
+- **Large binary payloads** — `bytes` and `bytearray` fields (plus `memoryview` values in untyped containers or `bytes`-typed fields) are moved to the worker as transferable buffers instead of being serialized into JSON text.
 - **Long-running progress reporting** — `StreamingProcedure` handlers stream incremental results back to the UI and can be cancelled from the main thread.
 - **Not for server work** — when data lives on the server or needs secrets, call the server with [RPC Contracts](/documents/advanced/rpc-contracts) instead. A worker runs on the user's device and has no DOM access.
 
@@ -161,7 +161,7 @@ All calls in one `batch(...)` or `notify(...)` must target the same client.
 
 ### Send binary data without base64
 
-Dataclass fields typed as `bytes`, `bytearray`, or `memoryview` are moved out of the JSON-RPC text frame into separate binary buffers, transferred to the worker zero-copy, and rebuilt with their original types on the other side:
+Dataclass fields typed as `bytes` or `bytearray` are moved out of the JSON-RPC text frame into separate binary buffers, transferred to the worker zero-copy, and rebuilt with their original types on the other side:
 
 ```python
 @dataclass
@@ -185,7 +185,7 @@ def _xor_mask(job: MaskJob) -> MaskResult:
     return MaskResult(payload=out, length=len(out))
 ```
 
-No `bytes` field ever goes through base64, so large images or archives stay cheap to send.
+No `bytes` or `bytearray` field ever goes through base64, so large images or archives stay cheap to send. Schema deserialization reconstructs fields as `bytes` or `bytearray` (never `memoryview`), so declare dataclass fields as `bytes` or `bytearray` — any `memoryview` value passed into a `bytes`-typed field or untyped container is packed as a binary buffer and arrives as `bytes`.
 
 ### Use a dedicated worker per component
 
@@ -218,11 +218,11 @@ On the main thread, declare `WebWorker("compute", script="/static/workers/comput
 ## Behavior notes
 
 - **Generated bootstrap scripts**: For every registered worker without an explicit `script=`, the CLI writes `/_webcompy-worker/{slug}-{hash8}.py`. The file name contains a content hash, so it changes only when the bootstrap changes, which keeps it safe to cache. The dev and production servers serve these files at `/_webcompy-worker/` (respecting `base_url`), `webcompy generate` writes them into the output directory, and `webcompy prebuild` records them in `PrebuildManifest.worker_scripts`. See [Serving Modes](/documents/server/serving-modes).
-- **Worker metadata in HTML**: Rendered pages contain `<meta name="webcompy-workers">` with a JSON map from worker name to script URL. `WorkerClient` uses it to find the script when `script=` is omitted. Apps with no registered workers emit neither the tag nor any worker files.
+- **Worker metadata in HTML**: When an app registers at least one entrypoint-backed worker, rendered pages contain `<meta name="webcompy-workers">` mapping worker names to generated script URLs, and `BrowserWorkerPort.spawn()` reads that tag when `use_worker()` connects without an explicit `script=`. Apps with no registered workers (or only explicit `script=` workers) emit neither the tag nor any `/_webcompy-worker/` files.
 - **Inherited PyScript configuration**: When `config=` is omitted, the worker reuses the page's PyScript configuration (interpreter, lock file, packages, and archives), with URLs resolved against the page origin. The worker therefore imports your application package from the same bundle as the main thread, without extra downloads.
 - **No cross-origin isolation required**: Workers run with `sync_main_only` enabled and communicate over a `MessageChannel`, so you do not need `Cross-Origin-Opener-Policy` or `Cross-Origin-Embedder-Policy` headers.
 - **Environment flags**: Inside a worker, `webcompy.utils.IS_WORKER` is `True` and `ENVIRONMENT` is `"other"` (only the main browser thread reports `"pyscript"`). `webcompy.logging` writes to the browser console from both the main thread and workers.
-- **Server rendering**: During SSR and `webcompy generate`, the worker port is a no-op. `use_worker()` returns a closed placeholder client and emits a warning, and calling a procedure on it raises `RpcError`. Call workers from event handlers or other client-side code paths, not while rendering on the server.
+- **Server rendering**: During SSR and `webcompy generate`, the worker port is a no-op. `use_worker()` returns a closed placeholder client and emits a warning: awaiting `Procedure`, `batch(...)`, `notify(...)`, or `connect()` on it raises `RpcError`, while calling a `StreamingProcedure` returns an already-closed empty `RpcStream`. Call workers from event handlers or other client-side code paths, not while rendering on the server.
 - **PWA precaching**: With [Progressive Web App](/documents/advanced/pwa) support enabled and `precache="auto"`, the generated `_webcompy-worker/` scripts are part of the build output and are precached like any other asset.
 - **Failures**: If the worker crashes or fails to start, pending calls fail with `RpcError` and the client is closed. A later `use_worker()` call from a newly mounted component spawns a fresh worker.
 
