@@ -44,7 +44,7 @@ def test_advanced_integration_sidebar_group_header(docs_page_on, assert_no_conso
 @pytest.mark.e2e
 def test_advanced_integration_pager_boundaries(docs_page_on, assert_no_console_errors) -> None:
     page = docs_page_on("/documents/advanced/dependency-injection-deep-dive")
-    expect(page.locator(".docs-pager-prev a")).to_have_text("Progressive Web App")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Web Workers")
     expect(page.locator(".docs-pager-next a")).to_have_text("Middleware")
 
     page = docs_page_on("/documents/advanced/persistence-patterns")
