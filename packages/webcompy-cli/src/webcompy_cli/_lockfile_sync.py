@@ -10,13 +10,16 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._lockfile import Lockfile
+from webcompy_cli.config._build_config import WorkerBuildConfig
 from webcompy_cli.config._server_config import LockfileSyncConfig
 
 if TYPE_CHECKING:
+    from webcompy.app._app import WebComPyApp
     from webcompy_cli.config._build_config import WebComPyBuildConfig
 
 
@@ -297,47 +300,131 @@ def _parse_dependency_name(dep: str) -> str:
     return dep
 
 
-def resolve_dependencies(build_config: WebComPyBuildConfig) -> None:
-    if build_config.dependencies is not None:
-        return
-    project_root = discover_project_root(build_config.app_package_path)
-    pyproject_path = project_root / "pyproject.toml"
-    try:
-        with open(pyproject_path, "rb") as f:
-            data = tomllib.load(f)
-    except Exception as e:
-        raise WebComPyCliException(f"Error reading pyproject.toml: {e}") from e
-    if build_config.dependencies_from is None:
-        deps = data.get("project", {}).get("dependencies", None)
-        if deps is None:
-            raise WebComPyCliException(
-                "No [project.dependencies] found in pyproject.toml. "
-                "Set WebComPyBuildConfig.dependencies explicitly or add [project.dependencies]."
-            )
-    else:
-        opt_deps = data.get("project", {}).get("optional-dependencies", None)
-        if opt_deps is None:
-            raise WebComPyCliException(
-                f"No [project.optional-dependencies] found in pyproject.toml. "
-                f"Set WebComPyBuildConfig.dependencies explicitly or add [project.optional-dependencies.{build_config.dependencies_from}]."
-            )
-        deps = opt_deps.get(build_config.dependencies_from, None)
-        if deps is None:
-            raise WebComPyCliException(
-                f"No [project.optional-dependencies.{build_config.dependencies_from}] found in pyproject.toml. "
-                f"Set WebComPyBuildConfig.dependencies explicitly or add the optional-dependencies group."
-            )
-    build_config.dependencies = [_parse_dependency_name(dep) for dep in deps]
-    if (
-        build_config.dependencies_from is not None
-        and build_config.lockfile_sync_config is not None
-        and build_config.lockfile_sync_config.sync_group is not None
-        and build_config.dependencies_from != build_config.lockfile_sync_config.sync_group
-    ):
-        import sys as _sys
-
-        _sys.stderr.write(
-            f'⚠ WebComPyBuildConfig.dependencies_from="{build_config.dependencies_from}" differs from '
-            f'LockfileSyncConfig.sync_group="{build_config.lockfile_sync_config.sync_group}". '
-            "This may cause inconsistencies between lock file generation and sync comparison.\n"
+def resolve_worker_dependencies(
+    build_config: WebComPyBuildConfig,
+    *,
+    app: WebComPyApp | None = None,
+) -> dict[str, list[str]]:
+    workers = getattr(build_config, "workers", None)
+    if workers is None:
+        return {}
+    if not isinstance(workers, Mapping):
+        raise WebComPyCliException(
+            "WebComPyBuildConfig.workers must be a mapping of worker names to WorkerBuildConfig."
         )
+
+    target_app = app if app is not None else getattr(build_config, "app", None)
+    if target_app is not None:
+        registry = getattr(target_app, "_worker_registry", None)
+        registered_names = {w.name for w in registry} if registry is not None else set()
+        unknown = sorted(name for name in workers if isinstance(name, str) and name not in registered_names)
+        if unknown:
+            raise WebComPyCliException(
+                f"WebComPyBuildConfig.workers references unregistered worker(s): {', '.join(unknown)}. "
+                "Register each worker on app.workers before declaring build dependencies."
+            )
+
+    pyproject_data: dict | None = None
+    resolved: dict[str, list[str]] = {}
+    for worker_name in sorted(workers.keys(), key=str):
+        worker_cfg = workers[worker_name]
+        if not isinstance(worker_name, str) or not worker_name.strip():
+            raise WebComPyCliException("WebComPyBuildConfig.workers keys must be non-empty strings.")
+        if not isinstance(worker_cfg, WorkerBuildConfig):
+            raise WebComPyCliException(
+                f"WebComPyBuildConfig.workers[{worker_name!r}] must be a WorkerBuildConfig instance."
+            )
+        if worker_cfg.package_path is not None:
+            raise WebComPyCliException(f"Worker {worker_name!r} specifies 'package_path', which is not supported yet.")
+        if worker_cfg.dependencies is not None and worker_cfg.dependencies_from is not None:
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} cannot specify both 'dependencies' and 'dependencies_from'."
+            )
+        if worker_cfg.dependencies is not None:
+            if isinstance(worker_cfg.dependencies, (str, bytes)) or not isinstance(worker_cfg.dependencies, Sequence):
+                raise WebComPyCliException(
+                    f"Worker {worker_name!r} 'dependencies' must be a sequence of package strings."
+                )
+            deps_out: list[str] = []
+            for raw_dep in worker_cfg.dependencies:
+                if not isinstance(raw_dep, str) or not raw_dep.strip():
+                    raise WebComPyCliException(
+                        f"Worker {worker_name!r} 'dependencies' entries must be non-empty strings."
+                    )
+                deps_out.append(_parse_dependency_name(raw_dep.strip()))
+            resolved[worker_name] = deps_out
+        elif worker_cfg.dependencies_from is not None:
+            if not isinstance(worker_cfg.dependencies_from, str) or not worker_cfg.dependencies_from.strip():
+                raise WebComPyCliException(
+                    f"Worker {worker_name!r} 'dependencies_from' must be a non-empty group string."
+                )
+            group = worker_cfg.dependencies_from.strip()
+            if pyproject_data is None:
+                project_root = discover_project_root(build_config.app_package_path)
+                pyproject_path = project_root / "pyproject.toml"
+                try:
+                    with open(pyproject_path, "rb") as f:
+                        pyproject_data = tomllib.load(f)
+                except Exception as e:
+                    raise WebComPyCliException(f"Error reading pyproject.toml: {e}") from e
+            opt_deps = pyproject_data.get("project", {}).get("optional-dependencies", None)
+            if not isinstance(opt_deps, Mapping):
+                raise WebComPyCliException(
+                    f"No [project.optional-dependencies] found in pyproject.toml for worker {worker_name!r}."
+                )
+            group_deps = opt_deps.get(group, None)
+            if group_deps is None:
+                raise WebComPyCliException(
+                    f"No [project.optional-dependencies.{group}] found in pyproject.toml for worker {worker_name!r}."
+                )
+            resolved[worker_name] = [_parse_dependency_name(str(dep).strip()) for dep in group_deps if str(dep).strip()]
+        else:
+            resolved[worker_name] = []
+
+    return resolved
+
+
+def resolve_dependencies(build_config: WebComPyBuildConfig) -> None:
+    if build_config.dependencies is None:
+        project_root = discover_project_root(build_config.app_package_path)
+        pyproject_path = project_root / "pyproject.toml"
+        try:
+            with open(pyproject_path, "rb") as f:
+                data = tomllib.load(f)
+        except Exception as e:
+            raise WebComPyCliException(f"Error reading pyproject.toml: {e}") from e
+        if build_config.dependencies_from is None:
+            deps = data.get("project", {}).get("dependencies", None)
+            if deps is None:
+                raise WebComPyCliException(
+                    "No [project.dependencies] found in pyproject.toml. "
+                    "Set WebComPyBuildConfig.dependencies explicitly or add [project.dependencies]."
+                )
+        else:
+            opt_deps = data.get("project", {}).get("optional-dependencies", None)
+            if opt_deps is None:
+                raise WebComPyCliException(
+                    f"No [project.optional-dependencies] found in pyproject.toml. "
+                    f"Set WebComPyBuildConfig.dependencies explicitly or add [project.optional-dependencies.{build_config.dependencies_from}]."
+                )
+            deps = opt_deps.get(build_config.dependencies_from, None)
+            if deps is None:
+                raise WebComPyCliException(
+                    f"No [project.optional-dependencies.{build_config.dependencies_from}] found in pyproject.toml. "
+                    f"Set WebComPyBuildConfig.dependencies explicitly or add the optional-dependencies group."
+                )
+        build_config.dependencies = [_parse_dependency_name(dep) for dep in deps]
+        if (
+            build_config.dependencies_from is not None
+            and build_config.lockfile_sync_config is not None
+            and build_config.lockfile_sync_config.sync_group is not None
+            and build_config.dependencies_from != build_config.lockfile_sync_config.sync_group
+        ):
+            import sys as _sys
+
+            _sys.stderr.write(
+                f'⚠ WebComPyBuildConfig.dependencies_from="{build_config.dependencies_from}" differs from '
+                f'LockfileSyncConfig.sync_group="{build_config.lockfile_sync_config.sync_group}". '
+                "This may cause inconsistencies between lock file generation and sync comparison.\n"
+            )
+    resolve_worker_dependencies(build_config)

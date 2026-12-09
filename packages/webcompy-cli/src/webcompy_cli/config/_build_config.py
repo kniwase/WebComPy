@@ -21,6 +21,37 @@ _UNSET: _Sentinel = _Sentinel()
 
 
 @dataclass
+class WorkerBuildConfig:
+    """Build-time dependency configuration for a single registered Web Worker.
+
+    Allows isolating worker-specific third-party packages from the main-thread
+    bundle so main startup can remain free of unused dependencies.
+
+    Args:
+        dependencies: Explicit package names required by the worker, or
+            ``None`` to omit explicit list declarations. Mutually exclusive
+            with ``dependencies_from``.
+        dependencies_from: Optional dependency group name in
+            ``pyproject.toml`` (``[project.optional-dependencies.<group>]``) to
+            resolve worker packages from. Mutually exclusive with
+            ``dependencies``.
+        package_path: Reserved filesystem path to an external worker package.
+            Not yet supported in build resolution and raises an error when
+            provided.
+
+    Attributes:
+        dependencies: Explicit worker package names, or ``None``.
+        dependencies_from: Optional ``pyproject.toml`` group name, or ``None``.
+        package_path: Reserved external worker package path, or ``None``.
+
+    """
+
+    dependencies: list[str] | None = None
+    dependencies_from: str | None = None
+    package_path: str | Path | None = None
+
+
+@dataclass
 class WebComPyBuildConfig:
     """Build configuration for a WebComPy application package.
 
@@ -36,6 +67,8 @@ class WebComPyBuildConfig:
             discover from ``pyproject.toml``.
         dependencies_from: Optional dependency group name in
             ``pyproject.toml`` to resolve ``dependencies`` from.
+        workers: Optional mapping of registered worker names to per-worker
+            ``WorkerBuildConfig`` dependency declarations.
         resources: Glob patterns selecting resource files, or ``None`` for
             the default includes. An empty list disables resources.
         resource_exclude: Glob patterns excluding resource files.
@@ -74,6 +107,8 @@ class WebComPyBuildConfig:
             discover from ``pyproject.toml``.
         dependencies_from: Optional dependency group name in
             ``pyproject.toml`` to resolve ``dependencies`` from.
+        workers: Optional mapping of worker names to ``WorkerBuildConfig``
+            declarations.
         resources: Glob patterns selecting resource files, or ``None`` for
             the default includes.
         resource_exclude: Glob patterns excluding resource files.
@@ -101,6 +136,7 @@ class WebComPyBuildConfig:
     app_var: str = "app"
     dependencies: list[str] | None = None
     dependencies_from: str | None = None
+    workers: dict[str, WorkerBuildConfig] | None = None
     resources: list[str] | None = None
     resource_exclude: list[str] | None = None
     version: str | None = None

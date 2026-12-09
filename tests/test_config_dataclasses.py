@@ -370,3 +370,144 @@ class TestLockfileSyncConfig:
         config = LockfileSyncConfig(requirements_path="../requirements.txt", sync_group="browser")
         assert config.requirements_path == "../requirements.txt"
         assert config.sync_group == "browser"
+
+
+class TestWorkerBuildConfig:
+    def _make_worker_app_module(self, tmp_path: Path, *, register_worker: bool = True):
+        import importlib.util
+        import sys
+
+        pkg_dir = tmp_path / "worker_cfg_pkg"
+        pkg_dir.mkdir(parents=True, exist_ok=True)
+        (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+        app_py = pkg_dir / "app.py"
+        worker_reg = (
+            'from webcompy.worker import WebWorker\nchart_worker = WebWorker("chart", script="chart.py")\napp.workers.register(chart_worker)\n'
+            if register_worker
+            else ""
+        )
+        app_py.write_text(
+            "from webcompy.app import WebComPyApp\n"
+            "from webcompy.components._generator import define_component\n"
+            "from webcompy.elements import html\n\n"
+            "@define_component()\n"
+            "def WorkerCfgRoot(context):\n"
+            "    return html.DIV({}, 'ok')\n\n"
+            "app = WebComPyApp(root_component=WorkerCfgRoot)\n"
+            f"{worker_reg}",
+            encoding="utf-8",
+        )
+        mod_name = f"_tmp_worker_cfg_{id(tmp_path)}_{pkg_dir.name}"
+        spec = importlib.util.spec_from_file_location(mod_name, app_py)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = mod
+        spec.loader.exec_module(mod)
+        return mod, mod_name
+
+    def test_worker_build_config_exports_and_boundary(self):
+        import webcompy.app as app_pkg
+        import webcompy_cli.config as cli_cfg
+        from webcompy_cli.config import WorkerBuildConfig
+
+        assert "WorkerBuildConfig" in cli_cfg.__all__
+        assert WorkerBuildConfig().dependencies is None
+        assert WorkerBuildConfig().dependencies_from is None
+        assert WorkerBuildConfig().package_path is None
+        assert not hasattr(app_pkg, "WorkerBuildConfig")
+        assert not hasattr(app_pkg, "WebComPyBuildConfig")
+
+    def test_build_config_workers_defaults_to_none(self, tmp_path):
+        import sys
+
+        mod, mod_name = self._make_worker_app_module(tmp_path)
+        try:
+            config = WebComPyBuildConfig(app_module=mod)
+            assert config.workers is None
+        finally:
+            sys.modules.pop(mod_name, None)
+
+    def test_resolve_worker_dependencies_explicit_and_group_idempotent(self, tmp_path):
+        import sys
+
+        from webcompy_cli._lockfile_sync import resolve_dependencies, resolve_worker_dependencies
+        from webcompy_cli.config import WorkerBuildConfig
+
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = []\n'
+            '[project.optional-dependencies]\nworker-chart = ["numpy>=2.0", "matplotlib==3.10.0"]\n',
+            encoding="utf-8",
+        )
+        mod, mod_name = self._make_worker_app_module(tmp_path)
+        try:
+            w_cfg = WorkerBuildConfig(dependencies_from="worker-chart")
+            config = WebComPyBuildConfig(
+                app_module=mod,
+                dependencies=[],
+                workers={"chart": w_cfg},
+            )
+            resolve_dependencies(config)
+            resolved_first = resolve_worker_dependencies(config, app=mod.app)
+            resolved_second = resolve_worker_dependencies(config, app=mod.app)
+            assert resolved_first == {"chart": ["numpy", "matplotlib"]}
+            assert resolved_second == {"chart": ["numpy", "matplotlib"]}
+            assert w_cfg.dependencies is None
+        finally:
+            sys.modules.pop(mod_name, None)
+
+    def test_resolve_worker_dependencies_rejects_mutual_exclusion(self, tmp_path):
+        import sys
+
+        from webcompy_cli._exception import WebComPyCliException
+        from webcompy_cli._lockfile_sync import resolve_worker_dependencies
+        from webcompy_cli.config import WorkerBuildConfig
+
+        mod, mod_name = self._make_worker_app_module(tmp_path)
+        try:
+            config = WebComPyBuildConfig(
+                app_module=mod,
+                dependencies=[],
+                workers={"chart": WorkerBuildConfig(dependencies=["numpy"], dependencies_from="worker-chart")},
+            )
+            with pytest.raises(WebComPyCliException, match="cannot specify both"):
+                resolve_worker_dependencies(config, app=mod.app)
+        finally:
+            sys.modules.pop(mod_name, None)
+
+    def test_resolve_worker_dependencies_rejects_package_path(self, tmp_path):
+        import sys
+
+        from webcompy_cli._exception import WebComPyCliException
+        from webcompy_cli._lockfile_sync import resolve_worker_dependencies
+        from webcompy_cli.config import WorkerBuildConfig
+
+        mod, mod_name = self._make_worker_app_module(tmp_path)
+        try:
+            config = WebComPyBuildConfig(
+                app_module=mod,
+                dependencies=[],
+                workers={"chart": WorkerBuildConfig(package_path="../worker_pkg")},
+            )
+            with pytest.raises(WebComPyCliException, match="package_path"):
+                resolve_worker_dependencies(config, app=mod.app)
+        finally:
+            sys.modules.pop(mod_name, None)
+
+    def test_resolve_worker_dependencies_rejects_unregistered_worker(self, tmp_path):
+        import sys
+
+        from webcompy_cli._exception import WebComPyCliException
+        from webcompy_cli._lockfile_sync import resolve_worker_dependencies
+        from webcompy_cli.config import WorkerBuildConfig
+
+        mod, mod_name = self._make_worker_app_module(tmp_path, register_worker=False)
+        try:
+            config = WebComPyBuildConfig(
+                app_module=mod,
+                dependencies=[],
+                workers={"missing_worker": WorkerBuildConfig(dependencies=["numpy"])},
+            )
+            with pytest.raises(WebComPyCliException, match="missing_worker"):
+                resolve_worker_dependencies(config, app=mod.app)
+        finally:
+            sys.modules.pop(mod_name, None)
