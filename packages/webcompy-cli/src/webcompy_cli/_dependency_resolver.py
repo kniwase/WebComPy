@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import pathlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal
@@ -213,6 +214,24 @@ def classify_dependencies(
     _resolve_all_transitives(classified, seen, pyodide_lock, errors, warnings)
 
     return classified, errors, warnings
+
+
+def classify_worker_dependencies(
+    worker_dependencies: Mapping[str, list[str]],
+    pyodide_lock: dict,
+) -> tuple[dict[str, list[ClassifiedDependency]], list[str], list[str]]:
+    classified_by_worker: dict[str, list[ClassifiedDependency]] = {}
+    errors: list[str] = []
+    warnings: list[str] = []
+    for worker_name in sorted(worker_dependencies):
+        deps = worker_dependencies[worker_name]
+        if not deps:
+            continue
+        w_classified, w_errors, w_warnings = classify_dependencies(deps, pyodide_lock)
+        classified_by_worker[worker_name] = w_classified
+        errors.extend(f"[worker '{worker_name}'] {msg}" for msg in w_errors)
+        warnings.extend(f"[worker '{worker_name}'] {msg}" for msg in w_warnings)
+    return classified_by_worker, errors, warnings
 
 
 def _resolve_all_transitives(

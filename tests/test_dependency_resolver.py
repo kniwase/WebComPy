@@ -334,3 +334,44 @@ class TestClassifyDependencies:
         numpy_dep = next(d for d in classified if d.name == "numpy")
         assert numpy_dep.kind == PackageKind.WASM
         assert numpy_dep.source == "transitive"
+
+
+class TestClassifyWorkerDependencies:
+    def test_worker_packages_classified_independently(self):
+        from webcompy_cli._dependency_resolver import classify_worker_dependencies
+
+        lock = {
+            "packages": {
+                "numpy": {
+                    "version": "2.2.5",
+                    "file_name": "numpy-2.2.5-cp314-cp314-pyodide_314_wasm32.whl",
+                    "depends": [],
+                    "sha256": "np123",
+                },
+                "packaging": {
+                    "version": "26.1",
+                    "file_name": "packaging-26.1-py3-none-any.whl",
+                    "depends": [],
+                    "sha256": "pk123",
+                },
+            }
+        }
+        main_classified, main_errors, _ = classify_dependencies([], lock)
+        worker_classified, worker_errors, _ = classify_worker_dependencies(
+            {"chart": ["numpy", "packaging"], "idle": []},
+            lock,
+        )
+        assert main_classified == []
+        assert main_errors == []
+        assert worker_errors == []
+        assert set(worker_classified.keys()) == {"chart"}
+        kinds = {d.name: d.kind for d in worker_classified["chart"]}
+        assert kinds == {"numpy": PackageKind.WASM, "packaging": PackageKind.CDN_PURE_PYTHON}
+
+    def test_worker_missing_package_tags_worker_name(self):
+        from webcompy_cli._dependency_resolver import classify_worker_dependencies
+
+        lock = {"packages": {}}
+        _, errors, _ = classify_worker_dependencies({"analytics": ["nonexistent_worker_pkg_xyz"]}, lock)
+        assert len(errors) == 1
+        assert "[worker 'analytics']" in errors[0]
