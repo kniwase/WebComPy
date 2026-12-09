@@ -605,3 +605,140 @@ class TestLockArgParser:
                     get_params()
             finally:
                 sys.argv = original_argv
+
+
+class TestWorkerLockfileSyncAndCommands:
+    def _make_worker_lockfile(self):
+        from webcompy_cli._lockfile import WorkerLockEntry
+
+        return Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            pure_python_packages={
+                "click": PurePythonPackageEntry(version="8.1.7", source="explicit", in_pyodide_cdn=False),
+            },
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={
+                        "numpy": WasmPackageEntry(version="2.4.3", file_name="numpy.whl", source="explicit"),
+                    },
+                    pure_python_packages={
+                        "cycler": PurePythonPackageEntry(version="0.12.1", source="explicit", in_pyodide_cdn=True),
+                    },
+                )
+            },
+        )
+
+    def test_export_and_install_include_worker_union_deduplicated(self, tmp_path):
+        from webcompy_cli._lockfile import WorkerLockEntry
+
+        lockfile = self._make_worker_lockfile()
+        lockfile.workers["other"] = WorkerLockEntry(
+            wasm_packages={"numpy": WasmPackageEntry(version="2.4.3", file_name="numpy.whl", source="explicit")},
+        )
+        req_path = tmp_path / "requirements.txt"
+        export_requirements(lockfile, req_path)
+        lines = [
+            line for line in req_path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")
+        ]
+        assert lines == ["click==8.1.7", "cycler==0.12.1", "numpy==2.4.3"]
+
+    def test_sync_checks_requirements_txt_and_worker_optional_group(self, tmp_path):
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        lockfile = self._make_worker_lockfile()
+        (tmp_path / "requirements.txt").write_text(
+            "click==8.1.7\nnumpy==2.4.3\ncycler==0.12.1\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\ndependencies = ["click==8.1.7"]\n\n'
+            '[project.optional-dependencies]\nworker-chart = ["numpy==2.4.3", "cycler==0.12.1"]\n',
+            encoding="utf-8",
+        )
+        report = sync(
+            lockfile,
+            tmp_path,
+            worker_configs={"chart": WorkerBuildConfig(dependencies_from="worker-chart")},
+        )
+        joined = "\n".join(report)
+        assert "✓ click: 8.1.7 (matches)" in joined
+        assert "✓ numpy: 2.4.3 (matches)" in joined
+        assert "✓ cycler: 0.12.1 (matches)" in joined
+        assert "worker 'chart'" in joined
+
+        explicit_report = sync(
+            lockfile,
+            tmp_path,
+            worker_configs={"chart": WorkerBuildConfig(dependencies=["numpy", "missing_dep"])},
+        )
+        explicit_joined = "\n".join(explicit_report)
+        assert "✓ numpy: 2.4.3 (matches)" in explicit_joined
+        assert "⚠ missing_dep: not in worker 'chart' lock entry" in explicit_joined
+
+    def test_lock_command_passes_worker_dependencies(self, tmp_path, monkeypatch):
+        from webcompy.app import WebComPyApp
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.worker import WebWorker
+        from webcompy_cli._lock import lock_command
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        @define_component()
+        def LockRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        pkg_dir = tmp_path / "lock_app"
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+        app = WebComPyApp(root_component=LockRoot)
+        app.workers.register(WebWorker("chart", script="chart.py"))
+        fake_mod = types.SimpleNamespace(__file__=str(pkg_dir / "app.py"), app=app)
+        cfg = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(dependencies=["numpy"])},
+        )
+        captured: dict[str, object] = {}
+
+        def fake_resolve_lockfile(deps, pyscript_ver, lock_path, modules_dir, **kwargs):
+            captured["deps"] = deps
+            captured["worker_deps"] = kwargs.get("worker_dependencies")
+            return Lockfile(pyodide_version="314.0.3", pyscript_version=pyscript_ver), [], []
+
+        with (
+            patch("webcompy_cli._lock.get_params", return_value=("lock", {})),
+            patch("webcompy_cli._lock.discover_config", return_value=cfg),
+            patch("webcompy_cli._lock.ensure_webcompy_modules_dir"),
+            patch("webcompy_cli._lock.resolve_lockfile", side_effect=fake_resolve_lockfile),
+        ):
+            lock_command()
+
+        assert captured["deps"] == []
+        assert captured["worker_deps"] == {"chart": ["numpy"]}
+
+    def test_resolve_worker_dependencies_rejects_empty_key_even_with_app(self, tmp_path):
+        from webcompy.app import WebComPyApp
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.worker import WebWorker
+        from webcompy_cli._lockfile_sync import resolve_worker_dependencies
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        @define_component()
+        def EmptyKeyRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        pkg_dir = tmp_path / "empty_key_app"
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+        app = WebComPyApp(root_component=EmptyKeyRoot)
+        app.workers.register(WebWorker("chart", script="chart.py"))
+        fake_mod = types.SimpleNamespace(__file__=str(pkg_dir / "app.py"), app=app)
+        cfg = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"   ": WorkerBuildConfig(dependencies=["numpy"])},
+        )
+        with pytest.raises(WebComPyCliException, match="non-empty strings"):
+            resolve_worker_dependencies(cfg, app=app)

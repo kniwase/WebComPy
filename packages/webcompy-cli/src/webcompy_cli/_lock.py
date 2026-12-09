@@ -13,6 +13,7 @@ from webcompy_cli._lockfile_sync import (
     install_requirements,
     record_requirements_path,
     resolve_dependencies,
+    resolve_worker_dependencies,
     sync,
 )
 from webcompy_cli._utils import (
@@ -27,6 +28,7 @@ def lock_command() -> None:
     config = discover_config(args.get("config"))
     resolve_dependencies(config)
     assert config.dependencies is not None
+    worker_dependencies = resolve_worker_dependencies(config, app=config.app)
 
     export_flag = args.get("export", False)
     sync_flag = args.get("sync", False)
@@ -55,6 +57,7 @@ def lock_command() -> None:
                 lockfile,
                 project_root,
                 config.lockfile_sync_config.sync_group if config.lockfile_sync_config else None,
+                worker_configs=config.workers,
             )
             for line in report_lines:
                 print(line)
@@ -72,6 +75,7 @@ def lock_command() -> None:
             wasm_serving=config.wasm_serving or "cdn",
             runtime_serving=config.runtime_serving or "cdn",
             standalone=config.standalone,
+            worker_dependencies=worker_dependencies,
         )
         for warning in warnings:
             print(f"Warning: {warning}", file=sys.stderr)

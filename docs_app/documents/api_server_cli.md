@@ -147,6 +147,9 @@ async def generate_html(
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
     worker_scripts: Mapping[str, str] | None = None,
+    worker_packages: Mapping[str, Sequence[str]] | None = None,
+    worker_dep_archives: Mapping[str, str] | None = None,
+    worker_lockfile_url: str | None = None,
 )
 ```
 
@@ -173,6 +176,9 @@ Generate the full HTML document for the application.
 - `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
 - `runtime_asset_files`: Optional relative runtime asset filenames used to emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints in `<head>`.
 - `worker_scripts`: Optional mapping of registered worker names to generated bootstrap script filenames under `_webcompy-worker/`, emitted as `<meta name="webcompy-workers">` when non-empty.
+- `worker_packages`: Optional mapping of worker names to package names emitted in `<meta name="webcompy-worker-configs">`.
+- `worker_dep_archives`: Optional mapping of worker names to dependency `.zip` archive filenames under `_webcompy-app-package/`.
+- `worker_lockfile_url`: Optional Pyodide lockfile URL forwarded to workers with external packages when `runtime_serving != "local"`.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -391,6 +397,8 @@ class PrebuildManifest:
     has_404_html: bool
     ssr_enabled: bool
     worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    worker_packages: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    worker_dep_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 ```
@@ -431,6 +439,8 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `has_404_html`: Whether `public/404.html` was emitted.
 - `ssr_enabled`: Whether dynamic per-request SSR remains active at runtime.
 - `worker_scripts`: Optional mapping from registered worker name to generated script filename under `public/_webcompy-worker/`.
+- `worker_packages`: Optional mapping from registered worker name to worker-scoped Pyodide/CDN package names.
+- `worker_dep_archives`: Optional mapping from registered worker name to worker dependency archive filename under `public/_webcompy-app-package/`.
 - `prebuilt_dir`: Optional directory on disk containing `prebuild.json` and `public/`.
 - `embedded_resources`: Optional in-memory resource bytes for zero-FS deployments.
 
@@ -464,6 +474,8 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `has_404_html`: Whether `public/404.html` exists.
 - `ssr_enabled`: Whether dynamic SSR fallback is enabled at runtime.
 - `worker_scripts`: Immutable mapping from worker name to generated script filename under `public/_webcompy-worker/`.
+- `worker_packages`: Immutable mapping from worker name to worker package names.
+- `worker_dep_archives`: Immutable mapping from worker name to dependency archive filename under `public/_webcompy-app-package/`.
 - `prebuilt_dir`: Resolved root prebuild directory when loaded from disk, or `None`.
 - `embedded_resources`: Immutable mapping of embedded resource bytes, or `None`.
 
@@ -769,6 +781,7 @@ class WebComPyBuildConfig:
     app_var: str = 'app'
     dependencies: list[str] | None = None
     dependencies_from: str | None = None
+    workers: dict[str, WorkerBuildConfig] | None = None
     resources: list[str] | None = None
     resource_exclude: list[str] | None = None
     version: str | None = None
@@ -800,6 +813,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `app_var`: Attribute name of the application inside `app_module`.
 - `dependencies`: Explicit browser dependency names, or `None` to discover from `pyproject.toml`.
 - `dependencies_from`: Optional dependency group name in `pyproject.toml` to resolve `dependencies` from.
+- `workers`: Optional mapping of registered worker names to per-worker `WorkerBuildConfig` dependency declarations.
 - `resources`: Glob patterns selecting resource files, or `None` for the default includes. An empty list disables resources.
 - `resource_exclude`: Glob patterns excluding resource files.
 - `version`: Application version string, or `None` for `"0.0.0"`.
@@ -826,6 +840,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `app_package_path`: Directory containing the application package, derived from `app_module`.
 - `dependencies`: Explicit browser dependency names, or `None` to discover from `pyproject.toml`.
 - `dependencies_from`: Optional dependency group name in `pyproject.toml` to resolve `dependencies` from.
+- `workers`: Optional mapping of worker names to `WorkerBuildConfig` declarations.
 - `resources`: Glob patterns selecting resource files, or `None` for the default includes.
 - `resource_exclude`: Glob patterns excluding resource files.
 - `version`: Application version string, or `None` for `"0.0.0"`.
@@ -878,6 +893,33 @@ Configuration for the development server and ASGI mounts.
 - `port`: TCP port the server listens on.
 - `dev`: Whether to run in development mode with live reload.
 - `mounts`: Callable returning additional `{prefix: app}` ASGI mounts.
+
+### WorkerBuildConfig
+
+```python
+class WorkerBuildConfig:
+    dependencies: list[str] | None = None
+    dependencies_from: str | None = None
+    package_path: str | Path | None = None
+```
+
+Key: `webcompy_cli.config._build_config:WorkerBuildConfig` · Exports: `from webcompy_cli.config import WorkerBuildConfig`
+
+Build-time dependency configuration for a single registered Web Worker.
+
+Allows isolating worker-specific third-party packages from the main-thread bundle so main startup can remain free of unused dependencies.
+
+**Args:**
+
+- `dependencies`: Explicit package names required by the worker, or `None` to omit explicit list declarations. Mutually exclusive with `dependencies_from`.
+- `dependencies_from`: Optional dependency group name in `pyproject.toml` (`[project.optional-dependencies.<group>]`) to resolve worker packages from. Mutually exclusive with `dependencies`.
+- `package_path`: Reserved filesystem path to an external worker package. Not yet supported in build resolution and raises an error when provided.
+
+**Attributes:**
+
+- `dependencies`: Explicit worker package names, or `None`.
+- `dependencies_from`: Optional `pyproject.toml` group name, or `None`.
+- `package_path`: Reserved external worker package path, or `None`.
 
 ## Typed RPC (Client & Server)
 

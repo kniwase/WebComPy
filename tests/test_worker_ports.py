@@ -138,10 +138,11 @@ class _FakeArrayBuffer:
 
 
 class _FakePyWorker:
-    def __init__(self, script_url: str, *, type: str, config: Any) -> None:
+    def __init__(self, script_url: str, *, type: str, config: Any, version: str | None = None) -> None:
         self.script_url = script_url
         self.worker_type = type
         self.config = config
+        self.version = version
         self.onerror: Any = None
         self.terminated = False
         self.posted: list[tuple[Any, Any]] = []
@@ -173,8 +174,8 @@ def _make_fake_browser(monkeypatch: pytest.MonkeyPatch):
         channels.append(ch)
         return ch
 
-    def _spawn_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
-        w = _FakePyWorker(script_url, type=type, config=config)
+    def _spawn_worker(script_url: str, *, type: str, config: Any, version: str | None = None) -> _FakePyWorker:
+        w = _FakePyWorker(script_url, type=type, config=config, version=version)
         workers.append(w)
         return w
 
@@ -351,8 +352,8 @@ async def test_browser_worker_port_spawn_cancellation_cleans_up_resources_and_po
     bw_mod, proxies, channels, workers = _make_fake_browser(monkeypatch)
     orig_pyworker = bw_mod._raw_browser.pyscript.PyWorker
 
-    def _pending_ready_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
-        w = orig_pyworker(script_url, type=type, config=config)
+    def _pending_ready_worker(script_url: str, *, type: str, config: Any, version: str | None = None) -> _FakePyWorker:
+        w = orig_pyworker(script_url, type=type, config=config, version=version)
         w.ready = asyncio.get_running_loop().create_future()
         return w
 
@@ -380,8 +381,8 @@ async def test_browser_worker_port_onerror_during_pending_ready_fails_immediatel
     bw_mod, proxies, channels, workers = _make_fake_browser(monkeypatch)
     orig_pyworker = bw_mod._raw_browser.pyscript.PyWorker
 
-    def _pending_ready_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
-        w = orig_pyworker(script_url, type=type, config=config)
+    def _pending_ready_worker(script_url: str, *, type: str, config: Any, version: str | None = None) -> _FakePyWorker:
+        w = orig_pyworker(script_url, type=type, config=config, version=version)
         w.ready = asyncio.get_running_loop().create_future()
         return w
 
@@ -431,8 +432,10 @@ async def test_browser_worker_port_ready_reject_after_onerror_retrieves_ready_fu
     loop.set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
     try:
         # Scenario 1: worker_ready_future fails via onerror, then py_worker.ready rejects as well.
-        def _pending_ready_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
-            w = orig_pyworker(script_url, type=type, config=config)
+        def _pending_ready_worker(
+            script_url: str, *, type: str, config: Any, version: str | None = None
+        ) -> _FakePyWorker:
+            w = orig_pyworker(script_url, type=type, config=config, version=version)
             w.ready = loop.create_future()
             return w
 
@@ -451,8 +454,10 @@ async def test_browser_worker_port_ready_reject_after_onerror_retrieves_ready_fu
         await t1
 
         # Scenario 2: onerror sets ready_future exception before postMessage raises, so ready_future is unawaited.
-        def _error_on_post_worker(script_url: str, *, type: str, config: Any) -> _FakePyWorker:
-            w = orig_pyworker(script_url, type=type, config=config)
+        def _error_on_post_worker(
+            script_url: str, *, type: str, config: Any, version: str | None = None
+        ) -> _FakePyWorker:
+            w = orig_pyworker(script_url, type=type, config=config, version=version)
 
             def _failing_post(_msg: Any, _transfer: Any = None) -> None:
                 w.onerror(SimpleNamespace(message="error during init post"))
@@ -1043,3 +1048,53 @@ async def test_browser_worker_port_layer_clearing_and_field_validation_edge_case
         _install_page_elements(monkeypatch, bw_mod, py_config=bad_page_cfg)
         with pytest.raises(WebComPyException):
             await port.spawn(WebWorker("bad-page", script="/w.py"))
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_forwards_version_and_interpreter_to_pyworker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    port = bw_mod.BrowserWorkerPort()
+
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps(
+            {
+                "interpreter": "/sub/_webcompy-assets/2026.7.3/pyodide/pyodide.mjs",
+                "lockFileURL": "/sub/_webcompy-assets/2026.7.3/pyodide/pyodide-lock.json",
+            }
+        ),
+    )
+    conn_interp, spawned_interp = await _spawn_and_complete(
+        port,
+        WebWorker("interp", script="/workers/i.py"),
+        workers,
+        channels,
+    )
+    await conn_interp.close()
+    assert spawned_interp.version == "https://example.test/sub/_webcompy-assets/2026.7.3/pyodide/pyodide.mjs"
+
+    conn_ver, spawned_ver = await _spawn_and_complete(
+        port,
+        WebWorker("ver", script="/workers/v.py", config={"version": "/custom/pyodide/pyodide.mjs"}),
+        workers,
+        channels,
+    )
+    await conn_ver.close()
+    assert spawned_ver.version == "https://example.test/custom/pyodide/pyodide.mjs"
+
+    conn_none, spawned_none = await _spawn_and_complete(
+        port,
+        WebWorker("bare", script="/workers/b.py", inherit_config=False),
+        workers,
+        channels,
+    )
+    await conn_none.close()
+    assert spawned_none.version is None
+
+    with pytest.raises(WebComPyException, match="version"):
+        await port.spawn(WebWorker("bad-ver", script="/workers/bv.py", config={"version": 123}, inherit_config=False))

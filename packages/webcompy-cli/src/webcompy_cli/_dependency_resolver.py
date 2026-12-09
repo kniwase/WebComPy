@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import pathlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal
@@ -28,6 +29,8 @@ class ClassifiedDependency:
 
 
 def _is_pure_python_package(pkg_dir: pathlib.Path) -> bool:
+    if pkg_dir.is_file():
+        return not pkg_dir.name.endswith((".so", ".pyd", ".dylib"))
     for _root, _dirs, files in pkg_dir.walk():
         for f in files:
             if f.endswith((".so", ".pyd", ".dylib")):
@@ -64,7 +67,7 @@ def _find_package_dir(package_name: str) -> pathlib.Path | None:
     if origin.is_file() and origin.name == "__init__.py":
         return origin.parent
     if origin.is_file():
-        return origin.parent
+        return origin
     return None
 
 
@@ -143,6 +146,8 @@ def _resolve_transitive_deps_local(package_name: str) -> set[str]:
 def classify_dependencies(
     dependencies: list[str],
     pyodide_lock: dict,
+    *,
+    _config_hint: str = "WebComPyBuildConfig.dependencies",
 ) -> tuple[list[ClassifiedDependency], list[str], list[str]]:
     classified: list[ClassifiedDependency] = []
     errors: list[str] = []
@@ -188,7 +193,7 @@ def classify_dependencies(
             if pkg_dir is None:
                 errors.append(
                     f"Package '{dep_name}' not found locally and not in Pyodide CDN. "
-                    f"Install it locally or add it to WebComPyBuildConfig.dependencies."
+                    f"Install it locally or add it to {_config_hint}."
                 )
                 continue
             if not _is_pure_python_package(pkg_dir):
@@ -210,9 +215,31 @@ def classify_dependencies(
             classified.append(classified_dep)
             seen[norm_name] = classified_dep
 
-    _resolve_all_transitives(classified, seen, pyodide_lock, errors, warnings)
+    _resolve_all_transitives(classified, seen, pyodide_lock, errors, warnings, _config_hint=_config_hint)
 
     return classified, errors, warnings
+
+
+def classify_worker_dependencies(
+    worker_dependencies: Mapping[str, list[str]],
+    pyodide_lock: dict,
+) -> tuple[dict[str, list[ClassifiedDependency]], list[str], list[str]]:
+    classified_by_worker: dict[str, list[ClassifiedDependency]] = {}
+    errors: list[str] = []
+    warnings: list[str] = []
+    for worker_name in sorted(worker_dependencies):
+        deps = worker_dependencies[worker_name]
+        if not deps:
+            continue
+        w_classified, w_errors, w_warnings = classify_dependencies(
+            deps,
+            pyodide_lock,
+            _config_hint=f"WebComPyBuildConfig.workers[{worker_name!r}].dependencies",
+        )
+        classified_by_worker[worker_name] = w_classified
+        errors.extend(f"[worker '{worker_name}'] {msg}" for msg in w_errors)
+        warnings.extend(f"[worker '{worker_name}'] {msg}" for msg in w_warnings)
+    return classified_by_worker, errors, warnings
 
 
 def _resolve_all_transitives(
@@ -221,6 +248,8 @@ def _resolve_all_transitives(
     pyodide_lock: dict,
     errors: list[str],
     warnings: list[str],
+    *,
+    _config_hint: str = "WebComPyBuildConfig.dependencies",
 ) -> None:
     all_deps_to_process = list(classified)
     visited_for_transitive: set[str] = {d.name.replace("-", "_") for d in classified}
@@ -281,7 +310,7 @@ def _resolve_all_transitives(
                 if pkg_dir is None:
                     warnings.append(
                         f"Transitive dependency '{trans_name}' not found locally "
-                        f"and not in Pyodide CDN. Consider adding it to WebComPyBuildConfig.dependencies."
+                        f"and not in Pyodide CDN. Consider adding it to {_config_hint}."
                     )
                     continue
                 if not _is_pure_python_package(pkg_dir):

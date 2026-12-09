@@ -116,7 +116,7 @@ def _normalize_config_layer(
         raise WebComPyException(f"{prefix}config must be a mapping.")
     normalized: dict[str, Any] = {}
     for key, value in raw.items():
-        if key in ("interpreter", "lockFileURL"):
+        if key in ("interpreter", "lockFileURL", "version"):
             if value is None:
                 normalized[key] = None
             elif isinstance(value, str):
@@ -432,7 +432,9 @@ class BrowserWorkerPort(WorkerPort):
         configuration, any per-worker entry in
         ``<meta name="webcompy-worker-configs">``, and ``worker.config`` in
         ascending precedence; when ``inherit_config`` is ``False``, only
-        ``worker.config`` is normalized.
+        ``worker.config`` is normalized. Forwards any resolved ``version`` or
+        ``interpreter`` URL to ``pyscript.PyWorker`` so local runtimes apply
+        inside the worker.
 
         Args:
             worker: Worker descriptor providing ``name``, optional ``script``,
@@ -462,10 +464,16 @@ class BrowserWorkerPort(WorkerPort):
             worker_name=worker.name,
         )
         ffi = self._browser.pyscript.ffi
+        worker_kwargs: dict[str, Any] = {
+            "type": "pyodide",
+            "config": ffi.to_js(cfg, dict_converter=self._browser.Object.fromEntries),
+        }
+        worker_version = cfg.get("version") or cfg.get("interpreter")
+        if isinstance(worker_version, str) and worker_version.strip():
+            worker_kwargs["version"] = worker_version.strip()
         py_worker = self._browser.pyscript.PyWorker(  # type: ignore[attr-defined]
             script_url,
-            type="pyodide",
-            config=ffi.to_js(cfg, dict_converter=self._browser.Object.fromEntries),
+            **worker_kwargs,
         )
 
         channel = self._browser.MessageChannel.new()

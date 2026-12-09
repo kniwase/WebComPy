@@ -59,7 +59,7 @@ The lock file SHALL use schema version 2, which replaces `pyodide_packages` with
 - **AND** the package SHALL NOT be bundled
 
 ### Requirement: The lock file shall be validated against current dependencies
-When loading an existing lock file, the CLI SHALL validate that `AppConfig.dependencies` matches the union of `explicit` entries in `pure_python_packages` and `explicit` entries in `wasm_packages`, AND that the lock file's recorded `pyscript_version` (and resolved `pyodide_version`) matches the active `PYSCRIPT_VERSION`. If dependencies have changed or the recorded runtime versions differ from the active `PYSCRIPT_VERSION`, the lock file SHALL be treated as stale and regenerated automatically. Additionally, the CLI SHALL validate that the local environment provides the packages recorded in the lock file with matching versions.
+When loading an existing lock file, the CLI SHALL enforce exact bidirectional package-name equality between main `dependencies` and explicit top-level entries, exact worker key and explicit dependency equality under `workers`, and matching `pyscript_version` / `pyodide_version`. Additions, removals, or main/worker scope moves SHALL invalidate the lock file for regeneration, and local environment checks SHALL verify required bundled packages.
 
 #### Scenario: Lock file matches dependencies
 - **WHEN** the lock file's explicit dependencies match `AppConfig.dependencies`
@@ -113,6 +113,18 @@ When loading an existing lock file, the CLI SHALL validate that `AppConfig.depen
 - **THEN** a warning SHALL be reported indicating the version mismatch
 - **AND** the build SHALL continue (the local version will be used for SSR/SSG)
 - **AND** the warning SHALL note that the local version will be used for SSR/SSG
+
+#### Scenario: Moving a dependency from main to a worker invalidates stale top-level entries
+- **WHEN** `"numpy"` is removed from `WebComPyBuildConfig.dependencies` and added to `workers["chart"].dependencies` while an older lock file still records `"numpy"` at top level
+- **THEN** `validate_lockfile()` SHALL return `False` so the lock file is regenerated without `"numpy"` in top-level `wasm_packages`
+
+#### Scenario: Removing a worker or worker dependency triggers regeneration
+- **WHEN** a worker or one of its declared dependencies is removed from `WebComPyBuildConfig.workers`
+- **THEN** `validate_lockfile()` SHALL detect the mismatch between configured workers and `lockfile.workers` and return `False`
+
+#### Scenario: Valid lockfile passes when main, worker, and runtime versions match
+- **WHEN** main explicit packages, worker keys, per-worker explicit packages, `pyscript_version`, and `pyodide_version` all match active configuration
+- **THEN** `validate_lockfile()` SHALL return `True`
 
 ### Requirement: The lock file shall be version-controlled for reproducibility
 The lock file SHALL be committed to version control (e.g., git) to ensure reproducible builds across environments. Like `uv.lock` or `poetry.lock`, it records the exact dependency classifications and versions used. Developers SHOULD NOT add `webcompy-lock.json` to `.gitignore`.
@@ -370,3 +382,31 @@ When switching between standalone and non-standalone modes, regenerating the loc
 - **AND** `wasm_serving` SHALL be `"local"`
 - **AND** `runtime_serving` SHALL be `"local"`
 - **AND** the `runtime_assets` section SHALL be populated with URLs for all runtime assets
+
+### Requirement: Lock file v2 shall support optional per-worker dependency sections
+`webcompy-lock.json` (`version = 2`) SHALL support an optional `"workers"` object mapping worker names to `{"wasm_packages": ..., "pure_python_packages": ...}` entries using the v2 package schemas, omitting `"workers"` when no worker dependencies exist. `export_requirements()`, `webcompy lock --sync`, and `webcompy lock --install` SHALL process the deduplicated union of main and configured worker dependencies.
+
+#### Scenario: Omitting workers key when no worker dependencies exist
+- **WHEN** an application configures `workers=None` or all configured workers declare no dependencies
+- **THEN** `save_lockfile()` SHALL omit the `"workers"` key from `webcompy-lock.json` so serialized output matches existing v2 format byte-for-byte
+
+#### Scenario: Persisting per-worker packages separately from top-level packages
+- **WHEN** `workers={"chart": WorkerBuildConfig(dependencies=["numpy", "my-pure-helper"])}` is locked with empty main `dependencies`
+- **THEN** `webcompy-lock.json` SHALL record `"numpy"` under `workers["chart"]["wasm_packages"]` and `"my-pure-helper"` under `workers["chart"]["pure_python_packages"]` while top-level `wasm_packages` and `pure_python_packages` remain empty
+
+#### Scenario: Exporting, syncing, and installing main and worker dependency unions
+- **WHEN** `webcompy lock --export`, `--sync`, or `--install` runs on a project with worker dependencies or `dependencies_from` groups
+- **THEN** `export_requirements()` and `--install` SHALL include deduplicated pinned versions from both top-level and `workers` sections
+- **THEN** `--sync` SHALL compare main entries against main dependencies/`dependencies_from` and worker entries against each worker's `dependencies` or `[project.optional-dependencies.<group>]`
+
+### Requirement: Local environment validation shall differentiate missing worker CDN pure-Python packages
+For packages appearing only in `lockfile.workers` (absent from top-level main packages), `validate_local_environment()` SHALL treat a missing local `LOCAL_PURE_PYTHON` package (`in_pyodide_cdn=False`) as an error, and SHALL emit a warning instead of an error when a worker-only `CDN_PURE_PYTHON` package (`in_pyodide_cdn=True`) is absent from the local Python environment.
+
+#### Scenario: Missing worker-only LOCAL_PURE_PYTHON package fails validation
+- **WHEN** a worker lock entry includes a `LOCAL_PURE_PYTHON` package not installed in the active environment
+- **THEN** `validate_local_environment()` SHALL report a fatal validation error because local bundling is impossible
+
+#### Scenario: Missing worker-only CDN_PURE_PYTHON package warns instead of failing
+- **WHEN** a worker-only `CDN_PURE_PYTHON` package is not installed in the server/build environment
+- **THEN** `validate_local_environment()` SHALL log a warning noting that SSR workers are no-ops and `InProcessWorkerPort` tests require local installation, while allowing build/lock to continue
+

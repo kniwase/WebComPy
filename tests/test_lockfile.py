@@ -666,3 +666,135 @@ class TestLockfileStandaloneField:
         assert loaded.standalone is True
         assert loaded.wasm_serving == "local"
         assert loaded.runtime_serving == "local"
+
+
+class TestLockfileWorkersV2:
+    def test_workers_key_omitted_when_empty(self, tmp_path):
+        lockfile = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+        )
+        path = tmp_path / "webcompy-lock.json"
+        save_lockfile(lockfile, path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert "workers" not in data
+
+    def test_workers_roundtrip_and_queries(self, tmp_path):
+        from webcompy_cli._lockfile import (
+            WorkerLockEntry,
+            get_all_wasm_packages,
+            get_worker_bundled_deps,
+            get_worker_cdn_pure_python_package_names,
+            get_worker_wasm_package_names,
+        )
+
+        lockfile = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            wasm_packages={"scipy": WasmPackageEntry(version="1.15.0", file_name="scipy.whl", sha256="s1")},
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={"numpy": WasmPackageEntry(version="2.4.3", file_name="numpy.whl", sha256="n1")},
+                    pure_python_packages={
+                        "cycler": PurePythonPackageEntry(
+                            version="0.12.1",
+                            source="transitive",
+                            in_pyodide_cdn=True,
+                            pyodide_file_name="cycler-0.12.1-py3-none-any.whl",
+                            pyodide_sha256="c1",
+                        ),
+                        "webcompy": PurePythonPackageEntry(version="0.0.16", source="explicit", in_pyodide_cdn=False),
+                    },
+                )
+            },
+        )
+        path = tmp_path / "webcompy-lock.json"
+        save_lockfile(lockfile, path)
+        loaded = load_lockfile(path)
+        assert loaded is not None
+        assert "chart" in loaded.workers
+        assert get_worker_wasm_package_names(loaded, "chart") == ["numpy"]
+        assert get_worker_cdn_pure_python_package_names(loaded, "chart") == ["cycler"]
+        assert any(name == "webcompy" for name, _ in get_worker_bundled_deps(loaded, "chart"))
+        all_wasm = get_all_wasm_packages(loaded)
+        assert set(all_wasm.keys()) == {"scipy", "numpy"}
+
+    def test_corrupt_workers_section_returns_none(self, tmp_path):
+        path = tmp_path / "bad-workers.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "pyodide_version": "314.0.3",
+                    "pyscript_version": "2026.7.3",
+                    "workers": ["not", "a", "dict"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        assert load_lockfile(path) is None
+
+    def test_validate_lockfile_detects_move_from_main_to_worker_and_removal(self):
+        from webcompy_cli._lockfile import WorkerLockEntry
+
+        lockfile = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            wasm_packages={"numpy": WasmPackageEntry(version="2.4.3", file_name="numpy.whl", source="explicit")},
+            workers={},
+        )
+        issues = validate_lockfile(lockfile, [], worker_dependencies={"chart": ["numpy"]})
+        assert len(issues) >= 2
+        assert any("Stale explicit" in issue and "numpy" in issue for issue in issues)
+        assert any("Workers missing" in issue and "chart" in issue for issue in issues)
+
+        lock_with_worker = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={"numpy": WasmPackageEntry(version="2.4.3", file_name="numpy.whl", source="explicit")}
+                )
+            },
+        )
+        assert validate_lockfile(lock_with_worker, [], worker_dependencies={"chart": ["numpy"]}) == []
+        removal_issues = validate_lockfile(lock_with_worker, [], worker_dependencies={})
+        assert any("Stale workers" in issue and "chart" in issue for issue in removal_issues)
+
+    def test_validate_local_environment_worker_severity(self):
+        from webcompy_cli._lockfile import WorkerLockEntry
+
+        lock_cdn_missing = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            workers={
+                "chart": WorkerLockEntry(
+                    pure_python_packages={
+                        "missing_worker_cdn_xyz": PurePythonPackageEntry(
+                            version="1.0.0", source="explicit", in_pyodide_cdn=True
+                        )
+                    }
+                )
+            },
+        )
+        errors, warnings = validate_local_environment(lock_cdn_missing, serve_all_deps=True)
+        assert errors == []
+        assert any("missing_worker_cdn_xyz" in w and "InProcessWorkerPort" in w for w in warnings)
+
+        lock_local_missing = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            workers={
+                "chart": WorkerLockEntry(
+                    pure_python_packages={
+                        "missing_worker_local_xyz": PurePythonPackageEntry(
+                            version="1.0.0", source="explicit", in_pyodide_cdn=False
+                        )
+                    }
+                )
+            },
+        )
+        errors2, _ = validate_local_environment(lock_local_missing, serve_all_deps=True)
+        assert len(errors2) == 1
+        assert "missing_worker_local_xyz" in errors2[0]
+        assert "[worker 'chart']" in errors2[0]

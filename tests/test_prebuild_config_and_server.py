@@ -328,3 +328,220 @@ class TestCreateAsgiAppPrebuiltDelegation:
 
         assert r_worker_404.status_code == 404
         _ = (pkg_dir, mod)
+
+    @pytest.mark.asyncio
+    async def test_create_prebuilt_asgi_app_serves_worker_deps_and_emits_configs(self, tmp_path: Path) -> None:
+        from bs4 import BeautifulSoup
+
+        from webcompy.app import WebComPyAppConfig
+        from webcompy_server import create_prebuilt_asgi_app
+        from webcompy_server._html import PYSCRIPT_VERSION
+        from webcompy_server._prebuild import PREBUILD_MANIFEST_FILENAME, PREBUILD_SCHEMA_VERSION
+
+        prebuilt_dir = tmp_path / ".webcompy-build"
+        public_dir = prebuilt_dir / "public"
+        app_pkg_dir = public_dir / "_webcompy-app-package"
+        worker_dir = public_dir / "_webcompy-worker"
+        wasm_dir = public_dir / "_webcompy-assets" / "packages"
+        app_pkg_dir.mkdir(parents=True)
+        worker_dir.mkdir(parents=True)
+        wasm_dir.mkdir(parents=True)
+        (public_dir / "_webcompy-ui").mkdir(parents=True)
+        (public_dir / "_webcompy-ui" / "index.css").write_text("", encoding="utf-8")
+
+        app_zip = "sub_app-0+sha.12345678.zip"
+        worker_zip = "worker_math_deps-0+sha.deadbeef.zip"
+        numpy_whl = "numpy-2.0.0.whl"
+        (app_pkg_dir / app_zip).write_bytes(b"mainzip")
+        (app_pkg_dir / worker_zip).write_bytes(b"workerzip")
+        (worker_dir / "math-1234abcd.py").write_text("run_worker(worker)\n", encoding="utf-8")
+        (wasm_dir / numpy_whl).write_bytes(b"numpywhl")
+
+        manifest = {
+            "schema_version": PREBUILD_SCHEMA_VERSION,
+            "webcompy_version": importlib.metadata.version("webcompy"),
+            "pyscript_version": PYSCRIPT_VERSION,
+            "app_package_name": "sub_app",
+            "app_version": "0.0.1",
+            "base_url": "/sub/",
+            "wheel_mode": "bundled",
+            "wheel_filename": app_zip,
+            "fw_wheel_filename": "",
+            "extra_wheel_filenames": None,
+            "pyodide_package_names": [],
+            "wasm_serving": "local",
+            "wasm_asset_files": {"numpy": numpy_whl},
+            "runtime_serving": "cdn",
+            "runtime_asset_files": [],
+            "lockfile_url": "https://cdn.example/pyodide-lock.json",
+            "resource_allow_list": [],
+            "resource_version": None,
+            "static_files": [],
+            "static_routes": [],
+            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "pwa_enabled": False,
+            "loading_template_html": None,
+            "prerender_mode": "none",
+            "prerendered_routes": {},
+            "has_404_html": False,
+            "ssr_enabled": True,
+            "worker_scripts": {"math": "math-1234abcd.py"},
+            "worker_packages": {"math": ["numpy"]},
+            "worker_dep_archives": {"math": worker_zip},
+        }
+        (prebuilt_dir / PREBUILD_MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+
+        @define_component()
+        def WorkerPrebuiltHome(_ctx: Any):
+            return html.DIV({}, "home")
+
+        @define_component()
+        def WorkerPrebuiltShell(_ctx: Any):
+            return html.DIV({}, RouterView())
+
+        sub_app = WebComPyApp(
+            root_component=WorkerPrebuiltShell,
+            router=Router({"path": "/", "component": WorkerPrebuiltHome}, mode="history", preload=False),
+            config=WebComPyAppConfig(base_url="/sub/"),
+        )
+        asgi = create_prebuilt_asgi_app(sub_app, prebuilt_dir)
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=asgi),
+            base_url="http://testserver",
+        ) as client:
+            r_html = await client.get("/sub/")
+            r_worker_zip = await client.get(f"/sub/_webcompy-app-package/{worker_zip}")
+            r_wasm = await client.get(f"/sub/_webcompy-assets/packages/{numpy_whl}")
+
+        assert r_html.status_code == 200
+        assert r_worker_zip.status_code == 200
+        assert r_worker_zip.content == b"workerzip"
+        assert r_wasm.status_code == 200
+
+        soup = BeautifulSoup(r_html.text, "html.parser")
+        py_script = soup.find("script", attrs={"type": "py"})
+        assert py_script is not None
+        py_cfg = json.loads(str(py_script.get("config", "")))
+        assert "packages" not in py_cfg
+        assert "lockFileURL" not in py_cfg
+        preload_hrefs = [str(el.get("href", "")) for el in soup.find_all("link", attrs={"rel": "preload"})]
+        assert not any(worker_zip in href for href in preload_hrefs)
+
+        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
+        assert meta is not None
+        assert json.loads(str(meta.get("content", ""))) == {
+            "math": {
+                "packages": [f"/sub/_webcompy-assets/packages/{numpy_whl}"],
+                "lockFileURL": "https://cdn.example/pyodide-lock.json",
+                "files": {f"/sub/_webcompy-app-package/{worker_zip}": "./_wc_worker_deps/*"},
+            },
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("main_pkgs", "worker_pkgs", "expect_main_lockfile", "expect_worker_lockfile"),
+        [
+            (["six"], {"math": ["numpy"]}, False, True),
+            (["numpy"], {"math": ["six"]}, True, False),
+        ],
+    )
+    async def test_create_prebuilt_asgi_app_lockfile_url_parity(
+        self,
+        tmp_path: Path,
+        main_pkgs: list[str],
+        worker_pkgs: dict[str, list[str]],
+        expect_main_lockfile: bool,
+        expect_worker_lockfile: bool,
+    ) -> None:
+        from bs4 import BeautifulSoup
+
+        from webcompy.app import WebComPyAppConfig
+        from webcompy_server import create_prebuilt_asgi_app
+        from webcompy_server._html import PYSCRIPT_VERSION
+        from webcompy_server._prebuild import PREBUILD_MANIFEST_FILENAME, PREBUILD_SCHEMA_VERSION
+
+        prebuilt_dir = tmp_path / ".webcompy-build"
+        public_dir = prebuilt_dir / "public"
+        app_pkg_dir = public_dir / "_webcompy-app-package"
+        worker_dir = public_dir / "_webcompy-worker"
+        wasm_dir = public_dir / "_webcompy-assets" / "packages"
+        app_pkg_dir.mkdir(parents=True)
+        worker_dir.mkdir(parents=True)
+        wasm_dir.mkdir(parents=True)
+        (public_dir / "_webcompy-ui").mkdir(parents=True)
+        (public_dir / "_webcompy-ui" / "index.css").write_text("", encoding="utf-8")
+
+        app_whl = "parity_app-0.0.1-py3-none-any.whl"
+        numpy_whl = "numpy-2.0.0.whl"
+        (app_pkg_dir / app_whl).write_bytes(b"appwhl")
+        (worker_dir / "math-1234abcd.py").write_text("run_worker(worker)\n", encoding="utf-8")
+        (wasm_dir / numpy_whl).write_bytes(b"numpywhl")
+
+        lock_url = "https://cdn.example/pyodide-lock.json"
+        manifest = {
+            "schema_version": PREBUILD_SCHEMA_VERSION,
+            "webcompy_version": importlib.metadata.version("webcompy"),
+            "pyscript_version": PYSCRIPT_VERSION,
+            "app_package_name": "parity_app",
+            "app_version": "0.0.1",
+            "base_url": "/",
+            "wheel_mode": "bundled",
+            "wheel_filename": app_whl,
+            "fw_wheel_filename": "",
+            "extra_wheel_filenames": None,
+            "pyodide_package_names": main_pkgs,
+            "wasm_serving": "local",
+            "wasm_asset_files": {"numpy": numpy_whl},
+            "runtime_serving": "cdn",
+            "runtime_asset_files": [],
+            "lockfile_url": lock_url,
+            "resource_allow_list": [],
+            "resource_version": None,
+            "static_files": [],
+            "static_routes": [],
+            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "pwa_enabled": False,
+            "loading_template_html": None,
+            "prerender_mode": "none",
+            "prerendered_routes": {},
+            "has_404_html": False,
+            "ssr_enabled": True,
+            "worker_scripts": {"math": "math-1234abcd.py"},
+            "worker_packages": worker_pkgs,
+            "worker_dep_archives": {},
+        }
+        (prebuilt_dir / PREBUILD_MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+
+        @define_component()
+        def ParityHome(_ctx: Any):
+            return html.DIV({}, "home")
+
+        @define_component()
+        def ParityShell(_ctx: Any):
+            return html.DIV({}, RouterView())
+
+        app = WebComPyApp(
+            root_component=ParityShell,
+            router=Router({"path": "/", "component": ParityHome}, mode="history", preload=False),
+            config=WebComPyAppConfig(base_url="/"),
+        )
+        asgi = create_prebuilt_asgi_app(app, prebuilt_dir)
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=asgi),
+            base_url="http://testserver",
+        ) as client:
+            r_html = await client.get("/")
+
+        assert r_html.status_code == 200
+        soup = BeautifulSoup(r_html.text, "html.parser")
+        py_script = soup.find("script", attrs={"type": "py"})
+        assert py_script is not None
+        py_cfg = json.loads(str(py_script.get("config", "")))
+        assert ("lockFileURL" in py_cfg) is expect_main_lockfile
+
+        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
+        assert meta is not None
+        math_cfg = json.loads(str(meta.get("content", "")))["math"]
+        assert ("lockFileURL" in math_cfg) is expect_worker_lockfile

@@ -226,3 +226,68 @@ def test_prebuild_manifest_worker_scripts_roundtrip_and_backward_compat(tmp_path
 def test_prebuild_manifest_rejects_invalid_worker_scripts(bad_worker_scripts: object) -> None:
     with pytest.raises(WebComPyException, match="worker"):
         PrebuildManifest.from_dict(_sample_manifest_dict(worker_scripts=bad_worker_scripts))
+
+
+def test_prebuild_manifest_worker_packages_and_archives_roundtrip(tmp_path: Path) -> None:
+    legacy_dict = _sample_manifest_dict()
+    assert "worker_packages" not in legacy_dict
+    assert "worker_dep_archives" not in legacy_dict
+    legacy_manifest = PrebuildManifest.from_dict(legacy_dict)
+    assert dict(legacy_manifest.worker_packages) == {}
+    assert dict(legacy_manifest.worker_dep_archives) == {}
+    assert legacy_manifest.to_dict() == legacy_dict
+
+    payload = _sample_manifest_dict(
+        worker_packages={"chart": ["numpy", "scipy"]},
+        worker_dep_archives={"chart": "worker_chart_deps-0+sha.1234abcd.zip"},
+    )
+    manifest = PrebuildManifest.from_dict(payload, prebuilt_dir=tmp_path)
+    assert dict(manifest.worker_packages) == {"chart": ("numpy", "scipy")}
+    assert dict(manifest.worker_dep_archives) == {"chart": "worker_chart_deps-0+sha.1234abcd.zip"}
+    assert manifest.to_dict()["worker_packages"] == {"chart": ["numpy", "scipy"]}
+    assert manifest.to_dict()["worker_dep_archives"] == {"chart": "worker_chart_deps-0+sha.1234abcd.zip"}
+    with pytest.raises(TypeError):
+        manifest.worker_packages["x"] = ("y",)  # type: ignore[index]
+
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / manifest.wheel_filename).write_bytes(b"whl")
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuilt worker dependency archive not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    (pkg_dir / "worker_chart_deps-0+sha.1234abcd.zip").write_bytes(b"zip")
+    validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+
+@pytest.mark.parametrize(
+    "bad_archives",
+    [
+        "not-a-dict",
+        {"": "worker_chart_deps-0+sha.1234abcd.zip"},
+        {"chart": "../escape.zip"},
+        {"chart": "sub/dir.zip"},
+        {"chart": "a\\b.zip"},
+        {"chart": ".hidden.zip"},
+        {"chart": "bad_space name.zip"},
+        {"chart": "not_a_zip.whl"},
+    ],
+)
+def test_prebuild_manifest_rejects_invalid_worker_dep_archives(bad_archives: object) -> None:
+    with pytest.raises(WebComPyException, match="worker"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(worker_dep_archives=bad_archives))
+
+
+@pytest.mark.parametrize(
+    "bad_packages",
+    [
+        "not-a-dict",
+        {"": ["numpy"]},
+        {"chart": "numpy"},
+        {"chart": [""]},
+    ],
+)
+def test_prebuild_manifest_rejects_invalid_worker_packages(bad_packages: object) -> None:
+    with pytest.raises(WebComPyException, match="worker"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(worker_packages=bad_packages))

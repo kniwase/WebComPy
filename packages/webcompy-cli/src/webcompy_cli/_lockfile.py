@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from webcompy_cli._pyodide_lock import (
@@ -14,6 +15,10 @@ from webcompy_cli._pyodide_lock import (
 
 LOCKFILE_VERSION = 2
 LOCKFILE_NAME = "webcompy-lock.json"
+
+
+def _norm_pkg_name(name: str) -> str:
+    return name.lower().replace("-", "_").replace(".", "_")
 
 
 @dataclass
@@ -75,6 +80,31 @@ class PurePythonPackageEntry:
 
 
 @dataclass
+class WorkerLockEntry:
+    wasm_packages: dict[str, WasmPackageEntry] = field(default_factory=dict)
+    pure_python_packages: dict[str, PurePythonPackageEntry] = field(default_factory=dict)
+
+    def is_empty(self) -> bool:
+        return not self.wasm_packages and not self.pure_python_packages
+
+    def to_dict(self) -> dict:
+        return {
+            "wasm_packages": {name: entry.to_dict() for name, entry in self.wasm_packages.items()},
+            "pure_python_packages": {name: entry.to_dict() for name, entry in self.pure_python_packages.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> WorkerLockEntry:
+        wasm_raw = data.get("wasm_packages", {})
+        pp_raw = data.get("pure_python_packages", {})
+        if not isinstance(wasm_raw, dict) or not isinstance(pp_raw, dict):
+            raise TypeError("Worker lock entry fields must be objects")
+        wasm_packages = {name: WasmPackageEntry.from_dict(entry) for name, entry in wasm_raw.items()}
+        pure_python_packages = {name: PurePythonPackageEntry.from_dict(entry) for name, entry in pp_raw.items()}
+        return cls(wasm_packages=wasm_packages, pure_python_packages=pure_python_packages)
+
+
+@dataclass
 class RuntimeAssetEntry:
     url: str
     sha256: str | None = None
@@ -100,6 +130,7 @@ class Lockfile:
     runtime_serving: str = "cdn"
     runtime_assets: dict[str, RuntimeAssetEntry] = field(default_factory=dict)
     standalone: bool = False
+    workers: dict[str, WorkerLockEntry] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         d: dict = {
@@ -114,6 +145,11 @@ class Lockfile:
         }
         if self.runtime_serving == "local":
             d["runtime_assets"] = {name: entry.to_dict() for name, entry in self.runtime_assets.items()}
+        non_empty_workers = {
+            name: entry.to_dict() for name, entry in sorted(self.workers.items()) if not entry.is_empty()
+        }
+        if non_empty_workers:
+            d["workers"] = non_empty_workers
         return d
 
 
@@ -124,26 +160,42 @@ def load_lockfile(path: pathlib.Path) -> Lockfile | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
-    if data.get("version") != LOCKFILE_VERSION:
+    if not isinstance(data, dict) or data.get("version") != LOCKFILE_VERSION:
         return None
-    wasm_packages = {name: WasmPackageEntry.from_dict(entry) for name, entry in data.get("wasm_packages", {}).items()}
-    pure_python_packages = {
-        name: PurePythonPackageEntry.from_dict(entry) for name, entry in data.get("pure_python_packages", {}).items()
-    }
-    runtime_assets_data = data.get("runtime_assets") or data.get("standalone_assets")
-    runtime_assets: dict[str, RuntimeAssetEntry] = {}
-    if runtime_assets_data:
-        runtime_assets = {name: RuntimeAssetEntry.from_dict(entry) for name, entry in runtime_assets_data.items()}
-    return Lockfile(
-        pyodide_version=data["pyodide_version"],
-        pyscript_version=data["pyscript_version"],
-        wasm_packages=wasm_packages,
-        pure_python_packages=pure_python_packages,
-        wasm_serving=data.get("wasm_serving", "cdn"),
-        runtime_serving=data.get("runtime_serving", "cdn"),
-        runtime_assets=runtime_assets,
-        standalone=data.get("standalone", False),
-    )
+    try:
+        wasm_packages = {
+            name: WasmPackageEntry.from_dict(entry) for name, entry in data.get("wasm_packages", {}).items()
+        }
+        pure_python_packages = {
+            name: PurePythonPackageEntry.from_dict(entry)
+            for name, entry in data.get("pure_python_packages", {}).items()
+        }
+        runtime_assets_data = data.get("runtime_assets") or data.get("standalone_assets")
+        runtime_assets: dict[str, RuntimeAssetEntry] = {}
+        if runtime_assets_data:
+            runtime_assets = {name: RuntimeAssetEntry.from_dict(entry) for name, entry in runtime_assets_data.items()}
+        workers: dict[str, WorkerLockEntry] = {}
+        raw_workers = data.get("workers")
+        if raw_workers is not None:
+            if not isinstance(raw_workers, dict):
+                return None
+            for worker_name, worker_data in raw_workers.items():
+                if not isinstance(worker_name, str) or not worker_name.strip() or not isinstance(worker_data, dict):
+                    return None
+                workers[worker_name] = WorkerLockEntry.from_dict(worker_data)
+        return Lockfile(
+            pyodide_version=data["pyodide_version"],
+            pyscript_version=data["pyscript_version"],
+            wasm_packages=wasm_packages,
+            pure_python_packages=pure_python_packages,
+            wasm_serving=data.get("wasm_serving", "cdn"),
+            runtime_serving=data.get("runtime_serving", "cdn"),
+            runtime_assets=runtime_assets,
+            standalone=data.get("standalone", False),
+            workers=workers,
+        )
+    except (KeyError, TypeError, AttributeError):
+        return None
 
 
 def save_lockfile(lockfile: Lockfile, path: pathlib.Path) -> None:
@@ -154,23 +206,11 @@ def save_lockfile(lockfile: Lockfile, path: pathlib.Path) -> None:
     )
 
 
-def generate_lockfile(
-    dependencies: list[str],
-    pyscript_version: str,
-    modules_dir: pathlib.Path,
-    pyodide_version: str | None = None,
-    wasm_serving: str = "cdn",
-    runtime_serving: str = "cdn",
-    standalone: bool = False,
-) -> tuple[Lockfile, list[str], list[str]]:
-    if pyodide_version is None:
-        pyodide_version = get_pyodide_version(pyscript_version)
-
-    pyodide_lock = fetch_pyodide_lock(pyodide_version, modules_dir)
-
-    from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
-
-    classified, errors, warnings = classify_dependencies(dependencies, pyodide_lock)
+def _classified_to_package_entries(
+    classified: list,
+    pyodide_lock: dict,
+) -> tuple[dict[str, WasmPackageEntry], dict[str, PurePythonPackageEntry]]:
+    from webcompy_cli._dependency_resolver import PackageKind
 
     wasm_packages: dict[str, WasmPackageEntry] = {}
     pure_python_packages: dict[str, PurePythonPackageEntry] = {}
@@ -189,14 +229,50 @@ def generate_lockfile(
             )
         elif dep.kind in (PackageKind.CDN_PURE_PYTHON, PackageKind.LOCAL_PURE_PYTHON):
             is_cdn = dep.kind == PackageKind.CDN_PURE_PYTHON
-            entry = PurePythonPackageEntry(
+            pure_python_packages[dep.name] = PurePythonPackageEntry(
                 version=dep.version,
                 source=lock_source,
                 in_pyodide_cdn=is_cdn,
                 pyodide_file_name=dep.pyodide_file_name if is_cdn else None,
                 pyodide_sha256=dep.pyodide_sha256 if is_cdn else None,
             )
-            pure_python_packages[dep.name] = entry
+
+    return wasm_packages, pure_python_packages
+
+
+def generate_lockfile(
+    dependencies: list[str],
+    pyscript_version: str,
+    modules_dir: pathlib.Path,
+    pyodide_version: str | None = None,
+    wasm_serving: str = "cdn",
+    runtime_serving: str = "cdn",
+    standalone: bool = False,
+    worker_dependencies: Mapping[str, list[str]] | None = None,
+) -> tuple[Lockfile, list[str], list[str]]:
+    if pyodide_version is None:
+        pyodide_version = get_pyodide_version(pyscript_version)
+
+    pyodide_lock = fetch_pyodide_lock(pyodide_version, modules_dir)
+
+    from webcompy_cli._dependency_resolver import classify_dependencies, classify_worker_dependencies
+
+    classified, errors, warnings = classify_dependencies(dependencies, pyodide_lock)
+    wasm_packages, pure_python_packages = _classified_to_package_entries(classified, pyodide_lock)
+
+    workers: dict[str, WorkerLockEntry] = {}
+    if worker_dependencies:
+        worker_classified, worker_errors, worker_warnings = classify_worker_dependencies(
+            worker_dependencies,
+            pyodide_lock,
+        )
+        errors.extend(worker_errors)
+        warnings.extend(worker_warnings)
+        for worker_name in sorted(worker_classified):
+            w_wasm, w_pp = _classified_to_package_entries(worker_classified[worker_name], pyodide_lock)
+            entry = WorkerLockEntry(wasm_packages=w_wasm, pure_python_packages=w_pp)
+            if not entry.is_empty():
+                workers[worker_name] = entry
 
     runtime_assets: dict[str, RuntimeAssetEntry] = {}
     if runtime_serving == "local":
@@ -219,6 +295,7 @@ def generate_lockfile(
         runtime_serving=runtime_serving,
         runtime_assets=runtime_assets,
         standalone=standalone,
+        workers=workers,
     )
 
     return lockfile, errors, warnings
@@ -227,16 +304,49 @@ def generate_lockfile(
 def validate_lockfile(
     lockfile: Lockfile,
     dependencies: list[str],
+    worker_dependencies: Mapping[str, list[str]] | None = None,
 ) -> list[str]:
     issues: list[str] = []
     explicit_pp = {name for name, entry in lockfile.pure_python_packages.items() if entry.source == "explicit"}
     explicit_wasm = {name for name, entry in lockfile.wasm_packages.items() if entry.source == "explicit"}
     all_explicit_in_lock = explicit_pp | explicit_wasm
-    dep_set = {d.replace("-", "_") for d in dependencies}
-    lock_set = {n.replace("-", "_") for n in all_explicit_in_lock}
+    dep_set = {_norm_pkg_name(d) for d in dependencies}
+    lock_set = {_norm_pkg_name(n) for n in all_explicit_in_lock}
     missing = dep_set - lock_set
     if missing:
         issues.append(f"Dependencies missing from lock file: {', '.join(sorted(missing))}")
+    extra = lock_set - dep_set
+    if extra:
+        issues.append(f"Stale explicit dependencies in lock file: {', '.join(sorted(extra))}")
+
+    active_worker_deps = {name: deps for name, deps in (worker_dependencies or {}).items() if deps}
+    locked_worker_names = {name for name, entry in lockfile.workers.items() if not entry.is_empty()}
+    expected_worker_names = set(active_worker_deps.keys())
+
+    missing_workers = expected_worker_names - locked_worker_names
+    if missing_workers:
+        issues.append(f"Workers missing from lock file: {', '.join(sorted(missing_workers))}")
+    extra_workers = locked_worker_names - expected_worker_names
+    if extra_workers:
+        issues.append(f"Stale workers in lock file: {', '.join(sorted(extra_workers))}")
+
+    for worker_name in sorted(expected_worker_names & locked_worker_names):
+        w_entry = lockfile.workers[worker_name]
+        w_explicit_pp = {name for name, e in w_entry.pure_python_packages.items() if e.source == "explicit"}
+        w_explicit_wasm = {name for name, e in w_entry.wasm_packages.items() if e.source == "explicit"}
+        w_lock_set = {_norm_pkg_name(n) for n in (w_explicit_pp | w_explicit_wasm)}
+        w_dep_set = {_norm_pkg_name(d) for d in active_worker_deps[worker_name]}
+        w_missing = w_dep_set - w_lock_set
+        if w_missing:
+            issues.append(
+                f"Dependencies missing from worker {worker_name!r} lock entry: {', '.join(sorted(w_missing))}"
+            )
+        w_extra = w_lock_set - w_dep_set
+        if w_extra:
+            issues.append(
+                f"Stale explicit dependencies in worker {worker_name!r} lock entry: {', '.join(sorted(w_extra))}"
+            )
+
     return issues
 
 
@@ -287,7 +397,73 @@ def validate_local_environment(
                         f"Install the correct version with: pip install {name}=={entry.version}"
                     )
 
+    main_pp_norms = {_norm_pkg_name(n) for n in lockfile.pure_python_packages}
+    seen_worker_pp: set[str] = set()
+    for worker_name in sorted(lockfile.workers):
+        worker_entry = lockfile.workers[worker_name]
+        for name, entry in worker_entry.pure_python_packages.items():
+            norm = _norm_pkg_name(name)
+            if norm in main_pp_norms or norm in seen_worker_pp:
+                continue
+            seen_worker_pp.add(norm)
+            if entry.in_pyodide_cdn:
+                local_version = _get_package_version(name)
+                if local_version is not None and local_version != entry.version:
+                    warnings.append(
+                        f"[worker '{worker_name}'] Package '{name}' version mismatch: lock file has {entry.version}, "
+                        f"local has {local_version}. "
+                        f"InProcessWorkerPort tests will use the local version while browser workers use CDN/bundled."
+                    )
+                elif local_version is None:
+                    warnings.append(
+                        f"[worker '{worker_name}'] Package '{name}' (version {entry.version}) is available in the Pyodide CDN "
+                        f"and will be {'downloaded and bundled' if serve_all_deps else 'loaded from CDN'}. "
+                        f"It is not installed locally (SSR workers are no-ops, while InProcessWorkerPort tests require local installation)."
+                    )
+            else:
+                pkg_dir = _find_package_dir(name)
+                if pkg_dir is None:
+                    errors.append(
+                        f"[worker '{worker_name}'] Package '{name}' (version {entry.version}) listed in lock file "
+                        f"is not installed locally. Install it with: pip install {name}=={entry.version}"
+                    )
+                    continue
+                local_version = _get_package_version(name)
+                if local_version is None or local_version != entry.version:
+                    if local_version is None:
+                        errors.append(
+                            f"[worker '{worker_name}'] Package '{name}' version could not be determined locally, "
+                            f"but lock file requires {entry.version}. "
+                            f"Ensure the package is properly installed with: pip install {name}=={entry.version}"
+                        )
+                    else:
+                        errors.append(
+                            f"[worker '{worker_name}'] Package '{name}' version mismatch: lock file has {entry.version}, "
+                            f"local has {local_version}. "
+                            f"Install the correct version with: pip install {name}=={entry.version}"
+                        )
+
     return errors, warnings
+
+
+def _collect_local_pure_python_dirs(
+    pure_python_packages: Mapping[str, PurePythonPackageEntry],
+) -> list[tuple[str, pathlib.Path]]:
+    from webcompy_cli._dependency_resolver import _find_package_dir
+
+    result: list[tuple[str, pathlib.Path]] = []
+    seen: set[str] = set()
+    for name, entry in pure_python_packages.items():
+        if entry.in_pyodide_cdn:
+            continue
+        norm = _norm_pkg_name(name)
+        if norm in seen:
+            continue
+        seen.add(norm)
+        pkg_dir = _find_package_dir(name)
+        if pkg_dir is not None:
+            result.append((name, pkg_dir))
+    return result
 
 
 def get_bundled_deps(
@@ -296,21 +472,20 @@ def get_bundled_deps(
 ) -> list[tuple[str, pathlib.Path]]:
     if lockfile is None:
         return []
-    from webcompy_cli._dependency_resolver import _find_package_dir
+    return _collect_local_pure_python_dirs(lockfile.pure_python_packages)
 
-    result: list[tuple[str, pathlib.Path]] = []
-    seen: set[str] = set()
-    for name, entry in lockfile.pure_python_packages.items():
-        if entry.in_pyodide_cdn:
-            continue
-        norm = name.replace("-", "_")
-        if norm in seen:
-            continue
-        seen.add(norm)
-        pkg_dir = _find_package_dir(name)
-        if pkg_dir is not None:
-            result.append((name, pkg_dir))
-    return result
+
+def get_worker_bundled_deps(
+    lockfile: Lockfile | None,
+    worker_name: str,
+    serve_all_deps: bool = True,
+) -> list[tuple[str, pathlib.Path]]:
+    if lockfile is None:
+        return []
+    worker_entry = lockfile.workers.get(worker_name)
+    if worker_entry is None:
+        return []
+    return _collect_local_pure_python_dirs(worker_entry.pure_python_packages)
 
 
 def get_wasm_package_names(
@@ -321,12 +496,49 @@ def get_wasm_package_names(
     return list(lockfile.wasm_packages.keys())
 
 
+def get_worker_wasm_package_names(
+    lockfile: Lockfile | None,
+    worker_name: str,
+) -> list[str]:
+    if lockfile is None:
+        return []
+    worker_entry = lockfile.workers.get(worker_name)
+    if worker_entry is None:
+        return []
+    return list(worker_entry.wasm_packages.keys())
+
+
+def get_all_wasm_packages(
+    lockfile: Lockfile | None,
+) -> dict[str, WasmPackageEntry]:
+    if lockfile is None:
+        return {}
+    merged: dict[str, WasmPackageEntry] = dict(lockfile.wasm_packages)
+    for worker_name in sorted(lockfile.workers):
+        for name, entry in lockfile.workers[worker_name].wasm_packages.items():
+            if name not in merged:
+                merged[name] = entry
+    return merged
+
+
 def get_cdn_pure_python_package_names(
     lockfile: Lockfile | None,
 ) -> list[str]:
     if lockfile is None:
         return []
     return [name for name, entry in lockfile.pure_python_packages.items() if entry.in_pyodide_cdn]
+
+
+def get_worker_cdn_pure_python_package_names(
+    lockfile: Lockfile | None,
+    worker_name: str,
+) -> list[str]:
+    if lockfile is None:
+        return []
+    worker_entry = lockfile.workers.get(worker_name)
+    if worker_entry is None:
+        return []
+    return [name for name, entry in worker_entry.pure_python_packages.items() if entry.in_pyodide_cdn]
 
 
 def verify_and_update_runtime_assets(
@@ -369,6 +581,7 @@ def resolve_lockfile(
     wasm_serving: str = "cdn",
     runtime_serving: str = "cdn",
     standalone: bool = False,
+    worker_dependencies: Mapping[str, list[str]] | None = None,
 ) -> tuple[Lockfile | None, list[str], list[str]]:
     existing = load_lockfile(lockfile_path)
     if existing is not None:
@@ -376,7 +589,7 @@ def resolve_lockfile(
         version_matches = (
             existing.pyscript_version == pyscript_version and existing.pyodide_version == expected_pyodide_version
         )
-        issues = validate_lockfile(existing, dependencies)
+        issues = validate_lockfile(existing, dependencies, worker_dependencies=worker_dependencies)
         if version_matches and not issues:
             return existing, [], []
     try:
@@ -387,6 +600,7 @@ def resolve_lockfile(
             wasm_serving=wasm_serving,
             runtime_serving=runtime_serving,
             standalone=standalone,
+            worker_dependencies=worker_dependencies,
         )
     except PyodideLockFetchError as e:
         if existing is not None:

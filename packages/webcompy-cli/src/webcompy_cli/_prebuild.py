@@ -309,6 +309,15 @@ def _format_str_dict(mapping: Mapping[str, str], *, indent: int = 4) -> str:
     return f"{{\n{items}\n{end_pad}}}"
 
 
+def _format_worker_packages(mapping: Mapping[str, tuple[str, ...]], *, indent: int = 4) -> str:
+    if not mapping:
+        return "{}"
+    pad = " " * (indent + 4)
+    end_pad = " " * indent
+    items = "\n".join(f"{pad}{k!r}: {tuple(v)!r}," for k, v in mapping.items())
+    return f"{{\n{items}\n{end_pad}}}"
+
+
 def _format_static_routes(routes: tuple[PrebuildStaticRouteMeta, ...], *, indent: int = 4) -> str:
     if not routes:
         return "()"
@@ -424,6 +433,16 @@ def _emit_python_manifest(
             f"    has_404_html={manifest.has_404_html!r},",
             f"    ssr_enabled={manifest.ssr_enabled!r},",
             f"    worker_scripts={_format_str_dict(manifest.worker_scripts)},",
+            *(
+                [f"    worker_packages={_format_worker_packages(manifest.worker_packages)},"]
+                if manifest.worker_packages
+                else []
+            ),
+            *(
+                [f"    worker_dep_archives={_format_str_dict(manifest.worker_dep_archives)},"]
+                if manifest.worker_dep_archives
+                else []
+            ),
             f"    embedded_resources={_format_embedded_resources(embedded)},",
             ")",
             "",
@@ -578,7 +597,7 @@ def prebuild_app(
             wasm_asset_files=wasm_asset_files,
             runtime_serving=cast("Literal['cdn', 'local']", artifacts.runtime_serving),
             runtime_asset_files=runtime_asset_files,
-            lockfile_url=artifacts.lockfile_url,
+            lockfile_url=artifacts.lockfile_url or artifacts.worker_lockfile_url,
             resource_allow_list=resource_allow_list,
             resource_version=artifacts.resource_version,
             static_files=static_files,
@@ -591,6 +610,8 @@ def prebuild_app(
             has_404_html=plan.has_404_html,
             ssr_enabled=plan.ssr_enabled,
             worker_scripts=dict(artifacts.worker_script_map) if artifacts.worker_script_map else {},
+            worker_packages={k: tuple(v) for k, v in (artifacts.worker_packages or {}).items()},
+            worker_dep_archives=dict(artifacts.worker_dep_archives) if artifacts.worker_dep_archives else {},
         )
         (staging_dir / PREBUILD_MANIFEST_FILENAME).write_text(
             json.dumps(manifest.to_dict(), indent=2) + "\n",

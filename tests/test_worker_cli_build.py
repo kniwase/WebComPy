@@ -8,8 +8,10 @@ import json
 import subprocess
 import sys
 import types
+import zipfile
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from starlette.testclient import TestClient
@@ -21,10 +23,17 @@ from webcompy.exception import WebComPyException
 from webcompy.worker import WebWorker
 from webcompy_cli import generate_static_site
 from webcompy_cli._build import resolve_build_artifacts
-from webcompy_cli._pyodide_lock import get_pyodide_version
+from webcompy_cli._lockfile import (
+    LOCKFILE_NAME,
+    Lockfile,
+    PurePythonPackageEntry,
+    WasmPackageEntry,
+    WorkerLockEntry,
+)
+from webcompy_cli._pyodide_lock import PYODIDE_LOCK_URL_TEMPLATE, get_pyodide_version
 from webcompy_cli._server import create_asgi_app
 from webcompy_cli._workers import generate_worker_bootstrap_source, resolve_worker_scripts
-from webcompy_cli.config import ManifestConfig, PWAConfig, WebComPyBuildConfig
+from webcompy_cli.config import ManifestConfig, PWAConfig, WebComPyBuildConfig, WorkerBuildConfig
 from webcompy_server._html import PYSCRIPT_VERSION, _split_zip_import_paths
 
 
@@ -454,3 +463,286 @@ class TestWorkerHtmlMetadata:
         assert json.loads(str(meta.get("content", ""))) == {
             "math": f"/sub/_webcompy-worker/{expected_filename}",
         }
+
+
+def _create_fake_local_pkg(site_dir: Path, name: str, *, single_file: bool = False) -> None:
+    site_dir.mkdir(parents=True, exist_ok=True)
+    if single_file:
+        (site_dir / f"{name}.py").write_text(f"PKG = {name!r}\n", encoding="utf-8")
+    else:
+        pkg = site_dir / name
+        pkg.mkdir(parents=True, exist_ok=True)
+        (pkg / "__init__.py").write_text(f"PKG = {name!r}\n", encoding="utf-8")
+    dist_info = site_dir / f"{name}-1.0.0.dist-info"
+    dist_info.mkdir(parents=True, exist_ok=True)
+    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0.0\n", encoding="utf-8")
+
+
+class TestPerWorkerDependencyBuildIsolation:
+    @pytest.mark.parametrize(
+        ("use_files_zip", "extra_wheel_filenames"),
+        [
+            (True, None),
+            (True, ["webcompy-0+sha.12345678.zip"]),
+            (False, None),
+        ],
+    )
+    def test_bootstrap_injects_worker_deps_sys_path_across_modes(
+        self,
+        use_files_zip: bool,
+        extra_wheel_filenames: list[str] | None,
+    ) -> None:
+        with_deps = generate_worker_bootstrap_source(
+            "worker_pkg.workers",
+            "worker",
+            use_files_zip=use_files_zip,
+            extra_wheel_filenames=extra_wheel_filenames,
+            has_worker_deps=True,
+        )
+        without_deps = generate_worker_bootstrap_source(
+            "worker_pkg.workers",
+            "worker",
+            use_files_zip=use_files_zip,
+            extra_wheel_filenames=extra_wheel_filenames,
+            has_worker_deps=False,
+        )
+        ast.parse(with_deps)
+        ast.parse(without_deps)
+        assert "./_wc_worker_deps" in with_deps
+        assert "./_wc_worker_deps" not in without_deps
+
+    @pytest.mark.parametrize("wheel_mode", ["bundled", "split"])
+    def test_resolve_build_artifacts_isolates_main_and_deduplicates_deps(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        wheel_mode: str,
+    ) -> None:
+        site_dir = tmp_path / "site_packages"
+        _create_fake_local_pkg(site_dir, "shared_dep")
+        _create_fake_local_pkg(site_dir, "worker_helper")
+        _create_fake_local_pkg(site_dir, "solo_mod", single_file=True)
+        _create_fake_local_pkg(site_dir, "other_mod", single_file=True)
+        monkeypatch.syspath_prepend(str(site_dir))
+
+        worker = WebWorker("chart", entrypoint="worker_pkg.workers:worker")
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            wheel_mode=wheel_mode,
+            worker_source="# chart worker\n",
+            workers=[worker],
+        )
+        config.dependencies = ["shared_dep"]
+        config.workers = {"chart": WorkerBuildConfig(dependencies=["numpy", "shared_dep", "worker_helper", "solo_mod"])}
+
+        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        lockfile = Lockfile(
+            pyodide_version=pyodide_ver,
+            pyscript_version=PYSCRIPT_VERSION,
+            pure_python_packages={
+                "shared_dep": PurePythonPackageEntry(version="1.0.0", source="explicit", in_pyodide_cdn=False),
+            },
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={
+                        "numpy": WasmPackageEntry(
+                            version="2.0.0",
+                            file_name="numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl",
+                            sha256="a" * 64,
+                            source="explicit",
+                        ),
+                    },
+                    pure_python_packages={
+                        "shared_dep": PurePythonPackageEntry(version="1.0.0", source="explicit", in_pyodide_cdn=False),
+                        "worker_helper": PurePythonPackageEntry(
+                            version="1.0.0", source="explicit", in_pyodide_cdn=False
+                        ),
+                        "solo_mod": PurePythonPackageEntry(version="1.0.0", source="explicit", in_pyodide_cdn=False),
+                    },
+                ),
+            },
+        )
+        (pkg_dir / LOCKFILE_NAME).write_text(json.dumps(lockfile.to_dict()), encoding="utf-8")
+
+        artifacts = resolve_build_artifacts(app, config)
+        assert artifacts.pyodide_package_names == []
+        assert artifacts.wheel_filename.endswith(".zip")
+        assert artifacts.lockfile_url is None
+        assert artifacts.worker_lockfile_url is None
+        assert artifacts.worker_packages == {"chart": ["numpy"]}
+        assert artifacts.worker_dep_archives is not None
+        archive_name = artifacts.worker_dep_archives["chart"]
+        assert archive_name.startswith("worker_chart_deps-0+sha.")
+        assert archive_name.endswith(".zip")
+        if wheel_mode == "split":
+            assert artifacts.extra_wheel_filenames is not None
+            assert archive_name not in artifacts.extra_wheel_filenames
+
+        assert artifacts.app_package_files is not None and archive_name in artifacts.app_package_files
+        archive_bytes, _ = artifacts.app_package_files[archive_name]
+        with zipfile.ZipFile(io_bytes := __import__("io").BytesIO(archive_bytes)) as zf:
+            _ = io_bytes
+            names = set(zf.namelist())
+            assert names == {"worker_helper/__init__.py", "solo_mod.py"}
+            assert not any("shared_dep" in n for n in names)
+            assert not any("other_mod" in n for n in names)
+
+        assert artifacts.worker_script_map is not None and artifacts.worker_script_files is not None
+        script_bytes, _ = artifacts.worker_script_files[artifacts.worker_script_map["chart"]]
+        assert "./_wc_worker_deps" in script_bytes.decode("utf-8")
+
+    def test_union_local_wasm_cdn_mirror_and_worker_config_warning(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        worker = WebWorker("chart", entrypoint="worker_pkg.workers:worker", config={"packages": ["pandas"]})
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            base_url="/sub/",
+            worker_source="# chart worker\n",
+            workers=[worker],
+        )
+        config.wasm_serving = "local"
+        config.runtime_serving = "cdn"
+        config.serve_all_deps = True
+        config.workers = {"chart": WorkerBuildConfig(dependencies=["numpy", "six"])}
+
+        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        numpy_whl_name = "numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl"
+        six_whl_name = "six-1.16.0-py2.py3-none-any.whl"
+        fake_numpy_whl = tmp_path / numpy_whl_name
+        fake_numpy_whl.write_bytes(b"fake-numpy-wheel")
+        fake_six_whl = tmp_path / six_whl_name
+        with zipfile.ZipFile(fake_six_whl, "w") as zf:
+            zf.writestr("six.py", "__version__ = '1.16.0'\n")
+            zf.writestr("six-1.16.0.dist-info/METADATA", "Name: six\nVersion: 1.16.0\n")
+            zf.writestr("six-1.16.0.dist-info/top_level.txt", "six\n")
+
+        lockfile = Lockfile(
+            pyodide_version=pyodide_ver,
+            pyscript_version=PYSCRIPT_VERSION,
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={
+                        "numpy": WasmPackageEntry(
+                            version="2.0.0",
+                            file_name=numpy_whl_name,
+                            sha256="a" * 64,
+                            source="explicit",
+                        ),
+                    },
+                    pure_python_packages={
+                        "six": PurePythonPackageEntry(
+                            version="1.16.0",
+                            source="explicit",
+                            in_pyodide_cdn=True,
+                            pyodide_file_name=six_whl_name,
+                            pyodide_sha256="b" * 64,
+                        ),
+                    },
+                ),
+            },
+        )
+        (pkg_dir / LOCKFILE_NAME).write_text(json.dumps(lockfile.to_dict()), encoding="utf-8")
+
+        with (
+            patch("webcompy_cli._build.download_wasm_wheels", return_value={"numpy": fake_numpy_whl}),
+            patch("webcompy_cli._build.download_pyodide_wheel", return_value=fake_six_whl) as mock_dl_py,
+        ):
+            artifacts = resolve_build_artifacts(app, config)
+
+        err = capsys.readouterr().err
+        assert "WebWorker 'chart' specifies 'packages' in WebWorker.config" in err
+        assert mock_dl_py.called
+        assert artifacts.pyodide_package_names == []
+        assert artifacts.lockfile_url is None
+        assert artifacts.worker_lockfile_url == PYODIDE_LOCK_URL_TEMPLATE.format(version=pyodide_ver)
+        assert artifacts.wasm_local_urls == {"numpy": f"/sub/_webcompy-assets/packages/{numpy_whl_name}"}
+        assert artifacts.wasm_asset_files == {numpy_whl_name: fake_numpy_whl}
+        assert artifacts.worker_packages == {"chart": ["numpy"]}
+        assert artifacts.worker_dep_archives is not None
+        archive_name = artifacts.worker_dep_archives["chart"]
+        assert artifacts.app_package_files is not None
+        with zipfile.ZipFile(__import__("io").BytesIO(artifacts.app_package_files[archive_name][0])) as zf:
+            assert "six.py" in zf.namelist()
+
+        config.runtime_serving = "local"
+        fake_runtime = tmp_path / "pyodide.mjs"
+        fake_runtime.write_text("export default {};", encoding="utf-8")
+        with (
+            patch("webcompy_cli._build.download_wasm_wheels", return_value={"numpy": fake_numpy_whl}),
+            patch("webcompy_cli._build.download_pyodide_wheel", return_value=fake_six_whl),
+            patch(
+                "webcompy_cli._build.download_runtime_assets",
+                return_value={"pyodide/pyodide.mjs": (fake_runtime, "c" * 64)},
+            ),
+            patch("webcompy_cli._build.verify_and_update_runtime_assets"),
+        ):
+            artifacts_local_rt = resolve_build_artifacts(app, config)
+        assert artifacts_local_rt.lockfile_url is None
+        assert artifacts_local_rt.worker_lockfile_url is None
+
+    def test_asgi_live_ssr_routes_under_base_url_subpath(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        site_dir = tmp_path / "site_packages"
+        _create_fake_local_pkg(site_dir, "worker_helper")
+        monkeypatch.syspath_prepend(str(site_dir))
+
+        worker = WebWorker("chart", entrypoint="worker_pkg.workers:worker")
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            base_url="/sub/",
+            worker_source="# worker\n",
+            workers=[worker],
+        )
+        config.wasm_serving = "local"
+        config.workers = {"chart": WorkerBuildConfig(dependencies=["numpy", "worker_helper"])}
+
+        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        numpy_whl_name = "numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl"
+        fake_numpy_whl = tmp_path / numpy_whl_name
+        fake_numpy_whl.write_bytes(b"fake-numpy-wheel")
+        lockfile = Lockfile(
+            pyodide_version=pyodide_ver,
+            pyscript_version=PYSCRIPT_VERSION,
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={
+                        "numpy": WasmPackageEntry(
+                            version="2.0.0",
+                            file_name=numpy_whl_name,
+                            sha256="a" * 64,
+                            source="explicit",
+                        ),
+                    },
+                    pure_python_packages={
+                        "worker_helper": PurePythonPackageEntry(
+                            version="1.0.0", source="explicit", in_pyodide_cdn=False
+                        ),
+                    },
+                ),
+            },
+        )
+        (pkg_dir / LOCKFILE_NAME).write_text(json.dumps(lockfile.to_dict()), encoding="utf-8")
+
+        with patch("webcompy_cli._build.download_wasm_wheels", return_value={"numpy": fake_numpy_whl}):
+            serving = create_asgi_app(app, config, mode="prod")
+
+        assert serving.artifacts is not None
+        assert serving.artifacts.worker_script_map is not None
+        assert serving.artifacts.worker_dep_archives is not None
+        script_name = serving.artifacts.worker_script_map["chart"]
+        archive_name = serving.artifacts.worker_dep_archives["chart"]
+
+        client = TestClient(serving.asgi)
+        r_pkg = client.get(f"/sub/_webcompy-app-package/{archive_name}")
+        assert r_pkg.status_code == 200
+        r_script = client.get(f"/sub/_webcompy-worker/{script_name}")
+        assert r_script.status_code == 200
+        assert "./_wc_worker_deps" in r_script.text
+        r_wasm = client.get(f"/sub/_webcompy-assets/packages/{numpy_whl_name}")
+        assert r_wasm.status_code == 200

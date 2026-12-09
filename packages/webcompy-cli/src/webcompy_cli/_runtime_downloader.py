@@ -146,9 +146,27 @@ def _get_cdn_package_files(lockfile) -> list[tuple[str, str]]:
     if lockfile is None:
         return []
     result: list[tuple[str, str]] = []
+    seen_files: set[str] = set()
     for entry in lockfile.pure_python_packages.values():
-        if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
+        if (
+            entry.in_pyodide_cdn
+            and entry.pyodide_file_name
+            and entry.pyodide_sha256
+            and entry.pyodide_file_name not in seen_files
+        ):
+            seen_files.add(entry.pyodide_file_name)
             result.append((entry.pyodide_file_name, entry.pyodide_sha256))
+    for worker_name in sorted(getattr(lockfile, "workers", {}) or {}):
+        worker_entry = lockfile.workers[worker_name]
+        for entry in worker_entry.pure_python_packages.values():
+            if (
+                entry.in_pyodide_cdn
+                and entry.pyodide_file_name
+                and entry.pyodide_sha256
+                and entry.pyodide_file_name not in seen_files
+            ):
+                seen_files.add(entry.pyodide_file_name)
+                result.append((entry.pyodide_file_name, entry.pyodide_sha256))
     return result
 
 

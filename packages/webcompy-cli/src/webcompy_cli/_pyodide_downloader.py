@@ -72,8 +72,10 @@ def download_wasm_wheels(
     lockfile: Lockfile,
     modules_dir: pathlib.Path,
 ) -> dict[str, pathlib.Path]:
+    from webcompy_cli._lockfile import get_all_wasm_packages
+
     results: dict[str, pathlib.Path] = {}
-    for name, entry in lockfile.wasm_packages.items():
+    for name, entry in get_all_wasm_packages(lockfile).items():
         if entry.file_name and entry.sha256:
             wheel_path = download_pyodide_wheel(
                 entry.file_name,
@@ -103,7 +105,7 @@ def extract_wheel(
                     if pkg_dir.is_dir():
                         result.append((pkg_name, pkg_dir))
                     elif (dest / f"{pkg_name}.py").is_file():
-                        result.append((pkg_name, dest))
+                        result.append((pkg_name, dest / f"{pkg_name}.py"))
         else:
             pkg_name = dist_info.name.split("-")[0]
             pkg_dir = dest / pkg_name

@@ -19,6 +19,8 @@ from webcompy.exception import WebComPyException
 from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from webcompy_cli._build import BuildArtifacts
     from webcompy_cli.config._pwa_config import PWAConfig
 
@@ -327,12 +329,17 @@ def _clean_page_url(rel: str) -> str | None:
     return None
 
 
+def _is_worker_dep_archive_rel(rel: str) -> bool:
+    return rel.startswith("_webcompy-app-package/worker_") and "_deps-" in rel and rel.endswith(".zip")
+
+
 def build_precache_entries(
     pwa: PWAConfig,
     *,
     dist_dir: pathlib.Path | None = None,
     runtime_asset_files: dict[str, pathlib.Path] | None = None,
     cdn_runtime_urls: list[str] | None = None,
+    worker_deferred_sizes: Mapping[str, int] | None = None,
 ) -> list[str]:
     """Resolve the precache URL list for a PWA-enabled build or server start.
 
@@ -342,10 +349,13 @@ def build_precache_entries(
     With ``"auto"`` and a ``dist_dir``, build output is enumerated as
     scope-relative paths, each generated page additionally contributes its
     clean URL, and the PWA output files are excluded.
-    Runtime files are excluded regardless of serving mode unless
+    Runtime files and worker-only heavy assets (worker dependency archives and
+    worker-only WASM wheels) are excluded regardless of serving mode unless
     ``precache_runtime`` is enabled, in which case the included set is
-    extended with the local runtime URLs and/or the given CDN runtime
-    entry URLs and a size warning is logged to stderr.
+    extended with those assets, local runtime URLs, and/or given CDN runtime
+    entry URLs and a size warning is logged to stderr. Lightweight
+    ``/_webcompy-worker/*.py`` bootstrap scripts remain precached under
+    ``precache="auto"``.
 
     Args:
         pwa: Validated PWA configuration.
@@ -356,6 +366,9 @@ def build_precache_entries(
             local runtime serving.
         cdn_runtime_urls: Absolute CDN entry URLs for runtime precaching
             when the runtime is served from a CDN.
+        worker_deferred_sizes: Optional mapping of scope-relative worker asset
+            paths (worker dependency archives and worker-only local WASM
+            wheels) to byte sizes, deferred unless ``precache_runtime`` is enabled.
 
     Returns:
         Sorted precache entries (scope-relative paths and absolute URLs).
@@ -365,15 +378,22 @@ def build_precache_entries(
         return [pwa.fallback_path] if pwa.fallback_path is not None else []
 
     runtime_rels = frozenset(f"{RUNTIME_ASSET_PREFIX}{rel}" for rel in runtime_asset_files or {})
+    deferred_rels = frozenset((worker_deferred_sizes or {}).keys())
     entries: set[str] = set()
+    extra_worker_disk_bytes = 0
 
     if dist_dir is not None:
         for path in dist_dir.rglob("*"):
             if not path.is_file():
                 continue
             rel = path.relative_to(dist_dir).as_posix()
-            if rel in PWA_OUTPUT_NAMES or (rel in runtime_rels and not pwa.precache_runtime):
+            if rel in PWA_OUTPUT_NAMES:
                 continue
+            is_deferred_worker = rel in deferred_rels or _is_worker_dep_archive_rel(rel)
+            if not pwa.precache_runtime and (rel in runtime_rels or is_deferred_worker):
+                continue
+            if _is_worker_dep_archive_rel(rel) and rel not in deferred_rels:
+                extra_worker_disk_bytes += path.stat().st_size
             entries.add(rel)
             clean = _clean_page_url(rel)
             if clean is not None:
@@ -381,17 +401,22 @@ def build_precache_entries(
 
     if pwa.precache_runtime:
         entries.update(runtime_rels)
+        entries.update(deferred_rels)
         if cdn_runtime_urls:
             entries.update(cdn_runtime_urls)
-        if runtime_asset_files:
-            total = sum(p.stat().st_size for p in runtime_asset_files.values() if p.is_file())
+        runtime_total = (
+            sum(p.stat().st_size for p in runtime_asset_files.values() if p.is_file()) if runtime_asset_files else 0
+        )
+        worker_total = (sum(worker_deferred_sizes.values()) if worker_deferred_sizes else 0) + extra_worker_disk_bytes
+        total = runtime_total + worker_total
+        if total > 0 or runtime_asset_files:
             print(
                 f"Warning: precache_runtime enabled: the Python runtime "
                 f"({total / 1_000_000:.1f} MB) will be precached to device storage.",
                 file=sys.stderr,
                 flush=True,
             )
-        elif cdn_runtime_urls:
+        if cdn_runtime_urls:
             print(
                 "Warning: precache_runtime enabled with a CDN runtime: only runtime "
                 "entry files are precached; offline startup is not guaranteed.",
@@ -423,12 +448,29 @@ def precache_entries_for_artifacts(
     runtime_asset_files = artifacts.runtime_asset_files
     cdn_runtime_urls = None
     if pwa.precache_runtime and not runtime_asset_files:
-        cdn_runtime_urls = runtime_entry_urls(artifacts.lockfile_url)
+        cdn_runtime_urls = runtime_entry_urls(artifacts.lockfile_url or artifacts.worker_lockfile_url)
+
+    worker_deferred_sizes: dict[str, int] = {}
+    for archive_name in (artifacts.worker_dep_archives or {}).values():
+        raw = artifacts.app_package_files.get(archive_name) if artifacts.app_package_files else None
+        worker_deferred_sizes[f"_webcompy-app-package/{archive_name}"] = len(raw[0]) if raw is not None else 0
+
+    main_wasm_filenames = {
+        artifacts.wasm_local_urls[pkg].rsplit("/", 1)[-1]
+        for pkg in artifacts.pyodide_package_names
+        if artifacts.wasm_local_urls and pkg in artifacts.wasm_local_urls
+    }
+    for file_name, asset_path in (artifacts.wasm_asset_files or {}).items():
+        if file_name not in main_wasm_filenames:
+            size = asset_path.stat().st_size if asset_path.is_file() else 0
+            worker_deferred_sizes[f"_webcompy-assets/packages/{file_name}"] = size
+
     return build_precache_entries(
         pwa,
         dist_dir=dist_dir,
         runtime_asset_files=runtime_asset_files,
         cdn_runtime_urls=cdn_runtime_urls,
+        worker_deferred_sizes=worker_deferred_sizes or None,
     )
 
 
