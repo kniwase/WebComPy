@@ -797,3 +797,466 @@ def test_worker_standalone_offline_subpath(serving_mode: str, page: Page, consol
     finally:
         if sub_root.exists():
             shutil.rmtree(sub_root)
+
+
+def _write_shared_contracts_pkg(site_dir: pathlib.Path) -> None:
+    site_dir.mkdir(parents=True, exist_ok=True)
+    pkg = site_dir / "shared_contracts"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "__init__.py").write_text(
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "from webcompy.rpc import Procedure\n"
+        "from webcompy.worker import WebWorker\n\n"
+        "@dataclass\n"
+        "class ExtCalcParams:\n"
+        "    values: list[int]\n"
+        "    payload: bytes\n\n"
+        "@dataclass\n"
+        "class ExtCalcResult:\n"
+        "    total: float\n"
+        "    reversed_payload: bytes\n"
+        "    contract_tag: str\n\n"
+        "@dataclass\n"
+        "class PureEchoParams:\n"
+        "    message: str\n\n"
+        "@dataclass\n"
+        "class PureEchoResult:\n"
+        "    reply: str\n\n"
+        'EXT_CALC = Procedure("ext_calc", ExtCalcParams, ExtCalcResult)\n'
+        'PURE_ECHO = Procedure("pure_echo", PureEchoParams, PureEchoResult)\n'
+        'ext_calc_worker = WebWorker("ext_calc", entrypoint="ext_compute.entry:worker")\n'
+        'pure_ext_worker = WebWorker("pure_ext", entrypoint="ext_pure_worker.entry:worker")\n',
+        encoding="utf-8",
+    )
+    dist_info = site_dir / "shared_contracts-1.0.0.dist-info"
+    dist_info.mkdir(parents=True, exist_ok=True)
+    (dist_info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: shared-contracts\nVersion: 1.0.0\n",
+        encoding="utf-8",
+    )
+
+
+def _create_external_workspace_project(
+    root: pathlib.Path, *, base_url: str = "/", standalone: bool = False
+) -> pathlib.Path:
+    site_dir = root / "site_packages"
+    _write_shared_contracts_pkg(site_dir)
+
+    apps_dir = root / "apps"
+    main_pkg = apps_dir / "main_app"
+    main_pkg.mkdir(parents=True, exist_ok=True)
+    (main_pkg / "__init__.py").write_text("", encoding="utf-8")
+    (main_pkg / "static").mkdir(exist_ok=True)
+    (main_pkg / "app.py").write_text(
+        "from __future__ import annotations\n"
+        "import importlib.util\n"
+        "import sys\n"
+        "from shared_contracts import (\n"
+        "    EXT_CALC,\n"
+        "    PURE_ECHO,\n"
+        "    ExtCalcParams,\n"
+        "    PureEchoParams,\n"
+        "    ext_calc_worker,\n"
+        "    pure_ext_worker,\n"
+        ")\n"
+        "from webcompy.app import WebComPyApp, WebComPyAppConfig\n"
+        "from webcompy.components import define_component, on_mounted\n"
+        "from webcompy.elements import html\n"
+        "from webcompy.signal import use_state\n"
+        "from webcompy.worker import use_worker\n\n"
+        "@define_component()\n"
+        "def ExtWorkspaceRoot(_ctx):\n"
+        '    mounted_micropip = use_state(lambda: "unset")\n'
+        '    after_micropip = use_state(lambda: "unset")\n'
+        '    main_has_ext = use_state(lambda: "unset")\n'
+        '    calc_status = use_state(lambda: "idle")\n'
+        '    calc_result = use_state(lambda: "")\n'
+        '    calc_error = use_state(lambda: "")\n'
+        '    pure_status = use_state(lambda: "idle")\n'
+        '    pure_result = use_state(lambda: "")\n'
+        '    pure_error = use_state(lambda: "")\n'
+        "    calc_handle = use_worker(ext_calc_worker)\n"
+        "    pure_handle = use_worker(pure_ext_worker)\n\n"
+        "    def _on_mount():\n"
+        '        mounted_micropip.value = str("micropip" in sys.modules)\n'
+        "        has_ext = (\n"
+        '            importlib.util.find_spec("ext_compute") is not None\n'
+        '            or importlib.util.find_spec("ext_pure_worker") is not None\n'
+        "        )\n"
+        "        main_has_ext.value = str(has_ext)\n\n"
+        "    on_mounted(_on_mount)\n\n"
+        "    async def on_run_calc(_event):\n"
+        '        calc_status.value = "running"\n'
+        '        calc_error.value = ""\n'
+        "        try:\n"
+        '            res = await EXT_CALC(calc_handle, ExtCalcParams(values=[2, 4, 6, 9], payload=b"OLLEH"))\n'
+        "            calc_result.value = f\"{res.total:.1f}|{res.reversed_payload.decode('utf-8')}|{res.contract_tag}\"\n"
+        '            after_micropip.value = str("micropip" in sys.modules)\n'
+        '            calc_status.value = "done"\n'
+        "        except Exception as exc:\n"
+        "            calc_error.value = repr(exc)\n"
+        '            calc_status.value = "error"\n\n'
+        "    async def on_run_pure(_event):\n"
+        '        pure_status.value = "running"\n'
+        '        pure_error.value = ""\n'
+        "        try:\n"
+        '            res = await PURE_ECHO(pure_handle, PureEchoParams(message="isolated"))\n'
+        "            pure_result.value = res.reply\n"
+        '            after_micropip.value = str("micropip" in sys.modules)\n'
+        '            pure_status.value = "done"\n'
+        "        except Exception as exc:\n"
+        "            pure_error.value = repr(exc)\n"
+        '            pure_status.value = "error"\n\n'
+        "    return html.DIV(\n"
+        "        {},\n"
+        '        html.SPAN({"data-testid": "main-micropip"}, mounted_micropip),\n'
+        '        html.SPAN({"data-testid": "after-micropip"}, after_micropip),\n'
+        '        html.SPAN({"data-testid": "main-has-ext"}, main_has_ext),\n'
+        '        html.SPAN({"data-testid": "calc-status"}, calc_status),\n'
+        '        html.SPAN({"data-testid": "calc-result"}, calc_result),\n'
+        '        html.SPAN({"data-testid": "calc-error"}, calc_error),\n'
+        '        html.SPAN({"data-testid": "pure-status"}, pure_status),\n'
+        '        html.SPAN({"data-testid": "pure-result"}, pure_result),\n'
+        '        html.SPAN({"data-testid": "pure-error"}, pure_error),\n'
+        '        html.BUTTON({"data-testid": "run-calc", "@click": on_run_calc}, "Calc"),\n'
+        '        html.BUTTON({"data-testid": "run-pure", "@click": on_run_pure}, "Pure"),\n'
+        "    )\n\n"
+        f"app = WebComPyApp(root_component=ExtWorkspaceRoot, config=WebComPyAppConfig(base_url={base_url!r}))\n"
+        "app.workers.register(ext_calc_worker)\n"
+        "app.workers.register(pure_ext_worker)\n",
+        encoding="utf-8",
+    )
+
+    # Worker 1: src/ layout with pyproject.toml declaring numpy + shared-contracts + webcompy
+    ext_compute_root = root / "workers" / "ext_compute_pkg"
+    (ext_compute_root / "src" / "ext_compute").mkdir(parents=True, exist_ok=True)
+    (ext_compute_root / "src" / "ext_compute" / "__init__.py").write_text("", encoding="utf-8")
+    (ext_compute_root / "src" / "ext_compute" / "entry.py").write_text(
+        "from __future__ import annotations\n"
+        "import numpy as np\n"
+        "from shared_contracts import EXT_CALC, ExtCalcParams, ExtCalcResult, ext_calc_worker\n\n"
+        "worker = ext_calc_worker\n\n"
+        "@worker.bind(EXT_CALC)\n"
+        "def _calc(params: ExtCalcParams) -> ExtCalcResult:\n"
+        "    arr = np.array(params.values, dtype=np.float64)\n"
+        "    return ExtCalcResult(\n"
+        "        total=float(arr.sum()),\n"
+        "        reversed_payload=params.payload[::-1],\n"
+        '        contract_tag="contract-v1",\n'
+        "    )\n",
+        encoding="utf-8",
+    )
+    (ext_compute_root / "pyproject.toml").write_text(
+        '[project]\nname = "ext-compute-dist"\nversion = "0.1.0"\n'
+        'dependencies = ["webcompy", "main-app", "ext-compute-dist", "shared-contracts", "numpy"]\n',
+        encoding="utf-8",
+    )
+
+    # Worker 2: flat layout with zero third-party dependencies
+    pure_root = root / "workers" / "pure_worker_pkg"
+    (pure_root / "ext_pure_worker").mkdir(parents=True, exist_ok=True)
+    (pure_root / "ext_pure_worker" / "__init__.py").write_text("", encoding="utf-8")
+    (pure_root / "ext_pure_worker" / "entry.py").write_text(
+        "from __future__ import annotations\n"
+        "from shared_contracts import PURE_ECHO, PureEchoParams, PureEchoResult, pure_ext_worker\n\n"
+        "worker = pure_ext_worker\n\n"
+        "@worker.bind(PURE_ECHO)\n"
+        "def _echo(params: PureEchoParams) -> PureEchoResult:\n"
+        '    return PureEchoResult(reply=f"ext:{params.message.upper()}")\n',
+        encoding="utf-8",
+    )
+    (pure_root / "pyproject.toml").write_text(
+        '[project]\nname = "ext-pure-dist"\nversion = "0.1.0"\ndependencies = ["webcompy"]\n',
+        encoding="utf-8",
+    )
+
+    (root / "ext_config.py").write_text(
+        "import main_app.app as app_module\n"
+        "from webcompy_cli.config import WebComPyBuildConfig, WorkerBuildConfig\n\n"
+        "config = WebComPyBuildConfig(\n"
+        "    app_module,\n"
+        '    dependencies=["shared_contracts"],\n'
+        f"    standalone={standalone!r},\n"
+        "    workers={\n"
+        '        "ext_calc": WorkerBuildConfig(package_path="../../workers/ext_compute_pkg"),\n'
+        '        "pure_ext": WorkerBuildConfig(package_path="../../workers/pure_worker_pkg"),\n'
+        "    },\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    return site_dir
+
+
+def _external_workspace_env(root: pathlib.Path, site_dir: pathlib.Path) -> dict[str, str]:
+    env = os.environ.copy()
+    # Keep workers/ completely OFF PYTHONPATH so neither CPython CLI nor site-packages sees ext_compute/ext_pure_worker.
+    prefix = os.pathsep.join([str(site_dir), str(root / "apps"), str(root)])
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{prefix}{os.pathsep}{existing}" if existing else prefix
+    return env
+
+
+def _verify_external_workspace_page(
+    page: Page,
+    origin: str,
+    console_messages: list,
+    *,
+    base_url: str = "/",
+    standalone: bool = False,
+) -> None:
+    page_errors: list[str] = []
+    seen_urls: list[str] = []
+    external_requests: list[str] = []
+    allowed_prefixes = (f"{origin}/", "data:", "blob:")
+
+    def _on_page_error(err) -> None:
+        page_errors.append(str(err))
+
+    def _on_request(req) -> None:
+        seen_urls.append(req.url)
+        if standalone and not req.url.startswith(allowed_prefixes):
+            external_requests.append(req.url)
+
+    page.on("pageerror", _on_page_error)
+    page.on("request", _on_request)
+    try:
+        page.goto(f"{origin}{base_url}")
+        _wait_for_pyscript_init(page, console_messages)
+        expect(page.locator('[data-testid="main-micropip"]')).to_have_text("False", timeout=30_000)
+        expect(page.locator('[data-testid="main-has-ext"]')).to_have_text("False", timeout=15_000)
+        if standalone:
+            assert not external_requests, f"External requests detected on initial load: {external_requests}"
+
+        py_cfg_raw = page.locator('script[type="py"]').get_attribute("config")
+        assert py_cfg_raw is not None
+        py_cfg = json.loads(py_cfg_raw)
+        assert "files" in py_cfg
+        assert any(url.endswith(".zip") for url in py_cfg["files"])
+        assert "packages" not in py_cfg
+        if standalone:
+            assert py_cfg.get("lockFileURL", "").startswith(f"{base_url}_webcompy-assets/")
+        else:
+            assert "lockFileURL" not in py_cfg
+
+        preload_hrefs = [el.get_attribute("href") or "" for el in page.locator('link[rel="preload"]').all()]
+        assert not any("worker_ext_calc_deps" in href or "worker_pure_ext_deps" in href for href in preload_hrefs)
+
+        meta_configs_raw = page.locator('meta[name="webcompy-worker-configs"]').get_attribute("content")
+        assert meta_configs_raw is not None
+        worker_configs = json.loads(meta_configs_raw)
+        assert "ext_calc" in worker_configs
+        assert "pure_ext" in worker_configs
+        assert "packages" not in worker_configs["pure_ext"]
+        assert "lockFileURL" not in worker_configs["ext_calc"]
+        assert "lockFileURL" not in worker_configs["pure_ext"]
+        if standalone:
+            assert all(
+                pkg.startswith(f"{base_url}_webcompy-assets/packages/")
+                for pkg in worker_configs["ext_calc"]["packages"]
+            )
+        else:
+            assert worker_configs["ext_calc"]["packages"] == ["numpy"]
+        assert any(
+            url.startswith(f"{base_url}_webcompy-app-package/worker_ext_calc_deps-") and target == "./_wc_worker_deps/*"
+            for url, target in worker_configs["ext_calc"]["files"].items()
+        )
+        assert any(
+            url.startswith(f"{base_url}_webcompy-app-package/worker_pure_ext_deps-") and target == "./_wc_worker_deps/*"
+            for url, target in worker_configs["pure_ext"]["files"].items()
+        )
+
+        assert not any(
+            "worker_ext_calc_deps" in url
+            or "worker_pure_ext_deps" in url
+            or "/numpy" in url
+            or "_webcompy-worker/" in url
+            for url in seen_urls
+        )
+
+        page.click('[data-testid="run-pure"]')
+        expect(page.locator('[data-testid="pure-status"]')).to_have_text("done", timeout=90_000)
+        expect(page.locator('[data-testid="pure-error"]')).to_have_text("")
+        expect(page.locator('[data-testid="pure-result"]')).to_have_text("ext:ISOLATED")
+
+        page.click('[data-testid="run-calc"]')
+        expect(page.locator('[data-testid="calc-status"]')).to_have_text("done", timeout=120_000)
+        expect(page.locator('[data-testid="calc-error"]')).to_have_text("")
+        expect(page.locator('[data-testid="calc-result"]')).to_have_text("21.0|HELLO|contract-v1")
+        expect(page.locator('[data-testid="after-micropip"]')).to_have_text("False")
+
+        if standalone:
+            assert not external_requests, f"External requests detected after worker execution: {external_requests}"
+
+        console_errors = [m for m in console_messages if m.type == "error"]
+        assert not console_errors, f"Unexpected browser console errors: {[m.format() for m in console_errors]}"
+        assert not page_errors, f"Unexpected page errors: {page_errors}"
+    finally:
+        page.remove_listener("request", _on_request)
+        page.remove_listener("pageerror", _on_page_error)
+
+
+def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, console_messages) -> None:
+    tmp_base = _resolve_worker_tmp_dir()
+    ext_root = tmp_base / "ext_workspace"
+    if ext_root.exists():
+        shutil.rmtree(ext_root)
+    ext_root.mkdir(parents=True, exist_ok=True)
+    site_dir = _create_external_workspace_project(ext_root)
+    env = _external_workspace_env(ext_root, site_dir)
+
+    try:
+        if serving_mode == "static":
+            dist_dir = ext_root / "dist"
+            res = subprocess.run(
+                [sys.executable, "-m", "webcompy", "generate", "--config", "ext_config", "--dist", str(dist_dir)],
+                cwd=str(ext_root),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert res.returncode == 0, (
+                f"External worker SSG generate failed:\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}"
+            )
+            handler_class = partial(_QuietHandler, directory=str(dist_dir))
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                _verify_external_workspace_page(page, f"http://127.0.0.1:{port}", console_messages)
+            finally:
+                server.shutdown()
+                server.server_close()
+            return
+
+        prod_port = _free_port()
+        prod_proc = _start_custom_server(
+            [sys.executable, "-m", "webcompy", "start", "--config", "ext_config", "--port", str(prod_port)],
+            cwd=ext_root,
+            env=env,
+            probe_url=f"http://127.0.0.1:{prod_port}/",
+            log_path=ext_root / "ext-prod.log",
+        )
+        try:
+            _verify_external_workspace_page(page, f"http://127.0.0.1:{prod_port}", console_messages)
+        finally:
+            _stop_proc(prod_proc)
+
+        prebuilt_dir = ext_root / "prebuilt"
+        prebuild_res = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "prebuild",
+                "--config",
+                "ext_config",
+                "--out",
+                str(prebuilt_dir),
+                "--prerender",
+                "none",
+            ],
+            cwd=str(ext_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert prebuild_res.returncode == 0, (
+            f"External worker prebuild failed:\nstdout:\n{prebuild_res.stdout}\nstderr:\n{prebuild_res.stderr}"
+        )
+
+        prebuilt_port = _free_port()
+        prebuilt_code = (
+            "import uvicorn; "
+            "import main_app.app as app_mod; "
+            "from webcompy_server import create_prebuilt_asgi_app; "
+            f"asgi = create_prebuilt_asgi_app(app_mod.app, {str(prebuilt_dir)!r}); "
+            f"uvicorn.run(asgi, host='127.0.0.1', port={prebuilt_port}, log_level='warning')"
+        )
+        prebuilt_proc = _start_custom_server(
+            [sys.executable, "-c", prebuilt_code],
+            cwd=ext_root,
+            env=env,
+            probe_url=f"http://127.0.0.1:{prebuilt_port}/",
+            log_path=ext_root / "ext-prebuilt.log",
+        )
+        try:
+            _verify_external_workspace_page(page, f"http://127.0.0.1:{prebuilt_port}", console_messages)
+        finally:
+            _stop_proc(prebuilt_proc)
+    finally:
+        if ext_root.exists():
+            shutil.rmtree(ext_root)
+
+
+@pytest.mark.skipif(os.environ.get("CI") == "true", reason="Requires external CDN access during standalone build")
+def test_external_worker_package_standalone_subpath(serving_mode: str, page: Page, console_messages) -> None:
+    if serving_mode == "prod":
+        return
+
+    tmp_base = _resolve_worker_tmp_dir()
+    ext_sub_root = tmp_base / "ext_standalone_sub"
+    if ext_sub_root.exists():
+        shutil.rmtree(ext_sub_root)
+    ext_sub_root.mkdir(parents=True, exist_ok=True)
+    site_dir = _create_external_workspace_project(ext_sub_root, base_url="/sub/", standalone=True)
+    env = _external_workspace_env(ext_sub_root, site_dir)
+
+    try:
+        serve_dir = ext_sub_root / "serve_root"
+        serve_dir.mkdir(parents=True, exist_ok=True)
+        dist_dir = serve_dir / "sub"
+        res = subprocess.run(
+            [sys.executable, "-m", "webcompy", "generate", "--config", "ext_config", "--dist", str(dist_dir)],
+            cwd=str(ext_sub_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, (
+            f"External standalone SSG generate failed:\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}"
+        )
+
+        handler_class = partial(_QuietHandler, directory=str(serve_dir))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            _verify_external_workspace_page(
+                page,
+                f"http://127.0.0.1:{port}",
+                console_messages,
+                base_url="/sub/",
+                standalone=True,
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        ssr_port = _free_port()
+        ssr_proc = _start_custom_server(
+            [sys.executable, "-m", "webcompy", "start", "--config", "ext_config", "--port", str(ssr_port)],
+            cwd=ext_sub_root,
+            env=env,
+            probe_url=f"http://127.0.0.1:{ssr_port}/sub/",
+            log_path=ext_sub_root / "ext-standalone-ssr.log",
+            max_polls=240,
+        )
+        try:
+            _verify_external_workspace_page(
+                page,
+                f"http://127.0.0.1:{ssr_port}",
+                console_messages,
+                base_url="/sub/",
+                standalone=True,
+            )
+        finally:
+            _stop_proc(ssr_proc)
+    finally:
+        if ext_sub_root.exists():
+            shutil.rmtree(ext_sub_root)
