@@ -61,6 +61,7 @@ the per-area reference.
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
+- **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 ## File → Spec Mapping

@@ -105,7 +105,7 @@ def extract_wheel(
                     if pkg_dir.is_dir():
                         result.append((pkg_name, pkg_dir))
                     elif (dest / f"{pkg_name}.py").is_file():
-                        result.append((pkg_name, dest))
+                        result.append((pkg_name, dest / f"{pkg_name}.py"))
         else:
             pkg_name = dist_info.name.split("-")[0]
             pkg_dir = dest / pkg_name

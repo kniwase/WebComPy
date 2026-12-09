@@ -134,6 +134,14 @@ class TestIsPurePythonPackage:
         (sub / "ext.so").write_bytes(b"\x00")
         assert _is_pure_python_package(pkg_dir) is False
 
+    def test_single_file_py_and_so_files(self, tmp_path):
+        py_file = tmp_path / "solo_pure_mod.py"
+        py_file.write_text("X = 1\n", encoding="utf-8")
+        so_file = tmp_path / "ext_mod.cpython-314-linux.so"
+        so_file.write_bytes(b"\x00")
+        assert _is_pure_python_package(py_file) is True
+        assert _is_pure_python_package(so_file) is False
+
 
 class TestFindPackageDir:
     def test_find_installed_package(self):
@@ -141,6 +149,25 @@ class TestFindPackageDir:
         assert result is not None
         assert result.is_dir()
         assert (result / "__init__.py").exists()
+
+    def test_find_single_file_module_ignores_sibling_so(self, tmp_path, monkeypatch):
+        site_dir = tmp_path / "shared_site"
+        site_dir.mkdir()
+        mod_file = site_dir / "solo_pure_test_mod.py"
+        mod_file.write_text("VAL = 1\n", encoding="utf-8")
+        sibling_ext = site_dir / "other_native.so"
+        sibling_ext.write_bytes(b"\x00")
+        monkeypatch.syspath_prepend(str(site_dir))
+
+        found = _find_package_dir("solo_pure_test_mod")
+        assert found == mod_file
+        assert _is_pure_python_package(found) is True
+
+        classified, errors, _warnings = classify_dependencies(["solo_pure_test_mod"], {"packages": {}})
+        assert not errors
+        assert len(classified) == 1
+        assert classified[0].kind == PackageKind.LOCAL_PURE_PYTHON
+        assert classified[0].pkg_dir == mod_file
 
     def test_find_nonexistent_package(self):
         result = _find_package_dir("nonexistent_package_xyz_12345")

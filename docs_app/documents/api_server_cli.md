@@ -439,6 +439,8 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `has_404_html`: Whether `public/404.html` was emitted.
 - `ssr_enabled`: Whether dynamic per-request SSR remains active at runtime.
 - `worker_scripts`: Optional mapping from registered worker name to generated script filename under `public/_webcompy-worker/`.
+- `worker_packages`: Optional mapping from registered worker name to worker-scoped Pyodide/CDN package names.
+- `worker_dep_archives`: Optional mapping from registered worker name to worker dependency archive filename under `public/_webcompy-app-package/`.
 - `prebuilt_dir`: Optional directory on disk containing `prebuild.json` and `public/`.
 - `embedded_resources`: Optional in-memory resource bytes for zero-FS deployments.
 

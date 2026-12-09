@@ -522,6 +522,7 @@ class TestPerWorkerDependencyBuildIsolation:
         _create_fake_local_pkg(site_dir, "shared_dep")
         _create_fake_local_pkg(site_dir, "worker_helper")
         _create_fake_local_pkg(site_dir, "solo_mod", single_file=True)
+        _create_fake_local_pkg(site_dir, "other_mod", single_file=True)
         monkeypatch.syspath_prepend(str(site_dir))
 
         worker = WebWorker("chart", entrypoint="worker_pkg.workers:worker")
@@ -582,9 +583,9 @@ class TestPerWorkerDependencyBuildIsolation:
         with zipfile.ZipFile(io_bytes := __import__("io").BytesIO(archive_bytes)) as zf:
             _ = io_bytes
             names = set(zf.namelist())
-            assert "worker_helper/__init__.py" in names
-            assert "solo_mod.py" in names
-            assert not any(n.startswith("shared_dep/") for n in names)
+            assert names == {"worker_helper/__init__.py", "solo_mod.py"}
+            assert not any("shared_dep" in n for n in names)
+            assert not any("other_mod" in n for n in names)
 
         assert artifacts.worker_script_map is not None and artifacts.worker_script_files is not None
         script_bytes, _ = artifacts.worker_script_files[artifacts.worker_script_map["chart"]]

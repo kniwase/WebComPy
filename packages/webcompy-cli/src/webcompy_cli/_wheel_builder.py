@@ -422,6 +422,29 @@ def _collect_multi_package_payload(
     payload_entries: list[tuple[str, bytes]] = []
     seen: set[str] = set()
     for pkg_name, pkg_dir in package_dirs:
+        if pkg_dir.is_file():
+            if pkg_dir.suffix in (".py", ".pyi"):
+                arc_path = pkg_dir.name
+                if arc_path not in seen:
+                    seen.add(arc_path)
+                    payload_entries.append((arc_path, pkg_dir.read_bytes()))
+                top_levels.add(pkg_dir.stem)
+            continue
+        if pkg_name != exclude_target_name and pkg_dir.is_dir() and not (pkg_dir / "__init__.py").exists():
+            norm_mod = pkg_name.replace("-", "_").replace(".", "_")
+            single_target: pathlib.Path | None = None
+            for cand_name in dict.fromkeys((pkg_name, norm_mod)):
+                cand = pkg_dir / f"{cand_name}.py"
+                if cand.is_file():
+                    single_target = cand
+                    break
+            if single_target is not None:
+                arc_path = single_target.name
+                if arc_path not in seen:
+                    seen.add(arc_path)
+                    payload_entries.append((arc_path, single_target.read_bytes()))
+                top_levels.add(single_target.stem)
+                continue
         rel_excludes = (
             exclude_rel_prefixes if exclude_target_name is not None and pkg_name == exclude_target_name else None
         )

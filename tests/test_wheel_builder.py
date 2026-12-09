@@ -1226,3 +1226,28 @@ class TestMakeWorkerDepsZip:
         assert zip_path is not None
         with zipfile.ZipFile(zip_path) as zf:
             assert zf.namelist() == ["solo_mod.py"]
+
+    def test_single_module_in_shared_site_dir_excludes_siblings(self, tmp_path):
+        parent_dir = tmp_path / "shared_site_dir"
+        parent_dir.mkdir()
+        (parent_dir / "solo_mod.py").write_text("VALUE = 42\n", encoding="utf-8")
+        (parent_dir / "unrelated.py").write_text("OTHER = 1\n", encoding="utf-8")
+        sibling_pkg = parent_dir / "shared_dep"
+        sibling_pkg.mkdir()
+        (sibling_pkg / "__init__.py").write_text("SHARED = True\n", encoding="utf-8")
+
+        dest_dir_arg = tmp_path / "dist_dir_arg"
+        dest_dir_arg.mkdir()
+        zip_from_dir = make_worker_deps_zip(dest_dir_arg, "solo", [("solo_mod", parent_dir)])
+        assert zip_from_dir is not None
+        with zipfile.ZipFile(zip_from_dir) as zf:
+            assert zf.namelist() == ["solo_mod.py"]
+
+        dest_file_arg = tmp_path / "dist_file_arg"
+        dest_file_arg.mkdir()
+        zip_from_file = make_worker_deps_zip(dest_file_arg, "solo", [("solo_mod", parent_dir / "solo_mod.py")])
+        assert zip_from_file is not None
+        with zipfile.ZipFile(zip_from_file) as zf:
+            assert zf.namelist() == ["solo_mod.py"]
+        assert zip_from_dir.name == zip_from_file.name
+        assert zip_from_dir.read_bytes() == zip_from_file.read_bytes()

@@ -1011,7 +1011,11 @@ async def _generate_html_impl(
                 entry["packages"] = [
                     wasm_local_urls[pkg] if wasm_local_urls and pkg in wasm_local_urls else pkg for pkg in raw_pkgs
                 ]
-                if runtime_serving != "local" and worker_lockfile_url is not None:
+                if (
+                    runtime_serving != "local"
+                    and worker_lockfile_url is not None
+                    and (wasm_local_urls is None or any(pkg in wasm_local_urls for pkg in raw_pkgs))
+                ):
                     entry["lockFileURL"] = worker_lockfile_url
             archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
             if archive_name:

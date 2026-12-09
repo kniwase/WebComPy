@@ -357,205 +357,209 @@ def resolve_build_artifacts(
     cdn_pure_python_names: list[str] = []
     cdn_extracted_deps: list[tuple[str, pathlib.Path]] = []
     extracted_cdn_cache: dict[str, list[tuple[str, pathlib.Path]]] = {}
-    if not build_config.serve_all_deps:
-        cdn_pure_python_names = get_cdn_pure_python_package_names(lockfile)
-    elif lockfile is not None:
-        for name, entry in lockfile.pure_python_packages.items():
-            if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
-                try:
-                    wheel_path = download_pyodide_wheel(
-                        entry.pyodide_file_name,
-                        lockfile.pyodide_version,
-                        entry.pyodide_sha256,
-                        modules_dir,
-                    )
-                except PyodideDownloadError as e:
-                    print(f"Error: {e}", file=sys.stderr)
-                    sys.exit(1)
-                if cdn_temp_dir_obj is None:
-                    cdn_temp_dir_obj = TemporaryDirectory()
-                    cdn_temp_dir_obj.__enter__()
-                extract_dest = pathlib.Path(cdn_temp_dir_obj.name) / _norm_pkg_name(name)
-                extract_dest.mkdir(parents=True, exist_ok=True)
-                extracted = extract_wheel(wheel_path, extract_dest)
-                extracted_cdn_cache[entry.pyodide_file_name] = extracted
-                cdn_extracted_deps.extend(extracted)
-
-    all_bundled_deps = bundled_deps + cdn_extracted_deps
-
-    app_version = generate_app_version(build_config.version)
-    wheel_mode = build_config.wheel_mode
-    pyodide_package_names = wasm_package_names + cdn_pure_python_names
-    use_files_zip = not pyodide_package_names
-
-    main_bundled_norms: set[str] = {
-        "webcompy",
-        _norm_pkg_name(build_config.app_package_path.name),
-        *(_norm_pkg_name(n) for n, _ in all_bundled_deps),
-    }
-    if lockfile is not None:
-        for name, entry in lockfile.pure_python_packages.items():
-            if not entry.in_pyodide_cdn or build_config.serve_all_deps:
-                main_bundled_norms.add(_norm_pkg_name(name))
-
-    worker_packages: dict[str, list[str]] = {}
-    worker_dep_archives: dict[str, str] = {}
-
-    with TemporaryDirectory() as _temp:
-        temp_path = pathlib.Path(_temp)
-        if wheel_mode == "split":
-            if use_files_zip:
-                fw_wheel = make_browser_webcompy_zip(
-                    get_webcompy_packge_dir(),
-                    temp_path,
-                    app_version,
-                )
-                app_wheel_path = make_webcompy_app_zip(
-                    temp_path,
-                    get_webcompy_packge_dir(),
-                    build_config.app_package_path,
-                    app_version,
-                    bundled_deps=all_bundled_deps or None,
-                    skip_webcompy=True,
-                    exclude_rel_prefixes=extra_excluded_prefixes,
-                )
-            else:
-                fw_wheel = make_browser_webcompy_wheel(
-                    get_webcompy_packge_dir(),
-                    temp_path,
-                    app_version,
-                )
-                app_wheel_path = make_webcompy_app_package(
-                    temp_path,
-                    get_webcompy_packge_dir(),
-                    build_config.app_package_path,
-                    app_version,
-                    bundled_deps=all_bundled_deps or None,
-                    skip_webcompy=True,
-                    exclude_rel_prefixes=extra_excluded_prefixes,
-                )
-            app_wheel_filename = app_wheel_path.name
-            fw_wheel_filename = fw_wheel.name
-        else:
-            if use_files_zip:
-                app_wheel_path = make_webcompy_app_zip(
-                    temp_path,
-                    get_webcompy_packge_dir(),
-                    build_config.app_package_path,
-                    app_version,
-                    bundled_deps=all_bundled_deps or None,
-                    exclude_rel_prefixes=extra_excluded_prefixes,
-                )
-            else:
-                app_wheel_path = make_webcompy_app_package(
-                    temp_path,
-                    get_webcompy_packge_dir(),
-                    build_config.app_package_path,
-                    app_version,
-                    bundled_deps=all_bundled_deps or None,
-                    exclude_rel_prefixes=extra_excluded_prefixes,
-                )
-            app_wheel_filename = app_wheel_path.name
-            fw_wheel_filename = ""
-
-        import mimetypes
-
-        app_package_files: dict[str, tuple[bytes, str]] = {
-            p.name: (
-                p.read_bytes(),
-                mimetypes.guess_type(str(p))[0] or "application/octet-stream",
-            )
-            for p in sorted(temp_path.iterdir(), key=lambda path: path.name)
-            if p.is_file()
-        }
-
-        extra_wheel_filenames: list[str] | None = None
-        if wheel_mode == "split":
-            extra_wheel_filenames = sorted(
-                f.name
-                for f in temp_path.iterdir()
-                if f.is_file() and f.name.endswith((".whl", ".zip")) and f.name != app_wheel_filename
-            )
-
-        if lockfile is not None and lockfile.workers:
-            worker_zips_dir = temp_path / "_worker_zips"
-            worker_zips_dir.mkdir(exist_ok=True)
-            for worker_name in sorted(lockfile.workers):
-                w_wasm = get_worker_wasm_package_names(lockfile, worker_name)
-                w_cdn = (
-                    []
-                    if build_config.serve_all_deps
-                    else get_worker_cdn_pure_python_package_names(lockfile, worker_name)
-                )
-                w_pkgs = w_wasm + w_cdn
-                if w_pkgs:
-                    worker_packages[worker_name] = w_pkgs
-
-                w_local_deps = [
-                    (dep_name, dep_dir)
-                    for dep_name, dep_dir in get_worker_bundled_deps(
-                        lockfile,
-                        worker_name,
-                        serve_all_deps=build_config.serve_all_deps,
-                    )
-                    if _norm_pkg_name(dep_name) not in main_bundled_norms
-                ]
-                w_cdn_deps: list[tuple[str, pathlib.Path]] = []
-                if build_config.serve_all_deps:
-                    w_entry = lockfile.workers[worker_name]
-                    for name, entry in w_entry.pure_python_packages.items():
-                        if _norm_pkg_name(name) in main_bundled_norms:
-                            continue
-                        if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
-                            extracted = extracted_cdn_cache.get(entry.pyodide_file_name)
-                            if extracted is None:
-                                try:
-                                    wheel_path = download_pyodide_wheel(
-                                        entry.pyodide_file_name,
-                                        lockfile.pyodide_version,
-                                        entry.pyodide_sha256,
-                                        modules_dir,
-                                    )
-                                except PyodideDownloadError as e:
-                                    print(f"Error: {e}", file=sys.stderr)
-                                    sys.exit(1)
-                                if cdn_temp_dir_obj is None:
-                                    cdn_temp_dir_obj = TemporaryDirectory()
-                                    cdn_temp_dir_obj.__enter__()
-                                extract_dest = pathlib.Path(cdn_temp_dir_obj.name) / _norm_pkg_name(name)
-                                extract_dest.mkdir(parents=True, exist_ok=True)
-                                extracted = extract_wheel(wheel_path, extract_dest)
-                                extracted_cdn_cache[entry.pyodide_file_name] = extracted
-                            w_cdn_deps.extend(
-                                (ext_name, ext_dir)
-                                for ext_name, ext_dir in extracted
-                                if _norm_pkg_name(ext_name) not in main_bundled_norms
-                            )
-
-                combined_worker_deps = w_local_deps + w_cdn_deps
-                if combined_worker_deps:
-                    w_zip_path = make_worker_deps_zip(
-                        worker_zips_dir,
-                        _worker_slug(worker_name),
-                        combined_worker_deps,
-                    )
-                    if w_zip_path is not None:
-                        w_bytes = w_zip_path.read_bytes()
-                        if w_zip_path.name in app_package_files and app_package_files[w_zip_path.name][0] != w_bytes:
-                            raise WebComPyCliException(
-                                f"Worker dependency archive filename collision {w_zip_path.name!r} for {worker_name!r}."
-                            )
-                        app_package_files[w_zip_path.name] = (
-                            w_bytes,
-                            mimetypes.guess_type(str(w_zip_path))[0] or "application/zip",
+    try:
+        if not build_config.serve_all_deps:
+            cdn_pure_python_names = get_cdn_pure_python_package_names(lockfile)
+        elif lockfile is not None:
+            for name, entry in lockfile.pure_python_packages.items():
+                if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
+                    try:
+                        wheel_path = download_pyodide_wheel(
+                            entry.pyodide_file_name,
+                            lockfile.pyodide_version,
+                            entry.pyodide_sha256,
+                            modules_dir,
                         )
-                        worker_dep_archives[worker_name] = w_zip_path.name
+                    except PyodideDownloadError as e:
+                        print(f"Error: {e}", file=sys.stderr)
+                        sys.exit(1)
+                    if cdn_temp_dir_obj is None:
+                        cdn_temp_dir_obj = TemporaryDirectory()
+                        cdn_temp_dir_obj.__enter__()
+                    extract_dest = pathlib.Path(cdn_temp_dir_obj.name) / _norm_pkg_name(name)
+                    extract_dest.mkdir(parents=True, exist_ok=True)
+                    extracted = extract_wheel(wheel_path, extract_dest)
+                    extracted_cdn_cache[entry.pyodide_file_name] = extracted
+                    cdn_extracted_deps.extend(extracted)
 
-            app_package_files = dict(sorted(app_package_files.items()))
+        all_bundled_deps = bundled_deps + cdn_extracted_deps
 
-    if cdn_temp_dir_obj is not None:
-        cdn_temp_dir_obj.__exit__(None, None, None)
-        cdn_temp_dir_obj = None
+        app_version = generate_app_version(build_config.version)
+        wheel_mode = build_config.wheel_mode
+        pyodide_package_names = wasm_package_names + cdn_pure_python_names
+        use_files_zip = not pyodide_package_names
+
+        main_bundled_norms: set[str] = {
+            "webcompy",
+            _norm_pkg_name(build_config.app_package_path.name),
+            *(_norm_pkg_name(n) for n, _ in all_bundled_deps),
+        }
+        if lockfile is not None:
+            for name, entry in lockfile.pure_python_packages.items():
+                if not entry.in_pyodide_cdn or build_config.serve_all_deps:
+                    main_bundled_norms.add(_norm_pkg_name(name))
+
+        worker_packages: dict[str, list[str]] = {}
+        worker_dep_archives: dict[str, str] = {}
+
+        with TemporaryDirectory() as _temp:
+            temp_path = pathlib.Path(_temp)
+            if wheel_mode == "split":
+                if use_files_zip:
+                    fw_wheel = make_browser_webcompy_zip(
+                        get_webcompy_packge_dir(),
+                        temp_path,
+                        app_version,
+                    )
+                    app_wheel_path = make_webcompy_app_zip(
+                        temp_path,
+                        get_webcompy_packge_dir(),
+                        build_config.app_package_path,
+                        app_version,
+                        bundled_deps=all_bundled_deps or None,
+                        skip_webcompy=True,
+                        exclude_rel_prefixes=extra_excluded_prefixes,
+                    )
+                else:
+                    fw_wheel = make_browser_webcompy_wheel(
+                        get_webcompy_packge_dir(),
+                        temp_path,
+                        app_version,
+                    )
+                    app_wheel_path = make_webcompy_app_package(
+                        temp_path,
+                        get_webcompy_packge_dir(),
+                        build_config.app_package_path,
+                        app_version,
+                        bundled_deps=all_bundled_deps or None,
+                        skip_webcompy=True,
+                        exclude_rel_prefixes=extra_excluded_prefixes,
+                    )
+                app_wheel_filename = app_wheel_path.name
+                fw_wheel_filename = fw_wheel.name
+            else:
+                if use_files_zip:
+                    app_wheel_path = make_webcompy_app_zip(
+                        temp_path,
+                        get_webcompy_packge_dir(),
+                        build_config.app_package_path,
+                        app_version,
+                        bundled_deps=all_bundled_deps or None,
+                        exclude_rel_prefixes=extra_excluded_prefixes,
+                    )
+                else:
+                    app_wheel_path = make_webcompy_app_package(
+                        temp_path,
+                        get_webcompy_packge_dir(),
+                        build_config.app_package_path,
+                        app_version,
+                        bundled_deps=all_bundled_deps or None,
+                        exclude_rel_prefixes=extra_excluded_prefixes,
+                    )
+                app_wheel_filename = app_wheel_path.name
+                fw_wheel_filename = ""
+
+            import mimetypes
+
+            app_package_files: dict[str, tuple[bytes, str]] = {
+                p.name: (
+                    p.read_bytes(),
+                    mimetypes.guess_type(str(p))[0] or "application/octet-stream",
+                )
+                for p in sorted(temp_path.iterdir(), key=lambda path: path.name)
+                if p.is_file()
+            }
+
+            extra_wheel_filenames: list[str] | None = None
+            if wheel_mode == "split":
+                extra_wheel_filenames = sorted(
+                    f.name
+                    for f in temp_path.iterdir()
+                    if f.is_file() and f.name.endswith((".whl", ".zip")) and f.name != app_wheel_filename
+                )
+
+            if lockfile is not None and lockfile.workers:
+                worker_zips_dir = temp_path / "_worker_zips"
+                worker_zips_dir.mkdir(exist_ok=True)
+                for worker_name in sorted(lockfile.workers):
+                    w_wasm = get_worker_wasm_package_names(lockfile, worker_name)
+                    w_cdn = (
+                        []
+                        if build_config.serve_all_deps
+                        else get_worker_cdn_pure_python_package_names(lockfile, worker_name)
+                    )
+                    w_pkgs = w_wasm + w_cdn
+                    if w_pkgs:
+                        worker_packages[worker_name] = w_pkgs
+
+                    w_local_deps = [
+                        (dep_name, dep_dir)
+                        for dep_name, dep_dir in get_worker_bundled_deps(
+                            lockfile,
+                            worker_name,
+                            serve_all_deps=build_config.serve_all_deps,
+                        )
+                        if _norm_pkg_name(dep_name) not in main_bundled_norms
+                    ]
+                    w_cdn_deps: list[tuple[str, pathlib.Path]] = []
+                    if build_config.serve_all_deps:
+                        w_entry = lockfile.workers[worker_name]
+                        for name, entry in w_entry.pure_python_packages.items():
+                            if _norm_pkg_name(name) in main_bundled_norms:
+                                continue
+                            if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
+                                extracted = extracted_cdn_cache.get(entry.pyodide_file_name)
+                                if extracted is None:
+                                    try:
+                                        wheel_path = download_pyodide_wheel(
+                                            entry.pyodide_file_name,
+                                            lockfile.pyodide_version,
+                                            entry.pyodide_sha256,
+                                            modules_dir,
+                                        )
+                                    except PyodideDownloadError as e:
+                                        print(f"Error: {e}", file=sys.stderr)
+                                        sys.exit(1)
+                                    if cdn_temp_dir_obj is None:
+                                        cdn_temp_dir_obj = TemporaryDirectory()
+                                        cdn_temp_dir_obj.__enter__()
+                                    extract_dest = pathlib.Path(cdn_temp_dir_obj.name) / _norm_pkg_name(name)
+                                    extract_dest.mkdir(parents=True, exist_ok=True)
+                                    extracted = extract_wheel(wheel_path, extract_dest)
+                                    extracted_cdn_cache[entry.pyodide_file_name] = extracted
+                                w_cdn_deps.extend(
+                                    (ext_name, ext_dir)
+                                    for ext_name, ext_dir in extracted
+                                    if _norm_pkg_name(ext_name) not in main_bundled_norms
+                                )
+
+                    combined_worker_deps = w_local_deps + w_cdn_deps
+                    if combined_worker_deps:
+                        w_zip_path = make_worker_deps_zip(
+                            worker_zips_dir,
+                            _worker_slug(worker_name),
+                            combined_worker_deps,
+                        )
+                        if w_zip_path is not None:
+                            w_bytes = w_zip_path.read_bytes()
+                            if (
+                                w_zip_path.name in app_package_files
+                                and app_package_files[w_zip_path.name][0] != w_bytes
+                            ):
+                                raise WebComPyCliException(
+                                    f"Worker dependency archive filename collision {w_zip_path.name!r} for {worker_name!r}."
+                                )
+                            app_package_files[w_zip_path.name] = (
+                                w_bytes,
+                                mimetypes.guess_type(str(w_zip_path))[0] or "application/zip",
+                            )
+                            worker_dep_archives[worker_name] = w_zip_path.name
+
+                app_package_files = dict(sorted(app_package_files.items()))
+    finally:
+        if cdn_temp_dir_obj is not None:
+            cdn_temp_dir_obj.cleanup()
+            cdn_temp_dir_obj = None
 
     if not dev_mode:
         static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()

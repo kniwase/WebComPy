@@ -523,7 +523,6 @@ class TestGenerateHtmlWorkerConfigs:
             },
             "custom": {
                 "packages": ["pandas"],
-                "lockFileURL": "https://cdn.example/pyodide-lock.json",
             },
             "pure": {
                 "files": {"/sub/_webcompy-app-package/worker_pure_deps-0+sha.11223344.zip": "./_wc_worker_deps/*"},

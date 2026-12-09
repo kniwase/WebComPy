@@ -754,9 +754,22 @@ def _build_prebuilt_serving_components(
             html_404_file = public_dir / "404.html"
 
     extra_wheel_filenames = list(manifest.extra_wheel_filenames) if manifest.extra_wheel_filenames is not None else None
+    wasm_asset_keys = set(manifest.wasm_asset_files) if manifest.wasm_serving == "local" else set()
     wasm_local_urls = (
         {pkg: f"{base_url}_webcompy-assets/packages/{wheel}" for pkg, wheel in manifest.wasm_asset_files.items()}
         if manifest.wasm_serving == "local" and manifest.wasm_asset_files
+        else None
+    )
+    main_lockfile_url = (
+        manifest.lockfile_url
+        if manifest.wasm_serving != "local" or any(pkg in wasm_asset_keys for pkg in manifest.pyodide_package_names)
+        else None
+    )
+    worker_lockfile_url = (
+        manifest.lockfile_url
+        if manifest.wasm_serving == "local"
+        and manifest.runtime_serving != "local"
+        and any(pkg in wasm_asset_keys for pkgs in manifest.worker_packages.values() for pkg in pkgs)
         else None
     )
     html_generator = partial(
@@ -767,7 +780,7 @@ def _build_prebuilt_serving_components(
         wheel_filename=manifest.wheel_filename,
         pyodide_package_names=list(manifest.pyodide_package_names) if manifest.pyodide_package_names else None,
         wasm_local_urls=wasm_local_urls,
-        lockfile_url=manifest.lockfile_url,
+        lockfile_url=main_lockfile_url,
         runtime_serving=manifest.runtime_serving,
         extra_wheel_filenames=extra_wheel_filenames,
         app_package_path=None,
@@ -779,11 +792,7 @@ def _build_prebuilt_serving_components(
         worker_scripts=manifest.worker_scripts if manifest.worker_scripts else None,
         worker_packages=manifest.worker_packages if manifest.worker_packages else None,
         worker_dep_archives=manifest.worker_dep_archives if manifest.worker_dep_archives else None,
-        worker_lockfile_url=(
-            manifest.lockfile_url
-            if manifest.wasm_serving == "local" and manifest.runtime_serving != "local" and manifest.worker_packages
-            else None
-        ),
+        worker_lockfile_url=worker_lockfile_url,
     )
 
     hash_cache: list[str] = []
