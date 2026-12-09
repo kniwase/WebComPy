@@ -863,32 +863,72 @@ class TestExternalWorkerPackageBundlingAndAst:
         _run_resolve("worker = object()\nif __name__ == '__main__':\n    run_worker(worker)\n")
         _run_resolve("worker = object()\nif False:\n    run_worker(worker)\n")
         _run_resolve("def worker():\n    run_worker(worker)\n")
+        _run_resolve("class Helper:\n    def start(self):\n        run_worker(worker)\nworker = Helper\n")
+        (pkg_dir / "entry.py").write_bytes(b"# -*- coding: latin-1 -*-\n# cafe: \xe9\nworker = object()\n")
+        app_pep263 = WebComPyApp(root_component=AstCheckRoot)
+        app_pep263.workers.register(WebWorker("calc", entrypoint="ast_ext.entry:worker"))
+        resolve_worker_scripts(
+            app_pep263,
+            app_package_path=tmp_path / "main_app",
+            use_files_zip=True,
+            worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+            worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+        )
 
         # Reject missing package prefix match
         with pytest.raises(WebComPyException, match="must reference external package"):
             _run_resolve("worker = object()\n", entrypoint="other_pkg.entry:worker")
 
-        # Reject syntax error
+        # Reject syntax error & malformed encoding bytes
         with pytest.raises(WebComPyException, match="Syntax error"):
             _run_resolve("def broken(:\n")
+        (pkg_dir / "entry.py").write_bytes(b"\xff\xfe\x00worker = object()\n")
+        with pytest.raises(WebComPyException, match="Syntax error"):
+            resolve_worker_scripts(
+                app_pep263,
+                app_package_path=tmp_path / "main_app",
+                use_files_zip=True,
+                worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+                worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+            )
 
-        # Reject missing attribute / annotation-only attribute / TYPE_CHECKING-only attribute
+        # Reject missing attribute / annotation-only attribute / exempt-guard-only attribute
         with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
             _run_resolve("other_var = 1\n")
         with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
             _run_resolve("worker: object\n")
         with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
             _run_resolve("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    worker = object()\n")
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("if __name__ == '__main__':\n    worker = object()\n")
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("if False:\n    worker = object()\n")
 
-        # Reject top-level run_worker() calls (direct, aliased, method, or under if IS_WORKER:)
+        # Reject top-level run_worker() calls (direct, class body, aliased, method, or under if IS_WORKER:)
         with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
             _run_resolve("worker = object()\nrun_worker(worker)\n")
+        with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
+            _run_resolve("worker = object()\nclass Bad:\n    run_worker(worker)\n")
         with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
             _run_resolve("worker = object()\nif IS_WORKER:\n    run_worker(worker)\n")
         with pytest.raises(WebComPyException, match="calls 'rw\\(\\)' at module top level"):
             _run_resolve("from webcompy.worker import run_worker as rw\nworker = object()\nrw(worker)\n")
         with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
             _run_resolve("import webcompy.worker as w\nworker = object()\nw.run_worker(worker)\n")
+
+        # Package (__init__.py) takes precedence over sibling module (.py)
+        (pkg_dir / "sub").mkdir()
+        (pkg_dir / "sub" / "__init__.py").write_text("worker = object()\n", encoding="utf-8")
+        (pkg_dir / "sub.py").write_text("other = 1\n", encoding="utf-8")
+        app_pkg_prec = WebComPyApp(root_component=AstCheckRoot)
+        app_pkg_prec.workers.register(WebWorker("calc", entrypoint="ast_ext.sub:worker"))
+        resolve_worker_scripts(
+            app_pkg_prec,
+            app_package_path=tmp_path / "main_app",
+            use_files_zip=True,
+            worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+            worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+        )
 
     def test_collect_dev_reload_dirs_and_run_server_pass_external_worker_dirs(
         self,

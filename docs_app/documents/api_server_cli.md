@@ -813,7 +813,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `app_var`: Attribute name of the application inside `app_module`.
 - `dependencies`: Explicit browser dependency names, or `None` to discover from `pyproject.toml`.
 - `dependencies_from`: Optional dependency group name in `pyproject.toml` to resolve `dependencies` from.
-- `workers`: Optional mapping of registered worker names to per-worker `WorkerBuildConfig` dependency declarations.
+- `workers`: Optional mapping of registered worker names to per-worker `WorkerBuildConfig` dependency and external package declarations.
 - `resources`: Glob patterns selecting resource files, or `None` for the default includes. An empty list disables resources.
 - `resource_exclude`: Glob patterns excluding resource files.
 - `version`: Application version string, or `None` for `"0.0.0"`.

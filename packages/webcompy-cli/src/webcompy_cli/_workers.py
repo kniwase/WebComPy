@@ -139,7 +139,7 @@ def _collect_module_exports(stmts: Sequence[ast.stmt], names: set[str]) -> bool:
                 else:
                     names.add(alias.asname or alias.name)
         elif isinstance(stmt, ast.If):
-            if not _is_type_checking_guard(stmt.test):
+            if not _is_exempt_if_guard(stmt.test):
                 _scan_named_exprs(stmt.test, names)
                 if _collect_module_exports(stmt.body, names):
                     has_dynamic = True
@@ -230,6 +230,8 @@ def _check_import_time_run_worker_calls(
             _check_import_time_run_worker_calls(expr, aliases, source_path, module)
         for kw in node.keywords:
             _check_import_time_run_worker_calls(kw.value, aliases, source_path, module)
+        for child_stmt in node.body:
+            _check_import_time_run_worker_calls(child_stmt, aliases, source_path, module)
         return
     if isinstance(node, ast.Lambda):
         for default in (*node.args.defaults, *(d for d in node.args.kw_defaults if d is not None)):
@@ -262,8 +264,8 @@ def _check_import_time_run_worker_calls(
 
 def _validate_external_entrypoint_ast(source_path: Path, module: str, attr: str) -> None:
     try:
-        source_text = source_path.read_text(encoding="utf-8")
-        tree = ast.parse(source_text, filename=str(source_path))
+        source_bytes = source_path.read_bytes()
+        tree = ast.parse(source_bytes, filename=str(source_path))
     except SyntaxError as exc:
         raise WebComPyException(
             f"Syntax error in external worker entrypoint module {module!r} ({source_path}:{exc.lineno}): {exc.msg}"
@@ -314,10 +316,10 @@ def _validate_entrypoint_source(
                         f"missing '{intermediate_init}'."
                     )
             rel_base = pkg_dir.joinpath(*parts[1:])
-            if rel_base.with_suffix(".py").is_file():
-                source_path = rel_base.with_suffix(".py")
-            elif (rel_base / "__init__.py").is_file():
+            if (rel_base / "__init__.py").is_file():
                 source_path = rel_base / "__init__.py"
+            elif rel_base.with_suffix(".py").is_file():
+                source_path = rel_base.with_suffix(".py")
             else:
                 raise WebComPyException(
                     f"External worker entrypoint module {module!r} not found under {pkg_dir}: "

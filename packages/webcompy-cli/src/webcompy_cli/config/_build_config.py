@@ -76,7 +76,7 @@ class WebComPyBuildConfig:
         dependencies_from: Optional dependency group name in
             ``pyproject.toml`` to resolve ``dependencies`` from.
         workers: Optional mapping of registered worker names to per-worker
-            ``WorkerBuildConfig`` dependency declarations.
+            ``WorkerBuildConfig`` dependency and external package declarations.
         resources: Glob patterns selecting resource files, or ``None`` for
             the default includes. An empty list disables resources.
         resource_exclude: Glob patterns excluding resource files.
