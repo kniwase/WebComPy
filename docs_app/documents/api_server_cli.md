@@ -5604,7 +5604,7 @@ Key: `webcompy.ports._worker:WorkerDescriptor` · Exports: `from webcompy.ports 
 
 Minimal structural description of a Web Worker target.
 
-Allows port implementations to spawn workers without importing concrete worker definition classes from the worker runtime subpackage.
+Allows port implementations to spawn workers without importing concrete worker definition classes from the worker runtime subpackage. Custom implementations may optionally expose a boolean `inherit_config` attribute (defaulting to `True` when omitted).
 
 **Attributes:**
 
