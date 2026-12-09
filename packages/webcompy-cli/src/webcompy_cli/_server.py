@@ -143,6 +143,8 @@ def create_asgi_app(
 
     base_url = app.config.base_url
 
+    static_url_prefix = "/" + base_url.strip("/") if base_url.strip("/") else ""
+
     async def send_app_package_file(request: Request):
         filename: str = request.path_params.get("filename", "")  # type: ignore
         if artifacts.app_package_files and filename in artifacts.app_package_files:
@@ -159,10 +161,13 @@ def create_asgi_app(
         else:
             raise HTTPException(404)
 
-    app_package_files_route = Route(
-        "/_webcompy-app-package/{filename:path}",
-        send_app_package_file,
-    )
+    app_package_files_routes: list[Route] = [
+        Route("/_webcompy-app-package/{filename:path}", send_app_package_file),
+    ]
+    if static_url_prefix:
+        app_package_files_routes.append(
+            Route(f"{static_url_prefix}/_webcompy-app-package/{{filename:path}}", send_app_package_file)
+        )
 
     wasm_asset_routes: list[Route] = []
     wasm_asset_files = artifacts.wasm_asset_files
@@ -184,6 +189,10 @@ def create_asgi_app(
                 raise HTTPException(404)
 
         wasm_asset_routes.append(Route("/_webcompy-assets/packages/{filename:path}", send_wasm_asset))
+        if static_url_prefix:
+            wasm_asset_routes.append(
+                Route(f"{static_url_prefix}/_webcompy-assets/packages/{{filename:path}}", send_wasm_asset)
+            )
 
     runtime_asset_routes: list[Route] = []
     runtime_asset_files = artifacts.runtime_asset_files
@@ -207,11 +216,14 @@ def create_asgi_app(
 
         runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
         runtime_asset_routes.append(Route(f"/{runtime_prefix}/{{filename:path}}", send_runtime_asset))
+        if static_url_prefix:
+            runtime_asset_routes.append(
+                Route(f"{static_url_prefix}/{runtime_prefix}/{{filename:path}}", send_runtime_asset)
+            )
 
     static_file_routes: list[Route] = []
     static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
     static_relative_paths = get_static_files(static_files_dir)
-    static_url_prefix = "/" + base_url.strip("/") if base_url.strip("/") else ""
     for relative_path in static_relative_paths:
         static_file = static_files_dir / relative_path
         if (media_type := mimetypes.guess_type(str(static_file))[0]) is None:
@@ -276,6 +288,8 @@ def create_asgi_app(
     framework_ui_routes: list[Route] = [
         Route("/_webcompy-ui/{filename:path}", send_framework_ui_css),
     ]
+    if static_url_prefix:
+        framework_ui_routes.append(Route(f"{static_url_prefix}/_webcompy-ui/{{filename:path}}", send_framework_ui_css))
 
     worker_script_routes: list[Route] = []
     worker_script_files = artifacts.worker_script_files
@@ -376,7 +390,7 @@ def create_asgi_app(
 
     asset_routes: list[BaseRoute] = (
         [
-            app_package_files_route,
+            *app_package_files_routes,
             *wasm_asset_routes,
             *runtime_asset_routes,
             *framework_ui_routes,

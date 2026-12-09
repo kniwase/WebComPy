@@ -366,11 +366,15 @@ def resolve_worker_dependencies(
             "WebComPyBuildConfig.workers must be a mapping of worker names to WorkerBuildConfig."
         )
 
+    for worker_name in sorted(workers.keys(), key=str):
+        if not isinstance(worker_name, str) or not worker_name.strip():
+            raise WebComPyCliException("WebComPyBuildConfig.workers keys must be non-empty strings.")
+
     target_app = app if app is not None else getattr(build_config, "app", None)
     if target_app is not None:
         registry = getattr(target_app, "_worker_registry", None)
         registered_names = {w.name for w in registry} if registry is not None else set()
-        unknown = sorted(name for name in workers if isinstance(name, str) and name not in registered_names)
+        unknown = sorted(name for name in workers if name not in registered_names)
         if unknown:
             raise WebComPyCliException(
                 f"WebComPyBuildConfig.workers references unregistered worker(s): {', '.join(unknown)}. "
@@ -381,8 +385,6 @@ def resolve_worker_dependencies(
     resolved: dict[str, list[str]] = {}
     for worker_name in sorted(workers.keys(), key=str):
         worker_cfg = workers[worker_name]
-        if not isinstance(worker_name, str) or not worker_name.strip():
-            raise WebComPyCliException("WebComPyBuildConfig.workers keys must be non-empty strings.")
         if not isinstance(worker_cfg, WorkerBuildConfig):
             raise WebComPyCliException(
                 f"WebComPyBuildConfig.workers[{worker_name!r}] must be a WorkerBuildConfig instance."

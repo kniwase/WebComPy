@@ -13,7 +13,7 @@ from webcompy.exception import WebComPyException
 from webcompy_server._html import _split_zip_import_paths
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from webcompy.app._app import WebComPyApp
 
@@ -71,6 +71,7 @@ def generate_worker_bootstrap_source(
     *,
     use_files_zip: bool,
     extra_wheel_filenames: Sequence[str] | None = None,
+    has_worker_deps: bool = False,
 ) -> str:
     """Generate the PyScript worker bootstrap Python script source.
 
@@ -79,20 +80,30 @@ def generate_worker_bootstrap_source(
         attr: Attribute name (or dotted attribute path) resolving to the worker.
         use_files_zip: Whether the main bundle uses zip files unpacked into CWD.
         extra_wheel_filenames: Split-archive filenames when ``wheel_mode="split"``.
+        has_worker_deps: Whether the worker has a per-worker dependency archive
+            extracted into ``./_wc_worker_deps``.
 
     Returns:
         Deterministic UTF-8 Python source code ending with a trailing newline.
 
     """
     lines: list[str] = []
-    if use_files_zip:
+    if use_files_zip or has_worker_deps:
         lines.append("import sys")
-        if extra_wheel_filenames:
+        if use_files_zip and extra_wheel_filenames:
             import_paths = _split_zip_import_paths(extra_wheel_filenames)
+            if has_worker_deps:
+                import_paths = ["./_wc_worker_deps", *import_paths]
             lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
-        else:
+        elif use_files_zip:
             lines.append('if "." not in sys.path:')
             lines.append('    sys.path.insert(0, ".")')
+            if has_worker_deps:
+                lines.append('if "./_wc_worker_deps" not in sys.path:')
+                lines.append('    sys.path.insert(0, "./_wc_worker_deps")')
+        elif has_worker_deps:
+            lines.append('if "./_wc_worker_deps" not in sys.path:')
+            lines.append('    sys.path.insert(0, "./_wc_worker_deps")')
     lines.append("import importlib")
     lines.append("")
     lines.append("from webcompy.worker._definition import WebWorker")
@@ -117,6 +128,7 @@ def resolve_worker_scripts(
     app_package_path: Path | None,
     use_files_zip: bool,
     extra_wheel_filenames: Sequence[str] | None = None,
+    worker_dep_archives: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, tuple[bytes, str]] | None, dict[str, str] | None]:
     """Resolve and validate generated bootstrap scripts for registered workers.
 
@@ -128,6 +140,8 @@ def resolve_worker_scripts(
         app_package_path: Application package directory on disk for static validation.
         use_files_zip: Whether the build bundles Python files via ``files`` zip archives.
         extra_wheel_filenames: Split archive filenames when ``wheel_mode="split"``.
+        worker_dep_archives: Optional mapping of worker name to generated
+            dependency zip archive filename.
 
     Returns:
         Tuple of ``(worker_script_files, worker_script_map)``, or ``(None, None)``
@@ -158,11 +172,13 @@ def resolve_worker_scripts(
             )
         module, attr = _parse_entrypoint(entrypoint)
         _validate_entrypoint_source(module, app_package_path)
+        has_worker_deps = bool(worker_dep_archives and worker.name in worker_dep_archives)
         source = generate_worker_bootstrap_source(
             module,
             attr,
             use_files_zip=use_files_zip,
             extra_wheel_filenames=extra_wheel_filenames,
+            has_worker_deps=has_worker_deps,
         )
         payload = source.encode("utf-8")
         digest = hashlib.sha256(payload).hexdigest()[:8]

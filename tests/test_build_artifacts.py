@@ -29,6 +29,9 @@ class TestBuildArtifactsDataclass:
         assert artifacts.app_package_files is None
         assert artifacts.wasm_asset_files is None
         assert artifacts.runtime_asset_files is None
+        assert artifacts.worker_packages is None
+        assert artifacts.worker_dep_archives is None
+        assert artifacts.worker_lockfile_url is None
         assert artifacts.dist_dir is None
         assert artifacts.dev_mode is False
 

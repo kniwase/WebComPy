@@ -716,3 +716,29 @@ class TestWorkerLockfileSyncAndCommands:
 
         assert captured["deps"] == []
         assert captured["worker_deps"] == {"chart": ["numpy"]}
+
+    def test_resolve_worker_dependencies_rejects_empty_key_even_with_app(self, tmp_path):
+        from webcompy.app import WebComPyApp
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.worker import WebWorker
+        from webcompy_cli._lockfile_sync import resolve_worker_dependencies
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        @define_component()
+        def EmptyKeyRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        pkg_dir = tmp_path / "empty_key_app"
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+        app = WebComPyApp(root_component=EmptyKeyRoot)
+        app.workers.register(WebWorker("chart", script="chart.py"))
+        fake_mod = types.SimpleNamespace(__file__=str(pkg_dir / "app.py"), app=app)
+        cfg = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"   ": WorkerBuildConfig(dependencies=["numpy"])},
+        )
+        with pytest.raises(WebComPyCliException, match="non-empty strings"):
+            resolve_worker_dependencies(cfg, app=app)

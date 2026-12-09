@@ -118,6 +118,7 @@ def _collect_package_files(
         pkg_rel = pkg.replace(".", os.sep)
         pkg_path = parent / pkg_rel
         single_module_py = pkg_path / f"{pkg}.py"
+        direct_single_py = package_dir / f"{pkg}.py"
         if pkg_path.is_dir() and not (pkg_path / "__init__.py").exists():
             if single_module_py.is_file():
                 arc_path = f"{pkg}.py"
@@ -126,6 +127,11 @@ def _collect_package_files(
                     files.append((single_module_py, arc_path))
             continue
         if not pkg_path.is_dir():
+            if not (package_dir / "__init__.py").exists() and direct_single_py.is_file():
+                arc_path = f"{pkg}.py"
+                if arc_path not in seen:
+                    seen.add(arc_path)
+                    files.append((direct_single_py, arc_path))
             continue
         for root, dirs, filenames in os.walk(pkg_path):
             root_path = pathlib.Path(root)
@@ -665,4 +671,34 @@ def make_webcompy_app_zip(
     digest = _compute_canonical_zip_hash(_normalize_name(app_name), payload_entries)
     hash_version = f"0+sha.{digest}"
     zip_path = dest / get_zip_filename(app_name, hash_version)
+    return _write_zip_archive(zip_path, payload_entries)
+
+
+def make_worker_deps_zip(
+    dest: pathlib.Path,
+    worker_slug: str,
+    bundled_deps: Sequence[tuple[str, pathlib.Path]],
+) -> pathlib.Path | None:
+    """Build a deterministic content-hashed ``.zip`` archive for worker dependencies.
+
+    Args:
+        dest: Output directory where the zip archive will be written.
+        worker_slug: Sanitized worker identifier used in the archive name prefix.
+        bundled_deps: Pure-Python dependency directories as ``(name, path)``
+            pairs scoped strictly to the worker.
+
+    Returns:
+        Path to the created ``worker_{slug}_deps-0+sha.<hash8>.zip`` file, or
+        ``None`` if no payload files were discovered.
+
+    """
+    if not bundled_deps:
+        return None
+    payload_entries, _ = _collect_multi_package_payload(bundled_deps)
+    if not payload_entries:
+        return None
+    dist_name = f"worker_{_normalize_name(worker_slug)}_deps"
+    digest = _compute_canonical_zip_hash(dist_name, payload_entries)
+    hash_version = f"0+sha.{digest}"
+    zip_path = dest / get_zip_filename(dist_name, hash_version)
     return _write_zip_archive(zip_path, payload_entries)

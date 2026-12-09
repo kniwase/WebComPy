@@ -20,6 +20,7 @@ from webcompy_cli._wheel_builder import (
     make_webcompy_app_package,
     make_webcompy_app_zip,
     make_wheel,
+    make_worker_deps_zip,
 )
 
 
@@ -1180,3 +1181,48 @@ class TestZipArchiveBuilders:
                 assert info.compress_type == zipfile.ZIP_DEFLATED
                 assert info.create_system == 3
                 assert info.external_attr == (0o100644 << 16)
+
+
+class TestMakeWorkerDepsZip:
+    def test_empty_bundled_deps_returns_none(self, tmp_path):
+        dest = tmp_path / "dist"
+        dest.mkdir()
+        assert make_worker_deps_zip(dest, "chart", []) is None
+
+    def test_deterministic_hash_and_normalized_metadata(self, tmp_path):
+        pkg_a = _create_multi_file_package(tmp_path / "src", "pkg_a")
+        dest1 = tmp_path / "dist1"
+        dest2 = tmp_path / "dist2"
+        dest1.mkdir()
+        dest2.mkdir()
+
+        zip1 = make_worker_deps_zip(dest1, "chart-worker", [("pkg_a", pkg_a)])
+        zip2 = make_worker_deps_zip(dest2, "chart-worker", [("pkg_a", pkg_a)])
+        assert zip1 is not None and zip2 is not None
+        assert zip1.name == zip2.name
+        assert zip1.name.startswith("worker_chart_worker_deps-0+sha.")
+        assert zip1.name.endswith(".zip")
+        assert zip1.read_bytes() == zip2.read_bytes()
+
+        with zipfile.ZipFile(zip1) as zf:
+            names = set(zf.namelist())
+            assert "pkg_a/__init__.py" in names
+            assert "pkg_a/a_mod.py" in names
+            assert all(not n.startswith("webcompy/") for n in names)
+            for info in zf.infolist():
+                assert info.date_time == (1980, 1, 1, 0, 0, 0)
+                assert info.compress_type == zipfile.ZIP_DEFLATED
+                assert info.create_system == 3
+                assert info.external_attr == (0o100644 << 16)
+
+    def test_single_module_with_mismatched_parent_dir(self, tmp_path):
+        parent_dir = tmp_path / "shared_site_dir"
+        parent_dir.mkdir()
+        (parent_dir / "solo_mod.py").write_text("VALUE = 42\n", encoding="utf-8")
+        dest = tmp_path / "dist"
+        dest.mkdir()
+
+        zip_path = make_worker_deps_zip(dest, "solo", [("solo_mod", parent_dir)])
+        assert zip_path is not None
+        with zipfile.ZipFile(zip_path) as zf:
+            assert zf.namelist() == ["solo_mod.py"]
