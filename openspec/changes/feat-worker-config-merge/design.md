@@ -45,7 +45,7 @@ Decompose `_normalize_worker_config` in `packages/webcompy/src/webcompy/ports/_b
 4. `_read_worker_config_meta(js_browser: Any, worker_name: str) -> Mapping[str, Any] | None`:
    - Queries `document.querySelector('meta[name="webcompy-worker-configs"]')`.
    - Returns `None` if absent or whitespace-empty.
-   - Parses JSON (`WebComPyException` naming `worker_name` on malformed JSON or non-object top-level payload), looks up `mapping.get(worker_name)`, returns `None` if absent/`None`, raises `WebComPyException` naming `worker_name` if not a `Mapping`.
+   - Parses JSON (`WebComPyException` naming `worker_name` on malformed JSON or non-object top-level payload), returns `None` if `worker_name` is absent from the mapping, and raises `WebComPyException` naming `worker_name` if the entry value is not a `Mapping` (including JSON `null`).
 5. `_merge_config_layers(layers: Sequence[Mapping[str, Any]], origin: str) -> dict[str, Any]`:
    - Applies each normalized layer in ascending order (`base` → `meta_cfg` → `worker.config`):
      - `"files"`: `merged_files = dict(merged.get("files", {})); merged_files.update(norm_files); merged["files"] = merged_files` (if layer sets `files: None`, clears `"files"` cleanly).

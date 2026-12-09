@@ -45,4 +45,4 @@
 - `packages/webcompy/src/webcompy/ports/_browser/_worker.py` — base config helper, `<meta name="webcompy-worker-configs">` parser, URL normalization, and 3-layer config merging.
 - `packages/webcompy-testing/src/webcompy_testing/_worker.py` — `InProcessWorkerPort(resolve_entrypoints=False)` and `register_entrypoint()`.
 - `tests/test_worker_definitions_and_hooks.py`, `tests/test_worker_ports.py`, `tests/test_worker_testing.py`, `tests/browser/test_worker_browser.py` — unit and real-PyScript browser coverage.
-- Generated API reference (`docs_app/documents/api_core.md`, `api_testing.md`) and `docs_app/llms_preamble.md` review tracked in tasks.
+- Generated API reference (`docs_app/documents/api_core_data.md`, `api_testing.md`) and `docs_app/llms_preamble.md` review tracked in tasks.
