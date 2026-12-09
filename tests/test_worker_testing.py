@@ -252,3 +252,280 @@ async def test_in_process_worker_port_register_fail_worker_and_errors() -> None:
     assert noop_conn.noop is True
     assert noop_conn.ready is False
     assert noop_port.active_connections == []
+
+
+def _write_split_worker_fixture(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    pkg_name: str,
+    *,
+    broken_impl_import: bool = False,
+) -> tuple[Any, Any]:
+    import sys
+
+    pkg_dir = tmp_path / pkg_name
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+    (pkg_dir / "contracts.py").write_text(
+        "\n".join(
+            [
+                "from dataclasses import dataclass",
+                "from webcompy.rpc import Procedure",
+                "from webcompy.worker import WebWorker",
+                "",
+                "@dataclass",
+                "class MulParams:",
+                "    value: int",
+                "",
+                "mul_proc = Procedure('split.mul', MulParams, int)",
+                f"contract_worker = WebWorker('split-worker', entrypoint='{pkg_name}.impl:worker')",
+                f"nested_worker = WebWorker('nested-worker', entrypoint='{pkg_name}.impl:holder.worker')",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    if broken_impl_import:
+        (pkg_dir / "impl.py").write_text("import nonexistent_heavy_native_dep\n", encoding="utf-8")
+    else:
+        (pkg_dir / "impl.py").write_text(
+            "\n".join(
+                [
+                    "from types import SimpleNamespace",
+                    "from webcompy.worker import WebWorker",
+                    f"from {pkg_name}.contracts import MulParams, mul_proc",
+                    "",
+                    "import_tracker = {'imported': True}",
+                    "worker = WebWorker('split-worker')",
+                    "",
+                    "@worker.bind(mul_proc)",
+                    "def _mul(p: MulParams) -> int:",
+                    "    return p.value * 3",
+                    "",
+                    "nested = WebWorker('nested-worker')",
+                    "",
+                    "@nested.bind(mul_proc)",
+                    "def _nested_mul(p: MulParams) -> int:",
+                    "    return p.value * 5",
+                    "",
+                    "holder = SimpleNamespace(worker=nested)",
+                    "not_a_worker = object()",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    (pkg_dir / "mocks.py").write_text(
+        "\n".join(
+            [
+                "from webcompy.worker import WebWorker",
+                f"from {pkg_name}.contracts import MulParams, mul_proc",
+                "",
+                "mock_split = WebWorker('split-worker')",
+                "",
+                "@mock_split.bind(mul_proc)",
+                "def _mock_split(p: MulParams) -> int:",
+                "    return p.value * 10",
+                "",
+                "mock_nested = WebWorker('nested-worker')",
+                "",
+                "@mock_nested.bind(mul_proc)",
+                "def _mock_nested(p: MulParams) -> int:",
+                "    return p.value + 100",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for mod_name in list(sys.modules):
+        if mod_name == pkg_name or mod_name.startswith(f"{pkg_name}."):
+            monkeypatch.delitem(sys.modules, mod_name, raising=False)
+    import importlib
+
+    contracts = importlib.import_module(f"{pkg_name}.contracts")
+    return contracts, sys.modules
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_default_avoids_importing_entrypoint_and_allows_mocks(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    contracts, loaded_modules = _write_split_worker_fixture(
+        tmp_path,
+        monkeypatch,
+        "split_mock_pkg",
+        broken_impl_import=True,
+    )
+    mocks = importlib.import_module("split_mock_pkg.mocks")
+    port = InProcessWorkerPort()
+    assert port.resolve_entrypoints is False
+
+    port.register(mocks.mock_split)
+    conn = await port.spawn(contracts.contract_worker)
+    client = WorkerClient(conn, registry=mocks.mock_split.rpc)
+    assert await contracts.mul_proc(client, contracts.MulParams(4)) == 40
+    assert "split_mock_pkg.impl" not in loaded_modules
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_register_entrypoint_explicit_and_alias(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    contracts, _loaded = _write_split_worker_fixture(tmp_path, monkeypatch, "split_explicit_pkg")
+    port = InProcessWorkerPort()
+
+    resolved = port.register_entrypoint("split_explicit_pkg.impl:worker")
+    assert resolved.name == "split-worker"
+
+    conn = await port.spawn(contracts.contract_worker)
+    client = WorkerClient(conn)
+    assert await contracts.mul_proc(client, contracts.MulParams(7)) == 21
+    await client.close()
+
+    aliased = port.register_entrypoint("split_explicit_pkg.impl:holder.worker", name="aliased-name")
+    assert aliased.name == "nested-worker"
+    conn2 = await port.spawn(_MockDescriptor(name="aliased-name"))
+    client2 = WorkerClient(conn2)
+    assert await contracts.mul_proc(client2, contracts.MulParams(7)) == 35
+    await client2.close()
+
+    port2 = InProcessWorkerPort()
+    resolved_from_desc = port2.register_entrypoint(contracts.nested_worker)
+    assert resolved_from_desc.name == "nested-worker"
+    conn3 = await port2.spawn(contracts.nested_worker)
+    client3 = WorkerClient(conn3)
+    assert await contracts.mul_proc(client3, contracts.MulParams(3)) == 15
+    await client3.close()
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_resolve_entrypoints_lazy_caches_respects_register_and_noop(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    contracts, loaded_modules = _write_split_worker_fixture(tmp_path, monkeypatch, "split_lazy_pkg")
+
+    port = InProcessWorkerPort(resolve_entrypoints=True)
+    assert port.resolve_entrypoints is True
+    assert "split_lazy_pkg.impl" not in loaded_modules
+
+    conn = await port.spawn(contracts.contract_worker)
+    assert "split_lazy_pkg.impl" in loaded_modules
+    cached_worker = port._workers["split-worker"]
+    client = WorkerClient(conn)
+    assert await contracts.mul_proc(client, contracts.MulParams(6)) == 18
+    await client.close()
+
+    conn_again = await port.spawn(contracts.contract_worker)
+    assert port._workers["split-worker"] is cached_worker
+    await conn_again.close()
+
+    mocks = importlib.import_module("split_lazy_pkg.mocks")
+    override_port = InProcessWorkerPort(resolve_entrypoints=True)
+    override_port.register(mocks.mock_nested)
+    conn_over = await override_port.spawn(contracts.nested_worker)
+    client_over = WorkerClient(conn_over)
+    assert await contracts.mul_proc(client_over, contracts.MulParams(5)) == 105
+    await client_over.close()
+
+    contracts_noop, loaded_noop = _write_split_worker_fixture(
+        tmp_path,
+        monkeypatch,
+        "split_noop_pkg",
+        broken_impl_import=True,
+    )
+    noop_port = InProcessWorkerPort(noop=True, resolve_entrypoints=True)
+    noop_conn = await noop_port.spawn(contracts_noop.contract_worker)
+    assert noop_conn.noop is True
+    assert "split_noop_pkg.impl" not in loaded_noop
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_entrypoint_validation_errors(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _write_split_worker_fixture(tmp_path, monkeypatch, "split_err_pkg")
+
+    for bad_flag in (1, "yes", None):
+        with pytest.raises(TypeError, match="resolve_entrypoints"):
+            InProcessWorkerPort(resolve_entrypoints=bad_flag)  # type: ignore[arg-type]
+
+    port = InProcessWorkerPort()
+    for bad_entry in ("", "no_colon", "a:b:c", ":worker", "mod:", "123bad:w", "split_err_pkg.impl:def"):
+        with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
+            port.register_entrypoint(bad_entry)
+
+    with pytest.raises(WebComPyException, match="Failed to import"):
+        port.register_entrypoint("split_err_pkg.missing_mod:worker")
+
+    with pytest.raises(WebComPyException, match="missing attribute"):
+        port.register_entrypoint("split_err_pkg.impl:missing_attr")
+
+    with pytest.raises(WebComPyException, match="expected WebWorker"):
+        port.register_entrypoint("split_err_pkg.impl:not_a_worker")
+
+    with pytest.raises(ValueError, match="non-empty"):
+        port.register_entrypoint("split_err_pkg.impl:worker", name="  ")
+
+    lazy_port = InProcessWorkerPort(resolve_entrypoints=True)
+    with pytest.raises(WebComPyException, match="No WebWorker registered"):
+        await lazy_port.spawn(_MockDescriptor(name="missing", entrypoint=""))
+    with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
+        await lazy_port.spawn(WebWorker("bad", entrypoint="invalid_format"))
+    with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
+        await lazy_port.spawn(WebWorker("bad-space", entrypoint="   "))
+    with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
+        await lazy_port.spawn(_MockDescriptor(name="bad-int", entrypoint=123))  # type: ignore[arg-type]
+
+    # Plain unbound WebWorker with entrypoint == "" retains fallback for unknown-method RPC checks
+    plain_conn = await lazy_port.spawn(WebWorker("plain"))
+    plain_client = WorkerClient(plain_conn)
+    with pytest.raises(RpcError, match="Method not found"):
+        await Procedure("missing.method", _CountParams, int)(plain_client, _CountParams(1))
+    await plain_client.close()
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_fail_worker_matches_aliased_entrypoint_and_test_renderer(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.di._scope import DIScope
+    from webcompy.ports._keys import WORKER_PORT_KEY
+
+    contracts, _loaded = _write_split_worker_fixture(tmp_path, monkeypatch, "split_alias_fail_pkg")
+    port = InProcessWorkerPort()
+    port.register_entrypoint("split_alias_fail_pkg.impl:holder.worker", name="aliased-name")
+
+    conn = await port.spawn(_MockDescriptor(name="aliased-name"))
+    assert conn.worker_name == "aliased-name"
+    errors: list[Exception] = []
+    conn.on_error(errors.append)
+    port.fail_worker("aliased-name", WebComPyException("alias crash"))
+    assert len(errors) == 1
+    assert "alias crash" in str(errors[0])
+    assert port.active_connections == []
+
+    # End-to-end TestRenderer integration with explicit DI WORKER_PORT_KEY(resolve_entrypoints=True)
+    di_port = InProcessWorkerPort(resolve_entrypoints=True)
+    captured_clients: list[WorkerClient] = []
+
+    @define_component("split-renderer-consumer")
+    def SplitConsumer(context):
+        captured_clients.append(use_worker(contracts.contract_worker))
+        return html.DIV({}, "split")
+
+    with TestRenderer.render(SplitConsumer, parent_scope=DIScope({WORKER_PORT_KEY: di_port})) as rendered:
+        assert rendered.worker_port is di_port
+        assert len(captured_clients) == 1
+        assert await contracts.mul_proc(captured_clients[0], contracts.MulParams(9)) == 27
+        assert di_port.spawn_calls == ["split-worker"]

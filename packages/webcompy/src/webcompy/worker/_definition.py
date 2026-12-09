@@ -14,24 +14,31 @@ class WebWorker:
 
     A ``WebWorker`` identifies a logical background worker by unique ``name``,
     tracks optional worker entry configuration (``script``, ``entrypoint``,
-    ``config``), and owns a dedicated :class:`ProcedureRegistry` where
-    :class:`Procedure` and :class:`StreamingProcedure` contracts are bound.
+    ``config``, ``inherit_config``), and owns a dedicated
+    :class:`ProcedureRegistry` where :class:`Procedure` and
+    :class:`StreamingProcedure` contracts are bound.
 
     Args:
         name: Logical non-empty unique identifier for this worker.
         script: Worker entry script URL or path loaded in browser runtimes.
         entrypoint: Dotted import specification of the worker handler module.
         config: Optional PyScript configuration mapping passed to ``PyWorker``.
+        inherit_config: Whether to merge inherited base runtime configuration
+            and page worker config metadata underneath ``config`` (``True``),
+            or replace inherited configuration completely (``False``).
 
     Attributes:
         name: Logical unique identifier of the worker.
         script: Configured worker script URL or ``None``.
         entrypoint: Dotted import specification of the worker handler module.
         config: Optional PyScript worker configuration mapping or ``None``.
+        inherit_config: Whether inherited runtime and metadata configuration is
+            merged underneath ``config``.
         rpc: Dedicated :class:`ProcedureRegistry` holding bound contracts.
 
     Raises:
         ValueError: If ``name`` is not a non-empty string.
+        TypeError: If ``inherit_config`` is not a ``bool``.
 
     """
 
@@ -42,13 +49,17 @@ class WebWorker:
         script: str | None = None,
         entrypoint: str = "",
         config: Mapping[str, Any] | None = None,
+        inherit_config: bool = True,
     ) -> None:
         if not isinstance(name, str) or not name.strip():
             raise ValueError("WebWorker name must be a non-empty string")
+        if not isinstance(inherit_config, bool):
+            raise TypeError("WebWorker inherit_config must be a bool")
         self._name = name
         self._script = script
         self._entrypoint = entrypoint
         self._config: dict[str, Any] | None = dict(config) if config is not None else None
+        self._inherit_config = inherit_config
         self._rpc = ProcedureRegistry()
 
     @property
@@ -70,6 +81,11 @@ class WebWorker:
     def config(self) -> Mapping[str, Any] | None:
         """Return a copy of the optional PyScript configuration mapping, or ``None``."""
         return dict(self._config) if self._config is not None else None
+
+    @property
+    def inherit_config(self) -> bool:
+        """Return whether inherited runtime and metadata configuration is merged."""
+        return self._inherit_config
 
     @property
     def rpc(self) -> ProcedureRegistry:

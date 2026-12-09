@@ -576,3 +576,470 @@ async def test_browser_worker_port_meta_resolution_errors_name_worker(
 
     with pytest.raises(WebComPyException, match="calc_worker"):
         await port.spawn(_FakeDescriptor(name="calc_worker", script=None))
+
+
+def _install_page_elements(
+    monkeypatch: pytest.MonkeyPatch,
+    bw_mod: Any,
+    *,
+    py_config: str | None = None,
+    has_py_config: bool = True,
+    mpy_config: str | None = None,
+    workers_meta: str | None = None,
+    worker_configs_meta: str | None = None,
+    location_href: str | None = None,
+) -> None:
+    def _make_el(attr_name: str, value: str | None) -> Any:
+        if value is None:
+            return None
+        return SimpleNamespace(getAttribute=lambda name: value if name == attr_name else None)
+
+    py_el = _make_el("config", py_config) if has_py_config else None
+    mpy_el = _make_el("config", mpy_config)
+    workers_el = _make_el("content", workers_meta)
+    worker_configs_el = _make_el("content", worker_configs_meta)
+
+    def _query(sel: str) -> Any:
+        if sel == 'script[type="py"][config]':
+            return py_el
+        if sel == 'script[type="mpy"][config]':
+            return mpy_el
+        if sel == 'meta[name="webcompy-workers"]':
+            return workers_el
+        if sel == 'meta[name="webcompy-worker-configs"]':
+            return worker_configs_el
+        return None
+
+    monkeypatch.setattr(bw_mod._raw_browser.document, "querySelector", _query)
+    if location_href is not None:
+        monkeypatch.setattr(bw_mod._raw_browser.window.location, "href", location_href)
+
+
+async def _spawn_and_complete(
+    port: Any,
+    descriptor: Any,
+    workers: list[_FakePyWorker],
+    channels: list[_FakeChannel],
+) -> tuple[Any, _FakePyWorker]:
+    loop = asyncio.get_running_loop()
+    idx = len(workers)
+
+    async def _send_ready() -> None:
+        while len(workers) <= idx or not workers[idx].posted:
+            await asyncio.sleep(0)
+        channels[idx].port1.onmessage(SimpleNamespace(data=SimpleNamespace(type="__webcompy_ready__")))
+
+    ready_task = loop.create_task(_send_ready())
+    conn = await port.spawn(descriptor)
+    await ready_task
+    return conn, workers[idx]
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_merges_page_zip_config_with_worker_packages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps(
+            {
+                "interpreter": "/_pyscript/pyodide/pyodide.mjs",
+                "lockFileURL": "/_pyscript/pyodide/pyodide-lock.json",
+                "files": {"/_webcompy-app-package/app.zip": "./*"},
+                "experimental_create_proxy": "auto",
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+    worker_config_input: dict[str, Any] = {"packages": ["numpy"], "files": {"/extra.py": "./extra.py"}}
+    worker = WebWorker("compute", script="/workers/compute.py", config=worker_config_input)
+
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+
+    assert spawned.config == {
+        "interpreter": "https://example.test/_pyscript/pyodide/pyodide.mjs",
+        "lockFileURL": "https://example.test/_pyscript/pyodide/pyodide-lock.json",
+        "files": {
+            "https://example.test/_webcompy-app-package/app.zip": "./*",
+            "https://example.test/extra.py": "./extra.py",
+        },
+        "packages": ["numpy"],
+        "experimental_create_proxy": "auto",
+        "sync_main_only": True,
+    }
+    assert worker_config_input == {"packages": ["numpy"], "files": {"/extra.py": "./extra.py"}}
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_three_layer_merge_meta_and_explicit_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps(
+            {
+                "interpreter": "/_pyscript/pyodide/pyodide.mjs",
+                "lockFileURL": "/_pyscript/pyodide/pyodide-lock.json",
+                "files": {
+                    "/_webcompy-app-package/webcompy.zip": "./_wc_fw/*",
+                    "/_webcompy-app-package/app.zip": "./_wc_app/*",
+                },
+                "js_modules": {
+                    "main": {"/static/base.js": "baseMod"},
+                    "worker": {"/static/page_w.js": "pageW"},
+                },
+            }
+        ),
+        worker_configs_meta=json.dumps(
+            {
+                "compute": {
+                    "packages": ["numpy", "/_webcompy-assets/packages/numpy.whl"],
+                    "files": {"/_webcompy-app-package/worker_compute_deps.zip": "./_wc_worker_deps/*"},
+                    "lockFileURL": "/_pyscript/worker-lock.json",
+                    "js_modules": {"worker": {"/static/meta_w.js": "metaW"}},
+                },
+                "other": {"packages": ["pandas"]},
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+    worker = WebWorker(
+        "compute",
+        script="/workers/compute.py",
+        config={
+            "packages": [
+                "https://example.test/_webcompy-assets/packages/numpy.whl",
+                "//cdn.example.test/scipy.whl",
+                "scipy",
+            ],
+            "files": {"/extra.py": "./extra.py"},
+            "js_modules": {"worker": {"/static/override_w.js": "overrideW"}},
+        },
+    )
+
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+
+    assert spawned.script_url == "https://example.test/workers/compute.py"
+    assert spawned.config["interpreter"] == "https://example.test/_pyscript/pyodide/pyodide.mjs"
+    assert spawned.config["lockFileURL"] == "https://example.test/_pyscript/worker-lock.json"
+    assert spawned.config["files"] == {
+        "https://example.test/_webcompy-app-package/webcompy.zip": "./_wc_fw/*",
+        "https://example.test/_webcompy-app-package/app.zip": "./_wc_app/*",
+        "https://example.test/_webcompy-app-package/worker_compute_deps.zip": "./_wc_worker_deps/*",
+        "https://example.test/extra.py": "./extra.py",
+    }
+    assert spawned.config["packages"] == [
+        "numpy",
+        "https://example.test/_webcompy-assets/packages/numpy.whl",
+        "//cdn.example.test/scipy.whl",
+        "scipy",
+    ]
+    assert spawned.config["js_modules"] == {
+        "main": {"https://example.test/static/base.js": "baseMod"},
+        "worker": {
+            "https://example.test/static/page_w.js": "pageW",
+            "https://example.test/static/meta_w.js": "metaW",
+            "https://example.test/static/override_w.js": "overrideW",
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_omits_empty_packages_and_supports_none_unsetting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps(
+            {
+                "interpreter": "/_pyscript/pyodide/pyodide.mjs",
+                "lockFileURL": "/_pyscript/pyodide/pyodide-lock.json",
+                "files": {"/_webcompy-app-package/app.zip": "./*"},
+                "packages": ["old-pkg"],
+            }
+        ),
+        worker_configs_meta=json.dumps({"other": {"packages": ["scipy"]}}),
+    )
+    port = bw_mod.BrowserWorkerPort()
+    worker = WebWorker(
+        "zip-only",
+        script="/workers/zip_only.py",
+        config={"packages": None, "lockFileURL": None, "experimental_create_proxy": "auto"},
+    )
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+
+    assert "packages" not in spawned.config
+    assert "lockFileURL" not in spawned.config
+    assert spawned.config["files"] == {"https://example.test/_webcompy-app-package/app.zip": "./*"}
+
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps({"interpreter": "/pyodide.mjs", "files": {"/app.zip": "./*"}}),
+    )
+    worker2 = WebWorker("empty-pkgs", script="/workers/empty.py", config={"packages": []})
+    conn2, spawned2 = await _spawn_and_complete(port, worker2, workers, channels)
+    await conn2.close()
+    assert "packages" not in spawned2.config
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_inherit_config_false_replaces_page_and_meta_but_keeps_script_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config="{invalid page json",
+        workers_meta=json.dumps({"isolated": "/_webcompy-worker/isolated-1234abcd.py"}),
+        worker_configs_meta="{invalid meta json",
+    )
+    port = bw_mod.BrowserWorkerPort()
+    worker = WebWorker(
+        "isolated",
+        entrypoint="app.workers:isolated",
+        config={"files": {"/only.py": "./only.py"}, "packages": []},
+        inherit_config=False,
+    )
+
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+
+    assert spawned.script_url == "https://example.test/_webcompy-worker/isolated-1234abcd.py"
+    assert spawned.config == {
+        "files": {"https://example.test/only.py": "./only.py"},
+        "sync_main_only": True,
+        "experimental_create_proxy": "auto",
+    }
+
+    worker_none_cfg = WebWorker("isolated", script="/custom.py", config=None, inherit_config=False)
+    conn2, spawned2 = await _spawn_and_complete(port, worker_none_cfg, workers, channels)
+    await conn2.close()
+    assert spawned2.config == {
+        "sync_main_only": True,
+        "experimental_create_proxy": "auto",
+    }
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_absent_py_config_degrades_to_empty_base(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        has_py_config=False,
+        mpy_config=json.dumps({"files": {"/should_not_inherit.py": "./bad.py"}, "packages": ["bad-mpy-pkg"]}),
+        worker_configs_meta=json.dumps(
+            {
+                "compute": {
+                    "interpreter": "/_pyscript/pyodide/pyodide.mjs",
+                    "files": {"/worker.zip": "./*"},
+                }
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+    worker = WebWorker("compute", script="/workers/compute.py", config={"packages": ["numpy"]})
+
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+
+    assert spawned.config == {
+        "interpreter": "https://example.test/_pyscript/pyodide/pyodide.mjs",
+        "files": {"https://example.test/worker.zip": "./*"},
+        "packages": ["numpy"],
+        "sync_main_only": True,
+        "experimental_create_proxy": "auto",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "bad_meta",
+    [
+        "{not-json",
+        '["compute"]',
+        json.dumps({"compute": None}),
+        json.dumps({"compute": "invalid"}),
+        json.dumps({"compute": ["numpy"]}),
+    ],
+)
+async def test_browser_worker_port_malformed_worker_configs_meta_errors_name_worker(
+    monkeypatch: pytest.MonkeyPatch,
+    bad_meta: str,
+) -> None:
+    bw_mod, _proxies, _channels, _workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        has_py_config=False,
+        worker_configs_meta=bad_meta,
+    )
+    port = bw_mod.BrowserWorkerPort()
+
+    with pytest.raises(WebComPyException, match="compute"):
+        await port.spawn(_FakeDescriptor(name="compute", script="/workers/compute.py"))
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_validates_config_fields_and_descriptor_inherit_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    port = bw_mod.BrowserWorkerPort()
+
+    custom_descriptor = _FakeDescriptor(name="w", script="/w.py", config={"packages": ["numpy"]})
+    conn, spawned = await _spawn_and_complete(port, custom_descriptor, workers, channels)
+    await conn.close()
+    assert spawned.config["files"] == {"https://example.test/_webcompy-app-package/webcompy.zip": "./_wc_fw/*"}
+    assert spawned.config["packages"] == [
+        "https://example.test/_webcompy-app-package/webcompy-0.1.0-py3-none-any.whl",
+        "numpy",
+    ]
+
+    with pytest.raises(WebComPyException, match="packages"):
+        await port.spawn(_FakeDescriptor(name="w", script="/w.py", config={"packages": "numpy"}))
+
+    with pytest.raises(WebComPyException, match="files"):
+        await port.spawn(_FakeDescriptor(name="w", script="/w.py", config={"files": ["bad"]}))
+
+    bad_descriptor = SimpleNamespace(
+        name="w",
+        script="/w.py",
+        entrypoint="",
+        config=None,
+        inherit_config="yes",
+    )
+    with pytest.raises(WebComPyException, match="inherit_config"):
+        await port.spawn(bad_descriptor)  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_handles_jsnull_query_selector_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    class _FakeJsNull:
+        def __bool__(self) -> bool:
+            return False
+
+    fake_jsnull = _FakeJsNull()
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    monkeypatch.setattr(
+        bw_mod._raw_browser.pyscript.ffi,
+        "is_none",
+        lambda obj: obj is None or obj is fake_jsnull,
+        raising=False,
+    )
+    monkeypatch.setattr(bw_mod._raw_browser.document, "querySelector", lambda _sel: fake_jsnull)
+
+    port = bw_mod.BrowserWorkerPort()
+    worker = WebWorker("no-meta", script="/workers/no_meta.py", config={"packages": ["numpy"]})
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+    assert spawned.config == {
+        "packages": ["numpy"],
+        "sync_main_only": True,
+        "experimental_create_proxy": "auto",
+    }
+
+    with pytest.raises(WebComPyException, match="no-meta"):
+        await port.spawn(WebWorker("no-meta", entrypoint="app.workers:no_meta"))
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_layer_clearing_and_field_validation_edge_cases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps(
+            {
+                "files": {
+                    "/_webcompy-app-package/webcompy.zip": "./_wc_fw/*",
+                    "/_webcompy-app-package/app.zip": "./*",
+                },
+                "js_modules": {
+                    "main": {"/a.js": "modA", "/b.js": "modB"},
+                    "worker": {"/w.js": "modW"},
+                },
+            }
+        ),
+        worker_configs_meta=json.dumps(
+            {
+                "clear-keys": {
+                    "files": {"/_webcompy-app-package/app.zip": None},
+                    "js_modules": {"main": {"/a.js": None}, "worker": {"/w.js": None}},
+                },
+                "clear-whole": {
+                    "files": None,
+                    "js_modules": None,
+                },
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+
+    w1 = WebWorker(
+        "clear-keys",
+        script="/workers/clear_keys.py",
+        config={"js_modules": {"main": {"/c.js": "modC"}}},
+    )
+    conn1, spawned1 = await _spawn_and_complete(port, w1, workers, channels)
+    await conn1.close()
+    assert spawned1.config["files"] == {
+        "https://example.test/_webcompy-app-package/webcompy.zip": "./_wc_fw/*",
+    }
+    assert spawned1.config["js_modules"] == {
+        "main": {
+            "https://example.test/b.js": "modB",
+            "https://example.test/c.js": "modC",
+        }
+    }
+
+    w2 = WebWorker("clear-whole", script="/workers/clear_whole.py")
+    conn2, spawned2 = await _spawn_and_complete(port, w2, workers, channels)
+    await conn2.close()
+    assert "files" not in spawned2.config
+    assert "js_modules" not in spawned2.config
+
+    for bad_cfg in (
+        {"interpreter": 123},
+        {"lockFileURL": ["bad"]},
+        {"js_modules": ["not-a-mapping"]},
+        {"packages": bytearray(b"numpy")},
+    ):
+        with pytest.raises(WebComPyException):
+            await port.spawn(WebWorker("bad-cfg", script="/w.py", config=bad_cfg))
+
+    for bad_page_cfg in ("{invalid json", '["not-an-object"]'):
+        _install_page_elements(monkeypatch, bw_mod, py_config=bad_page_cfg)
+        with pytest.raises(WebComPyException):
+            await port.spawn(WebWorker("bad-page", script="/w.py"))

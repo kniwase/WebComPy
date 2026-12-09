@@ -1181,7 +1181,13 @@ Format raw HTML for readable output.
 
 ```python
 class InProcessWorkerConnection(WorkerConnection):
-    def __init__(self, port: InProcessWorkerPort, worker: WebWorker) -> None
+    def __init__(
+        self,
+        port: InProcessWorkerPort,
+        worker: WebWorker,
+        *,
+        worker_name: str | None = None,
+    ) -> None
 ```
 
 Key: `webcompy_testing._worker:InProcessWorkerConnection` · Exports: `from webcompy_testing import InProcessWorkerConnection`
@@ -1194,6 +1200,7 @@ Drives the real `webcompy.worker` binary sidecar framing and `webcompy.rpc._disp
 
 - `port`: Owning `InProcessWorkerPort` tracking connection state.
 - `worker`: Target `WebWorker` declaration handling inbound calls.
+- `worker_name`: Optional registered or descriptor name exposed by `worker_name` when spawning aliased workers. Defaults to `worker.name`.
 
 **Attributes:**
 
@@ -1295,24 +1302,30 @@ Return the logical name of the backing worker.
 
 ```python
 class InProcessWorkerPort(WorkerPort):
-    def __init__(self, *, noop: bool = False) -> None
+    def __init__(self, *, noop: bool = False, resolve_entrypoints: bool = False) -> None
 ```
 
 Key: `webcompy_testing._worker:InProcessWorkerPort` · Exports: `from webcompy_testing import InProcessWorkerPort`
 
 In-process `WorkerPort` executing `WebWorker` handlers directly.
 
-Tracks spawned worker names, maintains open connections, allows overriding worker declarations via `register`, and simulates worker crashes via `fail_worker`.
+Tracks spawned worker names, maintains open connections, allows overriding or resolving worker declarations via `register` and `register_entrypoint`, and simulates worker crashes via `fail_worker`.
 
 **Args:**
 
 - `noop`: When `True`, behave like SSR no-op mode without running frames.
+- `resolve_entrypoints`: When `True`, lazily import and register unbound or descriptor-only `entrypoint` specifications during `spawn` when no override is already registered.
 
 **Attributes:**
 
 - `noop`: Whether this port runs in SSR no-op mode.
+- `resolve_entrypoints`: Whether unbound entrypoints are resolved lazily on first `spawn`.
 - `spawn_calls`: Recorded worker names requested via `spawn`.
 - `active_connections`: Currently open in-process worker connections.
+
+**Raises:**
+
+- `TypeError`: If `resolve_entrypoints` is not a `bool`.
 
 #### Members
 
@@ -1350,6 +1363,31 @@ Register a `WebWorker` declaration for in-process spawning.
 
 - `worker`: Worker instance providing bound procedures and name.
 
+**`register_entrypoint`** (method)
+
+```python
+def register_entrypoint(
+    self,
+    target: str | WorkerDescriptor,
+    *,
+    name: str | None = None,
+) -> WebWorker
+```
+
+Import and register a `WebWorker` resolved from an entrypoint.
+
+**Args:**
+
+- `target`: Either a `"<module>:<attr>"` entrypoint string or a `WorkerDescriptor` carrying `entrypoint`.
+- `name`: Optional registration name overriding the descriptor or resolved worker's name.
+
+**Returns:** The imported and registered `WebWorker` instance.
+
+**Raises:**
+
+- `ValueError`: If `name` or the resolved registration name is empty.
+- `WebComPyException`: If the entrypoint specification is invalid, cannot be imported, or does not resolve to a `WebWorker`.
+
 **`spawn`** (async_method)
 
 ```python
@@ -1366,7 +1404,7 @@ Spawn an in-process connection to `worker`.
 
 **Raises:**
 
-- `WebComPyException`: If `worker.name` is not registered and `worker` is not a `WebWorker`.
+- `WebComPyException`: If `worker.name` cannot be resolved to a `WebWorker` or entrypoint resolution fails.
 
 ### mock_app_run
 

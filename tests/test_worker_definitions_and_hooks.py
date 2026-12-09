@@ -60,6 +60,16 @@ def test_webworker_and_registry_validation() -> None:
     with pytest.raises(ValueError, match="non-empty"):
         WebWorker("   ")
 
+    default_worker = WebWorker("default-cfg")
+    assert default_worker.inherit_config is True
+
+    replace_worker = WebWorker("replace-cfg", config={"packages": ["numpy"]}, inherit_config=False)
+    assert replace_worker.inherit_config is False
+
+    for invalid_inherit in (1, 0, "yes", None):
+        with pytest.raises(TypeError, match="inherit_config"):
+            WebWorker("bad-inherit", inherit_config=invalid_inherit)  # type: ignore[arg-type]
+
     registry = WorkerRegistry()
     w1 = WebWorker("a")
     w2 = WebWorker("a")

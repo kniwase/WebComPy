@@ -11,7 +11,9 @@ class WorkerDescriptor(Protocol):
     """Minimal structural description of a Web Worker target.
 
     Allows port implementations to spawn workers without importing concrete
-    worker definition classes from the worker runtime subpackage.
+    worker definition classes from the worker runtime subpackage. Custom
+    implementations may optionally expose a boolean ``inherit_config`` attribute
+    (defaulting to ``True`` when omitted).
 
     Attributes:
         name: Logical unique name identifying the worker.

@@ -1702,6 +1702,7 @@ class WebWorker:
         script: str | None = None,
         entrypoint: str = '',
         config: Mapping[str, Any] | None = None,
+        inherit_config: bool = True,
     ) -> None
 ```
 
@@ -1709,7 +1710,7 @@ Key: `webcompy.worker._definition:WebWorker` · Exports: `from webcompy import W
 
 Declaration and local RPC contract registry for a dedicated Web Worker.
 
-A `WebWorker` identifies a logical background worker by unique `name`, tracks optional worker entry configuration (`script`, `entrypoint`, `config`), and owns a dedicated `ProcedureRegistry` where `Procedure` and `StreamingProcedure` contracts are bound.
+A `WebWorker` identifies a logical background worker by unique `name`, tracks optional worker entry configuration (`script`, `entrypoint`, `config`, `inherit_config`), and owns a dedicated `ProcedureRegistry` where `Procedure` and `StreamingProcedure` contracts are bound.
 
 **Args:**
 
@@ -1717,6 +1718,7 @@ A `WebWorker` identifies a logical background worker by unique `name`, tracks op
 - `script`: Worker entry script URL or path loaded in browser runtimes.
 - `entrypoint`: Dotted import specification of the worker handler module.
 - `config`: Optional PyScript configuration mapping passed to `PyWorker`.
+- `inherit_config`: Whether to merge inherited base runtime configuration and page worker config metadata underneath `config` (`True`), or replace inherited configuration completely (`False`).
 
 **Attributes:**
 
@@ -1724,11 +1726,13 @@ A `WebWorker` identifies a logical background worker by unique `name`, tracks op
 - `script`: Configured worker script URL or `None`.
 - `entrypoint`: Dotted import specification of the worker handler module.
 - `config`: Optional PyScript worker configuration mapping or `None`.
+- `inherit_config`: Whether inherited runtime and metadata configuration is merged underneath `config`.
 - `rpc`: Dedicated `ProcedureRegistry` holding bound contracts.
 
 **Raises:**
 
 - `ValueError`: If `name` is not a non-empty string.
+- `TypeError`: If `inherit_config` is not a `bool`.
 
 #### Members
 
@@ -1769,6 +1773,15 @@ def entrypoint(self) -> str
 ```
 
 Return the dotted worker handler entrypoint specification.
+
+**`inherit_config`** (property)
+
+```python
+@property
+def inherit_config(self) -> bool
+```
+
+Return whether inherited runtime and metadata configuration is merged.
 
 **`name`** (property)
 
