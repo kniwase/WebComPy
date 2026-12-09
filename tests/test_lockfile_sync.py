@@ -742,3 +742,165 @@ class TestWorkerLockfileSyncAndCommands:
         )
         with pytest.raises(WebComPyCliException, match="non-empty strings"):
             resolve_worker_dependencies(cfg, app=app)
+
+
+class TestWorkerExternalPackageLayout:
+    def _make_app(self, app_dir, worker_name="chart", entrypoint=None, script="worker.py"):
+        from webcompy.app import WebComPyApp
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.worker import WebWorker
+
+        @define_component()
+        def LayoutRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        app_dir.mkdir(parents=True, exist_ok=True)
+        (app_dir / "__init__.py").write_text("", encoding="utf-8")
+        app = WebComPyApp(root_component=LayoutRoot)
+        if entrypoint is not None:
+            app.workers.register(WebWorker(worker_name, entrypoint=entrypoint))
+        else:
+            app.workers.register(WebWorker(worker_name, script=script))
+        fake_mod = types.SimpleNamespace(__file__=str(app_dir / "app.py"), app=app)
+        return app, fake_mod
+
+    def test_discovers_direct_src_and_flat_layouts(self, tmp_path):
+        from webcompy_cli._lockfile_sync import resolve_worker_package_layouts
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        app_dir = tmp_path / "workspace" / "main_app"
+        app, fake_mod = self._make_app(app_dir, worker_name="direct", entrypoint="ext_direct.entry:worker")
+        from webcompy.worker import WebWorker
+
+        app.workers.register(WebWorker("src_w", entrypoint="ext_src.entry:worker"))
+        app.workers.register(WebWorker("flat_w", entrypoint="ext_flat.entry:worker"))
+
+        # Direct package with workspace pyproject.toml in ancestor (must NOT be stolen)
+        (tmp_path / "workspace" / "pyproject.toml").write_text('[project]\nname = "ws"\ndependencies = ["rich"]\n')
+        direct_dir = tmp_path / "workspace" / "ext_direct"
+        direct_dir.mkdir()
+        (direct_dir / "__init__.py").write_text("", encoding="utf-8")
+
+        # Direct package inside isolated src/ project root (SHOULD find enclosing pyproject.toml)
+        isolated_root = tmp_path / "isolated_proj"
+        (isolated_root / "src" / "ext_src").mkdir(parents=True)
+        (isolated_root / "src" / "ext_src" / "__init__.py").write_text("", encoding="utf-8")
+        (isolated_root / "pyproject.toml").write_text('[project]\nname = "ext-src"\n')
+
+        # Flat layout with tests/ ignored
+        flat_root = tmp_path / "flat_proj"
+        (flat_root / "ext_flat").mkdir(parents=True)
+        (flat_root / "ext_flat" / "__init__.py").write_text("", encoding="utf-8")
+        (flat_root / "tests").mkdir()
+        (flat_root / "tests" / "__init__.py").write_text("", encoding="utf-8")
+        (flat_root / "pyproject.toml").write_text('[project]\nname = "ext-flat"\n')
+
+        cfg = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={
+                "direct": WorkerBuildConfig(package_path="../ext_direct"),
+                "src_w": WorkerBuildConfig(package_path=isolated_root),
+                "flat_w": WorkerBuildConfig(package_path=flat_root),
+            },
+        )
+        layouts = resolve_worker_package_layouts(cfg, app=app)
+        assert layouts["direct"].pkg_name == "ext_direct"
+        assert layouts["direct"].pkg_dir == direct_dir.resolve()
+        assert layouts["direct"].pyproject_path is None
+
+        assert layouts["src_w"].pkg_name == "ext_src"
+        assert layouts["src_w"].pkg_dir == (isolated_root / "src" / "ext_src").resolve()
+        assert layouts["src_w"].pyproject_path == (isolated_root / "pyproject.toml").resolve()
+
+        assert layouts["flat_w"].pkg_name == "ext_flat"
+        assert layouts["flat_w"].pkg_dir == (flat_root / "ext_flat").resolve()
+        assert layouts["flat_w"].pyproject_path == (flat_root / "pyproject.toml").resolve()
+
+    def test_disambiguates_multiple_packages_by_entrypoint_and_project_name(self, tmp_path):
+        from webcompy_cli._lockfile_sync import resolve_worker_package_layouts
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        app_dir = tmp_path / "main_app"
+        multi_root = tmp_path / "multi_worker"
+        (multi_root / "src" / "alpha_pkg").mkdir(parents=True)
+        (multi_root / "src" / "alpha_pkg" / "__init__.py").write_text("", encoding="utf-8")
+        (multi_root / "src" / "beta_pkg").mkdir(parents=True)
+        (multi_root / "src" / "beta_pkg" / "__init__.py").write_text("", encoding="utf-8")
+        (multi_root / "pyproject.toml").write_text('[project]\nname = "beta-pkg"\n')
+
+        # Disambiguate by entrypoint
+        app1, mod1 = self._make_app(app_dir, worker_name="chart", entrypoint="alpha_pkg.worker:w")
+        cfg1 = WebComPyBuildConfig(mod1, dependencies=[], workers={"chart": WorkerBuildConfig(package_path=multi_root)})
+        layouts1 = resolve_worker_package_layouts(cfg1, app=app1)
+        assert layouts1["chart"].pkg_name == "alpha_pkg"
+
+        # Disambiguate by [project].name when entrypoint uses script instead
+        app2, mod2 = self._make_app(app_dir, worker_name="chart", script="chart.py")
+        cfg2 = WebComPyBuildConfig(mod2, dependencies=[], workers={"chart": WorkerBuildConfig(package_path=multi_root)})
+        layouts2 = resolve_worker_package_layouts(cfg2, app=app2)
+        assert layouts2["chart"].pkg_name == "beta_pkg"
+
+        # Reject ambiguous when neither disambiguates
+        (multi_root / "pyproject.toml").unlink()
+        with pytest.raises(WebComPyCliException, match="multiple ambiguous packages"):
+            resolve_worker_package_layouts(cfg2, app=app2)
+
+    def test_rejects_overlap_reserved_names_and_native_binaries(self, tmp_path):
+        from webcompy_cli._lockfile_sync import resolve_worker_package_layouts
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        ws = tmp_path / "ws"
+        app_dir = ws / "main_app"
+        app, fake_mod = self._make_app(app_dir, worker_name="chart", entrypoint="ext.w:worker")
+
+        # 1. Self / child / parent overlap with app_package_path
+        child_dir = app_dir / "nested_worker"
+        child_dir.mkdir(parents=True)
+        (child_dir / "__init__.py").write_text("", encoding="utf-8")
+        for bad_path in [".", "./nested_worker", ".."]:
+            cfg = WebComPyBuildConfig(
+                fake_mod,
+                dependencies=[],
+                workers={"chart": WorkerBuildConfig(package_path=bad_path)},
+            )
+            with pytest.raises(WebComPyCliException, match="overlaps"):
+                resolve_worker_package_layouts(cfg, app=app)
+
+        # 2. Collision with "webcompy"
+        wc_dir = tmp_path / "webcompy"
+        wc_dir.mkdir()
+        (wc_dir / "__init__.py").write_text("", encoding="utf-8")
+        cfg_wc = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path=wc_dir)},
+        )
+        with pytest.raises(WebComPyCliException, match="collides"):
+            resolve_worker_package_layouts(cfg_wc, app=app)
+
+        # 3. Collision with main app_package_path.name
+        dup_app_dir = tmp_path / "other" / "main_app"
+        dup_app_dir.mkdir(parents=True)
+        (dup_app_dir / "__init__.py").write_text("", encoding="utf-8")
+        cfg_dup = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path=dup_app_dir)},
+        )
+        with pytest.raises(WebComPyCliException, match="collides"):
+            resolve_worker_package_layouts(cfg_dup, app=app)
+
+        # 4. Native extension rejection (.so / .pyd / .dylib)
+        native_dir = tmp_path / "native_ext"
+        native_dir.mkdir()
+        (native_dir / "__init__.py").write_text("", encoding="utf-8")
+        (native_dir / "_fast.cpython-312-x86_64-linux-gnu.so").write_bytes(b"\x7fELF")
+        cfg_native = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path=native_dir)},
+        )
+        with pytest.raises(WebComPyCliException, match="pure Python"):
+            resolve_worker_package_layouts(cfg_native, app=app)

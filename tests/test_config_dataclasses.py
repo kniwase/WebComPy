@@ -474,7 +474,7 @@ class TestWorkerBuildConfig:
         finally:
             sys.modules.pop(mod_name, None)
 
-    def test_resolve_worker_dependencies_rejects_package_path(self, tmp_path):
+    def test_resolve_worker_dependencies_validates_missing_and_valid_package_path(self, tmp_path):
         import sys
 
         from webcompy_cli._exception import WebComPyCliException
@@ -483,13 +483,23 @@ class TestWorkerBuildConfig:
 
         mod, mod_name = self._make_worker_app_module(tmp_path)
         try:
-            config = WebComPyBuildConfig(
+            missing_config = WebComPyBuildConfig(
                 app_module=mod,
                 dependencies=[],
                 workers={"chart": WorkerBuildConfig(package_path="../worker_pkg")},
             )
             with pytest.raises(WebComPyCliException, match="package_path"):
-                resolve_worker_dependencies(config, app=mod.app)
+                resolve_worker_dependencies(missing_config, app=mod.app)
+
+            ext_dir = tmp_path / "worker_pkg"
+            ext_dir.mkdir()
+            (ext_dir / "__init__.py").write_text("", encoding="utf-8")
+            valid_config = WebComPyBuildConfig(
+                app_module=mod,
+                dependencies=[],
+                workers={"chart": WorkerBuildConfig(package_path="../worker_pkg")},
+            )
+            assert resolve_worker_dependencies(valid_config, app=mod.app) == {"chart": []}
         finally:
             sys.modules.pop(mod_name, None)
 
