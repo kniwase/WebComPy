@@ -38,36 +38,200 @@ def _arraybuffers_to_bytes(js_browser: Any, raw_buffers: Any) -> tuple[bytes, ..
     return tuple(result)
 
 
-def _normalize_worker_config(js_browser: Any, raw_config: Mapping[str, Any] | None) -> dict[str, Any]:
-    if raw_config is not None:
-        base: dict[str, Any] = dict(raw_config)
-    else:
-        base = {}
-        py_script = js_browser.document.querySelector('script[type="py"][config]')
-        if py_script is not None:
-            attr = py_script.getAttribute("config")
-            if isinstance(attr, str) and attr.strip():
-                base = dict(json.loads(attr))
+def _abs_url(url: str, origin: str) -> str:
+    return f"{origin}{url}" if url.startswith("/") and not url.startswith("//") else url
 
-    origin = str(js_browser.window.location.origin).rstrip("/")
 
-    def _abs_url(url: str) -> str:
-        return f"{origin}{url}" if url.startswith("/") else url
+def _read_base_worker_config(js_browser: Any) -> dict[str, Any]:
+    py_script = js_browser.document.querySelector('script[type="py"][config]')
+    if py_script is None:
+        return {}
+    attr = py_script.getAttribute("config")
+    if not isinstance(attr, str) or not attr.strip():
+        return {}
+    try:
+        parsed = json.loads(attr)
+    except (ValueError, TypeError) as exc:
+        raise WebComPyException(f'Invalid page <script type="py" config> JSON: {exc}') from exc
+    if not isinstance(parsed, Mapping):
+        raise WebComPyException('Page <script type="py" config> payload must be a JSON object.')
+    return dict(parsed)
 
-    cfg: dict[str, Any] = {}
-    for key, value in base.items():
-        if key in ("interpreter", "lockFileURL") and isinstance(value, str):
-            cfg[key] = _abs_url(value)
-        elif key == "packages" and isinstance(value, (list, tuple)):
-            cfg[key] = [_abs_url(str(pkg)) for pkg in value]
-        elif key == "files" and isinstance(value, Mapping):
-            cfg[key] = {_abs_url(str(src)): str(dst) for src, dst in value.items()}
+
+def _read_worker_config_meta(js_browser: Any, worker_name: str) -> Mapping[str, Any] | None:
+    meta = js_browser.document.querySelector('meta[name="webcompy-worker-configs"]')
+    if meta is None:
+        return None
+    raw_content = meta.getAttribute("content")
+    if not isinstance(raw_content, str) or not raw_content.strip():
+        return None
+    try:
+        mapping = json.loads(raw_content)
+    except (ValueError, TypeError) as exc:
+        raise WebComPyException(
+            f'WebWorker {worker_name!r} cannot resolve config: invalid <meta name="webcompy-worker-configs"> JSON ({exc}).'
+        ) from exc
+    if not isinstance(mapping, Mapping):
+        raise WebComPyException(
+            f"WebWorker {worker_name!r} cannot resolve config: "
+            '<meta name="webcompy-worker-configs"> payload must be a JSON object.'
+        )
+    if worker_name not in mapping:
+        return None
+    entry = mapping[worker_name]
+    if not isinstance(entry, Mapping):
+        raise WebComPyException(
+            f"WebWorker {worker_name!r} cannot resolve config: "
+            'entry in <meta name="webcompy-worker-configs"> must be a JSON object.'
+        )
+    return entry
+
+
+def _normalize_config_layer(
+    raw: Mapping[str, Any],
+    origin: str,
+    *,
+    worker_name: str = "",
+) -> dict[str, Any]:
+    prefix = f"WebWorker {worker_name!r} " if worker_name else ""
+    if not isinstance(raw, Mapping):
+        raise WebComPyException(f"{prefix}config must be a mapping.")
+    normalized: dict[str, Any] = {}
+    for key, value in raw.items():
+        if key in ("interpreter", "lockFileURL"):
+            if value is None:
+                normalized[key] = None
+            elif isinstance(value, str):
+                normalized[key] = _abs_url(value, origin)
+            else:
+                raise WebComPyException(f"{prefix}config field {key!r} must be a string or None.")
+        elif key == "packages":
+            if value is None:
+                normalized[key] = None
+            elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+                normalized[key] = [_abs_url(str(pkg), origin) for pkg in value]
+            else:
+                raise WebComPyException(f"{prefix}config field 'packages' must be a sequence.")
+        elif key == "files":
+            if value is None:
+                normalized[key] = None
+            elif isinstance(value, Mapping):
+                normalized[key] = {
+                    _abs_url(str(src), origin): (None if dst is None else str(dst)) for src, dst in value.items()
+                }
+            else:
+                raise WebComPyException(f"{prefix}config field 'files' must be a mapping.")
+        elif key == "js_modules":
+            if value is None:
+                normalized[key] = None
+            elif isinstance(value, Mapping):
+                norm_js: dict[str, Any] = {}
+                for sub_key, sub_val in value.items():
+                    if sub_val is None:
+                        norm_js[str(sub_key)] = None
+                    elif isinstance(sub_val, Mapping):
+                        norm_js[str(sub_key)] = {_abs_url(str(src), origin): mod for src, mod in sub_val.items()}
+                    else:
+                        norm_js[str(sub_key)] = sub_val
+                normalized[key] = norm_js
+            else:
+                raise WebComPyException(f"{prefix}config field 'js_modules' must be a mapping.")
         else:
-            cfg[key] = value
+            normalized[key] = value
+    return normalized
 
-    cfg.setdefault("sync_main_only", True)
-    cfg.setdefault("experimental_create_proxy", "auto")
-    return cfg
+
+def _merge_config_layers(
+    layers: Sequence[Mapping[str, Any]],
+    origin: str,
+    *,
+    worker_name: str = "",
+) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    for raw_layer in layers:
+        layer = _normalize_config_layer(raw_layer, origin, worker_name=worker_name)
+        for key, value in layer.items():
+            if key == "files":
+                if value is None:
+                    merged.pop("files", None)
+                else:
+                    merged_files = dict(merged.get("files", {}))
+                    for src, dst in value.items():
+                        if dst is None:
+                            merged_files.pop(src, None)
+                        else:
+                            merged_files[src] = dst
+                    if merged_files or not value:
+                        merged["files"] = merged_files
+                    else:
+                        merged.pop("files", None)
+            elif key == "js_modules":
+                if value is None:
+                    merged.pop("js_modules", None)
+                else:
+                    existing_js = merged.get("js_modules")
+                    merged_js = dict(existing_js) if isinstance(existing_js, Mapping) else {}
+                    for sub_key, sub_val in value.items():
+                        if sub_val is None:
+                            merged_js.pop(sub_key, None)
+                        elif isinstance(sub_val, Mapping) and isinstance(merged_js.get(sub_key), Mapping):
+                            sub_merged = dict(merged_js[sub_key])
+                            for mod_src, mod_name in sub_val.items():
+                                if mod_name is None:
+                                    sub_merged.pop(mod_src, None)
+                                else:
+                                    sub_merged[mod_src] = mod_name
+                            if sub_merged or not sub_val:
+                                merged_js[sub_key] = sub_merged
+                            else:
+                                merged_js.pop(sub_key, None)
+                        elif isinstance(sub_val, Mapping):
+                            sub_cleaned = {k: v for k, v in sub_val.items() if v is not None}
+                            if sub_cleaned or not sub_val:
+                                merged_js[sub_key] = sub_cleaned
+                        else:
+                            merged_js[sub_key] = sub_val
+                    if merged_js or not value:
+                        merged["js_modules"] = merged_js
+                    else:
+                        merged.pop("js_modules", None)
+            elif key == "packages":
+                if value is None:
+                    merged.pop("packages", None)
+                else:
+                    existing_pkgs = merged.get("packages", [])
+                    merged["packages"] = list(dict.fromkeys([*existing_pkgs, *value]))
+            elif value is None:
+                merged.pop(key, None)
+            else:
+                merged[key] = value
+
+    if "packages" in merged and not merged["packages"]:
+        del merged["packages"]
+    merged.setdefault("sync_main_only", True)
+    merged.setdefault("experimental_create_proxy", "auto")
+    return merged
+
+
+def _normalize_worker_config(
+    js_browser: Any,
+    raw_config: Mapping[str, Any] | None,
+    *,
+    meta_config: Mapping[str, Any] | None = None,
+    inherit_config: bool = True,
+    worker_name: str = "",
+) -> dict[str, Any]:
+    origin = str(js_browser.window.location.origin).rstrip("/")
+    layers: list[Mapping[str, Any]] = []
+    if inherit_config:
+        base = _read_base_worker_config(js_browser)
+        if base:
+            layers.append(base)
+        if meta_config is not None:
+            layers.append(meta_config)
+    if raw_config is not None:
+        layers.append(raw_config)
+    return _merge_config_layers(layers, origin, worker_name=worker_name)
 
 
 def _teardown_worker_resources(py_worker: Any, port1: Any, proxies: list[Any]) -> None:
@@ -246,24 +410,39 @@ class BrowserWorkerPort(WorkerPort):
 
         Uses ``worker.script`` directly when non-empty, or falls back to resolving
         ``worker.name`` from ``<meta name="webcompy-workers">`` in the document.
+        When ``inherit_config`` is ``True`` (the default), merges base page
+        configuration, any per-worker entry in
+        ``<meta name="webcompy-worker-configs">``, and ``worker.config`` in
+        ascending precedence; when ``inherit_config`` is ``False``, only
+        ``worker.config`` is normalized.
 
         Args:
             worker: Worker descriptor providing ``name``, optional ``script``,
-                and ``config``.
+                ``config``, and optional ``inherit_config``.
 
         Returns:
             Connected :class:`BrowserWorkerConnection`.
 
         Raises:
-            WebComPyException: If the worker script URL cannot be resolved or
-                worker initialization fails.
+            WebComPyException: If the worker script URL or configuration cannot
+                be resolved or worker initialization fails.
 
         """
         raw_script = self._resolve_worker_script_url(worker)
         if not raw_script:
             raise WebComPyException(f"WebWorker {worker.name!r} requires a script URL in the browser")
+        inherit_config = getattr(worker, "inherit_config", True)
+        if not isinstance(inherit_config, bool):
+            raise WebComPyException(f"WebWorker {worker.name!r} inherit_config must be a bool")
         script_url = str(self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href)
-        cfg = _normalize_worker_config(self._browser, worker.config)
+        meta_config = _read_worker_config_meta(self._browser, worker.name) if inherit_config else None
+        cfg = _normalize_worker_config(
+            self._browser,
+            worker.config,
+            meta_config=meta_config,
+            inherit_config=inherit_config,
+            worker_name=worker.name,
+        )
         ffi = self._browser.pyscript.ffi
         py_worker = self._browser.pyscript.PyWorker(  # type: ignore[attr-defined]
             script_url,
