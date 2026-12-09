@@ -1266,6 +1266,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "WEBCOMPY_PREBUILT_DIR_ENV",
             "WebComPyBuildConfig",
             "WebComPyServerConfig",
+            "WorkerBuildConfig",
             "Typed RPC (Client & Server)",
             "add_rpc_middleware",
             "batch",
