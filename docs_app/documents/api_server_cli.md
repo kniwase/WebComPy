@@ -905,21 +905,21 @@ class WorkerBuildConfig:
 
 Key: `webcompy_cli.config._build_config:WorkerBuildConfig` · Exports: `from webcompy_cli.config import WorkerBuildConfig`
 
-Build-time dependency configuration for a single registered Web Worker.
+Build-time configuration for a single registered Web Worker.
 
-Allows isolating worker-specific third-party packages from the main-thread bundle so main startup can remain free of unused dependencies.
+Allows isolating worker-specific code and third-party packages from the main-thread bundle so main startup can remain free of worker-only imports and unused dependencies.
 
 **Args:**
 
-- `dependencies`: Explicit package names required by the worker, or `None` to omit explicit list declarations. Mutually exclusive with `dependencies_from`.
-- `dependencies_from`: Optional dependency group name in `pyproject.toml` (`[project.optional-dependencies.<group>]`) to resolve worker packages from. Mutually exclusive with `dependencies`.
-- `package_path`: Reserved filesystem path to an external worker package. Not yet supported in build resolution and raises an error when provided.
+- `dependencies`: Explicit package names required by the worker, or `None` to resolve from `dependencies_from`, the worker's own `pyproject.toml` (when `package_path` is set), or an empty list. Mutually exclusive with `dependencies_from`.
+- `dependencies_from`: Optional dependency group name in `pyproject.toml` (`[project.optional-dependencies.<group>]`) to resolve worker packages from. When `package_path` is set, reads from the external worker's `pyproject.toml`; otherwise reads from the main project's `pyproject.toml`. Mutually exclusive with `dependencies`.
+- `package_path`: Path to an external pure-Python worker package directory or project root (containing `__init__.py`, `src/<pkg>/`, or a flat `<pkg>/` layout). Relative paths resolve against `WebComPyBuildConfig.app_package_path`. Native extensions (`.so`, `.pyd`, `.dylib`), overlaps with `app_package_path`, and package names matching `webcompy` or the main application package are rejected.
 
 **Attributes:**
 
 - `dependencies`: Explicit worker package names, or `None`.
 - `dependencies_from`: Optional `pyproject.toml` group name, or `None`.
-- `package_path`: Reserved external worker package path, or `None`.
+- `package_path`: External worker package path, or `None`.
 
 ## Typed RPC (Client & Server)
 
