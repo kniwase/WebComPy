@@ -3,12 +3,50 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
+import keyword
 from collections.abc import Callable, Sequence
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
 from webcompy.worker._definition import WebWorker
 from webcompy.worker._runtime import WorkerServer
+
+
+def _parse_and_load_entrypoint(entrypoint: str) -> WebWorker:
+    if not isinstance(entrypoint, str):
+        raise WebComPyException(f"Invalid worker entrypoint {entrypoint!r}: expected '<module>:<attr>' notation.")
+    raw = entrypoint.strip()
+    if not raw or raw.count(":") != 1:
+        raise WebComPyException(f"Invalid worker entrypoint {entrypoint!r}: expected '<module>:<attr>' notation.")
+    module_name, attr_path = raw.split(":", 1)
+    if not module_name or not attr_path:
+        raise WebComPyException(
+            f"Invalid worker entrypoint {entrypoint!r}: module and attribute names must be non-empty."
+        )
+    mod_parts = module_name.split(".")
+    attr_parts = attr_path.split(".")
+    if not all(part.isidentifier() and not keyword.iskeyword(part) for part in (*mod_parts, *attr_parts)):
+        raise WebComPyException(
+            f"Invalid worker entrypoint {entrypoint!r}: every module and attribute segment must be a valid Python identifier."
+        )
+    try:
+        mod = importlib.import_module(module_name)
+    except Exception as exc:
+        raise WebComPyException(f"Failed to import worker entrypoint module {module_name!r}: {exc}") from exc
+    target: object = mod
+    for part in attr_parts:
+        try:
+            target = getattr(target, part)
+        except AttributeError as exc:
+            raise WebComPyException(
+                f"Worker entrypoint {entrypoint!r} missing attribute {part!r} on {type(target).__name__}."
+            ) from exc
+    if not isinstance(target, WebWorker):
+        raise WebComPyException(
+            f"Worker entrypoint {entrypoint!r} resolved to {type(target).__name__}, expected WebWorker."
+        )
+    return target
 
 
 class InProcessWorkerConnection(WorkerConnection):
@@ -152,21 +190,33 @@ class InProcessWorkerPort(WorkerPort):
     """In-process ``WorkerPort`` executing ``WebWorker`` handlers directly.
 
     Tracks spawned worker names, maintains open connections, allows overriding
-    worker declarations via :meth:`register`, and simulates worker crashes via
+    or resolving worker declarations via :meth:`register` and
+    :meth:`register_entrypoint`, and simulates worker crashes via
     :meth:`fail_worker`.
 
     Args:
         noop: When ``True``, behave like SSR no-op mode without running frames.
+        resolve_entrypoints: When ``True``, lazily import and register unbound
+            or descriptor-only ``entrypoint`` specifications during :meth:`spawn`
+            when no override is already registered.
 
     Attributes:
         noop: Whether this port runs in SSR no-op mode.
+        resolve_entrypoints: Whether unbound entrypoints are resolved lazily
+            on first :meth:`spawn`.
         spawn_calls: Recorded worker names requested via :meth:`spawn`.
         active_connections: Currently open in-process worker connections.
 
+    Raises:
+        TypeError: If ``resolve_entrypoints`` is not a ``bool``.
+
     """
 
-    def __init__(self, *, noop: bool = False) -> None:
+    def __init__(self, *, noop: bool = False, resolve_entrypoints: bool = False) -> None:
+        if not isinstance(resolve_entrypoints, bool):
+            raise TypeError("InProcessWorkerPort resolve_entrypoints must be a bool")
         self.noop: bool = noop
+        self.resolve_entrypoints: bool = resolve_entrypoints
         self._workers: dict[str, WebWorker] = {}
         self._active_connections: list[InProcessWorkerConnection] = []
         self._pending_errors: dict[str, Exception] = {}
@@ -180,6 +230,41 @@ class InProcessWorkerPort(WorkerPort):
 
         """
         self._workers[worker.name] = worker
+
+    def register_entrypoint(
+        self,
+        target: str | WorkerDescriptor,
+        *,
+        name: str | None = None,
+    ) -> WebWorker:
+        """Import and register a :class:`WebWorker` resolved from an entrypoint.
+
+        Args:
+            target: Either a ``"<module>:<attr>"`` entrypoint string or a
+                :class:`WorkerDescriptor` carrying ``entrypoint``.
+            name: Optional registration name overriding the descriptor or
+                resolved worker's name.
+
+        Returns:
+            The imported and registered :class:`WebWorker` instance.
+
+        Raises:
+            ValueError: If ``name`` or the resolved registration name is empty.
+            WebComPyException: If the entrypoint specification is invalid,
+                cannot be imported, or does not resolve to a :class:`WebWorker`.
+
+        """
+        if name is not None and (not isinstance(name, str) or not name.strip()):
+            raise ValueError("Worker name must be a non-empty string")
+        entrypoint = target if isinstance(target, str) else getattr(target, "entrypoint", "")
+        if not isinstance(entrypoint, str) or not entrypoint.strip():
+            raise WebComPyException(f"Invalid worker entrypoint {entrypoint!r}: expected '<module>:<attr>' notation.")
+        resolved = _parse_and_load_entrypoint(entrypoint)
+        reg_name = name if name is not None else (resolved.name if isinstance(target, str) else target.name)
+        if not isinstance(reg_name, str) or not reg_name.strip():
+            raise ValueError("Worker name must be a non-empty string")
+        self._workers[reg_name] = resolved
+        return resolved
 
     @property
     def active_connections(self) -> list[InProcessWorkerConnection]:
@@ -199,7 +284,8 @@ class InProcessWorkerPort(WorkerPort):
         """Spawn an in-process connection to ``worker``.
 
         Resolves the handler target from registered workers by name first, then
-        falls back to ``worker`` directly when passed a :class:`WebWorker`.
+        returns directly when passed a bound :class:`WebWorker`, or lazily
+        resolves ``worker.entrypoint`` when ``resolve_entrypoints`` is ``True``.
         If :meth:`fail_worker` queued a startup error for ``worker.name``, that
         error is raised before establishing a connection.
 
@@ -210,8 +296,8 @@ class InProcessWorkerPort(WorkerPort):
             An open :class:`InProcessWorkerConnection` bound to the worker.
 
         Raises:
-            WebComPyException: If ``worker.name`` is not registered and
-                ``worker`` is not a :class:`WebWorker`.
+            WebComPyException: If ``worker.name`` cannot be resolved to a
+                :class:`WebWorker` or entrypoint resolution fails.
 
         """
         self.spawn_calls.append(worker.name)
@@ -219,10 +305,14 @@ class InProcessWorkerPort(WorkerPort):
 
         target = self._workers.get(worker.name)
         if target is None:
-            if isinstance(worker, WebWorker):
+            if self.noop:
+                target = worker if isinstance(worker, WebWorker) else WebWorker(worker.name)
+            elif isinstance(worker, WebWorker) and bool(worker.rpc._procedures or worker.rpc._subscriptions):
                 target = worker
-            elif self.noop:
-                target = WebWorker(worker.name)
+            elif self.resolve_entrypoints and isinstance(worker.entrypoint, str) and worker.entrypoint.strip():
+                target = self.register_entrypoint(worker)
+            elif isinstance(worker, WebWorker):
+                target = worker
             else:
                 raise WebComPyException(f"No WebWorker registered for worker {worker.name!r}")
 
