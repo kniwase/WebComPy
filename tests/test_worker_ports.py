@@ -934,3 +934,37 @@ async def test_browser_worker_port_validates_config_fields_and_descriptor_inheri
     )
     with pytest.raises(WebComPyException, match="inherit_config"):
         await port.spawn(bad_descriptor)  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_handles_jsnull_query_selector_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    class _FakeJsNull:
+        def __bool__(self) -> bool:
+            return False
+
+    fake_jsnull = _FakeJsNull()
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    monkeypatch.setattr(
+        bw_mod._raw_browser.pyscript.ffi,
+        "is_none",
+        lambda obj: obj is None or obj is fake_jsnull,
+        raising=False,
+    )
+    monkeypatch.setattr(bw_mod._raw_browser.document, "querySelector", lambda _sel: fake_jsnull)
+
+    port = bw_mod.BrowserWorkerPort()
+    worker = WebWorker("no-meta", script="/workers/no_meta.py", config={"packages": ["numpy"]})
+    conn, spawned = await _spawn_and_complete(port, worker, workers, channels)
+    await conn.close()
+    assert spawned.config == {
+        "packages": ["numpy"],
+        "sync_main_only": True,
+        "experimental_create_proxy": "auto",
+    }
+
+    with pytest.raises(WebComPyException, match="no-meta"):
+        await port.spawn(WebWorker("no-meta", entrypoint="app.workers:no_meta"))

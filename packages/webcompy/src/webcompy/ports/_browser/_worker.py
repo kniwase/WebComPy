@@ -25,8 +25,26 @@ def _bytes_to_arraybuffer(js_browser: Any, to_js: Any, buf: bytes) -> Any:
     return ab
 
 
+def _is_js_none(js_browser: Any, value: Any) -> bool:
+    if value is None:
+        return True
+    pyscript = getattr(js_browser, "pyscript", None)
+    ffi = getattr(pyscript, "ffi", None) if pyscript is not None else None
+    is_none_fn = getattr(ffi, "is_none", None)
+    if callable(is_none_fn):
+        return bool(is_none_fn(value))
+    return False
+
+
+def _query_selector(js_browser: Any, selector: str) -> Any:
+    el = js_browser.document.querySelector(selector)
+    if el is None or not el or _is_js_none(js_browser, el):
+        return None
+    return el
+
+
 def _arraybuffers_to_bytes(js_browser: Any, raw_buffers: Any) -> tuple[bytes, ...]:
-    if raw_buffers is None:
+    if raw_buffers is None or not raw_buffers or _is_js_none(js_browser, raw_buffers):
         return ()
     result: list[bytes] = []
     for item in raw_buffers:
@@ -43,7 +61,7 @@ def _abs_url(url: str, origin: str) -> str:
 
 
 def _read_base_worker_config(js_browser: Any) -> dict[str, Any]:
-    py_script = js_browser.document.querySelector('script[type="py"][config]')
+    py_script = _query_selector(js_browser, 'script[type="py"][config]')
     if py_script is None:
         return {}
     attr = py_script.getAttribute("config")
@@ -59,7 +77,7 @@ def _read_base_worker_config(js_browser: Any) -> dict[str, Any]:
 
 
 def _read_worker_config_meta(js_browser: Any, worker_name: str) -> Mapping[str, Any] | None:
-    meta = js_browser.document.querySelector('meta[name="webcompy-worker-configs"]')
+    meta = _query_selector(js_browser, 'meta[name="webcompy-worker-configs"]')
     if meta is None:
         return None
     raw_content = meta.getAttribute("content")
@@ -374,7 +392,7 @@ class BrowserWorkerPort(WorkerPort):
         explicit = worker.script.strip() if isinstance(worker.script, str) else ""
         if explicit:
             return explicit
-        meta = self._browser.document.querySelector('meta[name="webcompy-workers"]')
+        meta = _query_selector(self._browser, 'meta[name="webcompy-workers"]')
         if meta is None:
             raise WebComPyException(
                 f"WebWorker {worker.name!r} requires a script URL: no explicit script "

@@ -453,6 +453,15 @@ def _inspect(p: _InspectParams) -> str:
             f"{_wc_page_helper.VALUE}|{_wc_meta_helper.VALUE}|"
             f"{_wc_override_helper.VALUE}|micropip={micropip_loaded}"
         )
+    if p.mode == "no_meta":
+        import _wc_override_helper
+        import _wc_page_helper
+
+        has_meta = importlib.util.find_spec("_wc_meta_helper") is not None
+        return (
+            f"{_wc_page_helper.VALUE}|has_meta={has_meta}|"
+            f"{_wc_override_helper.VALUE}|micropip={micropip_loaded}"
+        )
     has_page = importlib.util.find_spec("_wc_page_helper") is not None
     has_meta = importlib.util.find_spec("_wc_meta_helper") is not None
     return f"has_page={has_page}|has_meta={has_meta}|micropip={micropip_loaded}"
@@ -600,6 +609,46 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
             configs_meta_el.remove()
         if workers_meta_el is not None:
             workers_meta_el.remove()
+        py_script.setAttribute("config", original_config_attr)
+        for url in blob_urls:
+            js.URL.revokeObjectURL(url)
+
+
+async def test_browser_worker_inherit_config_without_worker_configs_meta_handles_jsnull(app) -> None:
+    import js
+    from pyodide.ffi import to_js
+
+    py_script = js.document.querySelector('script[type="py"][config]')
+    original_config_attr = py_script.getAttribute("config")
+    base_cfg = _build_zero_package_webcompy_config(js)
+
+    blob_urls: list[str] = []
+    client: WorkerClient | None = None
+    try:
+        assert not js.document.querySelector('meta[name="webcompy-worker-configs"]')
+        page_helper_url = _make_python_blob(js, to_js, 'VALUE = "from-page"\n')
+        override_helper_url = _make_python_blob(js, to_js, 'VALUE = "from-override"\n')
+        worker_url = _make_python_blob(js, to_js, _MERGE_WORKER_SCRIPT)
+        blob_urls.extend([page_helper_url, override_helper_url, worker_url])
+
+        page_cfg = dict(base_cfg)
+        page_cfg["files"] = {**base_cfg["files"], page_helper_url: "./_wc_page_helper.py"}
+        py_script.setAttribute("config", json.dumps(page_cfg))
+
+        worker_decl = WebWorker(
+            "no-meta-e2e",
+            script=worker_url,
+            config={"files": {override_helper_url: "./_wc_override_helper.py"}},
+        )
+        port = inject(WORKER_PORT_KEY)
+        conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
+        client = WorkerClient(conn)
+        inspect_proc = Procedure("inspect_merge", _InspectParams, str)
+        result = await asyncio.wait_for(inspect_proc(client, _InspectParams(mode="no_meta")), timeout=20.0)
+        assert result == "from-page|has_meta=False|from-override|micropip=False"
+    finally:
+        if client is not None and not client.closed:
+            await client.close()
         py_script.setAttribute("config", original_config_attr)
         for url in blob_urls:
             js.URL.revokeObjectURL(url)
