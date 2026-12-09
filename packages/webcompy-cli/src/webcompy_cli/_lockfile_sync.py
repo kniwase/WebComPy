@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -221,6 +221,7 @@ def sync_from_pyproject_toml(
     sync_group: str | None = None,
     *,
     worker_name: str | None = None,
+    ignore_packages: Collection[str] | None = None,
 ) -> list[str]:
     if not path.exists():
         return [f"⚠ No pyproject.toml found at {path}"]
@@ -240,12 +241,20 @@ def sync_from_pyproject_toml(
         deps = opt_deps.get(sync_group, None)
         if deps is None:
             return [f"⚠ No [project.optional-dependencies.{sync_group}] found in pyproject.toml"]
+    ignore_norms = {_norm_pkg_name(p) for p in ignore_packages} if ignore_packages else set()
     lockfile_pkgs, wasm_pkgs = _collect_lockfile_package_maps(lockfile, worker_name=worker_name)
     lines: list[str] = []
     pinned_re = re.compile(r"^([a-zA-Z0-9_.-]+)==([a-zA-Z0-9_.+!-]+)$")
     range_re = re.compile(r"^([a-zA-Z0-9_.-]+)([><=!~].+)$")
     bare_re = re.compile(r"^([a-zA-Z0-9_.-]+)$")
-    for dep in deps:
+    for raw_dep in deps:
+        dep = str(raw_dep).strip()
+        if not dep:
+            continue
+        if ignore_norms:
+            parsed = _parse_dependency_name(dep)
+            if parsed and _norm_pkg_name(parsed) in ignore_norms:
+                continue
         pin_match = pinned_re.match(dep)
         range_match = range_re.match(dep)
         bare_match = bare_re.match(dep)
@@ -289,6 +298,8 @@ def sync_from_pyproject_toml(
                 lines.append(f"ℹ {name}: no version specifier, not in lock file")
         else:
             lines.append(f"ℹ Could not parse dependency: {dep}")
+    if not lines and ignore_norms:
+        lines.append(f"ℹ No third-party dependencies in {path.name}")
     return lines
 
 
@@ -298,6 +309,8 @@ def sync(
     sync_group: str | None = None,
     *,
     worker_configs: Mapping[str, WorkerBuildConfig] | None = None,
+    worker_layouts: Mapping[str, WorkerPackageLayout] | None = None,
+    app_package_path: pathlib.Path | None = None,
 ) -> list[str]:
     lines: list[str] = []
     req_path = project_root / "requirements.txt"
@@ -313,12 +326,20 @@ def sync(
         lines.extend(sync_from_pyproject_toml(lockfile, pyproject_path, sync_group))
         for worker_name in sorted(worker_configs or {}):
             w_cfg = (worker_configs or {})[worker_name]
-            if w_cfg.dependencies_from is not None:
+            if (
+                w_cfg.dependencies is None
+                and worker_name not in (worker_layouts or {})
+                and w_cfg.dependencies_from is not None
+            ):
                 group = w_cfg.dependencies_from.strip()
                 lines.append(f"--- worker '{worker_name}' pyproject.toml [project.optional-dependencies.{group}] ---")
                 lines.extend(sync_from_pyproject_toml(lockfile, pyproject_path, group, worker_name=worker_name))
+
+    ignore_base = app_package_path if app_package_path is not None else project_root
+    synced_external = False
     for worker_name in sorted(worker_configs or {}):
         w_cfg = (worker_configs or {})[worker_name]
+        w_layout = (worker_layouts or {}).get(worker_name)
         if w_cfg.dependencies is not None:
             lines.append(f"--- worker '{worker_name}' dependencies ---")
             w_lock_pkgs, _ = _collect_lockfile_package_maps(lockfile, worker_name=worker_name)
@@ -332,7 +353,55 @@ def sync(
                     lines.append(f"✓ {lock_name}: {lock_ver} (matches)")
                 else:
                     lines.append(f"⚠ {dep_name}: not in worker '{worker_name}' lock entry")
-    if not req_path.exists() and not pyproject_path.exists():
+        elif w_layout is not None:
+            synced_external = True
+            worker_pyproject = w_layout.pyproject_path
+            if worker_pyproject is None or not worker_pyproject.exists():
+                if w_cfg.dependencies_from is not None:
+                    lines.append(
+                        f"⚠ worker '{worker_name}' ({w_layout.pkg_name}): no pyproject.toml found at {w_layout.root_dir}"
+                    )
+                else:
+                    lines.append(
+                        f"ℹ worker '{worker_name}' ({w_layout.pkg_name}): no pyproject.toml found (zero third-party dependencies)"
+                    )
+                continue
+            try:
+                w_data = _load_pyproject_data(worker_pyproject)
+            except WebComPyCliException as e:
+                lines.append(f"⚠ {e}")
+                continue
+            ignore_names = _worker_ignored_package_names(ignore_base, w_layout, w_data)
+            if w_cfg.dependencies_from is not None:
+                group = w_cfg.dependencies_from.strip()
+                lines.append(
+                    f"--- worker '{worker_name}' ({w_layout.pkg_name}) pyproject.toml "
+                    f"[project.optional-dependencies.{group}] ---"
+                )
+                lines.extend(
+                    sync_from_pyproject_toml(
+                        lockfile,
+                        worker_pyproject,
+                        group,
+                        worker_name=worker_name,
+                        ignore_packages=ignore_names,
+                    )
+                )
+            else:
+                lines.append(
+                    f"--- worker '{worker_name}' ({w_layout.pkg_name}) pyproject.toml [project.dependencies] ---"
+                )
+                lines.extend(
+                    sync_from_pyproject_toml(
+                        lockfile,
+                        worker_pyproject,
+                        None,
+                        worker_name=worker_name,
+                        ignore_packages=ignore_names,
+                    )
+                )
+
+    if not req_path.exists() and not pyproject_path.exists() and not synced_external:
         lines.append(f"⚠ No requirements.txt or pyproject.toml found at {project_root}")
     return lines
 
@@ -613,6 +682,23 @@ def resolve_worker_package_layouts(
     return layouts
 
 
+def _worker_ignored_package_names(
+    app_package_path: pathlib.Path,
+    layout: WorkerPackageLayout,
+    pyproject_data: Mapping | None = None,
+) -> set[str]:
+    ignored = {
+        "webcompy",
+        _norm_pkg_name(app_package_path.name),
+        _norm_pkg_name(layout.pkg_name),
+    }
+    if pyproject_data is not None:
+        proj_name = pyproject_data.get("project", {}).get("name")
+        if isinstance(proj_name, str) and proj_name.strip():
+            ignored.add(_norm_pkg_name(proj_name.strip()))
+    return ignored
+
+
 def resolve_worker_dependencies(
     build_config: WebComPyBuildConfig,
     *,
@@ -645,7 +731,56 @@ def resolve_worker_dependencies(
                 deps_out.append(_parse_dependency_name(raw_dep.strip()))
             resolved[worker_name] = deps_out
         elif worker_name in layouts:
-            resolved[worker_name] = []
+            layout = layouts[worker_name]
+            if worker_cfg.dependencies_from is not None:
+                if not isinstance(worker_cfg.dependencies_from, str) or not worker_cfg.dependencies_from.strip():
+                    raise WebComPyCliException(
+                        f"Worker {worker_name!r} 'dependencies_from' must be a non-empty group string."
+                    )
+                group = worker_cfg.dependencies_from.strip()
+                if layout.pyproject_path is None:
+                    raise WebComPyCliException(
+                        f"No pyproject.toml found for external worker {worker_name!r} at {layout.root_dir} "
+                        f"to resolve dependencies_from={group!r}."
+                    )
+                w_data = _load_pyproject_data(layout.pyproject_path)
+                opt_deps = w_data.get("project", {}).get("optional-dependencies", None)
+                if not isinstance(opt_deps, Mapping):
+                    raise WebComPyCliException(
+                        f"No [project.optional-dependencies] found in {layout.pyproject_path} "
+                        f"for worker {worker_name!r}."
+                    )
+                group_deps = opt_deps.get(group, None)
+                if group_deps is None:
+                    raise WebComPyCliException(
+                        f"No [project.optional-dependencies.{group}] found in {layout.pyproject_path} "
+                        f"for worker {worker_name!r}."
+                    )
+                ignored = _worker_ignored_package_names(build_config.app_package_path, layout, w_data)
+                deps_out = []
+                for raw_dep in group_deps:
+                    dep_str = str(raw_dep).strip()
+                    if not dep_str:
+                        continue
+                    dep_name = _parse_dependency_name(dep_str)
+                    if dep_name and _norm_pkg_name(dep_name) not in ignored:
+                        deps_out.append(dep_name)
+                resolved[worker_name] = deps_out
+            elif layout.pyproject_path is not None:
+                w_data = _load_pyproject_data(layout.pyproject_path)
+                raw_deps = w_data.get("project", {}).get("dependencies", [])
+                ignored = _worker_ignored_package_names(build_config.app_package_path, layout, w_data)
+                deps_out = []
+                for raw_dep in raw_deps or []:
+                    dep_str = str(raw_dep).strip()
+                    if not dep_str:
+                        continue
+                    dep_name = _parse_dependency_name(dep_str)
+                    if dep_name and _norm_pkg_name(dep_name) not in ignored:
+                        deps_out.append(dep_name)
+                resolved[worker_name] = deps_out
+            else:
+                resolved[worker_name] = []
         elif worker_cfg.dependencies_from is not None:
             if not isinstance(worker_cfg.dependencies_from, str) or not worker_cfg.dependencies_from.strip():
                 raise WebComPyCliException(

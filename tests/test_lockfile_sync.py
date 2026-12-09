@@ -904,3 +904,153 @@ class TestWorkerExternalPackageLayout:
         )
         with pytest.raises(WebComPyCliException, match="pure Python"):
             resolve_worker_package_layouts(cfg_native, app=app)
+
+
+class TestWorkerExternalPackageDependenciesAndSync:
+    def _make_app(self, app_dir, worker_name="chart", entrypoint="ext_chart.worker:worker"):
+        from webcompy.app import WebComPyApp
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.worker import WebWorker
+
+        @define_component()
+        def ExtDepRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        app_dir.mkdir(parents=True, exist_ok=True)
+        (app_dir / "__init__.py").write_text("", encoding="utf-8")
+        app = WebComPyApp(root_component=ExtDepRoot)
+        app.workers.register(WebWorker(worker_name, entrypoint=entrypoint))
+        fake_mod = types.SimpleNamespace(__file__=str(app_dir / "app.py"), app=app)
+        return app, fake_mod
+
+    def test_resolves_worker_pyproject_default_group_override_and_filtering(self, tmp_path):
+        from webcompy_cli._lockfile_sync import resolve_worker_dependencies
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        app_dir = tmp_path / "my_main_app"
+        app, fake_mod = self._make_app(app_dir, worker_name="chart", entrypoint="ext_chart.worker:worker")
+
+        ext_root = tmp_path / "ext_worker_proj"
+        (ext_root / "src" / "ext_chart").mkdir(parents=True)
+        (ext_root / "src" / "ext_chart" / "__init__.py").write_text("", encoding="utf-8")
+        (ext_root / "pyproject.toml").write_text(
+            '[project]\nname = "ext-chart-dist"\nversion = "0.1.0"\n'
+            'dependencies = ["webcompy>=0.0.16", "my-main-app", "ext_chart", "ext-chart-dist", "shared-contracts>=0.1", "numpy>=2.0"]\n\n'
+            '[project.optional-dependencies]\nbrowser = ["webcompy", "scipy>=1.14", "pandas==2.2.0"]\n',
+            encoding="utf-8",
+        )
+
+        # Default [project.dependencies] with automatic filtering
+        cfg_default = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj")},
+        )
+        assert resolve_worker_dependencies(cfg_default, app=app) == {
+            "chart": ["shared-contracts", "numpy"],
+        }
+
+        # Optional group [project.optional-dependencies.browser] from worker pyproject.toml
+        cfg_group = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj", dependencies_from="browser")},
+        )
+        assert resolve_worker_dependencies(cfg_group, app=app) == {
+            "chart": ["scipy", "pandas"],
+        }
+
+        # Explicit dependencies override worker pyproject.toml
+        cfg_override = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj", dependencies=["matplotlib"])},
+        )
+        assert resolve_worker_dependencies(cfg_override, app=app) == {"chart": ["matplotlib"]}
+
+        # Missing optional group fails fast
+        cfg_bad_group = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj", dependencies_from="missing")},
+        )
+        with pytest.raises(WebComPyCliException, match="missing"):
+            resolve_worker_dependencies(cfg_bad_group, app=app)
+
+        # Missing pyproject.toml with dependencies_from fails fast, while default resolves to []
+        (ext_root / "pyproject.toml").unlink()
+        with pytest.raises(WebComPyCliException, match=r"No pyproject\.toml"):
+            resolve_worker_dependencies(cfg_group, app=app)
+        assert resolve_worker_dependencies(cfg_default, app=app) == {"chart": []}
+
+    def test_sync_and_lock_command_use_external_worker_pyproject(self, tmp_path):
+        from webcompy_cli._lock import lock_command
+        from webcompy_cli._lockfile import WorkerLockEntry, save_lockfile
+        from webcompy_cli._lockfile_sync import resolve_worker_package_layouts, sync
+        from webcompy_cli.config._build_config import WorkerBuildConfig
+
+        app_dir = tmp_path / "sync_main_app"
+        app, fake_mod = self._make_app(app_dir, worker_name="chart", entrypoint="ext_chart.worker:worker")
+
+        ext_root = tmp_path / "ext_chart_proj"
+        (ext_root / "src" / "ext_chart").mkdir(parents=True)
+        (ext_root / "src" / "ext_chart" / "__init__.py").write_text("", encoding="utf-8")
+        (ext_root / "pyproject.toml").write_text(
+            '[project]\nname = "ext-chart"\ndependencies = ["webcompy", "sync-main-app", "numpy==2.4.3", "cycler==0.12.1"]\n\n'
+            '[project.optional-dependencies]\nbrowser = ["webcompy", "numpy==2.4.3"]\n',
+            encoding="utf-8",
+        )
+
+        lockfile = Lockfile(
+            pyodide_version="314.0.3",
+            pyscript_version="2026.7.3",
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={
+                        "numpy": WasmPackageEntry(version="2.4.3", file_name="numpy.whl", source="explicit"),
+                    },
+                    pure_python_packages={
+                        "cycler": PurePythonPackageEntry(version="0.12.1", source="explicit", in_pyodide_cdn=True),
+                    },
+                )
+            },
+        )
+        cfg = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path="../ext_chart_proj")},
+        )
+        layouts = resolve_worker_package_layouts(cfg, app=app)
+        lines = sync(
+            lockfile,
+            app_dir,
+            worker_configs=cfg.workers,
+            worker_layouts=layouts,
+            app_package_path=cfg.app_package_path,
+        )
+        report = "\n".join(lines)
+        assert "✓ numpy: 2.4.3 (matches)" in report
+        assert "✓ cycler: 0.12.1 (matches)" in report
+        assert "webcompy:" not in report
+        assert "sync-main-app:" not in report
+        assert "No requirements.txt or pyproject.toml found" not in report
+
+        # End-to-end lock_command --sync without main pyproject.toml
+        save_lockfile(lockfile, app_dir / "webcompy-lock.json")
+        cfg_opt = WebComPyBuildConfig(
+            fake_mod,
+            dependencies=[],
+            workers={"chart": WorkerBuildConfig(package_path="../ext_chart_proj", dependencies_from="browser")},
+        )
+        printed: list[str] = []
+        with (
+            patch("webcompy_cli._lock.get_params", return_value=("lock", {"sync": True})),
+            patch("webcompy_cli._lock.discover_config", return_value=cfg_opt),
+            patch("builtins.print", side_effect=lambda *args, **kwargs: printed.append(" ".join(map(str, args)))),
+        ):
+            lock_command()
+        cli_report = "\n".join(printed)
+        assert "optional-dependencies.browser" in cli_report
+        assert "✓ numpy: 2.4.3 (matches)" in cli_report
+        assert "cycler" not in cli_report

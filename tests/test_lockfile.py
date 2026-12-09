@@ -798,3 +798,24 @@ class TestLockfileWorkersV2:
         assert len(errors2) == 1
         assert "missing_worker_local_xyz" in errors2[0]
         assert "[worker 'chart']" in errors2[0]
+
+    def test_generate_and_save_lockfile_omit_zero_dep_worker_entry(self, tmp_path):
+        from unittest.mock import patch
+
+        from webcompy_cli._lockfile import generate_lockfile
+
+        modules_dir = tmp_path / ".webcompy_modules"
+        with patch("webcompy_cli._lockfile.fetch_pyodide_lock", return_value={"packages": {}}):
+            lockfile, errors, _warnings = generate_lockfile(
+                dependencies=[],
+                pyscript_version="2026.7.3",
+                modules_dir=modules_dir,
+                worker_dependencies={"pure_ext": []},
+            )
+        assert errors == []
+        assert lockfile.workers == {}
+        lock_path = tmp_path / "webcompy-lock.json"
+        save_lockfile(lockfile, lock_path)
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+        assert "workers" not in data
+        assert validate_lockfile(lockfile, [], worker_dependencies={"pure_ext": []}) == []
