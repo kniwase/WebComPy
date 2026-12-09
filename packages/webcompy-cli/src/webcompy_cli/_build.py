@@ -27,7 +27,11 @@ from webcompy_cli._lockfile import (
     validate_local_environment,
     verify_and_update_runtime_assets,
 )
-from webcompy_cli._lockfile_sync import resolve_dependencies, resolve_worker_dependencies
+from webcompy_cli._lockfile_sync import (
+    resolve_dependencies,
+    resolve_worker_dependencies,
+    resolve_worker_package_layouts,
+)
 from webcompy_cli._pyodide_downloader import (
     PyodideDownloadError,
     download_pyodide_wheel,
@@ -256,6 +260,7 @@ def resolve_build_artifacts(
     ensure_webcompy_modules_dir(modules_dir)
     resolve_dependencies(build_config)
     assert build_config.dependencies is not None
+    worker_layouts = resolve_worker_package_layouts(build_config, app=app)
     worker_dependencies = resolve_worker_dependencies(build_config, app=app)
 
     resolved_wasm_serving = build_config.wasm_serving or "cdn"
@@ -478,62 +483,72 @@ def resolve_build_artifacts(
                     if f.is_file() and f.name.endswith((".whl", ".zip")) and f.name != app_wheel_filename
                 )
 
-            if lockfile is not None and lockfile.workers:
+            lockfile_workers = lockfile.workers if lockfile is not None else {}
+            all_worker_names = sorted(set(lockfile_workers) | set(worker_layouts))
+            if all_worker_names:
                 worker_zips_dir = temp_path / "_worker_zips"
                 worker_zips_dir.mkdir(exist_ok=True)
-                for worker_name in sorted(lockfile.workers):
-                    w_wasm = get_worker_wasm_package_names(lockfile, worker_name)
-                    w_cdn = (
-                        []
-                        if build_config.serve_all_deps
-                        else get_worker_cdn_pure_python_package_names(lockfile, worker_name)
-                    )
-                    w_pkgs = w_wasm + w_cdn
-                    if w_pkgs:
-                        worker_packages[worker_name] = w_pkgs
+                for worker_name in all_worker_names:
+                    w_layout = worker_layouts.get(worker_name)
+                    excluded_norms = set(main_bundled_norms)
+                    if w_layout is not None:
+                        excluded_norms.add(_norm_pkg_name(w_layout.pkg_name))
 
-                    w_local_deps = [
-                        (dep_name, dep_dir)
-                        for dep_name, dep_dir in get_worker_bundled_deps(
-                            lockfile,
-                            worker_name,
-                            serve_all_deps=build_config.serve_all_deps,
-                        )
-                        if _norm_pkg_name(dep_name) not in main_bundled_norms
-                    ]
+                    w_local_deps: list[tuple[str, pathlib.Path]] = []
                     w_cdn_deps: list[tuple[str, pathlib.Path]] = []
-                    if build_config.serve_all_deps:
-                        w_entry = lockfile.workers[worker_name]
-                        for name, entry in w_entry.pure_python_packages.items():
-                            if _norm_pkg_name(name) in main_bundled_norms:
-                                continue
-                            if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
-                                extracted = extracted_cdn_cache.get(entry.pyodide_file_name)
-                                if extracted is None:
-                                    try:
-                                        wheel_path = download_pyodide_wheel(
-                                            entry.pyodide_file_name,
-                                            lockfile.pyodide_version,
-                                            entry.pyodide_sha256,
-                                            modules_dir,
-                                        )
-                                    except PyodideDownloadError as e:
-                                        print(f"Error: {e}", file=sys.stderr)
-                                        sys.exit(1)
-                                    if cdn_temp_dir_obj is None:
-                                        cdn_temp_dir_obj = TemporaryDirectory()
-                                        cdn_temp_dir_obj.__enter__()
-                                    extract_dest = pathlib.Path(cdn_temp_dir_obj.name) / _norm_pkg_name(name)
-                                    extract_dest.mkdir(parents=True, exist_ok=True)
-                                    extracted = extract_wheel(wheel_path, extract_dest)
-                                    extracted_cdn_cache[entry.pyodide_file_name] = extracted
-                                w_cdn_deps.extend(
-                                    (ext_name, ext_dir)
-                                    for ext_name, ext_dir in extracted
-                                    if _norm_pkg_name(ext_name) not in main_bundled_norms
-                                )
+                    if lockfile is not None and worker_name in lockfile_workers:
+                        w_wasm = get_worker_wasm_package_names(lockfile, worker_name)
+                        w_cdn = (
+                            []
+                            if build_config.serve_all_deps
+                            else get_worker_cdn_pure_python_package_names(lockfile, worker_name)
+                        )
+                        w_pkgs = w_wasm + w_cdn
+                        if w_pkgs:
+                            worker_packages[worker_name] = w_pkgs
 
-                    combined_worker_deps = w_local_deps + w_cdn_deps
+                        w_local_deps = [
+                            (dep_name, dep_dir)
+                            for dep_name, dep_dir in get_worker_bundled_deps(
+                                lockfile,
+                                worker_name,
+                                serve_all_deps=build_config.serve_all_deps,
+                            )
+                            if _norm_pkg_name(dep_name) not in excluded_norms
+                        ]
+                        if build_config.serve_all_deps:
+                            w_entry = lockfile_workers[worker_name]
+                            for name, entry in w_entry.pure_python_packages.items():
+                                if _norm_pkg_name(name) in excluded_norms:
+                                    continue
+                                if entry.in_pyodide_cdn and entry.pyodide_file_name and entry.pyodide_sha256:
+                                    extracted = extracted_cdn_cache.get(entry.pyodide_file_name)
+                                    if extracted is None:
+                                        try:
+                                            wheel_path = download_pyodide_wheel(
+                                                entry.pyodide_file_name,
+                                                lockfile.pyodide_version,
+                                                entry.pyodide_sha256,
+                                                modules_dir,
+                                            )
+                                        except PyodideDownloadError as e:
+                                            print(f"Error: {e}", file=sys.stderr)
+                                            sys.exit(1)
+                                        if cdn_temp_dir_obj is None:
+                                            cdn_temp_dir_obj = TemporaryDirectory()
+                                            cdn_temp_dir_obj.__enter__()
+                                        extract_dest = pathlib.Path(cdn_temp_dir_obj.name) / _norm_pkg_name(name)
+                                        extract_dest.mkdir(parents=True, exist_ok=True)
+                                        extracted = extract_wheel(wheel_path, extract_dest)
+                                        extracted_cdn_cache[entry.pyodide_file_name] = extracted
+                                    w_cdn_deps.extend(
+                                        (ext_name, ext_dir)
+                                        for ext_name, ext_dir in extracted
+                                        if _norm_pkg_name(ext_name) not in excluded_norms
+                                    )
+
+                    ext_pkg_entry = [(w_layout.pkg_name, w_layout.pkg_dir)] if w_layout is not None else []
+                    combined_worker_deps = ext_pkg_entry + w_local_deps + w_cdn_deps
                     if combined_worker_deps:
                         w_zip_path = make_worker_deps_zip(
                             worker_zips_dir,
@@ -570,12 +585,16 @@ def resolve_build_artifacts(
         framework_ui_index_css = None
         resource_version = None
 
+    worker_package_dirs = (
+        {name: (layout.pkg_name, layout.pkg_dir) for name, layout in worker_layouts.items()} if worker_layouts else None
+    )
     worker_script_files, worker_script_map = resolve_worker_scripts(
         app,
         app_package_path=build_config.app_package_path,
         use_files_zip=app_wheel_filename.endswith(".zip") and not pyodide_package_names,
         extra_wheel_filenames=extra_wheel_filenames,
         worker_dep_archives=worker_dep_archives or None,
+        worker_package_dirs=worker_package_dirs,
     )
 
     return BuildArtifacts(

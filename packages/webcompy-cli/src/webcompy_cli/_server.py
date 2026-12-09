@@ -25,6 +25,7 @@ from webcompy.exception import WebComPyException
 from webcompy_cli._argparser import get_params
 from webcompy_cli._build import BuildArtifacts, resolve_build_artifacts
 from webcompy_cli._exception import WebComPyCliException
+from webcompy_cli._lockfile_sync import resolve_worker_package_layouts
 from webcompy_cli._pwa import (
     MANIFEST_FILENAME,
     MANIFEST_MEDIA_TYPE,
@@ -483,6 +484,22 @@ def _create_dev_asgi_app() -> ASGIApp:
     return serving.asgi
 
 
+def _collect_dev_reload_dirs(
+    build_config: WebComPyBuildConfig,
+    *,
+    app: WebComPyApp | None = None,
+) -> list[str]:
+    dirs: list[str] = [str(build_config.app_package_path)]
+    seen: set[Path] = {build_config.app_package_path.resolve()}
+    layouts = resolve_worker_package_layouts(build_config, app=app)
+    for worker_name in sorted(layouts):
+        pkg_dir = layouts[worker_name].pkg_dir.resolve()
+        if pkg_dir not in seen:
+            seen.add(pkg_dir)
+            dirs.append(str(pkg_dir))
+    return dirs
+
+
 def run_server(app: WebComPyApp | None = None):
     """Run the development or production ASGI server.
 
@@ -565,6 +582,7 @@ def run_server(app: WebComPyApp | None = None):
         is_dev = bool(args.get("dev") or build_config.server.dev)
 
         if is_dev and (app_was_none or importable_app_module is not None):
+            reload_dirs = _collect_dev_reload_dirs(build_config, app=app)
             payload = {
                 "config": args.get("config") if app_was_none else None,
                 "app_module": importable_app_module,
@@ -582,7 +600,7 @@ def run_server(app: WebComPyApp | None = None):
                     host="0.0.0.0",
                     port=port,
                     reload=True,
-                    reload_dirs=[str(build_config.app_package_path)],
+                    reload_dirs=reload_dirs,
                     app_dir=os.getcwd(),
                     factory=True,
                 )

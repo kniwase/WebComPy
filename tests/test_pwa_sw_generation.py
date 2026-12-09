@@ -499,3 +499,35 @@ class TestPwaWorkerPrecacheFiltering:
         err = capsys.readouterr().err
         assert "1.2 MB" in err
         assert "offline startup is not guaranteed" in err
+
+    def test_precache_auto_defers_zero_dep_external_worker_archive(self, tmp_path):
+        from webcompy_cli._build import BuildArtifacts
+
+        dist = _make_dist(tmp_path)
+        (dist / "_webcompy-app-package" / "app-0+sha.deadbeef.zip").write_bytes(b"appzip")
+        worker_script = dist / "_webcompy-worker" / "calc-abcdef01.py"
+        worker_script.parent.mkdir(parents=True, exist_ok=True)
+        worker_script.write_text("# bootstrap", encoding="utf-8")
+        ext_archive = dist / "_webcompy-app-package" / "worker_calc_deps-0+sha.1234abcd.zip"
+        ext_archive.write_bytes(b"z" * 4096)
+
+        artifacts = BuildArtifacts(
+            app_version="1.0.0",
+            wheel_filename="app-0+sha.deadbeef.zip",
+            pyodide_package_names=[],
+            app_package_files={
+                "app-0+sha.deadbeef.zip": (b"appzip", "application/zip"),
+                "worker_calc_deps-0+sha.1234abcd.zip": (b"z" * 4096, "application/zip"),
+            },
+            worker_script_map={"calc": "calc-abcdef01.py"},
+            worker_dep_archives={"calc": "worker_calc_deps-0+sha.1234abcd.zip"},
+        )
+
+        entries = precache_entries_for_artifacts(
+            _pwa(precache="auto", precache_runtime=False),
+            artifacts,
+            dist_dir=dist,
+        )
+        assert "_webcompy-app-package/app-0+sha.deadbeef.zip" in entries
+        assert "_webcompy-worker/calc-abcdef01.py" in entries
+        assert "_webcompy-app-package/worker_calc_deps-0+sha.1234abcd.zip" not in entries
