@@ -416,7 +416,7 @@ def build_precache_entries(
                 file=sys.stderr,
                 flush=True,
             )
-        elif cdn_runtime_urls:
+        if cdn_runtime_urls:
             print(
                 "Warning: precache_runtime enabled with a CDN runtime: only runtime "
                 "entry files are precached; offline startup is not guaranteed.",

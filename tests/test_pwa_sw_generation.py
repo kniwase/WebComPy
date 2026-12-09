@@ -498,3 +498,4 @@ class TestPwaWorkerPrecacheFiltering:
         assert "_webcompy-assets/packages/numpy-1.0-py3-none-any.whl" in entries
         err = capsys.readouterr().err
         assert "1.2 MB" in err
+        assert "offline startup is not guaranteed" in err
