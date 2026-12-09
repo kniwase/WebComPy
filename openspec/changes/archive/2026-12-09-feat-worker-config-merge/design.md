@@ -59,7 +59,7 @@ Decompose `_normalize_worker_config` in `packages/webcompy/src/webcompy/ports/_b
 
 ### 3. Split-Module `entrypoint` Resolution in `InProcessWorkerPort`
 - Add `resolve_entrypoints: bool = False` keyword-only argument to `InProcessWorkerPort.__init__`:
-  - `self._resolve_entrypoints = resolve_entrypoints`
+  - `self.resolve_entrypoints = resolve_entrypoints`
 - Add `_parse_and_load_entrypoint(entrypoint: str) -> WebWorker` inside `packages/webcompy-testing/src/webcompy_testing/_worker.py` (without importing `webcompy_cli`, respecting package boundaries):
   - Validates `<module>:<attr>` format (`raw.count(":") == 1`, non-empty segments, every dotted segment satisfies `part.isidentifier() and not keyword.iskeyword(part)`).
   - Calls `importlib.import_module(module)`, traverses `attr.split(".")` via `getattr`, and asserts `isinstance(target, WebWorker)`, raising `WebComPyException` with clear diagnostic context on any failure.
@@ -73,7 +73,7 @@ Decompose `_normalize_worker_config` in `packages/webcompy/src/webcompy/ports/_b
   2. If `self.noop`: return noop connection without ever importing `entrypoint`.
   3. Determine whether `worker` is a bound `WebWorker` (`isinstance(worker, WebWorker)` with non-empty `worker.rpc._procedures` or `worker.rpc._subscriptions`), avoiding modifications to `webcompy.rpc.ProcedureRegistry`.
   4. If `worker` has bound handlers (e.g., single-file `WebWorker` passed directly in tests), use `worker` directly to preserve existing behavior.
-  5. Otherwise, if `self._resolve_entrypoints` is `True` and `getattr(worker, "entrypoint", "") != ""`: lazily resolve via `self.register_entrypoint(worker)` (so whitespace-only or non-`str` entrypoints still fail with `WebComPyException`), caching the result in `self._workers[worker.name]` for subsequent spawns and storing `worker.name` on `InProcessWorkerConnection` so `fail_worker(worker.name)` matches aliased registrations cleanly.
+  5. Otherwise, if `self.resolve_entrypoints` is `True` and `getattr(worker, "entrypoint", "") != ""`: lazily resolve via `self.register_entrypoint(worker)` (so whitespace-only or non-`str` entrypoints still fail with `WebComPyException`), caching the result in `self._workers[worker.name]` for subsequent spawns and storing `worker.name` on `InProcessWorkerConnection` so `fail_worker(worker.name)` matches aliased registrations cleanly.
   6. Otherwise: if `isinstance(worker, WebWorker)` (such as an unbound worker intentionally tested for `-32601` unknown-method handling with `entrypoint == ""`), fall back to `worker`; otherwise raise `WebComPyException(f"No WebWorker registered for worker {worker.name!r}")`.
 
 ### 4. Browser End-to-End Verification (`tests/browser/test_worker_browser.py`)
