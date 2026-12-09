@@ -354,6 +354,9 @@ def create_asgi_app(
         resource_version=None if artifacts.dev_mode else artifacts.resource_version,
         runtime_asset_files=tuple(sorted(artifacts.runtime_asset_files)) if artifacts.runtime_asset_files else None,
         worker_scripts=artifacts.worker_script_map,
+        worker_packages=artifacts.worker_packages,
+        worker_dep_archives=artifacts.worker_dep_archives,
+        worker_lockfile_url=artifacts.worker_lockfile_url,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML

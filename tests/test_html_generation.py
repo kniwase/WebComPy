@@ -478,3 +478,90 @@ class TestGenerateHtmlFilesZipMode:
         assert "files" not in config
         assert "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip" in config["packages"]
         assert "numpy" in config["packages"]
+
+
+class TestGenerateHtmlWorkerConfigs:
+    def test_emits_worker_configs_and_keeps_main_zero_micropip_and_preload_isolated(self):
+        from bs4 import BeautifulSoup
+
+        app = _make_app(base_url="/sub/")
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            pyodide_package_names=[],
+            wasm_local_urls={"numpy": "/sub/_webcompy-assets/packages/numpy.whl"},
+            lockfile_url="https://cdn.example/pyodide-lock.json",
+            worker_scripts={"chart": "chart-1234abcd.py"},
+            worker_packages={"chart": ["numpy", "scipy"], "custom": ["pandas"]},
+            worker_dep_archives={
+                "chart": "worker_chart_deps-0+sha.99887766.zip",
+                "pure": "worker_pure_deps-0+sha.11223344.zip",
+            },
+            worker_lockfile_url="https://cdn.example/pyodide-lock.json",
+        )
+
+        config = _extract_py_config(html_str)
+        assert "packages" not in config
+        assert "lockFileURL" not in config
+        assert config["files"] == {"/sub/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./*"}
+
+        soup = BeautifulSoup(html_str, "html.parser")
+        preload_hrefs = [str(link.get("href", "")) for link in soup.find_all("link", attrs={"rel": "preload"})]
+        assert not any("worker_chart_deps" in href or "worker_pure_deps" in href for href in preload_hrefs)
+
+        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
+        assert meta is not None
+        parsed = json.loads(str(meta.get("content", "")))
+        assert parsed == {
+            "chart": {
+                "packages": ["/sub/_webcompy-assets/packages/numpy.whl", "scipy"],
+                "lockFileURL": "https://cdn.example/pyodide-lock.json",
+                "files": {"/sub/_webcompy-app-package/worker_chart_deps-0+sha.99887766.zip": "./_wc_worker_deps/*"},
+            },
+            "custom": {
+                "packages": ["pandas"],
+                "lockFileURL": "https://cdn.example/pyodide-lock.json",
+            },
+            "pure": {
+                "files": {"/sub/_webcompy-app-package/worker_pure_deps-0+sha.11223344.zip": "./_wc_worker_deps/*"},
+            },
+        }
+
+    def test_omits_meta_when_empty_and_omits_worker_lockfile_when_runtime_local(self):
+        from bs4 import BeautifulSoup
+
+        app = _make_app()
+        empty_html = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            worker_packages={"empty": []},
+        )
+        assert 'name="webcompy-worker-configs"' not in empty_html
+
+        local_rt_html = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            runtime_serving="local",
+            runtime_asset_files=["core.js", "pyodide/pyodide.mjs"],
+            wasm_local_urls={"numpy": "/_webcompy-assets/packages/numpy.whl"},
+            worker_packages={"chart": ["numpy"]},
+            worker_lockfile_url="https://cdn.example/pyodide-lock.json",
+        )
+        soup = BeautifulSoup(local_rt_html, "html.parser")
+        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
+        assert meta is not None
+        parsed = json.loads(str(meta.get("content", "")))
+        assert parsed == {
+            "chart": {
+                "packages": ["/_webcompy-assets/packages/numpy.whl"],
+            },
+        }

@@ -694,6 +694,9 @@ async def generate_html(
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
     worker_scripts: Mapping[str, str] | None = None,
+    worker_packages: Mapping[str, Sequence[str]] | None = None,
+    worker_dep_archives: Mapping[str, str] | None = None,
+    worker_lockfile_url: str | None = None,
 ):
     """Generate the full HTML document for the application.
 
@@ -724,6 +727,12 @@ async def generate_html(
         worker_scripts: Optional mapping of registered worker names to generated
             bootstrap script filenames under ``_webcompy-worker/``, emitted as
             ``<meta name="webcompy-workers">`` when non-empty.
+        worker_packages: Optional mapping of worker names to package names
+            emitted in ``<meta name="webcompy-worker-configs">``.
+        worker_dep_archives: Optional mapping of worker names to dependency
+            ``.zip`` archive filenames under ``_webcompy-app-package/``.
+        worker_lockfile_url: Optional Pyodide lockfile URL forwarded to workers
+            with external packages when ``runtime_serving != "local"``.
 
     Returns:
         Rendered HTML string for the document.
@@ -750,6 +759,9 @@ async def generate_html(
             preloaded_loading_template,
             runtime_asset_files,
             worker_scripts,
+            worker_packages,
+            worker_dep_archives,
+            worker_lockfile_url,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
@@ -814,6 +826,9 @@ async def _generate_html_impl(
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
     worker_scripts: Mapping[str, str] | None = None,
+    worker_packages: Mapping[str, Sequence[str]] | None = None,
+    worker_dep_archives: Mapping[str, str] | None = None,
+    worker_lockfile_url: str | None = None,
 ):
     app = ctx._app
     base_url = ctx.config.base_url
@@ -878,7 +893,7 @@ async def _generate_html_impl(
     if runtime_serving == "local":
         py_config_dict["interpreter"] = f"{base_url}{runtime_prefix}/pyodide/pyodide.mjs"
         py_config_dict["lockFileURL"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
-    elif lockfile_url is not None:
+    elif lockfile_url is not None and not use_files_zip:
         py_config_dict["lockFileURL"] = lockfile_url
     py_config = html_module.escape(
         json.dumps(py_config_dict),
@@ -985,6 +1000,36 @@ async def _generate_html_impl(
                 },
             )
         )
+
+    worker_config_names = sorted(set(worker_packages or ()) | set(worker_dep_archives or ()))
+    if worker_config_names:
+        worker_configs_map: dict[str, dict[str, object]] = {}
+        for name in worker_config_names:
+            entry: dict[str, object] = {}
+            raw_pkgs = list(worker_packages.get(name, ())) if worker_packages else []
+            if raw_pkgs:
+                entry["packages"] = [
+                    wasm_local_urls[pkg] if wasm_local_urls and pkg in wasm_local_urls else pkg for pkg in raw_pkgs
+                ]
+                if runtime_serving != "local" and worker_lockfile_url is not None:
+                    entry["lockFileURL"] = worker_lockfile_url
+            archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
+            if archive_name:
+                entry["files"] = {
+                    f"{base_url}_webcompy-app-package/{archive_name}": "./_wc_worker_deps/*",
+                }
+            if entry:
+                worker_configs_map[name] = entry
+        if worker_configs_map:
+            meta_elements.append(
+                _HtmlElement(
+                    "meta",
+                    {
+                        "name": "webcompy-worker-configs",
+                        "content": json.dumps(worker_configs_map, separators=(",", ":")),
+                    },
+                )
+            )
 
     runtime_preload_links = _build_runtime_preload_links(
         base_url=base_url,

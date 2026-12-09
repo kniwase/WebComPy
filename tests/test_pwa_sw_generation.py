@@ -424,3 +424,77 @@ class TestServerServiceWorkerServing:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=serving.asgi), base_url="http://test") as client:
             response = await client.get(f"/{SW_FILENAME}")
         assert response.status_code == 404
+
+
+class TestPwaWorkerPrecacheFiltering:
+    def test_precache_auto_keeps_worker_bootstrap_and_defers_worker_deps_and_wasm(self, tmp_path):
+        from webcompy_cli._build import BuildArtifacts
+
+        dist = _make_dist(tmp_path)
+        (dist / "_webcompy-worker").mkdir(parents=True, exist_ok=True)
+        (dist / "_webcompy-worker" / "chart-1234abcd.py").write_text("run_worker(w)\n", encoding="utf-8")
+        (dist / "_webcompy-app-package" / "worker_chart_deps-0+sha.1234abcd.zip").write_bytes(b"a" * 250_000)
+        main_wasm = dist / "_webcompy-assets" / "packages" / "mainpkg-1.0-py3-none-any.whl"
+        main_wasm.write_bytes(b"m" * 100)
+        worker_wasm = dist / "_webcompy-assets" / "packages" / "numpy-1.0-py3-none-any.whl"
+        worker_wasm.write_bytes(b"n" * 350_000)
+
+        artifacts = BuildArtifacts(
+            app_version="1.0.0",
+            wheel_filename="app-0+sha.deadbeef-py3-none-any.whl",
+            pyodide_package_names=["mainpkg"],
+            wasm_local_urls={
+                "mainpkg": "/_webcompy-assets/packages/mainpkg-1.0-py3-none-any.whl",
+                "numpy": "/_webcompy-assets/packages/numpy-1.0-py3-none-any.whl",
+            },
+            wasm_asset_files={
+                "mainpkg-1.0-py3-none-any.whl": main_wasm,
+                "numpy-1.0-py3-none-any.whl": worker_wasm,
+            },
+            app_package_files={
+                "app-0+sha.deadbeef-py3-none-any.whl": (b"wheel", "application/octet-stream"),
+                "worker_chart_deps-0+sha.1234abcd.zip": (b"a" * 250_000, "application/zip"),
+            },
+            worker_script_map={"chart": "chart-1234abcd.py"},
+            worker_packages={"chart": ["numpy"]},
+            worker_dep_archives={"chart": "worker_chart_deps-0+sha.1234abcd.zip"},
+        )
+
+        entries = precache_entries_for_artifacts(
+            _pwa(precache="auto", precache_runtime=False), artifacts, dist_dir=dist
+        )
+        assert "_webcompy-worker/chart-1234abcd.py" in entries
+        assert "_webcompy-app-package/app-0+sha.deadbeef-py3-none-any.whl" in entries
+        assert "_webcompy-assets/packages/mainpkg-1.0-py3-none-any.whl" in entries
+        assert "_webcompy-app-package/worker_chart_deps-0+sha.1234abcd.zip" not in entries
+        assert "_webcompy-assets/packages/numpy-1.0-py3-none-any.whl" not in entries
+
+    def test_precache_runtime_true_includes_worker_archives_wasm_and_logs_size(self, tmp_path, capsys):
+        from webcompy_cli._build import BuildArtifacts
+
+        dist = _make_dist(tmp_path)
+        archive_path = dist / "_webcompy-app-package" / "worker_chart_deps-0+sha.1234abcd.zip"
+        archive_path.write_bytes(b"a" * 500_000)
+        worker_wasm = dist / "_webcompy-assets" / "packages" / "numpy-1.0-py3-none-any.whl"
+        worker_wasm.write_bytes(b"n" * 700_000)
+
+        artifacts = BuildArtifacts(
+            app_version="1.0.0",
+            wheel_filename="app-0+sha.deadbeef-py3-none-any.whl",
+            pyodide_package_names=[],
+            wasm_local_urls={"numpy": "/_webcompy-assets/packages/numpy-1.0-py3-none-any.whl"},
+            wasm_asset_files={"numpy-1.0-py3-none-any.whl": worker_wasm},
+            app_package_files={
+                "app-0+sha.deadbeef-py3-none-any.whl": (b"wheel", "application/octet-stream"),
+                "worker_chart_deps-0+sha.1234abcd.zip": (b"a" * 500_000, "application/zip"),
+            },
+            worker_packages={"chart": ["numpy"]},
+            worker_dep_archives={"chart": "worker_chart_deps-0+sha.1234abcd.zip"},
+            worker_lockfile_url="https://cdn.example/pyodide-lock.json",
+        )
+
+        entries = precache_entries_for_artifacts(_pwa(precache="auto", precache_runtime=True), artifacts, dist_dir=dist)
+        assert "_webcompy-app-package/worker_chart_deps-0+sha.1234abcd.zip" in entries
+        assert "_webcompy-assets/packages/numpy-1.0-py3-none-any.whl" in entries
+        err = capsys.readouterr().err
+        assert "1.2 MB" in err

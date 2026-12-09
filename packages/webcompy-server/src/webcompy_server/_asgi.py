@@ -501,7 +501,11 @@ def _build_prebuilt_asset_routes(
     base_url: str,
 ) -> tuple[list[BaseRoute], list[BaseRoute]]:
     asset_routes: list[BaseRoute] = []
-    allowed_wheels = {manifest.wheel_filename} | set(manifest.extra_wheel_filenames or ())
+    allowed_wheels = (
+        {manifest.wheel_filename}
+        | set(manifest.extra_wheel_filenames or ())
+        | set(manifest.worker_dep_archives.values())
+    )
 
     async def send_app_package_file(request: Request) -> Response:
         filename = str(request.path_params.get("filename", ""))
@@ -773,6 +777,13 @@ def _build_prebuilt_serving_components(
         preloaded_loading_template=manifest.loading_template_html,
         runtime_asset_files=manifest.runtime_asset_files if manifest.runtime_serving == "local" else None,
         worker_scripts=manifest.worker_scripts if manifest.worker_scripts else None,
+        worker_packages=manifest.worker_packages if manifest.worker_packages else None,
+        worker_dep_archives=manifest.worker_dep_archives if manifest.worker_dep_archives else None,
+        worker_lockfile_url=(
+            manifest.lockfile_url
+            if manifest.wasm_serving == "local" and manifest.runtime_serving != "local" and manifest.worker_packages
+            else None
+        ),
     )
 
     hash_cache: list[str] = []

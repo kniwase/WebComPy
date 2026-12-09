@@ -452,3 +452,100 @@ class TestPrebuildWorkers:
         emitted_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(emitted_mod)
         assert dict(emitted_mod.PREBUILD.worker_scripts) == dict(manifest.worker_scripts)
+        assert dict(emitted_mod.PREBUILD.worker_packages) == {}
+        assert dict(emitted_mod.PREBUILD.worker_dep_archives) == {}
+        emitted_text = emit_path.read_text(encoding="utf-8")
+        assert "worker_packages=" not in emitted_text
+        assert "worker_dep_archives=" not in emitted_text
+
+    def test_prebuild_app_persists_worker_deps_and_isolates_main_manifest(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from unittest.mock import patch
+
+        from webcompy.worker import WebWorker
+        from webcompy_cli._lockfile import (
+            LOCKFILE_NAME,
+            Lockfile,
+            PurePythonPackageEntry,
+            WasmPackageEntry,
+            WorkerLockEntry,
+        )
+        from webcompy_cli._pyodide_lock import PYODIDE_LOCK_URL_TEMPLATE
+        from webcompy_cli.config import WorkerBuildConfig
+
+        site_dir = tmp_path / "site_packages"
+        site_dir.mkdir(parents=True)
+        helper_dir = site_dir / "worker_helper"
+        helper_dir.mkdir()
+        (helper_dir / "__init__.py").write_text("VAL = 1\n", encoding="utf-8")
+        dist_info = site_dir / "worker_helper-1.0.0.dist-info"
+        dist_info.mkdir()
+        (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: worker_helper\nVersion: 1.0.0\n")
+        monkeypatch.syspath_prepend(str(site_dir))
+
+        app = _make_basic_app()
+        app.workers.register(WebWorker("chart", entrypoint="demo_site.workers:worker"))
+        pkg_dir, mod = _make_project(tmp_path / "repo", app, with_static=False, with_resource=False)
+        (pkg_dir / "workers.py").write_text("# browser-only worker\n", encoding="utf-8")
+
+        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        numpy_whl_name = "numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl"
+        fake_numpy = tmp_path / numpy_whl_name
+        fake_numpy.write_bytes(b"numpy-wheel")
+        lockfile = Lockfile(
+            pyodide_version=pyodide_ver,
+            pyscript_version=PYSCRIPT_VERSION,
+            workers={
+                "chart": WorkerLockEntry(
+                    wasm_packages={
+                        "numpy": WasmPackageEntry(
+                            version="2.0.0",
+                            file_name=numpy_whl_name,
+                            sha256="a" * 64,
+                            source="explicit",
+                        ),
+                    },
+                    pure_python_packages={
+                        "worker_helper": PurePythonPackageEntry(
+                            version="1.0.0",
+                            source="explicit",
+                            in_pyodide_cdn=False,
+                        ),
+                    },
+                ),
+            },
+        )
+        (pkg_dir / LOCKFILE_NAME).write_text(json.dumps(lockfile.to_dict()), encoding="utf-8")
+
+        cfg = WebComPyBuildConfig(
+            mod,
+            dependencies=[],
+            serve_all_deps=False,
+            wasm_serving="local",
+            prerender="none",
+            workers={"chart": WorkerBuildConfig(dependencies=["numpy", "worker_helper"])},
+        )
+        emit_path = tmp_path / "generated_worker_deps_prebuilt.py"
+        with patch("webcompy_cli._build.download_wasm_wheels", return_value={"numpy": fake_numpy}):
+            prebuilt = prebuild_app(app, cfg, emit_python_path=emit_path)
+
+        manifest = load_prebuild_manifest(prebuilt)
+        assert manifest.pyodide_package_names == ()
+        assert manifest.lockfile_url == PYODIDE_LOCK_URL_TEMPLATE.format(version=pyodide_ver)
+        assert dict(manifest.worker_packages) == {"chart": ("numpy",)}
+        assert "chart" in manifest.worker_dep_archives
+        archive_name = manifest.worker_dep_archives["chart"]
+        assert archive_name.startswith("worker_chart_deps-0+sha.")
+        assert (prebuilt / "public" / "_webcompy-app-package" / archive_name).is_file()
+        if manifest.extra_wheel_filenames:
+            assert archive_name not in manifest.extra_wheel_filenames
+
+        spec = importlib.util.spec_from_file_location("emitted_worker_deps_prebuilt", emit_path)
+        assert spec is not None and spec.loader is not None
+        emitted_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(emitted_mod)
+        assert dict(emitted_mod.PREBUILD.worker_packages) == {"chart": ("numpy",)}
+        assert dict(emitted_mod.PREBUILD.worker_dep_archives) == {"chart": archive_name}

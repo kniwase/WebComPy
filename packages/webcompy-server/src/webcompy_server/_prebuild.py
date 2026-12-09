@@ -5,7 +5,8 @@ from __future__ import annotations
 import importlib.metadata
 import json
 import logging
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -100,6 +101,53 @@ def _optional_worker_scripts(data: Mapping[str, Any]) -> dict[str, str]:
         if not isinstance(value, str) or not _is_safe_worker_filename(value):
             raise WebComPyException(
                 f"Invalid prebuild manifest: worker script filename {value!r} for {key!r} must be a safe '.py' filename"
+            )
+        validated[key] = value
+    return validated
+
+
+def _is_safe_worker_archive_filename(filename: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*\.zip", filename)) and ".." not in filename
+
+
+def _optional_worker_packages(data: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
+    if "worker_packages" not in data or data["worker_packages"] is None:
+        return {}
+    raw = data["worker_packages"]
+    if not isinstance(raw, Mapping):
+        raise WebComPyException("Invalid prebuild manifest: 'worker_packages' must be a mapping")
+    validated: dict[str, tuple[str, ...]] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key.strip():
+            raise WebComPyException("Invalid prebuild manifest: 'worker_packages' keys must be non-empty strings")
+        if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: 'worker_packages[{key!r}]' must be a sequence of package strings"
+            )
+        entries: list[str] = []
+        for item in value:
+            if not isinstance(item, str) or not item.strip():
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: worker package entries for {key!r} must be non-empty strings"
+                )
+            entries.append(item)
+        validated[key] = tuple(entries)
+    return validated
+
+
+def _optional_worker_dep_archives(data: Mapping[str, Any]) -> dict[str, str]:
+    if "worker_dep_archives" not in data or data["worker_dep_archives"] is None:
+        return {}
+    raw = data["worker_dep_archives"]
+    if not isinstance(raw, Mapping):
+        raise WebComPyException("Invalid prebuild manifest: 'worker_dep_archives' must be a mapping")
+    validated: dict[str, str] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key.strip():
+            raise WebComPyException("Invalid prebuild manifest: 'worker_dep_archives' keys must be non-empty strings")
+        if not isinstance(value, str) or not _is_safe_worker_archive_filename(value):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: worker archive filename {value!r} for {key!r} must be a safe '.zip' filename"
             )
         validated[key] = value
     return validated
@@ -233,6 +281,9 @@ class PrebuildManifest:
         ssr_enabled: Whether dynamic SSR fallback is enabled at runtime.
         worker_scripts: Immutable mapping from worker name to generated script
             filename under ``public/_webcompy-worker/``.
+        worker_packages: Immutable mapping from worker name to worker package names.
+        worker_dep_archives: Immutable mapping from worker name to dependency archive
+            filename under ``public/_webcompy-app-package/``.
         prebuilt_dir: Resolved root prebuild directory when loaded from disk, or ``None``.
         embedded_resources: Immutable mapping of embedded resource bytes, or ``None``.
 
@@ -266,6 +317,8 @@ class PrebuildManifest:
     has_404_html: bool
     ssr_enabled: bool
     worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    worker_packages: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    worker_dep_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 
@@ -284,6 +337,12 @@ class PrebuildManifest:
         object.__setattr__(self, "asset_hashes", MappingProxyType(dict(self.asset_hashes)))
         object.__setattr__(self, "prerendered_routes", MappingProxyType(dict(self.prerendered_routes)))
         object.__setattr__(self, "worker_scripts", MappingProxyType(dict(self.worker_scripts)))
+        object.__setattr__(
+            self,
+            "worker_packages",
+            MappingProxyType({k: tuple(v) for k, v in self.worker_packages.items()}),
+        )
+        object.__setattr__(self, "worker_dep_archives", MappingProxyType(dict(self.worker_dep_archives)))
         if self.embedded_resources is not None:
             object.__setattr__(self, "embedded_resources", MappingProxyType(dict(self.embedded_resources)))
 
@@ -291,7 +350,8 @@ class PrebuildManifest:
         """Serialize the manifest to a JSON-compatible dictionary.
 
         Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields
-        and omits ``worker_scripts`` when empty to preserve compact
+        and omits ``worker_scripts``, ``worker_packages``, and
+        ``worker_dep_archives`` when empty to preserve compact
         ``schema_version == 1`` compatibility.
 
         Returns:
@@ -331,6 +391,10 @@ class PrebuildManifest:
         }
         if self.worker_scripts:
             result["worker_scripts"] = dict(self.worker_scripts)
+        if self.worker_packages:
+            result["worker_packages"] = {k: list(v) for k, v in self.worker_packages.items()}
+        if self.worker_dep_archives:
+            result["worker_dep_archives"] = dict(self.worker_dep_archives)
         return result
 
     @classmethod
@@ -418,6 +482,8 @@ class PrebuildManifest:
             has_404_html=_require_bool(data, "has_404_html"),
             ssr_enabled=_require_bool(data, "ssr_enabled"),
             worker_scripts=_optional_worker_scripts(data),
+            worker_packages=_optional_worker_packages(data),
+            worker_dep_archives=_optional_worker_dep_archives(data),
             prebuilt_dir=prebuilt_dir,
             embedded_resources=embedded_resources,
         )
@@ -532,6 +598,14 @@ def validate_prebuild_manifest(
             worker_path = public_dir / "_webcompy-worker" / worker_file
             if not worker_path.is_file():
                 raise WebComPyException(f"Prebuilt worker script not found: {worker_path}")
+        for worker_name, archive_file in manifest.worker_dep_archives.items():
+            if not _is_safe_worker_archive_filename(archive_file):
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: unsafe worker archive filename {archive_file!r} for {worker_name!r}"
+                )
+            archive_path = public_dir / "_webcompy-app-package" / archive_file
+            if not archive_path.is_file():
+                raise WebComPyException(f"Prebuilt worker dependency archive not found: {archive_path}")
 
     if manifest.loading_template_html is not None:
         _validate_loading_template(manifest.loading_template_html)
