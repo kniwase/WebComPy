@@ -481,3 +481,51 @@ async def test_in_process_worker_port_entrypoint_validation_errors(
         await lazy_port.spawn(_MockDescriptor(name="missing", entrypoint=""))
     with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
         await lazy_port.spawn(WebWorker("bad", entrypoint="invalid_format"))
+    with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
+        await lazy_port.spawn(WebWorker("bad-space", entrypoint="   "))
+    with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
+        await lazy_port.spawn(_MockDescriptor(name="bad-int", entrypoint=123))  # type: ignore[arg-type]
+
+    # Plain unbound WebWorker with entrypoint == "" retains fallback for unknown-method RPC checks
+    plain_conn = await lazy_port.spawn(WebWorker("plain"))
+    plain_client = WorkerClient(plain_conn)
+    with pytest.raises(RpcError, match="Method not found"):
+        await Procedure("missing.method", _CountParams, int)(plain_client, _CountParams(1))
+    await plain_client.close()
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_fail_worker_matches_aliased_entrypoint_and_test_renderer(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.di._scope import DIScope
+    from webcompy.ports._keys import WORKER_PORT_KEY
+
+    contracts, _loaded = _write_split_worker_fixture(tmp_path, monkeypatch, "split_alias_fail_pkg")
+    port = InProcessWorkerPort()
+    port.register_entrypoint("split_alias_fail_pkg.impl:holder.worker", name="aliased-name")
+
+    conn = await port.spawn(_MockDescriptor(name="aliased-name"))
+    assert conn.worker_name == "aliased-name"
+    errors: list[Exception] = []
+    conn.on_error(errors.append)
+    port.fail_worker("aliased-name", WebComPyException("alias crash"))
+    assert len(errors) == 1
+    assert "alias crash" in str(errors[0])
+    assert port.active_connections == []
+
+    # End-to-end TestRenderer integration with explicit DI WORKER_PORT_KEY(resolve_entrypoints=True)
+    di_port = InProcessWorkerPort(resolve_entrypoints=True)
+    captured_clients: list[WorkerClient] = []
+
+    @define_component("split-renderer-consumer")
+    def SplitConsumer(context):
+        captured_clients.append(use_worker(contracts.contract_worker))
+        return html.DIV({}, "split")
+
+    with TestRenderer.render(SplitConsumer, parent_scope=DIScope({WORKER_PORT_KEY: di_port})) as rendered:
+        assert rendered.worker_port is di_port
+        assert len(captured_clients) == 1
+        assert await contracts.mul_proc(captured_clients[0], contracts.MulParams(9)) == 27
+        assert di_port.spawn_calls == ["split-worker"]

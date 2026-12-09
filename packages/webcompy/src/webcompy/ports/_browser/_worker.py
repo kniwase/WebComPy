@@ -126,7 +126,7 @@ def _normalize_config_layer(
         elif key == "packages":
             if value is None:
                 normalized[key] = None
-            elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+            elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
                 normalized[key] = [_abs_url(str(pkg), origin) for pkg in value]
             else:
                 raise WebComPyException(f"{prefix}config field 'packages' must be a sequence.")

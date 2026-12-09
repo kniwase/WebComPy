@@ -968,3 +968,78 @@ async def test_browser_worker_port_handles_jsnull_query_selector_results(
 
     with pytest.raises(WebComPyException, match="no-meta"):
         await port.spawn(WebWorker("no-meta", entrypoint="app.workers:no_meta"))
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_layer_clearing_and_field_validation_edge_cases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        py_config=json.dumps(
+            {
+                "files": {
+                    "/_webcompy-app-package/webcompy.zip": "./_wc_fw/*",
+                    "/_webcompy-app-package/app.zip": "./*",
+                },
+                "js_modules": {
+                    "main": {"/a.js": "modA", "/b.js": "modB"},
+                    "worker": {"/w.js": "modW"},
+                },
+            }
+        ),
+        worker_configs_meta=json.dumps(
+            {
+                "clear-keys": {
+                    "files": {"/_webcompy-app-package/app.zip": None},
+                    "js_modules": {"main": {"/a.js": None}, "worker": {"/w.js": None}},
+                },
+                "clear-whole": {
+                    "files": None,
+                    "js_modules": None,
+                },
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+
+    w1 = WebWorker(
+        "clear-keys",
+        script="/workers/clear_keys.py",
+        config={"js_modules": {"main": {"/c.js": "modC"}}},
+    )
+    conn1, spawned1 = await _spawn_and_complete(port, w1, workers, channels)
+    await conn1.close()
+    assert spawned1.config["files"] == {
+        "https://example.test/_webcompy-app-package/webcompy.zip": "./_wc_fw/*",
+    }
+    assert spawned1.config["js_modules"] == {
+        "main": {
+            "https://example.test/b.js": "modB",
+            "https://example.test/c.js": "modC",
+        }
+    }
+
+    w2 = WebWorker("clear-whole", script="/workers/clear_whole.py")
+    conn2, spawned2 = await _spawn_and_complete(port, w2, workers, channels)
+    await conn2.close()
+    assert "files" not in spawned2.config
+    assert "js_modules" not in spawned2.config
+
+    for bad_cfg in (
+        {"interpreter": 123},
+        {"lockFileURL": ["bad"]},
+        {"js_modules": ["not-a-mapping"]},
+        {"packages": bytearray(b"numpy")},
+    ):
+        with pytest.raises(WebComPyException):
+            await port.spawn(WebWorker("bad-cfg", script="/w.py", config=bad_cfg))
+
+    for bad_page_cfg in ("{invalid json", '["not-an-object"]'):
+        _install_page_elements(monkeypatch, bw_mod, py_config=bad_page_cfg)
+        with pytest.raises(WebComPyException):
+            await port.spawn(WebWorker("bad-page", script="/w.py"))

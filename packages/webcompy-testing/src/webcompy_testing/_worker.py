@@ -58,6 +58,9 @@ class InProcessWorkerConnection(WorkerConnection):
     Args:
         port: Owning :class:`InProcessWorkerPort` tracking connection state.
         worker: Target :class:`WebWorker` declaration handling inbound calls.
+        worker_name: Optional registered or descriptor name exposed by
+            ``worker_name`` when spawning aliased workers. Defaults to
+            ``worker.name``.
 
     Attributes:
         noop: Whether this connection runs in SSR no-op mode.
@@ -70,9 +73,16 @@ class InProcessWorkerConnection(WorkerConnection):
 
     """
 
-    def __init__(self, port: InProcessWorkerPort, worker: WebWorker) -> None:
+    def __init__(
+        self,
+        port: InProcessWorkerPort,
+        worker: WebWorker,
+        *,
+        worker_name: str | None = None,
+    ) -> None:
         self._port = port
         self._worker = worker
+        self._worker_name = worker.name if worker_name is None else worker_name
         self._noop = port.noop
         self._ready = not self._noop
         self._closed = False
@@ -94,7 +104,7 @@ class InProcessWorkerConnection(WorkerConnection):
     @property
     def worker_name(self) -> str:
         """Return the logical name of the backing worker."""
-        return self._worker.name
+        return self._worker_name
 
     @property
     def server(self) -> WorkerServer:
@@ -309,14 +319,14 @@ class InProcessWorkerPort(WorkerPort):
                 target = worker if isinstance(worker, WebWorker) else WebWorker(worker.name)
             elif isinstance(worker, WebWorker) and bool(worker.rpc._procedures or worker.rpc._subscriptions):
                 target = worker
-            elif self.resolve_entrypoints and isinstance(worker.entrypoint, str) and worker.entrypoint.strip():
+            elif self.resolve_entrypoints and getattr(worker, "entrypoint", "") != "":
                 target = self.register_entrypoint(worker)
             elif isinstance(worker, WebWorker):
                 target = worker
             else:
                 raise WebComPyException(f"No WebWorker registered for worker {worker.name!r}")
 
-        conn = InProcessWorkerConnection(self, target)
+        conn = InProcessWorkerConnection(self, target, worker_name=worker.name)
         if not self.noop:
             self._active_connections.append(conn)
         return conn

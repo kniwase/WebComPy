@@ -1181,7 +1181,13 @@ Format raw HTML for readable output.
 
 ```python
 class InProcessWorkerConnection(WorkerConnection):
-    def __init__(self, port: InProcessWorkerPort, worker: WebWorker) -> None
+    def __init__(
+        self,
+        port: InProcessWorkerPort,
+        worker: WebWorker,
+        *,
+        worker_name: str | None = None,
+    ) -> None
 ```
 
 Key: `webcompy_testing._worker:InProcessWorkerConnection` · Exports: `from webcompy_testing import InProcessWorkerConnection`
@@ -1194,6 +1200,7 @@ Drives the real `webcompy.worker` binary sidecar framing and `webcompy.rpc._disp
 
 - `port`: Owning `InProcessWorkerPort` tracking connection state.
 - `worker`: Target `WebWorker` declaration handling inbound calls.
+- `worker_name`: Optional registered or descriptor name exposed by `worker_name` when spawning aliased workers. Defaults to `worker.name`.
 
 **Attributes:**
 
