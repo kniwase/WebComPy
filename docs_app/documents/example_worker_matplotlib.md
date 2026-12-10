@@ -138,7 +138,7 @@ config = WebComPyBuildConfig(
 )
 ```
 
-In both layouts the CLI emits a `worker_chart_deps-0+sha.<hash8>.zip` archive and a `<meta name="webcompy-worker-configs">` entry that the worker applies when it spawns. See [Web Workers](/documents/advanced/web-workers) for the complete recipes and [Project Configuration](/documents/server/project-configuration) for the `WorkerBuildConfig` reference.
+In both layouts the CLI emits a `worker_chart_deps-0+sha.<hash8>.zip` archive (with the default `serve_all_deps=True`) and a `<meta name="webcompy-worker-configs">` entry that the worker applies when it spawns. See [Web Workers](/documents/advanced/web-workers) for the complete recipes and [Project Configuration](/documents/server/project-configuration) for the `WorkerBuildConfig` reference.
 
 ## Next steps
 

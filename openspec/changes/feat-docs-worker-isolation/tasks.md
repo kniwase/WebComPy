@@ -13,7 +13,7 @@
 
 ## 3. Unit Tests, Search Index, & LLM Docs Synchronization
 
-- [ ] 3.1 Update `tests/test_docs_manifest.py`, `tests/test_docs_links.py`, `tests/test_docs_llms.py` (`82` manifest pages, `21` demo-backed pages), and `tests/test_docs_demos.py` (CPython `TestRenderer` + `InProcessWorkerPort` tests for `worker_matplotlib`, `standard.html` whitelist preservation, zero worker metadata on `docs_app`, and `worker.py` source parity in `example_worker_matplotlib.md`), verifying `uv run pytest tests/test_docs_*.py` passes.
+- [ ] 3.1 Update `tests/test_docs_manifest.py`, `tests/test_docs_links.py`, `tests/test_docs_llms.py` (`82` manifest pages, `21` demo-backed pages), and `tests/test_docs_demos.py` (CPython `TestRenderer` + `InProcessWorkerPort` tests for `worker_matplotlib`, `standard.html` whitelist preservation, and `worker.py` source parity in `example_worker_matplotlib.md`), verifying `uv run pytest tests/test_docs_*.py` passes.
 - [ ] 3.2 Regenerate and format `docs_app/docs_search_index.py` (`uv run python scripts/generate_docs_search_index.py && uv run ruff format docs_app/docs_search_index.py`), review/update `docs_app/llms_preamble.md` if needed, and verify `uv run python scripts/generate_docs_search_index.py --check`, `uv run python scripts/check_llms_docs.py`, `uv run ruff check .`, `uv run ruff format --check .`, and `uv run pyright` pass.
 
 ## 4. Docs E2E Tests, CI Wiring, & Governance Sync
