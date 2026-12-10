@@ -43,11 +43,11 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 
 `--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--wheel-mode`). CLI flags override values read from `webcompy_config.py`.
 
-When the app registers Web Workers with `entrypoint=`, `start` (without `--prebuilt`) validates each entrypoint at startup and serves the generated bootstrap scripts at `/_webcompy-worker/`. An invalid entrypoint stops the server with an error instead of failing later in the browser.
+When the app registers Web Workers with `entrypoint=`, `start` (without `--prebuilt`) validates each entrypoint at startup and serves the generated bootstrap scripts at `/_webcompy-worker/`. An invalid entrypoint stops the server with an error instead of failing later in the browser. Entrypoints that belong to an external `package_path` worker package are validated by reading their source, which rejects missing attributes and import-time `run_worker()` calls without importing the worker's dependencies. In dev mode, edits inside an external worker package directory reload the server just like edits to the application package.
 
 ### `generate`
 
-Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), generated Web Worker bootstrap scripts under `_webcompy-worker/` (when entrypoint workers are registered), and optional PWA files into the output directory (`dist` by default).
+Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), generated Web Worker bootstrap scripts under `_webcompy-worker/` (when entrypoint workers are registered), per-worker dependency archives such as `_webcompy-app-package/worker_{slug}_deps-0+sha.<hash8>.zip` (when `WebComPyBuildConfig.workers` declares dependencies or an external package), and optional PWA files into the output directory (`dist` by default).
 
 | Flag | Values / type | Description |
 |---|---|---|
@@ -67,7 +67,7 @@ Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `_
 
 ### `prebuild`
 
-Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, Web Worker bootstrap scripts (`public/_webcompy-worker/`, listed in `worker_scripts`), and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
+Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, Web Worker bootstrap scripts (`public/_webcompy-worker/`, listed in `worker_scripts`), per-worker dependency archives (listed in `worker_dep_archives`), and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
 
 | Option | Default | Description |
 |---|---|---|
@@ -94,6 +94,8 @@ Resolves and validates `webcompy-lock.json` (`lock_command`) next to your app pa
 | `--install` | flag | Export `requirements.txt` and install pinned packages via `uv pip install` or `python -m pip install` |
 
 `--export`, `--sync`, and `--install` are mutually exclusive and require an existing `webcompy-lock.json` (run `python -m webcompy lock` first if missing).
+
+Per-worker dependencies from `WebComPyBuildConfig.workers` are locked in the `"workers"` section of `webcompy-lock.json`. Resolution reads each worker's `dependencies`, or its `dependencies_from` group in `pyproject.toml` (the external project's own `pyproject.toml` when `package_path` is set). Export and install include the union of main and worker pins, and the sync report compares each worker with its own dependency list.
 
 ## Inspect subcommands
 

@@ -71,6 +71,16 @@ Apps that register a [Web Worker](/documents/advanced/web-workers) with `entrypo
 | `webcompy generate` | Written to `dist/_webcompy-worker/`; with PWA `precache="auto"` they are precached like other build output |
 | `webcompy prebuild` | Written to `<prebuilt_dir>/public/_webcompy-worker/` and recorded in `PrebuildManifest.worker_scripts`; `create_prebuilt_asgi_app()` serves only the listed files with `Cache-Control: public, max-age=31536000, immutable` |
 
+### Per-worker dependency archives
+
+Workers listed in `WebComPyBuildConfig.workers` (see [`WorkerBuildConfig`](/documents/server/project-configuration#workerbuildconfig)) keep their third-party packages out of the main bundle:
+
+- The pure-Python packages and any external `package_path` code of a worker are bundled into `_webcompy-app-package/worker_{slug}_deps-0+sha.<hash8>.zip`. The worker maps the archive with PyScript `files` and extracts it into `./_wc_worker_deps/*`. The main page never preloads it.
+- The per-worker PyScript configuration (`packages`, archive `files`, `lockFileURL`) is delivered in `<meta name="webcompy-worker-configs">`. `BrowserWorkerPort.spawn()` merges it with the page configuration and forwards a resolved runtime to `PyWorker`.
+- The main thread keeps its zero-`micropip` `.zip` startup, and the archive and worker-only WASM packages are downloaded only when `use_worker()` first spawns the worker.
+- `webcompy prebuild` records the generated archive names in `PrebuildManifest.worker_dep_archives` and each worker's packages in `PrebuildManifest.worker_packages`; `create_prebuilt_asgi_app()` serves only those files.
+- With `standalone=True` (or local `wasm_serving` and `runtime_serving`), worker WASM packages and the transitive pure-Python wheels that would otherwise come from the Pyodide CDN are mirrored locally, so a worker spawns without any request to an external origin, including under a non-root `base_url`.
+
 Workers declared with an explicit `script=` URL are not generated; serve that file yourself. Apps without registered workers emit neither the metadata tag nor the `_webcompy-worker/` directory.
 
 ## Prebuilt deployment & edge asset offload
