@@ -21,7 +21,7 @@ Compare it with the [Matplotlib](/documents/examples/matplotlib) example, which 
 
 The demo consists of two files:
 
-- `app.py` runs on the main thread. It declares the contracts, the `WebWorker` with its `config`, and the UI. It never imports `numpy` or `matplotlib`.
+- `app.py` runs on the main thread. It declares the contracts, the `WebWorker` with its `config`, and the UI. It never imports `numpy` or `matplotlib`. Because the iframe demo cannot import `worker.py` on the main thread, `app.py` repeats the small contract definitions that `worker.py` contains; a real application keeps them in a single module, as shown below.
 - `worker.py` runs inside the worker. It imports `numpy` and `matplotlib` at the top level, binds the handler with `@chart_worker.bind(render_chart)`, and calls `run_worker(chart_worker)` under `if IS_WORKER:` so the module stays importable in CPython tests.
 
 Complete `worker.py`:

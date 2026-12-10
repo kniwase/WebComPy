@@ -288,7 +288,7 @@ config = WebComPyBuildConfig(
 ```
 
 - The keys are the worker names you pass to `WebWorker(...)`, and each worker must be registered with `app.workers.register(...)`; otherwise the CLI stops with `WebComPyBuildConfig.workers references unregistered worker(s)`. `dependencies` and `dependencies_from` are mutually exclusive; `dependencies_from` names a `[project.optional-dependencies]` group in `pyproject.toml`.
-- Pure-Python packages are bundled (with `serve_all_deps=True`, the default) into a per-worker archive, `worker_{slug}_deps-0+sha.<hash8>.zip`, that the worker extracts when it starts. Binary (WASM) packages are resolved by the worker's own PyScript configuration.
+- Pure-Python packages that are not in the Pyodide lock are bundled into a per-worker archive, `worker_{slug}_deps-0+sha.<hash8>.zip`, that the worker extracts when it starts. Pyodide-CDN pure-Python packages are bundled too with `serve_all_deps=True` (the default) and are otherwise listed in the worker's `packages`. Binary (WASM) packages are resolved by the worker's own PyScript configuration.
 - The main page keeps its fast `.zip` bootstrap without `micropip`, and nothing worker-specific is downloaded until `use_worker()` spawns the worker.
 - `webcompy lock` records the resolved packages under a `"workers"` entry in `webcompy-lock.json`. See [Project Configuration](/documents/server/project-configuration) for the lock file details.
 
