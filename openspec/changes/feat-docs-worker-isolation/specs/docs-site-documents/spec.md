@@ -13,7 +13,7 @@
 
 #### Scenario: Server, Tooling, and PWA guides reflect worker isolation and CLI flag parity
 - **WHEN** `server_project_configuration.md`, `server_serving_modes.md`, `server_cli_reference.md`, `server_testing.md`, and `pwa.md` are inspected and `tests/test_docs_cli_reference.py` runs
-- **THEN** `WorkerBuildConfig`, `worker_{slug}_deps-*.zip`, `<meta name="webcompy-worker-configs">`, `PrebuildManifest.worker_configs`, external `pyproject.toml` `--sync`, split-module `InProcessWorkerPort` helpers, and PWA precache deferral SHALL be documented
+- **THEN** `WorkerBuildConfig`, `worker_{slug}_deps-*.zip`, `<meta name="webcompy-worker-configs">`, `PrebuildManifest.worker_packages` / `worker_dep_archives`, external `pyproject.toml` `--sync`, split-module `InProcessWorkerPort` helpers, and PWA precache deferral SHALL be documented
 - **AND** `tests/test_docs_cli_reference.py` SHALL continue to pass with exact CLI parser flag parity
 
 ### Requirement: Examples section shall include a Matplotlib in Worker showcase page
