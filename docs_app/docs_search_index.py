@@ -540,14 +540,19 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "1. Define contracts and bind handlers",
             "2. Register the worker on the app",
             "3. Call the worker from a component",
+            "4. Split contracts from a heavy worker implementation (optional)",
             "Recipes",
             "Stream progress and cancel early",
             "Batch calls and fire-and-forget notifications",
             "Send binary data without base64",
             "Use a dedicated worker per component",
             "Point at a hand-written worker script",
+            "Isolate per-worker dependencies (WorkerBuildConfig)",
+            "Use an external worker package (package_path & uv workspace)",
+            "Customize or override worker PyScript config",
             "Behavior notes",
             "Testing",
+            "Test split contract and implementation modules",
             "Pitfalls",
         ),
     },
@@ -740,6 +745,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "The two-file configuration model",
             "Config discovery rules",
             "WebComPyBuildConfig field reference",
+            "WorkerBuildConfig",
             "WebComPyServerConfig and LockfileSyncConfig",
             "WebComPyServerConfig",
             "LockfileSyncConfig",
@@ -772,6 +778,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Runtime, WASM, and dependency serving matrix",
             "Package delivery: zero-micropip .zip files mode vs .whl wheels",
             "Web Worker bootstrap scripts",
+            "Per-worker dependency archives",
             "Prebuilt deployment & edge asset offload",
             "Cache integrity and .webcompy_modules/",
             "Offline and firewall deployment checklist",
@@ -844,7 +851,11 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "description": "Running WASM scientific libraries (NumPy and Matplotlib) "
         "inside an isolated PyScript iframe and rendering reactive "
         "base64 charts.",
-        "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
+        "headings": (
+            "What this demonstrates",
+            "Key mechanisms and how to adapt",
+            "When to move Matplotlib into a Web Worker",
+        ),
     },
     "/documents/examples/http-fetch": {
         "description": "Fetching JSON endpoints with HttpClient and decoding objects, "
@@ -870,6 +881,20 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "cancellation, zero-copy binary transfer, and a responsive "
         "main thread — plus production CLI entrypoint wiring.",
         "headings": ("What this demonstrates", "How it works", "Production CLI entrypoint wiring"),
+    },
+    "/documents/examples/worker-matplotlib": {
+        "description": "Live demo that loads NumPy and Matplotlib only inside a "
+        "background PyScript Web Worker, keeping the main thread "
+        "free of micropip and scientific packages, with "
+        "zero-copy PNG transfer and production CLI wiring for "
+        "per-worker dependencies.",
+        "headings": (
+            "What this demonstrates",
+            "How it works",
+            "Production CLI wiring",
+            "Split modules inside the application package",
+            "External worker package in a uv workspace",
+        ),
     },
     "/documents/migration/from-jinja2-fastapi": {
         "description": "Architecture guide, ASGI strangler integration, live "

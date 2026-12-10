@@ -455,6 +455,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "path": "/documents/examples/web-workers",
                 "source": "documents/example_web_workers.md",
             },
+            {
+                "label": "Matplotlib in Worker",
+                "path": "/documents/examples/worker-matplotlib",
+                "source": "documents/example_worker_matplotlib.md",
+            },
         ],
     },
     {

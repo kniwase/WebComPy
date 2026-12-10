@@ -193,6 +193,8 @@ def test_prime_counter_spawns_worker_lazily() -> None:
         assert port.spawn_calls == []
 ```
 
+If the contracts and the implementation live in separate modules (see [split contracts and implementation](/documents/advanced/web-workers#4-split-contracts-from-a-heavy-worker-implementation-optional)), the component only imports the contracts. Create the port with `InProcessWorkerPort(resolve_entrypoints=True)` so the first `spawn()` imports the declared `entrypoint`, or call `port.register_entrypoint("my_app.workers.impl:chart_worker")` yourself (optionally with `name=`) to import and register the implementation eagerly. `port.register(impl_worker)` registers a worker object you have already imported.
+
 When the main thread only has a declaration without handlers (for example `WebWorker("compute", script="/workers/compute.py")`), call `rendered.worker_port.register(handler_worker)` with the `WebWorker` that has the bound handlers before triggering the first call. Use `fail_worker("compute")` to check how your UI reacts when the worker crashes.
 
 ## Behavior notes and pitfalls

@@ -865,3 +865,82 @@ def test_web_workers_example_lists_complete_worker_source():
     worker_src = (DOCS_APP_DIR / "static" / "_demos" / "web_workers" / "worker.py").read_text().rstrip("\n")
     example_md = (DOCS_APP_DIR / "documents" / "example_web_workers.md").read_text()
     assert f"```python\n{worker_src}\n```" in example_md
+
+
+def test_worker_matplotlib_shell_keeps_main_thread_packages_empty():
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert "worker_matplotlib: []" in shell_html
+    assert "web_workers: []" in shell_html
+    assert 'matplotlib_sample: ["numpy", "matplotlib"]' in shell_html
+
+
+def test_worker_matplotlib_main_module_does_not_import_heavy_packages():
+    import ast
+
+    tree = ast.parse((DOCS_APP_DIR / "static" / "_demos" / "worker_matplotlib" / "app.py").read_text())
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    assert imported.isdisjoint({"numpy", "matplotlib", "micropip", "scipy"})
+
+
+def test_worker_matplotlib_worker_config_clears_local_runtime_and_adds_packages():
+    with mock_app_run():
+        import static._demos.worker_matplotlib.app as demo_app
+
+        assert demo_app.chart_worker.script == "/_demos/worker_matplotlib/worker.py"
+        assert demo_app.chart_worker.config == {
+            "packages": ["numpy", "matplotlib"],
+            "interpreter": None,
+            "lockFileURL": None,
+        }
+
+
+def test_worker_matplotlib_example_lists_complete_worker_source():
+    worker_src = (DOCS_APP_DIR / "static" / "_demos" / "worker_matplotlib" / "worker.py").read_text().rstrip("\n")
+    example_md = (DOCS_APP_DIR / "documents" / "example_worker_matplotlib.md").read_text()
+    assert f"```python\n{worker_src}\n```" in example_md
+
+
+@skip_matplotlib
+@pytest.mark.asyncio
+async def test_worker_matplotlib_demo_renders_chart_through_worker_lazily():
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+    from webcompy_testing import InProcessWorkerPort
+
+    with mock_app_run():
+        from static._demos.worker_matplotlib.app import WorkerMatplotlibDemo as App
+        from static._demos.worker_matplotlib.worker import chart_worker
+
+        with TestRenderer.render(App) as result:
+            port = result.worker_port
+            assert isinstance(port, InProcessWorkerPort)
+            port.register(chart_worker)
+            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            html_before = result.to_html()
+            assert "Main micropip at mount: False" in html_before
+            assert "numpy/matplotlib loaded on main: " in html_before  # CPython test process may already hold numpy
+            assert port.spawn_calls == []
+            assert not result.query_selector_all("img")
+
+            buttons = {b.textContent: b for b in result.query_selector_all("button")}
+            buttons["Render chart in Worker"].dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+
+            assert port.spawn_calls == ["chart"]
+            images = result.query_selector_all("img")
+            assert len(images) == 1
+            assert images[0].getAttribute("src").startswith("data:image/png;base64,iVBOR")
+            html_after = result.to_html()
+            assert "Chart rendered in the worker." in html_after
+            assert "Main micropip after worker RPC: False" in html_after
+
+            first_src = images[0].getAttribute("src")
+            buttons["Strong"].dispatchEvent(VirtualDOMEvent("click"))
+            buttons["Render chart in Worker"].dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            assert port.spawn_calls == ["chart"]
+            assert result.query_selector_all("img")[0].getAttribute("src") != first_src

@@ -74,12 +74,12 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
     expect(frame.get_by_text("Traceback")).to_have_count(0)
 
 
-def _assert_iframe_theme_contrast(page, frame, *, include_log: bool = False) -> None:
+def _assert_iframe_theme_contrast(page, frame, *, include_log: bool = False, root: str = ".ww-demo") -> None:
     toggle = page.locator("button.theme-toggle")
     expect(toggle).to_be_visible()
-    selector = ".ww-demo h1, .ww-demo h2, .ww-demo p, .ww-demo button, .ww-demo span"
+    selector = f"{root} h1, {root} h2, {root} p, {root} button, {root} span"
     if include_log:
-        selector += ", .ww-demo li"
+        selector += f", {root} li"
     for expected_scheme in ("light", "dark"):
         toggle.click()
         page.wait_for_function(

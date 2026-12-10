@@ -63,6 +63,7 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `app_var` | `"app"` | Attribute name of the `WebComPyApp` inside `app_module` |
 | `dependencies` | `None` | Explicit list of browser package names; when `None`, resolved from `pyproject.toml` |
 | `dependencies_from` | `None` | Optional group name under `[project.optional-dependencies]` in `pyproject.toml`; when `None`, reads `[project.dependencies]` |
+| `workers` | `None` | Optional `dict[str, WorkerBuildConfig]` keyed by [Web Worker](/documents/advanced/web-workers) name, isolating worker-only dependencies or an external worker package from the main bundle (see [`WorkerBuildConfig`](/documents/server/project-configuration#workerbuildconfig)) |
 | `resources` | `None` | Glob patterns for package resource allow-list; `None` uses default extensions, `[]` disables resources |
 | `resource_exclude` | `None` | Glob patterns excluding matched paths from the resource allow-list |
 | `version` | `None` | Application version embedded into generated wheels and service workers (`None` uses `"0.0.0"`) |
@@ -82,6 +83,29 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` (exported from `webcompy_server` and `webcompy_cli.config`) endpoints served at exact paths and materialized during build/export |
 
 In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`) and `prerender` (`"none"`, `"static"`, or `"all"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
+
+## `WorkerBuildConfig`
+
+`WorkerBuildConfig` (`webcompy_cli.config`) describes how one registered Web Worker is built. Pass a mapping from worker name (the first argument of `WebWorker(...)`; each name must be registered with `app.workers.register(...)`) to a `WorkerBuildConfig` through `WebComPyBuildConfig.workers`:
+
+| Field | Default | Purpose |
+|---|---|---|
+| `dependencies` | `None` | Explicit package names the worker needs; mutually exclusive with `dependencies_from` |
+| `dependencies_from` | `None` | Group under `[project.optional-dependencies]` to read the worker's packages from; with `package_path`, the external project's `pyproject.toml` is read instead of the main one |
+| `package_path` | `None` | Directory of an external pure-Python worker package or project root (`__init__.py`, `src/<pkg>/`, or flat `<pkg>/` layout); relative paths resolve against `app_package_path` |
+
+```python
+config = WebComPyBuildConfig(
+    app_module,
+    dependencies=["shared_contracts"],
+    workers={
+        "chart": WorkerBuildConfig(dependencies=["numpy", "matplotlib"]),
+        "report": WorkerBuildConfig(package_path="../workers/report_pkg"),
+    },
+)
+```
+
+Worker packages are kept out of the main bundle: the main page stays in the fast `.zip` bootstrap without `micropip`, and the worker receives its own archive and PyScript configuration when it spawns. `package_path` rejects packages that contain native extensions (`.so`, `.pyd`, `.dylib`), overlap `app_package_path`, or are named `webcompy` or like the application package, and the entrypoint module is validated statically. See [Web Workers](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig) for end-to-end recipes and [Serving Modes](/documents/server/serving-modes#web-worker-bootstrap-scripts) for the generated archives.
 
 ## `WebComPyServerConfig` and `LockfileSyncConfig`
 
@@ -150,17 +174,35 @@ Running `python -m webcompy lock` (or letting `start`/`generate` initialize the 
 }
 ```
 
+When workers declare dependencies, the lock file gains an optional `"workers"` object mapping each worker name to its own `wasm_packages` and `pure_python_packages`, using the same entry schemas as the top level. The key is omitted when no worker has dependencies, so existing lock files stay byte-for-byte identical:
+
+```json
+{
+  "version": 2,
+  "wasm_packages": {},
+  "pure_python_packages": {},
+  "workers": {
+    "chart": {
+      "wasm_packages": { "...": "numpy, matplotlib entries" },
+      "pure_python_packages": {}
+    }
+  }
+}
+```
+
 Key lifecycle guarantees:
 
 1. **Automatic staleness detection**: At build time, WebComPy verifies that `version == 2`, that the union of `explicit` packages in `wasm_packages` and `pure_python_packages` matches resolved `dependencies`, and that `pyscript_version` and `pyodide_version` match the active runtime pin. Version 1 lockfiles or mismatched dependency/runtime pins trigger automatic regeneration.
 2. **Environment validation**: Non-CDN pure-Python packages missing locally or matching a different installed version fail the build with exact `pip install <pkg>==<ver>` remediation instructions. CDN pure-Python or WASM version differences emit `stderr` warnings noting the local version runs during SSR/SSG while the locked version runs in the browser.
-3. **Version control and cache files**: Commit `webcompy-lock.json` alongside your code for reproducible builds. Build caches live separately in `<app_package_path>/.webcompy_modules/`, where WebComPy automatically writes a `.gitignore` containing `*`.
+3. **Worker sections**: Staleness detection also compares configured worker names and each worker's explicit packages with `"workers"`, so moving a package between the main `dependencies` and a worker regenerates the file. A worker-only pure-Python package that is missing locally fails the build when it is a local package, but only warns when it is available from the Pyodide CDN. `webcompy lock --sync` compares main entries with the main dependency list and each worker's entries with its `dependencies`, or with its `[project.optional-dependencies]` group (the external project's `pyproject.toml` when `package_path` is set).
+4. **Version control and cache files**: Commit `webcompy-lock.json` alongside your code for reproducible builds. Build caches live separately in `<app_package_path>/.webcompy_modules/`, where WebComPy automatically writes a `.gitignore` containing `*`.
 
 ## Next steps
 
 - Review the directory layout created by `webcompy init` in [Project Structure](/documents/getting-started/project-structure).
 - Inspect all flags for `lock`, `start`, and `generate` in [CLI Reference](/documents/server/cli-reference).
 - Configure CDN vs offline asset delivery in [Serving Modes](/documents/server/serving-modes).
+- Isolate worker-only packages with `WorkerBuildConfig` in [Web Workers](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig).
 - Tune resource transfer and payload compression in [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer).
 - Add manifest and offline worker settings via `PWAConfig` in [Progressive Web App](/documents/advanced/pwa).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli) and [App & Components API](/documents/api/app-and-components).

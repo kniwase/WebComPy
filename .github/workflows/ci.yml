@@ -425,7 +425,7 @@ jobs:
             serving_mode: static
           - group:
               name: docs-matplotlib
-              files: e2e/docs/test_examples_matplotlib.py
+              files: e2e/docs/test_examples_matplotlib.py e2e/docs/test_examples_worker_matplotlib.py
             serving_mode: static
           - group:
               name: docs-fetch

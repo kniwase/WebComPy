@@ -21,8 +21,13 @@ Use isolated package manifests and WASM wheels whenever a specific page needs he
 2. **Debounce expensive redraws if needed**: Keep expensive numerical redraws responsive on slider movement by binding `@change` (fires on release) rather than `@input` (fires on every pixel).
 3. **Run heavy third-party packages selectively**: Keep heavy libraries out of your main shell's startup dependencies when only a single route needs them.
 
+## When to move Matplotlib into a Web Worker
+
+This example loads NumPy and Matplotlib on the page's main thread, so their WASM wheels must finish downloading before the first render, and a large redraw blocks input handling while it runs. When the chart is optional, expensive to render, or only needed after a click, run it in a [Web Worker](/documents/advanced/web-workers) instead: the main thread then needs no scientific packages (and no `micropip`), and the main thread receives the PNG as raw `bytes` from the worker (no base64 needed across the RPC boundary). See the live [Matplotlib in Worker](/documents/examples/worker-matplotlib) example.
+
 ## Next steps
 
 - Learn how `PackageKind.WASM`, `runtime_serving`, `wasm_serving`, and offline deployments work in [Serving Modes](/documents/server/serving-modes).
 - Configure `pyproject.toml` dependencies and lockfiles in [Project Configuration](/documents/server/project-configuration).
+- Run the same kind of chart inside a Web Worker with a lighter main thread in [Matplotlib in Worker](/documents/examples/worker-matplotlib).
 - See lightweight static HTTP data loading next in [HTTP Fetch](/documents/examples/http-fetch).

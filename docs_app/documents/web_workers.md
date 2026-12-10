@@ -124,6 +124,58 @@ def PrimeCounter(context: ComponentContext[None]):
 
 `use_worker()` returns a `WorkerClient`. The worker is spawned lazily on the first call, so pages that never call it pay no worker startup cost. With the default `shared=True`, every component in the same render context shares one reference-counted connection, which closes when the last component using it is destroyed.
 
+### 4. Split contracts from a heavy worker implementation (optional)
+
+This step turns `my_app/workers.py` from step 1 into a `my_app/workers/` package. When handlers import heavy packages such as `numpy` or `matplotlib`, keep those imports out of every module the UI imports. Put the contracts and the `WebWorker` declaration in one module, and the handlers in a second module that only the worker loads:
+
+```python
+# my_app/workers/contracts.py  (imported by components, the server, and the CLI)
+from dataclasses import dataclass
+
+from webcompy.rpc import Procedure
+from webcompy.worker import WebWorker
+
+
+@dataclass
+class ChartParams:
+    harmonics: int
+
+
+@dataclass
+class ChartResult:
+    png: bytes
+
+
+render_chart = Procedure("chart.render", ChartParams, ChartResult)
+chart_worker = WebWorker("chart", entrypoint="my_app.workers.impl:chart_worker")
+```
+
+```python
+# my_app/workers/impl.py  (loaded only inside the worker)
+import io
+
+import matplotlib
+
+matplotlib.use("Agg")
+import numpy as np
+from matplotlib import pyplot as plt
+
+from my_app.workers.contracts import ChartParams, ChartResult, chart_worker, render_chart
+
+
+@chart_worker.bind(render_chart)
+def _render(params: ChartParams) -> ChartResult:
+    x = np.linspace(0, 2 * np.pi, 400)
+    fig, ax = plt.subplots()
+    ax.plot(x, sum(np.sin((2 * k + 1) * x) / (2 * k + 1) for k in range(params.harmonics)))
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format="png")
+    plt.close(fig)
+    return ChartResult(png=buffer.getvalue())
+```
+
+Components import `contracts` only, and the app registers the same `chart_worker` object (`app.workers.register(chart_worker)`). The `entrypoint` points at `impl`, so the generated bootstrap imports the implementation inside the worker while the main thread never imports `numpy` or `matplotlib`. The CLI only checks that the entrypoint module exists (and, for an external package, inspects its source statically) without importing it, so the build machine does not need those packages installed either. To make the packages available inside the worker without loading them on the main thread, see [Isolate per-worker dependencies](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig).
+
 ## Recipes
 
 ### Stream progress and cancel early
@@ -215,6 +267,94 @@ if IS_WORKER:
 
 On the main thread, declare `WebWorker("compute", script="/static/workers/compute.py")` with the same contracts. Workers with an explicit `script=` are not rewritten by the CLI. If the page loads WebComPy from a `.zip` archive mapped with PyScript `files` (`"./*"`), add `"."` to `sys.path` at the top of the worker script before importing `webcompy`, as the generated bootstrap does. The [Web Worker Showcase](/documents/examples/web-workers) example uses this approach because its demo runs inside an isolated iframe.
 
+### Isolate per-worker dependencies (WorkerBuildConfig)
+
+Third-party packages that only a worker needs should not slow down the main thread. Declare them per worker on `WebComPyBuildConfig.workers` instead of adding them to the main `dependencies`:
+
+```python
+# my_app/webcompy_config.py
+import my_app.app as app_module
+from webcompy_cli.config import WebComPyBuildConfig, WorkerBuildConfig
+
+config = WebComPyBuildConfig(
+    app_module,
+    dependencies=[],  # the main thread needs no third-party packages
+    workers={
+        "chart": WorkerBuildConfig(dependencies=["numpy", "matplotlib"]),
+        # or resolve a dependency group from pyproject.toml:
+        # "chart": WorkerBuildConfig(dependencies_from="worker-chart"),
+    },
+)
+```
+
+- The keys are the worker names you pass to `WebWorker(...)`, and each worker must be registered with `app.workers.register(...)`; otherwise the CLI stops with `WebComPyBuildConfig.workers references unregistered worker(s)`. `dependencies` and `dependencies_from` are mutually exclusive; `dependencies_from` names a `[project.optional-dependencies]` group in `pyproject.toml`.
+- Pure-Python packages that are not in the Pyodide lock are bundled into a per-worker archive, `worker_{slug}_deps-0+sha.<hash8>.zip`, that the worker extracts when it starts. Pyodide-CDN pure-Python packages are bundled too with `serve_all_deps=True` (the default) and are otherwise listed in the worker's `packages`. Binary (WASM) packages are resolved by the worker's own PyScript configuration.
+- The main page keeps its fast `.zip` bootstrap without `micropip`, and nothing worker-specific is downloaded until `use_worker()` spawns the worker.
+- `webcompy lock` records the resolved packages under a `"workers"` entry in `webcompy-lock.json`. See [Project Configuration](/documents/server/project-configuration) for the lock file details.
+
+### Use an external worker package (package_path & uv workspace)
+
+A worker can live in its own pure-Python package with its own `pyproject.toml`, for example in a `uv` workspace, so its code and dependencies never enter the main application bundle. Share the contracts through a small package that both sides import:
+
+```text
+my-workspace/
+├── pyproject.toml            # [tool.uv.workspace] members
+├── shared_contracts/         # contracts + WebWorker declaration (no heavy imports)
+├── main_app/                 # UI, imports shared_contracts only
+└── workers/chart_pkg/        # worker implementation with its own pyproject.toml
+    ├── pyproject.toml        # dependencies = ["numpy", "matplotlib"]
+    └── src/chart_pkg/        # or chart_pkg/ directly, or a directory with __init__.py
+        ├── __init__.py
+        └── impl.py
+```
+
+```python
+# shared_contracts/__init__.py
+from webcompy.rpc import Procedure
+from webcompy.worker import WebWorker
+
+# ... dataclasses and Procedure definitions ...
+chart_worker = WebWorker("chart", entrypoint="chart_pkg.impl:chart_worker")
+```
+
+```python
+# main_app/webcompy_config.py
+from webcompy_cli.config import WebComPyBuildConfig, WorkerBuildConfig
+
+config = WebComPyBuildConfig(
+    app_module,
+    dependencies=["shared_contracts"],
+    workers={"chart": WorkerBuildConfig(package_path="../workers/chart_pkg")},
+)
+```
+
+- `package_path` accepts a package directory, a project root with `src/<pkg>/`, or a project root with a flat `<pkg>/` layout. Relative paths resolve against the application package directory.
+- With `package_path`, dependencies default to the external project's own `pyproject.toml` (or its `dependencies_from` group), so you usually do not list them again.
+- The `entrypoint` module must belong to the external package (`chart_pkg.impl` above). The CLI checks the source statically and rejects a missing attribute, an import-time `run_worker()` call (including one under `if IS_WORKER:`), native extensions (`.so`, `.pyd`, `.dylib`), a path that overlaps the application package, and package names that collide with `webcompy` or the application.
+- `webcompy start --dev` also watches the external package directory, so edits to the worker reload the dev server.
+- Shared contract modules that the external implementation imports (such as `shared_contracts`) reach the worker through the main bundle's inherited `files` mapping, so list them in the main `dependencies` (or workspace members) as shown above.
+
+### Customize or override worker PyScript config
+
+`WebWorker(..., config={...})` adjusts the PyScript configuration of a single worker:
+
+```python
+chart_worker = WebWorker(
+    "chart",
+    script="/static/workers/chart.py",
+    config={
+        "packages": ["numpy", "matplotlib"],  # appended to inherited packages
+        "interpreter": None,  # drop the inherited local interpreter
+        "lockFileURL": None,  # drop the inherited local lock file
+    },
+)
+```
+
+- With the default `inherit_config=True`, the worker starts from the page configuration, then applies `<meta name="webcompy-worker-configs">` metadata, then your `config`. Mappings such as `files` and `js_modules` merge key by key, `packages` are combined without duplicates, and a `None` value removes the inherited entry.
+- This `config` route suits hand-written `script=` workers and online use. A build with `standalone=True` or `wasm_serving="local"` prints a warning for `packages` in `WebWorker.config`, and a worker without the local `interpreter` and `lockFileURL` fetches the default CDN runtime, so it cannot work offline. Prefer `WorkerBuildConfig` for standalone, local-serving, or offline PWA builds.
+- Clearing `interpreter` and `lockFileURL` lets the worker resolve `numpy` or `matplotlib` from the default PyScript runtime even when the page itself uses a local runtime with no extra packages. The [Matplotlib in Worker](/documents/examples/worker-matplotlib) example uses exactly this configuration.
+- With `inherit_config=False`, `config` replaces the inherited configuration entirely, so you must provide everything the worker needs (including the files that map your application package).
+
 ## Behavior notes
 
 - **Generated bootstrap scripts**: For every registered worker without an explicit `script=`, the CLI writes `/_webcompy-worker/{slug}-{hash8}.py`. The file name contains a content hash, so it changes only when the bootstrap changes, which keeps it safe to cache. The dev and production servers serve these files at `/_webcompy-worker/` (respecting `base_url`), `webcompy generate` writes them into the output directory, and `webcompy prebuild` records them in `PrebuildManifest.worker_scripts`. See [Serving Modes](/documents/server/serving-modes).
@@ -223,7 +363,9 @@ On the main thread, declare `WebWorker("compute", script="/static/workers/comput
 - **No cross-origin isolation required**: Workers run with `sync_main_only` enabled and communicate over a `MessageChannel`, so you do not need `Cross-Origin-Opener-Policy` or `Cross-Origin-Embedder-Policy` headers.
 - **Environment flags**: Inside a worker, `webcompy.utils.IS_WORKER` and `IS_EMSCRIPTEN` are `True`, while `ENVIRONMENT` is `"other"` (only the main browser thread reports `"pyscript"`). `webcompy.logging` writes to the browser console from both the main thread and workers.
 - **Server rendering**: During SSR and `webcompy generate`, the worker port is the `ServerWorkerPort` no-op. `use_worker()` returns a closed placeholder client and emits a warning: awaiting `Procedure`, `batch(...)`, `notify(...)`, or `connect()` on it raises `RpcError`, while calling a `StreamingProcedure` returns an already-closed empty `RpcStream`. Call workers from event handlers or other client-side code paths, not while rendering on the server.
-- **PWA precaching**: With [Progressive Web App](/documents/advanced/pwa) support enabled and `precache="auto"`, the generated `_webcompy-worker/` scripts are part of the build output and are precached like any other asset.
+- **PWA precaching**: With [Progressive Web App](/documents/advanced/pwa) support enabled and `precache="auto"`, the lightweight generated `_webcompy-worker/` scripts are precached like any other asset. Heavy `worker_{slug}_deps-*.zip` archives and worker-only local WASM wheels are deferred and fetched when the worker first spawns, unless you set `precache_runtime=True`.
+- **Per-worker dependency archives**: Workers declared in `WebComPyBuildConfig.workers` get a `worker_{slug}_deps-0+sha.<hash8>.zip` archive that is extracted into `./_wc_worker_deps/` inside the worker. The resolved worker configuration is delivered through `<meta name="webcompy-worker-configs">`, so the main thread stays free of `micropip` and of worker-only packages. See [Serving Modes](/documents/server/serving-modes).
+- **External package validation**: The CLI statically validates entrypoints that belong to a `package_path` package before serving or building, and `webcompy start --dev` reloads when files in that package change.
 - **Failures**: If the worker crashes or fails to start, pending calls fail with `RpcError` and the client is closed. A later `use_worker()` call from a newly mounted component spawns a fresh worker.
 
 ## Testing
@@ -258,6 +400,35 @@ def test_prime_counter_uses_in_process_port() -> None:
         assert rendered.worker_port.spawn_calls == []  # spawned lazily on first call
 ```
 
+### Test split contract and implementation modules
+
+When the contracts and the implementation live in separate modules, the component under test imports only the contracts, so the handlers are not bound yet. Either import and register the implementation explicitly, or let the port resolve the declared `entrypoint` lazily:
+
+```python
+import asyncio
+
+from webcompy.worker import WorkerClient
+from webcompy_testing import InProcessWorkerPort
+
+from my_app.workers.contracts import ChartParams, chart_worker, render_chart
+
+
+def test_render_chart_with_lazy_entrypoint() -> None:
+    async def scenario() -> None:
+        port = InProcessWorkerPort(resolve_entrypoints=True)
+        client = WorkerClient(await port.spawn(chart_worker), registry=chart_worker.rpc)
+        result = await render_chart(client, ChartParams(harmonics=3))
+        assert result.png.startswith(b"\x89PNG")
+        await client.close()
+
+    asyncio.run(scenario())
+```
+
+- `InProcessWorkerPort(resolve_entrypoints=True)` imports the declared `entrypoint` on the first `spawn()` when the worker has no bound handlers yet.
+- `port.register_entrypoint("my_app.workers.impl:chart_worker")` imports and registers an implementation eagerly. Pass `name=` to register it under a different worker name.
+- `port.register(impl_worker)` registers a worker object you already imported.
+- These helpers import the implementation module in CPython, so its third-party packages (here `numpy` and `matplotlib`) must be installed in the test environment.
+
 Use `worker_port.register(other_worker)` to substitute a worker declaration (for example, when the main thread only knows a `script=` declaration without handlers), and `worker_port.fail_worker("compute")` to simulate a crash. See [Testing](/documents/server/testing) for the full helper reference.
 
 ## Pitfalls
@@ -266,13 +437,20 @@ Use `worker_port.register(other_worker)` to substitute a worker declaration (for
 - **Malformed `entrypoint`**: The value must be exactly `"<module>:<attr>"` with valid Python identifiers. The CLI rejects other forms (and modules missing from your app package) at build or server start.
 - **Two declarations with the same name**: Two different `WebWorker` objects named `"compute"` with different `script` or `entrypoint` values raise `ValueError` when both are used in one render context.
 - **Using `Subscription` contracts**: Worker clients support `Procedure` and `StreamingProcedure` only. Calling a `Subscription` raises `RpcError`. Use [RPC over WebSocket](/documents/advanced/rpc-websocket) for push feeds.
+- **Heavy imports in a single-file worker module**: If the module that the UI imports also imports `numpy` or `matplotlib` at the top level, the main thread loads them too. Split contracts from the implementation as shown in [Split contracts from a heavy worker implementation](/documents/advanced/web-workers#4-split-contracts-from-a-heavy-worker-implementation-optional).
+- **Worker keys that are not registered**: Every key of `WebComPyBuildConfig.workers` must match a worker registered with `app.workers.register(...)`. Otherwise the CLI stops with `WebComPyBuildConfig.workers references unregistered worker(s)`.
+- **Importing the implementation from the contracts package**: In the split layout, `my_app/workers/__init__.py` and `contracts.py` must not import `impl`, or the main thread loads the heavy packages again.
+- **Calling `run_worker()` in an external `package_path` entrypoint**: The CLI rejects any import-time call, including one guarded by `if IS_WORKER:`. The generated bootstrap calls it for you. A `if __name__ == "__main__":` guard is allowed.
+- **Native extensions or overlapping paths in `package_path`**: Packages containing `.so`, `.pyd`, or `.dylib` files, paths that overlap the application package, and names that collide with `webcompy` or the application are rejected at build time. Declare binary dependencies in `dependencies` instead.
 - **Expecting DOM access inside the worker**: Handlers run off the main thread. Return data and update signals on the main thread instead of touching `document` from the worker.
 
 ## Next steps
 
 - Try the live Unary, streaming, and binary demo in the [Web Worker Showcase](/documents/examples/web-workers) example.
+- Try Matplotlib running only inside a worker, with a zero-`micropip` main thread, in the [Matplotlib in Worker](/documents/examples/worker-matplotlib) example.
 - Review contract definitions, `batch(...)`, and `notify(...)` in [RPC Contracts](/documents/advanced/rpc-contracts).
 - See where `/_webcompy-worker/` scripts are served from in [Serving Modes](/documents/server/serving-modes).
 - Test worker-backed components without a browser in [Testing](/documents/server/testing).
+- Declare `WorkerBuildConfig`, `workers`, and the `"workers"` lock file entry in [Project Configuration](/documents/server/project-configuration).
 - Precache worker scripts for offline use in [Progressive Web App](/documents/advanced/pwa).
 - Full API: [Data, Forms & i18n API](/documents/api/data) and [Testing API](/documents/api/testing).
