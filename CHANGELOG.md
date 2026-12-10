@@ -16,6 +16,15 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.17] - 2026-12-10
+
+### Added
+
+- Added layered Web Worker PyScript configuration merging (`WebWorker(..., inherit_config=True)`), `<meta name="webcompy-worker-configs">` metadata delivery, and lazy/eager split-entrypoint resolution helpers (`InProcessWorkerPort(resolve_entrypoints=True)`, `register_entrypoint`) (#347).
+- Added per-worker dependency isolation via `WebComPyBuildConfig.workers` and `WorkerBuildConfig(dependencies=..., dependencies_from=...)`, generating `worker_{slug}_deps-*.zip` archives, lockfile v2 `"workers"` sections, `PrebuildManifest` worker fields, and PWA precache deferral while preserving zero-`micropip` main-thread startup (#348).
+- Added `WorkerBuildConfig.package_path` for external pure-Python worker packages (including `uv` workspaces), with non-importing `pyproject.toml` dependency extraction, static AST entrypoint validation, and `webcompy start --dev` directory watching (#349).
+- Added worker dependency isolation guides, the live `/documents/examples/worker-matplotlib` demo (zero-`micropip` main thread with Matplotlib running in a `PyWorker`), and E2E coverage (#350).
+
 ## [0.0.16] - 2026-12-08
 
 ### Added
