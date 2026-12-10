@@ -215,7 +215,7 @@ class TestManifestContent:
             "/documents/migration/compatibility-notes",
         ]
         prev_first, next_first = prev_next("/documents/migration/from-jinja2-fastapi")
-        assert prev_first is not None and prev_first["path"] == "/documents/examples/web-workers"
+        assert prev_first is not None and prev_first["path"] == "/documents/examples/worker-matplotlib"
         assert next_first is not None and next_first["path"] == "/documents/migration/compatibility-notes"
         prev_second, next_second = prev_next("/documents/migration/compatibility-notes")
         assert prev_second is not None and prev_second["path"] == "/documents/migration/from-jinja2-fastapi"
@@ -256,6 +256,7 @@ class TestManifestContent:
             "/documents/examples/fetch-middleware",
             "/documents/examples/rpc-middleware",
             "/documents/examples/web-workers",
+            "/documents/examples/worker-matplotlib",
         ]
         prev_first, next_first = prev_next("/documents/examples/hello-world")
         assert prev_first is not None and prev_first["path"] == "/documents/server/testing"

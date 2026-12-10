@@ -306,6 +306,30 @@ def test_basic_and_advanced_split_policy_pairs_are_reciprocal() -> None:
             "example_web_workers.md",
             "/documents/examples/web-workers",
         ),
+        (
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+            "example_worker_matplotlib.md",
+            "/documents/examples/worker-matplotlib",
+        ),
+        (
+            "example_web_workers.md",
+            "/documents/examples/web-workers",
+            "example_worker_matplotlib.md",
+            "/documents/examples/worker-matplotlib",
+        ),
+        (
+            "example_matplotlib.md",
+            "/documents/examples/matplotlib",
+            "example_worker_matplotlib.md",
+            "/documents/examples/worker-matplotlib",
+        ),
+        (
+            "server_project_configuration.md",
+            "/documents/server/project-configuration",
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+        ),
     ]
     by_file: dict[str, set[str]] = {}
     for name, _lineno, target in _body_link_targets():
