@@ -86,7 +86,7 @@ In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"
 
 ## `WorkerBuildConfig`
 
-`WorkerBuildConfig` (`webcompy_cli.config`) describes how one registered Web Worker is built. Pass a mapping from worker name (the first argument of `WebWorker(...)`) to a `WorkerBuildConfig` through `WebComPyBuildConfig.workers`:
+`WorkerBuildConfig` (`webcompy_cli.config`) describes how one registered Web Worker is built. Pass a mapping from worker name (the first argument of `WebWorker(...)`; each name must be registered with `app.workers.register(...)`) to a `WorkerBuildConfig` through `WebComPyBuildConfig.workers`:
 
 | Field | Default | Purpose |
 |---|---|---|

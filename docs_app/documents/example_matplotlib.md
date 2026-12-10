@@ -23,7 +23,7 @@ Use isolated package manifests and WASM wheels whenever a specific page needs he
 
 ## When to move Matplotlib into a Web Worker
 
-This example loads NumPy and Matplotlib on the page's main thread, so their WASM wheels must finish downloading before the first render, and a large redraw blocks input handling while it runs. When the chart is optional, expensive to render, or only needed after a click, run it in a [Web Worker](/documents/advanced/web-workers) instead: the main thread then needs no scientific packages (and no `micropip`), and the worker receives the PNG bytes without base64. See the live [Matplotlib in Worker](/documents/examples/worker-matplotlib) example.
+This example loads NumPy and Matplotlib on the page's main thread, so their WASM wheels must finish downloading before the first render, and a large redraw blocks input handling while it runs. When the chart is optional, expensive to render, or only needed after a click, run it in a [Web Worker](/documents/advanced/web-workers) instead: the main thread then needs no scientific packages (and no `micropip`), and the main thread receives the PNG as raw `bytes` from the worker (no base64 needed across the RPC boundary). See the live [Matplotlib in Worker](/documents/examples/worker-matplotlib) example.
 
 ## Next steps
 

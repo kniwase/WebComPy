@@ -899,7 +899,6 @@ def test_worker_matplotlib_worker_config_clears_local_runtime_and_adds_packages(
         }
 
 
-@skip_matplotlib
 def test_worker_matplotlib_example_lists_complete_worker_source():
     worker_src = (DOCS_APP_DIR / "static" / "_demos" / "worker_matplotlib" / "worker.py").read_text().rstrip("\n")
     example_md = (DOCS_APP_DIR / "documents" / "example_worker_matplotlib.md").read_text()
