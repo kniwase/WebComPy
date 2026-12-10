@@ -549,3 +549,54 @@ class TestPrebuildWorkers:
         spec.loader.exec_module(emitted_mod)
         assert dict(emitted_mod.PREBUILD.worker_packages) == {"chart": ("numpy",)}
         assert dict(emitted_mod.PREBUILD.worker_dep_archives) == {"chart": archive_name}
+
+    def test_prebuild_external_worker_package_preserves_zero_micropip_and_manifest_v1(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        from starlette.testclient import TestClient
+
+        from webcompy.worker import WebWorker
+        from webcompy_cli._server import create_asgi_app
+        from webcompy_cli.config import WorkerBuildConfig
+
+        ext_root = tmp_path / "ext_calc_proj"
+        (ext_root / "src" / "ext_calc").mkdir(parents=True)
+        (ext_root / "src" / "ext_calc" / "__init__.py").write_text("", encoding="utf-8")
+        (ext_root / "src" / "ext_calc" / "entry.py").write_text(
+            "import nonexistent_wasm_pkg\nworker = object()\n",
+            encoding="utf-8",
+        )
+        (ext_root / "pyproject.toml").write_text(
+            '[project]\nname = "ext-calc"\nversion = "0.1.0"\ndependencies = ["webcompy"]\n',
+            encoding="utf-8",
+        )
+
+        app = _make_basic_app()
+        app.workers.register(WebWorker("calc", entrypoint="ext_calc.entry:worker"))
+        pkg_dir, mod = _make_project(tmp_path / "repo", app, with_static=False, with_resource=False)
+        (pkg_dir / "webcompy_config.py").write_text("", encoding="utf-8")
+
+        cfg = WebComPyBuildConfig(
+            mod,
+            dependencies=[],
+            serve_all_deps=False,
+            prerender="none",
+            workers={"calc": WorkerBuildConfig(package_path=ext_root)},
+        )
+        prebuilt = prebuild_app(app, cfg)
+        manifest = load_prebuild_manifest(prebuilt)
+        assert manifest.schema_version == 1
+        assert manifest.pyodide_package_names == ()
+        assert "calc" in manifest.worker_dep_archives
+        archive_name = manifest.worker_dep_archives["calc"]
+        assert archive_name.startswith("worker_calc_deps-0+sha.")
+        assert (prebuilt / "public" / "_webcompy-app-package" / archive_name).is_file()
+
+        serving = create_asgi_app(app, cfg, mode="prod", prebuilt_dir=prebuilt)
+        client = TestClient(serving.asgi)
+        res = client.get("/")
+        assert res.status_code == 200
+        assert '<meta name="webcompy-worker-configs"' in res.text
+        assert archive_name in res.text
+        assert client.get(f"/_webcompy-app-package/{archive_name}").status_code == 200

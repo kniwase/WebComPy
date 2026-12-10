@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 
 from webcompy_cli._argparser import get_params
+from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._lockfile import LOCKFILE_NAME, resolve_lockfile
 from webcompy_cli._lockfile_sync import (
     discover_project_root,
@@ -14,6 +15,7 @@ from webcompy_cli._lockfile_sync import (
     record_requirements_path,
     resolve_dependencies,
     resolve_worker_dependencies,
+    resolve_worker_package_layouts,
     sync,
 )
 from webcompy_cli._utils import (
@@ -28,6 +30,7 @@ def lock_command() -> None:
     config = discover_config(args.get("config"))
     resolve_dependencies(config)
     assert config.dependencies is not None
+    worker_layouts = resolve_worker_package_layouts(config, app=config.app)
     worker_dependencies = resolve_worker_dependencies(config, app=config.app)
 
     export_flag = args.get("export", False)
@@ -44,24 +47,31 @@ def lock_command() -> None:
             print("Error: Lock file not found. Run 'webcompy lock' first.", file=sys.stderr)
             sys.exit(1)
 
-        requirements_path = discover_requirements_path(config.app_package_path, config.lockfile_sync_config)
-
         if export_flag:
+            requirements_path = discover_requirements_path(config.app_package_path, config.lockfile_sync_config)
             export_requirements(lockfile, requirements_path)
             print(requirements_path)
             if config.lockfile_sync_config is None or config.lockfile_sync_config.requirements_path is None:
                 record_requirements_path(config.app_package_path, requirements_path)
         elif sync_flag:
-            project_root = discover_project_root(config.app_package_path)
+            try:
+                project_root = discover_project_root(config.app_package_path)
+            except WebComPyCliException:
+                if not worker_layouts:
+                    raise
+                project_root = config.app_package_path
             report_lines = sync(
                 lockfile,
                 project_root,
                 config.lockfile_sync_config.sync_group if config.lockfile_sync_config else None,
                 worker_configs=config.workers,
+                worker_layouts=worker_layouts or None,
+                app_package_path=config.app_package_path,
             )
             for line in report_lines:
                 print(line)
         elif install_flag:
+            requirements_path = discover_requirements_path(config.app_package_path, config.lockfile_sync_config)
             install_requirements(lockfile, requirements_path)
     else:
         lockfile_path = config.app_package_path / LOCKFILE_NAME

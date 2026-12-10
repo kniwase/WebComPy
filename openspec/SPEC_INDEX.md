@@ -62,6 +62,7 @@ the per-area reference.
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
 - **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`
+- **External Worker Package Isolation & Static AST Validation** — `config-separation/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 ## File → Spec Mapping
@@ -140,7 +141,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_server/ports/_fetch.py` | `port-abstraction/spec.md` |
 | `webcompy_cli/` | `cli/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `project-config/spec.md`, `config-separation/spec.md`, `inspect-cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `json-rpc/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md` |
 | `webcompy_cli/_wheel_builder.py` | `wheel-builder/spec.md` |
-| `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md` |
+| `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `config-separation/spec.md`, `cli/spec.md` |
+| `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `config-separation/spec.md` |
 | `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md` |
 | `webcompy_testing/`, `webcompy_testing/_worker.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md` |
 | `tests/` (unit), `e2e/` (E2E) | `test-execution-paths/spec.md`, `markdown-document/spec.md` |
@@ -191,9 +193,9 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `app` | Application bootstrapping, hydration, head management |
 | `app-lifecycle` | App start/run/shutdown across browser and server entry points |
 | `app-config` | AppConfig, ServerConfig, GenerateConfig dataclasses |
-| `config-separation` | Separation of browser-relevant config from server-only build config |
+| `config-separation` | Separation of browser-relevant config from server-only build config, plus `WorkerBuildConfig` per-worker dependencies and external `package_path` validation |
 | `project-config` | Two-file project configuration |
-| `cli` | Dev server, SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, `WorkerBuildConfig` / `WebComPyBuildConfig.workers` per-worker dependency `.zip` isolation, deterministic Web Worker bootstrap generation/serving (`/_webcompy-worker/`) and `<meta name="webcompy-worker-configs">` emission, union local WASM resolution, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
+| `cli` | Dev server (with external worker reload watching), SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, `WorkerBuildConfig` / `WebComPyBuildConfig.workers` per-worker dependency and external package `.zip` isolation, static AST entrypoint validation, deterministic Web Worker bootstrap generation/serving (`/_webcompy-worker/`) and `<meta name="webcompy-worker-configs">` emission, union local WASM resolution, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
 | `browser-api` | Browser and worker environment detection (`IS_EMSCRIPTEN`, `IS_WORKER`, `ENVIRONMENT`), worker-safe console logging and `aio_run` scheduling, and lazy `_PyScriptBrowserModule` live `window` proxy abstraction |
 | `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser`, including internal static-subtree bulk element creation hooks |
 | `port-provisioning` | Subclass-polymorphic `_register_ports()` provisioning and lazy `DIScope` callable factories for optional ports |
@@ -209,7 +211,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `client-only` | ClientOnly element for browser-only rendering with optional SSR fallback |
 | `di-scope` | Resolution boundary and lifecycle for DI values |
 | `di-injection` | Provide/inject pattern for scoped dependency resolution |
-| `dependency-resolver` | Classification of main and per-worker app dependencies for browser deployment |
+| `dependency-resolver` | Classification of main and per-worker app dependencies (including external worker `pyproject.toml` resolution and self/main/framework filtering) for browser deployment |
 | `e2e-testing` | Browser-based validation of WebComPy apps |
 | `docs-e2e` | E2E testing for `docs_app` pages (`docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`), role/text/class selectors without `data-testid`, console/traceback guards, and interactive demo iframe + live PyWorker showcase verification |
 | `docs-site-home` | docs_app Home landing page: four-band landing layout (hero, balanced feature-card grid without margin drift, quick-start teaser, footer), deduplication from installation guides, and symmetric CodeBlock vertical spacing via docs_app stylesheet |
@@ -219,7 +221,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `docs-llms-txt` | LLM-readable documentation endpoints under `docs_app/` (`/llms.txt`, `/llms-small.txt`, `/llms-full.txt`, URL-mirrored `.md` pages), discovery links across site/README/docstrings/metadata/CLI, CI sync validation (`scripts/check_llms_docs.py`), and `docs_app/llms_preamble.md` maintenance rules |
 | `internal-naming` | Correct English spelling of internal/private API identifiers |
 | `package-kind` | `PackageKind` enum for classifying browser dependencies |
-| `lockfile` | Reproducible builds via `webcompy-lock.json` (`version = 2` with optional `"workers"` section and bidirectional validation) |
+| `lockfile` | Reproducible builds via `webcompy-lock.json` (`version = 2` with optional `"workers"` section, external worker `pyproject.toml` sync comparison, and bidirectional validation) |
 | `pyscript-bundle` | Local serving of complete PyScript offline bundle (incl. worker CDN transitive wheels) and `<head>` `modulepreload`/`preload` hint injection |
 | `wheel-builder` | Deterministic single-pass PEP 427 Python wheel and zero-`.dist-info` content-hashed `.zip` archive production (main and per-worker `worker_{slug}_deps-*.zip`) |
 | `project-local-cache` | Per-app `.webcompy_modules/` cache for runtime assets |
@@ -252,7 +254,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `sse-composable` | `use_event_source` composable sharing per-app SSE connections: reference-counted registry keyed by `(transport, url)`, per-subscriber pull-based queues, connection-handle async iterator with `.state` signal and `.close()`, `SSEvent` dataclass, SSR no-op fallback, and fetch-based POST support with EventSource-style reconnection |
 | `sse-parser` | Framework-internal `text/event-stream` codec: incremental, boundary-safe parser (`event`/`data`/`id`, comments, CRLF, id persistence, trailing-partial discard) and a matching frame formatter, both pure Python |
 | `websocket-composable` | `use_websocket` composable for bidirectional text messaging over a shared, reference-counted connection: protocols-aware registry keying, client-side reconnection with exponential backoff and jitter, `.last_close` close introspection, disconnected send policy with opt-in buffering, and SSR no-op fallback |
-| `web-workers` | Dedicated PyScript Web Workers runtime (`webcompy.worker`): `WebWorker` (`entrypoint="<module>:<attr>"`, `inherit_config=True`), `WorkerRegistry`, `WorkerClient`, `WorkerServer`, `run_worker`, pooled `use_worker`, zero-copy `Transferable` binary framing, 3-layer `BrowserWorkerPort` config merge (`<meta name="webcompy-worker-configs">` + `inherit_config=False`), `<meta name="webcompy-workers">` script auto-resolution, isolated worker dependency archives/WASM delivery, and `InProcessWorkerPort` (`resolve_entrypoints`, `register_entrypoint`) |
+| `web-workers` | Dedicated PyScript Web Workers runtime (`webcompy.worker`): `WebWorker` (`entrypoint="<module>:<attr>"`, `inherit_config=True`), `WorkerRegistry`, `WorkerClient`, `WorkerServer`, `run_worker`, pooled `use_worker`, zero-copy `Transferable` binary framing, 3-layer `BrowserWorkerPort` config merge (`<meta name="webcompy-worker-configs">` + `inherit_config=False`), `<meta name="webcompy-workers">` script auto-resolution, isolated worker dependency/external-package archives & WASM delivery, and `InProcessWorkerPort` (`resolve_entrypoints`, `register_entrypoint`) |
 | `typed-realtime` | Typed message send/receive for realtime composables: `message_type` dataclass contract, typed-response body wire envelope, strict-by-default reconstruction, skip-on-error `.last_error` surfacing, and app-scoped realtime type allowlist |
 | `readonly-signal` | Read-only reactive values with an external-only update channel: `use_readonly_signal`, `use_window_event`, `use_document_event`, with lifecycle-bound listener cleanup and no hydration transfer |
 | `transfer-codec` | Layered serialization engine (encode/decode) preserving Python type fidelity across the hydration boundary via `__webcompy_`-tagged JSON |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import keyword
@@ -38,7 +39,295 @@ def _parse_entrypoint(entrypoint: str) -> tuple[str, str]:
     return module, attr
 
 
-def _validate_entrypoint_source(module: str, app_package_path: Path | None) -> None:
+def _collect_target_names(target: ast.expr, names: set[str]) -> None:
+    if isinstance(target, ast.Name):
+        names.add(target.id)
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for elt in target.elts:
+            _collect_target_names(elt, names)
+    elif isinstance(target, ast.Starred):
+        _collect_target_names(target.value, names)
+
+
+def _collect_pattern_names(pattern: ast.pattern, names: set[str]) -> None:
+    if isinstance(pattern, ast.MatchAs):
+        if pattern.name:
+            names.add(pattern.name)
+        if pattern.pattern is not None:
+            _collect_pattern_names(pattern.pattern, names)
+    elif isinstance(pattern, ast.MatchStar):
+        if pattern.name:
+            names.add(pattern.name)
+    elif isinstance(pattern, ast.MatchSequence):
+        for pat in pattern.patterns:
+            _collect_pattern_names(pat, names)
+    elif isinstance(pattern, ast.MatchMapping):
+        for pat in pattern.patterns:
+            _collect_pattern_names(pat, names)
+        if pattern.rest:
+            names.add(pattern.rest)
+    elif isinstance(pattern, ast.MatchClass):
+        for pat in pattern.patterns:
+            _collect_pattern_names(pat, names)
+        for pat in pattern.kwd_patterns:
+            _collect_pattern_names(pat, names)
+    elif isinstance(pattern, ast.MatchOr):
+        for pat in pattern.patterns:
+            _collect_pattern_names(pat, names)
+
+
+def _scan_named_exprs(node: ast.AST, names: set[str]) -> None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+        return
+    if isinstance(node, ast.NamedExpr):
+        names.add(node.target.id)
+    for child in ast.iter_child_nodes(node):
+        _scan_named_exprs(child, names)
+
+
+def _is_type_checking_guard(test: ast.expr) -> bool:
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _is_name_main_guard(test: ast.expr) -> bool:
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
+        return False
+    if not isinstance(test.ops[0], ast.Eq):
+        return False
+    left, right = test.left, test.comparators[0]
+    return any(
+        isinstance(a, ast.Name) and a.id == "__name__" and isinstance(b, ast.Constant) and b.value == "__main__"
+        for a, b in ((left, right), (right, left))
+    )
+
+
+def _is_exempt_if_guard(test: ast.expr) -> bool:
+    if _is_type_checking_guard(test) or _is_name_main_guard(test):
+        return True
+    return isinstance(test, ast.Constant) and test.value is False
+
+
+def _collect_module_exports(stmts: Sequence[ast.stmt], names: set[str]) -> bool:
+    has_dynamic = False
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(stmt.name)
+            if stmt.name == "__getattr__":
+                has_dynamic = True
+        elif isinstance(stmt, ast.ClassDef):
+            names.add(stmt.name)
+        elif isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                _collect_target_names(target, names)
+            _scan_named_exprs(stmt.value, names)
+        elif isinstance(stmt, ast.AnnAssign):
+            if stmt.value is not None:
+                _collect_target_names(stmt.target, names)
+                _scan_named_exprs(stmt.value, names)
+        elif isinstance(stmt, ast.AugAssign):
+            _collect_target_names(stmt.target, names)
+            _scan_named_exprs(stmt.value, names)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                names.add(alias.asname or alias.name.split(".", 1)[0])
+        elif isinstance(stmt, ast.ImportFrom):
+            for alias in stmt.names:
+                if alias.name == "*":
+                    has_dynamic = True
+                else:
+                    names.add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.If):
+            if not _is_exempt_if_guard(stmt.test):
+                _scan_named_exprs(stmt.test, names)
+                if _collect_module_exports(stmt.body, names):
+                    has_dynamic = True
+            if _collect_module_exports(stmt.orelse, names):
+                has_dynamic = True
+        elif isinstance(stmt, (ast.Try, ast.TryStar)):
+            if _collect_module_exports(stmt.body, names):
+                has_dynamic = True
+            for handler in stmt.handlers:
+                if handler.name:
+                    names.add(handler.name)
+                if _collect_module_exports(handler.body, names):
+                    has_dynamic = True
+            if _collect_module_exports(stmt.orelse, names):
+                has_dynamic = True
+            if _collect_module_exports(stmt.finalbody, names):
+                has_dynamic = True
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                _scan_named_exprs(item.context_expr, names)
+                if item.optional_vars is not None:
+                    _collect_target_names(item.optional_vars, names)
+            if _collect_module_exports(stmt.body, names):
+                has_dynamic = True
+        elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _scan_named_exprs(stmt.iter, names)
+            _collect_target_names(stmt.target, names)
+            if _collect_module_exports(stmt.body, names):
+                has_dynamic = True
+            if _collect_module_exports(stmt.orelse, names):
+                has_dynamic = True
+        elif isinstance(stmt, ast.Match):
+            _scan_named_exprs(stmt.subject, names)
+            for case in stmt.cases:
+                _collect_pattern_names(case.pattern, names)
+                if case.guard is not None:
+                    _scan_named_exprs(case.guard, names)
+                if _collect_module_exports(case.body, names):
+                    has_dynamic = True
+        elif isinstance(stmt, ast.While):
+            _scan_named_exprs(stmt.test, names)
+            if _collect_module_exports(stmt.body, names):
+                has_dynamic = True
+            if _collect_module_exports(stmt.orelse, names):
+                has_dynamic = True
+        else:
+            _scan_named_exprs(stmt, names)
+    return has_dynamic
+
+
+def _collect_run_worker_aliases(stmts: Sequence[ast.stmt], aliases: set[str]) -> None:
+    for stmt in stmts:
+        if isinstance(stmt, ast.ImportFrom):
+            for alias in stmt.names:
+                if alias.name == "run_worker":
+                    aliases.add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.If):
+            if not _is_exempt_if_guard(stmt.test):
+                _collect_run_worker_aliases(stmt.body, aliases)
+            _collect_run_worker_aliases(stmt.orelse, aliases)
+        elif isinstance(stmt, (ast.Try, ast.TryStar)):
+            _collect_run_worker_aliases(stmt.body, aliases)
+            for handler in stmt.handlers:
+                _collect_run_worker_aliases(handler.body, aliases)
+            _collect_run_worker_aliases(stmt.orelse, aliases)
+            _collect_run_worker_aliases(stmt.finalbody, aliases)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While)):
+            _collect_run_worker_aliases(stmt.body, aliases)
+        elif isinstance(stmt, ast.Match):
+            for case in stmt.cases:
+                _collect_run_worker_aliases(case.body, aliases)
+
+
+def _check_import_time_run_worker_calls(
+    node: ast.AST,
+    aliases: set[str],
+    source_path: Path,
+    module: str,
+) -> None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        for dec in node.decorator_list:
+            _check_import_time_run_worker_calls(dec, aliases, source_path, module)
+        for default in (*node.args.defaults, *(d for d in node.args.kw_defaults if d is not None)):
+            _check_import_time_run_worker_calls(default, aliases, source_path, module)
+        return
+    if isinstance(node, ast.ClassDef):
+        for expr in (*node.decorator_list, *node.bases):
+            _check_import_time_run_worker_calls(expr, aliases, source_path, module)
+        for kw in node.keywords:
+            _check_import_time_run_worker_calls(kw.value, aliases, source_path, module)
+        for child_stmt in node.body:
+            _check_import_time_run_worker_calls(child_stmt, aliases, source_path, module)
+        return
+    if isinstance(node, ast.Lambda):
+        for default in (*node.args.defaults, *(d for d in node.args.kw_defaults if d is not None)):
+            _check_import_time_run_worker_calls(default, aliases, source_path, module)
+        return
+    if isinstance(node, ast.If):
+        _check_import_time_run_worker_calls(node.test, aliases, source_path, module)
+        if not _is_exempt_if_guard(node.test):
+            for child_stmt in node.body:
+                _check_import_time_run_worker_calls(child_stmt, aliases, source_path, module)
+        for child_stmt in node.orelse:
+            _check_import_time_run_worker_calls(child_stmt, aliases, source_path, module)
+        return
+    if isinstance(node, ast.Call):
+        called_name: str | None = None
+        if isinstance(node.func, ast.Name) and node.func.id in aliases:
+            called_name = node.func.id
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "run_worker":
+            called_name = "run_worker"
+        if called_name is not None:
+            raise WebComPyException(
+                f"External worker entrypoint {module!r} ({source_path}:{node.lineno}) calls '{called_name}()' "
+                "at module top level. WebComPy's generated worker script calls run_worker() automatically after "
+                "importing the entrypoint; remove the top-level run_worker() call or move it under "
+                "'if __name__ == \"__main__\":'."
+            )
+    for child in ast.iter_child_nodes(node):
+        _check_import_time_run_worker_calls(child, aliases, source_path, module)
+
+
+def _validate_external_entrypoint_ast(source_path: Path, module: str, attr: str) -> None:
+    try:
+        source_bytes = source_path.read_bytes()
+        tree = ast.parse(source_bytes, filename=str(source_path))
+    except SyntaxError as exc:
+        raise WebComPyException(
+            f"Syntax error in external worker entrypoint module {module!r} ({source_path}:{exc.lineno}): {exc.msg}"
+        ) from exc
+
+    if attr:
+        top_attr = attr.split(".", 1)[0]
+        bound_names: set[str] = set()
+        has_dynamic = _collect_module_exports(tree.body, bound_names)
+        if not has_dynamic and top_attr not in bound_names:
+            raise WebComPyException(
+                f"External worker entrypoint {f'{module}:{attr}'!r} in {source_path} does not define or export "
+                f"attribute {top_attr!r}."
+            )
+
+    run_worker_aliases: set[str] = {"run_worker"}
+    _collect_run_worker_aliases(tree.body, run_worker_aliases)
+    _check_import_time_run_worker_calls(tree, run_worker_aliases, source_path, module)
+
+
+def _validate_entrypoint_source(
+    module: str,
+    app_package_path: Path | None,
+    *,
+    attr: str = "",
+    external_package: tuple[str, Path] | None = None,
+) -> None:
+    if external_package is not None:
+        pkg_name, pkg_dir = external_package
+        parts = module.split(".")
+        if parts[0] != pkg_name:
+            raise WebComPyException(
+                f"Worker entrypoint module {module!r} must reference external package {pkg_name!r} at {pkg_dir}."
+            )
+        init_path = pkg_dir / "__init__.py"
+        if not init_path.is_file():
+            raise WebComPyException(
+                f"External worker entrypoint module {module!r} not found under {pkg_dir}: missing '__init__.py'."
+            )
+        if len(parts) == 1:
+            source_path = init_path
+        else:
+            for idx in range(1, len(parts) - 1):
+                intermediate_init = pkg_dir.joinpath(*parts[1 : idx + 1]) / "__init__.py"
+                if not intermediate_init.is_file():
+                    raise WebComPyException(
+                        f"External worker entrypoint module {module!r} not found under {pkg_dir}: "
+                        f"missing '{intermediate_init}'."
+                    )
+            rel_base = pkg_dir.joinpath(*parts[1:])
+            if (rel_base / "__init__.py").is_file():
+                source_path = rel_base / "__init__.py"
+            elif rel_base.with_suffix(".py").is_file():
+                source_path = rel_base.with_suffix(".py")
+            else:
+                raise WebComPyException(
+                    f"External worker entrypoint module {module!r} not found under {pkg_dir}: "
+                    f"expected '{rel_base.with_suffix('.py')}' or '{rel_base / '__init__.py'}'."
+                )
+        _validate_external_entrypoint_ast(source_path, module, attr)
+        return
+
     if app_package_path is None:
         return
     parts = module.split(".")
@@ -129,6 +418,7 @@ def resolve_worker_scripts(
     use_files_zip: bool,
     extra_wheel_filenames: Sequence[str] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
+    worker_package_dirs: Mapping[str, tuple[str, Path]] | None = None,
 ) -> tuple[dict[str, tuple[bytes, str]] | None, dict[str, str] | None]:
     """Resolve and validate generated bootstrap scripts for registered workers.
 
@@ -142,6 +432,9 @@ def resolve_worker_scripts(
         extra_wheel_filenames: Split archive filenames when ``wheel_mode="split"``.
         worker_dep_archives: Optional mapping of worker name to generated
             dependency zip archive filename.
+        worker_package_dirs: Optional mapping of worker name to
+            ``(package_name, package_dir)`` for external worker packages
+            checked via AST validation without CPython import.
 
     Returns:
         Tuple of ``(worker_script_files, worker_script_map)``, or ``(None, None)``
@@ -149,8 +442,8 @@ def resolve_worker_scripts(
 
     Raises:
         WebComPyException: If a worker lacks both ``script`` and ``entrypoint``,
-            has invalid ``entrypoint`` syntax, misses its source file, or produces a
-            filename collision.
+            has invalid ``entrypoint`` syntax, misses its source file, fails
+            external AST validation, or produces a filename collision.
 
     """
     registry = getattr(app, "_worker_registry", None)
@@ -171,7 +464,13 @@ def resolve_worker_scripts(
                 f"Registered WebWorker {worker.name!r} must specify either 'script' or 'entrypoint'."
             )
         module, attr = _parse_entrypoint(entrypoint)
-        _validate_entrypoint_source(module, app_package_path)
+        ext_pkg = worker_package_dirs.get(worker.name) if worker_package_dirs else None
+        _validate_entrypoint_source(
+            module,
+            app_package_path,
+            attr=attr,
+            external_package=ext_pkg,
+        )
         has_worker_deps = bool(worker_dep_archives and worker.name in worker_dep_archives)
         source = generate_worker_bootstrap_source(
             module,

@@ -3,6 +3,7 @@
 # ruff: noqa: RUF001
 from __future__ import annotations
 
+import keyword
 import os
 import pathlib
 import re
@@ -10,17 +11,24 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from webcompy_cli._dependency_resolver import _is_pure_python_package
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._lockfile import Lockfile, _norm_pkg_name
+from webcompy_cli._wheel_builder import _ALWAYS_PRUNED_DIRS
 from webcompy_cli.config._build_config import WorkerBuildConfig
 from webcompy_cli.config._server_config import LockfileSyncConfig
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
     from webcompy_cli.config._build_config import WebComPyBuildConfig
+
+_EXCLUDED_LAYOUT_DIRS: frozenset[str] = _ALWAYS_PRUNED_DIRS | frozenset(
+    {"tests", "test", "docs", "scripts", "dist", "build", "node_modules"}
+)
 
 
 def discover_project_root(app_package_path: pathlib.Path) -> pathlib.Path:
@@ -213,6 +221,7 @@ def sync_from_pyproject_toml(
     sync_group: str | None = None,
     *,
     worker_name: str | None = None,
+    ignore_packages: Collection[str] | None = None,
 ) -> list[str]:
     if not path.exists():
         return [f"⚠ No pyproject.toml found at {path}"]
@@ -232,12 +241,20 @@ def sync_from_pyproject_toml(
         deps = opt_deps.get(sync_group, None)
         if deps is None:
             return [f"⚠ No [project.optional-dependencies.{sync_group}] found in pyproject.toml"]
+    ignore_norms = {_norm_pkg_name(p) for p in ignore_packages} if ignore_packages else set()
     lockfile_pkgs, wasm_pkgs = _collect_lockfile_package_maps(lockfile, worker_name=worker_name)
     lines: list[str] = []
     pinned_re = re.compile(r"^([a-zA-Z0-9_.-]+)==([a-zA-Z0-9_.+!-]+)$")
     range_re = re.compile(r"^([a-zA-Z0-9_.-]+)([><=!~].+)$")
     bare_re = re.compile(r"^([a-zA-Z0-9_.-]+)$")
-    for dep in deps:
+    for raw_dep in deps:
+        dep = str(raw_dep).strip()
+        if not dep:
+            continue
+        if ignore_norms:
+            parsed = _parse_dependency_name(dep)
+            if parsed and _norm_pkg_name(parsed) in ignore_norms:
+                continue
         pin_match = pinned_re.match(dep)
         range_match = range_re.match(dep)
         bare_match = bare_re.match(dep)
@@ -281,6 +298,8 @@ def sync_from_pyproject_toml(
                 lines.append(f"ℹ {name}: no version specifier, not in lock file")
         else:
             lines.append(f"ℹ Could not parse dependency: {dep}")
+    if not lines and ignore_norms:
+        lines.append(f"ℹ No third-party dependencies in {path.name}")
     return lines
 
 
@@ -290,6 +309,8 @@ def sync(
     sync_group: str | None = None,
     *,
     worker_configs: Mapping[str, WorkerBuildConfig] | None = None,
+    worker_layouts: Mapping[str, WorkerPackageLayout] | None = None,
+    app_package_path: pathlib.Path | None = None,
 ) -> list[str]:
     lines: list[str] = []
     req_path = project_root / "requirements.txt"
@@ -305,12 +326,20 @@ def sync(
         lines.extend(sync_from_pyproject_toml(lockfile, pyproject_path, sync_group))
         for worker_name in sorted(worker_configs or {}):
             w_cfg = (worker_configs or {})[worker_name]
-            if w_cfg.dependencies_from is not None:
+            if (
+                w_cfg.dependencies is None
+                and worker_name not in (worker_layouts or {})
+                and w_cfg.dependencies_from is not None
+            ):
                 group = w_cfg.dependencies_from.strip()
                 lines.append(f"--- worker '{worker_name}' pyproject.toml [project.optional-dependencies.{group}] ---")
                 lines.extend(sync_from_pyproject_toml(lockfile, pyproject_path, group, worker_name=worker_name))
+
+    ignore_base = app_package_path if app_package_path is not None else project_root
+    synced_external = False
     for worker_name in sorted(worker_configs or {}):
         w_cfg = (worker_configs or {})[worker_name]
+        w_layout = (worker_layouts or {}).get(worker_name)
         if w_cfg.dependencies is not None:
             lines.append(f"--- worker '{worker_name}' dependencies ---")
             w_lock_pkgs, _ = _collect_lockfile_package_maps(lockfile, worker_name=worker_name)
@@ -324,7 +353,55 @@ def sync(
                     lines.append(f"✓ {lock_name}: {lock_ver} (matches)")
                 else:
                     lines.append(f"⚠ {dep_name}: not in worker '{worker_name}' lock entry")
-    if not req_path.exists() and not pyproject_path.exists():
+        elif w_layout is not None:
+            synced_external = True
+            worker_pyproject = w_layout.pyproject_path
+            if worker_pyproject is None or not worker_pyproject.exists():
+                if w_cfg.dependencies_from is not None:
+                    lines.append(
+                        f"⚠ worker '{worker_name}' ({w_layout.pkg_name}): no pyproject.toml found at {w_layout.root_dir}"
+                    )
+                else:
+                    lines.append(
+                        f"ℹ worker '{worker_name}' ({w_layout.pkg_name}): no pyproject.toml found (zero third-party dependencies)"
+                    )
+                continue
+            try:
+                w_data = _load_pyproject_data(worker_pyproject)
+            except WebComPyCliException as e:
+                lines.append(f"⚠ {e}")
+                continue
+            ignore_names = _worker_ignored_package_names(ignore_base, w_layout, w_data)
+            if w_cfg.dependencies_from is not None:
+                group = w_cfg.dependencies_from.strip()
+                lines.append(
+                    f"--- worker '{worker_name}' ({w_layout.pkg_name}) pyproject.toml "
+                    f"[project.optional-dependencies.{group}] ---"
+                )
+                lines.extend(
+                    sync_from_pyproject_toml(
+                        lockfile,
+                        worker_pyproject,
+                        group,
+                        worker_name=worker_name,
+                        ignore_packages=ignore_names,
+                    )
+                )
+            else:
+                lines.append(
+                    f"--- worker '{worker_name}' ({w_layout.pkg_name}) pyproject.toml [project.dependencies] ---"
+                )
+                lines.extend(
+                    sync_from_pyproject_toml(
+                        lockfile,
+                        worker_pyproject,
+                        None,
+                        worker_name=worker_name,
+                        ignore_packages=ignore_names,
+                    )
+                )
+
+    if not req_path.exists() and not pyproject_path.exists() and not synced_external:
         lines.append(f"⚠ No requirements.txt or pyproject.toml found at {project_root}")
     return lines
 
@@ -353,14 +430,77 @@ def _parse_dependency_name(dep: str) -> str:
     return dep
 
 
-def resolve_worker_dependencies(
+@dataclass(frozen=True)
+class WorkerPackageLayout:
+    """Resolved filesystem layout for an external Web Worker package.
+
+    Args:
+        worker_name: Registered worker identifier from ``WebComPyBuildConfig.workers``.
+        root_dir: Resolved root path passed via ``WorkerBuildConfig.package_path``.
+        pkg_name: Discovered top-level Python import package name.
+        pkg_dir: Resolved directory containing the importable package ``__init__.py``.
+        pyproject_path: Discovered ``pyproject.toml`` associated with the external
+            worker, or ``None`` when absent.
+
+    Attributes:
+        worker_name: Registered worker identifier.
+        root_dir: Resolved ``package_path`` directory.
+        pkg_name: Discovered Python package name.
+        pkg_dir: Package directory containing ``__init__.py``.
+        pyproject_path: Worker ``pyproject.toml`` path, or ``None``.
+
+    """
+
+    worker_name: str
+    root_dir: pathlib.Path
+    pkg_name: str
+    pkg_dir: pathlib.Path
+    pyproject_path: pathlib.Path | None
+
+
+def _load_pyproject_data(pyproject_path: pathlib.Path) -> dict:
+    try:
+        with open(pyproject_path, "rb") as f:
+            return tomllib.load(f)
+    except Exception as e:
+        raise WebComPyCliException(f"Error reading pyproject.toml at {pyproject_path}: {e}") from e
+
+
+def _is_candidate_package_dir(entry: pathlib.Path) -> bool:
+    if not entry.is_dir():
+        return False
+    name = entry.name
+    if name.startswith(".") or name in _EXCLUDED_LAYOUT_DIRS or name.endswith((".egg-info", ".dist-info")):
+        return False
+    return (entry / "__init__.py").is_file()
+
+
+def _paths_overlap(a: pathlib.Path, b: pathlib.Path) -> bool:
+    return a == b or a in b.parents or b in a.parents
+
+
+def _entrypoint_top_package(worker: object | None) -> str | None:
+    if worker is None:
+        return None
+    entrypoint = getattr(worker, "entrypoint", None)
+    if not isinstance(entrypoint, str) or not entrypoint.strip():
+        return None
+    raw = entrypoint.strip()
+    if raw.count(":") != 1:
+        return None
+    module, _attr = raw.split(":", 1)
+    top = module.split(".", 1)[0].strip()
+    return top or None
+
+
+def _validate_worker_configs(
     build_config: WebComPyBuildConfig,
     *,
     app: WebComPyApp | None = None,
-) -> dict[str, list[str]]:
+) -> tuple[Mapping[str, WorkerBuildConfig], dict[str, object]]:
     workers = getattr(build_config, "workers", None)
     if workers is None:
-        return {}
+        return {}, {}
     if not isinstance(workers, Mapping):
         raise WebComPyCliException(
             "WebComPyBuildConfig.workers must be a mapping of worker names to WorkerBuildConfig."
@@ -371,26 +511,208 @@ def resolve_worker_dependencies(
             raise WebComPyCliException("WebComPyBuildConfig.workers keys must be non-empty strings.")
 
     target_app = app if app is not None else getattr(build_config, "app", None)
+    registered_workers: dict[str, object] = {}
     if target_app is not None:
         registry = getattr(target_app, "_worker_registry", None)
-        registered_names = {w.name for w in registry} if registry is not None else set()
-        unknown = sorted(name for name in workers if name not in registered_names)
+        registered_workers = {w.name: w for w in registry} if registry is not None else {}
+        unknown = sorted(name for name in workers if name not in registered_workers)
         if unknown:
             raise WebComPyCliException(
                 f"WebComPyBuildConfig.workers references unregistered worker(s): {', '.join(unknown)}. "
                 "Register each worker on app.workers before declaring build dependencies."
             )
 
-    pyproject_data: dict | None = None
-    resolved: dict[str, list[str]] = {}
     for worker_name in sorted(workers.keys(), key=str):
         worker_cfg = workers[worker_name]
         if not isinstance(worker_cfg, WorkerBuildConfig):
             raise WebComPyCliException(
                 f"WebComPyBuildConfig.workers[{worker_name!r}] must be a WorkerBuildConfig instance."
             )
-        if worker_cfg.package_path is not None:
-            raise WebComPyCliException(f"Worker {worker_name!r} specifies 'package_path', which is not supported yet.")
+
+    return workers, registered_workers
+
+
+def resolve_worker_package_layouts(
+    build_config: WebComPyBuildConfig,
+    *,
+    app: WebComPyApp | None = None,
+) -> dict[str, WorkerPackageLayout]:
+    """Discover and validate external package layouts for configured workers.
+
+    Resolves each non-``None`` ``WorkerBuildConfig.package_path`` relative to
+    ``build_config.app_package_path``, inspects direct, ``src/<pkg>``, and flat
+    ``<pkg>`` package layouts, and enforces purity, non-overlap, and reserved-name
+    invariants.
+
+    Args:
+        build_config: Application build configuration containing ``workers``.
+        app: Optional ``WebComPyApp`` instance used to validate worker names and
+            disambiguate multi-package roots via registered entrypoints.
+
+    Returns:
+        Mapping from worker name to resolved ``WorkerPackageLayout`` for every
+        worker configuring ``package_path``.
+
+    Raises:
+        WebComPyCliException: If ``workers`` contains invalid configuration, a
+            ``package_path`` is missing, empty, ambiguous, overlaps
+            ``app_package_path``, collides with ``"webcompy"`` or the main app
+            package name, or contains native extension binaries.
+
+    """
+    workers, registered_workers = _validate_worker_configs(build_config, app=app)
+    if not workers:
+        return {}
+
+    app_root = build_config.app_package_path.resolve()
+    app_norm = _norm_pkg_name(app_root.name)
+    layouts: dict[str, WorkerPackageLayout] = {}
+
+    for worker_name in sorted(workers.keys(), key=str):
+        worker_cfg = workers[worker_name]
+        raw_path = worker_cfg.package_path
+        if raw_path is None:
+            continue
+        if not isinstance(raw_path, (str, pathlib.Path)) or not str(raw_path).strip():
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} 'package_path' must be a non-empty path string or Path."
+            )
+
+        raw_p = pathlib.Path(raw_path)
+        root_dir = raw_p.resolve() if raw_p.is_absolute() else (app_root / raw_p).resolve()
+        if not root_dir.exists() or not root_dir.is_dir():
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} package_path does not exist or is not a directory: {root_dir}."
+            )
+        if _paths_overlap(root_dir, app_root):
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} package_path {root_dir} overlaps main app_package_path {app_root}."
+            )
+
+        pyproject_path: pathlib.Path | None = None
+        if (root_dir / "__init__.py").is_file():
+            pkg_dir = root_dir
+            pkg_name = root_dir.name
+            direct_pyproject = root_dir / "pyproject.toml"
+            if direct_pyproject.is_file():
+                pyproject_path = direct_pyproject
+            else:
+                enclosing = root_dir.parent.parent if root_dir.parent.name == "src" else root_dir.parent
+                enclosing_pyproject = enclosing / "pyproject.toml"
+                if enclosing_pyproject.is_file() and app_root != enclosing and enclosing not in app_root.parents:
+                    pyproject_path = enclosing_pyproject
+        else:
+            candidate_pyproject = root_dir / "pyproject.toml"
+            if candidate_pyproject.is_file():
+                pyproject_path = candidate_pyproject
+
+            src_dir = root_dir / "src"
+            candidates: list[pathlib.Path] = []
+            if src_dir.is_dir():
+                candidates = sorted(
+                    (entry for entry in src_dir.iterdir() if _is_candidate_package_dir(entry)),
+                    key=lambda p: p.name,
+                )
+            if not candidates:
+                candidates = sorted(
+                    (entry for entry in root_dir.iterdir() if _is_candidate_package_dir(entry)),
+                    key=lambda p: p.name,
+                )
+            if not candidates:
+                raise WebComPyCliException(
+                    f"Worker {worker_name!r} package_path {root_dir} does not contain a Python package with '__init__.py'."
+                )
+            if len(candidates) > 1:
+                selected = list(candidates)
+                entrypoint_top = _entrypoint_top_package(registered_workers.get(worker_name))
+                if entrypoint_top is not None:
+                    matched = [c for c in selected if c.name == entrypoint_top]
+                    if matched:
+                        selected = matched
+                if len(selected) > 1 and pyproject_path is not None:
+                    proj_data = _load_pyproject_data(pyproject_path)
+                    proj_name = proj_data.get("project", {}).get("name")
+                    if isinstance(proj_name, str) and proj_name.strip():
+                        norm_proj = _norm_pkg_name(proj_name.strip())
+                        matched = [c for c in selected if _norm_pkg_name(c.name) == norm_proj]
+                        if matched:
+                            selected = matched
+                if len(selected) != 1:
+                    names = ", ".join(c.name for c in selected)
+                    raise WebComPyCliException(
+                        f"Worker {worker_name!r} package_path {root_dir} contains multiple ambiguous packages ({names}). "
+                        "Point package_path directly to a single package or disambiguate via entrypoint or [project].name."
+                    )
+                pkg_dir = selected[0]
+            else:
+                pkg_dir = candidates[0]
+            pkg_name = pkg_dir.name
+
+        if not pkg_name.isidentifier() or keyword.iskeyword(pkg_name):
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} external package name {pkg_name!r} from {pkg_dir} "
+                "is not a valid Python package identifier."
+            )
+
+        resolved_pkg_dir = pkg_dir.resolve()
+        if _paths_overlap(resolved_pkg_dir, app_root):
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} external package directory {resolved_pkg_dir} overlaps "
+                f"main app_package_path {app_root}."
+            )
+        if _norm_pkg_name(pkg_name) in {"webcompy", app_norm}:
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} external package name {pkg_name!r} collides with "
+                f"reserved package name ('webcompy' or {app_root.name!r})."
+            )
+        if not _is_pure_python_package(resolved_pkg_dir):
+            raise WebComPyCliException(
+                f"Worker {worker_name!r} external package {pkg_name!r} at {resolved_pkg_dir} contains native "
+                "extension binaries (.so, .pyd, .dylib); external worker packages must be pure Python."
+            )
+
+        layouts[worker_name] = WorkerPackageLayout(
+            worker_name=worker_name,
+            root_dir=root_dir,
+            pkg_name=pkg_name,
+            pkg_dir=resolved_pkg_dir,
+            pyproject_path=pyproject_path.resolve() if pyproject_path is not None else None,
+        )
+
+    return layouts
+
+
+def _worker_ignored_package_names(
+    app_package_path: pathlib.Path,
+    layout: WorkerPackageLayout,
+    pyproject_data: Mapping | None = None,
+) -> set[str]:
+    ignored = {
+        "webcompy",
+        _norm_pkg_name(app_package_path.name),
+        _norm_pkg_name(layout.pkg_name),
+    }
+    if pyproject_data is not None:
+        proj_name = pyproject_data.get("project", {}).get("name")
+        if isinstance(proj_name, str) and proj_name.strip():
+            ignored.add(_norm_pkg_name(proj_name.strip()))
+    return ignored
+
+
+def resolve_worker_dependencies(
+    build_config: WebComPyBuildConfig,
+    *,
+    app: WebComPyApp | None = None,
+) -> dict[str, list[str]]:
+    workers, _registered_workers = _validate_worker_configs(build_config, app=app)
+    if not workers:
+        return {}
+
+    layouts = resolve_worker_package_layouts(build_config, app=app)
+    pyproject_data: dict | None = None
+    resolved: dict[str, list[str]] = {}
+    for worker_name in sorted(workers.keys(), key=str):
+        worker_cfg = workers[worker_name]
         if worker_cfg.dependencies is not None and worker_cfg.dependencies_from is not None:
             raise WebComPyCliException(
                 f"Worker {worker_name!r} cannot specify both 'dependencies' and 'dependencies_from'."
@@ -408,6 +730,57 @@ def resolve_worker_dependencies(
                     )
                 deps_out.append(_parse_dependency_name(raw_dep.strip()))
             resolved[worker_name] = deps_out
+        elif worker_name in layouts:
+            layout = layouts[worker_name]
+            if worker_cfg.dependencies_from is not None:
+                if not isinstance(worker_cfg.dependencies_from, str) or not worker_cfg.dependencies_from.strip():
+                    raise WebComPyCliException(
+                        f"Worker {worker_name!r} 'dependencies_from' must be a non-empty group string."
+                    )
+                group = worker_cfg.dependencies_from.strip()
+                if layout.pyproject_path is None:
+                    raise WebComPyCliException(
+                        f"No pyproject.toml found for external worker {worker_name!r} at {layout.root_dir} "
+                        f"to resolve dependencies_from={group!r}."
+                    )
+                w_data = _load_pyproject_data(layout.pyproject_path)
+                opt_deps = w_data.get("project", {}).get("optional-dependencies", None)
+                if not isinstance(opt_deps, Mapping):
+                    raise WebComPyCliException(
+                        f"No [project.optional-dependencies] found in {layout.pyproject_path} "
+                        f"for worker {worker_name!r}."
+                    )
+                group_deps = opt_deps.get(group, None)
+                if group_deps is None:
+                    raise WebComPyCliException(
+                        f"No [project.optional-dependencies.{group}] found in {layout.pyproject_path} "
+                        f"for worker {worker_name!r}."
+                    )
+                ignored = _worker_ignored_package_names(build_config.app_package_path, layout, w_data)
+                deps_out = []
+                for raw_dep in group_deps:
+                    dep_str = str(raw_dep).strip()
+                    if not dep_str:
+                        continue
+                    dep_name = _parse_dependency_name(dep_str)
+                    if dep_name and _norm_pkg_name(dep_name) not in ignored:
+                        deps_out.append(dep_name)
+                resolved[worker_name] = deps_out
+            elif layout.pyproject_path is not None:
+                w_data = _load_pyproject_data(layout.pyproject_path)
+                raw_deps = w_data.get("project", {}).get("dependencies", [])
+                ignored = _worker_ignored_package_names(build_config.app_package_path, layout, w_data)
+                deps_out = []
+                for raw_dep in raw_deps or []:
+                    dep_str = str(raw_dep).strip()
+                    if not dep_str:
+                        continue
+                    dep_name = _parse_dependency_name(dep_str)
+                    if dep_name and _norm_pkg_name(dep_name) not in ignored:
+                        deps_out.append(dep_name)
+                resolved[worker_name] = deps_out
+            else:
+                resolved[worker_name] = []
         elif worker_cfg.dependencies_from is not None:
             if not isinstance(worker_cfg.dependencies_from, str) or not worker_cfg.dependencies_from.strip():
                 raise WebComPyCliException(

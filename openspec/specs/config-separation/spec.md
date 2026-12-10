@@ -145,8 +145,8 @@ The separation between browser and server/build configuration SHALL be structura
 - **THEN** the import SHALL succeed via the legacy shim
 - **AND** the object SHALL be the same as `webcompy_cli.config.WebComPyBuildConfig`
 
-### Requirement: WorkerBuildConfig shall declare per-worker build dependencies in webcompy_cli.config
-`webcompy_cli.config` SHALL export `WorkerBuildConfig` as a dataclass with `dependencies: list[str] | None = None`, `dependencies_from: str | None = None`, and reserved `package_path: str | Path | None = None`. It SHALL remain absent from `webcompy.app`. Specifying both `dependencies` and `dependencies_from`, setting non-`None` `package_path`, or configuring an unknown worker name SHALL raise `WebComPyCliException` during dependency resolution or build.
+### Requirement: WorkerBuildConfig shall configure per-worker dependencies and external packages in webcompy_cli.config
+`webcompy_cli.config` SHALL export `WorkerBuildConfig` with `dependencies: list[str] | None = None`, `dependencies_from: str | None = None`, and `package_path: str | Path | None = None`, keeping it absent from `webcompy.app`. Specifying both `dependencies` and `dependencies_from`, unknown worker keys, invalid or overlapping `package_path` paths, package-name clashes (`webcompy` or app name), or native binaries inside `package_path` SHALL raise `WebComPyCliException`.
 
 #### Scenario: Declaring explicit dependencies for a registered worker
 - **WHEN** `WorkerBuildConfig(dependencies=["numpy", "matplotlib"])` is assigned in `WebComPyBuildConfig.workers` for a registered worker name
@@ -161,9 +161,13 @@ The separation between browser and server/build configuration SHALL be structura
 - **WHEN** both `dependencies` and `dependencies_from` are provided on the same `WorkerBuildConfig`
 - **THEN** dependency resolution or build SHALL raise `WebComPyCliException` immediately
 
-#### Scenario: Rejecting reserved package_path until external package support is enabled
-- **WHEN** `WorkerBuildConfig.package_path` is set to a non-`None` value
-- **THEN** dependency resolution or build SHALL fail fast with `WebComPyCliException`
+#### Scenario: Resolving external worker package layouts via package_path
+- **WHEN** `WorkerBuildConfig(package_path=...)` points (directly or relative to `app_package_path`) to a package directory (`__init__.py`), a `src/<pkg>/` layout, or a flat `<pkg>/` layout with optional `pyproject.toml`
+- **THEN** build and lock resolution SHALL discover `(package_name, package_dir)` cleanly without copying worker code into the main app
+
+#### Scenario: Rejecting invalid, overlapping, clashing, or native package_path targets
+- **WHEN** `package_path` does not exist, contains multiple ambiguous packages, overlaps `app_package_path` as parent/child/same dir, resolves to `"webcompy"` or `app_package_path.name`, or contains `.so`/`.pyd`/`.dylib` files
+- **THEN** resolution SHALL fail fast with `WebComPyCliException` explaining the path or purity violation
 
 #### Scenario: Rejecting unknown worker names in WebComPyBuildConfig.workers
 - **WHEN** `WebComPyBuildConfig.workers` contains a key not present in `app._worker_registry`

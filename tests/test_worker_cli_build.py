@@ -746,3 +746,237 @@ class TestPerWorkerDependencyBuildIsolation:
         assert "./_wc_worker_deps" in r_script.text
         r_wasm = client.get(f"/sub/_webcompy-assets/packages/{numpy_whl_name}")
         assert r_wasm.status_code == 200
+
+
+class TestExternalWorkerPackageBundlingAndAst:
+    @pytest.mark.parametrize("wheel_mode", ["bundled", "split"])
+    def test_zero_dependency_external_worker_bundles_archive_without_polluting_main(
+        self,
+        tmp_path: Path,
+        wheel_mode: str,
+    ) -> None:
+        ext_root = tmp_path / "ext_calc_proj"
+        (ext_root / "src" / "ext_calc").mkdir(parents=True)
+        (ext_root / "src" / "ext_calc" / "__init__.py").write_text("", encoding="utf-8")
+        (ext_root / "src" / "ext_calc" / "entry.py").write_text(
+            "import browser_only_nonexistent_pkg\n"
+            "from webcompy.worker import WebWorker\n\n"
+            "worker = WebWorker('calc', entrypoint='ext_calc.entry:worker')\n\n"
+            "@worker.rpc\n"
+            "def add(a: int, b: int) -> int:\n"
+            "    return a + b\n",
+            encoding="utf-8",
+        )
+        (ext_root / "pyproject.toml").write_text(
+            '[project]\nname = "ext-calc"\nversion = "0.1.0"\ndependencies = ["webcompy"]\n',
+            encoding="utf-8",
+        )
+
+        worker = WebWorker("calc", entrypoint="ext_calc.entry:worker")
+        _pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            wheel_mode=wheel_mode,
+            workers=[worker],
+        )
+        config.workers = {"calc": WorkerBuildConfig(package_path="../ext_calc_proj")}
+
+        # Ensure zero-dep external worker even when main app has empty dependencies and zero lockfile worker entries
+        artifacts = resolve_build_artifacts(app, config)
+        assert artifacts.pyodide_package_names == []
+        assert artifacts.wheel_filename.endswith(".zip")
+        assert artifacts.lockfile_url is None
+        assert artifacts.worker_lockfile_url is None
+        assert artifacts.worker_packages is None
+        assert artifacts.worker_dep_archives is not None
+        archive_name = artifacts.worker_dep_archives["calc"]
+        assert archive_name.startswith("worker_calc_deps-0+sha.")
+        assert archive_name.endswith(".zip")
+        if wheel_mode == "split":
+            assert artifacts.extra_wheel_filenames is not None
+            assert archive_name not in artifacts.extra_wheel_filenames
+
+        assert artifacts.app_package_files is not None
+        assert archive_name in artifacts.app_package_files
+        with zipfile.ZipFile(__import__("io").BytesIO(artifacts.app_package_files[archive_name][0])) as w_zf:
+            w_names = set(w_zf.namelist())
+            assert {"ext_calc/__init__.py", "ext_calc/entry.py"} == w_names
+
+        with zipfile.ZipFile(
+            __import__("io").BytesIO(artifacts.app_package_files[artifacts.wheel_filename][0])
+        ) as m_zf:
+            assert not any("ext_calc" in name for name in m_zf.namelist())
+
+        assert artifacts.worker_script_map is not None and artifacts.worker_script_files is not None
+        script_bytes, _ = artifacts.worker_script_files[artifacts.worker_script_map["calc"]]
+        script_src = script_bytes.decode("utf-8")
+        assert "./_wc_worker_deps" in script_src
+        assert "importlib.import_module('ext_calc.entry')" in script_src
+
+    def test_bundles_when_lockfile_is_none(self, tmp_path: Path) -> None:
+        ext_dir = tmp_path / "pure_ext"
+        ext_dir.mkdir()
+        (ext_dir / "__init__.py").write_text("", encoding="utf-8")
+        (ext_dir / "worker.py").write_text("worker = object()\n", encoding="utf-8")
+
+        worker = WebWorker("calc", entrypoint="pure_ext.worker:worker")
+        _pkg_dir, app, config = _make_worker_project(tmp_path, workers=[worker])
+        config.workers = {"calc": WorkerBuildConfig(package_path="../pure_ext")}
+
+        with patch("webcompy_cli._build.resolve_lockfile", return_value=(None, [], [])):
+            artifacts = resolve_build_artifacts(app, config)
+
+        assert artifacts.worker_dep_archives is not None
+        archive_name = artifacts.worker_dep_archives["calc"]
+        assert artifacts.app_package_files is not None
+        with zipfile.ZipFile(__import__("io").BytesIO(artifacts.app_package_files[archive_name][0])) as zf:
+            assert set(zf.namelist()) == {"pure_ext/__init__.py", "pure_ext/worker.py"}
+
+    def test_static_ast_validation_recognizes_exports_and_rejects_bad_entrypoints(self, tmp_path: Path) -> None:
+        @define_component()
+        def AstCheckRoot(_ctx):
+            return html.DIV({}, "ok")
+
+        pkg_dir = tmp_path / "ast_ext"
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+
+        def _run_resolve(source: str, entrypoint: str = "ast_ext.entry:worker") -> None:
+            (pkg_dir / "entry.py").write_text(source, encoding="utf-8")
+            app = WebComPyApp(root_component=AstCheckRoot)
+            app.workers.register(WebWorker("calc", entrypoint=entrypoint))
+            resolve_worker_scripts(
+                app,
+                app_package_path=tmp_path / "main_app",
+                use_files_zip=True,
+                worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+                worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+            )
+
+        # Valid patterns without CPython import
+        _run_resolve("import nonexistent_pyodide_only\nworker = object()\n")
+        _run_resolve("from .impl import worker\n")
+        _run_resolve("from .impl import *\n")
+        _run_resolve("def __getattr__(name: str):\n    return None\n")
+        _run_resolve(
+            "from typing import TYPE_CHECKING\nworker: object = object()\nif TYPE_CHECKING:\n    run_worker(worker)\n"
+        )
+        _run_resolve("worker = object()\nif __name__ == '__main__':\n    run_worker(worker)\n")
+        _run_resolve("worker = object()\nif False:\n    run_worker(worker)\n")
+        _run_resolve("def worker():\n    run_worker(worker)\n")
+        _run_resolve("class Helper:\n    def start(self):\n        run_worker(worker)\nworker = Helper\n")
+        (pkg_dir / "entry.py").write_bytes(b"# -*- coding: latin-1 -*-\n# cafe: \xe9\nworker = object()\n")
+        app_pep263 = WebComPyApp(root_component=AstCheckRoot)
+        app_pep263.workers.register(WebWorker("calc", entrypoint="ast_ext.entry:worker"))
+        resolve_worker_scripts(
+            app_pep263,
+            app_package_path=tmp_path / "main_app",
+            use_files_zip=True,
+            worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+            worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+        )
+
+        # Reject missing package prefix match
+        with pytest.raises(WebComPyException, match="must reference external package"):
+            _run_resolve("worker = object()\n", entrypoint="other_pkg.entry:worker")
+
+        # Reject syntax error & malformed encoding bytes
+        with pytest.raises(WebComPyException, match="Syntax error"):
+            _run_resolve("def broken(:\n")
+        (pkg_dir / "entry.py").write_bytes(b"\xff\xfe\x00worker = object()\n")
+        with pytest.raises(WebComPyException, match="Syntax error"):
+            resolve_worker_scripts(
+                app_pep263,
+                app_package_path=tmp_path / "main_app",
+                use_files_zip=True,
+                worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+                worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+            )
+
+        # Reject missing attribute / annotation-only attribute / exempt-guard-only attribute
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("other_var = 1\n")
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("worker: object\n")
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    worker = object()\n")
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("if __name__ == '__main__':\n    worker = object()\n")
+        with pytest.raises(WebComPyException, match="does not define or export attribute 'worker'"):
+            _run_resolve("if False:\n    worker = object()\n")
+
+        # Reject top-level run_worker() calls (direct, class body, aliased, method, or under if IS_WORKER:)
+        with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
+            _run_resolve("worker = object()\nrun_worker(worker)\n")
+        with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
+            _run_resolve("worker = object()\nclass Bad:\n    run_worker(worker)\n")
+        with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
+            _run_resolve("worker = object()\nif IS_WORKER:\n    run_worker(worker)\n")
+        with pytest.raises(WebComPyException, match="calls 'rw\\(\\)' at module top level"):
+            _run_resolve("from webcompy.worker import run_worker as rw\nworker = object()\nrw(worker)\n")
+        with pytest.raises(WebComPyException, match="calls 'run_worker\\(\\)' at module top level"):
+            _run_resolve("import webcompy.worker as w\nworker = object()\nw.run_worker(worker)\n")
+
+        # Package (__init__.py) takes precedence over sibling module (.py)
+        (pkg_dir / "sub").mkdir()
+        (pkg_dir / "sub" / "__init__.py").write_text("worker = object()\n", encoding="utf-8")
+        (pkg_dir / "sub.py").write_text("other = 1\n", encoding="utf-8")
+        app_pkg_prec = WebComPyApp(root_component=AstCheckRoot)
+        app_pkg_prec.workers.register(WebWorker("calc", entrypoint="ast_ext.sub:worker"))
+        resolve_worker_scripts(
+            app_pkg_prec,
+            app_package_path=tmp_path / "main_app",
+            use_files_zip=True,
+            worker_dep_archives={"calc": "worker_calc_deps-0+sha.12345678.zip"},
+            worker_package_dirs={"calc": ("ast_ext", pkg_dir)},
+        )
+
+    def test_collect_dev_reload_dirs_and_run_server_pass_external_worker_dirs(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from webcompy_cli._server import _collect_dev_reload_dirs, run_server
+
+        ext_a = tmp_path / "ext_alpha"
+        (ext_a / "src" / "alpha_worker").mkdir(parents=True)
+        (ext_a / "src" / "alpha_worker" / "__init__.py").write_text("", encoding="utf-8")
+
+        ext_b = tmp_path / "ext_beta"
+        ext_b.mkdir()
+        (ext_b / "__init__.py").write_text("", encoding="utf-8")
+
+        workers = [
+            WebWorker("alpha", entrypoint="alpha_worker.entry:worker"),
+            WebWorker("alpha_dup", entrypoint="alpha_worker.entry:worker"),
+            WebWorker("beta", entrypoint="ext_beta.entry:worker"),
+        ]
+        _pkg_dir, app, config = _make_worker_project(tmp_path, workers=workers)
+        config.workers = {
+            "alpha": WorkerBuildConfig(package_path="../ext_alpha"),
+            "alpha_dup": WorkerBuildConfig(package_path=ext_a),
+            "beta": WorkerBuildConfig(package_path="../ext_beta"),
+        }
+
+        dirs = _collect_dev_reload_dirs(config, app=app)
+        assert dirs == [
+            str(config.app_package_path),
+            str((ext_a / "src" / "alpha_worker").resolve()),
+            str(ext_b.resolve()),
+        ]
+
+        captured: dict[str, Any] = {}
+
+        def fake_uvicorn_run(target: Any, **kwargs: Any) -> None:
+            captured["target"] = target
+            captured.update(kwargs)
+
+        monkeypatch.setattr("webcompy_cli._server.uvicorn.run", fake_uvicorn_run)
+        with (
+            patch("webcompy_cli._server.get_params", return_value=("start", {"dev": True})),
+            patch("webcompy_cli._server.discover_config", return_value=config),
+        ):
+            run_server()
+
+        assert captured["reload"] is True
+        assert captured["reload_dirs"] == dirs
+        assert len(captured["reload_dirs"]) == 3
