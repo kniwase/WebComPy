@@ -36,3 +36,21 @@ def test_web_workers_page_pager_and_group(docs_page_on, assert_no_console_errors
     groups = page.locator(".docs-sidebar-group")
     expect(groups).to_have_count(3)
     expect(groups.nth(1)).to_have_text("Rendering & Performance")
+
+
+def test_web_workers_page_dependency_isolation_sections(docs_page_on, assert_no_console_errors):
+    page = docs_page_on("/documents/advanced/web-workers")
+    for heading in (
+        "Isolate per-worker dependencies (WorkerBuildConfig)",
+        "Use an external worker package (package_path & uv workspace)",
+        "Customize or override worker PyScript config",
+        "Test split contract and implementation modules",
+    ):
+        expect(page.get_by_role("heading", name=heading, level=3)).to_be_visible()
+    expect(
+        page.get_by_role("heading", name=re.compile(r"Split contracts from a heavy worker implementation"), level=3)
+    ).to_be_visible()
+    link = page.locator('article.prose a[href$="/documents/examples/worker-matplotlib"]').last
+    expect(link).to_be_visible()
+    link.click()
+    expect(page).to_have_url(re.compile(r"/documents/examples/worker-matplotlib/?$"))
