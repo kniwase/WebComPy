@@ -1,0 +1,39 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: UI IR and JSONL v1 protocol shall encode DOM mutations without innerHTML
+
+`webcompy.ports._remote` SHALL define the UI IR / JSONL v1 protocol between an App Worker (`WorkerAppRenderContext`) and the main-thread renderer over a `RemoteTransport`. Outbound DOM and history mutations SHALL serialize as newline-delimited JSON arrays inside `{"type": "patch", "batch_id": <int>, "jsonl": <str>}` messages using the closed opcode set: `cr` (element creation), `ct` (text node creation), `cc` (comment node creation), `sp` (UTF-16 `Text.splitText`), `ins` (`appendChild` / `insertBefore`), `rm` (node removal), `clr` (child clearing), `at` (attribute set/remove), `pr` (reflected property write), `tx` (text/comment content assignment), `on` / `off` (event listener registration/removal with synchronous `preventDefault=1`, `stopPropagation=2`, `capture=4` bitflags and target property capture lists), `call` (imperative `focus`/`blur`/`click`/`scrollIntoView`), `title` (`document.title`), and `nav` (`history.pushState` / `replaceState`). Reserved target identifiers `"__head__"`, `"__body__"`, `"__doc__"`, and `"__win__"` SHALL address `document.head`, `document.body`, `document`, and `window` respectively, worker-created node IDs (`"w<int>"`) SHALL remain disjoint from main-thread snapshot node IDs (`"s<int>"` or explicit `data-wc-id`), and no opcode SHALL transmit raw `innerHTML` markup.
+
+#### Scenario: Synchronous mutations coalesce into a single JSONL patch batch
+- **WHEN** multiple DOM node creations, attribute updates, text changes, and event listener registrations occur within a single synchronous render or event-dispatch turn on `RemoteDOMPort`
+- **THEN** `RemoteDOMPort` SHALL coalesce those operations in order into one `patch` envelope carrying a monotonically increasing `batch_id` and newline-delimited JSON array lines
+- **AND** static subtrees SHALL materialize as structured `cr`/`ct`/`at`/`ins` operations with zero `innerHTML` operations
+
+### Requirement: Plan Beta DOM snapshot loading and UTF-16 splitText shall preserve zero-mismatch hydration
+
+`RemoteDOMPort.load_snapshot()` SHALL reconstruct an in-worker shadow DOM tree (`_head` and `_body` containing the `#webcompy-app` mount tree and optional `#__webcompy_data__` transfer script) from the `boot_app` Plan Beta JSON snapshot (`t=1` elements with lowercase `tag`, `attrs`, and `children`; `t=3` text nodes; `t=8` comment nodes), marking snapshot nodes with `__webcompy_prerendered_node__ = True`. `RemoteDOMNode` SHALL satisfy the `DOMNode` Protocol structurally—supporting synchronous `childNodes`, `parentNode`, `nodeName`, `nodeType`, `textContent`, attribute accessors, reflected form properties (`value`, `checked`, `disabled`, `selected`, `indeterminate`, `selectedIndex`), CSS selector queries across `<head>` and `<body>`, local `dispatchEvent()`, and `splitText(offset)` using UTF-16 code-unit offsets (raising `TypeError` on non-text nodes and `IndexError` on out-of-range offsets while emitting `["sp", node_id, new_id, offset]`).
+
+#### Scenario: Hydrating SSR markup with multi-part reactive text and scoped head styles produces zero mismatches
+- **WHEN** `boot_app` supplies a Plan Beta snapshot of SSR HTML containing `<head>` scoped `<style>` elements, `#__webcompy_data__` state transfer JSON, and `<p>Count: 0!</p>` rendered from `html.P({}, "Count: ", count, "!")`
+- **THEN** `WorkerAppRenderContext` SHALL adopt the existing shadow nodes, emit `sp` ops to split the single SSR text node at UTF-16 boundaries without hydration mismatches (`len(ctx.hydration_report) == 0`), load transferred signal/async values, and avoid duplicating existing `<head>` styles
+
+### Requirement: Inbound DOM events, popstate notifications, and dom_err reports shall synchronize shadow state
+
+`RemoteDOMPort.dispatch_event(hid, nid, ev_Payload)` SHALL update captured target form properties (`value`, `checked`, `selectedIndex`) on the target `RemoteDOMNode` prior to invoking the bound handler with a `RemoteDOMEvent`, and SHALL flush resulting mutations immediately after synchronous execution. `RemoteHistoryPort` SHALL emit `["nav", "push" | "replace", url, state]` applying router mode (`history` or `hash`), `base_url`, and JSON-serializable state validation, and `apply_popstate()` SHALL invoke the registered router navigation callback under `_is_pop_dispatch = True` (notifying any registered `ScrollManager.on_pop`). Inbound `dom_err` messages (`batch_id`, `op_index`, `op`, `name`, `message`) from the main-thread gatekeeper SHALL be recorded on `WorkerAppRenderContext.dom_errors` and logged via `webcompy.logging.error`.
+
+#### Scenario: Form input event updates two-way bound Signal and programmatic reset emits reflected property op
+- **WHEN** an `ev` message for an `input` listener arrives carrying captured `{"type": "input", "value": "alice"}` on an `<input>` bound via `:bind` to a `Signal[str]`
+- **THEN** the target `RemoteDOMNode.value` and bound `Signal.value` SHALL update to `"alice"`
+- **WHEN** application code subsequently resets `signal.value = ""`
+- **THEN** `RemoteDOMNode` SHALL update its shadow `value` to `""` and emit `["pr", node_id, "value", ""]`
+
+#### Scenario: RouterLink click and popstate round-trip over RemoteHistoryPort
+- **WHEN** a `<RouterLink>` anchor registers its `click` listener on `RemoteDOMNode`
+- **THEN** `RemoteDOMNode` SHALL register the `on` op with `EVENT_FLAG_PREVENT_DEFAULT` (`1`) set so the main thread prevents native navigation synchronously
+- **AND** dispatching the click `ev` SHALL navigate `Router` and emit `["nav", "push", formatted_url, state]`, while a subsequent inbound `popstate` message SHALL restore the previous route and reactive view state
+
+#### Scenario: Main-thread dom_err report is captured on WorkerAppRenderContext
+- **WHEN** the transport delivers `{"type": "dom_err", "batch_id": 2, "op_index": 0, "op": "cr", "name": "SecurityError", "message": "Blocked tag: script"}`
+- **THEN** `WorkerAppRenderContext` SHALL append a structured `RemoteDOMError` entry to `ctx.dom_errors`, log the failure, and invoke any configured `on_dom_error` hook without crashing the worker event loop
