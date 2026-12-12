@@ -45,8 +45,8 @@ class HeadElement(ElementWithChildren):
 
     Aggregates the title, meta tags, links, scripts, and styles declared
     by the application and components, then renders them into the document
-    ``<head>`` on the browser or as HTML strings during server rendering.
-    Supported for direct configuration or via ``app.head(...)``.
+    ``<head>`` in a live-client context or as HTML strings during server
+    rendering. Supported for direct configuration or via ``app.head(...)``.
 
     Args:
         head_props: Store shared by the owning app holding the current

@@ -456,7 +456,7 @@ def use_event_source(
     ``(url, method, body, normalized headers)`` and filter event types per
     subscriber without reopening.
 
-    Outside the browser, a connection is opened only when the resolved
+    Outside live-client contexts, a connection is opened only when the resolved
     ``EventSourcePort`` (GET) or ``FetchPort`` (non-GET) is a real
     implementation (e.g., a testing fake); with the server no-op port (or no
     port at all) an immediately-finished empty handle with

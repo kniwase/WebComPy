@@ -294,7 +294,7 @@ Key: `webcompy.elements._head:HeadElement` · Exports: `from webcompy.elements i
 
 Virtual element collecting document head content for an app.
 
-Aggregates the title, meta tags, links, scripts, and styles declared by the application and components, then renders them into the document `<head>` on the browser or as HTML strings during server rendering. Supported for direct configuration or via `app.head(...)`.
+Aggregates the title, meta tags, links, scripts, and styles declared by the application and components, then renders them into the document `<head>` in a live-client context or as HTML strings during server rendering. Supported for direct configuration or via `app.head(...)`.
 
 **Args:**
 

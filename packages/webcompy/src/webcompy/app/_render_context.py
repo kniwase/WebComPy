@@ -664,31 +664,31 @@ class RenderContext(ABC):
         self._router = None
 
     def _restore_browser_fallback(self) -> None:
-        """Restore the previous PyScript fallback when disposing the current one.
+        """Restore the previous live-client fallback when disposing the current one.
 
-        The module-level app fallbacks (``_app_instance`` / ``_app_di_scope``)
-        hold only the most recently created context. When a context that is no
-        longer the current fallback is disposed, the surviving fallback is left
-        untouched. When the disposed context IS the current fallback, the
-        previously registered context (walking past any already-disposed
-        contexts) is restored so overlapping browser contexts keep working after
-        disposal in any order.
+        The module-level fallbacks (``_app_instance``, ``_app_di_scope``, and
+        the live-client fallback flag) hold only the most recently created live
+        context. When a context that is no longer the current fallback is
+        disposed, the surviving fallback is left untouched. When the disposed
+        context IS the current fallback (or still holds ``_app_di_scope``),
+        the previously registered context (walking past any already-disposed
+        contexts) is restored so overlapping live-client contexts keep working
+        after disposal in any order.
         """
-        if _get_app_instance() is self:
-            candidate = self._prev_app_instance
-            candidate_scope = self._prev_app_di_scope
-            while candidate is not None and getattr(candidate, "_disposed", False):
-                candidate_scope = candidate._prev_app_di_scope
-                candidate = candidate._prev_app_instance
+        is_current_app = _get_app_instance() is self
+        is_current_scope = self._di_scope is not None and _get_app_di_scope() is self._di_scope
+        if not is_current_app and not is_current_scope:
+            return
+        candidate = self._prev_app_instance
+        candidate_scope = self._prev_app_di_scope
+        while candidate is not None and getattr(candidate, "_disposed", False):
+            candidate_scope = candidate._prev_app_di_scope
+            candidate = candidate._prev_app_instance
+        if is_current_app:
             _set_app_instance(candidate)
             _set_app_di_scope(candidate_scope)
             _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))
-        elif self._di_scope is not None and _get_app_di_scope() is self._di_scope:
-            candidate = self._prev_app_instance
-            candidate_scope = self._prev_app_di_scope
-            while candidate is not None and getattr(candidate, "_disposed", False):
-                candidate_scope = candidate._prev_app_di_scope
-                candidate = candidate._prev_app_instance
+        else:
             _set_app_di_scope(candidate_scope)
             if _get_app_instance() is None:
                 _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))

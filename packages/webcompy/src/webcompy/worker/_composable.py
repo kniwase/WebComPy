@@ -102,13 +102,14 @@ class _WorkerClientPool:
 def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient:
     """Acquire a :class:`WorkerClient` scoped to the active component lifecycle.
 
-    Inside the browser (or under an in-process test port), resolves
+    Inside a live-client context (or under an in-process test port), resolves
     ``WORKER_PORT_KEY`` from the active ``RenderContext``. When ``shared=True``
     (default), sibling components in the same ``RenderContext`` share a single
     reference-counted worker connection until the last handle closes or the
     render context disposes. When ``shared=False``, a dedicated worker
     connection is opened for the caller and closed on component destruction.
-    During SSR with a no-op port, returns a closed non-spawning client handle.
+    Outside live-client contexts with a no-op port (such as SSR), returns a
+    closed non-spawning client handle.
 
     Args:
         worker: :class:`WebWorker` declaration to connect to.

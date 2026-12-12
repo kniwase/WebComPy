@@ -171,8 +171,9 @@ class RpcWsClient:
     ``RpcSubscription`` async iterator that automatically rejoins with the
     last received cursor after reconnects. Optional application-level heartbeat
     detects dead connections and forces an abnormal close so the reconnect
-    loop engages. Browser-runtime only: outside the browser a warning is
-    emitted and no socket work is performed.
+    loop engages. Live-client runtime (or non-no-op port): outside
+    live-client contexts without a real socket port a warning is emitted and
+    no socket work is performed.
 
     Create the client inside component setup so its subscriptions and the
     shared socket are released automatically on component destroy. When the

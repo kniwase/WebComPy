@@ -298,7 +298,7 @@ def use_websocket(
     share a single underlying connection. The first subscriber's reconnection
     parameters apply to the shared connection.
 
-    Outside the browser, a connection is opened only when the resolved
+    Outside live-client contexts, a connection is opened only when the resolved
     ``WebSocketPort`` is a real implementation (e.g., a testing fake); with
     the server no-op port (or no port at all) an immediately-finished empty
     handle with ``state == CLOSED`` is returned and a warning is emitted.
