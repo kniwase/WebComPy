@@ -89,8 +89,9 @@ class RemoteDOMEvent:
         self._default_prevented = False
         self._stopped = False
         self._event_phase = 2
-        self._time_stamp = 0
         self._extras: dict[str, Any] = dict(payload) if payload is not None else {}
+        raw_ts = self._extras.get("timeStamp")
+        self._time_stamp = int(raw_ts) if isinstance(raw_ts, (int, float)) and not isinstance(raw_ts, bool) else 0
 
     def __getattr__(self, _: str) -> Any:
         if _ in self._extras:
@@ -347,7 +348,7 @@ class RemoteDOMNode:
         self._text = left
 
         new_id = self._port._next_node_id()
-        trailing = RemoteDOMNode(self._port, new_id, 3, "#text", text=right)
+        trailing = RemoteDOMNode(self._port, new_id, 3, "#text", text=right, synthetic=self._synthetic)
         trailing.__webcompy_prerendered_node__ = self.__webcompy_prerendered_node__
         self._port._register_node(trailing)
         parent = self._parent

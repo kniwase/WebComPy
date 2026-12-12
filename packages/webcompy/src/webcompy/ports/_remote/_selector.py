@@ -206,7 +206,7 @@ def _matches_simple(node: DOMNode, simple: _SimpleSelector) -> bool:
         return False
     if simple.ids:
         id_val = node.getAttribute("id")
-        if id_val is None or id_val not in simple.ids:
+        if id_val is None or simple.ids != {id_val}:
             return False
     if simple.classes:
         cls_val = node.getAttribute("class")

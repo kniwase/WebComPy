@@ -706,3 +706,64 @@ async def test_brokered_worker_port_post_resolution_cancellation_releases_lease(
     assert resolved_port.posted == [({"type": "wc_peer_close"}, None)]
     assert {"type": "wc_peer_release", "lease_id": "lease-race"} in transport.sent_messages
     brokered.close_sync()
+
+
+def test_remote_dom_synthetic_split_text_and_event_timestamp() -> None:
+    from webcompy.ports._remote._dom import RemoteDOMEvent
+
+    transport = InMemoryRemoteTransport()
+    dom = RemoteDOMPort(transport)
+    dom.load_snapshot(
+        {
+            "t": 1,
+            "id": "s1",
+            "tag": "div",
+            "attrs": {"id": "webcompy-app"},
+            "children": [
+                {"t": 1, "id": "s2", "tag": "p", "attrs": {}, "text": "hello world"},
+            ],
+        }
+    )
+    p = dom.query_selector("p")
+    assert p is not None
+    inline_text = p.childNodes[0]
+    assert isinstance(inline_text, RemoteDOMNode)
+    assert inline_text._synthetic is True
+
+    trailing = inline_text.splitText(5)
+    assert trailing._synthetic is True
+    assert trailing._id not in dom._nodes
+    assert inline_text.textContent == "hello"
+    assert trailing.textContent == " world"
+
+    trailing.textContent = " mutated"
+    trailing.remove()
+    dom.flush()
+    assert transport.applied_ops == []
+
+    # textContent assignment also produces synthetic text nodes whose split stays silent
+    p.textContent = "abcdef"
+    dom.flush()
+    transport.applied_ops.clear()
+    syn_child = p.childNodes[0]
+    assert isinstance(syn_child, RemoteDOMNode)
+    syn_tail = syn_child.splitText(3)
+    assert syn_tail._synthetic is True
+    assert syn_tail._id not in dom._nodes
+    syn_tail.textContent = "xyz"
+    syn_tail.remove()
+    dom.flush()
+    assert transport.applied_ops == []
+
+    # Event timeStamp extraction from payload with bool/missing fallback
+    captured_ts: list[int] = []
+    p.addEventListener("click", lambda ev: captured_ts.append(ev.timeStamp))
+    dom.flush()
+    hid = transport.applied_ops[-1][4]
+    dom.dispatch_event(hid, p._id, {"type": "click", "timeStamp": 4250.9})
+    assert captured_ts == [4250]
+
+    assert RemoteDOMEvent("click").timeStamp == 0
+    assert RemoteDOMEvent("click", payload={"timeStamp": True}).timeStamp == 0
+    assert RemoteDOMEvent("click", payload={"timeStamp": "bad"}).timeStamp == 0
+    assert RemoteDOMEvent("click", payload={"timeStamp": 987}).timeStamp == 987

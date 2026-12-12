@@ -311,6 +311,8 @@ def test_selector_supports_core_subset_and_rejects_invalid_syntax() -> None:
     assert resolve_all(doc, '[role="menuitem"], meta[content=v1]') == [meta, item1, item2]  # type: ignore[arg-type]
     assert resolve_all(menu, "*") == [item1, item2]  # type: ignore[arg-type]
     assert resolve_first(doc, "HEAD > META") is meta  # type: ignore[arg-type]
+    assert resolve_first(doc, "#webcompy-app#other-id") is None  # type: ignore[arg-type]
+    assert resolve_first(doc, "#webcompy-app#webcompy-app") is app_div  # type: ignore[arg-type]
 
     assert parse_selector("div > .item")
     for bad in ("", "   ", "div >", "div,", ", div", "[unclosed", "[a*=b]", "div:hover", "a + b", "[a=]"):

@@ -943,3 +943,44 @@ async def test_worker_app_malformed_hydration_boot_failure_and_lazy_fetch_transf
         )
     assert err_transport.sent_messages[-1] == {"type": "worker_error", "error": "setup exploded"}
     assert is_live_client() is False
+
+
+def test_webcompy_app_lazy_worker_context_exports() -> None:
+    import subprocess
+    import sys
+
+    script = """
+import json, sys
+import webcompy.app
+before = {
+    "worker_ctx": "webcompy.app._worker_context" in sys.modules,
+    "remote_pkg": "webcompy.ports._remote" in sys.modules,
+    "in_dir": all(n in dir(webcompy.app) for n in ("WorkerAppRenderContext", "boot_worker_app", "run_app_worker")),
+}
+cls = webcompy.app.WorkerAppRenderContext
+fn1 = webcompy.app.boot_worker_app
+fn2 = webcompy.app.run_app_worker
+after = {
+    "worker_ctx": "webcompy.app._worker_context" in sys.modules,
+    "remote_pkg": "webcompy.ports._remote" in sys.modules,
+    "callable_ok": callable(cls) and callable(fn1) and callable(fn2),
+}
+try:
+    _ = webcompy.app.DoesNotExist
+    missing_ok = False
+except AttributeError:
+    missing_ok = True
+print(json.dumps({"before": before, "after": after, "missing_ok": missing_ok}))
+"""
+    import json
+
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    result = json.loads(proc.stdout.strip())
+    assert result["before"] == {"worker_ctx": False, "remote_pkg": False, "in_dir": True}
+    assert result["after"] == {"worker_ctx": True, "remote_pkg": True, "callable_ok": True}
+    assert result["missing_ok"] is True
