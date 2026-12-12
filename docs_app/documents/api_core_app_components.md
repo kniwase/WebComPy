@@ -13,6 +13,36 @@ API reference for application lifecycle (`webcompy.app`), component definitions 
 
 ## Application & Configuration
 
+### boot_worker_app
+
+```python
+async def boot_worker_app(
+    app: WebComPyApp,
+    transport: RemoteTransport,
+    *,
+    boot_payload: Mapping[str, Any] | None = None,
+    on_dom_error: Callable[[RemoteDOMError], None] | None = None,
+) -> WorkerAppRenderContext
+```
+
+Key: `webcompy.app._worker_context:boot_worker_app` · Exports: `from webcompy.app import boot_worker_app`
+
+Await `boot_app` (if needed), initialize `WorkerAppRenderContext`, and render.
+
+**Args:**
+
+- `app`: Application instance to boot inside the worker context.
+- `transport`: Connected `RemoteTransport` bridging host and worker.
+- `boot_payload`: Optional pre-supplied `boot_app` payload skipping the control wait.
+- `on_dom_error`: Optional callback forwarded to `WorkerAppRenderContext`.
+
+**Returns:** Active, hydrated `WorkerAppRenderContext` ready for inbound UI events.
+
+**Raises:**
+
+- `WebComPyException`: If `boot_app` carries an unsupported protocol version.
+- `BaseException`: Re-raised after emitting `worker_error` and disposing the context when boot or initial render fails.
+
 ### PluginScript
 
 ```python
@@ -497,6 +527,35 @@ Merge data into the head VDOM of the document.
 
 - `head`: Head data merged into the current head.
 
+### run_app_worker
+
+```python
+def run_app_worker(
+    app: WebComPyApp,
+    *,
+    transport: RemoteTransport | None = None,
+    port: Any = None,
+    on_dom_error: Callable[[RemoteDOMError], None] | None = None,
+) -> asyncio.Task[WorkerAppRenderContext]
+```
+
+Key: `webcompy.app._worker_context:run_app_worker` · Exports: `from webcompy.app import run_app_worker`
+
+Start a worker-hosted application loop on the running event loop.
+
+**Args:**
+
+- `app`: Application instance to boot inside the worker.
+- `transport`: Optional explicit `RemoteTransport` (e.g. for CPython tests).
+- `port`: Optional browser `MessagePort` / worker `self` handle wrapped in `webcompy.ports._remote._transport.MessagePortRemoteTransport`.
+- `on_dom_error`: Optional callback forwarded to `WorkerAppRenderContext`.
+
+**Returns:** Scheduled asyncio task resolving to the booted `WorkerAppRenderContext`.
+
+**Raises:**
+
+- `WebComPyException`: If called outside a PyScript Web Worker without an explicit `transport` or `port`.
+
 ### use_pre_paint_style
 
 ```python
@@ -948,6 +1007,109 @@ Configuration of a `WebComPyApp`.
 - `loading`: Boot-time loading screen configuration.
 - `compression_threshold`: Minimum payload size in bytes before the hydration payload is gzip-compressed.
 - `on_error`: Callback invoked when a render operation raises an exception.
+
+### WorkerAppRenderContext
+
+```python
+class WorkerAppRenderContext(RenderContext):
+    def __init__(
+        self,
+        app: WebComPyApp,
+        transport: RemoteTransport,
+        *,
+        boot_payload: Mapping[str, Any] | None = None,
+        path: str | None = None,
+        initial_theme: Any = None,
+        cookie_header: str | None = None,
+        on_dom_error: Callable[[RemoteDOMError], None] | None = None,
+    ) -> None
+```
+
+Key: `webcompy.app._worker_context:WorkerAppRenderContext` · Exports: `from webcompy.app import WorkerAppRenderContext`
+
+Per-render context hosting a live `WebComPyApp` over `RemoteTransport`.
+
+Provisions the in-worker shadow DOM, history, scheduler, FFI, host, custom element, and brokered peer-worker ports while deferring worker-native network ports (`FetchPort`, `WebSocketPort`, `EventSourcePort`) lazily so CPython tests and custom plugin overrides work without browser globals.
+
+**Args:**
+
+- `app`: Application instance to render and hydrate.
+- `transport`: Control/patch transport connected to the host renderer.
+- `boot_payload`: Optional initial `boot_app` payload carrying DOM snapshots, optional `hydration_data`, `cookie_header`, and initial `location`.
+- `path`: Optional explicit route path overriding `boot_payload["location"]`.
+- `initial_theme`: Optional explicit theme override.
+- `cookie_header`: Optional `Cookie` header overriding `boot_payload`.
+- `on_dom_error`: Optional callback invoked when the host reports a `dom_err`.
+
+**Attributes:**
+
+- `dom_errors`: Structured main-thread DOM errors received over `transport`.
+- `dom_port`: In-worker shadow DOM port provisioned by this context.
+- `history_port`: In-worker history port provisioned by this context.
+- `transport`: Control transport bound to this context.
+
+#### Members
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Dispose worker pools, detach transport listeners, and release context state.
+
+**`dom_port`** (property)
+
+```python
+@property
+def dom_port(self) -> RemoteDOMPort
+```
+
+Return the shadow DOM port bound to this context.
+
+**`history_port`** (property)
+
+```python
+@property
+def history_port(self) -> RemoteHistoryPort
+```
+
+Return the remote history port bound to this context.
+
+**`render`** (async_method)
+
+```python
+async def render(self) -> None
+```
+
+Hydrate or mount the root component, flush DOM patches, and send `hydrated`.
+
+**`render_html`** (async_method)
+
+```python
+async def render_html(self, **kwargs: Any) -> str
+```
+
+Render the document into an HTML string.
+
+**Args:**
+
+- `**kwargs`: Keyword arguments forwarded through the render pipeline.
+
+**Returns:** Never returns cleanly because worker contexts render over remote DOM patches.
+
+**Raises:**
+
+- `WebComPyException`: Always, because worker app contexts cannot emit HTML strings.
+
+**`transport`** (property)
+
+```python
+@property
+def transport(self) -> RemoteTransport
+```
+
+Return the control transport bound to this context.
 
 ## Components & Lifecycle
 
