@@ -505,12 +505,20 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
         _set_app_di_scope(server.di_scope)
         installed_app_scope = True
 
-    def _cleanup_peer_port(peer_key: int) -> None:
+    def _cleanup_peer_port(peer_key: int, *, notify_remote: bool = False) -> None:
         entry = attached_peers.pop(peer_key, None)
         if entry is None:
             return
         peer_port, channel_id, peer_proxies = entry
         server.detach_channel(channel_id)
+        if notify_remote:
+            with contextlib.suppress(Exception):
+                peer_port.postMessage(
+                    to_js(
+                        {"type": "wc_error", "error": "Peer worker closed"},
+                        dict_converter=js.Object.fromEntries,
+                    )
+                )
         with contextlib.suppress(Exception):
             peer_port.onmessage = None
             peer_port.onmessageerror = None
@@ -619,7 +627,7 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
     def _teardown() -> None:
         nonlocal active_port
         for peer_key in list(attached_peers):
-            _cleanup_peer_port(peer_key)
+            _cleanup_peer_port(peer_key, notify_remote=True)
         port = active_port
         active_port = None
         if port is not None:

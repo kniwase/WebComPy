@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import weakref
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, TypeVar, cast
 
@@ -77,7 +78,7 @@ class _WorkerSession:
         self._id_counter = itertools.count(1)
         self._in_flight: dict[int, tuple[WorkerClient, asyncio.Future[Any]]] = {}
         self._streams: dict[int, tuple[WorkerClient, RpcStream[Any]]] = {}
-        self._leases: set[WorkerClient] = set()
+        self._leases: weakref.WeakSet[WorkerClient] = weakref.WeakSet()
         self._closed = False
         if connection is not None:
             connection.on_message(self._on_message)

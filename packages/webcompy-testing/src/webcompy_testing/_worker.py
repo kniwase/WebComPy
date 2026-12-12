@@ -271,7 +271,7 @@ class _InProcessServerEntry:
 
     def attach_primary(self, *, worker_name: str) -> InProcessWorkerConnection:
         def _build(channel_id: int) -> InProcessWorkerConnection:
-            return InProcessWorkerConnection(
+            return InProcessWorkerConnection._from_entry(
                 self.port,
                 self.target,
                 worker_name=worker_name,
@@ -355,8 +355,6 @@ class InProcessWorkerConnection(WorkerConnection):
         worker_name: Optional registered or descriptor name exposed by
             ``worker_name`` when spawning aliased workers. Defaults to
             ``worker.name``.
-        entry: Optional backing server entry shared across channels.
-        channel_id: Channel identifier assigned by the backing server.
 
     Attributes:
         noop: Whether this connection runs in SSR no-op mode.
@@ -375,12 +373,54 @@ class InProcessWorkerConnection(WorkerConnection):
         worker: WebWorker,
         *,
         worker_name: str | None = None,
-        entry: _InProcessServerEntry | None = None,
-        channel_id: int | None = None,
+    ) -> None:
+        effective_parent = port._resolve_parent_scope()
+        entry = _InProcessServerEntry(
+            port,
+            worker,
+            worker_name=worker.name if worker_name is None else worker_name,
+            parent_scope=effective_parent,
+        )
+        self._init_with_entry(
+            port,
+            worker,
+            worker_name=worker.name if worker_name is None else worker_name,
+            entry=entry,
+            channel_id=None,
+        )
+
+    @classmethod
+    def _from_entry(
+        cls,
+        port: InProcessWorkerPort,
+        worker: WebWorker,
+        *,
+        worker_name: str,
+        entry: _InProcessServerEntry,
+        channel_id: int,
+    ) -> InProcessWorkerConnection:
+        obj = cls.__new__(cls)
+        obj._init_with_entry(
+            port,
+            worker,
+            worker_name=worker_name,
+            entry=entry,
+            channel_id=channel_id,
+        )
+        return obj
+
+    def _init_with_entry(
+        self,
+        port: InProcessWorkerPort,
+        worker: WebWorker,
+        *,
+        worker_name: str,
+        entry: _InProcessServerEntry,
+        channel_id: int | None,
     ) -> None:
         self._port = port
         self._worker = worker
-        self._worker_name = worker.name if worker_name is None else worker_name
+        self._worker_name = worker_name
         self._noop = port.noop
         self._ready = not self._noop
         self._closed = False
@@ -390,18 +430,11 @@ class InProcessWorkerConnection(WorkerConnection):
         self._on_peer_release_cb: Callable[[str], None] | None = None
         self.sent_frames: list[tuple[str, tuple[bytes, ...]]] = []
         self.received_frames: list[tuple[str, tuple[bytes, ...]]] = []
-        if entry is None:
-            effective_parent = port._resolve_parent_scope()
-            entry = _InProcessServerEntry(
-                port,
-                worker,
-                worker_name=self._worker_name,
-                parent_scope=effective_parent,
-            )
+        if channel_id is None:
             channel_id = entry.server.attach_channel(self._deliver_from_worker)
             entry.channels[channel_id] = self
         self._entry = entry
-        self._channel_id = 0 if channel_id is None else channel_id
+        self._channel_id = channel_id
         self._server = entry.server
 
     @property

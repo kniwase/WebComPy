@@ -1187,8 +1187,6 @@ class InProcessWorkerConnection(WorkerConnection):
         worker: WebWorker,
         *,
         worker_name: str | None = None,
-        entry: _InProcessServerEntry | None = None,
-        channel_id: int | None = None,
     ) -> None
 ```
 
@@ -1203,8 +1201,6 @@ Drives the real `webcompy.worker` binary sidecar framing and `webcompy.rpc._disp
 - `port`: Owning `InProcessWorkerPort` tracking connection state.
 - `worker`: Target `WebWorker` declaration handling inbound calls.
 - `worker_name`: Optional registered or descriptor name exposed by `worker_name` when spawning aliased workers. Defaults to `worker.name`.
-- `entry`: Optional backing server entry shared across channels.
-- `channel_id`: Channel identifier assigned by the backing server.
 
 **Attributes:**
 

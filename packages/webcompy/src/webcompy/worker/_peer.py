@@ -13,7 +13,7 @@ from webcompy.di import InjectionError, inject
 from webcompy.di._keys import _APP_KEY, _WORKER_CLIENT_POOL_KEY, _WORKER_PEER_POOL_KEY
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import WORKER_PORT_KEY
-from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
+from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
 from webcompy.rpc._registry import ProcedureRegistry
 from webcompy.utils._environment import is_live_client
 from webcompy.worker._client import WorkerClient, _WorkerSession
@@ -522,13 +522,4 @@ def inject_worker_peer(target: str | WebWorker, *, shared: bool = True) -> Worke
     return client
 
 
-__all__ = [
-    "PeerChannelRequest",
-    "_PeerClientPool",
-    "_PeerControlBridge",
-    "_PeerWorkerConnection",
-    "_SynthesizedWorkerDescriptor",
-    "_descriptors_conflict",
-    "_is_string_descriptor",
-    "inject_worker_peer",
-]
+__all__ = ["inject_worker_peer"]

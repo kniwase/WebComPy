@@ -624,10 +624,58 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
 
         peer_port2.onmessage(types.SimpleNamespace(data=types.SimpleNamespace(type="wc_peer_close")))
         assert peer_port2.closed is True
+
+        peer_port_teardown = _FakePort()
+        fake_xworker.onmessage(
+            types.SimpleNamespace(
+                data=types.SimpleNamespace(type="wc_peer_attach"),
+                ports=_FakePorts([peer_port_teardown]),
+            )
+        )
+        assert peer_port_teardown.started is True
+        assert peer_port_teardown.closed is False
     finally:
         server.close()
 
+    assert peer_port_teardown.closed is True
+    assert peer_port_teardown.posted[-1][0] == {"type": "wc_error", "error": "Peer worker closed"}
     assert _get_app_di_scope() is prev_app_scope
     assert control_port.closed is True
     assert fake_xworker.onmessage is None
     assert all(p.destroyed for p in proxies_created)
+
+
+def test_shared_inject_worker_peer_uses_weak_lease_set() -> None:
+    import gc
+
+    from webcompy.di._keys import _WORKER_PEER_POOL_KEY
+    from webcompy.worker._peer import _PeerClientPool, _PeerControlBridge
+
+    class _NoopBridge(_PeerControlBridge):
+        async def request_peer(self, **_kw: Any) -> Any:
+            raise AssertionError("not expected")
+
+    pool = _PeerClientPool("compute", _NoopBridge())
+    scope = DIScope({_WORKER_PEER_POOL_KEY: pool})
+    with scope:
+        held = inject_worker_peer("local-db", shared=True)
+        session = held._session
+        assert len(session._leases) == 1
+
+        def _spawn_ephemeral() -> None:
+            for _ in range(500):
+                inject_worker_peer("local-db", shared=True)
+
+        _spawn_ephemeral()
+        gc.collect()
+        assert len(session._leases) == 1
+
+        del held
+        gc.collect()
+        assert len(session._leases) == 0
+
+        kept = inject_worker_peer("local-db", shared=True)
+        assert kept.closed is False
+        pool.close_sync()
+        assert kept.closed is True
+    scope.dispose()
