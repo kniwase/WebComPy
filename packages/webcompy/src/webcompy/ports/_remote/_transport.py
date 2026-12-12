@@ -309,7 +309,7 @@ class InMemoryRemoteTransport:
         """
         lease_counter = itertools.count(1)
         leases: dict[str, WorkerConnection] = {}
-        shared_conns: dict[str, WorkerConnection] = {}
+        shared_conns: list[WorkerConnection] = []
         pending_tasks: set[asyncio.Task[None]] = set()
         detached = False
 
@@ -336,18 +336,13 @@ class InMemoryRemoteTransport:
             if isinstance(raw_req_id, bool) or not isinstance(raw_req_id, int):
                 return
             req_id = raw_req_id
-            target = str(msg.get("target", ""))
             shared = bool(msg.get("shared", True))
             try:
                 descriptor = _resolve_descriptor(msg)
                 lease_id: str | None = None
                 if shared:
-                    existing = shared_conns.get(target)
-                    if existing is not None and existing.ready:
-                        conn = existing
-                    else:
-                        conn = await worker_port.spawn(descriptor)
-                        shared_conns[target] = conn
+                    conn = await worker_port.spawn(descriptor)
+                    shared_conns.append(conn)
                 else:
                     dedicated_spawn = getattr(worker_port, "_spawn_dedicated", None)
                     if callable(dedicated_spawn):
@@ -408,7 +403,7 @@ class InMemoryRemoteTransport:
             for task in list(pending_tasks):
                 task.cancel()
             pending_tasks.clear()
-            for conn in list(leases.values()) + list(shared_conns.values()):
+            for conn in list(leases.values()) + shared_conns:
                 with contextlib.suppress(Exception):
                     conn._close_sync()
             leases.clear()
