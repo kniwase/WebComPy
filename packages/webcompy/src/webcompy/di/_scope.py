@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from contextvars import ContextVar, Token
 from typing import Any
 
@@ -106,11 +107,26 @@ class DIScope:
     def dispose(self) -> None:
         """Dispose this scope, all child scopes, and its providers.
 
+        Detaches the scope from its parent's active child collection when the
+        parent has not been disposed and recursively disposes child scopes.
+        Repeated calls are no-ops.
+
         After disposal, ``provide`` and ``create_child`` raise
         ``RuntimeError`` and injection falls through to the parent scope.
         """
+        if self._disposed:
+            return
         self._disposed = True
-        for child in self._children:
+        if self._parent is not None and not self._parent._disposed:
+            parent_children = self._parent._children
+            if parent_children and parent_children[-1] is self:
+                parent_children.pop()
+            else:
+                with contextlib.suppress(ValueError):
+                    parent_children.remove(self)
+        children = self._children[:]
+        self._children.clear()
+        for child in children:
             child.dispose()
         self._providers.clear()
 

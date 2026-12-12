@@ -650,3 +650,239 @@ async def test_bool_ids_do_not_collide_with_int_id_one() -> None:
     assert exc2.value.code == SERVER_ERROR
 
     await client.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_server_multi_channel_multiplexing_and_isolated_cancellation() -> None:
+    import json
+
+    from webcompy.di import DIScope
+    from webcompy.rpc._stream import STREAM_DONE_METHOD
+    from webcompy.worker._client import STREAM_ITEM_METHOD
+
+    worker = WebWorker("multi-channel")
+    started: list[str] = []
+    cancelled: list[str] = []
+    release_events = {"a": asyncio.Event(), "b": asyncio.Event()}
+    slow_stream = StreamingProcedure("slow_stream", _RangeParams, int)
+
+    @worker.bind(slow_stream)
+    async def _slow_stream(p: _RangeParams) -> AsyncIterator[int]:
+        tag = "a" if p.count == 1 else "b"
+        started.append(tag)
+        try:
+            yield p.count * 10
+            await release_events[tag].wait()
+            yield p.count * 10 + 1
+        except asyncio.CancelledError:
+            cancelled.append(tag)
+            raise
+
+    parent_scope = DIScope()
+    server = WorkerServer(
+        worker,
+        task_runner=lambda coro: asyncio.get_running_loop().create_task(coro),
+        parent_scope=parent_scope,
+    )
+    ch0_out: list[str] = []
+    ch1_out: list[str] = []
+    ch2_out: list[str] = []
+
+    ch0 = server.attach_channel(lambda raw, _b: ch0_out.append(raw))
+    ch1 = server.attach_channel(lambda raw, _b: ch1_out.append(raw))
+    assert ch0 == 0
+    assert ch1 == 1
+
+    server.detach_channel(ch0)
+    ch2 = server.attach_channel(lambda raw, _b: ch2_out.append(raw))
+    assert ch2 == 2
+
+    server.handle_message(
+        json.dumps(
+            {"rpc": {"jsonrpc": "2.0", "id": 1, "method": "slow_stream", "stream": True, "params": {"count": 1}}}
+        ),
+        channel_id=ch0,
+    )
+    assert ch0_out == []
+
+    server.handle_message(
+        json.dumps(
+            {"rpc": {"jsonrpc": "2.0", "id": 1, "method": "slow_stream", "stream": True, "params": {"count": 1}}}
+        ),
+        channel_id=ch1,
+    )
+    server.handle_message(
+        json.dumps(
+            {"rpc": {"jsonrpc": "2.0", "id": 1, "method": "slow_stream", "stream": True, "params": {"count": 2}}}
+        ),
+        channel_id=ch2,
+    )
+    await asyncio.sleep(0.01)
+    assert sorted(started) == ["a", "b"]
+
+    server.handle_message(
+        json.dumps({"rpc": {"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"id": 1}}}),
+        channel_id=ch1,
+    )
+    await asyncio.sleep(0.01)
+    assert cancelled == ["a"]
+
+    release_events["b"].set()
+    await asyncio.sleep(0.01)
+
+    assert len(ch1_out) == 1
+    assert any(STREAM_ITEM_METHOD in raw and '"data": 20' in raw for raw in ch2_out)
+    assert any(STREAM_ITEM_METHOD in raw and '"data": 21' in raw for raw in ch2_out)
+    assert any(STREAM_DONE_METHOD in raw for raw in ch2_out)
+
+    cancelled.clear()
+    release_events["a"] = asyncio.Event()
+    release_events["b"] = asyncio.Event()
+    ch1_out.clear()
+    ch2_out.clear()
+    server.handle_message(
+        json.dumps(
+            {"rpc": {"jsonrpc": "2.0", "id": 5, "method": "slow_stream", "stream": True, "params": {"count": 1}}}
+        ),
+        channel_id=ch1,
+    )
+    server.handle_message(
+        json.dumps(
+            {"rpc": {"jsonrpc": "2.0", "id": 5, "method": "slow_stream", "stream": True, "params": {"count": 2}}}
+        ),
+        channel_id=ch2,
+    )
+    await asyncio.sleep(0.01)
+    server.detach_channel(ch1)
+    await asyncio.sleep(0.01)
+    assert cancelled == ["a"]
+    release_events["b"].set()
+    await asyncio.sleep(0.01)
+    assert any(STREAM_DONE_METHOD in raw for raw in ch2_out)
+
+    server.close()
+    assert server.di_scope._disposed is True
+    assert parent_scope._children == []
+
+
+@pytest.mark.asyncio
+async def test_worker_server_hierarchical_di_and_per_call_async_exit_stack() -> None:
+    import contextlib
+    import json
+
+    from webcompy.di import DIScope, InjectKey, inject, provide
+    from webcompy.di._keys import _WORKER_PEER_POOL_KEY
+
+    parent_key = InjectKey[str]("parent-key")
+    worker_key = InjectKey[str]("worker-key")
+    call_local_key = InjectKey[str]("call-local")
+
+    events: list[str] = []
+    call_gate = asyncio.Event()
+
+    worker = WebWorker("di-worker")
+    isolated_proc = Procedure("isolated", _RangeParams, str)
+    boom_proc = Procedure("boom_di", _RangeParams, int)
+    stream_di = StreamingProcedure("stream_di", _RangeParams, int)
+
+    @worker.bind(isolated_proc)
+    async def _isolated(p: _RangeParams) -> str:
+        provide(call_local_key, f"val-{p.count}")
+        stack = inject(contextlib.AsyncExitStack)
+        tag = f"val-{p.count}"
+
+        async def _cleanup() -> None:
+            events.append(f"exit:{tag}:seen={inject(call_local_key)}")
+
+        stack.push_async_callback(_cleanup)
+        await call_gate.wait()
+        return f"{inject(parent_key)}/{inject(worker_key)}/{inject(call_local_key)}"
+
+    @worker.bind(boom_proc)
+    async def _boom_di(p: _RangeParams) -> int:
+        provide(call_local_key, f"boom-{p.count}")
+        stack = inject(contextlib.AsyncExitStack)
+
+        async def _cleanup() -> None:
+            events.append(f"boom_cleanup:{inject(call_local_key)}")
+
+        stack.push_async_callback(_cleanup)
+        raise RuntimeError("handler failed")
+
+    @worker.bind(stream_di)
+    async def _stream_di(p: _RangeParams) -> AsyncIterator[int]:
+        provide(call_local_key, "stream-val")
+        stack = inject(contextlib.AsyncExitStack)
+
+        async def _cleanup() -> None:
+            events.append(f"stream_cleanup:{inject(call_local_key)}")
+
+        stack.push_async_callback(_cleanup)
+        yield 1
+        await asyncio.sleep(10)
+
+    parent_scope = DIScope({parent_key: "from-parent"})
+    server = WorkerServer(
+        worker,
+        task_runner=lambda coro: asyncio.get_running_loop().create_task(coro),
+        parent_scope=parent_scope,
+    )
+    server.di_scope.provide(worker_key, "from-worker")
+
+    pool_closed = False
+
+    class _FakePool:
+        def close_sync(self) -> None:
+            nonlocal pool_closed
+            pool_closed = True
+
+    server.di_scope.provide(_WORKER_PEER_POOL_KEY, _FakePool())
+
+    outputs: list[str] = []
+    ch = server.attach_channel(lambda raw, _b: outputs.append(raw))
+
+    server.handle_message(
+        json.dumps({"rpc": {"jsonrpc": "2.0", "id": 1, "method": "isolated", "params": {"count": 1}}}),
+        channel_id=ch,
+    )
+    server.handle_message(
+        json.dumps({"rpc": {"jsonrpc": "2.0", "id": 2, "method": "isolated", "params": {"count": 2}}}),
+        channel_id=ch,
+    )
+    await asyncio.sleep(0.01)
+    call_gate.set()
+    await asyncio.sleep(0.02)
+
+    assert len(outputs) == 2
+    assert any('"result": "from-parent/from-worker/val-1"' in raw for raw in outputs)
+    assert any('"result": "from-parent/from-worker/val-2"' in raw for raw in outputs)
+    assert "exit:val-1:seen=val-1" in events
+    assert "exit:val-2:seen=val-2" in events
+    assert server.di_scope.inject(call_local_key, default=None) is None
+    assert server.di_scope._children == []
+
+    outputs.clear()
+    server.handle_message(
+        json.dumps({"rpc": {"jsonrpc": "2.0", "id": 3, "method": "boom_di", "params": {"count": 9}}}),
+        channel_id=ch,
+    )
+    await asyncio.sleep(0.02)
+    assert "boom_cleanup:boom-9" in events
+    assert server.di_scope._children == []
+
+    server.handle_message(
+        json.dumps({"rpc": {"jsonrpc": "2.0", "id": 4, "method": "stream_di", "stream": True, "params": {"count": 1}}}),
+        channel_id=ch,
+    )
+    await asyncio.sleep(0.01)
+    server.handle_message(
+        json.dumps({"rpc": {"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"id": 4}}}),
+        channel_id=ch,
+    )
+    await asyncio.sleep(0.02)
+    assert "stream_cleanup:stream-val" in events
+    assert server.di_scope._children == []
+
+    server.close()
+    assert pool_closed is True
+    assert server.di_scope._disposed is True
