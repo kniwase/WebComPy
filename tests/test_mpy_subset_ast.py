@@ -126,3 +126,13 @@ def test_mpy_renderer_cpython_importable_no_top_level_browser_imports() -> None:
         mod_name = "webcompy._mpy_renderer" if path.name == "__init__.py" else f"webcompy._mpy_renderer.{path.stem}"
         importlib.import_module(mod_name)
     assert not violations, "\n".join(violations)
+
+
+def test_mpy_renderer_contains_all_manifest_modules() -> None:
+    from webcompy._mpy_renderer._sources import MPY_RENDERER_MODULES, iter_mpy_renderer_sources
+
+    found = {p.name for p in _mpy_python_files()}
+    assert set(MPY_RENDERER_MODULES).issubset(found)
+    sources = iter_mpy_renderer_sources()
+    assert [name for name, _src in sources] == list(MPY_RENDERER_MODULES)
+    assert all(isinstance(src, str) and len(src) > 0 for _name, src in sources)

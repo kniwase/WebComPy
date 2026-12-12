@@ -81,6 +81,8 @@
   "tests/test_lockfile.py": "top-level import from 'webcompy_cli._lockfile' at line 5",
   "tests/test_lockfile_sync.py": "top-level import from 'webcompy_cli._exception' at line 6",
   "tests/test_markdown_for.py": "top-level import of unmounted module 'tests.conftest' at line 7",
+  "tests/test_mpy_renderer_unit.py": "module-scope side-effecting call at line 576",
+  "tests/test_mpy_subset_ast.py": "module-scope side-effecting call at line 9",
   "tests/test_nested_dynamic.py": "top-level import of unmounted module 'tests.conftest' at line 3",
   "tests/test_nested_loop_shutdown.py": "pragma 'browser-dualrun: skip'",
   "tests/test_node_index_base_consistency.py": "top-level import of unmounted module 'tests.conftest' at line 7",

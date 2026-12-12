@@ -51,12 +51,13 @@ def _resolve_js(js_mod: object = None) -> object:
     return js
 
 
-def is_js_nullish(value: object, js_mod: object = None) -> bool:
-    """Return ``True`` when ``value`` is Python ``None`` or JavaScript ``undefined``.
+def is_js_nullish(value: object, js_mod: object = None, pyscript_mod: object = None) -> bool:
+    """Return ``True`` when ``value`` is Python ``None``, JS ``undefined``, or JS ``null``.
 
     Args:
         value: Arbitrary Python or JS proxy object to test.
         js_mod: Optional ``js`` namespace override.
+        pyscript_mod: Optional ``pyscript`` namespace override.
 
     Returns:
         ``True`` if nullish, otherwise ``False``.
@@ -71,7 +72,17 @@ def is_js_nullish(value: object, js_mod: object = None) -> bool:
         except ImportError:
             return False
     undef = getattr(resolved, "undefined", None)
-    return undef is not None and value is undef
+    if undef is not None and value is undef:
+        return True
+    ffi = _resolve_ffi(resolved, pyscript_mod)
+    if ffi is not None:
+        is_none_fn = getattr(ffi, "is_none", None)
+        if callable(is_none_fn):
+            try:
+                return bool(is_none_fn(value))
+            except Exception:
+                return False
+    return False
 
 
 def _resolve_ffi(js_mod: object = None, pyscript_mod: object = None) -> object:
