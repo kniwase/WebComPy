@@ -4,7 +4,7 @@
 
 ### Requirement: RenderContext shall bind per-context live-client execution state
 
-`RenderContext` SHALL expose a read-only `is_live_client: bool` property backed by `_is_live_client: ClassVar[bool] = False`. `BrowserRenderContext` SHALL set `_is_live_client = True`, `ServerRenderContext` SHALL keep `_is_live_client = False`, and future live-client `RenderContext` subclasses (such as worker-hosted client contexts) MAY set `_is_live_client = True`. Constructing any `RenderContext` SHALL bind the live-client `ContextVar` to `self.is_live_client`, and when `self.is_live_client` is `True`, SHALL also register the module-level Emscripten callback fallbacks (`_app_instance`, `_app_di_scope`, and live-client fallback). Disposing the `RenderContext` SHALL reset the live-client `ContextVar` and restore the previous undisposed live-client fallback in any disposal order.
+`RenderContext` SHALL expose read-only `is_live_client: bool` via `_is_live_client: ClassVar[bool] = False` (`True` on `BrowserRenderContext` and live-client worker subclasses; `False` on `ServerRenderContext`). `__init__` SHALL bind the live-client `ContextVar` to `self.is_live_client` and, when `True`, register Emscripten fallbacks (`_app_instance`, `_app_di_scope`, live-client fallback). `dispose()` SHALL reset the `ContextVar` and restore surviving fallbacks in any order.
 
 #### Scenario: BrowserRenderContext activates live-client state
 - **WHEN** a `BrowserRenderContext` is instantiated

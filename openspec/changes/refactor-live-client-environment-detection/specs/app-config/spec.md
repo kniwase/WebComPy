@@ -9,7 +9,7 @@
 ## ADDED Requirements
 
 ### Requirement: hydrate config field is effective only in live-client contexts
-The `hydrate` field of `WebComPyAppConfig` SHALL be effective only when `webcompy.utils.is_live_client()` evaluates to `True` (unless explicitly overridden on `app._hydrate` in tests). `WebComPyApp._hydrate` SHALL be evaluated dynamically as `bool(self._config.hydrate and is_live_client())` rather than snapshotted once in `WebComPyApp.__init__`. When `is_live_client()` is `True`, `app._hydrate` SHALL equal `bool(self._config.hydrate)`. When `is_live_client()` is `False`, `app._hydrate` SHALL be `False` regardless of the configured value.
+The `hydrate` field of `WebComPyAppConfig` SHALL take effect only when `webcompy.utils.is_live_client()` is `True` (unless explicitly overridden on `app._hydrate` in tests). `WebComPyApp._hydrate` SHALL evaluate `bool(self._config.hydrate and is_live_client())` dynamically instead of snapshotting in `__init__`, returning `bool(self._config.hydrate)` when live and `False` otherwise.
 
 #### Scenario: `hydrate=True` in a live-client context
 - **WHEN** `is_live_client()` is `True` (on the PyScript main thread or inside a live-client `RenderContext`) and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)

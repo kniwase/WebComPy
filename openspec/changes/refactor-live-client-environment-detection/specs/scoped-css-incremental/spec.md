@@ -18,6 +18,6 @@
 - **THEN** after each navigation, the newly resolved component's `<style>` element SHALL be injected
 - **AND** all three style elements SHALL be present in the DOM
 
-#### Scenario: Server-side render (no live client)
+#### Scenario: Server-side render (no DOM)
 - **WHEN** `_reconcile_scoped_styles()` is called and `is_live_client()` is `False`
 - **THEN** the function SHALL return immediately without performing DOM operations

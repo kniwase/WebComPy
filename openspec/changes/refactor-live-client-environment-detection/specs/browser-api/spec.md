@@ -4,11 +4,7 @@
 
 ### Requirement: The framework shall expose ContextVar-scoped live-client runtime detection
 
-`webcompy.utils` SHALL expose `is_live_client() -> bool` alongside the unchanged import-time markers `IS_EMSCRIPTEN: Final[bool]`, `IS_WORKER: Final[bool]`, and `ENVIRONMENT: Final[Literal["pyscript", "other"]]`. `is_live_client()` SHALL resolve using the following strict precedence:
-
-1. If the per-context live-client `ContextVar` is explicitly bound (`True` or `False`), return that boolean value.
-2. Otherwise, if `ENVIRONMENT == "pyscript"`, return `True`.
-3. Otherwise, return the stack-restored live-client fallback boolean registered by an active, undisposed live-client `RenderContext` (and `False` when none is active).
+`webcompy.utils` SHALL expose `is_live_client() -> bool` alongside unchanged `IS_EMSCRIPTEN`, `IS_WORKER`, and `ENVIRONMENT` markers. `is_live_client()` SHALL resolve by strict precedence: (1) explicit live-client `ContextVar` (`True`/`False`) if bound; (2) `True` if `ENVIRONMENT == "pyscript"`; (3) stack-restored fallback from an active, undisposed live-client `RenderContext`, or `False` otherwise.
 
 #### Scenario: Main-thread PyScript defaults to live-client mode
 - **WHEN** `is_live_client()` is called on the browser main thread (`ENVIRONMENT == "pyscript"`) before or during `BrowserRenderContext` execution

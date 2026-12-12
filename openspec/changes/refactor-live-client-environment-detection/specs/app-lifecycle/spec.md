@@ -4,7 +4,7 @@
 
 ### Requirement: app._hydrate shall remain environment-guarded as defense-in-depth
 
-`WebComPyApp._hydrate` SHALL evaluate `bool(self._config.hydrate and is_live_client())` dynamically (supporting explicit boolean override assignment for unit tests). This guard remains in place as a defense-in-depth measure: `AsyncSchedulerPort` provides the primary structural guarantee (task completion before disposal), and the `is_live_client()` guard ensures hydration-related scheduling is never attempted during SSR, SSG, headless `TestRenderer` runs, or compute `WorkerServer` execution even if the port's drain is bypassed.
+`WebComPyApp._hydrate` SHALL dynamically evaluate `bool(self._config.hydrate and is_live_client())` (supporting test override assignment). Alongside `AsyncSchedulerPort` completion-before-disposal, this defense-in-depth guard prevents hydration scheduling during SSR, SSG, `TestRenderer`, or compute `WorkerServer` runs even if the scheduler drain is bypassed.
 
 #### Scenario: Hydration disabled on server
 - **WHEN** a `WebComPyApp` renders outside a live-client context (`is_live_client() == False`) with `WebComPyAppConfig(hydrate=True)`

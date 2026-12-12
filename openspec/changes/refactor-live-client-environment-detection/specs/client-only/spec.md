@@ -28,13 +28,13 @@ When `ClientOnlyElement` is instantiated in a non-live-client context (`not is_l
 
 When `ClientOnlyElement` is instantiated inside a live-client context (`is_live_client() == True`, whether on the PyScript main thread or inside a live-client worker `RenderContext`), the `children` generator SHALL be called and its output rendered. The `fallback` content SHALL NOT be rendered.
 
-#### Scenario: Browser or live-client worker rendering with children
-- **WHEN** a `ClientOnly` element with `fallback=html.P({}, "Loading...")` and `children=lambda: InteractiveChart()` is rendered while `is_live_client()` is `True`
+#### Scenario: Browser rendering with children
+- **WHEN** a `ClientOnly` element with `fallback=html.P({}, "Loading...")` and `children=lambda: InteractiveChart()` is rendered while `is_live_client()` is `True` (on the browser main thread or inside a live-client worker `RenderContext`)
 - **THEN** the `children` generator SHALL be called exactly once
 - **AND** the output of `InteractiveChart()` SHALL be rendered
 - **AND** the fallback content SHALL NOT appear in the DOM
 
-#### Scenario: Browser or live-client worker rendering without fallback
-- **WHEN** a `ClientOnly` element with `children=lambda: AnalyticsWidget()` and no `fallback` is rendered while `is_live_client()` is `True`
+#### Scenario: Browser rendering without fallback
+- **WHEN** a `ClientOnly` element with `children=lambda: AnalyticsWidget()` and no `fallback` is rendered while `is_live_client()` is `True` (on the browser main thread or inside a live-client worker `RenderContext`)
 - **THEN** the `children` generator SHALL be called exactly once
 - **AND** the output of `AnalyticsWidget()` SHALL be rendered
