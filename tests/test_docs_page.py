@@ -250,7 +250,7 @@ class TestDocsSearch:
         from webcompy_server.ports._virtual_dom import VirtualDOMEvent
         from webcompy_testing import FakeHistoryPort, TestRenderer, run_sync
 
-        monkeypatch.setattr(_tp, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(_tp, "is_live_client", lambda: True)
         history = FakeHistoryPort()
         scope = DIScope()
         router = Router(history=history)

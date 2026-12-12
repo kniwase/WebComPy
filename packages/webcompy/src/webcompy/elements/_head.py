@@ -8,6 +8,7 @@ from uuid import uuid4
 from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements.types._base import ElementWithChildren
 from webcompy.signal import Computed
+from webcompy.utils._environment import is_live_client
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -76,9 +77,7 @@ class HeadElement(ElementWithChildren):
         self._callback_consumers: dict[str, CallbackConsumerNode] = {}
         self._app_meta_id = uuid4()
 
-        from webcompy.utils import ENVIRONMENT
-
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             from webcompy.di import inject
             from webcompy.ports._keys import DOM_PORT_KEY
 
@@ -195,26 +194,23 @@ class HeadElement(ElementWithChildren):
 
         idx = len(self._styles)
         self._styles.append(content)
-        if isinstance(content, Computed):
-            from webcompy.utils import ENVIRONMENT
+        if isinstance(content, Computed) and is_live_client():
+            from webcompy.di import inject
+            from webcompy.ports._keys import DOM_PORT_KEY
 
-            if ENVIRONMENT == "pyscript":
-                from webcompy.di import inject
-                from webcompy.ports._keys import DOM_PORT_KEY
+            _dom = inject(DOM_PORT_KEY)
 
-                _dom = inject(DOM_PORT_KEY)
+            def _subscribe_callback(v: str, _dom: Any = _dom, _idx: int = idx) -> None:
+                head_el = _dom.query_selector("head")
+                if head_el is None:
+                    return
+                el = _dom.query_selector(f'style[data-webcompy-dynamic="{_idx}"]')
+                if el is None:
+                    return
+                if el.textContent != v:
+                    el.textContent = v
 
-                def _subscribe_callback(v: str, _dom: Any = _dom, _idx: int = idx) -> None:
-                    head_el = _dom.query_selector("head")
-                    if head_el is None:
-                        return
-                    el = _dom.query_selector(f'style[data-webcompy-dynamic="{_idx}"]')
-                    if el is None:
-                        return
-                    if el.textContent != v:
-                        el.textContent = v
-
-                self._style_callbacks[idx] = content.on_after_updating(_subscribe_callback)
+            self._style_callbacks[idx] = content.on_after_updating(_subscribe_callback)
 
     def set_head(self, head: Head) -> None:
         """Set title, links, scripts, and replace-or-add meta entries.
@@ -283,9 +279,8 @@ class HeadElement(ElementWithChildren):
         from webcompy.di import inject
         from webcompy.di._keys import _COMPONENT_STORE_KEY
         from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy.utils import ENVIRONMENT
 
-        if ENVIRONMENT != "pyscript":
+        if not is_live_client():
             return
 
         _dom = inject(DOM_PORT_KEY)
@@ -367,13 +362,13 @@ class HeadElement(ElementWithChildren):
 
         """
         from webcompy.signal._graph import consumer_destroy
-        from webcompy.utils import ENVIRONMENT
 
         if key in self._callback_consumers:
             consumer_destroy(self._callback_consumers[key])
             del self._callback_consumers[key]
         self._html_attrs[key] = value
-        if isinstance(value, Computed) and ENVIRONMENT == "pyscript":
+        live = is_live_client()
+        if isinstance(value, Computed) and live:
             from webcompy.di import inject
             from webcompy.ports._keys import DOM_PORT_KEY
 
@@ -381,7 +376,7 @@ class HeadElement(ElementWithChildren):
                 lambda v, k=key: el.setAttribute(k, v) if (el := inject(DOM_PORT_KEY).query_selector("html")) else None
             )
             self._callback_consumers[key] = consumer
-        if ENVIRONMENT == "pyscript":
+        if live:
             from webcompy.di import inject
             from webcompy.ports._keys import DOM_PORT_KEY
 
@@ -398,14 +393,13 @@ class HeadElement(ElementWithChildren):
 
         """
         from webcompy.signal._graph import consumer_destroy
-        from webcompy.utils import ENVIRONMENT
 
         if key in self._callback_consumers:
             consumer_destroy(self._callback_consumers[key])
             del self._callback_consumers[key]
         if key in self._html_attrs:
             del self._html_attrs[key]
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             from webcompy.di import inject
             from webcompy.ports._keys import DOM_PORT_KEY
 
@@ -416,9 +410,8 @@ class HeadElement(ElementWithChildren):
 
     def _cleanup_consumers(self):
         from webcompy.signal._graph import consumer_destroy
-        from webcompy.utils import ENVIRONMENT
 
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             for consumer in self._callback_consumers.values():
                 consumer_destroy(consumer)
             self._callback_consumers.clear()

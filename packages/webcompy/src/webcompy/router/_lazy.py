@@ -7,7 +7,7 @@ import importlib
 from webcompy.components._generator import ComponentGenerator
 from webcompy.components._libs import generate_id
 from webcompy.router._pages import WebComPyRouterException
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 
 class LazyComponentGenerator(ComponentGenerator):
@@ -70,10 +70,10 @@ class LazyComponentGenerator(ComponentGenerator):
             self._resolve()
         except Exception:
             self._resolve_error = True
-            if ENVIRONMENT == "pyscript":
-                from pyscript import context
+            if is_live_client():
+                from webcompy.logging import warn
 
-                context.window.console.warn(f"[WebComPy] Failed to preload lazy route '{self._import_path}'")
+                warn(f"[WebComPy] Failed to preload lazy route '{self._import_path}'")
 
     def __call__(self, props, *, slots=None):
         resolved = self._resolve()

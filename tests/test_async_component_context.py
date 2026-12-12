@@ -538,7 +538,7 @@ class TestSuspenseAsyncSetupFailureCleanup:
         from webcompy import use_window_event
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._suspense.is_live_client", lambda: True)
         order: list[str] = []
 
         @define_component()
@@ -577,7 +577,7 @@ class TestSuspenseAsyncSetupFailureCleanup:
         from webcompy.elements import ErrorBoundary
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._suspense.is_live_client", lambda: True)
         order: list[str] = []
 
         @define_component()
@@ -623,7 +623,7 @@ class TestSuspenseAsyncSetupFailureCleanup:
         from webcompy_server.ports import VirtualDOMNode
         from webcompy_testing import FakeAsyncSchedulerPort, FakeBrowserDOMPort, FakeBrowserFFIPort, FakeBrowserHostPort
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         @define_component()
         async def SlowChild(context):

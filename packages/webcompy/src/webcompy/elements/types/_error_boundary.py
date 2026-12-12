@@ -253,9 +253,9 @@ class ErrorBoundaryElement(DynamicElement):
         super()._remove_element(recursive, remove_node)
 
     def _mark_fallback_root(self) -> None:
-        from webcompy.utils._environment import ENVIRONMENT
+        from webcompy.utils._environment import is_live_client
 
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             return
         for child in self._children:
             node = getattr(child, "_node_cache", None)

@@ -82,7 +82,7 @@ class TestClientOnlySSR:
 class TestClientOnlyBrowser:
     @pytest.mark.asyncio
     async def test_browser_renders_children(self, fake_browser_full, monkeypatch):
-        monkeypatch.setattr("webcompy.elements.types._client_only.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         children_gen = MagicMock(return_value=TextElement("interactive"))
         fallback_gen = MagicMock(return_value=TextElement("loading"))
@@ -97,7 +97,7 @@ class TestClientOnlyBrowser:
 
     @pytest.mark.asyncio
     async def test_browser_without_fallback(self, fake_browser_full, monkeypatch):
-        monkeypatch.setattr("webcompy.elements.types._client_only.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         children_gen = MagicMock(return_value=TextElement("content"))
         el = ClientOnlyElement(children=children_gen)
@@ -115,7 +115,7 @@ class TestClientOnlyBrowser:
 class TestClientOnlyHydration:
     @pytest.mark.asyncio
     async def test_hydration_replaces_fallback_with_children(self, fake_browser_full, monkeypatch):
-        monkeypatch.setattr("webcompy.elements.types._client_only.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         parent_node = _make_fake_parent()
         ssr_el = ClientOnlyElement(
@@ -142,7 +142,7 @@ class TestClientOnlyHydration:
 
     @pytest.mark.asyncio
     async def test_hydration_replaces_empty_placeholder_with_children(self, fake_browser_full, monkeypatch):
-        monkeypatch.setattr("webcompy.elements.types._client_only.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         parent_node = _make_fake_parent()
         ssr_el = ClientOnlyElement(children=lambda: TextElement("content"))

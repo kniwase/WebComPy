@@ -571,7 +571,7 @@ class Router:
         from webcompy.di._keys import _APP_KEY
         from webcompy.ports._keys import HOST_PORT_KEY
         from webcompy.router._lazy import LazyComponentGenerator
-        from webcompy.utils._environment import ENVIRONMENT
+        from webcompy.utils._environment import is_live_client
 
         app = inject(_APP_KEY, default=None)
         seen: set[int] = set()
@@ -590,7 +590,7 @@ class Router:
         if lazy_components:
             if app is not None:
                 app._record_phase("lazy_preload_start")
-            if ENVIRONMENT == "pyscript":
+            if is_live_client():
 
                 def _batch_preload(components=lazy_components):
                     for c in components:
@@ -625,7 +625,7 @@ class Router:
         """Preload lazy components and declared resources for a route path.
 
         Resolves any unresolved ``LazyComponentGenerator`` nodes across the
-        matched route chain and, in browser environments, schedules
+        matched route chain and, in live-client contexts, schedules
         asynchronous preloading of deduplicated route resources via
         ``ResourcePort``.
 
@@ -641,7 +641,7 @@ class Router:
         from webcompy.di import inject
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, RESOURCE_PORT_KEY
         from webcompy.router._lazy import LazyComponentGenerator
-        from webcompy.utils._environment import ENVIRONMENT
+        from webcompy.utils._environment import is_live_client
 
         seen_lazy: set[int] = set()
         seen_resources: set[str] = set()
@@ -665,7 +665,7 @@ class Router:
                         seen_resources.add(res_path)
                         resources.append(res_path)
 
-        if resources and ENVIRONMENT == "pyscript":
+        if resources and is_live_client():
             resource_port = inject(RESOURCE_PORT_KEY, default=None)
             scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
             if resource_port is not None and scheduler is not None:

@@ -13,7 +13,7 @@ from webcompy_testing import TestRenderer
 @pytest.fixture
 def overlay_env(monkeypatch):
     """Enable Teleport in the fake environment."""
-    monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
 
 def _find_all(node, predicate):

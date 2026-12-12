@@ -14,7 +14,7 @@ from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._dynamic import DynamicElement, _patch_children, _position_element_nodes
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 if TYPE_CHECKING:
     from webcompy.components._component import Component
@@ -147,7 +147,7 @@ class SuspenseElement(DynamicElement):
 
     async def _render(self):
         if not self._children:
-            is_server = ENVIRONMENT != "pyscript"
+            is_server = not is_live_client()
             if is_server:
                 await self._server_render()
             else:

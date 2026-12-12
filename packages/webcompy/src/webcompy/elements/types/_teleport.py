@@ -17,7 +17,7 @@ from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
 from webcompy.signal import SignalBase
 from webcompy.signal._graph import consumer_destroy
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 _BLOCK_START_PREFIX = "wc-teleport-block:"
 _BLOCK_END_PREFIX = "wc-teleport-block-end:"
@@ -430,7 +430,7 @@ class TeleportElement(DynamicElement):
                     self._ssr_ordinal = registry.reserve_ordinal()
 
     async def _render(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not is_live_client():
             self._mount_node()
             if self._ssr_emit and not self._enqueued:
                 registry = cast("_TeleportTargetRegistry", inject(_TELEPORT_REGISTRY_KEY, default=None))

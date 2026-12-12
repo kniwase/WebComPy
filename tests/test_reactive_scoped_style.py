@@ -485,7 +485,7 @@ class TestGeneratorReactiveStylesIntegration:
 class TestHeadElementBrowserPath:
     @pytest.mark.asyncio
     async def test_reactive_style_injected_into_head(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.di._keys import _COMPONENT_STORE_KEY
@@ -525,7 +525,6 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_signal_change_updates_textContent(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
         monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
@@ -585,7 +584,7 @@ class TestHeadElementBrowserPath:
 
 class TestHeadElementSSRPath:
     def test_ssr_emits_reactive_style_element(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "server")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "server")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.di._keys import _COMPONENT_STORE_KEY
@@ -619,7 +618,7 @@ class TestHeadElementSSRPath:
             _active_di_scope.reset(token)
 
     def test_scoped_styles_html_split_from_head_content_html(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "server")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "server")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.di._keys import _COMPONENT_STORE_KEY

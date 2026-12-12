@@ -172,7 +172,7 @@ class TestHeadElementAppStyle:
 
     @pytest.mark.asyncio
     async def test_browser_path_injects_dynamic_style(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -203,7 +203,7 @@ class TestHeadElementAppStyle:
 
     @pytest.mark.asyncio
     async def test_signal_change_updates_dynamic_style(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -237,7 +237,7 @@ class TestHeadElementAppStyle:
             _active_di_scope.reset(token)
 
     def test_cleanup_disposes_style_subscriptions(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -281,7 +281,7 @@ class TestHeadElementAppStyle:
         elements that the head element emitted. Without this, the elements
         accumulate in the document <head> across app lifecycle events
         (re-renders, navigation, theme toggles that trigger re-renders)."""
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         import asyncio
 
@@ -349,7 +349,7 @@ class TestHeadElementAppStyle:
         registration time (not on every signal update) so that a late
         callback firing after the render context is disposed does not
         raise ``InjectionError``."""
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -407,7 +407,7 @@ class TestHeadElementAppStyle:
 
     @pytest.mark.asyncio
     async def test_head_render_and_subscriber_skip_redundant_text_content_writes(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -837,8 +837,18 @@ class TestPrePaintStyleRuntime:
         from webcompy.components._generator import define_component
         from webcompy.elements import html
         from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_server import ServerRenderContext
         from webcompy_testing import create_test_app
         from webcompy_testing._ports import FakeBrowserDOMPort
+
+        fake_dom = FakeBrowserDOMPort()
+
+        class _LiveClientCtx(ServerRenderContext):
+            _is_live_client = True
+
+            def _register_ports(self) -> None:
+                super()._register_ports()
+                self._di_scope.provide(DOM_PORT_KEY, fake_dom)
 
         spec = pre_paint_vars(
             key="accent",
@@ -848,9 +858,7 @@ class TestPrePaintStyleRuntime:
         )
         local_store = _FakeStorage({"accent": '"dark"'})
         monkeypatch.setattr("webcompy.app.styles._local_storage", lambda: local_store)
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
 
-        fake_dom = FakeBrowserDOMPort()
         head_node = fake_dom.query_selector("head")
         assert head_node is not None
         pre_painted_style = fake_dom.create_element("style")
@@ -865,11 +873,11 @@ class TestPrePaintStyleRuntime:
             return html.DIV({}, "ok")
 
         app = create_test_app(root_component=PrePaintRoot)
+        app._render_context_class = _LiveClientCtx
         app._hydrate = True
 
         ctx = app.create_render_context("/")
         try:
-            ctx._di_scope.provide(DOM_PORT_KEY, fake_dom)
             assert ctx._root is not None
             ctx.append_style(spec)
 
