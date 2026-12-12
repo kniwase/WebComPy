@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -11,6 +14,7 @@ import pytest
 from webcompy.components._libs import WebComPyComponentException
 from webcompy.di import DIScope
 from webcompy.di._keys import RESOURCE_DATA_KEY
+from webcompy.exception import WebComPyException
 from webcompy.ports import Response
 from webcompy.ports._keys import FETCH_PORT_KEY
 from webcompy.ports._remote._async_scheduler import WorkerAsyncSchedulerPort
@@ -32,7 +36,9 @@ from webcompy.ports._remote._stubs import (
     RemoteTransitionPort,
 )
 from webcompy.ports._remote._transport import InMemoryRemoteTransport
+from webcompy.ports._remote._worker import BrokeredWorkerConnection, BrokeredWorkerPort
 from webcompy.ports._resource import ResourceNotFoundError
+from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
 from webcompy_testing import FakeFetchPort
 
 
@@ -341,3 +347,278 @@ async def test_worker_async_scheduler_and_remote_resource_port() -> None:
         with pytest.raises(ResourceNotFoundError):
             await res.load_text("../secret.txt")
     scope.dispose()
+
+
+@dataclass(frozen=True)
+class _WorkerDesc:
+    name: str
+    script: str
+    entrypoint: str
+    config: dict[str, Any] | None = None
+    inherit_config: bool = True
+
+
+class _FakeMemoryConnection(WorkerConnection):
+    def __init__(self) -> None:
+        self._ready = True
+        self.closed = False
+        self.sent: list[tuple[str, tuple[bytes, ...]]] = []
+        self._on_msg: Callable[[str, tuple[bytes, ...]], None] | None = None
+        self._on_err: Callable[[Exception], None] | None = None
+
+    @property
+    def ready(self) -> bool:
+        return self._ready and not self.closed
+
+    def send(self, payload: str, buffers: Sequence[bytes] = ()) -> None:
+        self.sent.append((payload, tuple(buffers)))
+
+    def on_message(self, callback: Callable[[str, tuple[bytes, ...]], None]) -> None:
+        self._on_msg = callback
+
+    def on_error(self, callback: Callable[[Exception], None]) -> None:
+        self._on_err = callback
+
+    def on_peer_request(self, handler: Callable[[PeerChannelRequest], None]) -> None:
+        return None
+
+    def on_peer_release(self, handler: Callable[[str], None]) -> None:
+        return None
+
+    def reject_peer_request(self, req_id: int, error: str) -> None:
+        return None
+
+    def emit_message(self, payload: str, buffers: tuple[bytes, ...] = ()) -> None:
+        if self._on_msg is not None:
+            self._on_msg(payload, buffers)
+
+    def _close_sync(self) -> None:
+        self.closed = True
+        self._ready = False
+
+    async def close(self) -> None:
+        self._close_sync()
+
+
+class _FakeHostWorkerPort(WorkerPort):
+    def __init__(self) -> None:
+        self.shared_conns: list[_FakeMemoryConnection] = []
+        self.dedicated_conns: list[_FakeMemoryConnection] = []
+        self.descriptors: list[tuple[bool, WorkerDescriptor]] = []
+
+    async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
+        self.descriptors.append((True, worker))
+        conn = _FakeMemoryConnection()
+        self.shared_conns.append(conn)
+        return conn
+
+    async def _spawn_dedicated(self, worker: WorkerDescriptor) -> WorkerConnection:
+        self.descriptors.append((False, worker))
+        conn = _FakeMemoryConnection()
+        self.dedicated_conns.append(conn)
+        return conn
+
+
+class _FakeJSMessagePort:
+    def __init__(self) -> None:
+        self.onmessage: Any = None
+        self.onmessageerror: Any = None
+        self.started = False
+        self.closed = False
+        self.posted: list[tuple[Any, Any]] = []
+
+    def start(self) -> None:
+        self.started = True
+
+    def postMessage(self, msg: Any, transfer: Any = None) -> None:
+        self.posted.append((msg, transfer))
+
+    def close(self) -> None:
+        self.closed = True
+
+
+@pytest.mark.asyncio
+async def test_brokered_worker_port_shared_and_dedicated_with_inmemory_broker() -> None:
+    transport = InMemoryRemoteTransport()
+    host_worker_port = _FakeHostWorkerPort()
+    cleanup_broker = transport.attach_worker_broker(host_worker_port)
+    brokered = BrokeredWorkerPort(transport)
+    desc = _WorkerDesc(
+        name="calc",
+        script="calc.py",
+        entrypoint="calc:CalcWorker",
+        config={"packages": ["numpy"]},
+        inherit_config=False,
+    )
+
+    shared_conn = await brokered.spawn(desc)
+    assert shared_conn.ready is True
+    assert host_worker_port.descriptors[-1][0] is True
+    assert host_worker_port.descriptors[-1][1].name == "calc"
+
+    received: list[tuple[str, tuple[bytes, ...]]] = []
+    shared_conn.on_message(lambda payload, buffers: received.append((payload, buffers)))
+    shared_conn.send("ping", (b"b1",))
+    assert host_worker_port.shared_conns[0].sent == [("ping", (b"b1",))]
+    host_worker_port.shared_conns[0].emit_message("pong", (b"b2",))
+    assert received == [("pong", (b"b2",))]
+
+    await shared_conn.close()
+    assert [m for m in transport.sent_messages if m.get("type") == "wc_peer_release"] == []
+
+    dedicated_conn = await brokered._spawn_dedicated(desc)
+    assert host_worker_port.descriptors[-1][0] is False
+    assert host_worker_port.dedicated_conns[0].closed is False
+
+    await dedicated_conn.close()
+    release_msgs = [m for m in transport.sent_messages if m.get("type") == "wc_peer_release"]
+    assert len(release_msgs) == 1
+    assert host_worker_port.dedicated_conns[0].closed is True
+
+    brokered.close_sync()
+    cleanup_broker()
+
+
+@pytest.mark.asyncio
+async def test_brokered_worker_port_browser_message_port_handshake_rpc_buffers_and_close() -> None:
+    class _FakeUint8Array:
+        def __init__(self, raw: bytes) -> None:
+            self.buffer = self
+            self.byteOffset = 0
+            self.byteLength = len(raw)
+            self._raw = raw
+
+        @classmethod
+        def new(cls, buf: Any) -> _FakeUint8Array:
+            if isinstance(buf, _FakeUint8Array):
+                return buf
+            return cls(bytes(buf))
+
+        def to_bytes(self) -> bytes:
+            return self._raw
+
+    js_mod = SimpleNamespace(
+        Uint8Array=_FakeUint8Array,
+        Object=SimpleNamespace(fromEntries=lambda d: dict(d)),
+        undefined=object(),
+    )
+
+    def _to_js(value: Any, dict_converter: Any = None, **_kwargs: Any) -> Any:
+        if dict_converter is not None and isinstance(value, dict):
+            return dict_converter(value)
+        return value
+
+    proxies: list[Any] = []
+
+    def _create_proxy(fn: Any) -> Any:
+        proxy = SimpleNamespace(fn=fn, destroyed=False)
+
+        def _destroy() -> None:
+            proxy.destroyed = True
+
+        proxy.destroy = _destroy
+        proxies.append(proxy)
+        return proxy
+
+    transport = InMemoryRemoteTransport()
+    brokered = BrokeredWorkerPort(transport, js_mod=js_mod, to_js=_to_js, create_proxy=_create_proxy)
+    desc = _WorkerDesc(name="peer", script="peer.py", entrypoint="peer:Peer")
+    fake_port = _FakeJSMessagePort()
+
+    async def _deliver_ready_port() -> None:
+        await asyncio.sleep(0)
+        req_id = transport.sent_messages[-1]["req_id"]
+        transport.deliver({"type": "wc_peer_ready", "req_id": req_id, "lease_id": "lease-js-1"}, fake_port)
+        await asyncio.sleep(0)
+        assert fake_port.started is True
+        fake_port.onmessage.fn(SimpleNamespace(data={"type": "__webcompy_ready__"}))
+
+    driver = asyncio.create_task(_deliver_ready_port())
+    conn = await brokered._spawn_dedicated(desc)
+    await driver
+    assert isinstance(conn, BrokeredWorkerConnection)
+    assert conn.ready is True
+
+    messages: list[tuple[str, tuple[bytes, ...]]] = []
+    errors: list[Exception] = []
+    conn.on_message(lambda p, b: messages.append((p, b)))
+    conn.on_error(lambda err: errors.append(err))
+
+    fake_port.onmessage.fn(
+        SimpleNamespace(
+            data={
+                "type": "wc_rpc",
+                "payload": '{"id":1}',
+                "buffers": [_FakeUint8Array(b"abc")],
+            }
+        )
+    )
+    assert messages == [('{"id":1}', (b"abc",))]
+
+    conn.send('{"ok":true}', (b"xyz",))
+    sent_msg, sent_transfer = fake_port.posted[-1]
+    assert sent_msg["type"] == "wc_rpc"
+    assert sent_msg["payload"] == '{"ok":true}'
+    assert len(sent_transfer) == 1
+    assert sent_transfer[0].to_bytes() == b"xyz"
+
+    fake_port.onmessage.fn(SimpleNamespace(data={"type": "wc_error", "error": "boom"}))
+    assert len(errors) == 1
+    assert "boom" in str(errors[0])
+    assert conn.ready is False
+
+    await conn.close()
+    assert fake_port.closed is True
+    assert fake_port.posted[-1][0] == {"type": "wc_peer_close"}
+    assert any(p.destroyed for p in proxies)
+    assert transport.sent_messages[-1] == {"type": "wc_peer_release", "lease_id": "lease-js-1"}
+    brokered.close_sync()
+
+
+@pytest.mark.asyncio
+async def test_brokered_worker_port_errors_cancellation_and_close_sync() -> None:
+    transport = InMemoryRemoteTransport()
+    brokered = BrokeredWorkerPort(transport)
+    desc = _WorkerDesc(name="peer", script="peer.py", entrypoint="peer:Peer")
+
+    async def _fail_with_error() -> None:
+        await asyncio.sleep(0)
+        req_id = transport.sent_messages[-1]["req_id"]
+        transport.deliver({"type": "wc_peer_error", "req_id": req_id, "error": "spawn denied"})
+
+    t1 = asyncio.create_task(_fail_with_error())
+    with pytest.raises(WebComPyException, match="spawn denied"):
+        await brokered.spawn(desc)
+    await t1
+
+    async def _deliver_missing_endpoint() -> None:
+        await asyncio.sleep(0)
+        req_id = transport.sent_messages[-1]["req_id"]
+        transport.deliver({"type": "wc_peer_ready", "req_id": req_id, "lease_id": "lease-missing"}, None)
+
+    t2 = asyncio.create_task(_deliver_missing_endpoint())
+    with pytest.raises(WebComPyException, match="Missing endpoint"):
+        await brokered.spawn(desc)
+    await t2
+    assert {"type": "wc_peer_release", "lease_id": "lease-missing"} in transport.sent_messages
+
+    spawn_task = asyncio.create_task(brokered.spawn(desc))
+    await asyncio.sleep(0)
+    req_id = transport.sent_messages[-1]["req_id"]
+    spawn_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await spawn_task
+
+    late_port = _FakeJSMessagePort()
+    transport.deliver({"type": "wc_peer_ready", "req_id": req_id, "lease_id": "lease-late"}, late_port)
+    assert late_port.closed is True
+    assert late_port.posted == [({"type": "wc_peer_close"}, None)]
+    assert {"type": "wc_peer_release", "lease_id": "lease-late"} in transport.sent_messages
+
+    pending_task = asyncio.create_task(brokered.spawn(desc))
+    await asyncio.sleep(0)
+    brokered.close_sync()
+    with pytest.raises(WebComPyException, match="closed"):
+        await pending_task
+    with pytest.raises(WebComPyException, match="closed"):
+        await brokered.spawn(desc)

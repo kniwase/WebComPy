@@ -6,9 +6,10 @@ from collections.abc import Callable
 from typing import Any
 
 from webcompy.exception import WebComPyException
+from webcompy.ports._browser._globals import _resolve_web_globals
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
 
 class BrowserWebSocketConnection(WebSocketConnection):
@@ -31,10 +32,13 @@ class BrowserWebSocketConnection(WebSocketConnection):
 
 class BrowserWebSocketPort(WebSocketPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
-            raise WebComPyException("BrowserWebSocketPort is only available in browser environment")
-        assert _raw_browser is not None
-        self._browser = _raw_browser
+        self._browser = _resolve_web_globals(
+            "BrowserWebSocketPort",
+            environment=ENVIRONMENT,
+            is_emscripten=IS_EMSCRIPTEN,
+            is_worker=IS_WORKER,
+            raw_browser=_raw_browser,
+        )
 
     def open(
         self,
@@ -48,10 +52,13 @@ class BrowserWebSocketPort(WebSocketPort):
         on_close: Callable[[int, str, bool], None],
     ) -> WebSocketConnection:
         ffi = self._browser.pyscript.ffi
-        if protocols:
-            ws = self._browser.window.WebSocket.new(url, ffi.to_js(list(protocols)))
-        else:
-            ws = self._browser.window.WebSocket.new(url)
+        ws_ctor = getattr(self._browser, "WebSocket", None)
+        if ws_ctor is None:
+            window_obj = getattr(self._browser, "window", None)
+            ws_ctor = getattr(window_obj, "WebSocket", None) if window_obj is not None else None
+        if ws_ctor is None:
+            raise WebComPyException("WebSocket is not available in this environment")
+        ws = ws_ctor.new(url, ffi.to_js(list(protocols))) if protocols else ws_ctor.new(url)
 
         def _open_handler(_event: Any) -> None:
             on_open()

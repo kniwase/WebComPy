@@ -6,11 +6,11 @@ import contextlib
 import hashlib
 from typing import Any
 
-from webcompy.exception import WebComPyException
 from webcompy.hydration._payload import TransferFetchEntry
+from webcompy.ports._browser._globals import _resolve_web_globals
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._fetch import FetchPort, FetchStream, Response, _BufferedFetchStream
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
 
 class _BrowserFetchStream(FetchStream):
@@ -60,10 +60,13 @@ class _BrowserFetchStream(FetchStream):
 
 class BrowserFetchPort(FetchPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
-            raise WebComPyException("BrowserFetchPort is only available in browser environment")
-        assert _raw_browser is not None
-        self._browser = _raw_browser
+        self._browser = _resolve_web_globals(
+            "BrowserFetchPort",
+            environment=ENVIRONMENT,
+            is_emscripten=IS_EMSCRIPTEN,
+            is_worker=IS_WORKER,
+            raw_browser=_raw_browser,
+        )
         self._response_cache: dict[str, Response] = {}
 
     def _cache_key(self, url: str, method: str, body: str | bytes | None = None) -> str:
