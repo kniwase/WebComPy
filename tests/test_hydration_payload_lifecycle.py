@@ -431,14 +431,18 @@ class TestRenderClosesPayloadViaFallback:
         import asyncio
 
         from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_server._context import ServerRenderContext
         from webcompy_testing import FakeBrowserDOMPort, create_test_app
+
+        class _LiveClientCtx(ServerRenderContext):
+            _is_live_client = True
 
         @define_component()
         def CloseNonhydrateRoot(context: ComponentContext[None]):
             return html.DIV({}, "hello")
 
-        monkeypatch.setattr("webcompy.app._root_component.ENVIRONMENT", "pyscript")
         app = create_test_app(root_component=CloseNonhydrateRoot, hydrate=False)
+        app._render_context_class = _LiveClientCtx
         ctx = app.create_render_context()
         assert ctx._hydration_payload_closed is False
 

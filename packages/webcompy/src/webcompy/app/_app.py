@@ -188,10 +188,10 @@ class WebComPyApp:
         lines.append("  " + "─" * (label_width + 8))
         lines.append("  Total:".ljust(label_width + 4) + f"{total:.3f}s")
         output = "\n".join(lines)
-        if ENVIRONMENT == "pyscript":
-            from pyscript import context  # type: ignore[import-untyped]
+        if is_live_client():
+            from webcompy import logging as _wc_logging
 
-            context.window.console.log(output)  # type: ignore[union-attr]
+            _wc_logging.info(output)
         else:
             print(output)
 
@@ -309,7 +309,7 @@ class WebComPyApp:
 
         Returns:
             The result of the underlying navigation, or ``None`` when no
-            context exists in the browser.
+            context exists in a live client.
 
         Raises:
             AttributeError: When called on the server without an active
@@ -319,7 +319,7 @@ class WebComPyApp:
         ctx = self._render_context_cv.get()
         if ctx is not None:
             return ctx.set_path(path)
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             return None
         raise AttributeError(
             "WebComPyApp.set_path() is not available on the server. "

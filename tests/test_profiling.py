@@ -272,7 +272,6 @@ class _RecordingHostPort:
 class TestDeferredSummaryOrdering:
     @pytest.mark.asyncio
     async def test_lazy_preload_batch_runs_before_deferred_summary(self, monkeypatch):
-        from webcompy.app import _root_component as rc
         from webcompy.app._root_component import AppDocumentRoot
         from webcompy.components._component import _active_app_context
         from webcompy.di._keys import _APP_KEY, _ROUTER_KEY
@@ -285,7 +284,6 @@ class TestDeferredSummaryOrdering:
         )
         from webcompy_testing import FakeAsyncSchedulerPort
 
-        monkeypatch.setattr(rc, "ENVIRONMENT", "pyscript")
         monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         fake_module = types.ModuleType("profile_lazy_module_ordering")
@@ -345,12 +343,12 @@ class TestDeferredSummaryOrdering:
             assert len(host_port.queue) == 2
 
             batch, emit_summary = host_port.queue
-            with patch("builtins.print") as mock_print:
+            with patch("webcompy.logging.info") as mock_log:
                 batch()
                 assert "lazy_preloaded" in app._profile_data
-                assert mock_print.call_count == 0
+                assert mock_log.call_count == 0
                 emit_summary()
-                output = mock_print.call_args[0][0]
+                output = mock_log.call_args[0][0]
             assert "lazy_preload_start → lazy_preloaded" in output
         finally:
             sys.modules.pop("profile_lazy_module_ordering", None)

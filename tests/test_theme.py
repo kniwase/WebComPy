@@ -665,6 +665,8 @@ async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_
     writes_before = style_el.textContent_write_count
 
     class _HydrationCtx(ServerRenderContext):
+        _is_live_client = True
+
         def _register_ports(self) -> None:
             super()._register_ports()
             self._di_scope.provide(DOM_PORT_KEY, fake_dom)
@@ -672,9 +674,6 @@ async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_
     @define_component()
     def HydrationThemeRoot(_):
         return html.DIV({}, "ok")
-
-    monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
-    monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
 
     app = WebComPyApp(
         root_component=HydrationThemeRoot,

@@ -34,7 +34,7 @@ from webcompy.elements.types._teleport import _TeleportTargetRegistry
 from webcompy.exception import WebComPyException
 from webcompy.hydration._report import HydrationMismatchRecord, HydrationReporter
 from webcompy.router import Router
-from webcompy.utils import ENVIRONMENT
+from webcompy.utils import ENVIRONMENT, is_live_client
 from webcompy.utils._environment import _live_client_cv, _set_live_client_fallback
 
 if TYPE_CHECKING:
@@ -197,7 +197,7 @@ class RenderContext(ABC):
 
             theme_value = self._initial_theme
             if theme_value is None:
-                if ENVIRONMENT == "pyscript":
+                if is_live_client():
                     from webcompy.ui.theme._cookie import read_theme_cookie_value
 
                     theme_value = read_theme_cookie_value()
@@ -214,7 +214,7 @@ class RenderContext(ABC):
                     theme_value = Theme.SYSTEM
             initial_for_manager = theme_value
             pending_theme: Any = None
-            if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
+            if is_live_client() and self._app._hydrate and self._initial_theme is None:
                 from webcompy.ports._keys import DOM_PORT_KEY
 
                 dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
