@@ -203,6 +203,7 @@ Owns the DI scope, component store, router clone, and document root used for a s
 **Attributes:**
 
 - `hydration_report`: Hydration mismatch records collected during this render.
+- `is_live_client`: Whether this context drives a live interactive client session rather than SSR, SSG, or headless testing.
 - `routes`: Routes exposed by the context's router, or `None` when there is no router.
 - `router_mode`: Mode of the context's router, or `None` when there is no router.
 - `head`: Reactive head data aggregated for this context.
@@ -321,6 +322,17 @@ def hydration_report(self) -> tuple[HydrationMismatchRecord, ...]
 Return the hydration mismatch records collected during this render.
 
 **Returns:** Tuple of hydration mismatch records.
+
+**`is_live_client`** (property)
+
+```python
+@property
+def is_live_client(self) -> bool
+```
+
+Return whether this context drives a live interactive client.
+
+**Returns:** `True` for browser or live-client worker contexts, `False` for server-side or headless test rendering contexts.
 
 **`provide`** (method)
 
@@ -847,7 +859,7 @@ Change the active route path.
 
 - `path`: The new route path.
 
-**Returns:** The result of the underlying navigation, or `None` when no context exists in the browser.
+**Returns:** The result of the underlying navigation, or `None` when no context exists in a live client.
 
 **Raises:**
 
@@ -2036,6 +2048,22 @@ Return whether `obj` is JSON-serializable as a top-level list or dict.
 - `obj`: Value to test.
 
 **Returns:** `True` if `obj` is a `list` or `dict` whose contents are recursively JSON-serializable (string-keyed dicts, primitives, `None`, and nested lists/dicts).
+
+### is_live_client
+
+```python
+def is_live_client() -> bool
+```
+
+Key: `webcompy.utils._environment:is_live_client` · Exports: `from webcompy.utils import is_live_client`
+
+Return whether execution is inside a live interactive client context.
+
+Resolves live-client mode using strict precedence:
+
+1. An explicit `ContextVar` binding set by an active `RenderContext` or `TestRenderer`. 2. `ENVIRONMENT == "pyscript"` on the PyScript browser main thread. 3. A stack-restored fallback registered by an active, undisposed live-client `RenderContext` for callbacks that drop `ContextVar` bindings across the FFI boundary.
+
+**Returns:** `True` when driving a live interactive client session, `False` during SSR, SSG, headless test renders, or compute Web Workers.
 
 ### IS_WORKER
 
