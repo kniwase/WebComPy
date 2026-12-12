@@ -373,6 +373,22 @@ class BrokeredWorkerPort(WorkerPort):
         with contextlib.suppress(Exception):
             self._transport.send_control({"type": "wc_peer_release", "lease_id": lease_id})
 
+    def _discard_endpoint(self, endpoint: Any, lease_id: str | None) -> None:
+        if isinstance(endpoint, WorkerConnection):
+            with contextlib.suppress(Exception):
+                endpoint._close_sync()
+        elif endpoint is not None:
+            js_mod, to_js, _ = self._resolve_ffi_mods()
+            with contextlib.suppress(Exception):
+                if js_mod is not None and to_js is not None:
+                    endpoint.postMessage(to_js({"type": "wc_peer_close"}, dict_converter=js_mod.Object.fromEntries))
+                else:
+                    endpoint.postMessage({"type": "wc_peer_close"})
+            with contextlib.suppress(Exception):
+                endpoint.close()
+        if lease_id is not None:
+            self._release_lease(lease_id)
+
     def _on_control(self, msg: dict[str, Any], transferred: Any) -> None:
         msg_type = msg.get("type")
         if msg_type == "wc_peer_ready":
@@ -390,22 +406,7 @@ class BrokeredWorkerPort(WorkerPort):
                 else:
                     fut.set_result((transferred, lease_id))
             else:
-                if isinstance(transferred, WorkerConnection):
-                    with contextlib.suppress(Exception):
-                        transferred._close_sync()
-                elif transferred is not None:
-                    js_mod, to_js, _ = self._resolve_ffi_mods()
-                    with contextlib.suppress(Exception):
-                        if js_mod is not None and to_js is not None:
-                            transferred.postMessage(
-                                to_js({"type": "wc_peer_close"}, dict_converter=js_mod.Object.fromEntries)
-                            )
-                        else:
-                            transferred.postMessage({"type": "wc_peer_close"})
-                    with contextlib.suppress(Exception):
-                        transferred.close()
-                if lease_id is not None:
-                    self._release_lease(lease_id)
+                self._discard_endpoint(transferred, lease_id)
             return
 
         if msg_type == "wc_peer_error":
@@ -452,6 +453,11 @@ class BrokeredWorkerPort(WorkerPort):
                 }
             )
             endpoint, lease_id = await fut
+        except BaseException:
+            if fut.done() and not fut.cancelled() and fut.exception() is None:
+                resolved_endpoint, resolved_lease = fut.result()
+                self._discard_endpoint(resolved_endpoint, resolved_lease)
+            raise
         finally:
             self._pending.pop(req_id, None)
 
@@ -462,15 +468,19 @@ class BrokeredWorkerPort(WorkerPort):
                 release_cb=self._release_lease,
             )
 
-        js_mod, to_js, create_proxy = self._resolve_ffi_mods()
-        conn = BrokeredWorkerConnection(
-            endpoint,
-            lease_id=lease_id,
-            release_cb=self._release_lease,
-            js_mod=js_mod,
-            to_js=to_js,
-            create_proxy=create_proxy,
-        )
+        try:
+            js_mod, to_js, create_proxy = self._resolve_ffi_mods()
+            conn = BrokeredWorkerConnection(
+                endpoint,
+                lease_id=lease_id,
+                release_cb=self._release_lease,
+                js_mod=js_mod,
+                to_js=to_js,
+                create_proxy=create_proxy,
+            )
+        except BaseException:
+            self._discard_endpoint(endpoint, lease_id)
+            raise
         await conn.wait_ready()
         return conn
 

@@ -859,3 +859,87 @@ async def test_worker_app_isolation_lazy_network_ports_plugins_and_entrypoints()
 
     with contextlib.suppress(RuntimeError):
         async_transport.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_app_malformed_hydration_boot_failure_and_lazy_fetch_transfer() -> None:
+    @define_component("faulty-page")
+    def FaultyPage(context: ComponentContext[Any]) -> Any:
+        raise RuntimeError("setup exploded")
+
+    @define_component("ok-page")
+    def OkPage(context: ComponentContext[Any]) -> Any:
+        return html.P({}, "ready")
+
+    # 1. Corrupt hydration_data logs cleanly, removes synthetic #__webcompy_data__, and still mounts
+    transport = InMemoryRemoteTransport()
+    app = WebComPyApp(root_component=OkPage, config=WebComPyAppConfig(base_url="/app"))
+    ctx = await boot_worker_app(
+        app,
+        transport,
+        boot_payload={
+            "type": "boot_app",
+            "v": 1,
+            "head_snapshot": [],
+            "snapshot": {"t": 1, "id": "s1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []},
+            "hydration_data": "{not-valid-json",
+            "location": {"pathname": "/app/", "search": "?x=1", "hash": "", "state": {"k": 1}},
+        },
+    )
+    try:
+        assert ctx.dom_port.query_selector("#__webcompy_data__") is None
+        assert ctx.history_port.current_search() == "?x=1"
+        assert ctx.history_port.history_state() == {"k": 1}
+    finally:
+        ctx.dispose()
+
+    # 2. Factory-based FETCH_PORT_KEY plugin receives hydration transfer lazily
+    transfer_json = serialize_payload(
+        TransferPayload(fetches={"/api/lazy": TransferFetchEntry(status_code=200, headers={}, body="lazy-ok")})
+    )
+
+    class _LazyFetchPlugin(WebComPyPlugin):
+        name = "lazy-fetch"
+
+        def on_render_context_init(self, render_ctx: Any) -> None:
+            render_ctx._di_scope.provide(FETCH_PORT_KEY, lambda: _TransferFakeFetchPort(responses={}))
+
+    app_lazy = WebComPyApp(root_component=OkPage)
+    app_lazy._plugin_manager._plugin_instances.append(_LazyFetchPlugin())
+    t_lazy = InMemoryRemoteTransport()
+    ctx_lazy = await boot_worker_app(
+        app_lazy,
+        t_lazy,
+        boot_payload={
+            "type": "boot_app",
+            "v": 1,
+            "head_snapshot": [],
+            "snapshot": {"t": 1, "id": "s1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []},
+            "hydration_data": transfer_json,
+            "location": {"pathname": "/", "search": "", "hash": "", "state": None},
+        },
+    )
+    try:
+        with ctx_lazy._activate():
+            port = inject(FETCH_PORT_KEY)
+            resp = await port.fetch("/api/lazy")
+            assert resp.text == "lazy-ok"
+    finally:
+        ctx_lazy.dispose()
+
+    # 3. Initial render failure emits worker_error and does not leak active context
+    err_transport = InMemoryRemoteTransport()
+    with pytest.raises(RuntimeError, match="setup exploded"):
+        await boot_worker_app(
+            WebComPyApp(root_component=FaultyPage),
+            err_transport,
+            boot_payload={
+                "type": "boot_app",
+                "v": 1,
+                "head_snapshot": [],
+                "snapshot": {"t": 1, "id": "s1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []},
+                "location": {"pathname": "/", "search": "", "hash": "", "state": None},
+            },
+        )
+    assert err_transport.sent_messages[-1] == {"type": "worker_error", "error": "setup exploded"}
+    assert is_live_client() is False

@@ -289,7 +289,7 @@ class WorkerAppRenderContext(RenderContext):
                 self._di_scope.provide(HYDRATION_SIGNAL_DATA_KEY, payload.signals)
                 self._di_scope.provide(RESOURCE_DATA_KEY, payload.resources)
         except Exception as exc:
-            _wc_logging.warn(f"Failed to load hydration payload: {exc}")
+            _wc_logging.warning(f"Failed to load hydration payload: {exc}")
         finally:
             data_el.remove()
 

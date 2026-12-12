@@ -26,6 +26,7 @@ from webcompy.ports._remote._host import WorkerHostPort
 from webcompy.ports._remote._protocol import (
     EVENT_FLAG_CAPTURE,
     EVENT_FLAG_PREVENT_DEFAULT,
+    EVENT_FLAG_STOP_PROPAGATION,
     TARGET_DOCUMENT,
     TARGET_WINDOW,
 )
@@ -622,3 +623,86 @@ async def test_brokered_worker_port_errors_cancellation_and_close_sync() -> None
         await pending_task
     with pytest.raises(WebComPyException, match="closed"):
         await brokered.spawn(desc)
+
+
+@pytest.mark.asyncio
+async def test_remote_history_sync_dom_replace_child_and_resource_edge_cases() -> None:
+    transport = InMemoryRemoteTransport()
+    dom = RemoteDOMPort(transport)
+    body = dom.query_selector("body")
+    assert body is not None
+
+    parent = dom.create_element("div")
+    old_child = dom.create_element("span")
+    new_child = dom.create_element("b")
+    old_clicks: list[Any] = []
+    old_child.addEventListener(
+        "click", old_clicks.append, {"capture": True, "preventDefault": True, "stopPropagation": True}
+    )
+    parent.appendChild(old_child)
+    body.appendChild(parent)
+    dom.flush()
+    on_op = [op for op in transport.applied_ops if op[0] == "on"][-1]
+    assert on_op[3] == (EVENT_FLAG_CAPTURE | EVENT_FLAG_PREVENT_DEFAULT | EVENT_FLAG_STOP_PROPAGATION)
+
+    parent.replaceChild(new_child, old_child)
+    dom.flush()
+    assert list(parent.childNodes) == [new_child]
+    assert any(op == ["rm", old_child._id] for op in transport.applied_ops)
+    dom.dispatch_event(on_op[4], old_child._id, {"type": "click"})
+    assert old_clicks == []
+
+    # History push/replace syncs current_search() and history_state() as well as popstate
+    hist = RemoteHistoryPort(
+        dom,
+        mode="history",
+        base_url="app",
+        location={"pathname": "/app/", "search": "", "hash": "", "state": None},
+    )
+    hist.push_url("/items?page=2", {"p": 2})
+    assert hist.current_search() == "?page=2"
+    assert hist.history_state() == {"p": 2}
+    hist.replace_url("/items?page=3", {"p": 3})
+    assert hist.current_search() == "?page=3"
+    assert hist.history_state() == {"p": 3}
+    hist.apply_popstate(pathname="/app/home", search="?q=ok", state={"back": True})
+    assert hist.current_search() == "?q=ok"
+    assert hist.history_state() == {"back": True}
+
+    # ResourcePort error & preload handling
+    scope = DIScope()
+    fake_fetch = FakeFetchPort(responses={})
+    with scope:
+        scope.provide(FETCH_PORT_KEY, fake_fetch)
+        scope.provide(RESOURCE_DATA_KEY, {})
+        res_port = RemoteResourcePort("/sub/", resource_version="v1")
+        with pytest.raises(ResourceNotFoundError):
+            await res_port.load_text("../secret.txt")
+        with pytest.raises(ResourceNotFoundError):
+            await res_port.load_bytes("/abs.txt")
+        with pytest.raises(ResourceNotFoundError):
+            await res_port.load_bytes("missing.bin")
+        await res_port.preload(["missing.bin", "good.txt"])
+
+
+@pytest.mark.asyncio
+async def test_brokered_worker_port_post_resolution_cancellation_releases_lease() -> None:
+    transport = InMemoryRemoteTransport()
+    brokered = BrokeredWorkerPort(transport)
+    desc = _WorkerDesc(name="peer", script="peer.py", entrypoint="peer:Peer")
+
+    task = asyncio.create_task(brokered.spawn(desc))
+    await asyncio.sleep(0)
+    req_id = transport.sent_messages[-1]["req_id"]
+
+    resolved_port = _FakeJSMessagePort()
+    # Resolve future and cancel task before it resumes -> must discard port & release lease
+    transport.deliver({"type": "wc_peer_ready", "req_id": req_id, "lease_id": "lease-race"}, resolved_port)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert resolved_port.closed is True
+    assert resolved_port.posted == [({"type": "wc_peer_close"}, None)]
+    assert {"type": "wc_peer_release", "lease_id": "lease-race"} in transport.sent_messages
+    brokered.close_sync()

@@ -90,6 +90,19 @@ class RemoteHistoryPort(HistoryPort):
         """Return the current history state mapping, or ``None``."""
         return self._state
 
+    def _sync_location_state(self, path: str, serialized_state: dict[str, Any] | None) -> None:
+        pathname, sep, query = path.partition("?")
+        stripped = pathname.strip("/")
+        app_path = f"/{stripped}/" if stripped else "/"
+        search = f"?{query}" if sep else ""
+        if self._mode == "hash":
+            self._hash = "#" + app_path + search
+        else:
+            self._pathname = f"/{self._base_url}{app_path}" if self._base_url else app_path
+            self._search = search
+            self._hash = ""
+        self._state = serialized_state
+
     def push_url(self, path: str, state: dict[str, Any] | None = None) -> None:
         """Emit a ``["nav", "push", url, state]`` instruction through :attr:`_dom_port`.
 
@@ -99,6 +112,7 @@ class RemoteHistoryPort(HistoryPort):
 
         """
         serialized = self._serialize_state(state)
+        self._sync_location_state(path, serialized)
         self._dom_port.emit(op_nav("push", self._build_url(path), serialized))
 
     def replace_url(self, path: str, state: dict[str, Any] | None = None) -> None:
@@ -110,6 +124,7 @@ class RemoteHistoryPort(HistoryPort):
 
         """
         serialized = self._serialize_state(state)
+        self._sync_location_state(path, serialized)
         self._dom_port.emit(op_nav("replace", self._build_url(path), serialized))
 
     def apply_popstate(
@@ -134,6 +149,7 @@ class RemoteHistoryPort(HistoryPort):
         self._hash = hash_str or ""
         norm_path = self._normalize_path(self._raw_location_path())
         clean_state = dict(state) if isinstance(state, Mapping) else None
+        self._state = clean_state
         old_value = self._value
         self._is_pop_dispatch = True
         try:
