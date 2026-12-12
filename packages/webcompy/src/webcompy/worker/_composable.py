@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import itertools
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from webcompy.aio._aio import _aio_run_task
@@ -29,8 +29,14 @@ _NO_PORT_WORKER_MSG = "webcompy worker: use_worker called with no WorkerPort; re
 class _WorkerClientPool:
     """Per-RenderContext pool managing shared, dedicated, and peer worker sessions."""
 
-    def __init__(self, di_scope: DIScope | None = None) -> None:
+    def __init__(
+        self,
+        di_scope: DIScope | None = None,
+        *,
+        task_runner: Callable[[Coroutine[Any, Any, Any]], asyncio.Task[Any] | None] | None = None,
+    ) -> None:
         self._di_scope = di_scope
+        self._task_runner = task_runner or _aio_run_task
         self._shared: dict[str, list[Any]] = {}
         self._dedicated: set[_WorkerSession] = set()
         self._lease_counter = itertools.count(1)
@@ -147,10 +153,14 @@ class _WorkerClientPool:
             else:
                 self._caller_shared_releases.setdefault(id(caller_conn), []).append(target_client._close_lease)
 
-        task = _aio_run_task(_bridge())
-        if task is not None:
-            self._broker_tasks.add(task)
-            task.add_done_callback(self._broker_tasks.discard)
+        coro = _bridge()
+        task = self._task_runner(coro)
+        if task is None:
+            coro.close()
+            caller_conn.reject_peer_request(req.req_id, "No active event loop available to broker peer channel")
+            return
+        self._broker_tasks.add(task)
+        task.add_done_callback(self._broker_tasks.discard)
 
     def _new_session(self, worker: WorkerDescriptor, port: WorkerPort, *, dedicated: bool) -> _WorkerSession:
         return _WorkerSession(
