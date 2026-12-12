@@ -3,6 +3,7 @@
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import PluginScript, WebComPyAppConfig
 from webcompy.app._render_context import RenderContext
+from webcompy.app._worker_context import WorkerAppRenderContext, boot_worker_app, run_app_worker
 from webcompy.app.styles import (
     PrePaintStorage,
     PrePaintStyle,
@@ -24,8 +25,11 @@ __all__ = [
     "WebComPyAppConfig",
     "WebComPyPlugin",
     "WebComPyPluginException",
+    "WorkerAppRenderContext",
+    "boot_worker_app",
     "pre_paint_vars",
     "reactive_block",
     "reactive_style",
+    "run_app_worker",
     "use_pre_paint_style",
 ]

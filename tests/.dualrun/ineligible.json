@@ -105,6 +105,7 @@
   "tests/test_pyodide_lock.py": "top-level import from 'webcompy_cli._pyodide_lock' at line 4",
   "tests/test_readonly_event_sources.py": "top-level import of 'webcompy_testing.FakeBrowserHostPort' at line 20",
   "tests/test_release_scripts.py": "pragma 'browser-dualrun: skip'",
+  "tests/test_remote_ports.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 42",
   "tests/test_render_context_dispose.py": "top-level import of 'webcompy_testing.FakeBrowserDOMPort' at line 13",
   "tests/test_render_context_isolation.py": "module-scope side-effecting call at line 7",
   "tests/test_repeat.py": "top-level import of unmounted module 'tests.conftest' at line 1",
@@ -163,9 +164,9 @@
   "tests/test_websocket_composable.py": "top-level import of 'webcompy_testing.FakeWebSocketPort' at line 20",
   "tests/test_websocket_port.py": "top-level import of 'webcompy_testing.FakeWebSocketPort' at line 10",
   "tests/test_wheel_builder.py": "top-level import from 'webcompy_cli._wheel_builder' at line 7",
+  "tests/test_worker_app_render_context.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 57",
   "tests/test_worker_cli_build.py": "top-level import from 'webcompy_cli' at line 24",
   "tests/test_worker_codec.py": "module-scope side-effecting call at line 17",
   "tests/test_worker_definitions_and_hooks.py": "module-scope side-effecting call at line 21",
-  "tests/test_worker_peer_and_di.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 23",
-  "tests/test_worker_ports.py": "pragma 'browser-dualrun: skip'"
+  "tests/test_worker_peer_and_di.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 23"
 }

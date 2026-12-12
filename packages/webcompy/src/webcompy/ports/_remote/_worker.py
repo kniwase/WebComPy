@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from webcompy.exception import WebComPyException
-from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
+from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
 
 if TYPE_CHECKING:
     from webcompy.ports._remote._transport import RemoteTransport
@@ -300,15 +300,6 @@ class _LeaseWrappedWorkerConnection(WorkerConnection):
 
     def on_error(self, callback: Callable[[Exception], None]) -> None:
         self._inner.on_error(callback)
-
-    def on_peer_request(self, handler: Callable[[PeerChannelRequest], None]) -> None:
-        self._inner.on_peer_request(handler)
-
-    def on_peer_release(self, handler: Callable[[str], None]) -> None:
-        self._inner.on_peer_release(handler)
-
-    def reject_peer_request(self, req_id: int, error: str) -> None:
-        self._inner.reject_peer_request(req_id, error)
 
     def _release_lease(self) -> None:
         if self._lease_id is not None and self._release_cb is not None:
