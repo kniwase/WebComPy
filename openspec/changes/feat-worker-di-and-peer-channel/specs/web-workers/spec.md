@@ -10,6 +10,10 @@
 - **WHEN** the worker runtime receives framed single-request, batch-array, or id-less notification messages on an attached channel
 - **THEN** it SHALL enter a per-call child `DIScope` with an `AsyncExitStack`, invoke `dispatch_payload` against the worker's `ProcedureRegistry`, emit no response for notifications, post framed results with transferables solely to that channel's sender for requests and batches, and await `AsyncExitStack.aclose()` before disposing the child `DIScope`
 
+#### Scenario: Streaming dispatch honors STREAM_CANCEL_METHOD
+- **WHEN** a worker starts a `StreamingProcedure` task via `run_stream_call` and subsequently receives `STREAM_CANCEL_METHOD` for that request `id`
+- **THEN** the worker runtime SHALL cancel the active stream task and clean up its tracking entry
+
 #### Scenario: Multi-channel multiplexing isolates overlapping request IDs and stream cancellation
 - **WHEN** two independent `WorkerClient` channels attached via `attach_channel` concurrently send unary or `StreamingProcedure` requests sharing the same integer `req_id` (e.g. `1`) and one channel emits `STREAM_CANCEL_METHOD` for `id=1` or detaches via `detach_channel`
 - **THEN** `WorkerServer` SHALL track streams by `(channel_id, req_id)`, deliver responses and stream items exclusively to each requester's channel, and cancel only the cancelling or detaching channel's stream while the other channel's stream continues uninterrupted
