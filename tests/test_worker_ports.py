@@ -1192,7 +1192,18 @@ async def test_browser_worker_port_peer_brokering_and_bridge_peer(
     with pytest.raises(WebComPyException, match="transfer boom"):
         port.bridge_peer(caller_conn, target_conn, req_id=44, lease_id="lease-err")
     caller_port.postMessage = orig_post  # type: ignore[method-assign]
+    assert channels[3].port1.posted == [({"type": "wc_peer_close"}, None)]
     assert channels[3].port1.closed is True
+    assert channels[3].port2.closed is False
+
+    orig_target_post = target_port.postMessage
+    target_port.postMessage = lambda _msg, _tr=None: (_ for _ in ()).throw(RuntimeError("attach boom"))  # type: ignore[method-assign]
+    with pytest.raises(WebComPyException, match="attach boom"):
+        port.bridge_peer(caller_conn, target_conn, req_id=48, lease_id="lease-err-2")
+    target_port.postMessage = orig_target_post  # type: ignore[method-assign]
+    assert channels[4].port1.posted == []
+    assert channels[4].port1.closed is True
+    assert channels[4].port2.closed is True
 
     class _OtherConn(WorkerConnection):
         @property

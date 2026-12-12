@@ -248,7 +248,6 @@ class _PeerWorkerConnection(WorkerConnection):
     def _close_sync(self) -> None:
         if self._closed:
             return
-        was_ready = self._ready
         self._closed = True
         self._ready = False
         if not self._ready_future.done():
@@ -257,11 +256,8 @@ class _PeerWorkerConnection(WorkerConnection):
         self._on_error_cb = None
         self._pending_messages.clear()
         self._pending_errors.clear()
-        if was_ready:
-            with contextlib.suppress(Exception):
-                self._port.postMessage(
-                    self._to_js({"type": "wc_peer_close"}, dict_converter=self._js.Object.fromEntries)
-                )
+        with contextlib.suppress(Exception):
+            self._port.postMessage(self._to_js({"type": "wc_peer_close"}, dict_converter=self._js.Object.fromEntries))
         with contextlib.suppress(Exception):
             self._port.onmessage = None
             self._port.onmessageerror = None

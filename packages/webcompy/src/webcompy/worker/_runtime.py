@@ -468,7 +468,13 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
                 fut.set_result((port, lease_id))
             else:
                 with contextlib.suppress(Exception):
+                    port.postMessage(
+                        to_js({"type": "wc_peer_close"}, dict_converter=js.Object.fromEntries),
+                    )
+                with contextlib.suppress(Exception):
                     port.close()
+                if lease_id is not None:
+                    self.release_peer(lease_id)
 
         def on_peer_error(self, req_id: int, error: str) -> None:
             fut = self._pending.pop(req_id, None)

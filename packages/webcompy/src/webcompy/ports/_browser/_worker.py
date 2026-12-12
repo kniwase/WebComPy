@@ -728,6 +728,20 @@ class BrowserWorkerPort(WorkerPort):
         port1 = channel.port1
         port2 = channel.port2
         port2_transferred = False
+
+        def _cleanup_ports() -> None:
+            if port2_transferred:
+                with contextlib.suppress(Exception):
+                    ffi = self._browser.pyscript.ffi
+                    port1.postMessage(
+                        ffi.to_js({"type": "wc_peer_close"}, dict_converter=self._browser.Object.fromEntries)
+                    )
+            else:
+                with contextlib.suppress(Exception):
+                    port2.close()
+            with contextlib.suppress(Exception):
+                port1.close()
+
         try:
             target._post_control({"type": "wc_peer_attach"}, transfer=[port2])
             port2_transferred = True
@@ -736,16 +750,8 @@ class BrowserWorkerPort(WorkerPort):
                 transfer=[port1],
             )
         except WebComPyException:
-            if not port2_transferred:
-                with contextlib.suppress(Exception):
-                    port2.close()
-            with contextlib.suppress(Exception):
-                port1.close()
+            _cleanup_ports()
             raise
         except Exception as err:
-            if not port2_transferred:
-                with contextlib.suppress(Exception):
-                    port2.close()
-            with contextlib.suppress(Exception):
-                port1.close()
+            _cleanup_ports()
             raise WebComPyException(f"Failed to bridge peer channel: {err}") from err

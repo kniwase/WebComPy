@@ -634,6 +634,29 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
         )
         assert peer_port_teardown.started is True
         assert peer_port_teardown.closed is False
+
+        orphan_ded_port = _FakePort()
+        control_port.onmessage(
+            types.SimpleNamespace(
+                data=types.SimpleNamespace(type="wc_peer_ready", req_id=999, lease_id="lease-cancelled"),
+                ports=_FakePorts([orphan_ded_port]),
+            )
+        )
+        assert orphan_ded_port.posted == [({"type": "wc_peer_close"}, None)]
+        assert orphan_ded_port.closed is True
+        assert control_port.posted[-1][0] == {"type": "wc_peer_release", "lease_id": "lease-cancelled"}
+
+        posted_before_shared_orphan = len(control_port.posted)
+        orphan_shared_port = _FakePort()
+        control_port.onmessage(
+            types.SimpleNamespace(
+                data=types.SimpleNamespace(type="wc_peer_ready", req_id=1000, lease_id=None),
+                ports=_FakePorts([orphan_shared_port]),
+            )
+        )
+        assert orphan_shared_port.posted == [({"type": "wc_peer_close"}, None)]
+        assert orphan_shared_port.closed is True
+        assert len(control_port.posted) == posted_before_shared_orphan
     finally:
         server.close()
 
@@ -679,3 +702,66 @@ def test_shared_inject_worker_peer_uses_weak_lease_set() -> None:
         pool.close_sync()
         assert kept.closed is True
     scope.dispose()
+
+
+@pytest.mark.asyncio
+async def test_peer_worker_connection_cancel_during_wait_ready_notifies_target_and_releases_lease() -> None:
+    from webcompy.worker._peer import _PeerWorkerConnection
+
+    proxies: list[Any] = []
+
+    class _FakeProxy:
+        def __init__(self, fn: Any) -> None:
+            self.fn = fn
+            self.destroyed = False
+
+        def destroy(self) -> None:
+            self.destroyed = True
+
+    def _create_proxy(fn: Any) -> _FakeProxy:
+        p = _FakeProxy(fn)
+        proxies.append(p)
+        return p
+
+    class _FakePort:
+        def __init__(self) -> None:
+            self.onmessage: Any = None
+            self.onmessageerror: Any = None
+            self.started = False
+            self.closed = False
+            self.posted: list[tuple[Any, Any]] = []
+
+        def start(self) -> None:
+            self.started = True
+
+        def close(self) -> None:
+            self.closed = True
+
+        def postMessage(self, msg: Any, transfer: Any = None) -> None:
+            self.posted.append((msg, transfer))
+
+    def _to_js(val: Any, dict_converter: Any = None) -> Any:
+        if dict_converter is not None and isinstance(val, dict):
+            return dict_converter(val.items())
+        return val
+
+    fake_js = types.SimpleNamespace(Object=types.SimpleNamespace(fromEntries=dict))
+    port = _FakePort()
+    released: list[str] = []
+    conn = _PeerWorkerConnection(
+        js_mod=fake_js,
+        to_js=_to_js,
+        create_proxy=_create_proxy,
+        port=port,
+        lease_id="lease-wait",
+        release_cb=released.append,
+    )
+    task = asyncio.create_task(conn.wait_ready())
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert port.posted[-1][0] == {"type": "wc_peer_close"}
+    assert port.closed is True
+    assert released == ["lease-wait"]
+    assert all(p.destroyed for p in proxies)
