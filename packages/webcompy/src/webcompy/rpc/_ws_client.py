@@ -27,7 +27,7 @@ from webcompy.rpc._stream import (
     _decode_stream_item,
 )
 from webcompy.signal import Signal
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 if TYPE_CHECKING:
     from webcompy.realtime import WebSocketHandle
@@ -228,7 +228,7 @@ class RpcWsClient:
         self._handle: WebSocketHandle | None = None
         self._closed_state: Signal[ConnectionState] = Signal(ConnectionState.CLOSED)
         port = inject(WEBSOCKET_PORT_KEY, default=None)
-        if port is None or (ENVIRONMENT != "pyscript" and getattr(port, "noop", False)):
+        if port is None or (not is_live_client() and getattr(port, "noop", False)):
             warnings.warn(_SSR_MSG, UserWarning, stacklevel=2)
             self._ssr = True
             return

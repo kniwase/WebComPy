@@ -10,7 +10,7 @@ from webcompy.di import inject
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
 from webcompy.ports._keys import WORKER_PORT_KEY
 from webcompy.ports._worker import WorkerPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 from webcompy.worker._client import WorkerClient, _WorkerSession
 from webcompy.worker._definition import WebWorker
 
@@ -128,7 +128,7 @@ def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient:
     if port is None:
         warnings.warn(_NO_PORT_WORKER_MSG, UserWarning, stacklevel=2)
         return WorkerClient._ssr_handle(worker.rpc)
-    if ENVIRONMENT != "pyscript" and getattr(port, "noop", False):
+    if not is_live_client() and getattr(port, "noop", False):
         warnings.warn(_SSR_WORKER_MSG, UserWarning, stacklevel=2)
         return WorkerClient._ssr_handle(worker.rpc)
 

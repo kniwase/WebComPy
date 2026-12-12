@@ -22,7 +22,7 @@ from webcompy.realtime._registry import (
     _RealtimeRegistry,
 )
 from webcompy.signal import Signal
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 _SSR_MSG = "webcompy realtime: use_event_source called outside the browser; returning an empty closed handle"
 _NO_SCOPE_MSG = "webcompy realtime: use_event_source called with no app DI scope; returning a private connection"
@@ -504,7 +504,7 @@ def use_event_source(
         if port is None:
             warnings.warn(_NO_PORT_MSG, UserWarning, stacklevel=2)
             return _build_ssr_handle()
-        if ENVIRONMENT != "pyscript" and getattr(port, "noop", False):
+        if not is_live_client() and getattr(port, "noop", False):
             warnings.warn(_SSR_MSG, UserWarning, stacklevel=2)
             return _build_ssr_handle()
         registry = _get_or_create_registry()
@@ -517,7 +517,7 @@ def use_event_source(
     if fetch_port is None:
         warnings.warn(_NO_FETCH_PORT_MSG, UserWarning, stacklevel=2)
         return _build_ssr_handle()
-    if ENVIRONMENT != "pyscript" and getattr(fetch_port, "noop", False):
+    if not is_live_client() and getattr(fetch_port, "noop", False):
         warnings.warn(_SSR_MSG, UserWarning, stacklevel=2)
         return _build_ssr_handle()
     registry = _get_or_create_registry()
