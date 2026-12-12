@@ -324,3 +324,51 @@ class TestWebComPyAppHydrate:
         config = WebComPyAppConfig(hydrate=False)
         app = WebComPyApp(root_component=HydrateRoot3, config=config)
         assert app._hydrate is False
+
+    def test_app_hydrate_evaluates_dynamically_per_render_context(self):
+        from typing import ClassVar
+
+        from webcompy.app._app import WebComPyApp
+        from webcompy.components._generator import define_component
+        from webcompy.elements import html
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy_server._context import ServerRenderContext
+        from webcompy_testing import FakeBrowserDOMPort
+
+        class _LiveCtx(ServerRenderContext):
+            _is_live_client: ClassVar[bool] = True
+
+            def _register_ports(self) -> None:
+                super()._register_ports()
+                assert self._di_scope is not None
+                self._di_scope.provide(DOM_PORT_KEY, FakeBrowserDOMPort())
+
+        @define_component()
+        def HydrateRootDynamic(context):
+            return html.DIV({}, "hello")
+
+        app_default = WebComPyApp(root_component=HydrateRootDynamic, config=WebComPyAppConfig(hydrate=True))
+        assert app_default._hydrate is False
+
+        live_ctx = _LiveCtx(app_default, "/")
+        try:
+            assert app_default._hydrate is True
+            server_ctx = ServerRenderContext(app_default, "/")
+            try:
+                assert app_default._hydrate is False
+            finally:
+                server_ctx.dispose()
+            assert app_default._hydrate is True
+        finally:
+            live_ctx.dispose()
+
+        assert app_default._hydrate is False
+
+        app_disabled = WebComPyApp(root_component=HydrateRootDynamic, config=WebComPyAppConfig(hydrate=False))
+        live_ctx2 = _LiveCtx(app_disabled, "/")
+        try:
+            assert app_disabled._hydrate is False
+            app_disabled._hydrate = True
+            assert app_disabled._hydrate is True
+        finally:
+            live_ctx2.dispose()

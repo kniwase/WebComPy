@@ -100,7 +100,7 @@ class TestSuspenseScopeRestoration:
     async def test_browser_resolution_restores_parent_scope_after_provide(self, monkeypatch, suspense_scope):
         from webcompy.di import inject
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         self._scope_with_head_props(suspense_scope)
         el = self._suspense_with_provider()
         el._parent = _DummyParent()
@@ -116,7 +116,7 @@ class TestSuspenseScopeRestoration:
         from webcompy.di import inject
         from webcompy.di._keys import HYDRATION_DATA_KEY
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         self._scope_with_head_props(suspense_scope)
         suspense_scope.provide(HYDRATION_DATA_KEY, {generate_id("SuspenseProvideChild"): {"state": "success"}})
         el = self._suspense_with_provider()
@@ -136,7 +136,7 @@ class TestSuspenseScopeRestoration:
         from webcompy.di._keys import HYDRATION_DATA_KEY
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         self._scope_with_head_props(suspense_scope)
         suspense_scope.provide(HYDRATION_DATA_KEY, {})
 
@@ -215,7 +215,7 @@ class TestSuspenseElement:
 
     @pytest.mark.asyncio
     async def test_sync_children_render_immediately_without_fallback(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         parent = _DummyParent()
 
@@ -232,7 +232,7 @@ class TestSuspenseElement:
 
     @pytest.mark.asyncio
     async def test_fallback_shown_when_async_children_pending(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         parent = _DummyParent()
 
@@ -284,7 +284,7 @@ class TestSuspenseElement:
 
     @pytest.mark.asyncio
     async def test_remove_element_cancels_pending_tasks(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         el = SuspenseElement(
             fallback=lambda: html.P({}, "loading"),
@@ -335,7 +335,7 @@ class TestSuspenseHydrationOrdinals:
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, CUSTOM_ELEMENT_PORT_KEY
         from webcompy_testing import FakeCustomElementPort
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         class _ProbeAppCtx(RenderContext):
             def _register_ports(self) -> None:
@@ -409,7 +409,7 @@ class TestSuspenseTimeoutProbeDestroy:
         from webcompy.signal._effect import EffectScope
         from webcompy_testing import FakeCustomElementPort
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         suspense_scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
         suspense_scope.provide(CUSTOM_ELEMENT_PORT_KEY, FakeCustomElementPort())
 
@@ -486,7 +486,7 @@ class TestSuspenseHydrationFastPath:
         return mock_component
 
     def test_adopt_fast_path_with_per_instance_transfer_id(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         from webcompy.di._keys import HYDRATION_DATA_KEY
 
         cid = generate_id(self.CID)
@@ -510,7 +510,7 @@ class TestSuspenseHydrationFastPath:
         assert probe["wrapper"] in el._children
 
     def test_bare_component_id_does_not_trigger_fast_path(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         from webcompy.di._keys import HYDRATION_DATA_KEY
 
         cid = generate_id(self.CID)
@@ -530,7 +530,7 @@ class TestSuspenseHydrationFastPath:
 
     @pytest.mark.asyncio
     async def test_fallback_resolution_reuses_probe_children(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         from webcompy.di import inject
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 
@@ -566,7 +566,7 @@ class TestSuspenseHydrationFastPath:
 
     @pytest.mark.asyncio
     async def test_fallback_resolution_is_render_scoped(self, monkeypatch, suspense_scope):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
         from webcompy.di import inject
         from webcompy.di._keys import HYDRATION_DATA_KEY
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
@@ -623,7 +623,7 @@ class TestSuspenseHydrationFastPath:
         from webcompy.signal import use_state
         from webcompy.signal._effect import EffectScope
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         cid = generate_id("DeferredAsync")
         other_cid = generate_id("OtherChild")
@@ -699,7 +699,7 @@ class TestSuspenseHydrationFastPath:
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy.signal._effect import EffectScope
 
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         cid = generate_id("SlowComp")
         other_cid = generate_id("TimeoutOther")

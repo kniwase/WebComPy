@@ -80,6 +80,9 @@ def test_environment_detection_four_runtime_modes(monkeypatch: pytest.MonkeyPatc
     finally:
         monkeypatch.undo()
         importlib.reload(env_mod)
+        import webcompy.utils as utils_mod
+
+        importlib.reload(utils_mod)
 
 
 def test_utils_reexports_is_worker():
@@ -212,3 +215,57 @@ def test_worker_logging_uses_js_console_without_touching_window(monkeypatch: pyt
         monkeypatch.undo()
         importlib.reload(env_mod)
         importlib.reload(logging_mod)
+        import webcompy.utils as utils_mod
+
+        importlib.reload(utils_mod)
+
+
+def test_utils_reexports_is_live_client():
+    import webcompy.utils as utils_mod
+
+    assert "is_live_client" in utils_mod.__all__
+    assert utils_mod.is_live_client is env_mod.is_live_client
+
+
+def test_is_live_client_precedence(monkeypatch: pytest.MonkeyPatch):
+    assert env_mod.is_live_client() is False
+
+    env_mod._set_live_client_fallback(True)
+    try:
+        assert env_mod.is_live_client() is True
+
+        token_false = env_mod._live_client_cv.set(False)
+        try:
+            assert env_mod.is_live_client() is False
+            monkeypatch.setattr(env_mod, "ENVIRONMENT", "pyscript")
+            assert env_mod.is_live_client() is False
+        finally:
+            env_mod._live_client_cv.reset(token_false)
+
+        assert env_mod.is_live_client() is True
+    finally:
+        env_mod._set_live_client_fallback(False)
+
+    assert env_mod.is_live_client() is True
+
+    monkeypatch.setattr(env_mod, "ENVIRONMENT", "other")
+    assert env_mod.is_live_client() is False
+
+    token_true = env_mod._live_client_cv.set(True)
+    try:
+        assert env_mod.is_live_client() is True
+    finally:
+        env_mod._live_client_cv.reset(token_true)
+    assert env_mod.is_live_client() is False
+
+
+def test_reload_preserves_live_client_cv():
+    import webcompy.utils as utils_mod
+
+    cv_before = env_mod._live_client_cv
+    try:
+        reloaded = importlib.reload(env_mod)
+        assert reloaded._live_client_cv is cv_before
+    finally:
+        importlib.reload(env_mod)
+        importlib.reload(utils_mod)

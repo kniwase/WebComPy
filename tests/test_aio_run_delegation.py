@@ -272,3 +272,77 @@ class TestAioRunWorker:
             if task is None:
                 coro.close()
         assert task is None
+
+    @pytest.mark.asyncio
+    async def test_live_client_worker_delegates_to_scheduler_port(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        import webcompy.aio._aio as aio_mod
+        from webcompy.utils._environment import _live_client_cv
+
+        scheduler = ServerAsyncSchedulerPort()
+        scope = DIScope()
+        scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+        di_token = _active_di_scope.set(scope)
+        lc_token = _live_client_cv.set(True)
+        monkeypatch.setattr(aio_mod, "IS_WORKER", True)
+        try:
+            ran: list[str] = []
+
+            async def _job1() -> None:
+                ran.append("job1")
+
+            async def _job2() -> str:
+                ran.append("job2")
+                return "ok"
+
+            aio_mod._aio_run_worker(_job1())
+            task2 = aio_mod._aio_run_task(_job2())
+            assert task2 is not None
+            assert task2 in scheduler._registry
+            assert len(scheduler._registry) == 2
+
+            await scheduler.await_pending()
+            assert ran == ["job1", "job2"]
+            assert task2.result() == "ok"
+            assert scheduler._registry == []
+        finally:
+            _live_client_cv.reset(lc_token)
+            _active_di_scope.reset(di_token)
+
+    @pytest.mark.asyncio
+    async def test_non_live_client_worker_ignores_scheduler_and_logs_no_warning(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        import webcompy.aio._aio as aio_mod
+        from webcompy.utils._environment import _live_client_cv
+
+        scheduler = ServerAsyncSchedulerPort()
+        scope = DIScope()
+        scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+        di_token = _active_di_scope.set(scope)
+        lc_token = _live_client_cv.set(False)
+        monkeypatch.setattr(aio_mod, "IS_WORKER", True)
+        try:
+            ran: list[str] = []
+
+            async def _compute_job() -> None:
+                ran.append("compute")
+
+            with caplog.at_level(logging.WARNING, logger="uvicorn"):
+                aio_mod._aio_run_worker(_compute_job())
+                task = aio_mod._aio_run_task(_compute_job())
+
+            assert scheduler._registry == []
+            assert task is not None
+            assert task in aio_mod._aio_run_worker_tasks
+            assert not any("outside render context" in record.message for record in caplog.records)
+            await asyncio.gather(*list(aio_mod._aio_run_worker_tasks))
+            await asyncio.sleep(0)
+            assert ran == ["compute", "compute"]
+        finally:
+            _live_client_cv.reset(lc_token)
+            _active_di_scope.reset(di_token)

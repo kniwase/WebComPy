@@ -8,18 +8,19 @@ from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._dynamic import DynamicElement
 from webcompy.elements.types._text import TextElement
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 
 class ClientOnlyElement(DynamicElement):
-    """Element whose children render only in the browser environment.
+    """Element whose children render only in a live-client context.
 
     During server rendering and static generation the fallback generator
     (or an empty text node) is rendered instead; the children generator is
-    evaluated only when client-side rendering and hydration run.
+    evaluated only when client-side rendering or hydration runs in an
+    active live-client context.
 
     Args:
-        children: Zero-argument callable producing the browser-only children.
+        children: Zero-argument callable producing the live-client children.
         fallback: Zero-argument callable producing server-side placeholder
             children.
 
@@ -32,7 +33,7 @@ class ClientOnlyElement(DynamicElement):
     ) -> None:
         self._children_generator = children
         self._fallback_generator = fallback
-        self._is_client = ENVIRONMENT == "pyscript"
+        self._is_client = is_live_client()
         super().__init__()
 
     def _on_set_parent(self):

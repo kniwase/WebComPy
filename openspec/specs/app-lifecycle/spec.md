@@ -217,13 +217,18 @@ All server-side rendering entry points (`generate_html()` in `webcompy_server._h
 
 ### Requirement: app._hydrate shall remain environment-guarded as defense-in-depth
 
-`WebComPyApp.__init__` SHALL set `self._hydrate = self._config.hydrate and ENVIRONMENT == "pyscript"`. This guard remains in place as a defense-in-depth measure. The `AsyncSchedulerPort` provides the primary structural guarantee (task completion before disposal), and the environment guard ensures hydration-related scheduling is never attempted on the server even if the port's drain is bypassed.
+`WebComPyApp._hydrate` SHALL dynamically evaluate `bool(self._config.hydrate and is_live_client())` (supporting test override assignment). Alongside `AsyncSchedulerPort` completion-before-disposal, this defense-in-depth guard prevents hydration scheduling during SSR, SSG, `TestRenderer`, or compute `WorkerServer` runs even if the scheduler drain is bypassed.
 
 #### Scenario: Hydration disabled on server
-- **WHEN** a `WebComPyApp` is created in a non-pyscript environment with `WebComPyAppConfig(hydrate=True)`
+- **WHEN** a `WebComPyApp` renders outside a live-client context (`is_live_client() == False`) with `WebComPyAppConfig(hydrate=True)`
 - **THEN** `app._hydrate` SHALL be `False`
 - **AND** `AppDocumentRoot._render()` SHALL skip the `_hydrate_node()` recursion
-- **AND** all children SHALL be rendered via the synchronous `await child._render()` path
+- **AND** all children SHALL be rendered via the `await child._render()` path
+
+#### Scenario: Hydration enabled inside a live-client RenderContext
+- **WHEN** the same `WebComPyApp` renders inside a `RenderContext` where `is_live_client()` is `True` with `WebComPyAppConfig(hydrate=True)`
+- **THEN** `app._hydrate` SHALL evaluate to `True`
+- **AND** `AppDocumentRoot._render()` SHALL execute the `_hydrate_node()` adoption pass before `await child._render()`
 
 ### Requirement: Browser startup shall register named custom elements before hydration
 

@@ -202,10 +202,15 @@ def fake_document(fake_browser):
 @pytest.fixture(autouse=True)
 def reset_di_scope():
     from webcompy.components._generator import _all_component_generators
+    from webcompy.utils._environment import _live_client_cv, _set_live_client_fallback
 
     saved = _all_component_generators[:]
     _all_component_generators.clear()
+    _live_client_cv.set(None)
+    _set_live_client_fallback(False)
     yield
+    _live_client_cv.set(None)
+    _set_live_client_fallback(False)
     _all_component_generators.clear()
     _all_component_generators.extend(saved)
 

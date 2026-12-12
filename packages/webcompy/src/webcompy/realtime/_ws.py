@@ -20,7 +20,7 @@ from webcompy.realtime._registry import (
     _ws_send,
 )
 from webcompy.signal import Signal
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 if TYPE_CHECKING:
     from webcompy.realtime._typed import TypedWebSocketHandle
@@ -298,7 +298,7 @@ def use_websocket(
     share a single underlying connection. The first subscriber's reconnection
     parameters apply to the shared connection.
 
-    Outside the browser, a connection is opened only when the resolved
+    Outside live-client contexts, a connection is opened only when the resolved
     ``WebSocketPort`` is a real implementation (e.g., a testing fake); with
     the server no-op port (or no port at all) an immediately-finished empty
     handle with ``state == CLOSED`` is returned and a warning is emitted.
@@ -385,7 +385,7 @@ def use_websocket(
     if port is None:
         warnings.warn(_NO_PORT_MSG, UserWarning, stacklevel=2)
         return _wrap(_build_ssr_handle())
-    if ENVIRONMENT != "pyscript" and getattr(port, "noop", False):
+    if not is_live_client() and getattr(port, "noop", False):
         warnings.warn(_SSR_MSG, UserWarning, stacklevel=2)
         return _wrap(_build_ssr_handle())
     registry = _get_or_create_registry()

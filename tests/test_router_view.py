@@ -802,7 +802,7 @@ class TestRouterViewInFlightNavigation:
         from webcompy.elements import Teleport
 
         gate_b = asyncio.Event()
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         def _has_attr(root, name: str, value: str) -> bool:
             if getattr(root, "getAttribute", None) and root.getAttribute(name) == value:

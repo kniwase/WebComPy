@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.components._component import (
@@ -34,7 +34,8 @@ from webcompy.elements.types._teleport import _TeleportTargetRegistry
 from webcompy.exception import WebComPyException
 from webcompy.hydration._report import HydrationMismatchRecord, HydrationReporter
 from webcompy.router import Router
-from webcompy.utils import ENVIRONMENT
+from webcompy.utils import ENVIRONMENT, is_live_client
+from webcompy.utils._environment import _live_client_cv, _set_live_client_fallback
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -76,6 +77,8 @@ class RenderContext(ABC):
     Attributes:
         hydration_report: Hydration mismatch records collected during
             this render.
+        is_live_client: Whether this context drives a live interactive
+            client session rather than SSR, SSG, or headless testing.
         routes: Routes exposed by the context's router, or ``None``
             when there is no router.
         router_mode: Mode of the context's router, or ``None`` when
@@ -90,10 +93,22 @@ class RenderContext(ABC):
 
     """
 
+    _is_live_client: ClassVar[bool] = False
     _root: AppDocumentRoot | None
     _di_scope: DIScope | None
     _component_store: ComponentStore | None
     _router: Router | None
+
+    @property
+    def is_live_client(self) -> bool:
+        """Return whether this context drives a live interactive client.
+
+        Returns:
+            ``True`` for browser or live-client worker contexts, ``False``
+            for server-side or headless test rendering contexts.
+
+        """
+        return self._is_live_client
 
     def __init__(
         self,
@@ -119,6 +134,11 @@ class RenderContext(ABC):
         self._prev_active_app_context: Any = None
         self._prev_render_context_cv: Any = None
         self._prev_active_di_scope: DIScope | None = None
+        self._prev_live_client_cv: bool | None = None
+        self._active_app_token: Any = None
+        self._render_context_cv_token: Any = None
+        self._di_scope_token: Any = None
+        self._live_client_token: Any = None
         self._initial_theme = initial_theme
         self._cookie_header = cookie_header or ""
 
@@ -152,14 +172,17 @@ class RenderContext(ABC):
         self._active_app_token = _active_app_context.set(self)
         self._prev_render_context_cv = self._app._render_context_cv.get()
         self._render_context_cv_token = self._app._render_context_cv.set(self)
+        self._prev_live_client_cv = _live_client_cv.get()
+        self._live_client_token = _live_client_cv.set(self.is_live_client)
 
         completed = False
         try:
-            if ENVIRONMENT == "pyscript":
+            if self.is_live_client:
                 self._prev_app_instance = _get_app_instance()
                 self._prev_app_di_scope = _get_app_di_scope()
                 _set_app_di_scope(self._di_scope)
                 _set_app_instance(self)
+                _set_live_client_fallback(True)
 
             self._register_ports()
 
@@ -174,7 +197,7 @@ class RenderContext(ABC):
 
             theme_value = self._initial_theme
             if theme_value is None:
-                if ENVIRONMENT == "pyscript":
+                if is_live_client():
                     from webcompy.ui.theme._cookie import read_theme_cookie_value
 
                     theme_value = read_theme_cookie_value()
@@ -191,7 +214,7 @@ class RenderContext(ABC):
                     theme_value = Theme.SYSTEM
             initial_for_manager = theme_value
             pending_theme: Any = None
-            if ENVIRONMENT == "pyscript" and self._app._hydrate and self._initial_theme is None:
+            if is_live_client() and self._app._hydrate and self._initial_theme is None:
                 from webcompy.ports._keys import DOM_PORT_KEY
 
                 dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
@@ -560,21 +583,56 @@ class RenderContext(ABC):
                 cur = nxt
             return None
 
+        di_scope = self._di_scope
+        root = self._root
+        if root is not None and di_scope is not None:
+            cleanup_di_token = _active_di_scope.set(di_scope)
+            cleanup_lc_token = _live_client_cv.set(self.is_live_client)
+            try:
+                root._head_element._cleanup_consumers()
+            finally:
+                _live_client_cv.reset(cleanup_lc_token)
+                _active_di_scope.reset(cleanup_di_token)
+
         if _active_app_context.get() is self:
-            _active_app_context.reset(self._active_app_token)
+            if self._active_app_token is not None:
+                try:
+                    _active_app_context.reset(self._active_app_token)
+                except (RuntimeError, ValueError):
+                    _active_app_context.set(self._prev_active_app_context)
             cur = _active_app_context.get()
             live = _next_live_ctx(cur)
             if live is not cur:
                 _active_app_context.set(live)
+            if live is not None:
+                _live_client_cv.set(live.is_live_client)
+            else:
+                outermost = self
+                walk = cur
+                while walk is not None and getattr(walk, "_disposed", False):
+                    outermost = walk
+                    nxt = getattr(walk, "_prev_active_app_context", None)
+                    if nxt is None:
+                        nxt = getattr(walk, "_prev_app_instance", None)
+                    walk = nxt
+                if outermost is self and self._live_client_token is not None:
+                    try:
+                        _live_client_cv.reset(self._live_client_token)
+                    except (RuntimeError, ValueError):
+                        _live_client_cv.set(self._prev_live_client_cv)
+                else:
+                    _live_client_cv.set(getattr(outermost, "_prev_live_client_cv", None))
         if self._app._render_context_cv.get() is self:
-            self._app._render_context_cv.reset(self._render_context_cv_token)
+            if self._render_context_cv_token is not None:
+                try:
+                    self._app._render_context_cv.reset(self._render_context_cv_token)
+                except (RuntimeError, ValueError):
+                    self._app._render_context_cv.set(self._prev_render_context_cv)
             cur = self._app._render_context_cv.get()
             live = _next_live_render_ctx(cur)
             if live is not cur:
                 self._app._render_context_cv.set(live)
         self._restore_browser_fallback()
-        di_scope = self._di_scope
-        root = self._root
         assert di_scope is not None
         active_di = _active_di_scope.get(None)
         node = active_di
@@ -599,8 +657,6 @@ class RenderContext(ABC):
                 dispose_fn()
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
-        if root is not None:
-            root._head_element._cleanup_consumers()
         self._post_hydration_callbacks.clear()
         self._root = None
         self._di_scope = None
@@ -608,25 +664,34 @@ class RenderContext(ABC):
         self._router = None
 
     def _restore_browser_fallback(self) -> None:
-        """Restore the previous PyScript fallback when disposing the current one.
+        """Restore the previous live-client fallback when disposing the current one.
 
-        The module-level app fallbacks (``_app_instance`` / ``_app_di_scope``)
-        hold only the most recently created context. When a context that is no
-        longer the current fallback is disposed, the surviving fallback is left
-        untouched. When the disposed context IS the current fallback, the
-        previously registered context (walking past any already-disposed
-        contexts) is restored so overlapping browser contexts keep working after
-        disposal in any order.
+        The module-level fallbacks (``_app_instance``, ``_app_di_scope``, and
+        the live-client fallback flag) hold only the most recently created live
+        context. When a context that is no longer the current fallback is
+        disposed, the surviving fallback is left untouched. When the disposed
+        context IS the current fallback (or still holds ``_app_di_scope``),
+        the previously registered context (walking past any already-disposed
+        contexts) is restored so overlapping live-client contexts keep working
+        after disposal in any order.
         """
-        if _get_app_instance() is not self:
+        is_current_app = _get_app_instance() is self
+        is_current_scope = self._di_scope is not None and _get_app_di_scope() is self._di_scope
+        if not is_current_app and not is_current_scope:
             return
         candidate = self._prev_app_instance
         candidate_scope = self._prev_app_di_scope
         while candidate is not None and getattr(candidate, "_disposed", False):
             candidate_scope = candidate._prev_app_di_scope
             candidate = candidate._prev_app_instance
-        _set_app_instance(candidate)
-        _set_app_di_scope(candidate_scope)
+        if is_current_app:
+            _set_app_instance(candidate)
+            _set_app_di_scope(candidate_scope)
+            _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))
+        else:
+            _set_app_di_scope(candidate_scope)
+            if _get_app_instance() is None:
+                _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))
 
     def _check_disposed(self) -> None:
         if self._disposed:
@@ -677,6 +742,8 @@ class RenderContext(ABC):
 
 
 class BrowserRenderContext(RenderContext):
+    _is_live_client: ClassVar[bool] = True
+
     def _register_ports(self) -> None:
         from webcompy.di._keys import RPC_MIDDLEWARE_KEY
         from webcompy.ports._browser._async_scheduler import BrowserAsyncSchedulerPort

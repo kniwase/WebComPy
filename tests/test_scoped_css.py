@@ -117,7 +117,7 @@ class TestScopedCssSSGOutput:
 class TestHeadElementBrowserPath:
     @pytest.mark.asyncio
     async def test_hidden_rule_injected_into_head(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -161,7 +161,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_per_component_styles_injected(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -210,7 +210,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_no_style_for_empty_scoped_style(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -247,7 +247,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_reconcile_idempotent_no_duplicates(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -291,7 +291,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_default_rule_precedes_component_styles(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -356,7 +356,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_default_rule_precedes_component_styles_when_only_cid_present(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -405,7 +405,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_default_rule_appends_when_no_component_styles(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -436,7 +436,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_default_rule_position_stable_across_renders(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -488,7 +488,7 @@ class TestHeadElementBrowserPath:
 
     @pytest.mark.asyncio
     async def test_noop_when_not_pyscript(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "server")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "server")
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentGenerator, ComponentStore

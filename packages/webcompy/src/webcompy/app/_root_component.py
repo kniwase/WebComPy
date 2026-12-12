@@ -27,7 +27,7 @@ from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY, HOST_PO
 from webcompy.router._keys import RouterKey
 from webcompy.router._router import Router
 from webcompy.signal import Computed
-from webcompy.utils import ENVIRONMENT
+from webcompy.utils import is_live_client
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -153,7 +153,7 @@ class AppDocumentRoot(Component):
                 on_after()
             if self._app:
                 self._app._record_phase("run_done")
-            if ENVIRONMENT == "pyscript":
+            if is_live_client():
                 _dom = inject(DOM_PORT_KEY)
                 ctx = _resolve_active_render_context(self._app)
                 if ctx is not None and self._app:
@@ -214,12 +214,12 @@ class AppDocumentRoot(Component):
             if ctx is not None:
                 ctx._hydration_in_progress = False
                 ctx._hydration_payload_closed = True
-            if ENVIRONMENT != "pyscript":
+            if not is_live_client():
                 _active_di_scope.reset(token)
 
     def _init_node(self) -> DOMNode:
         selector = self._selector or (self._app.config.selector if self._app else "#webcompy-app")
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             node = inject(DOM_PORT_KEY).query_selector(selector)
             if node is None:
                 from webcompy.exception import WebComPyException as _WCE
@@ -260,7 +260,7 @@ class AppDocumentRoot(Component):
             )
 
     def _mount_node(self):
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             return
         super()._mount_node()
 

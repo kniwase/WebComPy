@@ -212,7 +212,7 @@ class TestDynamicChildMaterialization:
 
 class TestDynamicChildHydration:
     def test_client_only_hydration_reindexes_following_sibling(self, fake_browser_full, monkeypatch):
-        monkeypatch.setattr("webcompy.elements.types._client_only.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         parent = _FakeRootElement("div", {}, {}, None, None)
         parent._node_cache = FakeDOMNode("div")

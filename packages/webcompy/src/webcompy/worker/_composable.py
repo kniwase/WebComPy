@@ -10,7 +10,7 @@ from webcompy.di import inject
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
 from webcompy.ports._keys import WORKER_PORT_KEY
 from webcompy.ports._worker import WorkerPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 from webcompy.worker._client import WorkerClient, _WorkerSession
 from webcompy.worker._definition import WebWorker
 
@@ -102,13 +102,14 @@ class _WorkerClientPool:
 def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient:
     """Acquire a :class:`WorkerClient` scoped to the active component lifecycle.
 
-    Inside the browser (or under an in-process test port), resolves
+    Inside a live-client context (or under an in-process test port), resolves
     ``WORKER_PORT_KEY`` from the active ``RenderContext``. When ``shared=True``
     (default), sibling components in the same ``RenderContext`` share a single
     reference-counted worker connection until the last handle closes or the
     render context disposes. When ``shared=False``, a dedicated worker
     connection is opened for the caller and closed on component destruction.
-    During SSR with a no-op port, returns a closed non-spawning client handle.
+    Outside live-client contexts with a no-op port (such as SSR), returns a
+    closed non-spawning client handle.
 
     Args:
         worker: :class:`WebWorker` declaration to connect to.
@@ -128,7 +129,7 @@ def use_worker(worker: WebWorker, *, shared: bool = True) -> WorkerClient:
     if port is None:
         warnings.warn(_NO_PORT_WORKER_MSG, UserWarning, stacklevel=2)
         return WorkerClient._ssr_handle(worker.rpc)
-    if ENVIRONMENT != "pyscript" and getattr(port, "noop", False):
+    if not is_live_client() and getattr(port, "noop", False):
         warnings.warn(_SSR_WORKER_MSG, UserWarning, stacklevel=2)
         return WorkerClient._ssr_handle(worker.rpc)
 

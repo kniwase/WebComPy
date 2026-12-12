@@ -127,26 +127,28 @@ The framework SHALL provide `WebComPyAppConfig`, `WebComPyBuildConfig`, and `Web
 - **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(), profile=True)`
 - **THEN** a `TypeError` SHALL be raised
 
-### Requirement: hydrate config field is effective only in the pyscript environment
-The `hydrate` field of `WebComPyAppConfig` SHALL be effective only when the framework runs in the `pyscript` environment. `WebComPyApp.__init__` SHALL compute `self._hydrate = self._config.hydrate and ENVIRONMENT == "pyscript"`. In the `pyscript` environment, `self._hydrate` SHALL equal the user-supplied config value. In any other environment, `self._hydrate` SHALL be `False` regardless of the user-supplied config value.
+### Requirement: hydrate config field is effective only in live-client contexts
+The `hydrate` field of `WebComPyAppConfig` SHALL take effect only when `webcompy.utils.is_live_client()` is `True` (unless explicitly overridden on `app._hydrate` in tests). `WebComPyApp._hydrate` SHALL evaluate `bool(self._config.hydrate and is_live_client())` dynamically instead of snapshotting in `__init__`, returning `bool(self._config.hydrate)` when live and `False` otherwise.
 
-#### Scenario: `hydrate=True` in pyscript environment
-- **WHEN** the framework runs in `pyscript` and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)
+#### Scenario: `hydrate=True` in a live-client context
+- **WHEN** `is_live_client()` is `True` (on the PyScript main thread or inside a live-client `RenderContext`) and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)
 - **THEN** `WebComPyApp._hydrate` SHALL be `True`
-- **AND** `AppDocumentRoot._render()` SHALL call `child._hydrate_node()` and adopt prerendered DOM nodes in the browser
+- **AND** `AppDocumentRoot._render()` SHALL call `child._hydrate_node()` and adopt prerendered DOM nodes
 
-#### Scenario: `hydrate=True` in server environment (SSG / dev server SSR)
-- **WHEN** the framework runs in a non-`pyscript` environment (e.g. `webcompy generate`, `webcompy start` SSR handler) and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)
+#### Scenario: `hydrate=True` in server environment (SSG / dev server SSR) or compute worker
+- **WHEN** `is_live_client()` is `False` (during `webcompy generate`, `webcompy start` SSR, `TestRenderer`, or compute `WorkerServer`) and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)
 - **THEN** `WebComPyApp._hydrate` SHALL be `False`
 - **AND** `AppDocumentRoot._render()` SHALL skip the `child._hydrate_node()` recursion
-- **AND** all children SHALL be rendered via the synchronous `for child in self._children: await child._render()` path
-- **AND** the generated HTML SHALL contain the full subtree content (e.g. `HomePage` DIV's children are non-empty in SSG output)
+- **AND** all children SHALL be rendered via `for child in self._children: await child._render()`
 
-#### Scenario: `hydrate=False` in pyscript environment
-- **WHEN** the framework runs in `pyscript` and the developer configures `WebComPyAppConfig(hydrate=False)`
+#### Scenario: `hydrate=False` in a live-client context
+- **WHEN** `is_live_client()` is `True` and the developer configures `WebComPyAppConfig(hydrate=False)`
 - **THEN** `WebComPyApp._hydrate` SHALL be `False`
-- **AND** `AppDocumentRoot._render()` SHALL skip the `child._hydrate_node()` recursion
-- **AND** the browser re-renders the entire DOM from scratch
+- **AND** `AppDocumentRoot._render()` SHALL skip the `child._hydrate_node()` recursion and render the DOM from scratch
+
+#### Scenario: Module-level `WebComPyApp` imported before entering a worker live-client RenderContext
+- **WHEN** `app = WebComPyApp(root_component=Root)` is instantiated at module import time while `ENVIRONMENT == "other"` and `is_live_client()` is `False`, and a `RenderContext` with `is_live_client == True` subsequently mounts `app`
+- **THEN** `app._hydrate` SHALL evaluate to `False` outside the context and `True` inside the live-client `RenderContext` without mutating shared `WebComPyApp` state
 
 ### Requirement: SSR/SSG generated HTML shall use selector from config
 The SSR and SSG HTML generators SHALL use `app.config.selector` to determine the mount div ID. The generated `<div>` element SHALL use the ID from the selector (without the `#` prefix).

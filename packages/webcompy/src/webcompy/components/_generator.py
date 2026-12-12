@@ -401,9 +401,9 @@ class ComponentGenerator(Generic[PropsType]):
 
     def _inject_scoped_style_if_new(self) -> None:
         from webcompy.di import inject
-        from webcompy.utils import ENVIRONMENT
+        from webcompy.utils import is_live_client
 
-        if ENVIRONMENT != "pyscript":
+        if not is_live_client():
             return
         css = self.scoped_style
         if not css:

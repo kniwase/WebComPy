@@ -10,7 +10,7 @@ from traceback import TracebackException
 from typing import Any, Generic, ParamSpec, TypeAlias, TypeVar
 
 from webcompy import logging
-from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
+from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER, is_live_client
 
 AsyncResolver: TypeAlias = Callable[[Coroutine[Any, Any, Any]], None]
 
@@ -49,6 +49,14 @@ def _aio_run_browser(coro: Coroutine[Any, Any, Any]) -> None:
 
 
 def _aio_run_worker(coro: Coroutine[Any, Any, Any]) -> None:
+    if is_live_client():
+        from webcompy.di import inject
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+        scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+        if scheduler is not None:
+            scheduler.schedule(coro)
+            return
     task = asyncio.ensure_future(coro)
     _aio_run_worker_tasks.append(task)
     task.add_done_callback(lambda t, _tasks=_aio_run_worker_tasks: _tasks.remove(t) if t in _tasks else None)
@@ -80,6 +88,13 @@ def _aio_run_task(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
     that must be cancellable shall be scheduled through this helper.
     """
     if IS_WORKER:
+        if is_live_client():
+            from webcompy.di import inject
+            from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+            scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+            if scheduler is not None:
+                return scheduler.schedule(coro)
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:

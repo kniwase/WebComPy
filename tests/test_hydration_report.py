@@ -126,7 +126,6 @@ def test_excess_prerendered_nodes_yield_single_node_count_record(hydration_windo
 class TestHydrationWindowClose:
     @staticmethod
     def _make_root(monkeypatch, ctx, *, on_after=None):
-        from webcompy.app import _root_component as rc
         from webcompy.app._root_component import AppDocumentRoot
         from webcompy.di._keys import _ROUTER_KEY
         from webcompy.di._scope import DIScope
@@ -138,7 +137,7 @@ class TestHydrationWindowClose:
         )
         from webcompy_testing import FakeAsyncSchedulerPort
 
-        monkeypatch.setattr(rc, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
 
         scope = DIScope()
         scope.provide(DOM_PORT_KEY, MagicMock(query_selector=lambda *a, **k: None))

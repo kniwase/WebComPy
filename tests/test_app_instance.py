@@ -336,17 +336,25 @@ class TestHtmlAttrs:
         assert "class" not in ctx._root._head_element._html_attrs
         ctx.dispose()
 
-    def test_consumer_destroy_called_when_overwriting_computed(self, monkeypatch):
+    def test_consumer_destroy_called_when_overwriting_computed(self):
+        from webcompy.ports._keys import DOM_PORT_KEY
         from webcompy.signal import Signal, use_computed
+        from webcompy_server import ServerRenderContext
 
-        app = _make_app()
         mock_dom = MagicMock()
         mock_dom.query_selector = MagicMock(return_value=MagicMock())
-        from webcompy.ports._keys import DOM_PORT_KEY
+
+        class _LiveClientCtx(ServerRenderContext):
+            _is_live_client = True
+
+            def _register_ports(self) -> None:
+                super()._register_ports()
+                self._di_scope.provide(DOM_PORT_KEY, mock_dom)
+
+        app = _make_app()
+        app._render_context_class = _LiveClientCtx
 
         ctx = app.create_render_context()
-        ctx.di_scope.provide(DOM_PORT_KEY, mock_dom)
-        monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
 
         theme = Signal("light")
         c = use_computed(lambda: theme.value)

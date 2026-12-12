@@ -181,9 +181,9 @@ class Context(Generic[PropsType]):
             style._bind(self._generator._id, host_tag=self._generator.custom_element_name)
             self._generator._reactive_styles.append(style)
 
-        from webcompy.utils import ENVIRONMENT
+        from webcompy.utils import is_live_client
 
-        if ENVIRONMENT == "pyscript":
+        if is_live_client():
             from webcompy.components._hooks import on_before_destroy
             from webcompy.di import inject
             from webcompy.ports._keys import DOM_PORT_KEY

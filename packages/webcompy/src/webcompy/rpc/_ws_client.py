@@ -27,7 +27,7 @@ from webcompy.rpc._stream import (
     _decode_stream_item,
 )
 from webcompy.signal import Signal
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 if TYPE_CHECKING:
     from webcompy.realtime import WebSocketHandle
@@ -171,8 +171,9 @@ class RpcWsClient:
     ``RpcSubscription`` async iterator that automatically rejoins with the
     last received cursor after reconnects. Optional application-level heartbeat
     detects dead connections and forces an abnormal close so the reconnect
-    loop engages. Browser-runtime only: outside the browser a warning is
-    emitted and no socket work is performed.
+    loop engages. Live-client runtime (or non-no-op port): outside
+    live-client contexts without a real socket port a warning is emitted and
+    no socket work is performed.
 
     Create the client inside component setup so its subscriptions and the
     shared socket are released automatically on component destroy. When the
@@ -228,7 +229,7 @@ class RpcWsClient:
         self._handle: WebSocketHandle | None = None
         self._closed_state: Signal[ConnectionState] = Signal(ConnectionState.CLOSED)
         port = inject(WEBSOCKET_PORT_KEY, default=None)
-        if port is None or (ENVIRONMENT != "pyscript" and getattr(port, "noop", False)):
+        if port is None or (not is_live_client() and getattr(port, "noop", False)):
             warnings.warn(_SSR_MSG, UserWarning, stacklevel=2)
             self._ssr = True
             return

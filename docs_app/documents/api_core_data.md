@@ -1484,7 +1484,7 @@ The handle is an `AsyncIterator[SSEvent]` yielding every received event in arriv
 
 With the default `method="GET"` the connection is opened through the browser-native `EventSource` API. Any other non-empty `method` opens a fetch-based connection through the framework's streaming fetch capability, sending `body` as the request body and `headers` as request headers. Fetch-based connections are keyed by `(url, method, body, normalized headers)` and filter event types per subscriber without reopening.
 
-Outside the browser, a connection is opened only when the resolved `EventSourcePort` (GET) or `FetchPort` (non-GET) is a real implementation (e.g., a testing fake); with the server no-op port (or no port at all) an immediately-finished empty handle with `state == CLOSED` is returned and a warning is emitted.
+Outside live-client contexts, a connection is opened only when the resolved `EventSourcePort` (GET) or `FetchPort` (non-GET) is a real implementation (e.g., a testing fake); with the server no-op port (or no port at all) an immediately-finished empty handle with `state == CLOSED` is returned and a warning is emitted.
 
 **Args:**
 
@@ -1528,7 +1528,7 @@ The handle is an `AsyncIterator[str]` yielding every received text message in ar
 
 Subscriptions with the same URL and subprotocols inside one app DI scope share a single underlying connection. The first subscriber's reconnection parameters apply to the shared connection.
 
-Outside the browser, a connection is opened only when the resolved `WebSocketPort` is a real implementation (e.g., a testing fake); with the server no-op port (or no port at all) an immediately-finished empty handle with `state == CLOSED` is returned and a warning is emitted.
+Outside live-client contexts, a connection is opened only when the resolved `WebSocketPort` is a real implementation (e.g., a testing fake); with the server no-op port (or no port at all) an immediately-finished empty handle with `state == CLOSED` is returned and a warning is emitted.
 
 When `message_type` is a dataclass type, the handle becomes an `AsyncIterator[T]` and `.send()` accepts instances of `T`: each text frame is a JSON object carrying the payload fields plus the `__webcompy_transfer_meta__` member (typed-response body wire mode), and metadata-typed fields are restored on receive. Frames that fail JSON parsing, type-tag validation, or schema reconstruction are skipped and surfaced on `.last_error` (a `Signal[Exception | None]`) with a warning; the subscription and connection survive. Reconstruction uses `strict=True` by default (rejecting unknown or missing fields), or `strict=False` for lenient coercion. Custom types can be registered via `register_realtime_type_handler` within the app DI scope.
 
@@ -1678,7 +1678,7 @@ Key: `webcompy.worker._composable:use_worker` · Exports: `from webcompy import 
 
 Acquire a `WorkerClient` scoped to the active component lifecycle.
 
-Inside the browser (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a single reference-counted worker connection until the last handle closes or the render context disposes. When `shared=False`, a dedicated worker connection is opened for the caller and closed on component destruction. During SSR with a no-op port, returns a closed non-spawning client handle.
+Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a single reference-counted worker connection until the last handle closes or the render context disposes. When `shared=False`, a dedicated worker connection is opened for the caller and closed on component destruction. Outside live-client contexts with a no-op port (such as SSR), returns a closed non-spawning client handle.
 
 **Args:**
 

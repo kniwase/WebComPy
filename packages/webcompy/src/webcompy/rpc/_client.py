@@ -25,7 +25,7 @@ from webcompy.rpc._middleware import (
 )
 from webcompy.rpc._registry import ProcedureRegistry
 from webcompy.rpc._stream import RpcStream, _decode_stream_item
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 T = TypeVar("T")
 
@@ -166,7 +166,7 @@ def _stream_impl(
 ) -> RpcStream[Any]:
     registry = _registry_or_error()
     fetch_port = inject(FETCH_PORT_KEY, default=None)
-    if fetch_port is None or (ENVIRONMENT != "pyscript" and getattr(fetch_port, "noop", False)):
+    if fetch_port is None or (not is_live_client() and getattr(fetch_port, "noop", False)):
         warnings.warn(_SSR_STREAM_MSG, UserWarning, stacklevel=2)
         return RpcStream(closed=True)
     holder: dict[str, Any] = {}

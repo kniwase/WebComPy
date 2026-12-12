@@ -70,13 +70,13 @@ class ClientOnlyElement(DynamicElement):
 
 Key: `webcompy.elements.types._client_only:ClientOnlyElement` · Exports: `from webcompy.elements import ClientOnlyElement`, `from webcompy.elements.types import ClientOnlyElement`
 
-Element whose children render only in the browser environment.
+Element whose children render only in a live-client context.
 
-During server rendering and static generation the fallback generator (or an empty text node) is rendered instead; the children generator is evaluated only when client-side rendering and hydration run.
+During server rendering and static generation the fallback generator (or an empty text node) is rendered instead; the children generator is evaluated only when client-side rendering or hydration runs in an active live-client context.
 
 **Args:**
 
-- `children`: Zero-argument callable producing the browser-only children.
+- `children`: Zero-argument callable producing the live-client children.
 - `fallback`: Zero-argument callable producing server-side placeholder children.
 
 ### create_element
@@ -294,7 +294,7 @@ Key: `webcompy.elements._head:HeadElement` · Exports: `from webcompy.elements i
 
 Virtual element collecting document head content for an app.
 
-Aggregates the title, meta tags, links, scripts, and styles declared by the application and components, then renders them into the document `<head>` on the browser or as HTML strings during server rendering. Supported for direct configuration or via `app.head(...)`.
+Aggregates the title, meta tags, links, scripts, and styles declared by the application and components, then renders them into the document `<head>` in a live-client context or as HTML strings during server rendering. Supported for direct configuration or via `app.head(...)`.
 
 **Args:**
 

@@ -17,7 +17,7 @@ from webcompy_testing import TestRenderer, create_test_app, render_app_html
 
 @pytest.fixture
 def teleport_env(monkeypatch):
-    monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
 
 def _body_children_by_tag(body, tag: str) -> list:
@@ -1052,7 +1052,7 @@ class TestTeleportSSRHydrationRoundTrip:
         _mark_prerendered(page_div)
         dom_port._body.appendChild(page_div)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         p_before = Element("p", {"data-testid": "before"}, {}, None, [TextElement("before-marker")])
         teleport = Teleport({"to": "body"}, Element("div", {"id": "modal"}, {}, None, [TextElement("MODAL-SECRET")]))
@@ -1136,7 +1136,7 @@ class TestTeleportSSRHydrationRoundTrip:
         _mark_prerendered(page_div)
         dom_port._body.appendChild(page_div)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         text_before = TextElement("before-marker")
         teleport = Teleport({"to": "body"}, Element("div", {"id": "modal"}, {}, None, [TextElement("MODAL-SECRET")]))
@@ -1220,7 +1220,7 @@ class TestTeleportSSRHydrationRoundTrip:
         _mark_prerendered(page_div)
         dom_port._body.appendChild(page_div)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         text_before = TextElement("before-marker")
         teleport = Teleport({"to": "body"}, Element("div", {"id": "modal"}, {}, None, [TextElement("MODAL-SECRET")]))
@@ -1304,7 +1304,7 @@ class TestTeleportSSRHydrationRoundTrip:
         _mark_prerendered(page_div)
         dom_port._body.appendChild(page_div)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         text_before = TextElement("before-marker")
         teleport = Teleport({"to": "body"}, Element("div", {"id": "modal"}, {}, None, [TextElement("MODAL-SECRET")]))
@@ -1378,7 +1378,7 @@ class TestTeleportSSRHydrationRoundTrip:
         return page_div
 
     def _build_hydration_pair(self, monkeypatch, dom_port, page_div, props: dict, child_id: str, text: str):
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
         teleport = Teleport(props, Element("div", {"id": child_id}, {}, None, [TextElement(text)]))
         wrapper = Element("div", {}, {}, None, None)
         wrapper._node_cache = page_div
@@ -1421,7 +1421,7 @@ class TestTeleportSSRHydrationRoundTrip:
         self._install_manual_block(dom_port, 1, "body", "modal-b", "CONTENT-B")
         page_div = self._make_prerendered_page(dom_port)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         page_root = Element("div", {}, {}, None, None)
         page_root._node_cache = page_div
@@ -1472,7 +1472,7 @@ class TestTeleportSSRHydrationRoundTrip:
         dom_port._body.appendChild(payload)
         page_div = self._make_prerendered_page(dom_port)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         page_root = Element("div", {}, {}, None, None)
         page_root._node_cache = page_div
@@ -1560,7 +1560,7 @@ class TestTeleportSSRHydrationRoundTrip:
         self._install_manual_block(dom_port, 0, "body", "modal-a", "CONTENT-A")
         self._install_manual_block(dom_port, 1, "body", "modal-b", "CONTENT-B")
         page_div = self._make_prerendered_page(dom_port)
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         teleport_a = self._build_hydration_pair(monkeypatch, dom_port, page_div, {"to": "body"}, "x", "x")
         teleport_b = self._build_hydration_pair(monkeypatch, dom_port, page_div, {"to": "body"}, "y", "y")
@@ -1577,7 +1577,7 @@ class TestTeleportSSRHydrationRoundTrip:
         dom_port, _, _ = fake_browser_full
         self._install_manual_block(dom_port, 0, "body", "modal", "MODAL-SECRET")
         page_div = self._make_prerendered_page(dom_port)
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         teleport = self._build_hydration_pair(monkeypatch, dom_port, page_div, {"to": "body"}, "x", "x")
         teleport._remove_element(True, True)
@@ -1595,7 +1595,7 @@ class TestTeleportSSRHydrationRoundTrip:
         self._install_manual_block(dom_port, 0, "body", "modal-body", "CONTENT-BODY")
         self._install_manual_block(dom_port, 1, "#footer-root", "modal-footer", "CONTENT-FOOTER")
         page_div = self._make_prerendered_page(dom_port)
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         teleport = self._build_hydration_pair(monkeypatch, dom_port, page_div, {"to": "body"}, "x", "x")
         teleport._remove_element(True, True)
@@ -1746,7 +1746,7 @@ class TestTeleportLiveDOMAnchoring:
 
         proxy_port = _ProxyWrappedDOMPort(dom_port)
         _active_di_scope.get().provide(DOM_PORT_KEY, proxy_port)
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         root = Element("div", {}, {}, None, None)
         root._node_cache = _DistinctProxyDOMNode(page_div)
@@ -1819,7 +1819,7 @@ class TestTeleportLiveDOMAnchoring:
             n.__webcompy_prerendered_node__ = True
             page_div.appendChild(n)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
         root = Element("div", {}, {}, None, None)
         root._node_cache = page_div
         root._mounted = True
@@ -1917,7 +1917,7 @@ class TestTeleportLiveDOMAnchoring:
             n.__webcompy_prerendered_node__ = True
             page_div.appendChild(n)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
         root = Element("div", {}, {}, None, None)
         root._node_cache = page_div
         root._mounted = True
@@ -2004,7 +2004,7 @@ class TestTeleportLiveDOMAnchoring:
         for n in (foreign_text, foreign_script, foreign_div, foreign_br):
             body.appendChild(n)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
         root = Element("div", {}, {}, None, None)
         root._node_cache = FakeDOMNode("div")
         root._mounted = True
@@ -2115,7 +2115,7 @@ class TestTeleportLiveDOMAnchoring:
             n.__webcompy_prerendered_node__ = True
             body.appendChild(n)
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
         root = Element("div", {}, {}, None, None)
         root._node_cache = page_div
         root._mounted = True
@@ -2171,7 +2171,7 @@ class TestTeleportLiveDOMAnchoring:
         assert _is_null_dom_node(falsy_live) is False
         assert _same_dom_node(falsy_live, falsy_live) is True
 
-        monkeypatch.setattr("webcompy.elements.types._teleport.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
         root = Element("div", {}, {}, None, None)
         root._node_cache = FakeDOMNode("div")
         root._mounted = True

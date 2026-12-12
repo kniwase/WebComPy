@@ -229,7 +229,7 @@ class TestSuspenseErrorRouting:
 
     @pytest.mark.asyncio
     async def test_suspense_browser_error_routes_to_boundary(self, monkeypatch):
-        monkeypatch.setattr("webcompy.elements.types._suspense.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.elements.types._suspense.is_live_client", lambda: True)
 
         @define_component()
         async def AsyncCrashing(context):

@@ -282,7 +282,9 @@ class TestRenderer:
                 _TELEPORT_REGISTRY_KEY,
             )
             from webcompy.elements.types._teleport import _TeleportTargetRegistry
+            from webcompy.utils._environment import _live_client_cv
 
+            _live_client_cv.set(False)
             scope = DIScope(parent=parent_scope)
             fake_scheduler = FakeAsyncSchedulerPort()
             scope.provide(ASYNC_SCHEDULER_PORT_KEY, fake_scheduler)
