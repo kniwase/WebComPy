@@ -331,10 +331,17 @@ class TestWebComPyAppHydrate:
         from webcompy.app._app import WebComPyApp
         from webcompy.components._generator import define_component
         from webcompy.elements import html
+        from webcompy.ports._keys import DOM_PORT_KEY
         from webcompy_server._context import ServerRenderContext
+        from webcompy_testing import FakeBrowserDOMPort
 
         class _LiveCtx(ServerRenderContext):
             _is_live_client: ClassVar[bool] = True
+
+            def _register_ports(self) -> None:
+                super()._register_ports()
+                assert self._di_scope is not None
+                self._di_scope.provide(DOM_PORT_KEY, FakeBrowserDOMPort())
 
         @define_component()
         def HydrateRootDynamic(context):

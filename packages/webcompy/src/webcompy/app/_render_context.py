@@ -674,16 +674,24 @@ class RenderContext(ABC):
         contexts) is restored so overlapping browser contexts keep working after
         disposal in any order.
         """
-        if _get_app_instance() is not self:
-            return
-        candidate = self._prev_app_instance
-        candidate_scope = self._prev_app_di_scope
-        while candidate is not None and getattr(candidate, "_disposed", False):
-            candidate_scope = candidate._prev_app_di_scope
-            candidate = candidate._prev_app_instance
-        _set_app_instance(candidate)
-        _set_app_di_scope(candidate_scope)
-        _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))
+        if _get_app_instance() is self:
+            candidate = self._prev_app_instance
+            candidate_scope = self._prev_app_di_scope
+            while candidate is not None and getattr(candidate, "_disposed", False):
+                candidate_scope = candidate._prev_app_di_scope
+                candidate = candidate._prev_app_instance
+            _set_app_instance(candidate)
+            _set_app_di_scope(candidate_scope)
+            _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))
+        elif self._di_scope is not None and _get_app_di_scope() is self._di_scope:
+            candidate = self._prev_app_instance
+            candidate_scope = self._prev_app_di_scope
+            while candidate is not None and getattr(candidate, "_disposed", False):
+                candidate_scope = candidate._prev_app_di_scope
+                candidate = candidate._prev_app_instance
+            _set_app_di_scope(candidate_scope)
+            if _get_app_instance() is None:
+                _set_live_client_fallback(bool(candidate is not None and candidate.is_live_client))
 
     def _check_disposed(self) -> None:
         if self._disposed:

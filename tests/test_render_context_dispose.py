@@ -3,17 +3,23 @@ from __future__ import annotations
 import contextvars
 from typing import ClassVar
 
-from webcompy.components._component import _active_app_context, _get_app_instance
+from webcompy.components._component import _active_app_context, _get_app_instance, _set_app_instance
 from webcompy.components._generator import define_component
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
+from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.utils import is_live_client
 from webcompy.utils._environment import _get_live_client_fallback, _live_client_cv
 from webcompy_server._context import ServerRenderContext
-from webcompy_testing import TestRenderer, create_test_app
+from webcompy_testing import FakeBrowserDOMPort, TestRenderer, create_test_app
 
 
 class _LiveClientServerRenderContext(ServerRenderContext):
     _is_live_client: ClassVar[bool] = True
+
+    def _register_ports(self) -> None:
+        super()._register_ports()
+        assert self._di_scope is not None
+        self._di_scope.provide(DOM_PORT_KEY, FakeBrowserDOMPort())
 
 
 @define_component()
@@ -185,6 +191,21 @@ class TestBrowserFallbackRestore:
         ctx2 = app.create_render_context()
         ctx1.dispose()
         ctx2.dispose()
+        assert _get_app_instance() is None
+        assert _get_app_di_scope() is None
+        assert _get_live_client_fallback() is False
+        assert is_live_client() is False
+
+    def test_disposing_after_manual_app_instance_clear_clears_di_scope_and_fallback(self):
+        app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
+        ctx = app.create_render_context()
+        assert _get_app_di_scope() is ctx._di_scope
+        assert _get_live_client_fallback() is True
+
+        _set_app_instance(None)
+        ctx.dispose()
+
         assert _get_app_instance() is None
         assert _get_app_di_scope() is None
         assert _get_live_client_fallback() is False

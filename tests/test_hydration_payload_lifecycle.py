@@ -463,11 +463,9 @@ class TestRenderClosesPayloadViaFallback:
             await real_sleep(0)
 
         monkeypatch.setattr(asyncio, "sleep", _spy_sleep)
-        _set_app_instance(ctx)
         try:
             await ctx._root.render()
         finally:
-            _set_app_instance(None)
             ctx.dispose()
         assert ctx._hydration_payload_closed is True
         assert closed_state_when_fade_starts
