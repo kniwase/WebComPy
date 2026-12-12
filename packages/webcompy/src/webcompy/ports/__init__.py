@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
     from webcompy.ports._transition import TransitionPort
     from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
-    from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
+    from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ASYNC_SCHEDULER_PORT_KEY": ("._keys", "ASYNC_SCHEDULER_PORT_KEY"),
@@ -82,6 +82,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "HostPort": ("._host", "HostPort"),
     "MarkdownPort": ("._markdown", "MarkdownPort"),
     "MediaQueryPort": ("._media_query", "MediaQueryPort"),
+    "PeerChannelRequest": ("._worker", "PeerChannelRequest"),
     "ResourceNotFoundError": ("._resource", "ResourceNotFoundError"),
     "ResourcePort": ("._resource", "ResourcePort"),
     "Response": ("._fetch", "Response"),
@@ -144,6 +145,7 @@ __all__ = [
     "HostPort",
     "MarkdownPort",
     "MediaQueryPort",
+    "PeerChannelRequest",
     "ResourceNotFoundError",
     "ResourcePort",
     "Response",

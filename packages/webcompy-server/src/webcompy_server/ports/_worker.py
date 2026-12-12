@@ -79,3 +79,21 @@ class ServerWorkerPort(WorkerPort):
 
         """
         return ServerWorkerConnection()
+
+    def bridge_peer(
+        self,
+        caller: WorkerConnection,
+        target: WorkerConnection,
+        *,
+        req_id: int,
+        lease_id: str | None = None,
+    ) -> None:
+        """Perform no operation for peer bridging during SSR.
+
+        Args:
+            caller: Connected handle to the requesting worker.
+            target: Connected handle to the target worker.
+            req_id: Request correlation identifier originating on ``caller``.
+            lease_id: Optional broker lease identifier.
+
+        """

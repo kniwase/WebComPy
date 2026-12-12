@@ -166,5 +166,6 @@
   "tests/test_worker_cli_build.py": "top-level import from 'webcompy_cli' at line 24",
   "tests/test_worker_codec.py": "module-scope side-effecting call at line 17",
   "tests/test_worker_definitions_and_hooks.py": "module-scope side-effecting call at line 21",
+  "tests/test_worker_peer_and_di.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 23",
   "tests/test_worker_ports.py": "pragma 'browser-dualrun: skip'"
 }

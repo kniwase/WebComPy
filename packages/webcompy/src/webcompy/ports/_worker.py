@@ -4,7 +4,37 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class PeerChannelRequest:
+    """Transport-level descriptor for a peer-to-peer worker channel request.
+
+    Emitted by a worker control bridge when requesting a direct peer channel
+    to another worker so port layers remain decoupled from worker declarations.
+
+    Attributes:
+        req_id: Correlation identifier assigned by the requesting worker.
+        target: Logical unique name of the destination worker.
+        shared: Whether to share a pooled target instance (``True``) or
+            allocate an isolated dedicated target instance (``False``).
+        script: Optional explicit target worker script URL.
+        entrypoint: Optional dotted entrypoint specification for the target.
+        config: Optional PyScript worker configuration mapping.
+        inherit_config: Whether inherited host/metadata configuration applies
+            when spawning the target worker.
+
+    """
+
+    req_id: int
+    target: str
+    shared: bool = True
+    script: str | None = None
+    entrypoint: str = ""
+    config: Mapping[str, Any] | None = None
+    inherit_config: bool = True
 
 
 class WorkerDescriptor(Protocol):
@@ -116,6 +146,33 @@ class WorkerConnection(ABC):
     def _close_sync(self) -> None:  # noqa: B027
         """Synchronously release listeners and handles during scope disposal."""
 
+    def on_peer_request(self, handler: Callable[[PeerChannelRequest], None]) -> None:  # noqa: B027
+        """Register a handler invoked for inbound peer channel requests.
+
+        Args:
+            handler: Callback receiving each :class:`PeerChannelRequest` from
+                the connected worker.
+
+        """
+
+    def on_peer_release(self, handler: Callable[[str], None]) -> None:  # noqa: B027
+        """Register a handler invoked when a worker releases a peer lease.
+
+        Args:
+            handler: Callback receiving the released ``lease_id`` string.
+
+        """
+
+    def reject_peer_request(self, req_id: int, error: str) -> None:  # noqa: B027
+        """Notify the connected worker that a peer channel request failed.
+
+        Args:
+            req_id: Request correlation identifier from the originating
+                :class:`PeerChannelRequest`.
+            error: Failure message reported to the requesting worker.
+
+        """
+
 
 class WorkerPort(ABC):
     """Port interface for spawning Web Worker connections.
@@ -139,3 +196,26 @@ class WorkerPort(ABC):
 
         """
         ...
+
+    def bridge_peer(
+        self,
+        caller: WorkerConnection,
+        target: WorkerConnection,
+        *,
+        req_id: int,
+        lease_id: str | None = None,
+    ) -> None:
+        """Bridge a direct peer channel between ``caller`` and ``target``.
+
+        Args:
+            caller: Connected handle to the worker requesting peer access.
+            target: Connected handle to the destination target worker.
+            req_id: Correlation identifier originating on ``caller``.
+            lease_id: Optional broker lease identifier for dedicated channels.
+
+        Raises:
+            NotImplementedError: When a concrete port does not support
+                peer-to-peer channel bridging.
+
+        """
+        raise NotImplementedError("WorkerPort.bridge_peer is not implemented by this port")

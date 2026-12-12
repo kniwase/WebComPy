@@ -2,46 +2,196 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import itertools
 import warnings
+from collections.abc import Callable, Coroutine
 from typing import Any
 
+from webcompy.aio._aio import _aio_run_task
 from webcompy.components._hooks import _register_before_destroy_chained
-from webcompy.di import inject
-from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.di import DIScope, inject
+from webcompy.di._keys import _APP_KEY, _WORKER_CLIENT_POOL_KEY
+from webcompy.exception import WebComPyException
 from webcompy.ports._keys import WORKER_PORT_KEY
-from webcompy.ports._worker import WorkerPort
+from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
+from webcompy.rpc._registry import ProcedureRegistry
 from webcompy.utils._environment import is_live_client
 from webcompy.worker._client import WorkerClient, _WorkerSession
 from webcompy.worker._definition import WebWorker
+from webcompy.worker._peer import _descriptors_conflict, _SynthesizedWorkerDescriptor
 
 _SSR_WORKER_MSG = "webcompy worker: use_worker called during SSR; returning a closed no-op client"
 _NO_PORT_WORKER_MSG = "webcompy worker: use_worker called with no WorkerPort; returning a closed client"
 
 
 class _WorkerClientPool:
-    """Per-RenderContext pool managing shared and dedicated worker sessions."""
+    """Per-RenderContext pool managing shared, dedicated, and peer worker sessions."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        di_scope: DIScope | None = None,
+        *,
+        task_runner: Callable[[Coroutine[Any, Any, Any]], asyncio.Task[Any] | None] | None = None,
+    ) -> None:
+        self._di_scope = di_scope
+        self._task_runner = task_runner or _aio_run_task
         self._shared: dict[str, list[Any]] = {}
         self._dedicated: set[_WorkerSession] = set()
+        self._lease_counter = itertools.count(1)
+        self._peer_leases: dict[str, Callable[[], None]] = {}
+        self._caller_shared_releases: dict[int, list[Callable[[], None]]] = {}
+        self._caller_lease_ids: dict[int, set[str]] = {}
+        self._broker_tasks: set[asyncio.Task[Any]] = set()
 
-    def acquire_shared(self, worker: WebWorker, port: WorkerPort) -> WorkerClient:
+    def _on_connection_ready(self, conn: WorkerConnection, caller_name: str, port: WorkerPort) -> None:
+        conn.on_peer_request(lambda req, _c=conn, _n=caller_name, _p=port: self._handle_peer_request(_c, _n, _p, req))
+        conn.on_peer_release(lambda lease_id, _c=conn: self._handle_peer_release(_c, lease_id))
+
+    def _on_connection_closed(self, conn: WorkerConnection) -> None:
+        conn_id = id(conn)
+        for rel in self._caller_shared_releases.pop(conn_id, ()):
+            with contextlib.suppress(Exception):
+                rel()
+        for lease_id in self._caller_lease_ids.pop(conn_id, ()):
+            rel = self._peer_leases.pop(lease_id, None)
+            if rel is not None:
+                with contextlib.suppress(Exception):
+                    rel()
+
+    def _handle_peer_release(self, caller_conn: WorkerConnection, lease_id: str) -> None:
+        conn_leases = self._caller_lease_ids.get(id(caller_conn))
+        if conn_leases is not None:
+            conn_leases.discard(lease_id)
+        rel = self._peer_leases.pop(lease_id, None)
+        if rel is not None:
+            with contextlib.suppress(Exception):
+                rel()
+
+    def _resolve_peer_target(self, req: PeerChannelRequest) -> WorkerDescriptor:
+        req_desc = _SynthesizedWorkerDescriptor(
+            name=req.target,
+            script=req.script,
+            entrypoint=req.entrypoint,
+            config=req.config,
+            inherit_config=req.inherit_config,
+        )
+        entry = self._shared.get(req.target)
+        if entry is not None:
+            existing_desc: WorkerDescriptor = entry[0]
+            if _descriptors_conflict(existing_desc, req_desc):
+                raise ValueError(f"Conflicting WebWorker declarations registered for pooled worker name {req.target!r}")
+            return existing_desc
+        app = (
+            self._di_scope.inject(_APP_KEY, default=None)
+            if self._di_scope is not None
+            else inject(_APP_KEY, default=None)
+        )
+        app_workers = getattr(app, "workers", None) if app is not None else None
+        registered = app_workers.get(req.target) if app_workers is not None else None
+        if registered is not None:
+            if _descriptors_conflict(registered, req_desc):
+                raise ValueError(f"Conflicting WebWorker declarations registered for pooled worker name {req.target!r}")
+            return registered
+        return req_desc
+
+    def _handle_peer_request(
+        self,
+        caller_conn: WorkerConnection,
+        caller_name: str,
+        port: WorkerPort,
+        req: PeerChannelRequest,
+    ) -> None:
+        if not isinstance(req.target, str) or not req.target.strip():
+            caller_conn.reject_peer_request(req.req_id, "Peer target name must be a non-empty string")
+            return
+        if req.target == caller_name:
+            caller_conn.reject_peer_request(req.req_id, f"Worker {req.target!r} cannot target itself")
+            return
+
+        try:
+            target_desc = self._resolve_peer_target(req)
+        except Exception as exc:
+            caller_conn.reject_peer_request(req.req_id, str(exc))
+            return
+
+        async def _bridge() -> None:
+            target_client: WorkerClient | None = None
+            lease_id: str | None = None
+            try:
+                if req.shared:
+                    target_client = self.acquire_shared(target_desc, port)
+                else:
+                    target_client = self.acquire_dedicated(target_desc, port)
+                    lease_id = f"peer-{next(self._lease_counter)}"
+                await target_client._session.ensure_connected()
+                target_conn = target_client._session.connection
+                if target_conn is None or not target_conn.ready or not caller_conn.ready:
+                    raise WebComPyException(f"Target worker {req.target!r} connection is closed")
+                port.bridge_peer(caller_conn, target_conn, req_id=req.req_id, lease_id=lease_id)
+            except asyncio.CancelledError:
+                if target_client is not None:
+                    with contextlib.suppress(Exception):
+                        target_client._close_lease()
+                raise
+            except Exception as exc:
+                if target_client is not None:
+                    with contextlib.suppress(Exception):
+                        await target_client.close()
+                caller_conn.reject_peer_request(req.req_id, str(exc))
+                return
+
+            if not caller_conn.ready:
+                with contextlib.suppress(Exception):
+                    await target_client.close()
+                return
+
+            if lease_id is not None:
+                self._peer_leases[lease_id] = target_client._close_lease
+                self._caller_lease_ids.setdefault(id(caller_conn), set()).add(lease_id)
+            else:
+                self._caller_shared_releases.setdefault(id(caller_conn), []).append(target_client._close_lease)
+
+        coro = _bridge()
+        task = self._task_runner(coro)
+        if task is None:
+            coro.close()
+            caller_conn.reject_peer_request(req.req_id, "No active event loop available to broker peer channel")
+            return
+        self._broker_tasks.add(task)
+        task.add_done_callback(self._broker_tasks.discard)
+
+    def _new_session(self, worker: WorkerDescriptor, port: WorkerPort, *, dedicated: bool) -> _WorkerSession:
+        return _WorkerSession(
+            port=port,
+            worker=worker,
+            dedicated=dedicated,
+            on_connected=lambda conn, _n=worker.name, _p=port: self._on_connection_ready(conn, _n, _p),
+            on_closed=self._on_connection_closed,
+        )
+
+    def acquire_shared(self, worker: WorkerDescriptor, port: WorkerPort) -> WorkerClient:
         key = worker.name
+        registry = worker.rpc if isinstance(worker, WebWorker) else ProcedureRegistry()
         entry = self._shared.get(key)
         if entry is not None:
-            existing_worker: WebWorker = entry[0]
+            existing_worker: WorkerDescriptor = entry[0]
             existing_session: _WorkerSession = entry[1]
-            if (existing_worker.script, existing_worker.entrypoint) != (worker.script, worker.entrypoint):
+            if _descriptors_conflict(existing_worker, worker):
                 raise ValueError(f"Conflicting WebWorker declarations registered for pooled worker name {key!r}")
-            if not existing_session.is_closed:
+            conn = existing_session.connection
+            if not existing_session.is_closed and (conn is None or conn.ready):
+                if isinstance(worker, WebWorker) and not isinstance(existing_worker, WebWorker):
+                    entry[0] = worker
                 entry[2] += 1
                 session = existing_session
             else:
-                session = _WorkerSession(port=port, worker=worker)
+                session = self._new_session(worker, port, dedicated=False)
                 entry = [worker, session, 1]
                 self._shared[key] = entry
         else:
-            session = _WorkerSession(port=port, worker=worker)
+            session = self._new_session(worker, port, dedicated=False)
             entry = [worker, session, 1]
             self._shared[key] = entry
 
@@ -65,13 +215,14 @@ class _WorkerClientPool:
 
         return WorkerClient._from_session(
             session,
-            worker.rpc,
+            registry,
             release_sync=_release_sync,
             release_async=_release_async,
         )
 
-    def acquire_dedicated(self, worker: WebWorker, port: WorkerPort) -> WorkerClient:
-        session = _WorkerSession(port=port, worker=worker)
+    def acquire_dedicated(self, worker: WorkerDescriptor, port: WorkerPort) -> WorkerClient:
+        registry = worker.rpc if isinstance(worker, WebWorker) else ProcedureRegistry()
+        session = self._new_session(worker, port, dedicated=True)
         self._dedicated.add(session)
 
         def _release_sync() -> None:
@@ -84,13 +235,19 @@ class _WorkerClientPool:
 
         return WorkerClient._from_session(
             session,
-            worker.rpc,
+            registry,
             release_sync=_release_sync,
             release_async=_release_async,
         )
 
     def dispose(self) -> None:
-        """Close all shared and dedicated worker sessions owned by this pool."""
+        """Close all shared, dedicated, and peer worker sessions owned by this pool."""
+        for task in list(self._broker_tasks):
+            task.cancel()
+        self._broker_tasks.clear()
+        self._peer_leases.clear()
+        self._caller_shared_releases.clear()
+        self._caller_lease_ids.clear()
         shared_sessions = [entry[1] for entry in self._shared.values()]
         self._shared.clear()
         dedicated_sessions = list(self._dedicated)

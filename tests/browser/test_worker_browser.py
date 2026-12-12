@@ -652,3 +652,269 @@ async def test_browser_worker_inherit_config_without_worker_configs_meta_handles
         py_script.setAttribute("config", original_config_attr)
         for url in blob_urls:
             js.URL.revokeObjectURL(url)
+
+
+async def test_browser_worker_peer_channel_single_writer_and_zero_main_relay(app) -> None:
+    import contextlib
+
+    import js
+    from pyodide.ffi import to_js
+
+    from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+    from webcompy.worker import use_worker
+
+    assert not bool(getattr(js, "crossOriginIsolated", False)), (
+        "Expected non-COI test harness environment (crossOriginIsolated == False)"
+    )
+
+    py_script = js.document.querySelector('script[type="py"][config]')
+    original_config_attr = py_script.getAttribute("config")
+    base_cfg = _build_zero_package_webcompy_config(js)
+
+    from dataclasses import dataclass
+
+    @dataclass
+    class _DbPutParams:
+        key: str
+        data: bytes
+        buf: bytearray
+
+    @dataclass
+    class _DbPutResult:
+        writes: int
+        upper: bytearray
+        stored: bytes
+
+    @dataclass
+    class _DbGetParams:
+        key: str
+
+    @dataclass
+    class _CompParams:
+        key: str
+        data: bytes
+        buf: bytearray
+
+    @dataclass
+    class _CompResult:
+        writes: int
+        echo: bytes
+        upper: bytearray
+
+    db_worker_script = """
+import sys
+from dataclasses import dataclass
+
+for _p in ("/home/pyodide/_wc_src", "./_wc_fw", "_wc_fw"):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from webcompy.rpc import Procedure
+from webcompy.worker import WebWorker, run_worker
+
+@dataclass
+class _DbPutParams:
+    key: str
+    data: bytes
+    buf: bytearray
+
+@dataclass
+class _DbPutResult:
+    writes: int
+    upper: bytearray
+    stored: bytes
+
+@dataclass
+class _DbGetParams:
+    key: str
+
+db_worker = WebWorker("local-db")
+_rows: dict[str, bytes] = {}
+_state = {"writes": 0}
+
+db_put = Procedure("db_put", _DbPutParams, _DbPutResult)
+db_get = Procedure("db_get", _DbGetParams, bytes)
+
+@db_worker.bind(db_put)
+def _put(req: _DbPutParams) -> _DbPutResult:
+    _rows[req.key] = bytes(req.data)[::-1]
+    _state["writes"] += 1
+    return _DbPutResult(
+        writes=_state["writes"],
+        upper=bytearray(bytes(req.buf).upper()),
+        stored=_rows[req.key],
+    )
+
+@db_worker.bind(db_get)
+def _get(req: _DbGetParams) -> bytes:
+    return _rows.get(req.key, b"")
+
+run_worker(db_worker)
+"""
+
+    compute_worker_script = """
+import sys
+from dataclasses import dataclass
+
+for _p in ("/home/pyodide/_wc_src", "./_wc_fw", "_wc_fw"):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from webcompy.rpc import Procedure
+from webcompy.worker import WebWorker, inject_worker_peer, run_worker
+
+@dataclass
+class _DbPutParams:
+    key: str
+    data: bytes
+    buf: bytearray
+
+@dataclass
+class _DbPutResult:
+    writes: int
+    upper: bytearray
+    stored: bytes
+
+@dataclass
+class _DbGetParams:
+    key: str
+
+@dataclass
+class _CompParams:
+    key: str
+    data: bytes
+    buf: bytearray
+
+@dataclass
+class _CompResult:
+    writes: int
+    echo: bytes
+    upper: bytearray
+
+compute_worker = WebWorker("compute")
+db_put = Procedure("db_put", _DbPutParams, _DbPutResult)
+db_get = Procedure("db_get", _DbGetParams, bytes)
+compute_store = Procedure("compute_store", _CompParams, _CompResult)
+
+@compute_worker.bind(compute_store)
+async def _compute_store(req: _CompParams) -> _CompResult:
+    peer = inject_worker_peer("local-db", shared=True)
+    put_res = await db_put(
+        peer,
+        _DbPutParams(
+            key=req.key,
+            data=bytes(req.data),
+            buf=bytearray(req.buf),
+        ),
+    )
+    loaded = await db_get(peer, _DbGetParams(key=req.key))
+    return _CompResult(
+        writes=put_res.writes,
+        echo=bytes(loaded),
+        upper=bytearray(put_res.upper),
+    )
+
+run_worker(compute_worker)
+"""
+
+    blob_urls: list[str] = []
+    ui_db: WorkerClient | None = None
+    compute_client: WorkerClient | None = None
+    port = inject(WORKER_PORT_KEY)
+    orig_bridge_peer = port.bridge_peer
+    try:
+        py_script.setAttribute("config", json.dumps(base_cfg))
+        db_url = _make_python_blob(js, to_js, db_worker_script)
+        compute_url = _make_python_blob(js, to_js, compute_worker_script)
+        blob_urls.extend([db_url, compute_url])
+
+        db_decl = WebWorker("local-db", script=db_url)
+        compute_decl = WebWorker("compute", script=compute_url)
+
+        ui_db = use_worker(db_decl, shared=True)
+        compute_client = use_worker(compute_decl, shared=True)
+
+        db_conn = await asyncio.wait_for(ui_db._session.ensure_connected(), timeout=30.0)
+        comp_conn = await asyncio.wait_for(compute_client._session.ensure_connected(), timeout=30.0)
+
+        bridge_calls: list[tuple[int, str | None]] = []
+
+        def _spy_bridge(caller: Any, target: Any, *, req_id: int, lease_id: str | None = None) -> None:
+            bridge_calls.append((req_id, lease_id))
+            orig_bridge_peer(caller, target, req_id=req_id, lease_id=lease_id)
+
+        port.bridge_peer = _spy_bridge  # type: ignore[method-assign]
+
+        db_put = Procedure("db_put", _DbPutParams, _DbPutResult)
+        db_get = Procedure("db_get", _DbGetParams, bytes)
+        compute_store = Procedure("compute_store", _CompParams, _CompResult)
+
+        first = await asyncio.wait_for(
+            db_put(ui_db, _DbPutParams(key="alpha", data=b"ab", buf=bytearray(b"ui"))),
+            timeout=20.0,
+        )
+        assert first.writes == 1
+        assert first.upper == bytearray(b"UI")
+
+        db_main_sent_rpc: list[str] = []
+        db_main_recv_rpc: list[str] = []
+        orig_db_send = db_conn.send
+        orig_db_on_msg = ui_db._session._on_message
+
+        def _spy_db_send(payload: str, buffers: Any = ()) -> None:
+            db_main_sent_rpc.append(payload)
+            orig_db_send(payload, buffers)
+
+        def _spy_db_on_msg(raw_frame: str, buffers: tuple[bytes, ...]) -> None:
+            db_main_recv_rpc.append(raw_frame)
+            orig_db_on_msg(raw_frame, buffers)
+
+        db_conn.send = _spy_db_send  # type: ignore[method-assign]
+        db_conn.on_message(_spy_db_on_msg)
+
+        p2p_res_1 = await asyncio.wait_for(
+            compute_store(
+                compute_client,
+                _CompParams(key="beta", data=b"\x01\x02\x03\x04", buf=bytearray(b"p2p")),
+            ),
+            timeout=30.0,
+        )
+        assert p2p_res_1.writes == 2
+        assert p2p_res_1.echo == b"\x04\x03\x02\x01"
+        assert bytes(p2p_res_1.upper) == b"P2P"
+
+        p2p_res_2 = await asyncio.wait_for(
+            compute_store(
+                compute_client,
+                _CompParams(key="gamma", data=b"xy", buf=bytearray(b"ok")),
+            ),
+            timeout=20.0,
+        )
+        assert p2p_res_2.writes == 3
+        assert p2p_res_2.echo == b"yx"
+        assert bytes(p2p_res_2.upper) == b"OK"
+
+        assert len(bridge_calls) == 1
+        assert bridge_calls[0][1] is None
+        assert db_main_sent_rpc == []
+        assert db_main_recv_rpc == []
+
+        shared_from_ui = await asyncio.wait_for(db_get(ui_db, _DbGetParams(key="beta")), timeout=20.0)
+        assert shared_from_ui == b"\x04\x03\x02\x01"
+        assert len(db_main_sent_rpc) == 1
+        assert len(db_main_recv_rpc) == 1
+        assert not comp_conn.closed if hasattr(comp_conn, "closed") else comp_conn.ready
+    finally:
+        port.bridge_peer = orig_bridge_peer  # type: ignore[method-assign]
+        for handle in (ui_db, compute_client):
+            if handle is not None and not handle.closed:
+                with contextlib.suppress(Exception):
+                    await handle.close()
+        with contextlib.suppress(Exception):
+            pool = inject(_WORKER_CLIENT_POOL_KEY, default=None)
+            if pool is not None:
+                pool.dispose()
+        py_script.setAttribute("config", original_config_attr)
+        for url in blob_urls:
+            with contextlib.suppress(Exception):
+                js.URL.revokeObjectURL(url)

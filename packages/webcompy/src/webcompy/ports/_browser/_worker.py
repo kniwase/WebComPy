@@ -10,7 +10,7 @@ from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
-from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
+from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
 from webcompy.utils._environment import ENVIRONMENT
 
 
@@ -287,13 +287,27 @@ class BrowserWorkerConnection(WorkerConnection):
         self._closed = False
         self._on_message_cb: Callable[[str, tuple[bytes, ...]], None] | None = None
         self._on_error_cb: Callable[[Exception], None] | None = None
+        self._on_peer_request_cb: Callable[[PeerChannelRequest], None] | None = None
+        self._on_peer_release_cb: Callable[[str], None] | None = None
         self._pending_messages: list[tuple[str, tuple[bytes, ...]]] = []
         self._pending_errors: list[Exception] = []
+        self._pending_peer_requests: list[PeerChannelRequest] = []
+        self._pending_peer_releases: list[str] = []
 
     @property
     def ready(self) -> bool:
         """Whether the channel is connected and accepting messages."""
         return self._ready and not self._closed
+
+    def _post_control(self, msg: Mapping[str, Any], transfer: Sequence[Any] = ()) -> None:
+        if not self.ready:
+            raise WebComPyException("Worker connection is closed")
+        ffi = self._browser.pyscript.ffi
+        js_msg = ffi.to_js(dict(msg), dict_converter=self._browser.Object.fromEntries)
+        if transfer:
+            self._port.postMessage(js_msg, ffi.to_js(list(transfer)))
+        else:
+            self._port.postMessage(js_msg)
 
     def send(self, payload: str, buffers: Sequence[bytes] = ()) -> None:
         """Send an RPC frame and detached ``ArrayBuffer`` list to the worker.
@@ -347,6 +361,47 @@ class BrowserWorkerConnection(WorkerConnection):
             for error in pending:
                 callback(error)
 
+    def on_peer_request(self, handler: Callable[[PeerChannelRequest], None]) -> None:
+        """Register the peer channel request handler and flush buffered requests.
+
+        Args:
+            handler: Callable invoked with each :class:`PeerChannelRequest`.
+
+        """
+        self._on_peer_request_cb = handler
+        if self._pending_peer_requests:
+            pending = self._pending_peer_requests[:]
+            self._pending_peer_requests.clear()
+            for request in pending:
+                handler(request)
+
+    def on_peer_release(self, handler: Callable[[str], None]) -> None:
+        """Register the peer lease release handler and flush buffered releases.
+
+        Args:
+            handler: Callable invoked with each released ``lease_id``.
+
+        """
+        self._on_peer_release_cb = handler
+        if self._pending_peer_releases:
+            pending = self._pending_peer_releases[:]
+            self._pending_peer_releases.clear()
+            for lease_id in pending:
+                handler(lease_id)
+
+    def reject_peer_request(self, req_id: int, error: str) -> None:
+        """Send a peer channel error response to the requesting worker.
+
+        Args:
+            req_id: Request correlation identifier from the worker request.
+            error: Failure message surfaced to the caller.
+
+        """
+        if not self.ready:
+            return
+        with contextlib.suppress(Exception):
+            self._post_control({"type": "wc_peer_error", "req_id": req_id, "error": error})
+
     def _deliver_message(self, payload: str, buffers: tuple[bytes, ...]) -> None:
         if self._closed:
             return
@@ -364,14 +419,36 @@ class BrowserWorkerConnection(WorkerConnection):
         else:
             self._pending_errors.append(error)
 
+    def _deliver_peer_request(self, request: PeerChannelRequest) -> None:
+        if self._closed:
+            return
+        if self._on_peer_request_cb is not None:
+            self._on_peer_request_cb(request)
+        else:
+            self._pending_peer_requests.append(request)
+
+    def _deliver_peer_release(self, lease_id: str) -> None:
+        if self._closed:
+            return
+        if self._on_peer_release_cb is not None:
+            self._on_peer_release_cb(lease_id)
+        else:
+            self._pending_peer_releases.append(lease_id)
+
     def _close_sync(self) -> None:
         """Synchronously detach JS handlers, destroy proxies, and terminate the worker."""
         if self._closed:
             return
         self._closed = True
         self._ready = False
+        self._on_message_cb = None
+        self._on_error_cb = None
+        self._on_peer_request_cb = None
+        self._on_peer_release_cb = None
         self._pending_messages.clear()
         self._pending_errors.clear()
+        self._pending_peer_requests.clear()
+        self._pending_peer_releases.clear()
         _teardown_worker_resources(self._worker, self._port, self._proxies)
 
     async def close(self) -> None:
@@ -534,6 +611,38 @@ class BrowserWorkerPort(WorkerPort):
                 buffers = _arraybuffers_to_bytes(self._browser, getattr(data, "buffers", None))
                 if conn is not None:
                     conn._deliver_message(payload, buffers)
+                return
+            if msg_type == "wc_peer_request" and conn is not None:
+                raw_req_id = getattr(data, "req_id", None)
+                if isinstance(raw_req_id, bool) or not isinstance(raw_req_id, int):
+                    return
+                raw_script = getattr(data, "script", None)
+                script = None if raw_script is None or _is_js_none(self._browser, raw_script) else str(raw_script)
+                raw_cfg = getattr(data, "config", None)
+                cfg_map: Mapping[str, Any] | None = None
+                if raw_cfg is not None and not _is_js_none(self._browser, raw_cfg):
+                    if isinstance(raw_cfg, Mapping):
+                        cfg_map = dict(raw_cfg)
+                    elif hasattr(raw_cfg, "to_py"):
+                        py_cfg = raw_cfg.to_py()
+                        if isinstance(py_cfg, Mapping):
+                            cfg_map = dict(py_cfg)
+                conn._deliver_peer_request(
+                    PeerChannelRequest(
+                        req_id=raw_req_id,
+                        target=str(getattr(data, "target", "") or ""),
+                        shared=bool(getattr(data, "shared", True)),
+                        script=script,
+                        entrypoint=str(getattr(data, "entrypoint", "") or ""),
+                        config=cfg_map,
+                        inherit_config=bool(getattr(data, "inherit_config", True)),
+                    )
+                )
+                return
+            if msg_type == "wc_peer_release" and conn is not None:
+                raw_lease = getattr(data, "lease_id", None)
+                if isinstance(raw_lease, str) and raw_lease:
+                    conn._deliver_peer_release(raw_lease)
 
         async def _await_py_worker_ready() -> None:
             try:
@@ -589,3 +698,60 @@ class BrowserWorkerPort(WorkerPort):
                 _cleanup_on_failure()
 
         return conn
+
+    def bridge_peer(
+        self,
+        caller: WorkerConnection,
+        target: WorkerConnection,
+        *,
+        req_id: int,
+        lease_id: str | None = None,
+    ) -> None:
+        """Allocate a ``MessageChannel`` and transfer endpoints to ``target`` and ``caller``.
+
+        Args:
+            caller: Connected :class:`BrowserWorkerConnection` for the caller worker.
+            target: Connected :class:`BrowserWorkerConnection` for the target worker.
+            req_id: Request correlation identifier from ``caller``.
+            lease_id: Optional lease identifier for dedicated peer sessions.
+
+        Raises:
+            WebComPyException: If either connection is not a ready
+                :class:`BrowserWorkerConnection` or port transfer fails.
+
+        """
+        if not isinstance(caller, BrowserWorkerConnection) or not isinstance(target, BrowserWorkerConnection):
+            raise WebComPyException("BrowserWorkerPort.bridge_peer requires BrowserWorkerConnection instances")
+        if not caller.ready or not target.ready:
+            raise WebComPyException("Peer bridge requires ready caller and target connections")
+        channel = self._browser.MessageChannel.new()
+        port1 = channel.port1
+        port2 = channel.port2
+        port2_transferred = False
+
+        def _cleanup_ports() -> None:
+            if port2_transferred:
+                with contextlib.suppress(Exception):
+                    ffi = self._browser.pyscript.ffi
+                    port1.postMessage(
+                        ffi.to_js({"type": "wc_peer_close"}, dict_converter=self._browser.Object.fromEntries)
+                    )
+            else:
+                with contextlib.suppress(Exception):
+                    port2.close()
+            with contextlib.suppress(Exception):
+                port1.close()
+
+        try:
+            target._post_control({"type": "wc_peer_attach"}, transfer=[port2])
+            port2_transferred = True
+            caller._post_control(
+                {"type": "wc_peer_ready", "req_id": req_id, "lease_id": lease_id},
+                transfer=[port1],
+            )
+        except WebComPyException:
+            _cleanup_ports()
+            raise
+        except Exception as err:
+            _cleanup_ports()
+            raise WebComPyException(f"Failed to bridge peer channel: {err}") from err

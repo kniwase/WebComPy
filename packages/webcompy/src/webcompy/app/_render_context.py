@@ -155,7 +155,7 @@ class RenderContext(ABC):
         def _make_worker_pool():
             from webcompy.worker._composable import _WorkerClientPool
 
-            return _WorkerClientPool()
+            return _WorkerClientPool(di_scope=self._di_scope)
 
         self._di_scope.provide(_WORKER_CLIENT_POOL_KEY, _make_worker_pool)
 

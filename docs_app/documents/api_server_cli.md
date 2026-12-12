@@ -3809,6 +3809,35 @@ def prefers_reduced_motion(self) -> bool
 
 Return whether the user prefers reduced motion.
 
+### PeerChannelRequest
+
+```python
+class PeerChannelRequest:
+    req_id: int
+    target: str
+    shared: bool = True
+    script: str | None = None
+    entrypoint: str = ''
+    config: Mapping[str, Any] | None = None
+    inherit_config: bool = True
+```
+
+Key: `webcompy.ports._worker:PeerChannelRequest` · Exports: `from webcompy.ports import PeerChannelRequest`
+
+Transport-level descriptor for a peer-to-peer worker channel request.
+
+Emitted by a worker control bridge when requesting a direct peer channel to another worker so port layers remain decoupled from worker declarations.
+
+**Attributes:**
+
+- `req_id`: Correlation identifier assigned by the requesting worker.
+- `target`: Logical unique name of the destination worker.
+- `shared`: Whether to share a pooled target instance (`True`) or allocate an isolated dedicated target instance (`False`).
+- `script`: Optional explicit target worker script URL.
+- `entrypoint`: Optional dotted entrypoint specification for the target.
+- `config`: Optional PyScript worker configuration mapping.
+- `inherit_config`: Whether inherited host/metadata configuration applies when spawning the target worker.
+
 ### RESOURCE_PORT_KEY
 
 ```python
@@ -4945,6 +4974,28 @@ Server-side no-op `WorkerPort`.
 
 #### Members
 
+**`bridge_peer`** (method)
+
+```python
+def bridge_peer(
+    self,
+    caller: WorkerConnection,
+    target: WorkerConnection,
+    *,
+    req_id: int,
+    lease_id: str | None = None,
+) -> None
+```
+
+Perform no operation for peer bridging during SSR.
+
+**Args:**
+
+- `caller`: Connected handle to the requesting worker.
+- `target`: Connected handle to the target worker.
+- `req_id`: Request correlation identifier originating on `caller`.
+- `lease_id`: Optional broker lease identifier.
+
 **`spawn`** (async_method)
 
 ```python
@@ -5612,6 +5663,30 @@ Register the callback invoked for each inbound worker frame.
 
 - `callback`: Callable receiving `(payload, buffers)` tuples.
 
+**`on_peer_release`** (method)
+
+```python
+def on_peer_release(self, handler: Callable[[str], None]) -> None
+```
+
+Register a handler invoked when a worker releases a peer lease.
+
+**Args:**
+
+- `handler`: Callback receiving the released `lease_id` string.
+
+**`on_peer_request`** (method)
+
+```python
+def on_peer_request(self, handler: Callable[[PeerChannelRequest], None]) -> None
+```
+
+Register a handler invoked for inbound peer channel requests.
+
+**Args:**
+
+- `handler`: Callback receiving each `PeerChannelRequest` from the connected worker.
+
 **`ready`** (property)
 
 ```python
@@ -5622,6 +5697,19 @@ def ready(self) -> bool
 Whether the worker connection is ready to exchange messages.
 
 **Returns:** `True` while connected and open, `False` once closed.
+
+**`reject_peer_request`** (method)
+
+```python
+def reject_peer_request(self, req_id: int, error: str) -> None
+```
+
+Notify the connected worker that a peer channel request failed.
+
+**Args:**
+
+- `req_id`: Request correlation identifier from the originating `PeerChannelRequest`.
+- `error`: Failure message reported to the requesting worker.
 
 **`send`** (method)
 
@@ -5708,6 +5796,32 @@ Port interface for spawning Web Worker connections.
 - `noop`: Whether this port operates as an SSR no-op placeholder.
 
 #### Members
+
+**`bridge_peer`** (method)
+
+```python
+def bridge_peer(
+    self,
+    caller: WorkerConnection,
+    target: WorkerConnection,
+    *,
+    req_id: int,
+    lease_id: str | None = None,
+) -> None
+```
+
+Bridge a direct peer channel between `caller` and `target`.
+
+**Args:**
+
+- `caller`: Connected handle to the worker requesting peer access.
+- `target`: Connected handle to the destination target worker.
+- `req_id`: Correlation identifier originating on `caller`.
+- `lease_id`: Optional broker lease identifier for dedicated channels.
+
+**Raises:**
+
+- `NotImplementedError`: When a concrete port does not support peer-to-peer channel bridging.
 
 **`spawn`** (async_method)
 

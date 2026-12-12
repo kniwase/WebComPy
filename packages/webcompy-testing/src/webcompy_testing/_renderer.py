@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
-from typing import TYPE_CHECKING
+from collections.abc import Coroutine
+from typing import TYPE_CHECKING, Any
 
 from webcompy import logging
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
@@ -41,10 +43,6 @@ if TYPE_CHECKING:
     from webcompy.components._generator import ComponentGenerator
 
 
-def _make_worker_pool() -> _WorkerClientPool:
-    return _WorkerClientPool()
-
-
 def _has_provider(scope: DIScope | None, key: object) -> bool:
     cur = scope
     while cur is not None:
@@ -52,6 +50,15 @@ def _has_provider(scope: DIScope | None, key: object) -> bool:
             return True
         cur = cur._parent
     return False
+
+
+def _run_worker_broker_task(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        coro.close()
+        return None
+    return loop.create_task(coro)
 
 
 class TestRendererResult:
@@ -298,9 +305,12 @@ class TestRenderer:
             scope.provide(MEDIA_QUERY_PORT_KEY, FakeMediaQueryPort())
             scope.provide(WEBSOCKET_PORT_KEY, FakeWebSocketPort())
             if not _has_provider(parent_scope, WORKER_PORT_KEY):
-                scope.provide(WORKER_PORT_KEY, InProcessWorkerPort())
+                scope.provide(WORKER_PORT_KEY, InProcessWorkerPort(parent_scope=scope))
             if not _has_provider(parent_scope, _WORKER_CLIENT_POOL_KEY):
-                scope.provide(_WORKER_CLIENT_POOL_KEY, _make_worker_pool)
+                scope.provide(
+                    _WORKER_CLIENT_POOL_KEY,
+                    lambda _s=scope: _WorkerClientPool(di_scope=_s, task_runner=_run_worker_broker_task),
+                )
             scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
             scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
             scope.provide(_TELEPORT_REGISTRY_KEY, _TeleportTargetRegistry())

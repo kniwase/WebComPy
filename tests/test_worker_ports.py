@@ -1098,3 +1098,135 @@ async def test_browser_worker_port_forwards_version_and_interpreter_to_pyworker(
 
     with pytest.raises(WebComPyException, match="version"):
         await port.spawn(WebWorker("bad-ver", script="/workers/bv.py", config={"version": 123}, inherit_config=False))
+
+
+@pytest.mark.asyncio
+async def test_peer_channel_request_default_hooks_and_server_port_bridge_noop() -> None:
+    from webcompy.ports import PeerChannelRequest
+
+    req = PeerChannelRequest(req_id=7, target="local-db", shared=False, entrypoint="app.db:worker")
+    assert req.req_id == 7
+    assert req.target == "local-db"
+    assert req.shared is False
+    assert req.inherit_config is True
+
+    server_port = ServerWorkerPort()
+    server_conn = await server_port.spawn(_FakeDescriptor(name="db"))
+    server_conn.on_peer_request(lambda _req: None)
+    server_conn.on_peer_release(lambda _lease: None)
+    server_conn.reject_peer_request(7, "ignored")
+    assert server_port.bridge_peer(server_conn, server_conn, req_id=7, lease_id="l1") is None
+
+    class _BasePort(WorkerPort):
+        async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
+            return server_conn
+
+    with pytest.raises(NotImplementedError):
+        _BasePort().bridge_peer(server_conn, server_conn, req_id=1)
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_peer_brokering_and_bridge_peer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.ports import PeerChannelRequest
+
+    bw_mod, _proxies, channels, workers = _make_fake_browser(monkeypatch)
+    port = bw_mod.BrowserWorkerPort()
+
+    caller_conn, _caller_w = await _spawn_and_complete(
+        port, _FakeDescriptor(name="caller", script="/workers/caller.py"), workers, channels
+    )
+    target_conn, _target_w = await _spawn_and_complete(
+        port, _FakeDescriptor(name="target", script="/workers/target.py"), workers, channels
+    )
+    caller_port = channels[0].port1
+    target_port = channels[1].port1
+
+    buffered_cfg = SimpleNamespace(to_py=lambda: {"packages": ["sqlite3"]})
+    caller_port.onmessage(
+        SimpleNamespace(
+            data=SimpleNamespace(
+                type="wc_peer_request",
+                req_id=42,
+                target="target",
+                shared=False,
+                script=None,
+                entrypoint="app.target:worker",
+                config=buffered_cfg,
+                inherit_config=False,
+            )
+        )
+    )
+    caller_port.onmessage(SimpleNamespace(data=SimpleNamespace(type="wc_peer_release", lease_id="lease-99")))
+
+    seen_requests: list[PeerChannelRequest] = []
+    seen_releases: list[str] = []
+    caller_conn.on_peer_request(seen_requests.append)
+    caller_conn.on_peer_release(seen_releases.append)
+    assert len(seen_requests) == 1
+    assert seen_requests[0] == PeerChannelRequest(
+        req_id=42,
+        target="target",
+        shared=False,
+        script=None,
+        entrypoint="app.target:worker",
+        config={"packages": ["sqlite3"]},
+        inherit_config=False,
+    )
+    assert seen_releases == ["lease-99"]
+
+    port.bridge_peer(caller_conn, target_conn, req_id=42, lease_id="lease-99")
+    bridged_channel = channels[2]
+    assert target_port.posted[-1] == ({"type": "wc_peer_attach"}, [bridged_channel.port2])
+    assert caller_port.posted[-1] == (
+        {"type": "wc_peer_ready", "req_id": 42, "lease_id": "lease-99"},
+        [bridged_channel.port1],
+    )
+
+    caller_conn.reject_peer_request(43, "target missing")
+    assert caller_port.posted[-1] == ({"type": "wc_peer_error", "req_id": 43, "error": "target missing"}, None)
+
+    orig_post = caller_port.postMessage
+    caller_port.postMessage = lambda _msg, _tr=None: (_ for _ in ()).throw(RuntimeError("transfer boom"))  # type: ignore[method-assign]
+    with pytest.raises(WebComPyException, match="transfer boom"):
+        port.bridge_peer(caller_conn, target_conn, req_id=44, lease_id="lease-err")
+    caller_port.postMessage = orig_post  # type: ignore[method-assign]
+    assert channels[3].port1.posted == [({"type": "wc_peer_close"}, None)]
+    assert channels[3].port1.closed is True
+    assert channels[3].port2.closed is False
+
+    orig_target_post = target_port.postMessage
+    target_port.postMessage = lambda _msg, _tr=None: (_ for _ in ()).throw(RuntimeError("attach boom"))  # type: ignore[method-assign]
+    with pytest.raises(WebComPyException, match="attach boom"):
+        port.bridge_peer(caller_conn, target_conn, req_id=48, lease_id="lease-err-2")
+    target_port.postMessage = orig_target_post  # type: ignore[method-assign]
+    assert channels[4].port1.posted == []
+    assert channels[4].port1.closed is True
+    assert channels[4].port2.closed is True
+
+    class _OtherConn(WorkerConnection):
+        @property
+        def ready(self) -> bool:
+            return True
+
+        def send(self, payload: str, buffers: Any = ()) -> None:
+            return None
+
+        def on_message(self, callback: Any) -> None:
+            return None
+
+        def on_error(self, callback: Any) -> None:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    with pytest.raises(WebComPyException, match="BrowserWorkerConnection"):
+        port.bridge_peer(_OtherConn(), target_conn, req_id=45)
+
+    await caller_conn.close()
+    caller_conn.reject_peer_request(46, "closed")
+    with pytest.raises(WebComPyException, match="ready"):
+        port.bridge_peer(caller_conn, target_conn, req_id=47)
+    await target_conn.close()

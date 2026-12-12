@@ -28,3 +28,4 @@ _REALTIME_TYPE_REGISTRY_KEY = InjectKey[object]("webcompy-internal-realtime-type
 _TELEPORT_REGISTRY_KEY = InjectKey[object]("webcompy-internal-teleport-registry")
 _PRE_PAINT_SIGNALS_KEY = InjectKey[dict[object, object]]("webcompy-internal-pre-paint-signals")
 _WORKER_CLIENT_POOL_KEY = InjectKey[object]("webcompy-internal-worker-client-pool")
+_WORKER_PEER_POOL_KEY = InjectKey[object]("webcompy-internal-worker-peer-pool")

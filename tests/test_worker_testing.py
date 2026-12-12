@@ -529,3 +529,115 @@ async def test_in_process_worker_port_fail_worker_matches_aliased_entrypoint_and
         assert len(captured_clients) == 1
         assert await contracts.mul_proc(captured_clients[0], contracts.MulParams(9)) == 27
         assert di_port.spawn_calls == ["split-worker"]
+
+
+@pytest.mark.asyncio
+async def test_in_process_worker_port_parent_scope_sharing_and_dedicated_isolation() -> None:
+    import contextlib
+
+    from webcompy.di import DIScope, InjectKey, inject
+
+    with pytest.raises(TypeError, match="parent_scope"):
+        InProcessWorkerPort(parent_scope="bad")  # type: ignore[arg-type]
+
+    cfg_key = InjectKey[str]("worker-cfg")
+    cleaned: list[str] = []
+    state_worker = WebWorker("shared-state")
+    bump_proc = Procedure("bump", _CountParams, int)
+    read_cfg_proc = Procedure("read_cfg", _CountParams, str)
+    counter = {"n": 0}
+
+    @state_worker.bind(bump_proc)
+    def _bump(p: _CountParams) -> int:
+        counter["n"] += p.count
+        return counter["n"]
+
+    @state_worker.bind(read_cfg_proc)
+    async def _read_cfg(p: _CountParams) -> str:
+        stack = inject(contextlib.AsyncExitStack)
+        val = inject(cfg_key)
+        stack.push_async_callback(lambda: _async_record(cleaned, f"{val}:{p.count}"))
+        return f"{val}:{p.count}"
+
+    async def _async_record(out: list[str], item: str) -> None:
+        out.append(item)
+
+    parent_scope = DIScope({cfg_key: "test-env"})
+    port = InProcessWorkerPort(parent_scope=parent_scope)
+
+    c1 = await port.spawn(state_worker)
+    c2 = await port.spawn(state_worker)
+    assert c1.server is c2.server
+
+    client1 = WorkerClient(c1)
+    client2 = WorkerClient(c2)
+    assert await bump_proc(client1, _CountParams(3)) == 3
+    assert await bump_proc(client2, _CountParams(4)) == 7
+    assert await read_cfg_proc(client1, _CountParams(9)) == "test-env:9"
+    assert cleaned == ["test-env:9"]
+
+    d1 = await port._spawn_dedicated(state_worker)
+    assert d1.server is not c1.server
+
+    await client1.close()
+    assert c2.server._closed is False
+    assert await bump_proc(client2, _CountParams(1)) == 8
+    await client2.close()
+    assert c1.server._closed is True
+    await d1.close()
+
+
+def test_test_renderer_inherits_parent_scope_and_fake_ports_into_worker_handlers() -> None:
+    import contextlib
+
+    from webcompy.di import DIScope, InjectKey, inject
+    from webcompy.ports import Response
+    from webcompy.ports._keys import FETCH_PORT_KEY
+    from webcompy_testing import FakeFetchPort
+
+    secret_key = InjectKey[str]("fake-service")
+    worker = WebWorker("di-renderer-worker")
+    read_di = Procedure("read_di", _CountParams, str)
+    teardown_log: list[str] = []
+
+    @worker.bind(read_di)
+    async def _read_di(p: _CountParams) -> str:
+        fetch_port = inject(FETCH_PORT_KEY)
+        stack = inject(contextlib.AsyncExitStack)
+
+        async def _cleanup() -> None:
+            teardown_log.append(f"cleaned:{p.count}")
+
+        stack.push_async_callback(_cleanup)
+        resp = await fetch_port.fetch("/api/worker-di")
+        return f"{inject(secret_key)}:{resp.text}"
+
+    captured: list[WorkerClient] = []
+
+    @define_component("worker-di-consumer")
+    def WorkerDiConsumer(context):
+        captured.append(use_worker(worker))
+        return html.DIV({}, "worker-di")
+
+    fake_fetch = FakeFetchPort(
+        responses={
+            ("GET", "/api/worker-di"): Response(
+                text="ok-from-fake",
+                headers={},
+                status_code=200,
+                status_text="OK",
+                ok=True,
+            )
+        }
+    )
+    parent_scope = DIScope({secret_key: "from-parent", FETCH_PORT_KEY: fake_fetch})
+
+    with TestRenderer.render(WorkerDiConsumer, parent_scope=parent_scope) as rendered:
+        port = rendered.worker_port
+        assert isinstance(port, InProcessWorkerPort)
+        assert len(captured) == 1
+        result = asyncio.run(read_di(captured[0], _CountParams(5)))
+        assert result == "from-parent:ok-from-fake"
+        assert teardown_log == ["cleaned:5"]
+        assert len(port.active_connections) == 1
+    assert port.active_connections == []
