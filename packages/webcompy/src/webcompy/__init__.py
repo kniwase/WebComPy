@@ -46,7 +46,15 @@ if TYPE_CHECKING:
     from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
     from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
     from .storage import use_local_storage, use_session_storage
-    from .worker import WebWorker, WorkerClient, WorkerRegistry, WorkerServer, run_worker, use_worker
+    from .worker import (
+        WebWorker,
+        WorkerClient,
+        WorkerRegistry,
+        WorkerServer,
+        inject_worker_peer,
+        run_worker,
+        use_worker,
+    )
 
 _SUBMODULES: frozenset[str] = frozenset(
     {
@@ -88,6 +96,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "WorkerServer": (".worker", "WorkerServer"),
     "__version__": ("._version", "__version__"),
     "inject": (".di", "inject"),
+    "inject_worker_peer": (".worker", "inject_worker_peer"),
     "load_bytes": (".resources", "load_bytes"),
     "load_text": (".resources", "load_text"),
     "provide": (".di", "provide"),
@@ -152,6 +161,7 @@ __all__ = [
     "events",
     "exception",
     "inject",
+    "inject_worker_peer",
     "load_bytes",
     "load_text",
     "logging",

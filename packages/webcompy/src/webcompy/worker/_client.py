@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import itertools
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPort
 from webcompy.rpc._contracts import RpcCall
@@ -63,10 +63,16 @@ class _WorkerSession:
         connection: WorkerConnection | None = None,
         port: WorkerPort | None = None,
         worker: WorkerDescriptor | None = None,
+        dedicated: bool = False,
+        on_connected: Callable[[WorkerConnection], None] | None = None,
+        on_closed: Callable[[WorkerConnection], None] | None = None,
     ) -> None:
         self._conn = connection
         self._port = port
         self._worker = worker
+        self._dedicated = dedicated
+        self._on_connected_cb = on_connected
+        self._on_closed_cb = on_closed
         self._connect_lock = asyncio.Lock()
         self._id_counter = itertools.count(1)
         self._in_flight: dict[int, tuple[WorkerClient, asyncio.Future[Any]]] = {}
@@ -76,6 +82,8 @@ class _WorkerSession:
         if connection is not None:
             connection.on_message(self._on_message)
             connection.on_error(self._on_error)
+            if on_connected is not None:
+                on_connected(connection)
 
     @property
     def is_closed(self) -> bool:
@@ -111,7 +119,16 @@ class _WorkerSession:
                     raise RpcError(SERVER_ERROR, "WorkerClient connection is closed")
                 return self._conn
             try:
-                conn = await self._port.spawn(self._worker)
+                if self._dedicated:
+                    dedicated_spawn = getattr(self._port, "_spawn_dedicated", None)
+                    if callable(dedicated_spawn):
+                        conn = await cast("Callable[[WorkerDescriptor], Awaitable[WorkerConnection]]", dedicated_spawn)(
+                            self._worker
+                        )
+                    else:
+                        conn = await self._port.spawn(self._worker)
+                else:
+                    conn = await self._port.spawn(self._worker)
             except RpcError as err:
                 self._closed = True
                 self._fail_all(err)
@@ -128,6 +145,8 @@ class _WorkerSession:
             self._conn = conn
             conn.on_message(self._on_message)
             conn.on_error(self._on_error)
+            if self._on_connected_cb is not None:
+                self._on_connected_cb(conn)
             return conn
 
     def _on_message(self, raw_frame: str, buffers: tuple[bytes, ...]) -> None:
@@ -261,9 +280,13 @@ class _WorkerSession:
             lease._closed = True
         self._leases.clear()
         conn, self._conn = self._conn, None
+        on_closed, self._on_closed_cb = self._on_closed_cb, None
         if conn is not None:
             with contextlib.suppress(Exception):
                 conn._close_sync()
+            if on_closed is not None:
+                with contextlib.suppress(Exception):
+                    on_closed(conn)
 
     async def close(self) -> None:
         if self._closed:
@@ -274,9 +297,13 @@ class _WorkerSession:
             lease._closed = True
         self._leases.clear()
         conn, self._conn = self._conn, None
+        on_closed, self._on_closed_cb = self._on_closed_cb, None
         if conn is not None:
             with contextlib.suppress(Exception):
                 await conn.close()
+            if on_closed is not None:
+                with contextlib.suppress(Exception):
+                    on_closed(conn)
 
 
 class WorkerClient:

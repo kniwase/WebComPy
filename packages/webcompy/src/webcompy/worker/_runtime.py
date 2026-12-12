@@ -6,20 +6,22 @@ import asyncio
 import contextlib
 import itertools
 import sys
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from typing import Any
 
 from webcompy.aio._aio import _aio_run_task
 from webcompy.di._keys import _WORKER_PEER_POOL_KEY
-from webcompy.di._scope import DIScope
+from webcompy.di._scope import DIScope, _get_app_di_scope, _set_app_di_scope
 from webcompy.exception import WebComPyException
+from webcompy.ports._worker import WorkerConnection
 from webcompy.rpc._dispatch import _classify_stream_call, _StreamCall, dispatch_payload, run_stream_call
-from webcompy.rpc._errors import PARSE_ERROR
+from webcompy.rpc._errors import PARSE_ERROR, SERVER_ERROR, RpcError
 from webcompy.rpc._stream import STREAM_CANCEL_METHOD, STREAM_DONE_METHOD, STREAM_ERROR_METHOD
-from webcompy.utils._environment import IS_WORKER
+from webcompy.utils._environment import IS_WORKER, is_live_client
 from webcompy.worker._client import STREAM_ITEM_METHOD
 from webcompy.worker._codec import _FrameBuilder, pack_frame, unpack_frame
 from webcompy.worker._definition import WebWorker
+from webcompy.worker._peer import _is_js_none, _PeerClientPool, _PeerControlBridge, _PeerWorkerConnection
 
 TaskRunner = Callable[[Coroutine[Any, Any, Any]], asyncio.Task[Any] | None]
 
@@ -315,7 +317,7 @@ def _worker_bytes_to_arraybuffer(js_mod: Any, to_js: Any, buf: bytes) -> Any:
 
 
 def _worker_arraybuffers_to_bytes(js_mod: Any, raw_buffers: Any) -> tuple[bytes, ...]:
-    if raw_buffers is None:
+    if raw_buffers is None or not raw_buffers or _is_js_none(js_mod, raw_buffers):
         return ()
     out: list[bytes] = []
     for item in raw_buffers:
@@ -327,26 +329,52 @@ def _worker_arraybuffers_to_bytes(js_mod: Any, raw_buffers: Any) -> tuple[bytes,
     return tuple(out)
 
 
-def run_worker(worker: WebWorker) -> WorkerServer:
+def _post_rpc_frame(
+    js_mod: Any,
+    to_js: Any,
+    target_port: Any,
+    raw_frame: str,
+    buffers: tuple[bytes, ...],
+) -> None:
+    js_buffers = [_worker_bytes_to_arraybuffer(js_mod, to_js, b) for b in buffers]
+    msg_dict: dict[str, Any] = {"type": "wc_rpc", "payload": raw_frame}
+    if js_buffers:
+        msg_dict["buffers"] = js_buffers
+    js_msg = to_js(msg_dict, dict_converter=js_mod.Object.fromEntries)
+    if js_buffers:
+        target_port.postMessage(js_msg, to_js(js_buffers))
+    else:
+        target_port.postMessage(js_msg)
+
+
+def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> WorkerServer:
     """Bind ``worker`` to the active PyScript Web Worker ``MessageChannel`` loop.
 
     Must be invoked inside a PyScript Web Worker runtime (``IS_WORKER == True``).
     Installs the initialization handler on ``polyscript.xworker.onmessage``,
-    accepts the transferred ``MessagePort``, signals readiness, and dispatches
-    all incoming frames to ``worker``.
+    accepts the main control ``MessagePort`` and peer-to-peer ``MessagePort``
+    attachments, configures the worker's dependency injection scope and peer
+    client pool, signals readiness, and dispatches all incoming frames to
+    ``worker``.
 
     Args:
         worker: :class:`WebWorker` instance declaring bound handlers.
+        parent_scope: Optional parent :class:`~webcompy.di.DIScope` inherited by
+            ``server.di_scope``.
 
     Returns:
-        Active :class:`WorkerServer` serving inbound messages on the channel.
+        Active :class:`WorkerServer` serving inbound messages on attached
+        channels.
 
     Raises:
         WebComPyException: If called outside a PyScript Web Worker environment.
+        TypeError: If ``parent_scope`` is neither ``None`` nor a ``DIScope``.
 
     """
     if not IS_WORKER:
         raise WebComPyException("run_worker() can only be called inside a PyScript Web Worker")
+    if parent_scope is not None and not isinstance(parent_scope, DIScope):
+        raise TypeError("parent_scope must be a DIScope or None")
 
     import js  # type: ignore[import-not-found]
     from polyscript import xworker  # type: ignore[import-not-found]
@@ -354,35 +382,227 @@ def run_worker(worker: WebWorker) -> WorkerServer:
 
     active_port: Any = None
     proxies: list[Any] = []
+    attached_peers: dict[int, tuple[Any, int, list[Any]]] = {}
 
     def _send(raw_frame: str, buffers: tuple[bytes, ...]) -> None:
         if active_port is None:
             return
-        js_buffers = [_worker_bytes_to_arraybuffer(js, to_js, b) for b in buffers]
-        msg_dict: dict[str, Any] = {"type": "wc_rpc", "payload": raw_frame}
-        if js_buffers:
-            msg_dict["buffers"] = js_buffers
-        js_msg = to_js(msg_dict, dict_converter=js.Object.fromEntries)
-        if js_buffers:
-            active_port.postMessage(js_msg, to_js(js_buffers))
-        else:
-            active_port.postMessage(js_msg)
+        _post_rpc_frame(js, to_js, active_port, raw_frame, buffers)
 
-    server = WorkerServer(worker, _send)
+    server = WorkerServer(worker, _send, parent_scope=parent_scope)
+
+    class _BrowserPeerBridge(_PeerControlBridge):
+        def __init__(self) -> None:
+            self._req_counter = itertools.count(1)
+            self._pending: dict[int, asyncio.Future[tuple[Any, str | None]]] = {}
+            self._closed = False
+
+        def request_peer(
+            self,
+            *,
+            target: str,
+            shared: bool,
+            script: str | None = None,
+            entrypoint: str = "",
+            config: Mapping[str, Any] | None = None,
+            inherit_config: bool = True,
+        ) -> Awaitable[WorkerConnection]:
+            return self._do_request(
+                target=target,
+                shared=shared,
+                script=script,
+                entrypoint=entrypoint,
+                config=config,
+                inherit_config=inherit_config,
+            )
+
+        async def _do_request(
+            self,
+            *,
+            target: str,
+            shared: bool,
+            script: str | None,
+            entrypoint: str,
+            config: Mapping[str, Any] | None,
+            inherit_config: bool,
+        ) -> WorkerConnection:
+            if self._closed or server._closed or active_port is None:
+                raise RpcError(SERVER_ERROR, "Worker control channel is not active")
+            loop = asyncio.get_running_loop()
+            req_id = next(self._req_counter)
+            fut: asyncio.Future[tuple[Any, str | None]] = loop.create_future()
+            self._pending[req_id] = fut
+            try:
+                active_port.postMessage(
+                    to_js(
+                        {
+                            "type": "wc_peer_request",
+                            "req_id": req_id,
+                            "target": target,
+                            "shared": shared,
+                            "script": script,
+                            "entrypoint": entrypoint,
+                            "config": dict(config) if config is not None else None,
+                            "inherit_config": inherit_config,
+                        },
+                        dict_converter=js.Object.fromEntries,
+                    )
+                )
+                port1, lease_id = await fut
+            finally:
+                self._pending.pop(req_id, None)
+            conn = _PeerWorkerConnection(
+                js_mod=js,
+                to_js=to_js,
+                create_proxy=create_proxy,
+                port=port1,
+                lease_id=lease_id,
+                release_cb=self.release_peer,
+            )
+            await conn.wait_ready()
+            return conn
+
+        def on_peer_ready(self, req_id: int, port: Any, lease_id: str | None) -> None:
+            fut = self._pending.pop(req_id, None)
+            if fut is not None and not fut.done():
+                fut.set_result((port, lease_id))
+            else:
+                with contextlib.suppress(Exception):
+                    port.close()
+
+        def on_peer_error(self, req_id: int, error: str) -> None:
+            fut = self._pending.pop(req_id, None)
+            if fut is not None and not fut.done():
+                fut.set_exception(RpcError(SERVER_ERROR, error))
+
+        def release_peer(self, lease_id: str) -> None:
+            if self._closed or server._closed or active_port is None:
+                return
+            with contextlib.suppress(Exception):
+                active_port.postMessage(
+                    to_js({"type": "wc_peer_release", "lease_id": lease_id}, dict_converter=js.Object.fromEntries)
+                )
+
+        def close_sync(self) -> None:
+            if self._closed:
+                return
+            self._closed = True
+            pending = list(self._pending.values())
+            self._pending.clear()
+            err = RpcError(SERVER_ERROR, "Worker peer bridge closed")
+            for fut in pending:
+                if not fut.done():
+                    fut.set_exception(err)
+
+    bridge = _BrowserPeerBridge()
+    peer_pool = _PeerClientPool(worker.name, bridge)
+    server.di_scope.provide(_WORKER_PEER_POOL_KEY, peer_pool)
+
+    installed_app_scope = False
+    prev_app_scope: DIScope | None = None
+    if not is_live_client():
+        prev_app_scope = _get_app_di_scope()
+        _set_app_di_scope(server.di_scope)
+        installed_app_scope = True
+
+    def _cleanup_peer_port(peer_key: int) -> None:
+        entry = attached_peers.pop(peer_key, None)
+        if entry is None:
+            return
+        peer_port, channel_id, peer_proxies = entry
+        server.detach_channel(channel_id)
+        with contextlib.suppress(Exception):
+            peer_port.onmessage = None
+            peer_port.onmessageerror = None
+        with contextlib.suppress(Exception):
+            peer_port.close()
+        for proxy in peer_proxies:
+            if hasattr(proxy, "destroy"):
+                with contextlib.suppress(Exception):
+                    proxy.destroy()
+        peer_proxies.clear()
+
+    def _attach_peer_port(event: Any) -> None:
+        ports = getattr(event, "ports", None)
+        if not ports or int(ports.length) < 1:
+            return
+        peer_port = ports[0]
+        if server._closed:
+            with contextlib.suppress(Exception):
+                peer_port.close()
+            return
+        peer_key = id(peer_port)
+        peer_proxies: list[Any] = []
+
+        def _send_peer(raw_frame: str, buffers: tuple[bytes, ...]) -> None:
+            if peer_key not in attached_peers or server._closed:
+                return
+            _post_rpc_frame(js, to_js, peer_port, raw_frame, buffers)
+
+        channel_id = server.attach_channel(_send_peer)
+        attached_peers[peer_key] = (peer_port, channel_id, peer_proxies)
+
+        def _on_peer_message(ev: Any) -> None:
+            ev_data = ev.data
+            ev_type = getattr(ev_data, "type", None)
+            if ev_type == "wc_rpc":
+                payload = str(getattr(ev_data, "payload", ""))
+                buffers = _worker_arraybuffers_to_bytes(js, getattr(ev_data, "buffers", None))
+                server.handle_message(payload, buffers, channel_id=channel_id)
+            elif ev_type == "wc_peer_close":
+                _cleanup_peer_port(peer_key)
+
+        def _on_peer_error(_ev: Any) -> None:
+            _cleanup_peer_port(peer_key)
+
+        msg_proxy = create_proxy(_on_peer_message)
+        err_proxy = create_proxy(_on_peer_error)
+        peer_proxies.extend([msg_proxy, err_proxy])
+        peer_port.onmessage = msg_proxy
+        peer_port.onmessageerror = err_proxy
+        peer_port.start()
+        peer_port.postMessage(
+            to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
+        )
 
     def _on_port_message(event: Any) -> None:
         data = event.data
         msg_type = getattr(data, "type", None)
-        if msg_type != "wc_rpc":
+        if msg_type == "wc_rpc":
+            payload = str(getattr(data, "payload", ""))
+            buffers = _worker_arraybuffers_to_bytes(js, getattr(data, "buffers", None))
+            server.handle_message(payload, buffers)
             return
-        payload = str(getattr(data, "payload", ""))
-        buffers = _worker_arraybuffers_to_bytes(js, getattr(data, "buffers", None))
-        server.handle_message(payload, buffers)
+        if msg_type == "wc_peer_attach":
+            _attach_peer_port(event)
+            return
+        if msg_type == "wc_peer_ready":
+            raw_req_id = getattr(data, "req_id", None)
+            if isinstance(raw_req_id, bool) or not isinstance(raw_req_id, int):
+                return
+            ports = getattr(event, "ports", None)
+            if not ports or int(ports.length) < 1:
+                bridge.on_peer_error(raw_req_id, "Missing MessagePort in wc_peer_ready")
+                return
+            raw_lease = getattr(data, "lease_id", None)
+            lease_id = raw_lease if isinstance(raw_lease, str) and raw_lease else None
+            bridge.on_peer_ready(raw_req_id, ports[0], lease_id)
+            return
+        if msg_type == "wc_peer_error":
+            raw_req_id = getattr(data, "req_id", None)
+            if isinstance(raw_req_id, bool) or not isinstance(raw_req_id, int):
+                return
+            err_msg = str(getattr(data, "error", "Peer channel error"))
+            bridge.on_peer_error(raw_req_id, err_msg)
 
     def _on_init(event: Any) -> None:
         nonlocal active_port
         data = event.data
-        if getattr(data, "type", None) != "wc_init":
+        msg_type = getattr(data, "type", None)
+        if msg_type == "wc_peer_attach":
+            _attach_peer_port(event)
+            return
+        if msg_type != "wc_init":
             return
         ports = getattr(event, "ports", None)
         if not ports or int(ports.length) < 1:
@@ -395,6 +615,30 @@ def run_worker(worker: WebWorker) -> WorkerServer:
         active_port.postMessage(
             to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
         )
+
+    def _teardown() -> None:
+        nonlocal active_port
+        for peer_key in list(attached_peers):
+            _cleanup_peer_port(peer_key)
+        port = active_port
+        active_port = None
+        if port is not None:
+            with contextlib.suppress(Exception):
+                port.onmessage = None
+                port.onmessageerror = None
+            with contextlib.suppress(Exception):
+                port.close()
+        with contextlib.suppress(Exception):
+            xworker.onmessage = None
+        for proxy in proxies:
+            if hasattr(proxy, "destroy"):
+                with contextlib.suppress(Exception):
+                    proxy.destroy()
+        proxies.clear()
+        if installed_app_scope:
+            _set_app_di_scope(prev_app_scope)
+
+    server._add_close_hook(_teardown)
 
     init_proxy = create_proxy(_on_init)
     proxies.append(init_proxy)
