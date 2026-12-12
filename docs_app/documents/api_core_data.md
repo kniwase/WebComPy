@@ -1646,27 +1646,57 @@ The state of the underlying connection.
 
 ## Web Workers
 
+### inject_worker_peer
+
+```python
+def inject_worker_peer(target: str | WebWorker, *, shared: bool = True) -> WorkerClient
+```
+
+Key: `webcompy.worker._peer:inject_worker_peer` · Exports: `from webcompy import inject_worker_peer`, `from webcompy.worker import inject_worker_peer`
+
+Resolve a `WorkerClient` to a sibling worker from the active DI scope.
+
+Inside a Web Worker runtime (a `WorkerServer` DI scope), establishes a host-brokered direct peer-to-peer `MessageChannel` to `target` on first RPC transmission and pools `shared=True` channels for the worker's lifetime. Outside worker runtimes inside a `RenderContext` or test render scope, resolves through `WORKER_PORT_KEY` (degrading to a closed SSR handle when the port is a non-live no-op port).
+
+Design peer dependencies as a directed acyclic graph (DAG): direct self-targeting fails immediately, and callers should avoid synchronous round-trip RPC wait cycles between mutually dependent workers.
+
+**Args:**
+
+- `target`: Target worker name or `WebWorker` declaration.
+- `shared`: When `True` (default), share a pooled peer connection per target name for the caller worker's lifetime; when `False`, allocate a dedicated target session released on `close()` or per-call `AsyncExitStack` exit.
+
+**Returns:** A lazy-connecting `WorkerClient` connected to `target`.
+
+**Raises:**
+
+- `TypeError`: If `target` is not a `str` or `WebWorker`, or if `shared` is not a `bool`.
+- `ValueError`: If `target` is an empty or whitespace-only string, or conflicts with an existing pooled declaration for the same name.
+- `WebComPyException`: If worker code attempts to target itself.
+- `InjectionError`: If called outside any active DI scope.
+
 ### run_worker
 
 ```python
-def run_worker(worker: WebWorker) -> WorkerServer
+def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> WorkerServer
 ```
 
 Key: `webcompy.worker._runtime:run_worker` · Exports: `from webcompy import run_worker`, `from webcompy.worker import run_worker`
 
 Bind `worker` to the active PyScript Web Worker `MessageChannel` loop.
 
-Must be invoked inside a PyScript Web Worker runtime (`IS_WORKER == True`). Installs the initialization handler on `polyscript.xworker.onmessage`, accepts the transferred `MessagePort`, signals readiness, and dispatches all incoming frames to `worker`.
+Must be invoked inside a PyScript Web Worker runtime (`IS_WORKER == True`). Installs the initialization handler on `polyscript.xworker.onmessage`, accepts the main control `MessagePort` and peer-to-peer `MessagePort` attachments, configures the worker's dependency injection scope and peer client pool, signals readiness, and dispatches all incoming frames to `worker`.
 
 **Args:**
 
 - `worker`: `WebWorker` instance declaring bound handlers.
+- `parent_scope`: Optional parent `webcompy.di.DIScope` inherited by `server.di_scope`.
 
-**Returns:** Active `WorkerServer` serving inbound messages on the channel.
+**Returns:** Active `WorkerServer` serving inbound messages on attached channels.
 
 **Raises:**
 
 - `WebComPyException`: If called outside a PyScript Web Worker environment.
+- `TypeError`: If `parent_scope` is neither `None` nor a `DIScope`.
 
 ### use_worker
 
@@ -2013,9 +2043,10 @@ class WorkerServer:
     def __init__(
         self,
         worker: WebWorker,
-        send: Callable[[str, tuple[bytes, ...]], None],
+        send: Callable[[str, tuple[bytes, ...]], None] | None = None,
         *,
         task_runner: TaskRunner | None = None,
+        parent_scope: DIScope | None = None,
     ) -> None
 ```
 
@@ -2023,13 +2054,38 @@ Key: `webcompy.worker._runtime:WorkerServer` · Exports: `from webcompy import W
 
 In-worker JSON-RPC dispatcher driving unary, batch, notify, and stream calls.
 
+Owns a worker-lifetime `webcompy.di.DIScope`, supports multiple multiplexed logical channels via `attach_channel` and `detach_channel`, and executes each inbound RPC dispatch or stream inside an isolated per-call child scope providing `contextlib.AsyncExitStack`.
+
 **Args:**
 
 - `worker`: `WebWorker` declaration owning the bound procedures.
-- `send`: Callback invoked with `(serialized_frame, binary_buffers)` to transmit responses back to the main thread.
+- `send`: Optional callback invoked with `(serialized_frame, binary_buffers)` for channel `0`. When omitted, attach channels with `attach_channel`.
 - `task_runner`: Optional coroutine scheduler used to run asynchronous dispatch and stream tasks. Defaults to the worker task scheduler.
+- `parent_scope`: Optional parent `webcompy.di.DIScope` inherited by this server's worker-lifetime scope.
+
+**Raises:**
+
+- `TypeError`: If `parent_scope` is neither `None` nor a `DIScope`.
 
 #### Members
+
+**`attach_channel`** (method)
+
+```python
+def attach_channel(self, send: Callable[[str, tuple[bytes, ...]], None]) -> int
+```
+
+Attach an outbound channel sender and return its unique channel ID.
+
+**Args:**
+
+- `send`: Callback invoked with `(serialized_frame, binary_buffers)` to transmit responses back over the attached channel.
+
+**Returns:** Unique integer identifier assigned to the attached channel.
+
+**Raises:**
+
+- `WebComPyException`: If the server has already closed.
 
 **`close`** (method)
 
@@ -2037,20 +2093,48 @@ In-worker JSON-RPC dispatcher driving unary, batch, notify, and stream calls.
 def close(self) -> None
 ```
 
-Cancel all active worker stream and dispatch tasks.
+Close all attached channels, cancel active tasks, and dispose the worker DI scope.
+
+**`detach_channel`** (method)
+
+```python
+def detach_channel(self, channel_id: int) -> None
+```
+
+Detach a channel and cancel active streams owned by that channel.
+
+**Args:**
+
+- `channel_id`: Channel identifier previously returned by `attach_channel` or `0` for the primary channel.
+
+**`di_scope`** (property)
+
+```python
+@property
+def di_scope(self) -> DIScope
+```
+
+Worker-lifetime dependency injection scope for this server.
 
 **`handle_message`** (method)
 
 ```python
-def handle_message(self, raw_frame: str, buffers: Sequence[bytes] = ()) -> None
+def handle_message(
+    self,
+    raw_frame: str,
+    buffers: Sequence[bytes] = (),
+    *,
+    channel_id: int = 0,
+) -> None
 ```
 
-Decode and dispatch an inbound frame from the main thread.
+Decode and dispatch an inbound frame arriving on `channel_id`.
 
 **Args:**
 
 - `raw_frame`: JSON-serialized outer frame carrying `"rpc"` and optional `"bin"` pointers.
 - `buffers`: Ordered sequence of transferred binary buffers.
+- `channel_id`: Logical channel identifier that received the frame.
 
 ## Internationalization (i18n)
 

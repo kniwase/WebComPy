@@ -1187,6 +1187,8 @@ class InProcessWorkerConnection(WorkerConnection):
         worker: WebWorker,
         *,
         worker_name: str | None = None,
+        entry: _InProcessServerEntry | None = None,
+        channel_id: int | None = None,
     ) -> None
 ```
 
@@ -1201,6 +1203,8 @@ Drives the real `webcompy.worker` binary sidecar framing and `webcompy.rpc._disp
 - `port`: Owning `InProcessWorkerPort` tracking connection state.
 - `worker`: Target `WebWorker` declaration handling inbound calls.
 - `worker_name`: Optional registered or descriptor name exposed by `worker_name` when spawning aliased workers. Defaults to `worker.name`.
+- `entry`: Optional backing server entry shared across channels.
+- `channel_id`: Channel identifier assigned by the backing server.
 
 **Attributes:**
 
@@ -1254,6 +1258,30 @@ Register the callback invoked for each inbound worker frame.
 
 - `callback`: Callable receiving `(payload, buffers)` tuples.
 
+**`on_peer_release`** (method)
+
+```python
+def on_peer_release(self, handler: Callable[[str], None]) -> None
+```
+
+Register the handler invoked when a caller releases a peer lease.
+
+**Args:**
+
+- `handler`: Callback receiving the released `lease_id`.
+
+**`on_peer_request`** (method)
+
+```python
+def on_peer_request(self, handler: Callable[[PeerChannelRequest], None]) -> None
+```
+
+Register the handler invoked for inbound peer channel requests.
+
+**Args:**
+
+- `handler`: Callback receiving each `PeerChannelRequest`.
+
 **`ready`** (property)
 
 ```python
@@ -1262,6 +1290,19 @@ def ready(self) -> bool
 ```
 
 Whether the worker connection is ready to exchange messages.
+
+**`reject_peer_request`** (method)
+
+```python
+def reject_peer_request(self, req_id: int, error: str) -> None
+```
+
+Propagate a peer channel resolution or startup error to the caller.
+
+**Args:**
+
+- `req_id`: Request correlation identifier from the worker request.
+- `error`: Failure message surfaced to the caller.
 
 **`send`** (method)
 
@@ -1302,19 +1343,26 @@ Return the logical name of the backing worker.
 
 ```python
 class InProcessWorkerPort(WorkerPort):
-    def __init__(self, *, noop: bool = False, resolve_entrypoints: bool = False) -> None
+    def __init__(
+        self,
+        *,
+        noop: bool = False,
+        resolve_entrypoints: bool = False,
+        parent_scope: DIScope | None = None,
+    ) -> None
 ```
 
 Key: `webcompy_testing._worker:InProcessWorkerPort` · Exports: `from webcompy_testing import InProcessWorkerPort`
 
 In-process `WorkerPort` executing `WebWorker` handlers directly.
 
-Tracks spawned worker names, maintains open connections, allows overriding or resolving worker declarations via `register` and `register_entrypoint`, and simulates worker crashes via `fail_worker`.
+Tracks spawned worker names, maintains open connections, inherits a DI `parent_scope` for spawned worker servers, shares a single `WorkerServer` across shared connections and peer-to-peer channels targeting the same registered declaration, allows overriding or resolving worker declarations via `register` and `register_entrypoint`, and simulates worker crashes via `fail_worker`.
 
 **Args:**
 
 - `noop`: When `True`, behave like SSR no-op mode without running frames.
 - `resolve_entrypoints`: When `True`, lazily import and register unbound or descriptor-only `entrypoint` specifications during `spawn` when no override is already registered.
+- `parent_scope`: Optional parent `webcompy.di.DIScope` inherited by every spawned worker server's `di_scope`. Defaults to the currently active `DIScope` at spawn time when `None`.
 
 **Attributes:**
 
@@ -1325,7 +1373,7 @@ Tracks spawned worker names, maintains open connections, allows overriding or re
 
 **Raises:**
 
-- `TypeError`: If `resolve_entrypoints` is not a `bool`.
+- `TypeError`: If `resolve_entrypoints` is not a `bool` or `parent_scope` is neither `None` nor a `DIScope`.
 
 #### Members
 
@@ -1337,6 +1385,32 @@ def active_connections(self) -> list[InProcessWorkerConnection]
 ```
 
 Return currently open in-process worker connections.
+
+**`bridge_peer`** (method)
+
+```python
+def bridge_peer(
+    self,
+    caller: WorkerConnection,
+    target: WorkerConnection,
+    *,
+    req_id: int,
+    lease_id: str | None = None,
+) -> None
+```
+
+Attach a direct in-process peer channel between `caller` and `target`.
+
+**Args:**
+
+- `caller`: Requesting `InProcessWorkerConnection`.
+- `target`: Destination `InProcessWorkerConnection`.
+- `req_id`: Correlation identifier originating on `caller`.
+- `lease_id`: Optional broker lease identifier for dedicated channels.
+
+**Raises:**
+
+- `WebComPyException`: If either connection is not a ready `InProcessWorkerConnection`.
 
 **`fail_worker`** (method)
 
@@ -1394,7 +1468,7 @@ Import and register a `WebWorker` resolved from an entrypoint.
 async def spawn(self, worker: WorkerDescriptor) -> InProcessWorkerConnection
 ```
 
-Spawn an in-process connection to `worker`.
+Spawn or share an in-process connection to `worker`.
 
 **Args:**
 
