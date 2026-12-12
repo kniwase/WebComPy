@@ -1,8 +1,9 @@
-"""Runtime environment detection: ``IS_EMSCRIPTEN``, ``IS_WORKER``, and ``ENVIRONMENT`` markers."""
+"""Runtime environment detection: ``IS_EMSCRIPTEN``, ``IS_WORKER``, ``ENVIRONMENT``, and ``is_live_client``."""
 
 import importlib.util
 import platform
 import sys
+from contextvars import ContextVar
 from typing import Final, Literal
 
 
@@ -45,3 +46,43 @@ IS_WORKER: Final[bool] = _is_worker()
 
 ENVIRONMENT: Final[Literal["pyscript", "other"]] = _get_environment()
 """Active runtime marker, ``"pyscript"`` on the PyScript browser main thread and ``"other"`` elsewhere."""
+
+_live_client_cv: ContextVar[bool | None]
+if "_live_client_cv" not in globals():
+    _live_client_cv = ContextVar("_webcompy_live_client", default=None)
+
+_live_client_fallback: bool = False
+
+
+def _set_live_client_fallback(value: bool) -> None:
+    global _live_client_fallback
+    _live_client_fallback = bool(value)
+
+
+def _get_live_client_fallback() -> bool:
+    return _live_client_fallback
+
+
+def is_live_client() -> bool:
+    """Return whether execution is inside a live interactive client context.
+
+    Resolves live-client mode using strict precedence:
+
+    1. An explicit ``ContextVar`` binding set by an active ``RenderContext``
+       or ``TestRenderer``.
+    2. ``ENVIRONMENT == "pyscript"`` on the PyScript browser main thread.
+    3. A stack-restored fallback registered by an active, undisposed
+       live-client ``RenderContext`` for callbacks that drop ``ContextVar``
+       bindings across the FFI boundary.
+
+    Returns:
+        ``True`` when driving a live interactive client session, ``False``
+        during SSR, SSG, headless test renders, or compute Web Workers.
+
+    """
+    explicit = _live_client_cv.get()
+    if explicit is not None:
+        return explicit
+    if ENVIRONMENT == "pyscript":
+        return True
+    return _live_client_fallback

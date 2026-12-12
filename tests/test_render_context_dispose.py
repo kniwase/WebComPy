@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+import contextvars
+from typing import ClassVar
+
 from webcompy.components._component import _active_app_context, _get_app_instance
 from webcompy.components._generator import define_component
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
-from webcompy_testing import create_test_app
+from webcompy.utils import is_live_client
+from webcompy.utils._environment import _get_live_client_fallback, _live_client_cv
+from webcompy_server._context import ServerRenderContext
+from webcompy_testing import TestRenderer, create_test_app
+
+
+class _LiveClientServerRenderContext(ServerRenderContext):
+    _is_live_client: ClassVar[bool] = True
 
 
 @define_component()
@@ -79,9 +89,9 @@ class TestRenderContextDispose:
 
 
 class TestDisposeUnwindsActiveDescendant:
-    def test_dispose_with_active_child_scope_clears_context_var(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_dispose_with_active_child_scope_clears_context_var(self):
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx = app.create_render_context()
         child = ctx._di_scope.create_child()
         child.provide("probe-key", "probe-value")
@@ -93,9 +103,9 @@ class TestDisposeUnwindsActiveDescendant:
         assert _get_app_di_scope() is None
         assert child._disposed is True
 
-    def test_dispose_with_active_grandchild_scope_clears_context_var(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_dispose_with_active_grandchild_scope_clears_context_var(self):
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx = app.create_render_context()
         child = ctx._di_scope.create_child()
         grandchild = child.create_child()
@@ -105,11 +115,11 @@ class TestDisposeUnwindsActiveDescendant:
 
         assert _active_di_scope.get(None) is None
 
-    def test_inject_after_dispose_ignores_disposed_scope(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_inject_after_dispose_ignores_disposed_scope(self):
         from webcompy.di import inject
 
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx = app.create_render_context()
         child = ctx._di_scope.create_child()
         _active_di_scope.set(child)
@@ -118,9 +128,9 @@ class TestDisposeUnwindsActiveDescendant:
 
         assert inject("probe-key", default="fallback") == "fallback"
 
-    def test_dispose_keeps_foreign_active_scope_untouched(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_dispose_keeps_foreign_active_scope_untouched(self):
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx1 = app.create_render_context()
         child1 = ctx1._di_scope.create_child()
         ctx2 = app.create_render_context()
@@ -133,38 +143,93 @@ class TestDisposeUnwindsActiveDescendant:
 
 
 class TestBrowserFallbackRestore:
-    def test_newest_disposed_restores_previous_fallback(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_newest_disposed_restores_previous_fallback(self):
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx1 = app.create_render_context()
         ctx2 = app.create_render_context()
         assert _get_app_instance() is ctx2
         assert _get_app_di_scope() is ctx2._di_scope
+        assert _get_live_client_fallback() is True
         ctx2.dispose()
         assert _get_app_instance() is ctx1
         assert _get_app_di_scope() is ctx1._di_scope
+        assert _get_live_client_fallback() is True
+        assert is_live_client() is True
         ctx1.dispose()
         assert _get_app_instance() is None
         assert _get_app_di_scope() is None
+        assert _get_live_client_fallback() is False
+        assert is_live_client() is False
 
-    def test_oldest_disposed_keeps_surviving_fallback(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_oldest_disposed_keeps_surviving_fallback(self):
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx1 = app.create_render_context()
         ctx2 = app.create_render_context()
         ctx1.dispose()
         assert _get_app_instance() is ctx2
         assert _get_app_di_scope() is ctx2._di_scope
+        assert _get_live_client_fallback() is True
+        assert is_live_client() is True
         ctx2.dispose()
         assert _get_app_instance() is None
         assert _get_app_di_scope() is None
+        assert _get_live_client_fallback() is False
+        assert is_live_client() is False
 
-    def test_last_dispose_walks_past_disposed_fallback_chain(self, monkeypatch):
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "pyscript")
+    def test_last_dispose_walks_past_disposed_fallback_chain(self):
         app = create_test_app(root_component=DisposeTestRoot)
+        app._render_context_class = _LiveClientServerRenderContext
         ctx1 = app.create_render_context()
         ctx2 = app.create_render_context()
         ctx1.dispose()
         ctx2.dispose()
         assert _get_app_instance() is None
         assert _get_app_di_scope() is None
+        assert _get_live_client_fallback() is False
+        assert is_live_client() is False
+
+
+class TestLiveClientIsolation:
+    def test_server_context_and_test_renderer_isolate_from_active_live_client(self):
+        observed_in_component: list[bool] = []
+
+        @define_component()
+        def ProbeComp(context):
+            from webcompy.elements import html
+
+            observed_in_component.append(is_live_client())
+            return html.DIV({}, "probe")
+
+        live_app = create_test_app(root_component=DisposeTestRoot)
+        live_app._render_context_class = _LiveClientServerRenderContext
+        live_ctx = live_app.create_render_context()
+        try:
+            assert live_ctx.is_live_client is True
+            assert is_live_client() is True
+
+            with TestRenderer.render(ProbeComp):
+                assert observed_in_component == [False]
+                assert is_live_client() is True
+
+            assert is_live_client() is True
+
+            server_app = create_test_app(root_component=DisposeTestRoot)
+
+            def _run_server_ctx() -> bool:
+                s_ctx = server_app.create_render_context()
+                try:
+                    assert s_ctx.is_live_client is False
+                    return is_live_client()
+                finally:
+                    s_ctx.dispose()
+
+            isolated_ctx = contextvars.copy_context()
+            assert isolated_ctx.run(_run_server_ctx) is False
+            assert is_live_client() is True
+        finally:
+            live_ctx.dispose()
+
+        assert is_live_client() is False
+        assert _live_client_cv.get() is None

@@ -12,7 +12,7 @@ from webcompy.components import ComponentGenerator
 from webcompy.exception import WebComPyException
 from webcompy.plugin._manager import PluginManager
 from webcompy.router import Router
-from webcompy.utils import ENVIRONMENT
+from webcompy.utils import ENVIRONMENT, is_live_client
 
 if TYPE_CHECKING:
     from webcompy.app._render_context import RenderContext
@@ -78,11 +78,7 @@ class WebComPyApp:
         self._config = config or WebComPyAppConfig()
         self._profile = self._config.profile
         self._profile_data = {}
-        # Defense-in-depth: the async scheduler port's drain mechanism provides the primary
-        # structural guarantee that scheduled tasks complete before the render context is
-        # disposed. This guard prevents hydration-related async scheduling from running on
-        # the server even if the scheduler's drain mechanism were bypassed.
-        self._hydrate = self._config.hydrate and ENVIRONMENT == "pyscript"
+        self._hydrate_override: bool | None = None
         self._render_context_cv = ContextVar(f"_render_context_cv_{id(self)}", default=None)
         self._root_component_def = root_component
         self._router = router
@@ -103,6 +99,16 @@ class WebComPyApp:
         self._ssg_full_text_resources: dict[str, bytes] | None = None
         self._rpc_registry: ProcedureRegistry | None = None
         self._worker_registry: WorkerRegistry | None = None
+
+    @property
+    def _hydrate(self) -> bool:
+        if self._hydrate_override is not None:
+            return self._hydrate_override
+        return bool(self._config.hydrate and is_live_client())
+
+    @_hydrate.setter
+    def _hydrate(self, value: bool) -> None:
+        self._hydrate_override = bool(value)
 
     @property
     def config(self) -> WebComPyAppConfig:
