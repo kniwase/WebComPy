@@ -274,3 +274,24 @@ def test_procedure_constructor_still_forbids_internal_prefix() -> None:
     with pytest.raises(ValueError, match="reserved"):
         Procedure("_webcompy.custom", _OuterPayload, int)
     assert isinstance(WorkerServer(executor_worker), WorkerServer)
+
+
+@pytest.mark.asyncio
+async def test_resolution_failure_with_multi_arg_exception_preserves_original_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _raise_unicode_decode(_module: str, _qualname: str) -> object:
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr("webcompy.worker._executor_worker._resolve_qualname", _raise_unicode_decode)
+    conn = _LoopbackConnection(executor_worker)
+    client = WorkerClient(conn, registry=executor_worker.rpc)
+    try:
+        req = _encode_exec_request("fake.module", "fn", (), {}, serializer="codec")
+        resp = await client.call(EXEC_CALLABLE_METHOD, req, result_type=_ExecResponse)
+        assert resp.ok is False
+        assert resp.exc_type == "UnicodeDecodeError"
+        assert "Failed to resolve fake.module:fn" in (resp.exc_message or "")
+        assert "invalid start byte" in (resp.exc_message or "")
+    finally:
+        await client.close()

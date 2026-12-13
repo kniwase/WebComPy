@@ -529,6 +529,99 @@ class TestWorkerExecutorCompositionAndPeers:
                 assert ex.closed is True
                 with pytest.raises(RpcError, match="shut down"):
                     ex.submit(_square, 2)
+
+                with warnings.catch_warnings(record=True) as invalid_caught:
+                    warnings.simplefilter("always")
+                    with pytest.raises(ValueError, match="max_workers"):
+                        use_worker_executor(max_workers=0)
+                    with pytest.raises(ValueError, match="idle_timeout"):
+                        use_worker_executor(idle_timeout=True)
+                assert len(invalid_caught) == 0
         finally:
             _live_client_cv.reset(token)
             client_pool.dispose()
+
+    def test_dedicated_executor_rejects_bool_idle_timeout(self) -> None:
+        port = InProcessWorkerPort()
+        client_pool = _WorkerClientPool()
+        token = _live_client_cv.set(True)
+        try:
+            with DIScope():
+                provide(WORKER_PORT_KEY, port)
+                provide(_WORKER_CLIENT_POOL_KEY, client_pool)
+                with pytest.raises(ValueError, match="idle_timeout"):
+                    use_worker_executor(idle_timeout=True, shared=False)
+        finally:
+            _live_client_cv.reset(token)
+            client_pool.dispose()
+
+    @pytest.mark.asyncio
+    async def test_dispose_interrupts_draining_pools_without_spawning_replacements(self) -> None:
+        port1 = InProcessWorkerPort()
+        client_pool1 = _WorkerClientPool()
+        token = _live_client_cv.set(True)
+        try:
+            ex = client_pool1.acquire_shared_executor(port1, max_workers=1)
+            slow_fut = ex.submit(_sleep_and_return, "draining", 5.0)
+            queued_fut = ex.submit(_square, 2)
+            await asyncio.sleep(0.02)
+            assert len(port1.active_connections) == 1
+
+            shutdown_task = asyncio.create_task(ex.shutdown(wait=True, cancel_futures=False))
+            await asyncio.sleep(0.01)
+
+            client_pool1.dispose()
+            await asyncio.wait_for(shutdown_task, timeout=1.0)
+            assert ex.closed is True
+            assert len(port1.active_connections) == 0
+            assert len(port1.spawn_calls) == 1
+            assert queued_fut.cancelled()
+            assert slow_fut.done()
+        finally:
+            _live_client_cv.reset(token)
+            client_pool1.dispose()
+
+        port2 = InProcessWorkerPort()
+        client_pool2 = _WorkerClientPool()
+        token2 = _live_client_cv.set(True)
+        try:
+            ded = client_pool2.acquire_dedicated_executor(port2, max_workers=1)
+            slow2 = ded.submit(_sleep_and_return, "wait-false", 5.0)
+            queued2 = ded.submit(_square, 3)
+            await asyncio.sleep(0.02)
+            assert len(port2.active_connections) == 1
+
+            await ded.shutdown(wait=False, cancel_futures=False)
+            assert len(client_pool2._dedicated_executors or ()) == 1
+
+            client_pool2.dispose()
+            await asyncio.sleep(0.02)
+            assert len(port2.active_connections) == 0
+            assert len(port2.spawn_calls) == 1
+            assert slow2.done()
+            assert queued2.done()
+        finally:
+            _live_client_cv.reset(token2)
+            client_pool2.dispose()
+
+        port3 = InProcessWorkerPort()
+        client_pool3 = _WorkerClientPool()
+        token3 = _live_client_cv.set(True)
+        try:
+            ded3 = client_pool3.acquire_dedicated_executor(port3, max_workers=1)
+            fast_fut = ded3.submit(_sleep_and_return, "done", 0.04)
+            await asyncio.sleep(0.01)
+
+            await ded3.shutdown(wait=False, cancel_futures=False)
+            assert len(client_pool3._dedicated_executors or ()) == 1
+            assert await fast_fut.result() == "done"
+            await asyncio.sleep(0.02)
+            assert not client_pool3._dedicated_executors
+            assert len(port3.active_connections) == 0
+
+            client_pool3.dispose()
+            with pytest.raises(RpcError, match="disposed"):
+                client_pool3.acquire_dedicated(WebWorker("x"), port3)
+        finally:
+            _live_client_cv.reset(token3)
+            client_pool3.dispose()

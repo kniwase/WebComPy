@@ -78,6 +78,7 @@ class _WorkerPool:
         port: WorkerPort | None = None,
         client_pool: Any = None,
         peer_pool: Any = None,
+        on_closed: Callable[[_WorkerPool], None] | None = None,
     ) -> None:
         resolved_idle_timeout = _validate_pool_params(max_workers, min_workers, idle_timeout)
 
@@ -88,6 +89,7 @@ class _WorkerPool:
         self._port = port
         self._client_pool = client_pool
         self._peer_pool = peer_pool
+        self._on_closed = on_closed
         self._owned_client_pool: Any = None
 
         self._slots: list[_PoolSlot] = []
@@ -125,6 +127,23 @@ class _WorkerPool:
     def closed(self) -> bool:
         return self._closed or self._shutting_down
 
+    @property
+    def fully_closed(self) -> bool:
+        return self._closed
+
+    def _fire_on_closed(self) -> None:
+        cb, self._on_closed = self._on_closed, None
+        if cb is not None:
+            with contextlib.suppress(Exception):
+                cb(self)
+
+    def _mark_fully_closed(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._dispose_owned_pool()
+        self._fire_on_closed()
+
     def _acquire_dedicated_client(self) -> WorkerClient:
         if self._peer_pool is not None:
             return self._peer_pool.acquire(self._worker, shared=False, bind_exit_stack=False)
@@ -151,8 +170,7 @@ class _WorkerPool:
             return
         if self._shutting_down and not self._closed:
             self._close_idle_slots_sync()
-            self._closed = True
-            self._dispose_owned_pool()
+            self._mark_fully_closed()
         waiters = self._drained_waiters[:]
         self._drained_waiters.clear()
         for fut in waiters:
@@ -424,8 +442,7 @@ class _WorkerPool:
             await drained
 
         self._close_idle_slots_sync()
-        self._closed = True
-        self._dispose_owned_pool()
+        self._mark_fully_closed()
         if self._runner_tasks:
             await asyncio.gather(*list(self._runner_tasks), return_exceptions=True)
 
@@ -433,6 +450,7 @@ class _WorkerPool:
         """Synchronously cancel timers and close all dedicated worker leases."""
         if self._closed and not self._slots and not self._queue:
             self._dispose_owned_pool()
+            self._fire_on_closed()
             return
         self._shutting_down = True
         self._closed = True
@@ -463,6 +481,7 @@ class _WorkerPool:
                 runner.cancel()
 
         self._dispose_owned_pool()
+        self._fire_on_closed()
         waiters = self._drained_waiters[:]
         self._drained_waiters.clear()
         for fut in waiters:

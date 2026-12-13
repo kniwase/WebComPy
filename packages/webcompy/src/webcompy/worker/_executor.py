@@ -1,4 +1,4 @@
-"""Async thread-pool-style Web Worker executor API and composable."""
+"""Async thread-pool-style Web Worker executor API."""
 
 from __future__ import annotations
 
@@ -33,13 +33,6 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 U = TypeVar("U")
 SerializerMode = Literal["codec", "pickle"]
-
-_NO_PORT_EXECUTOR_MSG = (
-    "WorkerPoolExecutor created without an active WorkerPort; returning a closed no-op executor handle."
-)
-_SSR_EXECUTOR_MSG = (
-    "WorkerPoolExecutor used during SSR/SSG without a live client; returning a closed no-op executor handle."
-)
 
 
 def _read_hardware_concurrency() -> int | None:
@@ -202,10 +195,19 @@ class WorkerFuture(Generic[T]):
         Returns:
             The decoded return value of the submitted callable.
 
+        Raises:
+            TimeoutError: If ``timeout`` expires before completion.
+            asyncio.CancelledError: If the future or waiter was cancelled.
+            WorkerExecutionError: If the callable raises an exception in the worker.
+            RpcError: If worker startup, transport, or shutdown fails before completion.
+
         """
-        if timeout is None:
-            return await self._future
-        return await asyncio.wait_for(asyncio.shield(self._future), timeout=timeout)
+        try:
+            if timeout is None:
+                return await self._future
+            return await asyncio.wait_for(asyncio.shield(self._future), timeout=timeout)
+        except (TimeoutError, asyncio.CancelledError, WorkerExecutionError, RpcError):
+            raise
 
     async def exception(self, timeout: float | None = None) -> BaseException | None:
         """Await completion and return the raised exception, or ``None`` on success.
@@ -325,6 +327,15 @@ class WorkerPoolExecutor:
         port: Optional explicit :class:`~webcompy.ports.WorkerPort` overriding
             ambient DI injection.
 
+    Attributes:
+        max_workers: Maximum concurrent dedicated worker slots configured for
+            this pool.
+        min_workers: Minimum idle worker slots retained after idle reclamation.
+        idle_timeout: Idle timeout in seconds before excess slots are closed,
+            or ``None``.
+        serializer: Payload serialization mode (``"codec"`` or ``"pickle"``).
+        closed: Whether this executor handle or backing pool has been shut down.
+
     Raises:
         ValueError: If ``max_workers``, ``min_workers``, ``idle_timeout``, or
             ``serializer`` are invalid.
@@ -362,16 +373,12 @@ class WorkerPoolExecutor:
         serializer: SerializerMode = "codec",
         port: WorkerPort | None = None,
     ) -> None:
-        validated_serializer = _validate_serializer(serializer)
-        resolved_max = _default_max_workers() if max_workers is None else max_workers
-        if isinstance(resolved_max, bool) or not isinstance(resolved_max, int) or resolved_max < 1:
-            raise ValueError(f"max_workers must be a positive integer, got {resolved_max!r}")
-        if isinstance(min_workers, bool) or not isinstance(min_workers, int) or min_workers < 0:
-            raise ValueError(f"min_workers must be >= 0, got {min_workers!r}")
-        if min_workers > resolved_max:
-            raise ValueError(f"min_workers ({min_workers}) cannot exceed max_workers ({resolved_max})")
-        if idle_timeout is not None and (isinstance(idle_timeout, bool) or idle_timeout < 0):
-            raise ValueError(f"idle_timeout must be >= 0 or None, got {idle_timeout!r}")
+        try:
+            validated_serializer = _validate_serializer(serializer)
+            resolved_max = _default_max_workers() if max_workers is None else max_workers
+            resolved_idle = _validate_pool_params(resolved_max, min_workers, idle_timeout)
+        except ValueError:
+            raise
 
         from webcompy.worker._composable import _WorkerClientPool
 
@@ -380,7 +387,7 @@ class WorkerPoolExecutor:
                 self._init_handle_state(
                     max_workers=resolved_max,
                     min_workers=min_workers,
-                    idle_timeout=idle_timeout,
+                    idle_timeout=resolved_idle,
                     serializer=validated_serializer,
                     pool=None,
                     closed=True,
@@ -390,13 +397,13 @@ class WorkerPoolExecutor:
             self._init_handle_state(
                 max_workers=resolved_max,
                 min_workers=min_workers,
-                idle_timeout=idle_timeout,
+                idle_timeout=resolved_idle,
                 serializer=validated_serializer,
                 pool=_WorkerPool(
                     executor_worker,
                     max_workers=resolved_max,
                     min_workers=min_workers,
-                    idle_timeout=float(idle_timeout) if idle_timeout is not None else None,
+                    idle_timeout=resolved_idle,
                     port=port,
                     client_pool=client_pool if isinstance(client_pool, _WorkerClientPool) else None,
                 ),
@@ -409,13 +416,13 @@ class WorkerPoolExecutor:
             self._init_handle_state(
                 max_workers=resolved_max,
                 min_workers=min_workers,
-                idle_timeout=idle_timeout,
+                idle_timeout=resolved_idle,
                 serializer=validated_serializer,
                 pool=_WorkerPool(
                     executor_worker,
                     max_workers=resolved_max,
                     min_workers=min_workers,
-                    idle_timeout=float(idle_timeout) if idle_timeout is not None else None,
+                    idle_timeout=resolved_idle,
                     peer_pool=peer_pool,
                 ),
                 closed=False,
@@ -427,7 +434,7 @@ class WorkerPoolExecutor:
             self._init_handle_state(
                 max_workers=resolved_max,
                 min_workers=min_workers,
-                idle_timeout=idle_timeout,
+                idle_timeout=resolved_idle,
                 serializer=validated_serializer,
                 pool=None,
                 closed=True,
@@ -438,13 +445,13 @@ class WorkerPoolExecutor:
         self._init_handle_state(
             max_workers=resolved_max,
             min_workers=min_workers,
-            idle_timeout=idle_timeout,
+            idle_timeout=resolved_idle,
             serializer=validated_serializer,
             pool=_WorkerPool(
                 executor_worker,
                 max_workers=resolved_max,
                 min_workers=min_workers,
-                idle_timeout=float(idle_timeout) if idle_timeout is not None else None,
+                idle_timeout=resolved_idle,
                 port=injected_port,
                 client_pool=client_pool if isinstance(client_pool, _WorkerClientPool) else None,
             ),
@@ -522,9 +529,6 @@ class WorkerPoolExecutor:
         """Return ``True`` if this executor handle or backing pool has been shut down."""
         return self._closed or self._pool is None or self._pool.closed
 
-    def _mark_handle_closed(self) -> None:
-        self._closed = True
-
     def submit(
         self,
         fn: Callable[..., T],
@@ -549,21 +553,26 @@ class WorkerPoolExecutor:
 
         Raises:
             RpcError: If the executor has been shut down or has no live port.
+            TypeError: If ``fn`` is not a module-importable callable or an
+                argument cannot be encoded under ``serializer="codec"``.
 
         """
         if self._closed or self._pool is None or self._pool.closed:
             raise RpcError(SERVER_ERROR, "WorkerPoolExecutor has been shut down")
 
-        module, qualname, bound_args, bound_kwargs = _validate_and_unwrap_callable(fn)
-        merged_args = bound_args + args
-        merged_kwargs = {**bound_kwargs, **kwargs}
-        req = _encode_exec_request(
-            module,
-            qualname,
-            merged_args,
-            merged_kwargs,
-            serializer=self._serializer,
-        )
+        try:
+            module, qualname, bound_args, bound_kwargs = _validate_and_unwrap_callable(fn)
+            merged_args = bound_args + args
+            merged_kwargs = {**bound_kwargs, **kwargs}
+            req = _encode_exec_request(
+                module,
+                qualname,
+                merged_args,
+                merged_kwargs,
+                serializer=self._serializer,
+            )
+        except TypeError:
+            raise
 
         fut: WorkerFuture[T] = WorkerFuture()
 
@@ -628,6 +637,8 @@ class WorkerPoolExecutor:
 
         Raises:
             RpcError: If the executor has been shut down.
+            TypeError: If ``fn`` is not a module-importable callable valid for
+                :meth:`submit`.
             ValueError: If ``iterables`` is empty or ``max_in_flight`` /
                 ``timeout`` are invalid.
 
@@ -643,7 +654,10 @@ class WorkerPoolExecutor:
         if timeout is not None and (isinstance(timeout, bool) or timeout < 0):
             raise ValueError(f"timeout must be non-negative or None, got {timeout!r}")
 
-        _validate_and_unwrap_callable(fn)
+        try:
+            _validate_and_unwrap_callable(fn)
+        except TypeError:
+            raise
         limit = max(self._max_workers * 2, 1) if max_in_flight is None else max_in_flight
         zipped = zip(*iterables, strict=False)
 
@@ -760,11 +774,15 @@ class WorkerPoolExecutor:
 
         Raises:
             RpcError: If the executor has been shut down.
+            ValueError: If ``count`` is negative or not an integer.
 
         """
         if self._closed or self._pool is None or self._pool.closed:
             raise RpcError(SERVER_ERROR, "WorkerPoolExecutor has been shut down")
-        return await self._pool.warm_up(count)
+        try:
+            return await self._pool.warm_up(count)
+        except ValueError:
+            raise
 
     async def shutdown(self, *, wait: bool = True, cancel_futures: bool = False) -> None:
         """Shut down the executor or release this shared handle.

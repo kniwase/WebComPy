@@ -1763,7 +1763,7 @@ Key: `webcompy.worker._composable:use_worker_executor` · Exports: `from webcomp
 
 Acquire a `WorkerPoolExecutor` bound to the active component lifecycle.
 
-Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle. Invalid pool sizing or `serializer` parameters, as well as conflicting `serializer` values for an existing `shared=True` handle in the same `RenderContext`, raise `ValueError`.
+Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle.
 
 **Args:**
 
@@ -1774,6 +1774,10 @@ Inside a live-client context (or under an in-process test port), resolves `WORKE
 - `shared`: Whether to share a ref-counted pool across components in the same `RenderContext` (default `True`).
 
 **Returns:** A `WorkerPoolExecutor` handle bound to the component lifecycle.
+
+**Raises:**
+
+- `ValueError`: If pool sizing or `serializer` parameters are invalid, or if another active `shared=True` handle in this `RenderContext` uses a different `serializer`.
 
 ### WebWorker
 
@@ -2152,6 +2156,12 @@ Await and return the computation result, optionally bounded by `timeout`.
 
 **Returns:** The decoded return value of the submitted callable.
 
+**Raises:**
+
+- `TimeoutError`: If `timeout` expires before completion. asyncio.CancelledError: If the future or waiter was cancelled.
+- `WorkerExecutionError`: If the callable raises an exception in the worker.
+- `RpcError`: If worker startup, transport, or shutdown fails before completion.
+
 **`running`** (method)
 
 ```python
@@ -2188,6 +2198,14 @@ Executes top-level functions, staticmethods, classmethods, and `functools.partia
 - `idle_timeout`: Seconds before idle slots above `min_workers` are terminated, or `None` to disable idle reclamation. Defaults to `60.0`.
 - `serializer`: Payload transport mode, `"codec"` (default) or `"pickle"`.
 - `port`: Optional explicit `webcompy.ports.WorkerPort` overriding ambient DI injection.
+
+**Attributes:**
+
+- `max_workers`: Maximum concurrent dedicated worker slots configured for this pool.
+- `min_workers`: Minimum idle worker slots retained after idle reclamation.
+- `idle_timeout`: Idle timeout in seconds before excess slots are closed, or `None`.
+- `serializer`: Payload serialization mode (`"codec"` or `"pickle"`).
+- `closed`: Whether this executor handle or backing pool has been shut down.
 
 **Raises:**
 
@@ -2261,6 +2279,7 @@ Map a callable over one or more iterables asynchronously across the pool.
 **Raises:**
 
 - `RpcError`: If the executor has been shut down.
+- `TypeError`: If `fn` is not a module-importable callable valid for `submit`.
 - `ValueError`: If `iterables` is empty or `max_in_flight` / `timeout` are invalid.
 
 **`max_workers`** (property)
@@ -2334,6 +2353,7 @@ Schedule a callable to run on an exclusive dedicated worker slot.
 **Raises:**
 
 - `RpcError`: If the executor has been shut down or has no live port.
+- `TypeError`: If `fn` is not a module-importable callable or an argument cannot be encoded under `serializer="codec"`.
 
 **`warm_up`** (async_method)
 
@@ -2352,6 +2372,7 @@ Pre-spawn dedicated worker slots before tasks arrive.
 **Raises:**
 
 - `RpcError`: If the executor has been shut down.
+- `ValueError`: If `count` is negative or not an integer.
 
 ### WorkerRegistry
 

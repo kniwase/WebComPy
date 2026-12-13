@@ -374,7 +374,13 @@ async def _exec_callable(req: _ExecRequest) -> _ExecResponse:
         try:
             target = _resolve_qualname(req.module, req.qualname)
         except Exception as exc:
-            raise type(exc)(f"Failed to resolve {req.module}:{req.qualname}: {exc}") from exc
+            return _ExecResponse(
+                ok=False,
+                serializer=serializer,
+                exc_type=type(exc).__qualname__,
+                exc_message=f"Failed to resolve {req.module}:{req.qualname}: {exc}",
+                exc_traceback=traceback.format_exc(),
+            )
 
         if serializer == "pickle":
             if not isinstance(req.payload, (bytes, bytearray, memoryview)):
