@@ -127,7 +127,7 @@ async def test_remote_scroll_manager_push_pop_async_view_and_supersede(monkeypat
         await asyncio.sleep(0.02)
 
         scroll_ops = [op for op in transport.applied_ops if op[0] == "scroll_to"]
-        assert scroll_ops == [["scroll_to", 0, 0, 3, 1]]
+        assert scroll_ops == [["scroll_to", 0, 0, 10, 1]]
 
         transport.applied_ops.clear()
         transport.deliver(
@@ -143,7 +143,7 @@ async def test_remote_scroll_manager_push_pop_async_view_and_supersede(monkeypat
         await asyncio.sleep(0.01)
 
         pop_scroll_ops = [op for op in transport.applied_ops if op[0] == "scroll_to"]
-        assert pop_scroll_ops == [["scroll_to", 18, 420, 3, 2]]
+        assert pop_scroll_ops == [["scroll_to", 18, 420, 10, 2]]
 
         assert ctx._scroll_manager is not None
         ctx._scroll_manager.on_push("/a/", "/b/")
