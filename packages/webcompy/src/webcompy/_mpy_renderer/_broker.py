@@ -167,7 +167,7 @@ def merge_config_layers(layers: list, origin: str, worker_name: str = "") -> dic
                     merged.pop("packages", None)
                 else:
                     existing_pkgs = merged.get("packages", [])
-                    merged["packages"] = _dedup_ordered([*existing_pkgs, *value])
+                    merged["packages"] = _dedup_ordered(list(existing_pkgs) + list(value))
             elif value is None:
                 merged.pop(key, None)
             else:
@@ -301,42 +301,43 @@ def resolve_worker_config(
     return merge_config_layers(layers, origin, worker_name=worker_name)
 
 
+def _safe_prop(gate: JsGate, obj: object, name: str) -> object:
+    try:
+        return gate.safe_get(obj, name)
+    except Exception:
+        return getattr(obj, name, None)
+
+
 def _create_message_channel(gate: JsGate, js_mod: object, win: object) -> object:
-    mc_ctor = getattr(win, "MessageChannel", None)
+    mc_ctor = _safe_prop(gate, win, "MessageChannel")
     if is_js_nullish(mc_ctor, js_mod):
-        mc_ctor = getattr(js_mod, "MessageChannel", None)
+        mc_ctor = _safe_prop(gate, js_mod, "MessageChannel")
     if is_js_nullish(mc_ctor, js_mod):
         raise WorkerBrokerError("MessageChannel constructor is unavailable")
-    new_fn = getattr(mc_ctor, "new", None)
-    if callable(new_fn):
-        return gate.safe_call(mc_ctor, "new", ())
     return gate.safe_new(mc_ctor, ())
 
 
 def _resolve_absolute_href(gate: JsGate, js_mod: object, win: object, raw_url: str) -> str:
     loc = gate.safe_get(win, "location")
+    origin = ""
     href = ""
     if not is_js_nullish(loc, js_mod):
+        raw_origin = gate.safe_get(loc, "origin")
+        if not is_js_nullish(raw_origin, js_mod):
+            origin = str(raw_origin).rstrip("/")
         raw_href = gate.safe_get(loc, "href")
         if not is_js_nullish(raw_href, js_mod):
             href = str(raw_href)
-    url_ctor = getattr(win, "URL", None)
+    if raw_url.startswith("/") and not raw_url.startswith("//") and origin and origin != "null":
+        return f"{origin}{raw_url}"
+    url_ctor = _safe_prop(gate, win, "URL")
     if is_js_nullish(url_ctor, js_mod):
-        url_ctor = getattr(js_mod, "URL", None)
+        url_ctor = _safe_prop(gate, js_mod, "URL")
     if not is_js_nullish(url_ctor, js_mod) and href:
-        url_new = getattr(url_ctor, "new", None)
-        url_obj = (
-            gate.safe_call(url_ctor, "new", (raw_url, href))
-            if callable(url_new)
-            else gate.safe_new(url_ctor, (raw_url, href))
-        )
+        url_obj = gate.safe_new(url_ctor, (raw_url, href))
         resolved = gate.safe_get(url_obj, "href")
         if not is_js_nullish(resolved, js_mod):
             return str(resolved)
-    if raw_url.startswith("/") and not raw_url.startswith("//") and not is_js_nullish(loc, js_mod):
-        raw_origin = gate.safe_get(loc, "origin")
-        if not is_js_nullish(raw_origin, js_mod):
-            return f"{str(raw_origin).rstrip('/')}{raw_url}"
     return raw_url
 
 

@@ -89,6 +89,16 @@ def test_mpy_renderer_forbidden_syntax_and_asyncio() -> None:
                 node, "type_params", None
             ):
                 violations.append(f"{path.name}:{node.lineno}: PEP 695 type_params are unsupported in MicroPython")
+            if isinstance(node, ast.Dict) and any(key is None for key in node.keys):
+                violations.append(
+                    f"{path.name}:{node.lineno}: PEP 448 dict literal unpacking is unsupported in MicroPython"
+                )
+            if isinstance(node, (ast.List, ast.Tuple, ast.Set)) and any(
+                isinstance(el, ast.Starred) for el in node.elts
+            ):
+                violations.append(
+                    f"{path.name}:{node.lineno}: PEP 448 sequence literal unpacking is unsupported in MicroPython"
+                )
             if (
                 isinstance(node, ast.Attribute)
                 and isinstance(node.value, ast.Name)
