@@ -18,6 +18,14 @@ VALID_OPCODES = (
     "call",
     "title",
     "nav",
+    "ck",
+    "st_set",
+    "st_rm",
+    "scroll_mode",
+    "scroll_to",
+    "ce_def",
+    "ce_bind",
+    "ce_unbind",
 )
 """Tuple of all supported UI IR JSONL opcodes."""
 
@@ -173,6 +181,49 @@ def validate_patch_op(op: object) -> str:
         url = str(op[2])
         if _is_unsafe_uri(url):
             raise SecurityPolicyError("Blocked unsafe navigation URI")
+        return kind
+
+    if kind == "ck":
+        if len(op) < 2:
+            raise SecurityPolicyError("Malformed ck instruction")
+        return kind
+
+    if kind == "st_set":
+        if len(op) < 4 or str(op[1]) not in ("local", "session"):
+            raise SecurityPolicyError("Malformed st_set instruction")
+        return kind
+
+    if kind == "st_rm":
+        if len(op) < 3 or str(op[1]) not in ("local", "session"):
+            raise SecurityPolicyError("Malformed st_rm instruction")
+        return kind
+
+    if kind == "scroll_mode":
+        if len(op) < 2 or str(op[1]) != "manual":
+            raise SecurityPolicyError("Blocked scroll_mode instruction")
+        return kind
+
+    if kind == "scroll_to":
+        if len(op) < 5:
+            raise SecurityPolicyError("Malformed scroll_to instruction")
+        return kind
+
+    if kind == "ce_def":
+        if len(op) < 3:
+            raise SecurityPolicyError("Malformed ce_def instruction")
+        tag = str(op[1]).lower()
+        if "-" not in tag or not _is_valid_tag_name(tag) or tag in BLOCKED_TAGS:
+            raise SecurityPolicyError(f"Blocked custom element tag: {tag}")
+        return kind
+
+    if kind == "ce_bind":
+        if len(op) < 4:
+            raise SecurityPolicyError("Malformed ce_bind instruction")
+        return kind
+
+    if kind == "ce_unbind":
+        if len(op) < 3:
+            raise SecurityPolicyError("Malformed ce_unbind instruction")
         return kind
 
     return kind

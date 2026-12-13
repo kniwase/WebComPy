@@ -444,7 +444,7 @@ class _FakePreinstalledGate:
     def get(self, obj: Any, prop: Any) -> list[Any]:
         self.calls.append(f"get:{prop}")
         try:
-            val = obj[prop] if isinstance(obj, dict) else getattr(obj, str(prop))
+            val = obj[prop] if isinstance(prop, int) or isinstance(obj, dict) else getattr(obj, str(prop))
             return [True, val, "", ""]
         except Exception as exc:
             return [False, None, type(exc).__name__, str(exc)]
@@ -2130,3 +2130,436 @@ def test_security_rejects_reserved_node_ids_and_applier_preserves_globals() -> N
     assert nodes["__win__"] is win
     assert nodes["__head__"] is doc.head
     applier.dispose()
+
+
+def test_security_validates_phase4_opcodes() -> None:
+    assert validate_patch_op(["ck", "a=b"]) == "ck"
+    assert validate_patch_op(["st_set", "local", "k", "v"]) == "st_set"
+    assert validate_patch_op(["st_rm", "session", "k"]) == "st_rm"
+    assert validate_patch_op(["scroll_mode", "manual"]) == "scroll_mode"
+    assert validate_patch_op(["scroll_to", 0, 120, 3, 1]) == "scroll_to"
+    assert validate_patch_op(["ce_def", "x-card", ["tone"]]) == "ce_def"
+    assert validate_patch_op(["ce_bind", "s1", 1, ["tone"]]) == "ce_bind"
+    assert validate_patch_op(["ce_unbind", "s1", 1]) == "ce_unbind"
+
+    for bad_op in (
+        ["ck"],
+        ["st_set", "cookie", "k", "v"],
+        ["st_rm", "other", "k"],
+        ["scroll_mode", "auto"],
+        ["scroll_to", 0, 10],
+        ["ce_def", "div", []],
+        ["ce_def", "script", []],
+        ["ce_bind", "s1"],
+        ["ce_unbind", "s1"],
+    ):
+        with pytest.raises(SecurityPolicyError):
+            validate_patch_op(bad_op)
+
+
+def test_phase1_body_snapshot_and_inert_script_template_protection() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+
+    app_div = _FakeDOMNode(1, "div", attrs={"id": "webcompy-app"})
+    child_p = _FakeDOMNode(1, "p", attrs={})
+    child_p.appendChild(_FakeDOMNode(3, "", data="hi"))
+    app_div.appendChild(child_p)
+    mpy_script = _FakeDOMNode(1, "script", attrs={"type": "mpy", "id": "mpy-script"})
+    mpy_script.textContent = "print(1)"
+    tpl = _FakeDOMNode(1, "template", attrs={"id": "tpl-host"})
+    tpl.appendChild(_FakeDOMNode(1, "span"))
+    data_script = _FakeDOMNode(1, "script", attrs={"id": "__webcompy_data__", "type": "application/json"})
+    data_script.textContent = '{"v":1,"signals":{}}'
+
+    doc.body.setAttribute("class", "site-body")
+    doc.body.appendChild(app_div)
+    doc.body.appendChild(mpy_script)
+    doc.body.appendChild(tpl)
+    doc.body.appendChild(data_script)
+
+    gate = JsGate(js_mod=fake_js)
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate, win=win)
+
+    assert snap["body"]["tag"] == "body"
+    assert snap["body"]["attrs"]["class"] == "site-body"
+    assert snap["hydration_data"] == '{"v":1,"signals":{}}'
+    body_children = snap["body"]["children"]
+    assert body_children[0]["id"] == snap["mount_id"]
+    mpy_id = mpy_script.__wcp_id
+    tpl_id = tpl.__wcp_id
+    data_id = data_script.__wcp_id
+    assert snap["inert_ids"][mpy_id] is True
+    assert snap["inert_ids"][tpl_id] is True
+    assert data_id not in snap["inert_ids"]
+    assert next(c for c in body_children if c["id"] == tpl_id)["children"] == []
+
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        snap["nodes"],
+        doc,
+        win,
+        gate,
+        sent.append,
+        children_ids=snap["children_ids"],
+        parent_of=snap["parent_of"],
+        inert_ids=snap["inert_ids"],
+    )
+    applied = applier.apply_batch(
+        1,
+        encode_patch_jsonl(
+            [
+                ["rm", mpy_id],
+                ["at", tpl_id, "data-x", "1"],
+                ["tx", mpy_id, "evil"],
+                ["clr", "__body__"],
+                ["cr", "portal-1", "div"],
+                ["ins", "__body__", "portal-1", mpy_id],
+                ["rm", data_id],
+            ]
+        ),
+    )
+    assert applied == 3
+    assert [msg["name"] for msg in sent] == ["SecurityError", "SecurityError", "SecurityError", "SecurityError"]
+    assert doc.body._children.index(snap["nodes"]["portal-1"]) < doc.body._children.index(mpy_script)
+    assert data_script not in doc.body._children
+    applier.dispose()
+
+
+def test_patch_at_target_only_files_has_files_and_scroll() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+    gate = JsGate(js_mod=fake_js)
+    host = _FakeDOMNode(1, "div", attrs={"id": "host"})
+    inner = _FakeDOMNode(1, "span", attrs={"id": "inner"})
+    doc.body.appendChild(host)
+    host.appendChild(inner)
+    nodes = {"__doc__": doc, "__win__": win, "__head__": doc.head, "__body__": doc.body, "h1": host, "i1": inner}
+
+    posted: list[tuple[dict[str, Any], Any]] = []
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        nodes,
+        doc,
+        win,
+        gate,
+        sent.append,
+        scroll_getter=lambda: [12, 345],
+        post_with_files=lambda msg, files: posted.append((msg, files)),
+    )
+    assert (
+        applier.apply_batch(
+            1,
+            encode_patch_jsonl(
+                [
+                    ["on", "h1", "transitionend", 8, "hid-tr", []],
+                    ["on", "h1", "dragover", 0, "hid-drag", []],
+                    ["on", "h1", "change", 0, "hid-chg", []],
+                    ["on", "h1", "click", 0, "hid-clk", []],
+                ]
+            ),
+        )
+        == 4
+    )
+
+    tr_cb = next(cb for et, cb, _ in host._listeners if et == "transitionend")
+    tr_cb(_FakeEvent("transitionend", target=inner, currentTarget=host))
+    assert sent == []
+    tr_cb(_FakeEvent("transitionend", target=host, currentTarget=host))
+    assert len(sent) == 1 and sent[-1]["hid"] == "hid-tr"
+
+    dt = types.SimpleNamespace(types=["Files"], files=[])
+    drag_cb = next(cb for et, cb, _ in host._listeners if et == "dragover")
+    drag_cb(_FakeEvent("dragover", target=host, dataTransfer=dt))
+    assert sent[-1]["ev"]["has_files"] is True
+
+    click_cb = next(cb for et, cb, _ in host._listeners if et == "click")
+    click_cb(_FakeEvent("click", target=host))
+    assert sent[-1]["scroll"] == [12, 345]
+
+    file_handle = object()
+    host.files = _FakeJsArray([file_handle])
+    chg_cb = next(cb for et, cb, _ in host._listeners if et == "change")
+    chg_cb(_FakeEvent("change", target=host))
+    assert len(posted) == 1
+    assert posted[0][0]["hid"] == "hid-chg"
+    assert posted[0][1][0] is file_handle
+    applier.dispose()
+
+
+def test_patch_ck_storage_scroll_to_retry_supersession_and_ce_lifecycle() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+
+    local_store: dict[str, str] = {}
+    session_store: dict[str, str] = {}
+
+    def _make_store(backing: dict[str, str]) -> Any:
+        return types.SimpleNamespace(
+            setItem=lambda k, v: backing.__setitem__(k, v),
+            removeItem=lambda k: backing.pop(k, None),
+        )
+
+    win.localStorage = _make_store(local_store)
+    win.sessionStorage = _make_store(session_store)
+    scroll_calls: list[tuple[int, int]] = []
+    win.scrollTo = lambda x, y: scroll_calls.append((x, y))
+    win.innerHeight = 100
+    doc.documentElement = types.SimpleNamespace(scrollHeight=300)
+
+    timers: list[tuple[int, Any]] = []
+    microtasks: list[Any] = []
+    next_tid = [1]
+    win.setTimeout = lambda cb, _ms=0: (
+        timers.append((next_tid[0], cb)),
+        next_tid.__setitem__(0, next_tid[0] + 1),
+        next_tid[0] - 1,
+    )[2]
+
+    def _clear_timeout(tid: int) -> None:
+        timers[:] = [(i, fn) for (i, fn) in timers if i != tid]
+
+    win.clearTimeout = _clear_timeout
+    win.queueMicrotask = lambda cb: microtasks.append(cb)
+
+    gate = JsGate(js_mod=fake_js)
+    nodes = {"__doc__": doc, "__win__": win, "__head__": doc.head, "__body__": doc.body}
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(nodes, doc, win, gate, sent.append)
+
+    applied = applier.apply_batch(
+        1,
+        encode_patch_jsonl(
+            [
+                ["ck", "theme=dark"],
+                ["st_set", "local", "k1", "v1"],
+                ["st_set", "session", "s1", "sv1"],
+                ["st_rm", "session", "s1"],
+                ["scroll_mode", "manual"],
+                ["scroll_to", 0, 600, 3, 1],
+                ["ce_def", "x-panel", ["tone"]],
+                ["cr", "p1", "x-panel"],
+                ["ce_bind", "p1", 10, ["tone"]],
+                ["ins", "__body__", "p1"],
+            ]
+        ),
+    )
+    assert applied == 10
+    assert doc.cookie == "theme=dark"
+    assert local_store == {"k1": "v1"}
+    assert session_store == {}
+    assert win.history.scrollRestoration == "manual"
+
+    _, cb1 = timers.pop(0)
+    cb1()
+    assert scroll_calls == []
+    assert len(timers) == 1
+    doc.documentElement.scrollHeight = 900
+    _, cb2 = timers.pop(0)
+    cb2()
+    assert scroll_calls == [(0, 600)]
+
+    applier.apply_batch(2, encode_patch_jsonl([["scroll_to", 0, 400, 3, 2], ["scroll_to", 0, 50, 3, 3]]))
+    applier.apply_batch(3, encode_patch_jsonl([["scroll_to", 0, 999, 3, 1]]))
+    while timers:
+        _, cb = timers.pop(0)
+        cb()
+    assert scroll_calls[-1] == (0, 50)
+
+    el = nodes["p1"]
+    el.__wcp_cb__(el.__wcp_bid__, 2, None, None)
+    el.__wcp_cb__(el.__wcp_bid__, 1, None, None)
+    while microtasks:
+        microtasks.pop(0)()
+    assert not [m for m in sent if m.get("type") == "ce_ev"]
+
+    el.isConnected = False
+    el.__wcp_cb__(el.__wcp_bid__, 2, None, None)
+    while microtasks:
+        microtasks.pop(0)()
+    assert {"type": "ce_ev", "bid": 10, "kind": "unmount"} in sent
+
+    el.isConnected = True
+    el.__wcp_cb__(el.__wcp_bid__, 1, None, None)
+    while microtasks:
+        microtasks.pop(0)()
+    assert {"type": "ce_ev", "bid": 10, "kind": "mount"} in sent
+
+    applier._applying_attr_nid = "p1"
+    el.__wcp_cb__(10, 3, "tone", "ignored-echo")
+    applier._applying_attr_nid = None
+    el.__wcp_cb__(10, 3, "tone", "amber")
+    assert {"type": "ce_ev", "bid": 10, "kind": "attr", "name": "tone", "value": "amber"} in sent
+    assert not [m for m in sent if m.get("value") == "ignored-echo"]
+
+    assert applier.apply_batch(4, encode_patch_jsonl([["ce_unbind", "p1", 10]])) == 1
+    assert el.__wcp_cb__ is None
+    applier.dispose()
+
+
+@pytest.mark.asyncio
+async def test_boot_hybrid_captures_storage_media_ce_scroll_and_handlers() -> None:
+    created_proxies: list[_FakeProxy] = []
+
+    class _TrackingFFI:
+        @staticmethod
+        def create_proxy(fn: Any) -> _FakeProxy:
+            p = _FakeProxy(fn)
+            created_proxies.append(p)
+            return p
+
+    downloads: list[tuple[Any, str, str]] = []
+    pre_gate = _FakePreinstalledGate()
+    pre_gate.same = lambda a, b: a is b
+    pre_gate.getDefinedCustomElements = lambda _d: [True, {"ext-el": None}, "", ""]
+    pre_gate.triggerDownload = lambda buf, fn, mt: (downloads.append((buf, fn, mt)), [True, None, "", ""])[1]
+    pre_gate.writeClipboard = lambda text, cb: (cb(True, None), [True, None, "", ""])[1]
+
+    fake_js = _make_fake_js(preinstalled_gate=pre_gate, reduced_motion=True)
+    fake_js.pyscript = types.SimpleNamespace(ffi=_TrackingFFI)
+    doc = fake_js.document
+    win = fake_js.window
+
+    doc.cookie = "wc_theme=dark; session=ok"
+    win.scrollX = 15
+    win.scrollY = 260
+    win.localStorage = types.SimpleNamespace(
+        length=1,
+        key=lambda i: "wc_accent" if i == 0 else None,
+        getItem=lambda k: '"emerald"' if k == "wc_accent" else None,
+    )
+
+    class _BlockedStore:
+        @property
+        def length(self):
+            raise RuntimeError("SecurityError")
+
+    win.sessionStorage = _BlockedStore()
+
+    mql_listeners: dict[str, list[Any]] = {}
+
+    def _match_media(query: str) -> Any:
+        mql = types.SimpleNamespace(
+            matches=("reduced-motion" in query),
+            addEventListener=lambda ev, cb: mql_listeners.setdefault(f"{query}:{ev}", []).append(cb),
+            removeEventListener=lambda ev, cb: (
+                mql_listeners[f"{query}:{ev}"].remove(cb) if cb in mql_listeners.get(f"{query}:{ev}", []) else None
+            ),
+        )
+        return mql
+
+    win.matchMedia = _match_media
+    doc_listeners: dict[str, list[Any]] = {}
+    doc.visibilityState = "visible"
+    doc.addEventListener = lambda ev, cb, *_args: doc_listeners.setdefault(ev, []).append(cb)
+    doc.removeEventListener = lambda ev, cb, *_args: (
+        doc_listeners[ev].remove(cb) if cb in doc_listeners.get(ev, []) else None
+    )
+
+    win_listeners: dict[str, list[Any]] = {}
+    win.addEventListener = lambda ev, cb, *_args: win_listeners.setdefault(ev, []).append(cb)
+    win.removeEventListener = lambda ev, cb, *_args: (
+        win_listeners[ev].remove(cb) if cb in win_listeners.get(ev, []) else None
+    )
+
+    raf_cbs: list[Any] = []
+    win.requestAnimationFrame = lambda cb: raf_cbs.append(cb) or len(raf_cbs)
+
+    box = _FakeDOMNode(1, "div", attrs={"id": "measure-box"})
+    box.getBoundingClientRect = lambda: types.SimpleNamespace(
+        x=10.0, y=20.0, width=100.0, height=40.0, top=20.0, right=110.0, bottom=60.0, left=10.0
+    )
+    app_el = _FakeDOMNode(1, "div", attrs={"id": "webcompy-app"})
+    app_el.appendChild(box)
+    doc.body.appendChild(app_el)
+    win.getComputedStyle = lambda _el: types.SimpleNamespace(
+        getPropertyValue=lambda name: "0.2s" if name == "transition-duration" else "block"
+    )
+
+    posted_to_worker: list[Any] = []
+    app_port = types.SimpleNamespace(
+        postMessage=lambda msg, *_args: posted_to_worker.append(msg),
+        onmessage=None,
+        start=lambda: None,
+        close=lambda: None,
+    )
+
+    runtime = await boot_hybrid_main(
+        app_port=app_port,
+        js_mod=fake_js,
+        pyscript_mod=fake_js.pyscript,
+    )
+    boot_msg = posted_to_worker[0]
+    assert boot_msg["type"] == "boot_app"
+    assert boot_msg["cookie"] == "wc_theme=dark; session=ok"
+    assert boot_msg["local_storage"] == {"wc_accent": '"emerald"'}
+    assert boot_msg["session_storage"] == {}
+    assert boot_msg["storage_unavailable"] == {"local": False, "session": True}
+    assert boot_msg["media"] == {"prefers_dark": False, "prefers_reduced_motion": True}
+    assert boot_msg["defined_custom_elements"] == {"ext-el": None}
+    assert boot_msg["scroll"] == [15, 260]
+    assert boot_msg["body"]["tag"] == "body"
+
+    box_id = box.__wcp_id
+    posted_to_worker.clear()
+    app_port.onmessage(types.SimpleNamespace(data={"type": "storage_listen", "enabled": True}))
+    win_listeners["storage"][0](
+        types.SimpleNamespace(storageArea=win.localStorage, key="wc_accent", newValue='"ocean"')
+    )
+    win_listeners["storage"][0](types.SimpleNamespace(storageArea=object(), key="ignored", newValue="x"))
+    assert posted_to_worker[-1] == {"type": "storage_ev", "area": "local", "key": "wc_accent", "new_value": '"ocean"'}
+
+    app_port.onmessage(types.SimpleNamespace(data={"type": "raf2", "req_id": 7}))
+    raf_cbs.pop(0)(1.0)
+    raf_cbs.pop(0)(2.0)
+    assert {"type": "raf2_done", "req_id": 7} in posted_to_worker
+
+    app_port.onmessage(types.SimpleNamespace(data={"type": "q_style", "req_id": 8, "nid": box_id}))
+    style_msg = next(m for m in posted_to_worker if m.get("type") == "q_style_res")
+    assert style_msg["req_id"] == 8 and style_msg["style"]["transition-duration"] == "0.2s"
+
+    app_port.onmessage(types.SimpleNamespace(data={"type": "q_rect", "req_id": 9, "nid": box_id}))
+    rect_msg = next(m for m in posted_to_worker if m.get("type") == "q_rect_res")
+    assert rect_msg == {
+        "type": "q_rect_res",
+        "req_id": 9,
+        "rect": {
+            "x": 10.0,
+            "y": 20.0,
+            "width": 100.0,
+            "height": 40.0,
+            "top": 20.0,
+            "right": 110.0,
+            "bottom": 60.0,
+            "left": 10.0,
+        },
+    }
+
+    app_port.onmessage(types.SimpleNamespace(data={"type": "clipboard_write", "req_id": 10, "text": "hello"}))
+    assert {"type": "clipboard_ack", "req_id": 10, "ok": True, "error": None} in posted_to_worker
+
+    raw_buf = bytearray(b"hello-bin")
+    app_port.onmessage(
+        types.SimpleNamespace(
+            data={
+                "type": "download",
+                "filename": "report.bin",
+                "mime_type": "application/octet-stream",
+                "buffer": raw_buf,
+            }
+        )
+    )
+    assert downloads == [(raw_buf, "report.bin", "application/octet-stream")]
+
+    doc.cookie = "updated=1"
+    win_listeners["focus"][0]()
+    assert {"type": "cookie_sync", "cookie": "updated=1"} in posted_to_worker
+
+    win_listeners["popstate"][0](types.SimpleNamespace(state=None))
+    assert any(m.get("type") == "popstate" and m.get("scroll") == [15, 260] for m in posted_to_worker)
+
+    runtime.dispose()
+    assert created_proxies and all(p.destroyed for p in created_proxies)

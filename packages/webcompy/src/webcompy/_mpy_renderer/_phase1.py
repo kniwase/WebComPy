@@ -79,38 +79,7 @@ def _collect_explicit_wc_ids(gate: JsGate, node: object, reserved: dict) -> None
         _collect_explicit_wc_ids(gate, child, reserved)
 
 
-def _walk_snapshot_node(
-    gate: JsGate,
-    node: object,
-    parent_id: str,
-    nodes: dict,
-    children_ids: dict,
-    parent_of: dict,
-    used_ids: dict,
-    reserved_ids: dict,
-    counter: list,
-    hydration_holder: list,
-    skip_service_els: bool,
-) -> object:
-    js_mod = gate.js_mod
-    nt = _node_type_int(gate, node)
-    if nt == 3 or nt == 8:
-        nid = _assign_snapshot_id(gate, node, "", used_ids, reserved_ids, counter)
-        nodes[nid] = node
-        parent_of[nid] = parent_id
-        data = _safe_str(gate.safe_get(node, "data"), js_mod, "")
-        return {"t": nt, "id": nid, "text": data}
-    if nt != 1:
-        return None
-
-    el_id_attr = _read_attr(gate, node, "id")
-    if skip_service_els and el_id_attr in _SKIP_MOUNT_CHILD_IDS:
-        return None
-    if el_id_attr == "__webcompy_data__" and hydration_holder[0] is None:
-        tc = gate.safe_get(node, "textContent")
-        if not is_js_nullish(tc, js_mod):
-            hydration_holder[0] = str(tc)
-
+def _collect_el_attrs(gate: JsGate, node: object, js_mod: object) -> tuple:
     attrs = {}
     raw_wc_id = ""
     raw_attrs = gate.safe_get(node, "attributes")
@@ -126,11 +95,60 @@ def _walk_snapshot_node(
         attrs[a_name] = a_val
         if a_name == "data-wc-id":
             raw_wc_id = a_val
+    return attrs, raw_wc_id
 
+
+def _walk_snapshot_node(
+    gate: JsGate,
+    node: object,
+    parent_id: str,
+    nodes: dict,
+    children_ids: dict,
+    parent_of: dict,
+    used_ids: dict,
+    reserved_ids: dict,
+    counter: list,
+    hydration_holder: list,
+    skip_service_els: bool,
+    inert_ids: dict,
+    mount_el: object = None,
+    mount_holder: object = None,
+) -> object:
+    js_mod = gate.js_mod
+    nt = _node_type_int(gate, node)
+    if nt == 3 or nt == 8:
+        nid = _assign_snapshot_id(gate, node, "", used_ids, reserved_ids, counter)
+        nodes[nid] = node
+        parent_of[nid] = parent_id
+        data = _safe_str(gate.safe_get(node, "data"), js_mod, "")
+        return {"t": nt, "id": nid, "text": data}
+    if nt != 1:
+        return None
+
+    is_mount = mount_el is not None and not is_js_nullish(mount_el, js_mod) and gate.same_js(node, mount_el)
+    el_id_attr = _read_attr(gate, node, "id")
+    if skip_service_els and not is_mount and el_id_attr in _SKIP_MOUNT_CHILD_IDS:
+        return None
+    if el_id_attr == "__webcompy_data__" and hydration_holder[0] is None:
+        tc = gate.safe_get(node, "textContent")
+        if not is_js_nullish(tc, js_mod):
+            hydration_holder[0] = str(tc)
+
+    tag_name = _safe_str(gate.safe_get(node, "tagName"), js_mod, "div").lower()
+    attrs, raw_wc_id = _collect_el_attrs(gate, node, js_mod)
     nid = _assign_snapshot_id(gate, node, raw_wc_id, used_ids, reserved_ids, counter)
     nodes[nid] = node
     parent_of[nid] = parent_id
 
+    if tag_name == "script" or tag_name == "template":
+        children_ids[nid] = []
+        spec = {"t": 1, "id": nid, "tag": tag_name, "attrs": attrs, "children": []}
+        if el_id_attr != "__webcompy_data__":
+            spec["inert"] = True
+            inert_ids[nid] = True
+        return spec
+
+    child_skip = skip_service_els or is_mount
     child_specs = []
     my_child_ids = []
     raw_children = gate.safe_get(node, "childNodes")
@@ -150,15 +168,20 @@ def _walk_snapshot_node(
             reserved_ids,
             counter,
             hydration_holder,
-            skip_service_els,
+            child_skip,
+            inert_ids,
+            mount_el,
+            mount_holder,
         )
         if spec is not None:
             child_specs.append(spec)
             my_child_ids.append(spec["id"])  # type: ignore[index]
 
     children_ids[nid] = my_child_ids
-    tag_name = _safe_str(gate.safe_get(node, "tagName"), js_mod, "div").lower()
-    return {"t": 1, "id": nid, "tag": tag_name, "attrs": attrs, "children": child_specs}
+    el_spec = {"t": 1, "id": nid, "tag": tag_name, "attrs": attrs, "children": child_specs}
+    if is_mount and isinstance(mount_holder, list) and mount_holder[0] is None:
+        mount_holder[0] = el_spec
+    return el_spec
 
 
 def build_plan_beta_snapshot(
@@ -170,9 +193,10 @@ def build_plan_beta_snapshot(
 ) -> dict:
     """Build the Plan Beta DOM snapshot and node registry in one DOM traversal.
 
-    Walks ``document.head`` and the mount subtree via JS ``.length`` and index
-    access (never Python ``len()`` on proxies), preserving existing
-    ``data-wc-id`` values or assigning disjoint ``"s<int>"`` identifiers and
+    Walks ``document.head``, ``document.body``, and the mount subtree via JS
+    ``.length`` and index access (never Python ``len()`` on proxies), preserving
+    existing ``data-wc-id`` values or assigning disjoint ``"s<int>"``
+    identifiers, marking ``<script>`` and ``<template>`` elements inert, and
     extracting ``#__webcompy_data__`` hydration JSON when present.
 
     Args:
@@ -183,8 +207,9 @@ def build_plan_beta_snapshot(
         win: Optional ``window`` object override for ``"__win__"`` registration.
 
     Returns:
-        Dictionary containing ``nodes``, ``snapshot``, ``head_snapshot``,
-        ``hydration_data``, ``children_ids``, ``parent_of``, and ``mount_id``.
+        Dictionary containing ``nodes``, ``snapshot``, ``body``,
+        ``head_snapshot``, ``hydration_data``, ``children_ids``, ``parent_of``,
+        ``mount_id``, and ``inert_ids``.
 
     """
     active_gate = gate if isinstance(gate, JsGate) else JsGate(js_mod=js_mod)
@@ -196,8 +221,10 @@ def build_plan_beta_snapshot(
     parent_of = {}
     used_ids = {"__doc__": True, "__win__": True, "__head__": True, "__body__": True}
     reserved_ids = {}
+    inert_ids = {}
     counter = [1]
     hydration_holder: list = [None]
+    mount_holder: list = [None]
 
     head_el = active_gate.safe_get(doc, "head")
     if not is_js_nullish(head_el, active_js):
@@ -209,6 +236,7 @@ def build_plan_beta_snapshot(
     if not is_js_nullish(body_el, active_js):
         nodes["__body__"] = body_el
         active_gate.safe_set(body_el, "__wcp_id", "__body__")
+        _collect_explicit_wc_ids(active_gate, body_el, reserved_ids)
 
     mount_el = active_gate.safe_call(doc, "querySelector", (mount_selector,))
     if not is_js_nullish(mount_el, active_js):
@@ -234,14 +262,45 @@ def build_plan_beta_snapshot(
                 counter,
                 hydration_holder,
                 False,
+                inert_ids,
             )
             if spec is not None:
                 head_snapshot.append(spec)
                 children_ids["__head__"].append(spec["id"])  # type: ignore[index]
 
-    snapshot = None
-    mount_id = None
-    if not is_js_nullish(mount_el, active_js):
+    body_attrs = {}
+    body_children = []
+    if not is_js_nullish(body_el, active_js):
+        body_attrs, _ = _collect_el_attrs(active_gate, body_el, active_js)
+        raw_body_children = active_gate.safe_get(body_el, "childNodes")
+        body_len = active_gate.js_length(raw_body_children)
+        for idx in range(body_len):
+            child = active_gate.safe_get(raw_body_children, idx)
+            if is_js_nullish(child, active_js):
+                continue
+            spec = _walk_snapshot_node(
+                active_gate,
+                child,
+                "__body__",
+                nodes,
+                children_ids,
+                parent_of,
+                used_ids,
+                reserved_ids,
+                counter,
+                hydration_holder,
+                False,
+                inert_ids,
+                mount_el,
+                mount_holder,
+            )
+            if spec is not None:
+                body_children.append(spec)
+                children_ids["__body__"].append(spec["id"])  # type: ignore[index]
+
+    snapshot = mount_holder[0]
+    mount_id = snapshot["id"] if isinstance(snapshot, dict) else None
+    if snapshot is None and not is_js_nullish(mount_el, active_js):
         snapshot = _walk_snapshot_node(
             active_gate,
             mount_el,
@@ -254,10 +313,22 @@ def build_plan_beta_snapshot(
             counter,
             hydration_holder,
             True,
+            inert_ids,
+            mount_el,
+            mount_holder,
         )
-        if snapshot is not None:
-            mount_id = snapshot["id"]  # type: ignore[index]
+        if isinstance(snapshot, dict):
+            mount_id = snapshot["id"]
+            body_children.append(snapshot)
             children_ids["__body__"].append(mount_id)
+
+    body_spec = {
+        "t": 1,
+        "id": "__body__",
+        "tag": "body",
+        "attrs": body_attrs,
+        "children": body_children,
+    }
 
     if hydration_holder[0] is None:
         data_el = active_gate.safe_call(doc, "getElementById", ("__webcompy_data__",))
@@ -269,11 +340,13 @@ def build_plan_beta_snapshot(
     return {
         "nodes": nodes,
         "snapshot": snapshot,
+        "body": body_spec,
         "head_snapshot": head_snapshot,
         "hydration_data": hydration_holder[0],
         "children_ids": children_ids,
         "parent_of": parent_of,
         "mount_id": mount_id,
+        "inert_ids": inert_ids,
     }
 
 

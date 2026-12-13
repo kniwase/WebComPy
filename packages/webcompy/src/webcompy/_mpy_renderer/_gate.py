@@ -136,6 +136,13 @@ class JsGate:
         self._set_fn = None
         self._get_fn = None
         self._construct_fn = None
+        self._same_fn = None
+        self._def_ce_fn = None
+        self._get_dce_fn = None
+        self._dl_fn = None
+        self._clip_fn = None
+        self._post_files_fn = None
+        self._fallback_dce = {}
         self._using_preinstalled = False
         self._init_wrappers()
 
@@ -146,6 +153,12 @@ class JsGate:
             self._set_fn = preinstalled.set  # type: ignore[union-attr]
             self._get_fn = preinstalled.get  # type: ignore[union-attr]
             self._construct_fn = preinstalled.construct  # type: ignore[union-attr]
+            self._same_fn = getattr(preinstalled, "same", None)
+            self._def_ce_fn = getattr(preinstalled, "defineCustomElement", None)
+            self._get_dce_fn = getattr(preinstalled, "getDefinedCustomElements", None)
+            self._dl_fn = getattr(preinstalled, "triggerDownload", None)
+            self._clip_fn = getattr(preinstalled, "writeClipboard", None)
+            self._post_files_fn = getattr(preinstalled, "postWithFiles", None)
             self._using_preinstalled = True
             return
 
@@ -389,6 +402,197 @@ class JsGate:
             js_transfer = self.make_js_array(transfer)
             self.safe_call(port, "postMessage", (js_msg, js_transfer))
             return
+        self.safe_call(port, "postMessage", (js_msg,))
+
+    def same_js(self, a: object, b: object) -> bool:
+        """Compare object identity via the JS gate (``a === b``) when available.
+
+        Args:
+            a: First object or proxy reference.
+            b: Second object or proxy reference.
+
+        Returns:
+            ``True`` when both references denote the same underlying object.
+
+        """
+        if self._same_fn is not None:
+            return bool(self._same_fn(a, b))
+        return a is b
+
+    def define_custom_element(self, name: str, observed_attrs: list) -> bool:
+        """Register a Light DOM custom element class without ``eval()``.
+
+        Args:
+            name: Hyphenated lowercase custom element tag name.
+            observed_attrs: Observed HTML attribute names monitored by the element.
+
+        Returns:
+            ``True`` when newly defined, ``False`` if compatibly reused.
+
+        Raises:
+            JsError: If ``name`` already exists with incompatible metadata.
+
+        """
+        tag = str(name).lower()
+        obs = [str(attr) for attr in observed_attrs]
+        if self._def_ce_fn is not None:
+            js_obs = self.make_js_array(obs)
+            res = self._def_ce_fn(tag, js_obs)
+            if not res[0]:
+                raise JsError(_err_name(res), _err_msg(res))
+            return bool(res[1])
+        if tag in self._fallback_dce:
+            if self._fallback_dce[tag] != obs:
+                raise JsError("Error", f"Custom element '{tag}' is already defined with incompatible metadata")
+            return False
+        ce_reg = None
+        try:
+            ce_reg = self.safe_get(self._win, "customElements")
+        except Exception:
+            ce_reg = None
+        if not is_js_nullish(ce_reg, self._js, self._pyscript):
+            ex = self.safe_call(ce_reg, "get", (tag,))
+            if not is_js_nullish(ex, self._js, self._pyscript):
+                prev_obs = self.to_py_json(self.safe_get(ex, "__wcp_observed__"))
+                if not isinstance(prev_obs, list) or [str(x) for x in prev_obs] != obs:
+                    raise JsError(
+                        "Error",
+                        f"Custom element '{tag}' is already defined with incompatible metadata",
+                    )
+                self._fallback_dce[tag] = obs
+                return False
+        self._fallback_dce[tag] = obs
+        return True
+
+    def get_defined_custom_elements(self, doc: object) -> dict:
+        """Inspect pre-existing custom elements and their observed attributes.
+
+        Args:
+            doc: Browser ``document`` object.
+
+        Returns:
+            Dictionary mapping lowercase tag names to attribute lists or ``None``.
+
+        """
+        if self._get_dce_fn is not None:
+            res = self._get_dce_fn(doc)
+            if not res[0]:
+                raise JsError(_err_name(res), _err_msg(res))
+            decoded = self.to_py_json(res[1])
+            out = {}
+            if isinstance(decoded, dict):
+                for raw_k, raw_v in decoded.items():
+                    out[str(raw_k).lower()] = [str(a) for a in raw_v] if isinstance(raw_v, list) else None
+            return out
+        out = {}
+        for k, v in self._fallback_dce.items():
+            out[k] = list(v) if v is not None else None
+        if not is_js_nullish(doc, self._js, self._pyscript):
+            try:
+                ce_reg = self.safe_get(self._win, "customElements")
+                if not is_js_nullish(ce_reg, self._js, self._pyscript):
+                    els = self.safe_call(doc, "querySelectorAll", ("*",))
+                    el_len = self.js_length(els)
+                    for idx in range(el_len):
+                        el = self.safe_get(els, idx)
+                        raw_tag = self.safe_get(el, "tagName")
+                        if is_js_nullish(raw_tag, self._js, self._pyscript):
+                            continue
+                        tag = str(raw_tag).lower()
+                        if "-" in tag and tag not in out:
+                            ctor = self.safe_call(ce_reg, "get", (tag,))
+                            if not is_js_nullish(ctor, self._js, self._pyscript):
+                                prev_obs = self.to_py_json(self.safe_get(ctor, "__wcp_observed__"))
+                                out[tag] = [str(a) for a in prev_obs] if isinstance(prev_obs, list) else None
+            except Exception:
+                ce_reg = None
+        return out
+
+    def trigger_download(self, buf: object, filename: str, mime_type: str) -> None:
+        """Trigger a browser download from a transferred ``ArrayBuffer`` or bytes object.
+
+        Args:
+            buf: Binary payload or JS ``ArrayBuffer``.
+            filename: Suggested download filename for ``<a download>``.
+            mime_type: MIME type for the constructed ``Blob``.
+
+        """
+        if self._dl_fn is not None:
+            res = self._dl_fn(buf, filename, mime_type)
+            if not res[0]:
+                raise JsError(_err_name(res), _err_msg(res))
+            return
+        try:
+            hook = self.safe_get(self._win, "__wcp_test_download")
+            if callable(hook):
+                hook(buf, filename, mime_type)
+        except Exception:
+            return
+
+    def write_clipboard(self, text: str, on_done: object) -> None:
+        """Write ``text`` to the browser clipboard and invoke ``on_done(ok, err)``.
+
+        Args:
+            text: Plain-text payload to copy.
+            on_done: Callback proxy receiving ``(ok: bool, err: object)``.
+
+        """
+        if self._clip_fn is not None:
+            res = self._clip_fn(text, on_done)
+            if not res[0]:
+                raise JsError(_err_name(res), _err_msg(res))
+            return
+        try:
+            nav = self.safe_get(self._win, "navigator")
+            clip = self.safe_get(nav, "clipboard") if not is_js_nullish(nav, self._js, self._pyscript) else None
+            if is_js_nullish(clip, self._js, self._pyscript):
+                if callable(on_done):
+                    on_done(False, "Clipboard API unavailable")
+                return
+            promise = self.safe_call(clip, "writeText", (str(text),))
+            then_fn = None
+            try:
+                then_fn = self.safe_get(promise, "then")
+            except Exception:
+                then_fn = None
+            if callable(then_fn):
+                ok_cb = self.create_proxy(lambda _v=None: on_done(True, None) if callable(on_done) else None)
+                err_cb = self.create_proxy(lambda e=None: on_done(False, str(e)) if callable(on_done) else None)
+                self.safe_call(promise, "then", (ok_cb, err_cb))
+            elif callable(on_done):
+                on_done(True, None)
+        except Exception as exc:
+            if callable(on_done):
+                on_done(False, str(exc))
+
+    def post_message_with_files(self, port: object, message: dict, raw_files: object) -> None:
+        """Deliver an ``ev`` message over ``port`` preserving JS ``File`` handles.
+
+        Args:
+            port: Target ``MessagePort``.
+            message: JSON-serializable event envelope containing an ``"ev"`` dict.
+            raw_files: JS ``FileList``/array or Python file list attached onto ``ev.files``.
+
+        """
+        js_msg = self.to_js_json(message)
+        if self._post_files_fn is not None:
+            res = self._post_files_fn(port, js_msg, raw_files)
+            if not res[0]:
+                raise JsError(_err_name(res), _err_msg(res))
+            return
+        if isinstance(raw_files, (list, tuple)):
+            extracted = list(raw_files)
+        else:
+            count = self.js_length(raw_files)
+            extracted = [self.safe_get(raw_files, idx) for idx in range(count)]
+        if isinstance(js_msg, dict):
+            ev_dict = js_msg.get("ev")
+            if isinstance(ev_dict, dict):
+                ev_dict["files"] = extracted
+        else:
+            ev_js = self.safe_get(js_msg, "ev")
+            if not is_js_nullish(ev_js, self._js, self._pyscript):
+                self.safe_set(ev_js, "files", self.make_js_array(extracted))
         self.safe_call(port, "postMessage", (js_msg,))
 
     def js_length(self, collection: object) -> int:
