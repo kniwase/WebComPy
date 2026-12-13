@@ -678,11 +678,12 @@ def bootstrap_worker(
         js_mod = importlib.import_module("js")
 
     if worker_global is None:
-        ffi_mod = importlib.import_module("pyodide.ffi")
-        if to_js is None:
-            to_js = ffi_mod.to_js
-        if create_proxy is None:
-            create_proxy = ffi_mod.create_proxy
+        if to_js is None or create_proxy is None:
+            ffi_mod = importlib.import_module("pyodide.ffi")
+            if to_js is None:
+                to_js = ffi_mod.to_js
+            if create_proxy is None:
+                create_proxy = ffi_mod.create_proxy
     else:
         if to_js is None:
             to_js = _worker_default_to_js
@@ -782,6 +783,9 @@ def bootstrap_worker(
         if xw is not None:
             target = xw
             use_onmessage = True
+            main_mod = sys.modules.get("__main__")
+            if main_mod is not None and getattr(main_mod, "xworker", None) is None:
+                main_mod.xworker = xw  # type: ignore[attr-defined]
         else:
             target = getattr(js_mod, "self", js_mod)
             use_onmessage = not callable(getattr(target, "addEventListener", None))

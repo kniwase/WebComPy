@@ -69,7 +69,10 @@ def test_run_server_rejects_prebuilt_with_runtime_mode(tmp_path: Path) -> None:
     mod = _make_dummy_app_module(tmp_path)
     app = mod.app  # type: ignore[attr-defined]
     with (
-        patch("webcompy_cli._server.get_params", return_value=("start", {"prebuilt": "", "runtime_mode": "micropython-worker"})),
+        patch(
+            "webcompy_cli._server.get_params",
+            return_value=("start", {"prebuilt": "", "runtime_mode": "micropython-worker"}),
+        ),
         pytest.raises(WebComPyCliException, match="--runtime-mode"),
     ):
         run_server(app)
@@ -119,7 +122,9 @@ def test_apply_cli_overrides_and_dev_env_round_trip(tmp_path: Path, monkeypatch:
         class _DummyServing:
             asgi = object()
             html_generator = object()
-            hash_cache: list[str] = []
+
+            def __init__(self) -> None:
+                self.hash_cache: list[str] = []
 
         return _DummyServing()
 

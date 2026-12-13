@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from webcompy.app import WebComPyApp, WebComPyAppConfig
+from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import html
 from webcompy.exception import WebComPyException
@@ -303,7 +303,7 @@ def test_resolve_build_artifacts_hybrid_isolation_and_pyodide_parity(
     wheel_mode: str,
 ) -> None:
     monkeypatch.syspath_prepend(str(tmp_path))
-    pkg_dir, app_mod = _create_sample_project(tmp_path, pkg_name=f"hyb_{wheel_mode}_pkg")
+    _pkg_dir, app_mod = _create_sample_project(tmp_path, pkg_name=f"hyb_{wheel_mode}_pkg")
 
     py_cfg = WebComPyBuildConfig(
         app_module=app_mod,

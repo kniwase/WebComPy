@@ -136,4 +136,6 @@ def test_download_runtime_assets_and_lockfile_verify_micropython(tmp_path: pathl
     saved = json.loads(lock_path.read_text(encoding="utf-8"))
     assert saved["version"] == LOCKFILE_VERSION == 2
     assert saved["runtime_assets"]["micropython.mjs"]["sha256"] == hashlib.sha256(b"micropython-mjs-bytes").hexdigest()
-    assert saved["runtime_assets"]["micropython.wasm"]["sha256"] == hashlib.sha256(b"micropython-wasm-bytes").hexdigest()
+    assert (
+        saved["runtime_assets"]["micropython.wasm"]["sha256"] == hashlib.sha256(b"micropython-wasm-bytes").hexdigest()
+    )

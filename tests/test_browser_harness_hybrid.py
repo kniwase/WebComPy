@@ -344,6 +344,25 @@ class TestWorkerRunnerAndPytestShim:
         assert eval_res["result_repr"] == "42"
         assert eval_res["exc_type"] is None
 
+    def test_bootstrap_worker_binds_xworker_on_main_module(self, monkeypatch: pytest.MonkeyPatch):
+        fake_xw = type("FakeXWorker", (), {"onmessage": None})()
+        fake_js = type("FakeJs", (), {"Object": type("Obj", (), {"fromEntries": staticmethod(dict)})()})()
+        fake_main = type(sys)("__main__")
+
+        monkeypatch.setattr(runner_mod, "IS_EMSCRIPTEN", True)
+        monkeypatch.setattr(runner_mod, "IS_WORKER", True)
+        monkeypatch.setattr(runner_mod, "_resolve_worker_xworker", lambda: fake_xw)
+        monkeypatch.setitem(sys.modules, "__main__", fake_main)
+
+        bootstrap_worker(
+            js_mod=fake_js,
+            to_js=lambda v, **_kw: v,
+            create_proxy=lambda fn: fn,
+        )
+
+        assert getattr(fake_main, "xworker", None) is fake_xw
+        assert callable(fake_xw.onmessage)
+
 
 class TestDualRunRuntimeModeAndShell:
     def test_write_dualrun_artifact_and_sweep_include_runtime_mode(self, tmp_path: Path):

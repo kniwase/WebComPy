@@ -354,7 +354,9 @@ async def _boot_harness():
     gate.safe_call(port1, "start", ())
 
     resolved_url = _resolve_absolute_href(gate, js_m, win, worker_script)
-    app_worker = broker.spawn_raw_worker(resolved_url, py_config)
+    worker_cfg = dict(py_config)
+    worker_cfg["sync_main_only"] = True
+    app_worker = broker.spawn_raw_worker(resolved_url, worker_cfg)
     gate.safe_set(app_worker, "onerror", err_proxy)
     await await_js_promise(gate, gate.safe_get(app_worker, "ready"))
     if err_holder[0] is not None:
@@ -394,10 +396,9 @@ async def _boot_harness():
         for node in stale:
             gate.safe_call(node, "remove", ())
 
-    def _dispatch_promise(req_type, extra, text_only_delta):
+    async def _dispatch_async(req_type, extra, text_only_delta):
         seq[0] += 1
         req_id = seq[0]
-        promise_ctor = gate.safe_get(win, "Promise")
         ev = asyncio.Event()
         holder = ["{}"]
 
@@ -408,44 +409,26 @@ async def _boot_harness():
         pending[req_id] = _done
         msg = {"type": req_type, "req_id": req_id}
         msg.update(extra)
-
-        exec_holder = [None]
-
-        def _executor(resolve_fn, reject_fn):
-            async def _wait_reply():
-                try:
-                    await ev.wait()
-                    if req_type == "harness_run_one":
-                        _sweep_test_containers()
-                    parsed = json.loads(holder[0])
-                    delta = _collect_console_delta()
-                    if delta:
-                        parsed["console_error_delta"] = [d["text"] for d in delta] if text_only_delta else delta
-                    gate.safe_call(resolve_fn, "call", (None, json.dumps(parsed)))
-                except Exception as exc:
-                    gate.safe_call(reject_fn, "call", (None, repr(exc)))
-                finally:
-                    if exec_holder[0] is not None:
-                        gate.destroy_proxy(exec_holder[0])
-                        exec_holder[0] = None
-
-            asyncio.create_task(_wait_reply())
-
-        exec_proxy = gate.create_proxy(_executor)
-        exec_holder[0] = exec_proxy
         gate.post_message(port1, msg)
-        return gate.safe_new(promise_ctor, (exec_proxy,))
+        await ev.wait()
+        if req_type == "harness_run_one":
+            _sweep_test_containers()
+        parsed = json.loads(holder[0])
+        delta = _collect_console_delta()
+        if delta:
+            parsed["console_error_delta"] = [d["text"] for d in delta] if text_only_delta else delta
+        return json.dumps(parsed)
 
-    def _js_run_one(test_id):
+    async def _js_run_one(test_id):
         _sweep_test_containers()
-        return _dispatch_promise(
+        return await _dispatch_async(
             "harness_run_one",
             {"test_id": str(test_id), "head_snapshot": snap_info["head_snapshot"], "snapshot": None},
             True,
         )
 
-    def _js_evaluate(code):
-        return _dispatch_promise("harness_evaluate", {"code": str(code)}, False)
+    async def _js_evaluate(code):
+        return await _dispatch_async("harness_evaluate", {"code": str(code)}, False)
 
     test_api = gate.to_js_json({})
     run_proxy = gate.create_proxy(_js_run_one)

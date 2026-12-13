@@ -640,9 +640,7 @@ def resolve_build_artifacts(
         app_worker_script = f"{APP_WORKER_SCRIPT_PREFIX}{app_worker_digest}.py"
         worker_script_files = dict(worker_script_files) if worker_script_files is not None else {}
         if app_worker_script in worker_script_files and worker_script_files[app_worker_script][0] != app_worker_bytes:
-            raise WebComPyCliException(
-                f"App Worker bootstrap filename collision {app_worker_script!r}."
-            )
+            raise WebComPyCliException(f"App Worker bootstrap filename collision {app_worker_script!r}.")
         worker_script_files[app_worker_script] = (app_worker_bytes, _WORKER_SCRIPT_MEDIA_TYPE)
         worker_script_files = dict(sorted(worker_script_files.items()))
 

@@ -777,4 +777,3 @@ def make_mpy_renderer_zip(
     hash_version = f"0+sha.{digest}"
     zip_path = dest / get_zip_filename(dist_name, hash_version)
     return _write_zip_archive(zip_path, payload_entries)
-
