@@ -7,7 +7,7 @@ import json
 import re
 from logging import getLogger
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
 from urllib.parse import parse_qsl
 
 from webcompy.app._config import _LOADING_DEFAULTS, PluginScript
@@ -593,6 +593,415 @@ def _render_plugin_script(
     return _HtmlElement("script", {}, "\n".join(js_parts))
 
 
+_WCP_JS_GATE_SCRIPT = (
+    '(function(){var f=function(e){return[false,null,(e&&e.name)?String(e.name):"Error",'
+    "(e&&e.message!==void 0)?String(e.message):String(e)]};\n"
+    "window.__wcp_js_gate={call:function(o,p,a){try{return[true,o[p].apply(o,a||[]),'','']}catch(e){return f(e)}},\n"
+    "set:function(o,p,v){try{o[p]=v;return[true,null,'','']}catch(e){return f(e)}},\n"
+    "get:function(o,p){try{return[true,o[p],'','']}catch(e){return f(e)}},\n"
+    "construct:function(c,a){try{return[true,Reflect.construct(c,a||[]),'','']}catch(e){return f(e)}}};})();"
+)
+
+_WC_DECLARATIVE_ATTRS: tuple[str, ...] = (
+    "data-wc-state",
+    "data-wc-bind-attr",
+    "data-wc-bind-class",
+    "data-wc-bind-text",
+    "data-wc-local",
+    "data-wc-replay",
+)
+
+_WC_BOOLEAN_HTML_ATTRS: frozenset[str] = frozenset(
+    {
+        "checked",
+        "disabled",
+        "hidden",
+        "inert",
+        "multiple",
+        "open",
+        "readonly",
+        "required",
+        "selected",
+    }
+)
+
+
+def _parse_wc_literal(raw: str) -> Any:
+    text = raw.strip()
+    if text == "true":
+        return True
+    if text == "false":
+        return False
+    if text == "null":
+        return None
+    try:
+        return json.loads(text)
+    except Exception:
+        return text
+
+
+def _find_mount_node(doc_root: Any, selector_id: str) -> Any:
+    if doc_root is None:
+        return None
+    stack: list[Any] = [doc_root]
+    while stack:
+        node = stack.pop()
+        if getattr(node, "nodeType", 0) != 1:
+            continue
+        if node.getAttribute("id") == selector_id:
+            return node
+        children = node.childNodes
+        for idx in range(children.length - 1, -1, -1):
+            stack.append(children[idx])
+    return doc_root
+
+
+def _walk_element_preorder(root: Any) -> list[Any]:
+    result: list[Any] = []
+    if root is None:
+        return result
+    stack: list[Any] = [root]
+    while stack:
+        node = stack.pop()
+        if getattr(node, "nodeType", 0) != 1:
+            continue
+        el_id = node.getAttribute("id")
+        if el_id in ("webcompy-loading", "wc-manifest"):
+            continue
+        result.append(node)
+        children = node.childNodes
+        for idx in range(children.length - 1, -1, -1):
+            stack.append(children[idx])
+    return result
+
+
+def _parse_wc_state_attr(raw: str, states: dict[str, Any]) -> None:
+    stripped = raw.strip()
+    if not stripped:
+        return
+    if stripped.startswith("{"):
+        try:
+            parsed = json.loads(stripped)
+        except Exception:
+            return
+        if isinstance(parsed, dict):
+            for k, v in parsed.items():
+                states[str(k)] = v
+        return
+    for clause in stripped.split(";"):
+        item = clause.strip()
+        if not item:
+            continue
+        if "=" in item:
+            key, val = item.split("=", 1)
+            states[key.strip()] = _parse_wc_literal(val)
+        elif ":" in item:
+            key, val = item.split(":", 1)
+            states[key.strip()] = _parse_wc_literal(val)
+
+
+def _parse_wc_bind_class_attr(raw: str, nid: str, bindings: list[dict[str, Any]]) -> None:
+    stripped = raw.strip()
+    if not stripped:
+        return
+    if stripped.startswith(("{", "[")):
+        try:
+            parsed = json.loads(stripped)
+        except Exception:
+            return
+        if isinstance(parsed, dict):
+            for cls_name, st_key in parsed.items():
+                bindings.append({"node_id": nid, "state": str(st_key), "kind": "class", "target": str(cls_name)})
+        elif isinstance(parsed, list):
+            for item in parsed:
+                if isinstance(item, dict):
+                    entry = dict(item)
+                    entry.setdefault("node_id", nid)
+                    entry.setdefault("kind", "class")
+                    bindings.append(entry)
+        return
+    for clause in stripped.split(";"):
+        item = clause.strip()
+        if not item:
+            continue
+        if "=" in item:
+            cls_name, state_key = item.split("=", 1)
+        elif ":" in item:
+            state_key, cls_name = item.split(":", 1)
+        else:
+            continue
+        bindings.append(
+            {
+                "node_id": nid,
+                "state": state_key.strip(),
+                "kind": "class",
+                "target": cls_name.strip(),
+            }
+        )
+
+
+def _parse_wc_bind_attr(raw: str, nid: str, bindings: list[dict[str, Any]]) -> None:
+    stripped = raw.strip()
+    if not stripped:
+        return
+    if stripped.startswith(("{", "[")):
+        try:
+            parsed = json.loads(stripped)
+        except Exception:
+            return
+        if isinstance(parsed, dict):
+            for attr_name, st_key in parsed.items():
+                bindings.append({"node_id": nid, "state": str(st_key), "kind": "attr", "target": str(attr_name)})
+        elif isinstance(parsed, list):
+            for item in parsed:
+                if isinstance(item, dict):
+                    entry = dict(item)
+                    entry.setdefault("node_id", nid)
+                    entry.setdefault("kind", "attr")
+                    bindings.append(entry)
+        return
+    for clause in stripped.split(";"):
+        item = clause.strip()
+        if not item:
+            continue
+        if "=" in item:
+            lhs, rhs = item.split("=", 1)
+            lhs = lhs.strip()
+            rhs = rhs.strip()
+            explicit_bool = lhs.startswith("bool:")
+            target = lhs.removeprefix("bool:")
+            has_branch = "?" in rhs
+            if has_branch:
+                state_key, branch_expr = rhs.split("?", 1)
+                state_key = state_key.strip()
+                if ":" in branch_expr:
+                    true_val, false_val = branch_expr.split(":", 1)
+                    bindings.append(
+                        {
+                            "node_id": nid,
+                            "state": state_key,
+                            "kind": "attr",
+                            "target": target,
+                            "true_val": true_val,
+                            "false_val": false_val,
+                        }
+                    )
+                else:
+                    bindings.append(
+                        {
+                            "node_id": nid,
+                            "state": state_key,
+                            "kind": "bool_attr" if explicit_bool else "attr",
+                            "target": target,
+                            "true_val": branch_expr,
+                        }
+                    )
+            else:
+                kind = "bool_attr" if (explicit_bool or target in _WC_BOOLEAN_HTML_ATTRS) else "attr"
+                bindings.append({"node_id": nid, "state": rhs, "kind": kind, "target": target})
+        elif ":" in item:
+            parts = item.split(":")
+            if len(parts) == 2:
+                bindings.append({"node_id": nid, "state": parts[0].strip(), "kind": "attr", "target": parts[1].strip()})
+            elif len(parts) >= 4:
+                bindings.append(
+                    {
+                        "node_id": nid,
+                        "state": parts[0].strip(),
+                        "kind": "attr",
+                        "target": parts[1].strip(),
+                        "true_val": parts[2],
+                        "false_val": parts[3],
+                    }
+                )
+
+
+def _parse_wc_bind_text(raw: str, nid: str, bindings: list[dict[str, Any]]) -> None:
+    stripped = raw.strip()
+    if not stripped:
+        return
+    if stripped.startswith("{"):
+        try:
+            parsed = json.loads(stripped)
+        except Exception:
+            return
+        if isinstance(parsed, dict):
+            entry = dict(parsed)
+            entry.setdefault("node_id", nid)
+            entry.setdefault("kind", "text")
+            entry.setdefault("target", "")
+            bindings.append(entry)
+        return
+    if "?" in stripped:
+        state_key, branch_expr = stripped.split("?", 1)
+        if ":" in branch_expr:
+            true_val, false_val = branch_expr.split(":", 1)
+            bindings.append(
+                {
+                    "node_id": nid,
+                    "state": state_key.strip(),
+                    "kind": "text",
+                    "target": "",
+                    "true_val": true_val,
+                    "false_val": false_val,
+                }
+            )
+            return
+    bindings.append({"node_id": nid, "state": stripped, "kind": "text", "target": ""})
+
+
+def _parse_wc_replay_events(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    stripped = raw.strip()
+    if not stripped:
+        return []
+    if stripped.startswith("["):
+        try:
+            parsed = json.loads(stripped)
+        except Exception:
+            return []
+        if isinstance(parsed, list):
+            return [str(ev).strip() for ev in parsed if str(ev).strip()]
+        return []
+    events: list[str] = []
+    for part in re.split(r"[,;\s]+", stripped):
+        tok = part.strip()
+        if tok and tok not in events:
+            events.append(tok)
+    return events
+
+
+def _parse_wc_listeners(
+    local_raw: str | None,
+    replay_raw: str | None,
+    nid: str,
+    listeners: list[dict[str, Any]],
+) -> None:
+    replay_events = _parse_wc_replay_events(replay_raw)
+    remaining_replays = list(replay_events)
+
+    if local_raw:
+        stripped = local_raw.strip()
+        if stripped.startswith(("[", "{")):
+            try:
+                parsed = json.loads(stripped)
+            except Exception:
+                parsed = None
+            items = [parsed] if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                entry = dict(item)
+                entry.setdefault("node_id", nid)
+                entry.setdefault("mode", "local")
+                ev_name = str(entry.get("event", "")).strip()
+                if ev_name and ev_name in remaining_replays:
+                    entry["also_replay"] = True
+                    remaining_replays.remove(ev_name)
+                listeners.append(entry)
+        else:
+            for clause in stripped.split(";"):
+                item = clause.strip()
+                if not item:
+                    continue
+                parts = item.split(":", 3)
+                if parts[0].strip() in ("toggle", "set") and len(parts) >= 2:
+                    ev_name = "click"
+                    op = parts[0].strip()
+                    state_key = parts[1].strip()
+                    action_val = _parse_wc_literal(parts[2]) if len(parts) >= 3 else None
+                    has_val = len(parts) >= 3
+                elif len(parts) >= 3:
+                    ev_name = parts[0].strip()
+                    op = parts[1].strip()
+                    state_key = parts[2].strip()
+                    action_val = _parse_wc_literal(parts[3]) if len(parts) >= 4 else None
+                    has_val = len(parts) >= 4
+                else:
+                    continue
+                action: list[Any] = [op, state_key, action_val] if op == "set" and has_val else [op, state_key]
+                listener: dict[str, Any] = {
+                    "node_id": nid,
+                    "event": ev_name,
+                    "mode": "local",
+                    "action": action,
+                }
+                if ev_name in remaining_replays:
+                    listener["also_replay"] = True
+                    remaining_replays.remove(ev_name)
+                listeners.append(listener)
+
+    for ev_name in remaining_replays:
+        listeners.append({"node_id": nid, "event": ev_name, "mode": "replay"})
+
+
+def _extract_wc_manifest(
+    doc_root: Any,
+    selector_id: str,
+    *,
+    app_worker_spec: dict[str, Any],
+    loading_spec: dict[str, Any],
+) -> dict[str, Any]:
+    mount_node = _find_mount_node(doc_root, selector_id)
+    elements = _walk_element_preorder(mount_node)
+
+    used_ids: set[str] = set()
+    for el in elements:
+        existing_id = el.getAttribute("data-wc-id")
+        if existing_id and existing_id.strip():
+            used_ids.add(existing_id.strip())
+
+    states: dict[str, Any] = {}
+    bindings: list[dict[str, Any]] = []
+    listeners: list[dict[str, Any]] = []
+    counter = 1
+
+    for el in elements:
+        if not any(el.getAttribute(attr) is not None for attr in _WC_DECLARATIVE_ATTRS):
+            continue
+        raw_id = el.getAttribute("data-wc-id")
+        if raw_id and raw_id.strip():
+            nid = raw_id.strip()
+        else:
+            while f"wc-{counter}" in used_ids:
+                counter += 1
+            nid = f"wc-{counter}"
+            counter += 1
+            used_ids.add(nid)
+            el.setAttribute("data-wc-id", nid)
+
+        raw_state = el.getAttribute("data-wc-state")
+        if raw_state is not None:
+            _parse_wc_state_attr(raw_state, states)
+
+        raw_bind_class = el.getAttribute("data-wc-bind-class")
+        if raw_bind_class is not None:
+            _parse_wc_bind_class_attr(raw_bind_class, nid, bindings)
+
+        raw_bind_attr = el.getAttribute("data-wc-bind-attr")
+        if raw_bind_attr is not None:
+            _parse_wc_bind_attr(raw_bind_attr, nid, bindings)
+
+        raw_bind_text = el.getAttribute("data-wc-bind-text")
+        if raw_bind_text is not None:
+            _parse_wc_bind_text(raw_bind_text, nid, bindings)
+
+        raw_local = el.getAttribute("data-wc-local")
+        raw_replay = el.getAttribute("data-wc-replay")
+        if raw_local is not None or raw_replay is not None:
+            _parse_wc_listeners(raw_local, raw_replay, nid, listeners)
+
+    return {
+        "v": 1,
+        "states": states,
+        "bindings": bindings,
+        "listeners": listeners,
+        "app_worker": app_worker_spec,
+        "loading": loading_spec,
+    }
+
+
 def _build_runtime_preload_links(
     *,
     base_url: str,
@@ -601,7 +1010,72 @@ def _build_runtime_preload_links(
     wheel_filename: str,
     extra_wheel_filenames: Sequence[str] | None = None,
     runtime_asset_files: Sequence[str] | None = None,
+    runtime_mode: str = "pyodide",
+    mpy_wheel_filename: str | None = None,
 ) -> list[_HtmlElement]:
+    if runtime_mode == "micropython-worker":
+        mpy_links: list[_HtmlElement] = []
+        if runtime_serving == "local":
+            base_runtime_url = f"{base_url}{runtime_prefix}"
+            mpy_links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/core.js"}))
+            phase1_chunks = sorted(
+                rel
+                for rel in (runtime_asset_files or ())
+                if "/" not in rel
+                and (rel.startswith("core-") or rel.startswith("mpy-"))
+                and rel.endswith((".js", ".mjs"))
+            )
+            for chunk in phase1_chunks:
+                mpy_links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/{chunk}"}))
+            mpy_links.append(
+                _HtmlElement(
+                    "link", {"rel": "modulepreload", "href": f"{base_runtime_url}/micropython/micropython.mjs"}
+                )
+            )
+            mpy_links.append(
+                _HtmlElement(
+                    "link",
+                    {
+                        "rel": "preload",
+                        "href": f"{base_runtime_url}/micropython/micropython.wasm",
+                        "as": "fetch",
+                        "crossorigin": "anonymous",
+                    },
+                )
+            )
+        else:
+            mpy_links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{PYSCRIPT_BASE_URL}/core.js"}))
+            mpy_links.append(
+                _HtmlElement(
+                    "link",
+                    {"rel": "modulepreload", "href": f"{PYSCRIPT_BASE_URL}/micropython/micropython.mjs"},
+                )
+            )
+            mpy_links.append(
+                _HtmlElement(
+                    "link",
+                    {
+                        "rel": "preload",
+                        "href": f"{PYSCRIPT_BASE_URL}/micropython/micropython.wasm",
+                        "as": "fetch",
+                        "crossorigin": "anonymous",
+                    },
+                )
+            )
+        if mpy_wheel_filename:
+            mpy_links.append(
+                _HtmlElement(
+                    "link",
+                    {
+                        "rel": "preload",
+                        "href": f"{base_url}_webcompy-app-package/{mpy_wheel_filename}",
+                        "as": "fetch",
+                        "crossorigin": "anonymous",
+                    },
+                )
+            )
+        return mpy_links
+
     archive_urls = [f"{base_url}_webcompy-app-package/{name}" for name in (extra_wheel_filenames or ())]
     archive_urls.append(f"{base_url}_webcompy-app-package/{wheel_filename}")
 
@@ -697,6 +1171,11 @@ async def generate_html(
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
+    *,
+    runtime_mode: Literal["pyodide", "micropython-worker"] | str = "pyodide",
+    mpy_wheel_filename: str | None = None,
+    app_worker_script: str | None = None,
+    app_var: str = "app",
 ):
     """Generate the full HTML document for the application.
 
@@ -733,6 +1212,14 @@ async def generate_html(
             ``.zip`` archive filenames under ``_webcompy-app-package/``.
         worker_lockfile_url: Optional Pyodide lockfile URL forwarded to workers
             with external packages when ``runtime_serving != "local"``.
+        runtime_mode: Client runtime topology (``"pyodide"`` or
+            ``"micropython-worker"``).
+        mpy_wheel_filename: Filename of the MicroPython renderer archive in
+            ``_webcompy-app-package/`` when ``runtime_mode == "micropython-worker"``.
+        app_worker_script: Filename of the generated App Worker bootstrap script
+            under ``_webcompy-worker/`` when ``runtime_mode == "micropython-worker"``.
+        app_var: Attribute name holding the application instance in
+            ``{app_package_name}.app``.
 
     Returns:
         Rendered HTML string for the document.
@@ -762,6 +1249,10 @@ async def generate_html(
             worker_packages,
             worker_dep_archives,
             worker_lockfile_url,
+            runtime_mode=runtime_mode,
+            mpy_wheel_filename=mpy_wheel_filename,
+            app_worker_script=app_worker_script,
+            app_var=app_var,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
@@ -829,7 +1320,20 @@ async def _generate_html_impl(
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
+    *,
+    runtime_mode: Literal["pyodide", "micropython-worker"] | str = "pyodide",
+    mpy_wheel_filename: str | None = None,
+    app_worker_script: str | None = None,
+    app_var: str = "app",
 ):
+    if runtime_mode not in ("pyodide", "micropython-worker"):
+        raise WebComPyException(
+            f"Invalid runtime_mode: {runtime_mode!r}. Valid values: 'pyodide', 'micropython-worker'"
+        )
+    if runtime_mode == "micropython-worker" and (not mpy_wheel_filename or not app_worker_script):
+        raise WebComPyException(
+            "runtime_mode='micropython-worker' requires both mpy_wheel_filename and app_worker_script"
+        )
     app = ctx._app
     base_url = ctx.config.base_url
     selector_id = ctx.config.selector.lstrip("#")
@@ -1042,6 +1546,14 @@ async def _generate_html_impl(
         wheel_filename=wheel_filename,
         extra_wheel_filenames=extra_wheel_filenames,
         runtime_asset_files=runtime_asset_files,
+        runtime_mode=runtime_mode,
+        mpy_wheel_filename=mpy_wheel_filename,
+    )
+
+    body_control_script = (
+        _WCP_JS_GATE_SCRIPT
+        if runtime_mode == "micropython-worker"
+        else _loading_controller_script(loading_config, loading_mode, ctx.config.selector)
     )
 
     document = _HtmlElement(
@@ -1072,7 +1584,7 @@ async def _generate_html_impl(
             _HtmlElement(
                 "script",
                 {},
-                _loading_controller_script(loading_config, loading_mode, ctx.config.selector),
+                body_control_script,
             ),
             app_root,
             *_load_scripts(scripts_body, base_url=base_url, asset_hashes=asset_hashes),
@@ -1092,6 +1604,53 @@ async def _generate_html_impl(
         dom_port._attach_document_root(dummy_root.childNodes[0])
         await emit_teleport_blocks(ctx._root._node_cache)
         await scheduler.await_pending()
+
+    if runtime_mode == "micropython-worker":
+        loading_spec: dict[str, Any] = {
+            "stages": loading_config["stages"],
+            "timeout_seconds": loading_config["timeout_seconds"],
+            "fade_out_ms": loading_config["fade_out_ms"],
+            "selector": ctx.config.selector,
+            "mode": loading_mode,
+            "interaction": loading_config["interaction"] if loading_mode == "content" else "block",
+        }
+        if loading_config["stages"]:
+            loading_messages = dict(_LOADING_DEFAULT_MESSAGES)
+            loading_messages.update(loading_config.get("messages") or {})
+            loading_spec["messages"] = loading_messages
+        app_worker_spec: dict[str, Any] = {
+            "script": f"{base_url}_webcompy-worker/{app_worker_script}",
+            "selector": ctx.config.selector,
+            "config": py_config_dict,
+            "app_var": app_var,
+        }
+        doc_root_node = dummy_root.childNodes[0] if dummy_root.childNodes.length > 0 else None
+        wc_manifest = _extract_wc_manifest(
+            doc_root_node,
+            selector_id,
+            app_worker_spec=app_worker_spec,
+            loading_spec=loading_spec,
+        )
+        manifest_json = json.dumps(wc_manifest, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        mpy_config_dict: dict[str, Any] = {
+            "files": {f"{base_url}_webcompy-app-package/{mpy_wheel_filename}": "./*"},
+        }
+        if runtime_serving == "local":
+            mpy_config_dict["interpreter"] = f"{base_url}{runtime_prefix}/micropython/micropython.mjs"
+        mpy_config = html_module.escape(
+            json.dumps(mpy_config_dict),
+            quote=True,
+        )
+        mpy_script = (
+            "import asyncio\n"
+            "from webcompy._mpy_renderer.boot import boot_hybrid_main\n"
+            "asyncio.create_task(boot_hybrid_main())"
+        )
+        app_loader_html = (
+            f'<script type="application/json" id="wc-manifest">{manifest_json}</script>\n'
+            f'<script type="mpy" config="{mpy_config}">\n{mpy_script}\n</script>'
+        )
+
     html_output = "<!doctype html>" + dom_port.render_html(dummy_root.childNodes[0])
 
     if custom_template is not None:

@@ -358,6 +358,10 @@ def create_asgi_app(
         worker_packages=artifacts.worker_packages,
         worker_dep_archives=artifacts.worker_dep_archives,
         worker_lockfile_url=artifacts.worker_lockfile_url,
+        runtime_mode=artifacts.runtime_mode,
+        mpy_wheel_filename=artifacts.mpy_wheel_filename,
+        app_worker_script=artifacts.app_worker_script,
+        app_var=build_config.app_var,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML

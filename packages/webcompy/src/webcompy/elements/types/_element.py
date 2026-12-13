@@ -45,7 +45,7 @@ def _generate_event_handler(_event_handler: EventHandler, element: ElementBase) 
     return inject(FFI_PORT_KEY).create_proxy(event_handler)
 
 
-_WEBCOMPY_INTERNAL_ATTRS = {"id", "webcompy-component"}
+_WEBCOMPY_INTERNAL_ATTRS = {"id", "webcompy-component", "data-wc-id"}
 for _i in range(100):
     _WEBCOMPY_INTERNAL_ATTRS.add(f"webcompy-cid-{_i}")
 _WEBCOMPY_INTERNAL_ATTRS = frozenset(_WEBCOMPY_INTERNAL_ATTRS)
