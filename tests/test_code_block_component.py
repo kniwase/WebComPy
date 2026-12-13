@@ -537,3 +537,51 @@ def test_codeblock_copyable_avoids_idle_signals_and_resets_dom_directly(monkeypa
         assert btn.textContent == "Copy"
         assert btn.getAttribute("aria-label") == "Copy code"
         assert btn.getAttribute("data-copied") == "false"
+
+
+def test_codeblock_copy_uses_current_target_fallback_and_flushes_dom_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio as asyncio_mod
+
+    from webcompy.ports._keys import DOM_PORT_KEY
+
+    @define_component()
+    def FallbackCopyHost(context):
+        return CodeBlock({"code": "print('hi')", "lang": "python", "copyable": True})
+
+    async def _fast_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(asyncio_mod, "sleep", _fast_sleep)
+
+    with TestRenderer.render(FallbackCopyHost) as result:
+        fake_host = _FakeClipboardHostPort()
+        result._scope.provide(HOST_PORT_KEY, fake_host)
+
+        dom_port = result._scope.inject(DOM_PORT_KEY)
+        flush_calls: list[int] = []
+        monkeypatch.setattr(dom_port, "flush", lambda: flush_calls.append(1), raising=False)
+
+        root_el = result._instance._children[0]._children[0]
+        copy_btn_el = root_el._children[0]
+        assert copy_btn_el._ref is not None
+        copy_btn_el._ref._node = None
+
+        btn = result.query_selector("button")
+        assert btn is not None
+        ev = VirtualDOMEvent("click")
+        btn.dispatchEvent(ev)
+
+        assert fake_host.copied_texts == ["print('hi')"]
+        assert btn.textContent == "Copied"
+        assert btn.getAttribute("aria-label") == "Copied to clipboard"
+        assert btn.getAttribute("data-copied") == "true"
+        assert len(flush_calls) >= 1
+
+        before_revert = len(flush_calls)
+        scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+        run_sync(scheduler.drain())
+        assert btn.textContent == "Copy"
+        assert btn.getAttribute("aria-label") == "Copy code"
+        assert btn.getAttribute("data-copied") == "false"
+        assert len(flush_calls) > before_revert
+

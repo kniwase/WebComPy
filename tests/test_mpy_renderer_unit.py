@@ -3178,3 +3178,128 @@ def test_patch_applier_ime_composition_and_rapid_typing_guard() -> None:
     assert applier.apply_batch(5, json.dumps(["pr", "w1", "value", "cleared", 3])) == 1
     assert inp.value == "cleared"
     applier.dispose()
+
+
+def test_snapshot_large_dom_20k_skips_json_loads_and_initializes_lazily(monkeypatch: pytest.MonkeyPatch) -> None:
+    import time as time_mod
+
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    mount = doc.createElement("div")
+    mount.setAttribute("id", "webcompy-app")
+    doc.body.appendChild(mount)
+
+    node_count = 20_000
+    node_map: dict[str, Any] = {"__body__": doc.body, "s0": mount}
+    parent_of: dict[str, str] = {"s0": "__body__"}
+    children_ids: dict[str, list[str]] = {"__body__": ["s0"], "s0": []}
+    inert_ids: dict[str, bool] = {}
+
+    class _FastFakeNode:
+        def __init__(self, nid: str) -> None:
+            self.__wcp_id = nid
+            self.textContent = ""
+            self.attrs: dict[str, str] = {}
+
+        def setAttribute(self, k: str, v: str) -> None:
+            self.attrs[k] = v
+
+    s0_children: list[str] = []
+    for i in range(1, node_count + 1):
+        nid = f"s{i}"
+        node_map[nid] = _FastFakeNode(nid)
+        parent_of[nid] = "s0"
+        s0_children.append(nid)
+    children_ids["s0"] = s0_children
+
+    class _JsObjectMap:
+        def __init__(self, backing: dict[str, Any]) -> None:
+            self._backing = backing
+
+        def __getattr__(self, key: str) -> Any:
+            return self._backing.get(key)
+
+        def __getitem__(self, key: str) -> Any:
+            return self._backing[key]
+
+        def __contains__(self, key: str) -> bool:
+            return key in self._backing
+
+    class _FakeJsSnap:
+        def __init__(self) -> None:
+            self.snapshot = {"id": "s0", "t": "e", "tag": "div"}
+            self.body = {"id": "__body__", "t": "e", "tag": "body"}
+            self.head_snapshot = {"id": "__head__", "t": "e", "tag": "head"}
+            self.hydration_data: dict[str, Any] = {}
+            self.mount_id = "s0"
+            self.node_map = _JsObjectMap(node_map)
+            self.parent_of = _JsObjectMap(parent_of)
+            self.children_ids = _JsObjectMap(children_ids)
+            self.inert_ids = _JsObjectMap(inert_ids)
+
+    class _GateWithFastSnap:
+        def snapshotDom(self, _doc: Any, _sel: str) -> list[Any]:
+            return [True, _FakeJsSnap(), "", ""]
+
+    gate = JsGate(js_mod=fake_js)
+    fake_js.window.__wcp_js_gate = _GateWithFastSnap()
+
+    def _forbid_json_loads(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("json.loads must not be called when JS-backed snapshot maps are present")
+
+    monkeypatch.setattr(json, "loads", _forbid_json_loads)
+
+    t0 = time_mod.perf_counter()
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate, js_mod=fake_js)
+    elapsed = time_mod.perf_counter() - t0
+
+    assert elapsed < 0.25, f"Lazy 20k snapshot initialization took too long: {elapsed:.3f}s"
+    assert snap["mount_id"] == "s0"
+    assert snap["nodes"]["s19999"] is node_map["s19999"]
+    assert snap["parent_of"]["s19999"] == "s0"
+    assert len(snap["children_ids"]["s0"]) == node_count
+    assert "s19999" not in snap["inert_ids"]
+
+    monkeypatch.undo()
+    applier = PatchApplier(
+        snap["nodes"],
+        doc,
+        fake_js.window,
+        gate,
+        lambda _msg: None,
+        children_ids=snap["children_ids"],
+        parent_of=snap["parent_of"],
+        inert_ids=snap["inert_ids"],
+    )
+    assert applier.apply_batch(1, json.dumps(["tx", "s19999", "updated"])) == 1
+    assert node_map["s19999"].textContent == "updated"
+    applier.dispose()
+
+
+def test_loading_controller_show_error_removes_substatus_aria_hidden() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    loading = doc.createElement("div")
+    loading.setAttribute("id", "webcompy-loading")
+    substatus = doc.createElement("span")
+    substatus.setAttribute("data-wc-substatus", "")
+    substatus.setAttribute("aria-hidden", "true")
+    timeout = doc.createElement("div")
+    timeout.setAttribute("data-wc-timeout", "")
+    timeout.hidden = True
+    loading.appendChild(substatus)
+    loading.appendChild(timeout)
+    doc.body.appendChild(loading)
+
+    gate = JsGate(js_mod=fake_js)
+    controller = LoadingController(doc, gate, config={"stages": True, "timeout_seconds": 0})
+    controller._root = loading
+    controller._substatus_el = substatus
+    controller._timeout_el = timeout
+
+    controller.show_error("App Worker failed to boot")
+
+    assert timeout.hidden is False
+    assert substatus.textContent == "App Worker failed to boot"
+    assert substatus.getAttribute("aria-hidden") is None
+
