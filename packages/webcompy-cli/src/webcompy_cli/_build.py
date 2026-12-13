@@ -295,6 +295,8 @@ def resolve_build_artifacts(
     }
     if worker_dependencies:
         lockfile_kwargs["worker_dependencies"] = worker_dependencies
+    if build_config.runtime_mode == "micropython-worker":
+        lockfile_kwargs["include_micropython"] = True
     lockfile, lockfile_errors, lockfile_warnings = resolve_lockfile(
         build_config.dependencies,
         PYSCRIPT_VERSION,
@@ -348,11 +350,15 @@ def resolve_build_artifacts(
     cdn_temp_dir_obj: TemporaryDirectory | None = None
     if resolved_runtime_serving == "local":
         try:
+            dl_kwargs: dict = {}
+            if build_config.runtime_mode == "micropython-worker":
+                dl_kwargs["include_micropython"] = True
             runtime_results = download_runtime_assets(
                 lockfile.pyodide_version if lockfile else get_pyodide_version(PYSCRIPT_VERSION),
                 PYSCRIPT_VERSION,
                 modules_dir,
                 lock_file=lockfile,
+                **dl_kwargs,
             )
             if lockfile is not None:
                 verify_and_update_runtime_assets(
