@@ -6,7 +6,7 @@ description: API reference for webcompy_server, webcompy_cli, webcompy.rpc, webc
 # Server, CLI, RPC & Ports API
 
 <!-- author:start:intro -->
-API reference for server integration (`webcompy_server`), CLI build and server configuration (`webcompy_cli`), typed RPC client/server APIs (`webcompy.rpc`, `webcompy_server.rpc`), SSR hydration/transfer metadata (`webcompy.hydration`), and environment port interfaces (`webcompy.ports`, `webcompy_server.ports`).
+API reference for server integration (`webcompy_server`), CLI build and server configuration (`webcompy_cli`, including `WebComPyBuildConfig.runtime_mode` for [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)), typed RPC client/server APIs (`webcompy.rpc`, `webcompy_server.rpc`), SSR hydration/transfer metadata (`webcompy.hydration`), and environment port interfaces (`webcompy.ports`, `webcompy_server.ports`).
 <!-- author:end:intro -->
 
 <!-- generated:start -->
