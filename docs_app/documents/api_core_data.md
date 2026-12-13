@@ -1646,6 +1646,31 @@ The state of the underlying connection.
 
 ## Web Workers
 
+### as_completed
+
+```python
+def as_completed(
+    fs: Iterable[WorkerFuture[T]],
+    *,
+    timeout: float | None = None,
+) -> AsyncIterator[WorkerFuture[T]]
+```
+
+Key: `webcompy.worker._executor:as_completed` · Exports: `from webcompy import as_completed`, `from webcompy.worker import as_completed`
+
+Yield `WorkerFuture` instances as each completes.
+
+**Args:**
+
+- `fs`: Iterable of futures to observe. Duplicate futures are yielded once.
+- `timeout`: Optional total wall-clock timeout in seconds across the full iteration. Raises `TimeoutError` when exceeded.
+
+**Returns:** An asynchronous iterator yielding each `WorkerFuture` upon completion.
+
+**Raises:**
+
+- `ValueError`: If `timeout` is negative or a boolean.
+
 ### inject_worker_peer
 
 ```python
@@ -1720,6 +1745,39 @@ Inside a live-client context (or under an in-process test port), resolves `WORKE
 **Raises:**
 
 - `ValueError`: If another `WebWorker` declaration with conflicting `script` or `entrypoint` is already pooled under the same name in this `RenderContext`.
+
+### use_worker_executor
+
+```python
+def use_worker_executor(
+    *,
+    max_workers: int | None = None,
+    min_workers: int = 0,
+    idle_timeout: float | None = 60.0,
+    serializer: Literal['codec', 'pickle'] = 'codec',
+    shared: bool = True,
+) -> WorkerPoolExecutor
+```
+
+Key: `webcompy.worker._composable:use_worker_executor` · Exports: `from webcompy import use_worker_executor`, `from webcompy.worker import use_worker_executor`
+
+Acquire a `WorkerPoolExecutor` bound to the active component lifecycle.
+
+Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle.
+
+**Args:**
+
+- `max_workers`: Maximum concurrent dedicated worker slots. Defaults to `max(1, min(4, hardwareConcurrency - 1))`, falling back to `2`.
+- `min_workers`: Minimum idle worker slots retained after idle reclamation. Defaults to `0`.
+- `idle_timeout`: Seconds before excess idle slots are closed, or `None` to disable idle reclamation. Defaults to `60.0`.
+- `serializer`: Payload transport mode, `"codec"` (default) or `"pickle"`.
+- `shared`: Whether to share a ref-counted pool across components in the same `RenderContext` (default `True`).
+
+**Returns:** A `WorkerPoolExecutor` handle bound to the component lifecycle.
+
+**Raises:**
+
+- `ValueError`: If pool sizing or `serializer` parameters are invalid, or if another active `shared=True` handle in this `RenderContext` uses a different `serializer`.
 
 ### WebWorker
 
@@ -1981,6 +2039,324 @@ Reject subscription attempts cleanly with `RpcError`.
 
 - `RpcError`: Always raised because subscriptions are not supported over worker transports.
 
+### WorkerExecutionError
+
+```python
+class WorkerExecutionError(RpcError):
+    def __init__(
+        self,
+        remote_type: str,
+        remote_message: str,
+        remote_traceback: str = '',
+    ) -> None
+```
+
+Key: `webcompy.worker._executor:WorkerExecutionError` · Exports: `from webcompy import WorkerExecutionError`, `from webcompy.worker import WorkerExecutionError`
+
+Error raised when a callable executing inside the executor worker fails.
+
+**Args:**
+
+- `remote_type`: Qualified class name of the exception raised in the worker.
+- `remote_message`: String representation of the remote exception.
+- `remote_traceback`: Formatted traceback captured inside the worker.
+
+**Attributes:**
+
+- `remote_type`: Qualified class name of the remote exception.
+- `remote_message`: String representation of the remote exception.
+- `remote_traceback`: Formatted traceback captured inside the worker.
+
+### WorkerFuture
+
+```python
+class WorkerFuture(Generic[T]):
+    def __init__(self, *, _loop: asyncio.AbstractEventLoop | None = None) -> None
+```
+
+Key: `webcompy.worker._executor:WorkerFuture` · Exports: `from webcompy import WorkerFuture`, `from webcompy.worker import WorkerFuture`
+
+Awaitable handle representing an asynchronous computation submitted to `WorkerPoolExecutor`.
+
+Supports `await future`, `await future.result(timeout=...)`, `await future.exception(timeout=...)`, queue cancellation via `cancel(force=False)`, hard worker termination via `cancel(force=True)`, and completion callbacks via `add_done_callback`.
+
+#### Members
+
+**`add_done_callback`** (method)
+
+```python
+def add_done_callback(self, fn: Callable[[WorkerFuture[T]], Any]) -> None
+```
+
+Register a callback invoked with this future when execution completes.
+
+**Args:**
+
+- `fn`: Callback accepting this `WorkerFuture` instance.
+
+**`cancel`** (method)
+
+```python
+def cancel(self, force: bool = False) -> bool
+```
+
+Attempt to cancel execution of the submitted callable.
+
+**Args:**
+
+- `force`: Whether to forcibly terminate an actively running worker slot instead of only cancelling queued tasks.
+
+**Returns:** `True` if the future transitioned to cancelled, `False` otherwise.
+
+**`cancelled`** (method)
+
+```python
+def cancelled(self) -> bool
+```
+
+Return `True` if the future was cancelled.
+
+**`done`** (method)
+
+```python
+def done(self) -> bool
+```
+
+Return `True` if the future finished with a result, error, or cancellation.
+
+**`exception`** (async_method)
+
+```python
+async def exception(self, timeout: float | None = None) -> BaseException | None
+```
+
+Await completion and return the raised exception, or `None` on success.
+
+**Args:**
+
+- `timeout`: Optional maximum wait duration in seconds.
+
+**Returns:** The exception raised by the computation, or `None` if it succeeded.
+
+**Raises:**
+
+- `TimeoutError`: If `timeout` expires before the future completes. asyncio.CancelledError: If the future or waiter was cancelled.
+
+**`result`** (async_method)
+
+```python
+async def result(self, timeout: float | None = None) -> T
+```
+
+Await and return the computation result, optionally bounded by `timeout`.
+
+**Args:**
+
+- `timeout`: Optional maximum wait duration in seconds.
+
+**Returns:** The decoded return value of the submitted callable.
+
+**`running`** (method)
+
+```python
+def running(self) -> bool
+```
+
+Return `True` while the task is actively running on a worker slot.
+
+### WorkerPoolExecutor
+
+```python
+class WorkerPoolExecutor:
+    def __init__(
+        self,
+        max_workers: int | None = None,
+        *,
+        min_workers: int = 0,
+        idle_timeout: float | None = 60.0,
+        serializer: SerializerMode = 'codec',
+        port: WorkerPort | None = None,
+    ) -> None
+```
+
+Key: `webcompy.worker._executor:WorkerPoolExecutor` · Exports: `from webcompy import WorkerPoolExecutor`, `from webcompy.worker import WorkerPoolExecutor`
+
+Async multi-worker pool executor running module-importable Python callables.
+
+Executes top-level functions, staticmethods, classmethods, and `functools.partial` callables across dedicated workers running the same application code and dependencies as the calling runtime. Supports zero-copy Transferable binary transport in `"codec"` (default) and `"pickle"` serialization modes, lazy scale-up, idle worker reclamation, crash recovery, and `cancel(force=True)` worker termination.
+
+**Args:**
+
+- `max_workers`: Maximum concurrent worker slots. Defaults to `max(1, min(4, hardwareConcurrency - 1))`, falling back to `2` when `navigator.hardwareConcurrency` is unavailable.
+- `min_workers`: Minimum number of idle worker slots retained after idle reclamation. Defaults to `0`.
+- `idle_timeout`: Seconds before idle slots above `min_workers` are terminated, or `None` to disable idle reclamation. Defaults to `60.0`.
+- `serializer`: Payload transport mode, `"codec"` (default) or `"pickle"`.
+- `port`: Optional explicit `webcompy.ports.WorkerPort` overriding ambient DI injection.
+
+**Raises:**
+
+- `ValueError`: If `max_workers`, `min_workers`, `idle_timeout`, or `serializer` are invalid.
+
+#### Members
+
+**`as_completed`** (method)
+
+```python
+def as_completed(
+    self,
+    fs: Iterable[WorkerFuture[U]],
+    *,
+    timeout: float | None = None,
+) -> AsyncIterator[WorkerFuture[U]]
+```
+
+Yield futures from `fs` as each finishes.
+
+**Args:**
+
+- `fs`: Iterable of futures to await in completion order.
+- `timeout`: Optional total timeout in seconds across iteration.
+
+**Returns:** An asynchronous iterator yielding each `WorkerFuture` upon completion.
+
+**`closed`** (property)
+
+```python
+@property
+def closed(self) -> bool
+```
+
+Return `True` if this executor handle or backing pool has been shut down.
+
+**`idle_timeout`** (property)
+
+```python
+@property
+def idle_timeout(self) -> float | None
+```
+
+Idle reclamation timeout in seconds, or `None` if disabled.
+
+**`map`** (method)
+
+```python
+def map(
+    self,
+    fn: Callable[..., T],
+    *iterables: Iterable[Any],
+    timeout: float | None = None,
+    ordered: bool = True,
+    max_in_flight: int | None = None,
+) -> AsyncIterator[T]
+```
+
+Map a callable over one or more iterables asynchronously across the pool.
+
+**Args:**
+
+- `fn`: Top-level module callable valid for `submit`.
+- `*iterables`: One or more iterables zipped as positional arguments to `fn`.
+- `timeout`: Optional overall deadline in seconds across the map iteration.
+- `ordered`: If `True` (default), yield results in input order; if `False`, yield results as tasks finish.
+- `max_in_flight`: Maximum number of concurrent submitted tasks buffered ahead of consumption. Defaults to `max(max_workers * 2, 1)`.
+
+**Returns:** An asynchronous iterator yielding decoded results from `fn`.
+
+**Raises:**
+
+- `RpcError`: If the executor has been shut down.
+- `ValueError`: If `iterables` is empty or `max_in_flight` / `timeout` are invalid.
+
+**`max_workers`** (property)
+
+```python
+@property
+def max_workers(self) -> int
+```
+
+Maximum concurrent worker slots configured for this executor.
+
+**`min_workers`** (property)
+
+```python
+@property
+def min_workers(self) -> int
+```
+
+Minimum idle worker slots retained by this executor.
+
+**`serializer`** (property)
+
+```python
+@property
+def serializer(self) -> SerializerMode
+```
+
+Serialization mode used for arguments and return values.
+
+**`shutdown`** (async_method)
+
+```python
+async def shutdown(self, *, wait: bool = True, cancel_futures: bool = False) -> None
+```
+
+Shut down the executor or release this shared handle.
+
+**Args:**
+
+- `wait`: Wait for running and queued tasks to finish when `cancel_futures` is `False`.
+- `cancel_futures`: Cancel pending and in-flight tasks immediately and terminate active slots.
+
+**`shutdown_sync`** (method)
+
+```python
+def shutdown_sync(self, *, cancel_futures: bool = True) -> None
+```
+
+Synchronously close worker leases or release this shared lease.
+
+**Args:**
+
+- `cancel_futures`: Cancel unfinished tasks instead of failing them.
+
+**`submit`** (method)
+
+```python
+def submit(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> WorkerFuture[T]
+```
+
+Schedule a callable to run on an exclusive dedicated worker slot.
+
+**Args:**
+
+- `fn`: Top-level module function, staticmethod, classmethod, or nested `functools.partial` wrapping one.
+- `*args`: Positional arguments forwarded to `fn`.
+- `**kwargs`: Keyword arguments forwarded to `fn`.
+
+**Returns:** A `WorkerFuture` resolving to the callable's return value.
+
+**Raises:**
+
+- `RpcError`: If the executor has been shut down or has no live port.
+
+**`warm_up`** (async_method)
+
+```python
+async def warm_up(self, count: int | None = None) -> int
+```
+
+Pre-spawn dedicated worker slots before tasks arrive.
+
+**Args:**
+
+- `count`: Number of worker slots to warm up, capped at `max_workers`. Defaults to `max_workers`.
+
+**Returns:** Total number of active slots in the pool after warming up.
+
+**Raises:**
+
+- `RpcError`: If the executor has been shut down.
+
 ### WorkerRegistry
 
 ```python
@@ -2034,7 +2410,7 @@ Register a `WebWorker` instance under its unique name.
 
 **Raises:**
 
-- `ValueError`: If the worker name is empty or already registered.
+- `ValueError`: If the worker name is empty, reserved, or already registered.
 
 ### WorkerServer
 

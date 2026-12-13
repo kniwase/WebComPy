@@ -34,6 +34,6 @@
 
 ## 6. Documentation, Spec Sync & Verification
 
-- [ ] 6.1 Update `docs_app/documents/web_workers.md` covering `WorkerPoolExecutor`, `use_worker_executor()`, callable constraints, `"codec"` vs `"pickle"` modes, `cancel(force=True)`, dual-runtime behavior, and when to choose `WorkerPoolExecutor` vs contract-based `WebWorker`.
-- [ ] 6.2 Sync API reference (`python3 scripts/generate_api_reference.py`), review and update `docs_app/llms_preamble.md`, and verify `python3 scripts/check_llms_docs.py` and `python3 scripts/check-docstrings.py` pass.
-- [ ] 6.3 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to reflect the updated `web-workers`, `cli`, `testing-module`, `docs-site-documents`, `demo-iframe-isolation`, and `docs-e2e` specs, and run full test/typecheck/lint suites (`pytest`, `pyright`, `ruff`, dual-mode browser tests).
+- [x] 6.1 Update `docs_app/documents/web_workers.md` covering `WorkerPoolExecutor`, `use_worker_executor()`, callable constraints, `"codec"` vs `"pickle"` modes, `cancel(force=True)`, dual-runtime behavior, and when to choose `WorkerPoolExecutor` vs contract-based `WebWorker`.
+- [x] 6.2 Sync API reference (`python3 scripts/generate_api_reference.py`), review and update `docs_app/llms_preamble.md`, and verify `python3 scripts/check_llms_docs.py` and `python3 scripts/check-docstrings.py` pass.
+- [x] 6.3 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to reflect the updated `web-workers`, `cli`, `testing-module`, `docs-site-documents`, `demo-iframe-isolation`, and `docs-e2e` specs, and run full test/typecheck/lint suites (`pytest`, `pyright`, `ruff`, dual-mode browser tests).
