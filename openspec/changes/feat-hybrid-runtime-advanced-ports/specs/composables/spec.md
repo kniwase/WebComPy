@@ -10,6 +10,11 @@ When an active `StoragePort` with `noop == False` is available via `STORAGE_PORT
 
 When the resolved `StoragePort` has `noop == True` (`ServerStoragePort` during SSR/SSG) or no live browser storage is available outside a `RenderContext` in non-browser CPython environments, the composable SHALL NOT access any browser storage API and SHALL return `Signal(default)`.
 
+#### Scenario: Read persisted value on creation
+- **GIVEN** the browser's `localStorage` contains `{"theme": "\"dark\""}`-style JSON under key `"theme"`
+- **WHEN** a component setup calls `use_local_storage("theme", "light")`
+- **THEN** the returned signal's value SHALL be `"dark"`
+
 #### Scenario: Read persisted value on creation in main-thread and hybrid worker modes
 - **GIVEN** the browser's `localStorage` contains `'"dark"'` under key `"theme"` (directly in `pyscript` mode or seeded via `boot_app["local_storage"]` in `micropython-worker` mode)
 - **WHEN** a component setup calls `use_local_storage("theme", "light")`
@@ -45,6 +50,12 @@ When the resolved `StoragePort` has `noop == True` (`ServerStoragePort` during S
 When `sync_tabs=False` (default), behavior SHALL be identical to before. When `StoragePort.noop == True` (SSR/SSG) or no live browser storage exists in non-browser environments, `sync_tabs=True` SHALL be a no-op (no listener is created; the default is rendered). `use_session_storage` SHALL NOT gain this capability.
 
 Event listeners and proxies SHALL follow the framework's resource lifecycle (disposed on component/effect-scope teardown and `RenderContext.dispose()`), using a single shared window listener per app (`BrowserStoragePort` or `_mpy_renderer` forwarding `storage_ev` to `RemoteStoragePort`) with key-based dispatch rather than one listener per signal instance.
+
+#### Scenario: Remote write updates the signal
+- **GIVEN** tab A and tab B both created `theme = use_local_storage("theme", "light", sync_tabs=True)`
+- **WHEN** tab B sets `theme.value = "dark"`
+- **THEN** tab A's `theme` signal SHALL become `"dark"`
+- **AND** tab A's templates consuming `theme` SHALL re-render
 
 #### Scenario: Remote write updates the signal in main-thread and hybrid worker modes
 - **GIVEN** tab A and tab B both created `theme = use_local_storage("theme", "light", sync_tabs=True)` (in `pyscript` or `micropython-worker` mode)
