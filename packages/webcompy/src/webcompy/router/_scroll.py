@@ -137,6 +137,7 @@ class RemoteScrollManager:
         self._emit_scroll_to(x, y, seq)
 
     def _emit_scroll_to(self, x: int, y: int, seq: int) -> None:
+        self._current_scroll = (int(x), int(y))
         self._dom_port.flush()
         self._dom_port.emit(op_scroll_to(x, y, 3, seq))
         self._dom_port.flush()

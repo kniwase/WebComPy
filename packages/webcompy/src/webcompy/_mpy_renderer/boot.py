@@ -539,7 +539,10 @@ async def boot_hybrid_main(
         clip_proxy = gate.create_proxy(_on_clip)
         clip_holder[0] = clip_proxy
         runtime._oneshot_proxies.append(clip_proxy)
-        gate.write_clipboard(text, clip_proxy)
+        try:
+            gate.write_clipboard(text, clip_proxy)
+        except Exception as exc:
+            _on_clip(False, str(exc))
 
     def _on_app_msg(event: object) -> None:
         if runtime._disposed:

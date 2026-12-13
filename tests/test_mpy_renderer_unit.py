@@ -2438,7 +2438,12 @@ async def test_boot_hybrid_captures_storage_media_ce_scroll_and_handlers() -> No
     pre_gate.same = lambda a, b: a is b
     pre_gate.getDefinedCustomElements = lambda _d: [True, {"ext-el": None}, "", ""]
     pre_gate.triggerDownload = lambda buf, fn, mt: (downloads.append((buf, fn, mt)), [True, None, "", ""])[1]
-    pre_gate.writeClipboard = lambda text, cb: (cb(True, None), [True, None, "", ""])[1]
+    clip_fail = [False]
+    pre_gate.writeClipboard = lambda text, cb: (
+        [False, None, "SecurityError", "clipboard blocked"]
+        if clip_fail[0]
+        else (cb(True, None), [True, None, "", ""])[1]
+    )
 
     fake_js = _make_fake_js(preinstalled_gate=pre_gate, reduced_motion=True)
     fake_js.pyscript = types.SimpleNamespace(ffi=_TrackingFFI)
@@ -2569,6 +2574,16 @@ async def test_boot_hybrid_captures_storage_media_ce_scroll_and_handlers() -> No
 
     app_port.onmessage(types.SimpleNamespace(data={"type": "clipboard_write", "req_id": 10, "text": "hello"}))
     assert {"type": "clipboard_ack", "req_id": 10, "ok": True, "error": None} in posted_to_worker
+
+    clip_fail[0] = True
+    proxies_before = len(created_proxies)
+    app_port.onmessage(types.SimpleNamespace(data={"type": "clipboard_write", "req_id": 11, "text": "denied"}))
+    fail_ack = next(m for m in posted_to_worker if m.get("type") == "clipboard_ack" and m.get("req_id") == 11)
+    assert fail_ack["ok"] is False
+    assert "clipboard blocked" in str(fail_ack["error"])
+    assert len(created_proxies) == proxies_before + 1
+    assert created_proxies[-1].destroyed is True
+    assert runtime._oneshot_proxies == []
 
     raw_buf = bytearray(b"hello-bin")
     app_port.onmessage(

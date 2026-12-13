@@ -473,6 +473,16 @@ async def test_body_snapshot_inert_scripts_teleport_hydration_and_payload_loadin
         with pytest.raises(WebComPyException):
             mpy_script.appendChild(ctx.dom_port.create_element("span"))
         with pytest.raises(WebComPyException):
+            mpy_script.addEventListener("click", lambda _ev: None)
+        with pytest.raises(WebComPyException):
+            mpy_script.focus()
+        with pytest.raises(WebComPyException):
+            mpy_script.blur()
+        with pytest.raises(WebComPyException):
+            mpy_script.click()
+        with pytest.raises(WebComPyException):
+            mpy_script.scrollIntoView()
+        with pytest.raises(WebComPyException):
             ctx.dom_port._body.textContent = "wipe"
 
         probe = ctx.dom_port.create_element("div")
@@ -791,5 +801,24 @@ def test_remote_dom_dispatch_event_resets_cleared_file_input() -> None:
     assert observed[-1].target is input_node
     assert observed[-1].target.files == ()
     assert observed[-1].files == ()
+
+    dom_port.dispose()
+
+
+def test_remote_scroll_manager_updates_current_scroll_after_scroll_to() -> None:
+    from webcompy.router._scroll import RemoteScrollManager
+
+    transport = InMemoryRemoteTransport()
+    dom_port = RemoteDOMPort(transport)
+    mgr = RemoteScrollManager(dom_port, initial_scroll=(10, 400))
+    mgr.on_push("/a", "/b")
+    assert mgr._positions["/a"] == (10, 400)
+    assert mgr._current_scroll == (0, 0)
+
+    mgr.on_push("/b", "/c")
+    assert mgr._positions["/b"] == (0, 0)
+
+    mgr.on_pop("/c", "/a")
+    assert mgr._current_scroll == (10, 400)
 
     dom_port.dispose()

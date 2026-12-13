@@ -685,6 +685,7 @@ class RemoteDOMNode:
             options_or_capture: Boolean capture flag or mapping of listener options.
 
         """
+        self._check_not_inert("add event listeners")
         flags = _parse_listener_flags(options_or_capture)
         if getattr(handler, "__webcompy_at_target_only__", False):
             flags |= EVENT_FLAG_AT_TARGET_ONLY
@@ -780,16 +781,19 @@ class RemoteDOMNode:
 
     def focus(self) -> None:
         """Emit an imperative ``call`` instruction invoking ``focus()`` on the host node."""
+        self._check_not_inert("focus")
         if not self._synthetic:
             self._port.emit(op_call(self._id, "focus"))
 
     def blur(self) -> None:
         """Emit an imperative ``call`` instruction invoking ``blur()`` on the host node."""
+        self._check_not_inert("blur")
         if not self._synthetic:
             self._port.emit(op_call(self._id, "blur"))
 
     def click(self) -> None:
         """Emit an imperative ``call`` instruction invoking ``click()`` on the host node."""
+        self._check_not_inert("click")
         if not self._synthetic:
             self._port.emit(op_call(self._id, "click"))
 
@@ -800,6 +804,7 @@ class RemoteDOMNode:
             *args: Optional positional options forwarded to ``scrollIntoView``.
 
         """
+        self._check_not_inert("scrollIntoView")
         if not self._synthetic:
             self._port.emit(op_call(self._id, "scrollIntoView", args))
 
