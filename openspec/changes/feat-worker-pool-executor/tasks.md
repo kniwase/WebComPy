@@ -10,9 +10,9 @@
 
 ## 2. Internal Pool Scheduler (`_WorkerPool`)
 
-- [ ] 2.1 Create `packages/webcompy/src/webcompy/worker/_pool.py` implementing `_PoolSlot` (`IDLE`, `SPAWNING`, `BUSY`, `CLOSING`, `DEAD`) and `_WorkerPool` with 1-task-per-slot exclusive scheduling, FIFO queue, lazy scale-up (`min_workers`), `idle_timeout` reclamation, `warm_up()`, crash detection with automatic slot replacement, `cancel(force=True)` hard termination, and `shutdown()` / `shutdown_sync()`.
-- [ ] 2.2 Route slot acquisition through `_WorkerClientPool.acquire_dedicated()` (in `RenderContext` — covering `BrowserWorkerPort`, `BrokeredWorkerPort`, and `InProcessWorkerPort`) and `_PeerClientPool.acquire(..., shared=False)` (inside `WorkerServer`), ensuring isolated dedicated workers per slot and out-of-the-box `inject_worker_peer()` support inside executor callables.
-- [ ] 2.3 Add CPython unit tests for `_WorkerPool` covering concurrency cap (`max_workers`), FIFO queueing, lazy scale-up, `idle_timeout` reclamation, `cancel(force=False)` vs `cancel(force=True)`, worker crash recovery, and clean `shutdown()` / `shutdown_sync()`.
+- [x] 2.1 Create `packages/webcompy/src/webcompy/worker/_pool.py` implementing `_PoolSlot` (`IDLE`, `SPAWNING`, `BUSY`, `CLOSING`, `DEAD`) and `_WorkerPool` with 1-task-per-slot exclusive scheduling, FIFO queue, lazy scale-up (`min_workers`), `idle_timeout` reclamation, `warm_up()`, crash detection with automatic slot replacement, `cancel(force=True)` hard termination, and `shutdown()` / `shutdown_sync()`.
+- [x] 2.2 Route slot acquisition through `_WorkerClientPool.acquire_dedicated()` (in `RenderContext` — covering `BrowserWorkerPort`, `BrokeredWorkerPort`, and `InProcessWorkerPort`) and `_PeerClientPool.acquire(..., shared=False)` (inside `WorkerServer`), ensuring isolated dedicated workers per slot and out-of-the-box `inject_worker_peer()` support inside executor callables.
+- [x] 2.3 Add CPython unit tests for `_WorkerPool` covering concurrency cap (`max_workers`), FIFO queueing, lazy scale-up, `idle_timeout` reclamation, `cancel(force=False)` vs `cancel(force=True)`, worker crash recovery, and clean `shutdown()` / `shutdown_sync()`.
 
 ## 3. `WorkerPoolExecutor`, `WorkerFuture` & `use_worker_executor`
 
