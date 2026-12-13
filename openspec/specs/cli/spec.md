@@ -666,7 +666,7 @@ When `pyodide_package_names` is empty, `resolve_build_artifacts()` SHALL emit `.
 
 ### Requirement: Build pipeline SHALL generate deterministic worker bootstrap scripts from app.workers
 
-When `app._worker_registry` has workers, `resolve_build_artifacts()` SHALL validate each `WebWorker`: reject entries with neither `script` nor `entrypoint`, skip codegen when `script` is explicit, and for `entrypoint` validate `<module>:<attr>` identifiers and source-file presence without importing worker modules. Valid entries emit deterministic `{slug}-{hash8}.py` scripts mirroring split `.zip` `sys.path` before `run_worker(...)`.
+`resolve_build_artifacts()` SHALL unconditionally generate `_wc_executor-{hash8}.py` targeting `webcompy.worker._executor_worker:executor_worker` (mirroring split `.zip` `sys.path`) mapped to `"__webcompy_executor__"` across `pyodide` and `micropython-worker` modes without importing `webcompy.worker` on CPython. For `app._worker_registry` workers, it SHALL validate `script`/`entrypoint`, skip codegen for explicit `script`, and validate `<module>:<attr>` sources.
 
 #### Scenario: Generating bootstrap scripts for entrypoint workers
 
@@ -689,7 +689,18 @@ When `app._worker_registry` has workers, `resolve_build_artifacts()` SHALL valid
 #### Scenario: Zero-worker applications pay zero worker overhead
 
 - **WHEN** an application never accesses `app.workers` and `app._worker_registry` is `None` or empty
-- **THEN** `resolve_build_artifacts()` SHALL produce empty worker script maps without importing `webcompy.worker`
+- **THEN** `resolve_build_artifacts()` SHALL emit only the built-in `"__webcompy_executor__"` bootstrap script `_wc_executor-{hash8}.py` without importing `webcompy.worker` on CPython or instantiating `app._worker_registry`
+
+#### Scenario: Build always auto-emits the built-in executor bootstrap script in both runtime modes
+
+- **WHEN** an application with no user-registered workers builds in either `runtime_mode="pyodide"` or `runtime_mode="micropython-worker"`
+- **THEN** `resolve_build_artifacts()` SHALL emit a deterministic `_wc_executor-{hash8}.py` bootstrap script mapped to `"__webcompy_executor__"`
+- **AND** `webcompy.worker` SHALL NOT be imported on CPython during `resolve_build_artifacts()`
+
+#### Scenario: Split files-zip mode includes archive sys.path entries in executor bootstrap
+
+- **WHEN** a project builds in `wheel_mode="split"` with `.zip` archives
+- **THEN** `_wc_executor-{hash8}.py` SHALL prepend `["./_wc_app", "./_wc_fw", ...]` to `sys.path` matching the main-thread / App Worker bootloader before importing `webcompy.worker._executor_worker`
 
 ### Requirement: Server and SSG SHALL serve and materialize generated worker scripts under /_webcompy-worker/
 
@@ -710,7 +721,7 @@ Generated worker scripts SHALL be served at `/_webcompy-worker/{filename}` (and 
 
 ### Requirement: Generated HTML SHALL emit worker script metadata when generated workers exist
 
-When generated worker scripts exist, `generate_html()` SHALL emit `<meta name="webcompy-workers" content="...">` containing a JSON object mapping each generated `worker.name` to `{base_url}_webcompy-worker/{filename}`. When no generated worker scripts exist, the meta element SHALL be omitted so HTML output for non-worker applications remains unchanged.
+`generate_html()` SHALL emit `<meta name="webcompy-workers" content="...">` containing a JSON object mapping each generated worker name (including `"__webcompy_executor__"`) to `{base_url}_webcompy-worker/{filename}` whenever `worker_script_map` is non-empty, and SHALL omit the meta element when `worker_script_map` is `None` or empty.
 
 #### Scenario: Worker metadata injected with base_url prefixing
 
@@ -719,8 +730,13 @@ When generated worker scripts exist, `generate_html()` SHALL emit `<meta name="w
 
 #### Scenario: Non-worker apps omit worker metadata element
 
-- **WHEN** `generate_html()` renders a page with no generated worker scripts
+- **WHEN** `generate_html()` renders a page with an explicitly empty `worker_script_map` (`None` or `{}`)
 - **THEN** `<meta name="webcompy-workers">` SHALL NOT appear in the generated HTML
+
+#### Scenario: Generated HTML includes reserved executor metadata with base_url prefixing
+
+- **WHEN** `generate_html()` renders a page built with `base_url="/sub/"`
+- **THEN** `<head>` SHALL contain `<meta name="webcompy-workers">` whose decoded `content` JSON includes `"__webcompy_executor__": "/sub/_webcompy-worker/_wc_executor-<hash8>.py"`
 
 ### Requirement: Worker dependencies shall remain isolated from main-thread startup archives and micropip
 `resolve_build_artifacts()` SHALL compute main `pyodide_package_names` and `use_files_zip` solely from main `dependencies`. Without main external packages, main startup SHALL retain zero-`micropip` `.zip` mode even when workers require WASM or CDN packages. Worker pure-Python dependencies absent from main assets SHALL be bundled per worker into deterministic content-hashed `_webcompy-app-package/worker_{slug}_deps-0+sha.{hash8}.zip` archives.

@@ -522,3 +522,12 @@ The `Advanced Usage` category SHALL include `web-workers` at `/documents/advance
 - **WHEN** `tests/test_docs_manifest.py`, `tests/test_docs_links.py`, `tests/test_docs_llms.py`, and `scripts/check_llms_docs.py` run
 - **THEN** `/documents/examples/worker-matplotlib` SHALL follow `/documents/examples/web-workers` in `Examples` and precede `/documents/migration/from-jinja2-fastapi`
 - **AND** `collect_llms_pages()` SHALL report 82 manifest pages and 21 demo-backed pages with valid reciprocal links and zero broken `.md` targets
+
+### Requirement: Documentation SHALL cover WorkerPoolExecutor usage, constraints, and differentiation from contract-based WebWorker
+
+`docs_app/documents/web_workers.md`, the generated API reference, and `docs_app/llms_preamble.md` SHALL document `WorkerPoolExecutor`, `WorkerFuture`, `as_completed`, and `use_worker_executor()`, covering: (1) same-code/same-deps vs contract `WebWorker` + `WorkerBuildConfig`, (2) top-level/`functools.partial` rules (no `lambda`/`<locals>`), (3) `"codec"` vs `"pickle"` Transferables, (4) `cancel(force=True)` and `idle_timeout`, and (5) `TestRenderer` testing.
+
+#### Scenario: Web Workers guide documents WorkerPoolExecutor alongside contract-based WebWorker
+
+- **WHEN** the documentation site builds and `scripts/check_llms_docs.py` runs
+- **THEN** `web_workers.md`, the generated API reference, and `llms_preamble.md` SHALL document `WorkerPoolExecutor` and `use_worker_executor()` and pass all doc and link validation checks
