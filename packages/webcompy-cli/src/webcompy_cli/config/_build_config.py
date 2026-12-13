@@ -103,6 +103,8 @@ class WebComPyBuildConfig:
         pwa: Progressive Web App build configuration.
         static_routes: Optional zero-argument callable returning virtual
             ``StaticRoute`` endpoints to serve and export during SSG.
+        runtime_mode: Client runtime topology (``"pyodide"`` or
+            ``"micropython-worker"``).
 
     Attributes:
         app_module: Python module containing the application instance.
@@ -137,6 +139,8 @@ class WebComPyBuildConfig:
         pwa: Progressive Web App build configuration.
         static_routes: Optional zero-argument callable returning virtual
             ``StaticRoute`` endpoints.
+        runtime_mode: Client runtime topology (``"pyodide"`` or
+            ``"micropython-worker"``).
 
     """
 
@@ -162,8 +166,15 @@ class WebComPyBuildConfig:
     server: WebComPyServerConfig = field(default_factory=WebComPyServerConfig)
     pwa: PWAConfig = field(default_factory=PWAConfig)
     static_routes: Callable[[], Sequence[StaticRoute]] | None = None
+    runtime_mode: Literal["pyodide", "micropython-worker"] = "pyodide"
 
     def __post_init__(self):
+        if self.runtime_mode not in ("pyodide", "micropython-worker"):
+            from webcompy.exception import WebComPyException
+
+            raise WebComPyException(
+                f"Invalid runtime_mode: {self.runtime_mode!r}. Valid values: 'pyodide', 'micropython-worker'"
+            )
         if self.resource_transfer not in ("used", "all-text"):
             from webcompy.exception import WebComPyException
 

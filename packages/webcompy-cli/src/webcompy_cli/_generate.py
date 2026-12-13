@@ -13,7 +13,7 @@ from webcompy.exception import WebComPyException
 from webcompy.router import LazyComponentGenerator
 from webcompy_cli._argparser import get_params
 from webcompy_cli._output import copy_static_files, materialize_build_assets, write_pwa_outputs
-from webcompy_cli._server import create_asgi_app
+from webcompy_cli._server import _apply_cli_overrides, create_asgi_app
 from webcompy_cli._static_files import get_static_files
 from webcompy_cli._utils import discover_config
 from webcompy_cli.config._build_config import WebComPyBuildConfig
@@ -60,24 +60,7 @@ async def generate_static_site(app: WebComPyApp | None = None):
             cast("Any", app_module).app = app
         build_config = WebComPyBuildConfig(app_module)
 
-    serve_all_deps = args.get("serve_all_deps")
-    if serve_all_deps is not None:
-        build_config.serve_all_deps = serve_all_deps
-    wasm_serving = args.get("wasm_serving")
-    if wasm_serving is not None:
-        build_config.wasm_serving = wasm_serving
-        build_config._explicit_wasm_serving = wasm_serving
-    runtime_serving = args.get("runtime_serving")
-    if runtime_serving is not None:
-        build_config.runtime_serving = runtime_serving
-        build_config._explicit_runtime_serving = runtime_serving
-    standalone = args.get("standalone")
-    if standalone is not None:
-        build_config.standalone = standalone
-    wheel_mode = args.get("wheel_mode")
-    if wheel_mode is not None:
-        build_config.wheel_mode = wheel_mode
-    build_config.resolve_standalone()
+    _apply_cli_overrides(build_config, args)
 
     assert app is not None
 
