@@ -216,6 +216,47 @@ def build_plan_beta_snapshot(
     active_js = active_gate.js_mod
     win_obj = win if win is not None else active_gate.window
 
+    fast_gate = None
+    if win_obj is not None:
+        raw_gate = getattr(win_obj, "__wcp_js_gate", None)
+        if (
+            raw_gate is not None
+            and not is_js_nullish(raw_gate, active_js)
+            and callable(getattr(raw_gate, "snapshotDom", None))
+        ):
+            fast_gate = raw_gate
+    if fast_gate is not None:
+        raw_res = fast_gate.snapshotDom(doc, mount_selector)
+        if bool(raw_res[0]):
+            js_snap = raw_res[1]
+            nodes = {"__doc__": doc, "__win__": win_obj}
+            head_el = active_gate.safe_get(doc, "head")
+            if not is_js_nullish(head_el, active_js):
+                nodes["__head__"] = head_el
+            body_el = active_gate.safe_get(doc, "body")
+            if not is_js_nullish(body_el, active_js):
+                nodes["__body__"] = body_el
+            id_list = json.loads(str(js_snap.ids_json))
+            refs_arr = js_snap.refs
+            for idx in range(len(id_list)):
+                nodes[id_list[idx]] = refs_arr[idx]
+            hyd_val = js_snap.hydration_data
+            hydration_data = None if is_js_nullish(hyd_val, active_js) else str(hyd_val)
+            mid_val = js_snap.mount_id
+            mount_id = None if is_js_nullish(mid_val, active_js) else str(mid_val)
+            return {
+                "nodes": nodes,
+                "snapshot": js_snap.snapshot,
+                "body": js_snap.body,
+                "head_snapshot": js_snap.head_snapshot,
+                "hydration_data": hydration_data,
+                "children_ids": json.loads(str(js_snap.children_ids_json)),
+                "parent_of": json.loads(str(js_snap.parent_of_json)),
+                "mount_id": mount_id,
+                "inert_ids": json.loads(str(js_snap.inert_ids_json)),
+                "_js_snap": js_snap,
+            }
+
     nodes = {"__doc__": doc, "__win__": win_obj}
     children_ids = {"__head__": [], "__body__": []}
     parent_of = {}

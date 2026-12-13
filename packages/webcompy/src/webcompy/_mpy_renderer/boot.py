@@ -1,6 +1,7 @@
 """MicroPython hybrid main-thread bootstrap orchestrating Phase 1, App Worker, and Phase 2."""
 
 import asyncio
+import json
 
 from webcompy._mpy_renderer._broker import (
     MainThreadWorkerBroker,
@@ -763,13 +764,19 @@ async def boot_hybrid_main(
         gate.destroy_proxy(focus_proxy)
 
     cookie_str = _safe_str_attr(gate, doc, "cookie", "")
+    js_snap = snap_info.get("_js_snap")
+    fast_post = None
+    if js_snap is not None:
+        raw_gate = getattr(win, "__wcp_js_gate", None)
+        if (
+            raw_gate is not None
+            and not is_js_nullish(raw_gate, js_m)
+            and callable(getattr(raw_gate, "postBootWithSnap", None))
+        ):
+            fast_post = raw_gate.postBootWithSnap
     boot_msg = {
         "type": "boot_app",
         "v": 1,
-        "snapshot": snap_info["snapshot"],
-        "body": snap_info["body"],
-        "head_snapshot": snap_info["head_snapshot"],
-        "hydration_data": snap_info["hydration_data"],
         "cookie": cookie_str,
         "cookie_header": cookie_str,
         "local_storage": local_data,
@@ -784,5 +791,12 @@ async def boot_hybrid_main(
         "location": _read_location_info(gate, win, js_m),
         "local_states": manifest_rt.get_local_states(),
     }
-    _send_to_app(boot_msg)
+    if fast_post is not None and js_snap is not None and app_port_holder[0] is not None:
+        fast_post(app_port_holder[0], json.dumps(boot_msg), js_snap)
+    else:
+        boot_msg["snapshot"] = snap_info["snapshot"]
+        boot_msg["body"] = snap_info["body"]
+        boot_msg["head_snapshot"] = snap_info["head_snapshot"]
+        boot_msg["hydration_data"] = snap_info["hydration_data"]
+        _send_to_app(boot_msg)
     return runtime
