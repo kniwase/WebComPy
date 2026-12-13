@@ -441,7 +441,7 @@ class TestPrebuildWorkers:
         prebuilt = prebuild_app(app, cfg, emit_python_path=emit_path)
 
         manifest = load_prebuild_manifest(prebuilt)
-        assert set(manifest.worker_scripts.keys()) == {"math"}
+        assert set(manifest.worker_scripts.keys()) == {"__webcompy_executor__", "math"}
         filename = manifest.worker_scripts["math"]
         script_file = prebuilt / "public" / "_webcompy-worker" / filename
         assert script_file.is_file()

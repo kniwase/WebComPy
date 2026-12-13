@@ -2760,3 +2760,86 @@ def test_patch_applier_rejects_on_and_call_on_inert_nodes() -> None:
     assert "h_inert" not in applier._listeners_by_hid
     assert inert_script.calls == []
     applier.dispose()
+
+
+def test_broker_resolves_builtin_executor_from_app_worker_manifest_and_releases_slot() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        doc = fake_js.document
+        win = fake_js.window
+        gate = JsGate(js_mod=fake_js)
+
+        meta_workers = doc.createElement("meta")
+        meta_workers.setAttribute("name", "webcompy-workers")
+        meta_workers.setAttribute(
+            "content",
+            json.dumps({"__webcompy_executor__": "/_webcompy-worker/_wc_executor-abcd1234.py"}),
+        )
+        doc.head.appendChild(meta_workers)
+
+        app_worker_cfg = {
+            "packages": ["/wheels/webcompy.whl", "/wheels/my_app.whl"],
+            "interpreter": "/_webcompy-assets/2026.7.3/pyodide/pyodide.mjs",
+            "lockFileURL": "/_webcompy-assets/2026.7.3/pyodide/pyodide-lock.json",
+        }
+
+        spawned: list[tuple[str, dict[str, Any], Any]] = []
+
+        def _spawn_mock(script_url: str, cfg: dict[str, Any]) -> Any:
+            attached_ports: list[Any] = []
+
+            def _on_init(event: Any) -> None:
+                if event.data.get("type") == "wc_init":
+                    ctrl = event.ports[0]
+
+                    def _on_ctrl(ev: Any) -> None:
+                        if ev.data.get("type") == "wc_peer_attach":
+                            attached_ports.append(ev.ports[0])
+
+                    ctrl.onmessage = _on_ctrl
+                    ctrl.start()
+                    ctrl.postMessage({"type": "__webcompy_ready__"})
+
+            handle = _FakePyWorkerHandle(script_url, cfg, _on_init)
+            spawned.append((script_url, cfg, handle))
+            return handle
+
+        broker = MainThreadWorkerBroker(doc, win, gate, worker_factory=_spawn_mock, base_config=app_worker_cfg)
+        replies: list[tuple[dict[str, Any], Any]] = []
+
+        await broker.handle_peer_request(
+            "__app__",
+            "__app__",
+            lambda payload, tr=None: replies.append((payload, tr)),
+            {
+                "type": "wc_peer_request",
+                "req_id": 1,
+                "target": "__webcompy_executor__",
+                "shared": False,
+                "inherit_config": True,
+                "config": None,
+            },
+        )
+
+        assert len(spawned) == 1
+        script_url, spawned_cfg, handle = spawned[0]
+        assert script_url == "https://example.test/_webcompy-worker/_wc_executor-abcd1234.py"
+        assert spawned_cfg["packages"] == [
+            "https://example.test/wheels/webcompy.whl",
+            "https://example.test/wheels/my_app.whl",
+        ]
+        assert spawned_cfg["interpreter"] == "https://example.test/_webcompy-assets/2026.7.3/pyodide/pyodide.mjs"
+        assert spawned_cfg["lockFileURL"] == "https://example.test/_webcompy-assets/2026.7.3/pyodide/pyodide-lock.json"
+        assert spawned_cfg["sync_main_only"] is True
+        assert broker.rpc_relay_count == 0
+
+        ready_msg, transfer = next((m, tr) for m, tr in replies if m.get("type") == "wc_peer_ready")
+        assert len(transfer) == 1
+        lease_id = ready_msg["lease_id"]
+        assert not handle.terminated
+
+        broker.handle_peer_release(lease_id)
+        assert handle.terminated is True
+
+    asyncio.run(_run())

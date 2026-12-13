@@ -570,6 +570,8 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
     blob_urls: list[str] = []
     configs_meta_el: Any = None
     workers_meta_el: Any = None
+    existing_workers_meta: Any = None
+    original_workers_meta_content: str | None = None
     client: WorkerClient | None = None
     try:
         page_helper_url = _make_python_blob(js, to_js, 'VALUE = "from-page"\n')
@@ -585,10 +587,18 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
         configs_meta_el.setAttribute("content", "{malformed json should be ignored when inherit_config=False")
         js.document.head.appendChild(configs_meta_el)
 
-        workers_meta_el = js.document.createElement("meta")
-        workers_meta_el.setAttribute("name", "webcompy-workers")
-        workers_meta_el.setAttribute("content", json.dumps({"isolated-e2e": worker_url}))
-        js.document.head.appendChild(workers_meta_el)
+        existing_workers_meta = js.document.querySelector('meta[name="webcompy-workers"]')
+        if existing_workers_meta is not None:
+            raw_content = existing_workers_meta.getAttribute("content") or "{}"
+            original_workers_meta_content = str(raw_content)
+            merged_workers = dict(json.loads(original_workers_meta_content))
+            merged_workers["isolated-e2e"] = worker_url
+            existing_workers_meta.setAttribute("content", json.dumps(merged_workers))
+        else:
+            workers_meta_el = js.document.createElement("meta")
+            workers_meta_el.setAttribute("name", "webcompy-workers")
+            workers_meta_el.setAttribute("content", json.dumps({"isolated-e2e": worker_url}))
+            js.document.head.appendChild(workers_meta_el)
 
         worker_decl = WebWorker(
             "isolated-e2e",
@@ -607,6 +617,8 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
             await client.close()
         if configs_meta_el is not None:
             configs_meta_el.remove()
+        if existing_workers_meta is not None and original_workers_meta_content is not None:
+            existing_workers_meta.setAttribute("content", original_workers_meta_content)
         if workers_meta_el is not None:
             workers_meta_el.remove()
         py_script.setAttribute("config", original_config_attr)

@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
 
 _WORKER_SCRIPT_MEDIA_TYPE = "text/x-python; charset=utf-8"
+EXECUTOR_WORKER_NAME = "__webcompy_executor__"
+EXECUTOR_WORKER_SCRIPT_PREFIX = "_wc_executor-"
 
 
 def _parse_entrypoint(entrypoint: str) -> tuple[str, str]:
@@ -480,11 +482,13 @@ def resolve_worker_scripts(
     extra_wheel_filenames: Sequence[str] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_package_dirs: Mapping[str, tuple[str, Path]] | None = None,
-) -> tuple[dict[str, tuple[bytes, str]] | None, dict[str, str] | None]:
+) -> tuple[dict[str, tuple[bytes, str]], dict[str, str]]:
     """Resolve and validate generated bootstrap scripts for registered workers.
 
     Inspects ``app._worker_registry`` directly without triggering lazy registry
-    creation so applications without workers avoid importing worker runtime code.
+    creation so applications without user workers avoid importing worker runtime
+    code at build time, while unconditionally emitting the built-in executor
+    worker bootstrap script.
 
     Args:
         app: Application instance to inspect.
@@ -498,8 +502,8 @@ def resolve_worker_scripts(
             checked via AST validation without CPython import.
 
     Returns:
-        Tuple of ``(worker_script_files, worker_script_map)``, or ``(None, None)``
-        when no bootstrap scripts need to be generated.
+        Tuple of ``(worker_script_files, worker_script_map)`` sorted by key,
+        always including the built-in ``"__webcompy_executor__"`` entry.
 
     Raises:
         WebComPyException: If a worker uses a reserved name/filename, lacks both
@@ -508,57 +512,79 @@ def resolve_worker_scripts(
             filename collision.
 
     """
-    registry = getattr(app, "_worker_registry", None)
-    if registry is None or len(registry) == 0:
-        return None, None
-
     files: dict[str, tuple[bytes, str]] = {}
     script_map: dict[str, str] = {}
     seen_owners: dict[str, str] = {}
 
-    for worker in sorted(registry, key=lambda w: w.name):
-        if worker.name == APP_WORKER_NAME:
-            raise WebComPyException(f"Worker name {APP_WORKER_NAME!r} is reserved for the hybrid App Worker.")
-        script = (worker.script or "").strip()
-        if script:
-            continue
-        entrypoint = (worker.entrypoint or "").strip()
-        if not entrypoint:
-            raise WebComPyException(
-                f"Registered WebWorker {worker.name!r} must specify either 'script' or 'entrypoint'."
+    registry = getattr(app, "_worker_registry", None)
+    if registry is not None and len(registry) > 0:
+        for worker in sorted(registry, key=lambda w: w.name):
+            if worker.name == APP_WORKER_NAME:
+                raise WebComPyException(f"Worker name {APP_WORKER_NAME!r} is reserved for the hybrid App Worker.")
+            if worker.name == EXECUTOR_WORKER_NAME:
+                raise WebComPyException(
+                    f"Worker name {EXECUTOR_WORKER_NAME!r} is reserved for the built-in executor worker."
+                )
+            script = (worker.script or "").strip()
+            if script:
+                continue
+            entrypoint = (worker.entrypoint or "").strip()
+            if not entrypoint:
+                raise WebComPyException(
+                    f"Registered WebWorker {worker.name!r} must specify either 'script' or 'entrypoint'."
+                )
+            module, attr = _parse_entrypoint(entrypoint)
+            ext_pkg = worker_package_dirs.get(worker.name) if worker_package_dirs else None
+            _validate_entrypoint_source(
+                module,
+                app_package_path,
+                attr=attr,
+                external_package=ext_pkg,
             )
-        module, attr = _parse_entrypoint(entrypoint)
-        ext_pkg = worker_package_dirs.get(worker.name) if worker_package_dirs else None
-        _validate_entrypoint_source(
-            module,
-            app_package_path,
-            attr=attr,
-            external_package=ext_pkg,
-        )
-        has_worker_deps = bool(worker_dep_archives and worker.name in worker_dep_archives)
-        source = generate_worker_bootstrap_source(
-            module,
-            attr,
-            use_files_zip=use_files_zip,
-            extra_wheel_filenames=extra_wheel_filenames,
-            has_worker_deps=has_worker_deps,
-        )
-        payload = source.encode("utf-8")
-        digest = hashlib.sha256(payload).hexdigest()[:8]
-        filename = f"{_worker_slug(worker.name)}-{digest}.py"
-        if filename.startswith(APP_WORKER_SCRIPT_PREFIX):
-            raise WebComPyException(
-                f"Generated worker filename {filename!r} collides with reserved prefix {APP_WORKER_SCRIPT_PREFIX!r}."
+            has_worker_deps = bool(worker_dep_archives and worker.name in worker_dep_archives)
+            source = generate_worker_bootstrap_source(
+                module,
+                attr,
+                use_files_zip=use_files_zip,
+                extra_wheel_filenames=extra_wheel_filenames,
+                has_worker_deps=has_worker_deps,
             )
-        if filename in files and files[filename][0] != payload:
-            raise WebComPyException(
-                f"Generated worker bootstrap filename collision {filename!r} between workers "
-                f"{seen_owners[filename]!r} and {worker.name!r}."
-            )
-        seen_owners[filename] = worker.name
-        files[filename] = (payload, _WORKER_SCRIPT_MEDIA_TYPE)
-        script_map[worker.name] = filename
+            payload = source.encode("utf-8")
+            digest = hashlib.sha256(payload).hexdigest()[:8]
+            filename = f"{_worker_slug(worker.name)}-{digest}.py"
+            if filename.startswith(APP_WORKER_SCRIPT_PREFIX):
+                raise WebComPyException(
+                    f"Generated worker filename {filename!r} collides with reserved prefix {APP_WORKER_SCRIPT_PREFIX!r}."
+                )
+            if filename.startswith(EXECUTOR_WORKER_SCRIPT_PREFIX):
+                raise WebComPyException(
+                    f"Generated worker filename {filename!r} collides with reserved prefix "
+                    f"{EXECUTOR_WORKER_SCRIPT_PREFIX!r}."
+                )
+            if filename in files and files[filename][0] != payload:
+                raise WebComPyException(
+                    f"Generated worker bootstrap filename collision {filename!r} between workers "
+                    f"{seen_owners[filename]!r} and {worker.name!r}."
+                )
+            seen_owners[filename] = worker.name
+            files[filename] = (payload, _WORKER_SCRIPT_MEDIA_TYPE)
+            script_map[worker.name] = filename
 
-    if not files:
-        return None, None
-    return files, script_map
+    exec_source = generate_worker_bootstrap_source(
+        "webcompy.worker._executor_worker",
+        "executor_worker",
+        use_files_zip=use_files_zip,
+        extra_wheel_filenames=extra_wheel_filenames,
+        has_worker_deps=False,
+    )
+    exec_payload = exec_source.encode("utf-8")
+    exec_digest = hashlib.sha256(exec_payload).hexdigest()[:8]
+    exec_filename = f"{EXECUTOR_WORKER_SCRIPT_PREFIX}{exec_digest}.py"
+    if exec_filename in files and files[exec_filename][0] != exec_payload:
+        raise WebComPyException(
+            f"Generated worker bootstrap filename collision {exec_filename!r} between workers "
+            f"{seen_owners[exec_filename]!r} and {EXECUTOR_WORKER_NAME!r}."
+        )
+    files[exec_filename] = (exec_payload, _WORKER_SCRIPT_MEDIA_TYPE)
+    script_map[EXECUTOR_WORKER_NAME] = exec_filename
+    return dict(sorted(files.items())), dict(sorted(script_map.items()))

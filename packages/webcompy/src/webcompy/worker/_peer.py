@@ -345,7 +345,7 @@ class _PeerClientPool:
         self._dedicated: set[_WorkerSession] = set()
         self._closed = False
 
-    def acquire(self, target: str | WebWorker, *, shared: bool = True) -> WorkerClient:
+    def acquire(self, target: str | WebWorker, *, shared: bool = True, bind_exit_stack: bool = True) -> WorkerClient:
         if isinstance(target, WebWorker):
             target_name = target.name
             descriptor: WorkerDescriptor = target
@@ -409,9 +409,10 @@ class _PeerClientPool:
             release_sync=_release_sync,
             release_async=_release_async,
         )
-        stack = inject(contextlib.AsyncExitStack, default=None)
-        if stack is not None:
-            stack.push_async_callback(client.close)
+        if bind_exit_stack:
+            stack = inject(contextlib.AsyncExitStack, default=None)
+            if stack is not None:
+                stack.push_async_callback(client.close)
         return client
 
     def close_sync(self) -> None:

@@ -708,11 +708,17 @@ class InProcessWorkerPort(WorkerPort):
             raise pending_err
 
     def _resolve_target(self, worker: WorkerDescriptor) -> WebWorker:
+        from webcompy.worker._definition import EXECUTOR_WORKER_NAME
+
         target = self._workers.get(worker.name)
         if target is not None:
             return target
         if self.noop:
             return worker if isinstance(worker, WebWorker) else WebWorker(worker.name)
+        if worker.name == EXECUTOR_WORKER_NAME:
+            from webcompy.worker._executor_worker import executor_worker
+
+            return executor_worker
         if isinstance(worker, WebWorker) and bool(worker.rpc._procedures or worker.rpc._subscriptions):
             return worker
         existing = self._shared_entries.get(worker.name)
@@ -727,13 +733,16 @@ class InProcessWorkerPort(WorkerPort):
     async def spawn(self, worker: WorkerDescriptor) -> InProcessWorkerConnection:
         """Spawn or share an in-process connection to ``worker``.
 
-        Resolves the handler target from registered workers by name first, then
-        returns directly when passed a bound :class:`WebWorker`, reuses an
-        already running shared server entry matching ``worker.name``, or lazily
-        resolves ``worker.entrypoint`` when ``resolve_entrypoints`` is ``True``.
-        Shares the active ``WorkerServer`` instance across connections resolving
-        the same `(worker.name, target)` declaration. If :meth:`fail_worker`
-        queued a startup error for ``worker.name``, that error is raised before
+        Resolves the handler target from registered workers by name first (via
+        :meth:`register` or :meth:`register_entrypoint`), automatically resolves
+        the reserved ``"__webcompy_executor__"`` built-in executor worker
+        regardless of ``resolve_entrypoints`` when no override is registered,
+        otherwise returns a bound :class:`WebWorker`, reuses an already running
+        shared server entry matching ``worker.name``, or lazily resolves
+        ``worker.entrypoint`` when ``resolve_entrypoints`` is ``True``. Shares
+        the active ``WorkerServer`` instance across connections resolving the
+        same `(worker.name, target)` declaration. If :meth:`fail_worker` queued
+        a startup error for ``worker.name``, that error is raised before
         establishing a connection.
 
         Args:
