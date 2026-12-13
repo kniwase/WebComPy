@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from webcompy.elements._dom_objs import DOMNode
+from webcompy.di import inject
+from webcompy.elements._dom_objs import BoundingClientRect, DOMNode
 from webcompy.exception import WebComPyException
+from webcompy.ports._keys import DOM_PORT_KEY
+
+_DOM_NODE_REF_ATTRS = frozenset({"element", "get_bounding_client_rect", "__init_node__", "__reset_node__"})
 
 
 class DomNodeRef:
@@ -41,6 +45,20 @@ class DomNodeRef:
             raise WebComPyException("DomNodeRef is not initialized yet.")
         return self._node
 
+    async def get_bounding_client_rect(self) -> BoundingClientRect:
+        """Measure the live bounding rectangle of the referenced element asynchronously.
+
+        Raises:
+            WebComPyException: When the referenced element is not mounted yet.
+
+        Returns:
+            Viewport-relative :class:`BoundingClientRect` coordinates in pixels.
+
+        """
+        if self._node is None:
+            raise WebComPyException("DomNodeRef is not initialized yet.")
+        return await inject(DOM_PORT_KEY).query_bounding_client_rect(self._node)
+
     def __init_node__(self, node: DOMNode):
         self._node = node
 
@@ -48,7 +66,7 @@ class DomNodeRef:
         self._node = None
 
     def __getattr__(self, name: str) -> Any:
-        if name in {"element", "__init_node__", "__reset_node__"}:
+        if name in _DOM_NODE_REF_ATTRS:
             return super().__getattribute__(name)
         else:
             return getattr(self._node, name)
@@ -56,7 +74,7 @@ class DomNodeRef:
     def __setattr__(self, name: str, value: Any) -> None:
         if name == "_node":
             super().__setattr__(name, value)
-        elif name in {"element", "__init_node__", "__reset_node__"}:
+        elif name in _DOM_NODE_REF_ATTRS:
             raise AttributeError(f"'{name}' is readonly attribute.")
         else:
             setattr(self._node, name, value)
@@ -67,7 +85,5 @@ class DomNodeRef:
         else:
             return {
                 *dir(self._node),
-                "element",
-                "__init_node__",
-                "__reset_node__",
+                *_DOM_NODE_REF_ATTRS,
             }

@@ -14,6 +14,17 @@ EVENT_FLAG_STOP_PROPAGATION = 2
 EVENT_FLAG_CAPTURE = 4
 """Listener bitflag registering capture-phase event handling."""
 
+EVENT_FLAG_AT_TARGET_ONLY = 8
+"""Listener bitflag discarding bubbled events where target differs from currentTarget."""
+
+_FILE_EVENT_TYPES = ("change", "drop")
+_HAS_FILES_EVENT_TYPES = ("dragenter", "dragover", "drop")
+_SCROLL_EVENT_TYPES = ("click", "submit")
+_NAMESPACE_URIS = {
+    "svg": "http://www.w3.org/2000/svg",
+    "math": "http://www.w3.org/1998/Math/MathML",
+}
+
 _STANDARD_EVENT_PROPS = (
     "type",
     "bubbles",
@@ -64,6 +75,11 @@ class PatchApplier:
         children_ids: Optional initial ``parent_id -> list[child_id]`` map from
             Phase 1 snapshot traversal.
         parent_of: Optional initial ``child_id -> parent_id`` map from Phase 1.
+        inert_ids: Optional mapping of inert node identifiers guarded against
+            mutations.
+        scroll_getter: Optional callable returning ``[x, y]`` scroll offsets.
+        post_with_files: Optional callback ``(msg, raw_files)`` forwarding
+            structured-cloned ``File`` handles without JSON coercion.
 
     """
 
@@ -76,6 +92,9 @@ class PatchApplier:
         send_msg: object,
         children_ids: object = None,
         parent_of: object = None,
+        inert_ids: object = None,
+        scroll_getter: object = None,
+        post_with_files: object = None,
     ) -> None:
         self._nodes = nodes
         self._doc = doc
@@ -85,16 +104,32 @@ class PatchApplier:
         self._send_msg = send_msg
         self._children_ids = dict(children_ids) if isinstance(children_ids, dict) else {}
         self._parent_of = dict(parent_of) if isinstance(parent_of, dict) else {}
+        self._inert_ids = dict(inert_ids) if isinstance(inert_ids, dict) else {}
+        self._scroll_getter = scroll_getter
+        self._post_with_files = post_with_files
         self._listeners_by_hid = {}
         self._hids_by_node = {}
         self._hids_by_node_event = {}
         self._errors = []
         self._disposed = False
+        self._latest_scroll_seq = 0
+        self._scroll_timers = []
+        self._ce_bindings = {}
+        self._ce_node_to_bid = {}
+        self._ce_settled = {}
+        self._ce_pending = {}
+        self._ce_microtask_proxies = []
+        self._ce_cb_proxy = None
+        self._applying_attr_nid = None
 
         if "__head__" not in self._children_ids:
             self._children_ids["__head__"] = []
         if "__body__" not in self._children_ids:
             self._children_ids["__body__"] = []
+        if "__body__" not in self._nodes and not is_js_nullish(doc, self._js):
+            body_el = _try_get(self._gate, doc, "body", None)
+            if not is_js_nullish(body_el, self._js):
+                self._nodes["__body__"] = body_el
 
     @property
     def errors(self) -> list:
@@ -176,16 +211,238 @@ class PatchApplier:
         for hid in list(hids):
             self._remove_listener_by_hid(hid)
 
+    def _detach_ce_binding_for_node(self, node_id: str) -> None:
+        bid = self._ce_node_to_bid.pop(node_id, None)
+        if bid is None:
+            return
+        self._ce_bindings.pop(bid, None)
+        self._ce_settled.pop(bid, None)
+        self._ce_pending.pop(bid, None)
+        node = self._nodes.get(node_id)
+        if node is not None:
+            try:
+                self._gate.safe_set(node, "__wcp_bid__", None)
+                self._gate.safe_set(node, "__wcp_cb__", None)
+            except Exception:
+                return
+
     def _cleanup_subtree(self, root_id: str, include_root: bool) -> None:
         ids = self._collect_subtree_ids(root_id, include_root)
         for nid in ids:
             self._detach_node_listeners(nid)
+            self._detach_ce_binding_for_node(nid)
             self._children_ids.pop(nid, None)
             self._parent_of.pop(nid, None)
             if nid not in ("__head__", "__body__", "__doc__", "__win__"):
                 self._nodes.pop(nid, None)
         if not include_root:
             self._children_ids[root_id] = []
+
+    def _require_not_inert(self, node_id: str) -> None:
+        if node_id in self._inert_ids:
+            raise SecurityPolicyError(f"Blocked mutation on inert node: {node_id}")
+
+    def _check_subtree_no_inert(self, root_id: str) -> None:
+        stack = list(self._children_ids.get(root_id, ()))
+        visited = {}
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited[cur] = True
+            if cur in self._inert_ids:
+                raise SecurityPolicyError(f"Blocked mutation affecting inert child: {cur}")
+            for child_id in self._children_ids.get(cur, ()):
+                if child_id not in visited:
+                    stack.append(child_id)
+
+    def _read_has_files(self, event: object) -> bool:
+        dt = _try_get(self._gate, event, "dataTransfer", None)
+        if is_js_nullish(dt, self._js):
+            return False
+        files_obj = _try_get(self._gate, dt, "files", None)
+        if not is_js_nullish(files_obj, self._js):
+            if isinstance(files_obj, (list, tuple)):
+                if len(files_obj) > 0:
+                    return True
+            elif self._gate.js_length(files_obj) > 0:
+                return True
+        types_obj = _try_get(self._gate, dt, "types", None)
+        if not is_js_nullish(types_obj, self._js):
+            if isinstance(types_obj, (list, tuple)):
+                return "Files" in types_obj
+            t_len = self._gate.js_length(types_obj)
+            for idx in range(t_len):
+                val = _try_get(self._gate, types_obj, str(idx), None)
+                if val == "Files":
+                    return True
+            contains_fn = _try_get(self._gate, types_obj, "contains", None)
+            if callable(contains_fn):
+                res = _try_call(self._gate, types_obj, "contains", ("Files",))
+                if bool(res):
+                    return True
+        return False
+
+    def _extract_raw_files(self, event_type: str, event: object, fallback_target: object) -> object:
+        if event_type == "change":
+            ev_target = _try_get(self._gate, event, "target", None)
+            src = ev_target if not is_js_nullish(ev_target, self._js) else fallback_target
+            raw_files = _try_get(self._gate, src, "files", None)
+        elif event_type == "drop":
+            dt = _try_get(self._gate, event, "dataTransfer", None)
+            if is_js_nullish(dt, self._js):
+                return None
+            raw_files = _try_get(self._gate, dt, "files", None)
+        else:
+            return None
+        if is_js_nullish(raw_files, self._js):
+            return None
+        if isinstance(raw_files, (list, tuple)):
+            return raw_files if len(raw_files) > 0 else None
+        return raw_files if self._gate.js_length(raw_files) > 0 else None
+
+    def _is_empty_change_files(self, event_type: str, event: object, fallback_target: object) -> bool:
+        if event_type != "change":
+            return False
+        ev_target = _try_get(self._gate, event, "target", None)
+        src = ev_target if not is_js_nullish(ev_target, self._js) else fallback_target
+        raw_files = _try_get(self._gate, src, "files", None)
+        if is_js_nullish(raw_files, self._js):
+            return False
+        if isinstance(raw_files, (list, tuple)):
+            return len(raw_files) == 0
+        return self._gate.js_length(raw_files) == 0
+
+    def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int) -> None:
+        if self._disposed or nav_seq != self._latest_scroll_seq:
+            return
+
+        def _try_scroll(_arg: object = None) -> None:
+            if self._disposed or nav_seq != self._latest_scroll_seq:
+                return
+            doc_el = _try_get(self._gate, self._doc, "documentElement", None)
+            body_el = _try_get(self._gate, self._doc, "body", None)
+            el_sh_raw = _try_get(self._gate, doc_el, "scrollHeight", 0) if not is_js_nullish(doc_el, self._js) else 0
+            body_sh_raw = (
+                _try_get(self._gate, body_el, "scrollHeight", 0) if not is_js_nullish(body_el, self._js) else 0
+            )
+            el_sh = 0 if is_js_nullish(el_sh_raw, self._js) else int(el_sh_raw)  # type: ignore[arg-type]
+            body_sh = 0 if is_js_nullish(body_sh_raw, self._js) else int(body_sh_raw)  # type: ignore[arg-type]
+            doc_height = el_sh if el_sh >= body_sh else body_sh
+            if doc_height < 0:
+                doc_height = 0
+            vh_raw = _try_get(self._gate, self._win, "innerHeight", 0)
+            vh = 0 if is_js_nullish(vh_raw, self._js) else int(vh_raw)  # type: ignore[arg-type]
+            max_y = doc_height - vh
+            if max_y < 0:
+                max_y = 0
+            if y > max_y and attempts_left > 0:
+                set_to = _try_get(self._gate, self._win, "setTimeout", None)
+                if not is_js_nullish(set_to, self._js):
+                    self._schedule_scroll_to(x, y, attempts_left - 1, nav_seq)
+                    return
+            clamped_y = 0 if y < 0 else (y if y <= max_y else max_y)
+            self._gate.safe_call(self._win, "scrollTo", (x, clamped_y))
+
+        set_to = _try_get(self._gate, self._win, "setTimeout", None)
+        if not is_js_nullish(set_to, self._js):
+            holder: list = [None, None]
+
+            def _cb(_arg: object = None) -> None:
+                entry = holder[0]
+                if entry is not None and entry in self._scroll_timers:
+                    self._scroll_timers.remove(entry)
+                if holder[1] is not None:
+                    self._gate.destroy_proxy(holder[1])
+                    holder[1] = None
+                _try_scroll()
+
+            proxy = self._gate.create_proxy(_cb)
+            holder[1] = proxy
+            timer_id = self._gate.safe_call(self._win, "setTimeout", (proxy, 0))
+            entry = (timer_id, proxy)
+            holder[0] = entry
+            self._scroll_timers.append(entry)
+            return
+        _try_scroll()
+
+    def _ensure_ce_cb_proxy(self) -> object:
+        if self._ce_cb_proxy is not None:
+            return self._ce_cb_proxy
+
+        def _on_ce_cb(
+            raw_bid: object,
+            kind_code: object,
+            attr_name: object = None,
+            attr_val: object = None,
+        ) -> None:
+            if self._disposed:
+                return
+            bid = int(raw_bid)  # type: ignore[arg-type]
+            nid = self._ce_bindings.get(bid)
+            if nid is None:
+                return
+            code = int(kind_code)  # type: ignore[arg-type]
+            if code == 3:
+                if self._applying_attr_nid == nid:
+                    return
+                name_str = "" if is_js_nullish(attr_name, self._js) else str(attr_name)
+                val_out = None if is_js_nullish(attr_val, self._js) else str(attr_val)
+                self._emit_msg({"type": "ce_ev", "bid": bid, "kind": "attr", "name": name_str, "value": val_out})
+                return
+            if code == 1 or code == 2:
+                self._schedule_ce_conn_flush(bid)
+
+        self._ce_cb_proxy = self._gate.create_proxy(_on_ce_cb)
+        return self._ce_cb_proxy
+
+    def _schedule_ce_conn_flush(self, bid: int) -> None:
+        if self._ce_pending.get(bid):
+            return
+        self._ce_pending[bid] = True
+
+        def _flush_conn(_arg: object = None) -> None:
+            self._ce_pending.pop(bid, None)
+            if self._disposed:
+                return
+            nid = self._ce_bindings.get(bid)
+            if nid is None:
+                return
+            node = self._nodes.get(nid)
+            if node is None:
+                return
+            raw_conn = _try_get(self._gate, node, "isConnected", False)
+            cur_conn = False if is_js_nullish(raw_conn, self._js) else bool(raw_conn)
+            prev_conn = bool(self._ce_settled.get(bid, False))
+            if cur_conn != prev_conn:
+                self._ce_settled[bid] = cur_conn
+                self._emit_msg(
+                    {
+                        "type": "ce_ev",
+                        "bid": bid,
+                        "kind": "mount" if cur_conn else "unmount",
+                    }
+                )
+
+        qm = _try_get(self._gate, self._win, "queueMicrotask", None)
+        if not is_js_nullish(qm, self._js):
+            proxy_holder: list = [None]
+
+            def _wrapped(_arg: object = None) -> None:
+                p = proxy_holder[0]
+                if p is not None and p in self._ce_microtask_proxies:
+                    self._ce_microtask_proxies.remove(p)
+                if p is not None:
+                    self._gate.destroy_proxy(p)
+                    proxy_holder[0] = None
+                _flush_conn()
+
+            proxy = self._gate.create_proxy(_wrapped)
+            proxy_holder[0] = proxy
+            self._ce_microtask_proxies.append(proxy)
+            self._gate.safe_call(self._win, "queueMicrotask", (proxy,))
+            return
+        _flush_conn()
 
     def _resolve_event_target_id(self, event: object, fallback_target_id: str) -> object:
         ev_target = _try_get(self._gate, event, "target", None)
@@ -225,8 +482,12 @@ class PatchApplier:
     def _apply_one(self, op: list, kind: str) -> None:
         if kind == "cr":
             nid = str(op[1])
-            tag = str(op[2]).strip().lower()
-            el = self._gate.safe_call(self._doc, "createElement", (tag,))
+            raw_tag = str(op[2]).strip()
+            ns_key = None if len(op) < 4 or op[3] is None else str(op[3])
+            if ns_key is not None and ns_key in _NAMESPACE_URIS:
+                el = self._gate.safe_call(self._doc, "createElementNS", (_NAMESPACE_URIS[ns_key], raw_tag))
+            else:
+                el = self._gate.safe_call(self._doc, "createElement", (raw_tag.lower(),))
             self._gate.safe_set(el, "__wcp_id", nid)
             self._nodes[nid] = el
             self._children_ids[nid] = []
@@ -250,6 +511,7 @@ class PatchApplier:
 
         if kind == "sp":
             nid = str(op[1])
+            self._require_not_inert(nid)
             new_nid = str(op[2])
             utf16_offset = int(op[3])
             node = self._require_node(nid)
@@ -271,6 +533,8 @@ class PatchApplier:
         if kind == "ins":
             parent_id = str(op[1])
             nid = str(op[2])
+            self._require_not_inert(parent_id)
+            self._require_not_inert(nid)
             before_raw = op[3] if len(op) >= 4 else None
             before_id = None if before_raw is None else str(before_raw)
             parent = self._require_node(parent_id)
@@ -293,6 +557,8 @@ class PatchApplier:
 
         if kind == "rm":
             nid = str(op[1])
+            self._require_not_inert(nid)
+            self._check_subtree_no_inert(nid)
             node = self._require_node(nid)
             self._detach_child_from_parent(nid)
             self._cleanup_subtree(nid, True)
@@ -301,6 +567,8 @@ class PatchApplier:
 
         if kind == "clr":
             nid = str(op[1])
+            self._require_not_inert(nid)
+            self._check_subtree_no_inert(nid)
             node = self._require_node(nid)
             self._cleanup_subtree(nid, False)
             self._gate.safe_set(node, "textContent", "")
@@ -308,17 +576,24 @@ class PatchApplier:
 
         if kind == "at":
             nid = str(op[1])
+            self._require_not_inert(nid)
             name = str(op[2])
             val = op[3]
             node = self._require_node(nid)
-            if val is None:
-                self._gate.safe_call(node, "removeAttribute", (name,))
-            else:
-                self._gate.safe_call(node, "setAttribute", (name, str(val)))
+            prev_applying = self._applying_attr_nid
+            self._applying_attr_nid = nid
+            try:
+                if val is None:
+                    self._gate.safe_call(node, "removeAttribute", (name,))
+                else:
+                    self._gate.safe_call(node, "setAttribute", (name, str(val)))
+            finally:
+                self._applying_attr_nid = prev_applying
             return
 
         if kind == "pr":
             nid = str(op[1])
+            self._require_not_inert(nid)
             prop = str(op[2])
             val = op[3]
             node = self._require_node(nid)
@@ -327,6 +602,7 @@ class PatchApplier:
 
         if kind == "tx":
             nid = str(op[1])
+            self._require_not_inert(nid)
             text = "" if op[2] is None else str(op[2])
             node = self._require_node(nid)
             raw_nt = _try_get(self._gate, node, "nodeType", 1)
@@ -334,12 +610,14 @@ class PatchApplier:
             if nt == 3 or nt == 8:
                 self._gate.safe_set(node, "data", text)
             else:
+                self._check_subtree_no_inert(nid)
                 self._cleanup_subtree(nid, False)
                 self._gate.safe_set(node, "textContent", text)
             return
 
         if kind == "on":
             target_id = str(op[1])
+            self._require_not_inert(target_id)
             event_type = str(op[2])
             flags = int(op[3])
             hid = str(op[4])
@@ -349,6 +627,7 @@ class PatchApplier:
             capture = bool(flags & EVENT_FLAG_CAPTURE)
             prevent = bool(flags & EVENT_FLAG_PREVENT_DEFAULT)
             stop = bool(flags & EVENT_FLAG_STOP_PROPAGATION)
+            at_target_only = bool(flags & EVENT_FLAG_AT_TARGET_ONLY)
 
             if hid in self._listeners_by_hid:
                 self._remove_listener_by_hid(hid)
@@ -356,12 +635,20 @@ class PatchApplier:
             def _on_dom_event(event: object) -> None:
                 if self._disposed:
                     return
+                if at_target_only:
+                    ev_target = _try_get(self._gate, event, "target", None)
+                    cur_target = _try_get(self._gate, event, "currentTarget", None)
+                    expected = target if is_js_nullish(cur_target, self._js) else cur_target
+                    if is_js_nullish(ev_target, self._js) or not self._gate.same_js(ev_target, expected):
+                        return
                 if prevent:
                     _try_call(self._gate, event, "preventDefault", ())
                 if stop:
                     _try_call(self._gate, event, "stopPropagation", ())
                 resolved_tid = self._resolve_event_target_id(event, target_id)
                 payload = self._capture_event_payload(event, target, capture_props)
+                if event_type in _HAS_FILES_EVENT_TYPES:
+                    payload["has_files"] = self._read_has_files(event)
                 msg = {
                     "type": "ev",
                     "hid": hid,
@@ -370,6 +657,20 @@ class PatchApplier:
                 }
                 if resolved_tid is not None:
                     msg["target_id"] = resolved_tid
+                if event_type in _SCROLL_EVENT_TYPES and callable(self._scroll_getter):
+                    msg["scroll"] = self._scroll_getter()
+                raw_files = self._extract_raw_files(event_type, event, target)
+                if raw_files is not None:
+                    if callable(self._post_with_files):
+                        self._post_with_files(msg, raw_files)
+                        return
+                    if isinstance(raw_files, (list, tuple)):
+                        payload["files"] = list(raw_files)
+                    else:
+                        f_len = self._gate.js_length(raw_files)
+                        payload["files"] = [self._gate.safe_get(raw_files, idx) for idx in range(f_len)]
+                elif self._is_empty_change_files(event_type, event, target):
+                    payload["files"] = []
                 self._emit_msg(msg)
 
             proxy = self._gate.create_proxy(_on_dom_event)
@@ -391,6 +692,7 @@ class PatchApplier:
 
         if kind == "call":
             nid = str(op[1])
+            self._require_not_inert(nid)
             method = str(op[2])
             raw_args = op[3] if len(op) >= 4 and op[3] is not None else ()
             js_args = [self._gate.to_js_json(arg) if isinstance(arg, (dict, list)) else arg for arg in raw_args]
@@ -411,6 +713,92 @@ class PatchApplier:
             js_state = None if state is None else self._gate.to_js_json(state)
             hist_method = "pushState" if mode == "push" else "replaceState"
             self._gate.safe_call(hist, hist_method, (js_state, "", url))
+            return
+
+        if kind == "ck":
+            cookie_val = "" if op[1] is None else str(op[1])
+            self._gate.safe_set(self._doc, "cookie", cookie_val)
+            return
+
+        if kind == "st_set":
+            area = str(op[1])
+            key = str(op[2])
+            val = "" if op[3] is None else str(op[3])
+            storage_prop = "localStorage" if area == "local" else "sessionStorage"
+            try:
+                store = self._gate.safe_get(self._win, storage_prop)
+                if not is_js_nullish(store, self._js):
+                    self._gate.safe_call(store, "setItem", (key, val))
+            except Exception:
+                return
+            return
+
+        if kind == "st_rm":
+            area = str(op[1])
+            key = str(op[2])
+            storage_prop = "localStorage" if area == "local" else "sessionStorage"
+            try:
+                store = self._gate.safe_get(self._win, storage_prop)
+                if not is_js_nullish(store, self._js):
+                    self._gate.safe_call(store, "removeItem", (key,))
+            except Exception:
+                return
+            return
+
+        if kind == "scroll_mode":
+            try:
+                hist = self._gate.safe_get(self._win, "history")
+                if not is_js_nullish(hist, self._js):
+                    self._gate.safe_set(hist, "scrollRestoration", str(op[1]))
+            except Exception:
+                return
+            return
+
+        if kind == "scroll_to":
+            x = int(op[1])
+            y = int(op[2])
+            max_attempts = int(op[3])
+            if max_attempts < 0:
+                max_attempts = 0
+            nav_seq = int(op[4])
+            if nav_seq < self._latest_scroll_seq:
+                return
+            self._latest_scroll_seq = nav_seq
+            self._schedule_scroll_to(x, y, max_attempts, nav_seq)
+            return
+
+        if kind == "ce_def":
+            tag = str(op[1]).lower()
+            raw_obs = op[2] if len(op) >= 3 and op[2] is not None else ()
+            obs = [str(a) for a in raw_obs]
+            self._gate.define_custom_element(tag, obs)
+            return
+
+        if kind == "ce_bind":
+            nid = str(op[1])
+            bid = int(op[2])
+            self._require_not_inert(nid)
+            node = self._require_node(nid)
+            prev_bid = self._ce_node_to_bid.get(nid)
+            if prev_bid is not None and prev_bid != bid:
+                self._detach_ce_binding_for_node(nid)
+            self._ce_bindings[bid] = nid
+            self._ce_node_to_bid[nid] = bid
+            raw_conn = _try_get(self._gate, node, "isConnected", False)
+            self._ce_settled[bid] = False if is_js_nullish(raw_conn, self._js) else bool(raw_conn)
+            self._gate.safe_set(node, "__wcp_bid__", bid)
+            self._gate.safe_set(node, "__wcp_cb__", self._ensure_ce_cb_proxy())
+            return
+
+        if kind == "ce_unbind":
+            nid = str(op[1])
+            bid = int(op[2])
+            if self._ce_node_to_bid.get(nid) == bid:
+                self._detach_ce_binding_for_node(nid)
+            else:
+                self._ce_bindings.pop(bid, None)
+                self._ce_settled.pop(bid, None)
+                self._ce_pending.pop(bid, None)
 
     def apply_batch(self, batch_id: int, jsonl: str) -> int:
         """Decode and apply one JSONL patch batch with per-operation error isolation.
@@ -484,7 +872,7 @@ class PatchApplier:
         return dispatched
 
     def dispose(self) -> None:
-        """Detach all registered DOM event listeners and release FFI proxies."""
+        """Detach all registered DOM event listeners, timers, and custom element hooks."""
         if self._disposed:
             return
         self._disposed = True
@@ -493,3 +881,23 @@ class PatchApplier:
         self._listeners_by_hid.clear()
         self._hids_by_node.clear()
         self._hids_by_node_event.clear()
+        for timer_id, proxy in self._scroll_timers:
+            try:
+                self._gate.safe_call(self._win, "clearTimeout", (timer_id,))
+            except Exception:
+                timer_id = None
+            if proxy is not None:
+                self._gate.destroy_proxy(proxy)
+        self._scroll_timers.clear()
+        for nid in list(self._ce_node_to_bid):
+            self._detach_ce_binding_for_node(nid)
+        self._ce_bindings.clear()
+        self._ce_node_to_bid.clear()
+        self._ce_settled.clear()
+        self._ce_pending.clear()
+        for proxy in self._ce_microtask_proxies:
+            self._gate.destroy_proxy(proxy)
+        self._ce_microtask_proxies.clear()
+        if self._ce_cb_proxy is not None:
+            self._gate.destroy_proxy(self._ce_cb_proxy)
+            self._ce_cb_proxy = None

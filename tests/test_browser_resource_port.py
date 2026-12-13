@@ -18,7 +18,7 @@ from webcompy.ports._keys import FETCH_PORT_KEY
 @pytest.fixture(autouse=True)
 def _patch_environment(monkeypatch):
     monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
-    monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
 
 
 def _make_response(
@@ -90,7 +90,7 @@ def scope_with_empty_fetch():
 
 class TestBrowserResourcePortEnvironment:
     def test_raises_when_not_pyscript(self, monkeypatch):
-        monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "node")
+        monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: False)
         with pytest.raises(WebComPyException, match="browser environment"):
             BrowserResourcePort(base_url="/")
 

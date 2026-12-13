@@ -413,7 +413,52 @@ class TransitionElement(DynamicElement):
             node = child._node_cache
             duration = 0.0
             if node is not None:
-                style = inject(TRANSITION_PORT_KEY).get_computed_style(node)
+                port = inject(TRANSITION_PORT_KEY)
+                if getattr(port, "requires_async_computed_style", False):
+                    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+                    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+                    if scheduler is None:
+                        self._finalize_sequence(gen, is_enter)
+                        return
+
+                    async def _resolve_async() -> None:
+                        expected_seq = "enter" if is_enter else "leave"
+                        if self._disposed or gen != self._generation or self._sequence != expected_seq:
+                            return
+                        try:
+                            style = await port.resolve_computed_style(node)
+                        except Exception:
+                            if not self._disposed and gen == self._generation and self._sequence == expected_seq:
+                                self._finalize_sequence(gen, is_enter)
+                            return
+                        if self._disposed or gen != self._generation or self._sequence != expected_seq:
+                            return
+                        if child._node_cache is None:
+                            self._finalize_sequence(gen, is_enter)
+                            return
+                        resolved_duration, resolved_layers = _parse_style_duration(style)
+                        display = style.get_property_value("display").strip()
+                        if display in ("contents", "none"):
+                            logging.warning(
+                                f"Transition '{self._name}': child has computed display '{display}', "
+                                "so transitions/animations cannot run and end events will not fire. "
+                                "If the child is a component, declare a box-generating display "
+                                '(e.g. display="block") via @define_component\'s display argument.'
+                            )
+                        if resolved_duration <= 0:
+                            logging.warning(
+                                f"Transition '{self._name}': no transition or animation duration is defined; "
+                                "finishing immediately."
+                            )
+                            self._finalize_sequence(gen, is_enter)
+                            return
+                        self._arm_end_listeners(gen, child, is_enter, resolved_duration, resolved_layers)
+
+                    scheduler.schedule(_resolve_async(), render=False)
+                    return
+
+                style = port.get_computed_style(node)
                 duration, layer_count = _parse_style_duration(style)
                 display = style.get_property_value("display").strip()
                 if display in ("contents", "none"):
@@ -446,7 +491,12 @@ class TransitionElement(DynamicElement):
         if node is None:
             self._finalize_sequence(gen, is_enter)
             return
-        proxy = inject(FFI_PORT_KEY).create_proxy(lambda ev: self._on_end_event(gen, child, is_enter, ev))
+
+        def _end_handler(ev: Any) -> None:
+            self._on_end_event(gen, child, is_enter, ev)
+
+        _end_handler.__webcompy_at_target_only__ = True  # type: ignore[attr-defined]
+        proxy = inject(FFI_PORT_KEY).create_proxy(_end_handler)
         node.addEventListener("transitionend", proxy, False)
         node.addEventListener("animationend", proxy, False)
         self._end_event_node = node

@@ -600,3 +600,75 @@ def test_parse_wc_listeners_preserves_colons_in_shorthand_set_values() -> None:
         ["set", "explicit", "https://webcompy.net:8080"],
     ]
     assert [entry["event"] for entry in listeners] == ["click", "click", "click"]
+
+
+def test_js_gate_script_contains_phase4_csp_safe_helpers() -> None:
+    import shutil
+    import subprocess
+
+    from webcompy_server._html import _WCP_JS_GATE_SCRIPT
+
+    assert "eval(" not in _WCP_JS_GATE_SCRIPT
+    assert "new Function" not in _WCP_JS_GATE_SCRIPT
+    for name in (
+        "same:",
+        "defineCustomElement:",
+        "getDefinedCustomElements:",
+        "triggerDownload:",
+        "writeClipboard:",
+        "postWithFiles:",
+        "Reflect.construct(HTMLElement",
+    ):
+        assert name in _WCP_JS_GATE_SCRIPT
+
+    node_bin = shutil.which("node")
+    if node_bin is None:
+        return
+
+    harness = (
+        "const registry = new Map();"
+        "class FakeHTMLElement { constructor() {} }"
+        "class FakeBlob { constructor(parts, opts) { this.parts = parts; this.type = opts.type; } }"
+        "const createdAnchor = { style: {}, clicked: false, removed: false, click() { this.clicked = true; }, remove() { this.removed = true; } };"
+        "const sent = [];"
+        "const fakePort = { postMessage(m) { sent.push(m); } };"
+        "global.window = global;"
+        "global.HTMLElement = FakeHTMLElement;"
+        "global.customElements = { get(n) { return registry.get(n); }, define(n, c) { registry.set(n, c); } };"
+        "const revoked = []; const timers = [];"
+        "global.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };"
+        "global.Blob = FakeBlob;"
+        "global.URL = { createObjectURL() { return 'blob:fake-1'; }, revokeObjectURL(u) { revoked.push(u); } };"
+        "global.document = { body: { appendChild() {} }, createElement() { return createdAnchor; }, querySelectorAll() { return [{ tagName: 'EXT-WIDGET' }]; } };"
+        "Object.defineProperty(global, 'navigator', { value: { clipboard: { writeText(t) { return Promise.resolve(t); } } }, configurable: true });"
+        "registry.set('ext-widget', class Ext {});\n" + _WCP_JS_GATE_SCRIPT + "\n"
+        "(async () => {"
+        "  const g = window.__wcp_js_gate;"
+        "  const obj = { x: 1 };"
+        "  if (g.same(obj, obj) !== true || g.same(obj, { x: 1 }) !== false) throw new Error('same failed');"
+        "  const d1 = g.defineCustomElement('my-card', ['tone']);"
+        "  if (d1[0] !== true || d1[1] !== true) throw new Error('define failed');"
+        "  const d2 = g.defineCustomElement('my-card', ['tone']);"
+        "  if (d2[0] !== true || d2[1] !== false) throw new Error('reuse failed');"
+        "  const d3 = g.defineCustomElement('my-card', ['other']);"
+        "  if (d3[0] !== false) throw new Error('conflict did not fail');"
+        "  const dce = g.getDefinedCustomElements(document);"
+        "  if (!dce[0] || JSON.stringify(dce[1]['my-card']) !== '[\"tone\"]' || dce[1]['ext-widget'] !== null) throw new Error('dce failed: ' + JSON.stringify(dce));"
+        "  const dl = g.triggerDownload(new Uint8Array([1, 2]).buffer, 'out.bin', 'application/octet-stream');"
+        "  if (!dl[0] || !createdAnchor.clicked || createdAnchor.download !== 'out.bin') throw new Error('download failed');"
+        "  if (timers.length !== 1 || timers[0][1] !== 60000) throw new Error('revoke timer missing');"
+        "  timers[0][0]();"
+        "  if (revoked[0] !== 'blob:fake-1') throw new Error('revoke not called');"
+        "  let clipRes = null;"
+        "  g.writeClipboard('hi', (ok, err) => { clipRes = [ok, err]; });"
+        "  await Promise.resolve();"
+        "  if (!clipRes || clipRes[0] !== true) throw new Error('clipboard failed');"
+        "  const f1 = { name: 'a.txt', size: 4 };"
+        "  g.postWithFiles(fakePort, { type: 'ev', ev: {} }, [f1]);"
+        "  if (sent.length !== 1 || sent[0].ev.files[0] !== f1) throw new Error('postWithFiles failed');"
+        "  console.log('JS_GATE_OK');"
+        "})().catch((e) => { console.error(e); process.exit(1); });"
+    )
+    proc = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"Node check failed:\nstdout={proc.stdout}\nstderr={proc.stderr}"
+    assert "JS_GATE_OK" in proc.stdout

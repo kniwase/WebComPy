@@ -4,7 +4,20 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
-from typing import Any, Protocol
+from typing import Any, Protocol, TypedDict
+
+
+class BoundingClientRect(TypedDict):
+    """Viewport-relative bounding rectangle coordinates returned by layout measurement."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    top: float
+    right: float
+    bottom: float
+    left: float
 
 
 class DOMEvent(Protocol):
@@ -436,3 +449,24 @@ class DOMPort(ABC):
 
         """
         ...
+
+    async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect:
+        """Return the bounding rectangle of ``node`` in viewport pixel coordinates.
+
+        Args:
+            node: Mounted DOM node to measure.
+
+        Returns:
+            :class:`BoundingClientRect` dictionary containing float pixel metrics.
+
+        """
+        return {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 0.0,
+            "height": 0.0,
+            "top": 0.0,
+            "right": 0.0,
+            "bottom": 0.0,
+            "left": 0.0,
+        }

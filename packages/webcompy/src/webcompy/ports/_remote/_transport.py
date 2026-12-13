@@ -15,6 +15,12 @@ from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPor
 
 
 def _convert_js_value(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, (str, bytes, int, float, bool)):
+        return value
+    if type(value).__name__ in ("JsNull", "JsUndefined"):
+        return None
     to_py = getattr(value, "to_py", None)
     if callable(to_py):
         try:
@@ -28,8 +34,13 @@ def _convert_js_value(value: Any) -> Any:
         return converted
     if isinstance(value, Mapping):
         return {str(k): _convert_js_value(v) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_convert_js_value(v) for v in value]
+    try:
+        if str(value) == "jsnull":
+            return None
+    except Exception:
+        pass
     return value
 
 
@@ -45,12 +56,19 @@ class _BrokerWorkerDescriptor:
 class RemoteTransport(Protocol):
     """Bidirectional control transport between an App Worker and host renderer."""
 
-    def send_control(self, message: dict[str, Any]) -> None:
+    def send_control(
+        self,
+        message: dict[str, Any],
+        *,
+        transfer: Sequence[Any] | None = None,
+    ) -> None:
         """Send an outbound control envelope to the host renderer.
 
         Args:
             message: Control dictionary (e.g. ``patch``, ``hydrated``,
                 ``wc_peer_request``).
+            transfer: Optional sequence of transferable JS objects (such as
+                ``ArrayBuffer`` or ``MessagePort``) passed to ``postMessage``.
 
         """
         ...
@@ -112,13 +130,33 @@ class MessagePortRemoteTransport:
         self._listeners: list[Callable[[dict[str, Any], Any], None]] = []
         self._closed = False
 
+        def _extract_raw_js_files(raw_files: Any) -> tuple[Any, ...]:
+            if isinstance(raw_files, (list, tuple)):
+                return tuple(raw_files)
+            length = getattr(raw_files, "length", None)
+            if isinstance(length, int) and not isinstance(length, bool):
+                return tuple(raw_files[idx] for idx in range(length))
+            try:
+                return tuple(raw_files)
+            except Exception:
+                return ()
+
         def _on_message(event: Any) -> None:
             if self._closed:
                 return
             raw_data = getattr(event, "data", None)
+            raw_ev = getattr(raw_data, "ev", None) if raw_data is not None else None
+            ev_files_raw = getattr(raw_ev, "files", None) if raw_ev is not None else None
+            top_files_raw = getattr(raw_data, "files", None) if raw_data is not None else None
+            preserved_ev_files = _extract_raw_js_files(ev_files_raw) if ev_files_raw is not None else None
+            preserved_top_files = _extract_raw_js_files(top_files_raw) if top_files_raw is not None else None
             payload = _convert_js_value(raw_data)
             if not isinstance(payload, dict):
                 return
+            if preserved_ev_files is not None and isinstance(payload.get("ev"), dict):
+                payload["ev"]["files"] = preserved_ev_files
+            if preserved_top_files is not None:
+                payload["files"] = preserved_top_files
             ports = getattr(event, "ports", None)
             transferred: Any = None
             if ports is not None:
@@ -138,11 +176,18 @@ class MessagePortRemoteTransport:
         if callable(start):
             start()
 
-    def send_control(self, message: dict[str, Any]) -> None:
+    def send_control(
+        self,
+        message: dict[str, Any],
+        *,
+        transfer: Sequence[Any] | None = None,
+    ) -> None:
         """Serialize ``message`` to JS and post it over the underlying ``MessagePort``.
 
         Args:
             message: Outbound control dictionary.
+            transfer: Optional sequence of transferable objects (such as
+                ``ArrayBuffer``) passed as the second ``postMessage`` argument.
 
         Raises:
             WebComPyException: If the transport has already been closed.
@@ -150,9 +195,28 @@ class MessagePortRemoteTransport:
         """
         if self._closed:
             raise WebComPyException("RemoteTransport is closed")
-        self._port.postMessage(
-            self._to_js(message, dict_converter=self._js.Object.fromEntries),
-        )
+        if not transfer:
+            self._port.postMessage(
+                self._to_js(message, dict_converter=self._js.Object.fromEntries),
+            )
+            return
+        transfer_items = list(transfer)
+        raw_overrides: dict[str, Any] = {}
+        sanitized: dict[str, Any] = {}
+        for key, val in message.items():
+            if any(val is item for item in transfer_items):
+                raw_overrides[key] = val
+                sanitized[key] = None
+            else:
+                sanitized[key] = val
+        js_msg = self._to_js(sanitized, dict_converter=self._js.Object.fromEntries)
+        for key, raw_val in raw_overrides.items():
+            if isinstance(js_msg, dict):
+                js_msg[key] = raw_val
+            else:
+                setattr(js_msg, key, raw_val)
+        js_transfer = self._to_js(transfer_items)
+        self._port.postMessage(js_msg, js_transfer)
 
     def on_control(self, callback: Callable[[dict[str, Any], Any], None]) -> Callable[[], None]:
         """Register an inbound control message listener on the port.
@@ -206,16 +270,24 @@ class InMemoryRemoteTransport:
 
     def __init__(self) -> None:
         self.sent_messages: list[dict[str, Any]] = []
+        self.sent_transfers: list[list[Any] | None] = []
         self.applied_ops: list[list[Any]] = []
         self.closed: bool = False
         self._listeners: list[Callable[[dict[str, Any], Any], None]] = []
         self._send_hooks: list[Callable[[dict[str, Any]], None]] = []
 
-    def send_control(self, message: dict[str, Any]) -> None:
+    def send_control(
+        self,
+        message: dict[str, Any],
+        *,
+        transfer: Sequence[Any] | None = None,
+    ) -> None:
         """Record an outbound control envelope and decode any ``patch`` payload.
 
         Args:
             message: Outbound control dictionary.
+            transfer: Optional sequence of transferable objects recorded onto
+                ``sent_transfers``.
 
         Raises:
             WebComPyException: If the transport has already been closed.
@@ -224,6 +296,7 @@ class InMemoryRemoteTransport:
         if self.closed:
             raise WebComPyException("RemoteTransport is closed")
         self.sent_messages.append(message)
+        self.sent_transfers.append(list(transfer) if transfer is not None else None)
         if message.get("type") == "patch":
             jsonl = str(message.get("jsonl", ""))
             if jsonl:

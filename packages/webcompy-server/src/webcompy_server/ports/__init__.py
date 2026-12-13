@@ -11,6 +11,7 @@ from webcompy_server.ports._history import ServerHistoryPort
 from webcompy_server.ports._host import ServerHostPort
 from webcompy_server.ports._media_query import ServerMediaQueryPort
 from webcompy_server.ports._resource import InMemoryServerResourcePort, ServerResourcePort
+from webcompy_server.ports._storage import ServerStoragePort
 from webcompy_server.ports._transition import ServerTransitionPort
 from webcompy_server.ports._virtual_dom import VirtualDOMEvent, VirtualDOMNode
 from webcompy_server.ports._websocket import ServerWebSocketPort
@@ -29,6 +30,7 @@ __all__ = [
     "ServerHostPort",
     "ServerMediaQueryPort",
     "ServerResourcePort",
+    "ServerStoragePort",
     "ServerTransitionPort",
     "ServerWebSocketPort",
     "ServerWorkerPort",

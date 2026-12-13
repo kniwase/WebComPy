@@ -11,3 +11,13 @@ E2E_ACCENT_STYLE = pre_paint_vars(
     default="ocean",
     storage="local_storage",
 )
+
+E2E_COOKIE_STYLE = pre_paint_vars(
+    "e2e-cookie-density",
+    {
+        "compact": {"--e2e-pad": "4px"},
+        "spacious": {"--e2e-pad": "12px"},
+    },
+    default="compact",
+    storage="cookie",
+)

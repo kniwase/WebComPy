@@ -594,12 +594,49 @@ def _render_plugin_script(
 
 
 _WCP_JS_GATE_SCRIPT = (
-    '(function(){var f=function(e){return[false,null,(e&&e.name)?String(e.name):"Error",'
+    '(function(){var dce={};var f=function(e){return[false,null,(e&&e.name)?String(e.name):"Error",'
     "(e&&e.message!==void 0)?String(e.message):String(e)]};\n"
     "window.__wcp_js_gate={call:function(o,p,a){try{return[true,o[p].apply(o,a||[]),'','']}catch(e){return f(e)}},\n"
     "set:function(o,p,v){try{o[p]=v;return[true,null,'','']}catch(e){return f(e)}},\n"
     "get:function(o,p){try{return[true,o[p],'','']}catch(e){return f(e)}},\n"
-    "construct:function(c,a){try{return[true,Reflect.construct(c,a||[]),'','']}catch(e){return f(e)}}};})();"
+    "construct:function(c,a){try{return[true,Reflect.construct(c,a||[]),'','']}catch(e){return f(e)}},\n"
+    "same:function(a,b){return a===b},\n"
+    "isNullish:function(v){return v===null||v===undefined},\n"
+    "defineCustomElement:function(n,o){try{var tag=String(n).toLowerCase();var obs=[];"
+    "if(o){for(var i=0;i<o.length;i++)obs.push(String(o[i]));}"
+    "var ex=customElements.get(tag);"
+    "if(ex){var prev=ex.__wcp_observed__;"
+    "if(Array.isArray(prev)&&prev.length===obs.length&&prev.every(function(v,i){return v===obs[i]})){"
+    "dce[tag]=obs.slice();return[true,false,'','']}"
+    'throw new Error("Custom element \'"+tag+"\' is already defined with incompatible metadata")}'
+    "function WcpElement(){return Reflect.construct(HTMLElement,[],new.target)}"
+    "WcpElement.prototype=Object.create(HTMLElement.prototype);"
+    "WcpElement.prototype.constructor=WcpElement;"
+    "Object.setPrototypeOf(WcpElement,HTMLElement);"
+    "Object.defineProperty(WcpElement,'observedAttributes',{get:function(){return obs.slice()}});"
+    "WcpElement.__wcp_observed__=obs.slice();"
+    "WcpElement.prototype.connectedCallback=function(){if(this.__wcp_cb__)this.__wcp_cb__(this.__wcp_bid__,1,null,null)};"
+    "WcpElement.prototype.disconnectedCallback=function(){if(this.__wcp_cb__)this.__wcp_cb__(this.__wcp_bid__,2,null,null)};"
+    "WcpElement.prototype.attributeChangedCallback=function(a,ov,nv){if(ov!==nv&&this.__wcp_cb__)this.__wcp_cb__(this.__wcp_bid__,3,a,nv)};"
+    "customElements.define(tag,WcpElement);dce[tag]=obs.slice();return[true,true,'','']}catch(e){return f(e)}},\n"
+    "getDefinedCustomElements:function(d){try{var res={};"
+    "for(var k in dce){if(Object.prototype.hasOwnProperty.call(dce,k))res[k]=dce[k].slice()}"
+    "if(d&&typeof d.querySelectorAll==='function'){var els=d.querySelectorAll('*');"
+    "for(var i=0;i<els.length;i++){var t=String(els[i].tagName||'').toLowerCase();"
+    "if(t.indexOf('-')!==-1&&!Object.prototype.hasOwnProperty.call(res,t)){"
+    "var c=customElements.get(t);if(c)res[t]=Array.isArray(c.__wcp_observed__)?c.__wcp_observed__.slice():null}}}"
+    "return[true,res,'','']}catch(e){return f(e)}},\n"
+    "triggerDownload:function(b,fn,mt){try{var blob=new Blob([b],{type:mt||'application/octet-stream'});"
+    "var u=URL.createObjectURL(blob);var a=document.createElement('a');a.href=u;a.download=fn||'download';"
+    "a.style.display='none';var host=document.body||document.documentElement;"
+    "if(host){host.appendChild(a);a.click();a.remove()}else{a.click()}"
+    "setTimeout(function(){try{URL.revokeObjectURL(u)}catch(_){}},60000);return[true,null,'','']}catch(e){return f(e)}},\n"
+    "writeClipboard:function(t,cb){try{var s=String(t==null?'':t);"
+    "if(typeof navigator!=='undefined'&&navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){"
+    "navigator.clipboard.writeText(s).then(function(){cb(true,null)},function(e){cb(false,(e&&e.message!==void 0)?String(e.message):String(e))})}"
+    "else{cb(false,'Clipboard API unavailable')}return[true,null,'','']}catch(e){return f(e)}},\n"
+    "postWithFiles:function(p,m,fl){try{if(fl&&fl.length){var arr=[];for(var i=0;i<fl.length;i++)arr.push(fl[i]);"
+    "if(m&&m.ev)m.ev.files=arr}p.postMessage(m);return[true,null,'','']}catch(e){return f(e)}}};})();"
 )
 
 _WC_DECLARATIVE_ATTRS: tuple[str, ...] = (

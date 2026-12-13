@@ -65,7 +65,7 @@ class TestBrowserResourcePortWiring:
         from webcompy.app._render_context import BrowserRenderContext
         from webcompy.ports._browser._resource import BrowserResourcePort
 
-        monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
 
         captured: dict = {}
 
@@ -90,7 +90,7 @@ class TestBrowserResourcePortWiring:
     def test_browser_resource_port_strips_trailing_slash(self, monkeypatch) -> None:
         from webcompy.ports._browser._resource import BrowserResourcePort
 
-        monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
 
         port = BrowserResourcePort("/myapp/")
         assert port._base_url == "/myapp"
@@ -100,7 +100,7 @@ class TestBrowserResourcePortWiring:
         from webcompy.ports._browser._resource import BrowserResourcePort
         from webcompy_testing import FakeDOMNode
 
-        monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
         monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "node")
 
         meta = FakeDOMNode("meta")

@@ -173,6 +173,9 @@ class RawHTMLElement(ElementAbstract):
             self._apply_html(node)
 
     def _matches_canonical(self, node: DOMNode, value: str) -> bool:
+        matcher = getattr(node, "_matches_raw_html", None)
+        if callable(matcher):
+            return bool(matcher(value))
         if not hasattr(node, "innerHTML"):
             return False
         tmp = inject(DOM_PORT_KEY).create_element(self._wrapper)

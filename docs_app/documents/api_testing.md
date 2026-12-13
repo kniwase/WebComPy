@@ -220,6 +220,20 @@ Return the element with the given identifier.
 
 **Returns:** The matching node or `None`.
 
+**`query_bounding_client_rect`** (async_method)
+
+```python
+async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect
+```
+
+Return configured or zeroed bounding rectangle metrics for `node`.
+
+**Args:**
+
+- `node`: Target DOM node.
+
+**Returns:** Registered `BoundingClientRect` or zeroed rectangle defaults.
+
 **`query_selector`** (method)
 
 ```python
@@ -248,6 +262,19 @@ Find all nodes matching `selector` within `root` or document.
 - `root`: Optional subtree root.
 
 **Returns:** Matching nodes in document order.
+
+**`set_bounding_client_rect`** (method)
+
+```python
+def set_bounding_client_rect(self, node: DOMNode, rect: BoundingClientRect) -> None
+```
+
+Configure a synthetic bounding rectangle for `node` in tests.
+
+**Args:**
+
+- `node`: Target DOM node.
+- `rect`: Bounding rectangle coordinates returned by queries.
 
 ### FakeBrowserFFIPort
 
@@ -403,6 +430,25 @@ Execute a macro task immediately.
 **Args:**
 
 - `callback`: Callable to invoke synchronously.
+
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | memoryview,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Record a synthetic browser download for test assertions.
+
+**Args:**
+
+- `data`: Raw binary file payload.
+- `filename`: Suggested download filename.
+- `mime_type`: MIME type for the download.
 
 ### FakeCustomElementPort
 
@@ -878,6 +924,125 @@ Update the reduced-motion preference.
 **Args:**
 
 - `value`: New preference value.
+
+### FakeStoragePort
+
+```python
+class FakeStoragePort(StoragePort):
+    def __init__(
+        self,
+        local_initial: dict[str, str] | None = None,
+        session_initial: dict[str, str] | None = None,
+        *,
+        fail_on_read: bool = False,
+        fail_on_write: bool = False,
+        fail_on_remove: bool = False,
+    ) -> None
+```
+
+Key: `webcompy_testing._ports:FakeStoragePort` · Exports: `from webcompy_testing import FakeStoragePort`
+
+In-memory `StoragePort` for deterministic browserless unit tests.
+
+**Args:**
+
+- `local_initial`: Optional initial entries for `localStorage`.
+- `session_initial`: Optional initial entries for `sessionStorage`.
+- `fail_on_read`: When `True`, `get_item` simulates a storage policy block by returning `None`.
+- `fail_on_write`: When `True`, `set_item` logs a warning matching quota/privacy mode failures without writing.
+- `fail_on_remove`: When `True`, `remove_item` logs a warning without removing.
+
+**Attributes:**
+
+- `local`: Mutable dictionary storing `"local"` area entries.
+- `session`: Mutable dictionary storing `"session"` area entries.
+- `set_calls`: Recorded `(area, key, value)` write attempts.
+- `remove_calls`: Recorded `(area, key)` removal attempts.
+- `noop`: Always `False` unless explicitly overridden for testing.
+
+#### Members
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Clear all recorded storage subscribers.
+
+**`get_item`** (method)
+
+```python
+def get_item(self, area: StorageArea, key: str) -> str | None
+```
+
+Read a stored string value from the in-memory fake area.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**Returns:** Stored string, or `None` when absent.
+
+**`remove_item`** (method)
+
+```python
+def remove_item(self, area: StorageArea, key: str) -> None
+```
+
+Remove a key from the fake area unless configured to fail.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**`set_item`** (method)
+
+```python
+def set_item(self, area: StorageArea, key: str, value: str) -> None
+```
+
+Write a string payload into the fake area unless configured to fail.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+- `value`: String payload to persist.
+
+**`simulate_remote_storage_event`** (method)
+
+```python
+def simulate_remote_storage_event(self, key: str | None, new_value: str | None) -> None
+```
+
+Simulate a cross-tab `storage` event on local storage.
+
+**Args:**
+
+- `key`: Updated/removed key name, or `None` to simulate `clear()`.
+- `new_value`: New JSON-encoded string value, or `None` for removal/clear.
+
+**`subscribe_storage`** (method)
+
+```python
+def subscribe_storage(
+    self,
+    key: str,
+    callback: Callable[[str | None], None],
+) -> Callable[[], None]
+```
+
+Subscribe a callback to simulated cross-tab updates for `key`.
+
+**Args:**
+
+- `key`: Local storage key name to watch.
+- `callback`: Handler invoked with incoming `new_value` or `None`.
+
+**Returns:** Idempotent unsubscribe callable.
 
 ### FakeTransitionPort
 
@@ -1629,6 +1794,7 @@ Provides query helpers and accessors for fake ports installed during rendering.
 - `body_node`: Fake document body node, or `None` when no fake DOM port is installed.
 - `transition_port`: `FakeTransitionPort` installed for the render, or `None`.
 - `media_query_port`: `FakeMediaQueryPort` installed for the render, or `None`.
+- `storage_port`: `FakeStoragePort` installed for the render, or `None`.
 - `event_source_port`: `FakeEventSourcePort` installed for the render, or `None`.
 - `websocket_port`: `FakeWebSocketPort` installed for the render, or `None`.
 - `worker_port`: `InProcessWorkerPort` installed for the render, or `None`.
@@ -1751,6 +1917,15 @@ Return all nodes with the given tag.
 - `tag`: Tag name to search for.
 
 **Returns:** List of matching nodes.
+
+**`storage_port`** (property)
+
+```python
+@property
+def storage_port(self) -> FakeStoragePort | None
+```
+
+Return the `FakeStoragePort` installed for the render.
 
 **`to_html`** (method)
 

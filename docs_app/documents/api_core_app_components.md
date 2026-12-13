@@ -1029,13 +1029,13 @@ Key: `webcompy.app._worker_context:WorkerAppRenderContext` · Exports: `from web
 
 Per-render context hosting a live `WebComPyApp` over `RemoteTransport`.
 
-Provisions the in-worker shadow DOM, history, scheduler, FFI, host, custom element, and brokered peer-worker ports while deferring worker-native network ports (`FetchPort`, `WebSocketPort`, `EventSourcePort`) lazily so CPython tests and custom plugin overrides work without browser globals.
+Provisions the in-worker shadow DOM, history, scheduler, FFI, host, custom element, storage, cookie, media query, resource, and brokered peer-worker ports while deferring non-boot-critical ports lazily so CPython tests and custom plugin overrides continue to take precedence.
 
 **Args:**
 
 - `app`: Application instance to render and hydrate.
 - `transport`: Control/patch transport connected to the host renderer.
-- `boot_payload`: Optional initial `boot_app` payload carrying DOM snapshots, optional `hydration_data`, `cookie_header`, and initial `location`.
+- `boot_payload`: Optional initial `boot_app` payload carrying DOM snapshots (`body` / `snapshot`, `head_snapshot`), optional `hydration_data`, `cookie` / `cookie_header`, `local_storage`, `session_storage`, `storage_unavailable`, `media`, `defined_custom_elements`, `scroll`, and initial `location`.
 - `path`: Optional explicit route path overriding `boot_payload["location"]`.
 - `initial_theme`: Optional explicit theme override.
 - `cookie_header`: Optional `Cookie` header overriding `boot_payload`.

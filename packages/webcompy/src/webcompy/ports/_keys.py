@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from webcompy.ports._media_query import MediaQueryPort
     from webcompy.ports._middleware import FetchMiddlewareRegistry
     from webcompy.ports._resource import ResourcePort
+    from webcompy.ports._storage import StoragePort
     from webcompy.ports._transition import TransitionPort
     from webcompy.ports._websocket import WebSocketPort
     from webcompy.ports._worker import WorkerPort
@@ -32,6 +33,8 @@ FETCH_PORT_KEY: InjectKey[FetchPort] = InjectKey("webcompy-port-fetch")
 """Injection key for the ``FetchPort`` implementation."""
 COOKIE_PORT_KEY: InjectKey[CookiePort] = InjectKey("webcompy-port-cookie")
 """Injection key for the ``CookiePort`` implementation."""
+STORAGE_PORT_KEY: InjectKey[StoragePort] = InjectKey("webcompy-port-storage")
+"""Injection key for the ``StoragePort`` implementation."""
 HISTORY_PORT_KEY: InjectKey[HistoryPort] = InjectKey("webcompy-port-history")
 """Injection key for the ``HistoryPort`` implementation."""
 HOST_PORT_KEY: InjectKey[HostPort] = InjectKey("webcompy-port-host")

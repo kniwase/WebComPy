@@ -69,3 +69,18 @@ class ServerHostPort(HostPort):
             return default
 
         return _getter
+
+    def trigger_download(
+        self,
+        data: bytes | memoryview,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+    ) -> None:
+        """No-op download handler on the server host port.
+
+        Args:
+            data: Raw binary file payload.
+            filename: Suggested download filename.
+            mime_type: MIME type for the download.
+
+        """

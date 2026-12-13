@@ -240,10 +240,7 @@ class TestNoTransferRegistration:
 
 
 class TestComponentIntegration:
-    def test_signal_usable_in_template_and_writes_on_update(self, monkeypatch):
-        fake = FakeStorage()
-        monkeypatch.setattr(storage_composable, "ENVIRONMENT", "pyscript")
-        monkeypatch.setattr(storage_composable, "_local_storage", lambda: fake)
+    def test_signal_usable_in_template_and_writes_on_update(self):
         captured: dict[str, Signal] = {}
 
         @define_component()
@@ -258,4 +255,28 @@ class TestComponentIntegration:
             assert el.textContent == "light"
             captured["theme"].value = "dark"
             assert el.textContent == "dark"
-            assert fake.getItem("theme") == '"dark"'
+            assert result.storage_port is not None
+            assert result.storage_port.get_item("local", "theme") == '"dark"'
+
+    def test_reads_preseeded_fake_storage_port_in_parent_scope(self):
+        from webcompy.di._scope import DIScope
+        from webcompy.ports._keys import STORAGE_PORT_KEY
+        from webcompy_testing import FakeStoragePort
+
+        fake_port = FakeStoragePort(local_initial={"theme": '"dark"'})
+        parent = DIScope({STORAGE_PORT_KEY: fake_port})
+        captured: dict[str, Signal] = {}
+
+        @define_component()
+        def PreseededPage(context):
+            theme = use_local_storage("theme", "light", sync_tabs=True)
+            captured["theme"] = theme
+            return render_template('<span data-testid="t">{{ theme }}</span>', {"theme": theme})
+
+        with TestRenderer.render(PreseededPage, parent_scope=parent) as result:
+            el = result.find_by_attribute("data-testid", "t")
+            assert el is not None
+            assert el.textContent == "dark"
+            fake_port.simulate_remote_storage_event("theme", '"light"')
+            assert captured["theme"].value == "light"
+            assert el.textContent == "light"

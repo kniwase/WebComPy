@@ -2,7 +2,7 @@
 
 from webcompy.elements.types._refference import DomNodeRef  # noqa: I001
 from webcompy.elements import html, typealias, types
-from webcompy.elements._dom_objs import DOMEvent, DOMNode
+from webcompy.elements._dom_objs import BoundingClientRect, DOMEvent, DOMNode
 from webcompy.elements._head import HeadElement
 from webcompy.elements.generators import (
     break_line,
@@ -29,6 +29,7 @@ Teleport = TeleportElement
 Transition = TransitionElement
 
 __all__ = [
+    "BoundingClientRect",
     "ClientOnly",
     "DOMEvent",
     "DOMNode",

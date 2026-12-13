@@ -9,10 +9,12 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 
 from webcompy import logging
 from webcompy.di._keys import _STORAGE_SYNC_REGISTRY_KEY
-from webcompy.di._scope import _get_app_di_scope
+from webcompy.di._scope import _active_di_scope, _get_app_di_scope
+from webcompy.ports._keys import STORAGE_PORT_KEY
+from webcompy.ports._storage import StorageArea, StoragePort
 from webcompy.signal import Signal
 from webcompy.signal._composable import _validate_factory
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import ENVIRONMENT, is_live_client
 
 T = TypeVar("T")
 
@@ -62,30 +64,39 @@ def _is_missing(raw: Any) -> bool:
 
 
 def _is_missing_pyscript(raw: Any) -> bool:
-    # Browser-only null detection without an ENVIRONMENT guard: unlike _is_missing,
-    # this SHALL only be called from browser event-dispatch paths (the storage
-    # listener is attached only in PyScript), where the ffi check is always wanted.
     if raw is None:
         return True
     return _pyscript_ffi_is_none(raw)
 
 
-def _read(storage: Any, key: str, default: T | Callable[[], T]) -> T:
+def _read_raw_value(storage: Any, area: StorageArea, key: str) -> str | None:
+    if isinstance(storage, StoragePort):
+        return storage.get_item(area, key)
     raw = storage.getItem(key)
     if _is_missing(raw):
+        return None
+    return str(raw)
+
+
+def _read(storage: Any, key: str, default: T | Callable[[], T], *, area: StorageArea = "local") -> T:
+    raw = _read_raw_value(storage, area, key)
+    if raw is None:
         return _resolve_default(default)
     try:
-        return cast("T", json.loads(str(raw)))
+        return cast("T", json.loads(raw))
     except (ValueError, TypeError):
         logging.warning(f"webcompy storage: ignoring corrupted value for key {key!r}")
         return _resolve_default(default)
 
 
-def _write(storage: Any, key: str, value: Any) -> None:
+def _write(storage: Any, key: str, value: Any, *, area: StorageArea = "local") -> None:
     try:
         payload = json.dumps(value)
     except (TypeError, ValueError):
         logging.warning(f"webcompy storage: value for key {key!r} is not JSON-serializable; write skipped")
+        return
+    if isinstance(storage, StoragePort):
+        storage.set_item(area, key, payload)
         return
     try:
         storage.setItem(key, payload)
@@ -94,13 +105,7 @@ def _write(storage: Any, key: str, value: Any) -> None:
 
 
 class _StorageSyncRegistry:
-    """Per-app shared ``storage`` event listener with key-based dispatch.
-
-    One listener (one ``create_proxy`` + one ``addEventListener``) is shared by
-    every ``sync_tabs=True`` instance of the app; events are fanned out to the
-    callbacks registered for the event's key. ``clear()`` events (``key`` null)
-    notify every subscriber so all registered keys reset.
-    """
+    """Per-app shared ``storage`` event listener with key-based dispatch."""
 
     def __init__(self) -> None:
         self._subscribers: dict[str, list[Callable[[str | None], None]]] = {}
@@ -183,33 +188,36 @@ def _register_destroy_unregister(
     _register_before_destroy_chained(_unregister)
 
 
+def _resolve_storage_port() -> StoragePort | None:
+    scope = _active_di_scope.get(None) or _get_app_di_scope()
+    if scope is None:
+        return None
+    return cast("StoragePort | None", scope.inject(STORAGE_PORT_KEY, default=None))
+
+
 def _make(
     key: str,
     default: T | Callable[[], T],
     storage: Any | None,
     *,
+    area: StorageArea = "local",
     sync_tabs: bool = False,
 ) -> Signal[T]:
     if storage is None:
         return Signal(_resolve_default(default))
-    sig: Signal[T] = Signal(_read(storage, key, default))
+    if isinstance(storage, StoragePort) and storage.noop:
+        return Signal(_resolve_default(default))
+    sig: Signal[T] = Signal(_read(storage, key, default, area=area))
     applying_remote = False
 
     def _write_back(value: Any) -> None:
         if applying_remote:
             return
-        _write(storage, key, value)
+        _write(storage, key, value, area=area)
 
     sig.on_after_updating(_write_back)
 
     if not sync_tabs:
-        return sig
-
-    registry = _get_or_create_registry()
-    if registry is None:
-        logging.warning(
-            f"webcompy storage: sync_tabs=True for key {key!r} but no app DI scope is active; subscription skipped"
-        )
         return sig
 
     def _apply_remote(raw: str | None) -> None:
@@ -230,6 +238,20 @@ def _make(
         finally:
             applying_remote = False
 
+    if isinstance(storage, StoragePort):
+        from webcompy.components._hooks import _register_before_destroy_chained
+
+        unsubscribe = storage.subscribe_storage(key, _apply_remote)
+        _register_before_destroy_chained(unsubscribe)
+        return sig
+
+    registry = _get_or_create_registry()
+    if registry is None:
+        logging.warning(
+            f"webcompy storage: sync_tabs=True for key {key!r} but no app DI scope is active; subscription skipped"
+        )
+        return sig
+
     registry.subscribe(key, _apply_remote)
     _register_destroy_unregister(key, _apply_remote, registry)
     return sig
@@ -247,21 +269,19 @@ def use_local_storage(
 ) -> Signal[T]:
     """Create a ``Signal`` persisted to ``localStorage``.
 
-    In the browser the current stored value for ``key`` is read at
-    creation time (JSON-decoded) and used as the initial value; when the
-    key is absent, ``default`` is used. Every subsequent update of the
-    returned signal is written back to ``localStorage`` (JSON-encoded).
+    Resolves the active :class:`~webcompy.ports.StoragePort` via DI when running
+    inside a ``RenderContext`` or test harness, falling back to direct browser
+    ``localStorage`` when invoked outside a context in main-thread PyScript.
+    In server/no-op contexts (``StoragePort.noop``) or non-browser environments
+    without an active port, no storage API is accessed and ``Signal(default)``
+    is returned.
 
-    In any non-PyScript environment (SSR, SSG, server-side tests) no
-    storage API is accessed and ``Signal(default)`` is returned.
-
-    When ``sync_tabs=True`` (browser only) the signal additionally reacts
-    to ``storage`` events fired by other tabs of the same origin: a write
-    of ``key`` updates the signal to the incoming JSON-decoded value, and
-    a removal (``removeItem`` or ``clear()`` covering it) resets it to
-    ``default``. Concurrent writes follow last-writer-wins; applying a
-    remote value never re-broadcasts to other tabs. ``sync_tabs=True`` is
-    a no-op outside PyScript (no listener is created).
+    When ``sync_tabs=True`` and an active writable ``StoragePort`` (or browser
+    app scope) is present, the signal additionally reacts to ``storage`` events
+    fired by other tabs of the same origin: a write of ``key`` updates the signal
+    to the incoming JSON-decoded value, and a removal (``removeItem`` or
+    ``clear()``) resets it to ``default``. Concurrent writes follow
+    last-writer-wins; applying a remote value never re-broadcasts.
 
     The value type is inferred from ``default``. To declare a wider
     type (for example an optional value), annotate the variable::
@@ -273,21 +293,29 @@ def use_local_storage(
             subsequent signal update.
         default: Initial value used when ``key`` is absent, or a
             zero-argument factory producing it.
-        sync_tabs: When ``True`` (browser only), the signal also reacts to
-            ``storage`` events fired by other tabs of the same origin.
+        sync_tabs: When ``True``, the signal also reacts to cross-tab
+            ``storage`` events fired for ``key``.
 
     Returns:
-        A ``Signal[T]`` persisted to ``localStorage`` in the browser; a
-        plain signal seeded with ``default`` in any non-PyScript
-        environment.
+        A ``Signal[T]`` backed by ``localStorage`` when available; otherwise a
+        plain signal seeded with ``default``.
 
     """
     if callable(default):
         _validate_factory(default)
+    port = _resolve_storage_port()
+    if port is not None:
+        return _make(key, default, port, area="local", sync_tabs=sync_tabs)
+    fallback_storage: Any | None = None
+    if ENVIRONMENT == "pyscript":
+        fallback_storage = _local_storage()
+    elif is_live_client():
+        logging.warning(f"webcompy storage: sync_tabs={sync_tabs} for key {key!r} without StoragePort in active scope")
     return _make(
         key,
         default,
-        _local_storage() if ENVIRONMENT == "pyscript" else None,
+        fallback_storage,
+        area="local",
         sync_tabs=sync_tabs,
     )
 
@@ -309,14 +337,16 @@ def use_session_storage(key: str, default: T | Callable[[], T]) -> Signal[T]:
             zero-argument factory producing it.
 
     Returns:
-        A ``Signal[T]`` persisted to ``sessionStorage`` in the browser; a
-        plain signal seeded with ``default`` in any non-PyScript
-        environment.
+        A ``Signal[T]`` backed by ``sessionStorage`` when available; otherwise a
+        plain signal seeded with ``default``.
 
     """
     if callable(default):
         _validate_factory(default)
-    return _make(key, default, _session_storage() if ENVIRONMENT == "pyscript" else None)
+    port = _resolve_storage_port()
+    if port is not None:
+        return _make(key, default, port, area="session")
+    return _make(key, default, _session_storage() if ENVIRONMENT == "pyscript" else None, area="session")
 
 
 if TYPE_CHECKING:
