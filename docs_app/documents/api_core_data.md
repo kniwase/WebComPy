@@ -1763,7 +1763,7 @@ Key: `webcompy.worker._composable:use_worker_executor` · Exports: `from webcomp
 
 Acquire a `WorkerPoolExecutor` bound to the active component lifecycle.
 
-Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle.
+Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool configured by the first active caller's `max_workers`, `min_workers`, and `idle_timeout` settings, whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle.
 
 **Args:**
 
@@ -2234,6 +2234,10 @@ Yield futures from `fs` as each finishes.
 - `timeout`: Optional total timeout in seconds across iteration.
 
 **Returns:** An asynchronous iterator yielding each `WorkerFuture` upon completion.
+
+**Raises:**
+
+- `ValueError`: If `timeout` is negative, non-finite, or a boolean.
 
 **`closed`** (property)
 

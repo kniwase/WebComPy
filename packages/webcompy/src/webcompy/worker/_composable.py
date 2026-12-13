@@ -472,11 +472,13 @@ def use_worker_executor(
     Inside a live-client context (or under an in-process test port), resolves
     ``WORKER_PORT_KEY`` from the active ``RenderContext``. When ``shared=True``
     (default), sibling components in the same ``RenderContext`` share a
-    reference-counted pool whose lease releases on unmount and closes once
-    every caller unmounts or when ``RenderContext.dispose()`` runs. When
-    ``shared=False``, a dedicated pool is created for the caller and shut down
-    synchronously on component destruction. Outside live-client contexts with a
-    no-op port (such as SSR), warns and returns a closed non-spawning handle.
+    reference-counted pool configured by the first active caller's
+    ``max_workers``, ``min_workers``, and ``idle_timeout`` settings, whose
+    lease releases on unmount and closes once every caller unmounts or when
+    ``RenderContext.dispose()`` runs. When ``shared=False``, a dedicated pool
+    is created for the caller and shut down synchronously on component
+    destruction. Outside live-client contexts with a no-op port (such as SSR),
+    warns and returns a closed non-spawning handle.
 
     Args:
         max_workers: Maximum concurrent dedicated worker slots. Defaults to

@@ -499,3 +499,65 @@ class TestWorkerPoolShutdownAndRouting:
         assert await fut2 == 42
 
         await pool.shutdown(wait=True)
+
+    @pytest.mark.asyncio
+    async def test_warm_up_preserves_runner_task_of_dispatched_queued_task(self) -> None:
+        worker, _ = _make_tracked_worker("warm-up-race")
+        connect_started = asyncio.Event()
+        release_connect = asyncio.Event()
+        work_entered = asyncio.Event()
+        work_gate = asyncio.Event()
+
+        class _DelayedConnectClient:
+            def __init__(self) -> None:
+                self.closed = False
+                self.lease_closed = False
+
+            async def connect(self) -> None:
+                connect_started.set()
+                await release_connect.wait()
+
+            def _close_lease(self) -> None:
+                self.closed = True
+                self.lease_closed = True
+
+        stub = _DelayedConnectClient()
+        peer_pool = MagicMock()
+        peer_pool.acquire.return_value = stub
+
+        pool = _WorkerPool(worker, max_workers=1, min_workers=0, peer_pool=peer_pool)
+        warm_task = asyncio.create_task(pool.warm_up(1))
+        await connect_started.wait()
+
+        work_cancelled = False
+
+        async def _blocking_work(_client: Any) -> int:
+            nonlocal work_cancelled
+            work_entered.set()
+            try:
+                await work_gate.wait()
+            except asyncio.CancelledError:
+                work_cancelled = True
+                raise
+            return 99
+
+        fut, task = _submit_to_pool(pool, _blocking_work)
+        assert pool.queued_count == 1
+
+        release_connect.set()
+        assert await warm_task == 1
+        await work_entered.wait()
+
+        slot = pool._slots[0]
+        runner = slot.runner_task
+        assert runner is not None
+        assert not runner.done()
+
+        assert pool.cancel_task(task, force=True) is True
+        assert fut.cancelled()
+        assert stub.lease_closed is True
+        await asyncio.sleep(0)
+        assert runner.done()
+        assert work_cancelled is True
+
+        await pool.shutdown(wait=True)

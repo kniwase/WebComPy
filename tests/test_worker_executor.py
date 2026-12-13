@@ -639,3 +639,38 @@ class TestWorkerExecutorCompositionAndPeers:
             for bad in (float("nan"), float("inf"), float("-inf")):
                 with pytest.raises(ValueError, match="timeout"):
                     ex.map(_square, [1, 2], timeout=bad)
+
+    @pytest.mark.asyncio
+    async def test_wait_for_and_waiter_cancel_preserve_future_and_force_cancel(self) -> None:
+        port = InProcessWorkerPort()
+        async with WorkerPoolExecutor(max_workers=2, port=port) as ex:
+            fut = ex.submit(_sleep_and_return, "slow", 5.0)
+            await asyncio.sleep(0.02)
+            assert fut.running() is True
+            assert len(port.active_connections) == 1
+
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(fut, timeout=0.02)
+
+            assert fut.cancelled() is False
+            assert fut.done() is False
+            assert fut.running() is True
+            assert len(port.active_connections) == 1
+
+            assert fut.cancel(force=True) is True
+            assert fut.cancelled() is True
+            assert len(port.active_connections) == 0
+
+            shared_fut = ex.submit(_sleep_and_return, "ok", 0.08)
+            waiter1 = asyncio.create_task(shared_fut.result())
+            waiter2 = asyncio.create_task(shared_fut.exception())
+            waiter3 = asyncio.create_task(asyncio.wait_for(shared_fut, timeout=1.0))
+            await asyncio.sleep(0.01)
+
+            waiter1.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter1
+
+            assert shared_fut.cancelled() is False
+            assert await waiter2 is None
+            assert await waiter3 == "ok"

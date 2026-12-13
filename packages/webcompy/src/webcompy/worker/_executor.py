@@ -146,7 +146,7 @@ class WorkerFuture(Generic[T]):
 
     def __await__(self) -> Generator[Any, None, T]:
         """Await completion of the future and return its result."""
-        return self._future.__await__()
+        return asyncio.shield(self._future).__await__()
 
     def done(self) -> bool:
         """Return ``True`` if the future finished with a result, error, or cancellation."""
@@ -205,7 +205,7 @@ class WorkerFuture(Generic[T]):
         """
         try:
             if timeout is None:
-                return await self._future
+                return await asyncio.shield(self._future)
             return await asyncio.wait_for(asyncio.shield(self._future), timeout=timeout)
         except (TimeoutError, asyncio.CancelledError, WorkerExecutionError, RpcError):
             raise
@@ -228,7 +228,7 @@ class WorkerFuture(Generic[T]):
             return self._future.exception()
         try:
             if timeout is None:
-                await self._future
+                await asyncio.shield(self._future)
             else:
                 await asyncio.wait_for(asyncio.shield(self._future), timeout=timeout)
         except (asyncio.CancelledError, TimeoutError):
@@ -767,8 +767,14 @@ class WorkerPoolExecutor:
         Returns:
             An asynchronous iterator yielding each :class:`WorkerFuture` upon completion.
 
+        Raises:
+            ValueError: If ``timeout`` is negative, non-finite, or a boolean.
+
         """
-        return as_completed(fs, timeout=timeout)
+        try:
+            return as_completed(fs, timeout=timeout)
+        except ValueError:
+            raise
 
     async def warm_up(self, count: int | None = None) -> int:
         """Pre-spawn dedicated worker slots before tasks arrive.

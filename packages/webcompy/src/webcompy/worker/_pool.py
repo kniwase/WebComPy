@@ -397,11 +397,14 @@ class _WorkerPool:
         warm_tasks: list[asyncio.Task[None]] = []
 
         async def _warm_one(slot: _PoolSlot) -> None:
+            current = asyncio.current_task()
             try:
                 await slot.client.connect()
                 if self._closed or slot.state is _SlotState.CLOSING:
                     self._discard_slot_sync(slot, state=_SlotState.CLOSING)
                     return
+                if slot.runner_task is current:
+                    slot.runner_task = None
                 slot.state = _SlotState.IDLE
                 self._pump()
                 if slot.state is _SlotState.IDLE:
@@ -413,7 +416,8 @@ class _WorkerPool:
                 self._discard_slot_sync(slot, state=_SlotState.DEAD)
                 raise
             finally:
-                slot.runner_task = None
+                if slot.runner_task is current:
+                    slot.runner_task = None
                 self._notify_drained_if_ready()
 
         for _ in range(spawn_count):
