@@ -1492,3 +1492,109 @@ def test_boot_hybrid_main_end_to_end_phase1_to_phase2_and_replay() -> None:
         assert pop_proxy.destroyed is True
 
     asyncio.run(_run())
+
+
+def test_snapshot_reserves_explicit_wc_id_over_head_auto_ids() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    head_link = doc.createElement("link")
+    head_style = doc.createElement("style")
+    doc.head.appendChild(head_link)
+    doc.head.appendChild(head_style)
+
+    mount = doc.createElement("div")
+    mount.setAttribute("id", "webcompy-app")
+    target = doc.createElement("a")
+    target.setAttribute("data-wc-id", "s1")
+    target.setAttribute("href", "/ok")
+    mount.appendChild(target)
+    doc.body.appendChild(mount)
+
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", js_mod=fake_js)
+    assert snap["nodes"]["s1"] is target
+    assert target.__wcp_id == "s1"
+    assert head_link.__wcp_id != "s1"
+    assert head_style.__wcp_id != "s1"
+
+
+def test_broker_rolls_back_shared_ref_when_bridge_channel_fails() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        doc = fake_js.document
+        win = fake_js.window
+        gate = JsGate(js_mod=fake_js)
+
+        meta = doc.createElement("meta")
+        meta.setAttribute("name", "webcompy-workers")
+        meta.setAttribute("content", json.dumps({"db": "/db.py"}))
+        doc.head.appendChild(meta)
+
+        spawned_handles: list[Any] = []
+
+        def _spawn(script_url: str, cfg: dict[str, Any]) -> Any:
+            def _on_init(event: Any) -> None:
+                if event.data.get("type") == "wc_init":
+                    ctrl = event.ports[0]
+                    ctrl.onmessage = lambda _ev: None
+                    ctrl.start()
+                    ctrl.postMessage({"type": "__webcompy_ready__"})
+
+            h = _FakePyWorkerHandle(script_url, cfg, _on_init)
+            spawned_handles.append(h)
+            return h
+
+        broker = MainThreadWorkerBroker(doc, win, gate, worker_factory=_spawn)
+
+        def _fail_bridge(*_args: Any) -> None:
+            raise RuntimeError("bridge transfer failed")
+
+        broker._bridge_channel = _fail_bridge  # type: ignore[method-assign]
+
+        replies: list[tuple[dict[str, Any], Any]] = []
+        await broker.handle_peer_request(
+            "__app__",
+            "__app__",
+            lambda msg, tr: replies.append((msg, tr)),
+            {"req_id": 7, "target": "db", "shared": True},
+        )
+        assert replies[-1][0]["type"] == "wc_peer_error"
+        assert "bridge transfer failed" in replies[-1][0]["error"]
+        assert "db" not in broker.shared_workers
+        assert len(spawned_handles) == 1
+        assert spawned_handles[0].terminated is True
+        broker.dispose()
+
+    asyncio.run(_run())
+
+
+def test_event_payload_coerces_non_json_and_nonfinite_properties() -> None:
+    fake_js = _make_fake_js()
+    gate = JsGate(js_mod=fake_js)
+    doc = fake_js.document
+    btn = doc.createElement("button")
+    btn.setAttribute("data-wc-id", "btn1")
+    doc.body.appendChild(btn)
+
+    class _WeirdObj:
+        def __str__(self) -> str:
+            return "<weird>"
+
+    assert gate.to_json_safe(float("nan")) is None
+    assert gate.to_json_safe(float("inf")) is None
+    assert gate.to_json_safe(1.5) == 1.5
+    assert gate.to_json_safe(_WeirdObj()) == "<weird>"
+
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        {"__doc__": doc, "__win__": fake_js.window, "btn1": btn}, doc, fake_js.window, gate, sent.append
+    )
+    applier.apply_batch(1, encode_patch_jsonl([["on", "btn1", "click", 0, "h1", ["custom_prop"]]]))
+    ev = _FakeEvent("click", timeStamp=float("nan"))
+    btn.custom_prop = _WeirdObj()
+    btn.dispatch(ev)
+    assert len(sent) == 1
+    json.dumps(sent[0])
+    assert "timeStamp" not in sent[0]["ev"]
+    assert sent[0]["ev"]["custom_prop"] == "<weird>"
+    applier.dispose()

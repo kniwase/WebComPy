@@ -1,6 +1,7 @@
 """Approach 1A JS-boundary exception gate and MicroPython FFI helpers."""
 
 import json
+import math
 
 _JS_CALL_SRC = (
     "try { var fn = obj[prop]; return [true, fn.apply(obj, args || []), '', '']; }"
@@ -236,6 +237,34 @@ class JsGate:
             except Exception:
                 return val
         return val
+
+    def to_json_safe(self, val: object) -> object:
+        """Coerce a JS or Python value into a JSON-serializable scalar or container.
+
+        Args:
+            val: Arbitrary JS proxy or Python value read from an event or DOM node.
+
+        Returns:
+            JSON-safe primitive, container, string fallback, or ``None`` if nullish
+            or non-finite float.
+
+        """
+        if is_js_nullish(val, self._js):
+            return None
+        if isinstance(val, (bool, int, str)):
+            return val
+        if isinstance(val, float):
+            if math.isnan(val) or math.isinf(val):
+                return None
+            return val
+        converted = self.to_py_json(val)
+        if converted is None or isinstance(converted, (bool, int, str, list, dict)):
+            return converted
+        if isinstance(converted, float):
+            if math.isnan(converted) or math.isinf(converted):
+                return None
+            return converted
+        return str(val)
 
     def create_proxy(self, fn: object) -> object:
         """Create a JS callable proxy around a Python function when FFI is present.

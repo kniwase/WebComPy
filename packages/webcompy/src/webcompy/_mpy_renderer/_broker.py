@@ -553,6 +553,7 @@ class MainThreadWorkerBroker:
                 self._rpc_relay_count += 1
                 return
             if msg_type == "wc_peer_request":
+                self._bg_tasks = [t for t in self._bg_tasks if not t.done()]
                 task = asyncio.create_task(self.handle_peer_request(worker_id, worker_name, _send_reply_on_port, data))
                 self._bg_tasks.append(task)
                 return
@@ -621,12 +622,13 @@ class MainThreadWorkerBroker:
             self._gate.destroy_proxy(proxy)
         entry["proxies"] = []
 
-    async def _acquire_shared(self, worker_name: str, caller_id: str, req: dict) -> dict:
+    async def _acquire_shared(self, worker_name: str, caller_id: str, req: dict) -> tuple:
         existing = self._shared_workers.get(worker_name)
         if existing is not None:
-            if caller_id not in existing["refs"]:
+            added_ref = caller_id not in existing["refs"]
+            if added_ref:
                 existing["refs"].append(caller_id)
-            return existing
+            return existing, added_ref
 
         inflight = self._shared_spawning.get(worker_name)
         if inflight is not None:
@@ -636,9 +638,10 @@ class MainThreadWorkerBroker:
             if inflight["error"] is not None:
                 raise WorkerBrokerError(str(inflight["error"]))
             entry = self._shared_workers[worker_name]
-            if caller_id not in entry["refs"]:
+            added_ref = caller_id not in entry["refs"]
+            if added_ref:
                 entry["refs"].append(caller_id)
-            return entry
+            return entry, added_ref
 
         holder = {"waiters": [], "error": None}
         self._shared_spawning[worker_name] = holder
@@ -649,7 +652,7 @@ class MainThreadWorkerBroker:
                 raise WorkerBrokerError("Worker broker disposed")
             entry["refs"].append(caller_id)
             self._shared_workers[worker_name] = entry
-            return entry
+            return entry, True
         except Exception as exc:
             holder["error"] = exc
             raise
@@ -724,9 +727,10 @@ class MainThreadWorkerBroker:
 
         entry = None
         lease_id = None
+        added_shared_ref = False
         try:
             if shared:
-                entry = await self._acquire_shared(target_name, sender_id, req)
+                entry, added_shared_ref = await self._acquire_shared(target_name, sender_id, req)
             else:
                 self._lease_counter += 1
                 lease_id = f"lease-{self._lease_counter}"
@@ -743,6 +747,16 @@ class MainThreadWorkerBroker:
         except Exception as exc:
             if lease_id is not None and lease_id in self._dedicated_leases:
                 self.handle_peer_release(lease_id)
+            elif shared and added_shared_ref and entry is not None:
+                refs = entry.get("refs", [])
+                if sender_id in refs:
+                    refs.remove(sender_id)
+                if not refs and self._shared_workers.get(target_name) is entry:
+                    self._shared_workers.pop(target_name, None)
+                    worker_id = entry.get("worker_id")
+                    self._teardown_entry(entry)
+                    if isinstance(worker_id, str):
+                        self.release_owner(worker_id)
             _post_err(str(exc))
 
     def handle_peer_release(self, lease_id: str) -> None:

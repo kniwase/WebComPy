@@ -47,6 +47,7 @@ def _assign_snapshot_id(
     node: object,
     raw_wc_id: str,
     used_ids: dict,
+    reserved_ids: dict,
     counter: list,
 ) -> str:
     cand = raw_wc_id.strip()
@@ -57,10 +58,25 @@ def _assign_snapshot_id(
     while True:
         nid = f"s{counter[0]}"
         counter[0] += 1
-        if nid not in used_ids:
+        if nid not in used_ids and nid not in reserved_ids:
             used_ids[nid] = True
             gate.safe_set(node, "__wcp_id", nid)
             return nid
+
+
+def _collect_explicit_wc_ids(gate: JsGate, node: object, reserved: dict) -> None:
+    if is_js_nullish(node, gate.js_mod):
+        return
+    if _node_type_int(gate, node) != 1:
+        return
+    raw_wc = _read_attr(gate, node, "data-wc-id").strip()
+    if raw_wc:
+        reserved[raw_wc] = True
+    raw_children = gate.safe_get(node, "childNodes")
+    child_len = gate.js_length(raw_children)
+    for idx in range(child_len):
+        child = gate.safe_get(raw_children, idx)
+        _collect_explicit_wc_ids(gate, child, reserved)
 
 
 def _walk_snapshot_node(
@@ -71,6 +87,7 @@ def _walk_snapshot_node(
     children_ids: dict,
     parent_of: dict,
     used_ids: dict,
+    reserved_ids: dict,
     counter: list,
     hydration_holder: list,
     skip_service_els: bool,
@@ -78,7 +95,7 @@ def _walk_snapshot_node(
     js_mod = gate.js_mod
     nt = _node_type_int(gate, node)
     if nt == 3 or nt == 8:
-        nid = _assign_snapshot_id(gate, node, "", used_ids, counter)
+        nid = _assign_snapshot_id(gate, node, "", used_ids, reserved_ids, counter)
         nodes[nid] = node
         parent_of[nid] = parent_id
         data = _safe_str(gate.safe_get(node, "data"), js_mod, "")
@@ -110,7 +127,7 @@ def _walk_snapshot_node(
         if a_name == "data-wc-id":
             raw_wc_id = a_val
 
-    nid = _assign_snapshot_id(gate, node, raw_wc_id, used_ids, counter)
+    nid = _assign_snapshot_id(gate, node, raw_wc_id, used_ids, reserved_ids, counter)
     nodes[nid] = node
     parent_of[nid] = parent_id
 
@@ -130,6 +147,7 @@ def _walk_snapshot_node(
             children_ids,
             parent_of,
             used_ids,
+            reserved_ids,
             counter,
             hydration_holder,
             skip_service_els,
@@ -177,6 +195,7 @@ def build_plan_beta_snapshot(
     children_ids = {"__head__": [], "__body__": []}
     parent_of = {}
     used_ids = {"__doc__": True, "__win__": True, "__head__": True, "__body__": True}
+    reserved_ids = {}
     counter = [1]
     hydration_holder: list = [None]
 
@@ -184,11 +203,16 @@ def build_plan_beta_snapshot(
     if not is_js_nullish(head_el, active_js):
         nodes["__head__"] = head_el
         active_gate.safe_set(head_el, "__wcp_id", "__head__")
+        _collect_explicit_wc_ids(active_gate, head_el, reserved_ids)
 
     body_el = active_gate.safe_get(doc, "body")
     if not is_js_nullish(body_el, active_js):
         nodes["__body__"] = body_el
         active_gate.safe_set(body_el, "__wcp_id", "__body__")
+
+    mount_el = active_gate.safe_call(doc, "querySelector", (mount_selector,))
+    if not is_js_nullish(mount_el, active_js):
+        _collect_explicit_wc_ids(active_gate, mount_el, reserved_ids)
 
     head_snapshot = []
     if not is_js_nullish(head_el, active_js):
@@ -206,6 +230,7 @@ def build_plan_beta_snapshot(
                 children_ids,
                 parent_of,
                 used_ids,
+                reserved_ids,
                 counter,
                 hydration_holder,
                 False,
@@ -214,7 +239,6 @@ def build_plan_beta_snapshot(
                 head_snapshot.append(spec)
                 children_ids["__head__"].append(spec["id"])  # type: ignore[index]
 
-    mount_el = active_gate.safe_call(doc, "querySelector", (mount_selector,))
     snapshot = None
     mount_id = None
     if not is_js_nullish(mount_el, active_js):
@@ -226,6 +250,7 @@ def build_plan_beta_snapshot(
             children_ids,
             parent_of,
             used_ids,
+            reserved_ids,
             counter,
             hydration_holder,
             True,
@@ -303,13 +328,15 @@ def _extract_event_payload(gate: JsGate, event: object, target_el: object) -> di
     payload = {}
     for prop in _REPLAY_EVENT_PROPS:
         val = _try_get(gate, event, prop, None)
-        if not is_js_nullish(val, js_mod):
-            payload[prop] = val
+        safe_val = gate.to_json_safe(val)
+        if safe_val is not None:
+            payload[prop] = safe_val
     if not is_js_nullish(target_el, js_mod):
         for prop in _CAPTURE_TARGET_PROPS:
             val = _try_get(gate, target_el, prop, None)
-            if not is_js_nullish(val, js_mod):
-                payload[prop] = val
+            safe_val = gate.to_json_safe(val)
+            if safe_val is not None:
+                payload[prop] = safe_val
     return payload
 
 

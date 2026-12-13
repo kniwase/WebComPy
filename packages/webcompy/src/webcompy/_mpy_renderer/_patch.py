@@ -208,16 +208,18 @@ class PatchApplier:
         payload = {}
         for prop in _STANDARD_EVENT_PROPS:
             val = _try_get(self._gate, event, prop, None)
-            if not is_js_nullish(val, self._js):
-                payload[prop] = val
+            safe_val = self._gate.to_json_safe(val)
+            if safe_val is not None:
+                payload[prop] = safe_val
         ev_target = _try_get(self._gate, event, "target", None)
         prop_source = ev_target if not is_js_nullish(ev_target, self._js) else fallback_target
         if not is_js_nullish(prop_source, self._js):
             for prop in capture_props:
                 prop_name = str(prop)
                 val = _try_get(self._gate, prop_source, prop_name, None)
-                if not is_js_nullish(val, self._js):
-                    payload[prop_name] = val
+                safe_val = self._gate.to_json_safe(val)
+                if safe_val is not None:
+                    payload[prop_name] = safe_val
         return payload
 
     def _apply_one(self, op: list, kind: str) -> None:

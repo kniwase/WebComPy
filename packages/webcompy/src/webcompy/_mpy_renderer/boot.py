@@ -352,6 +352,7 @@ async def boot_hybrid_main(
             ready_event.set()
             return
         if msg_type == "wc_peer_request":
+            runtime._peer_tasks = [t for t in runtime._peer_tasks if not t.done()]
             task = asyncio.create_task(
                 broker.handle_peer_request("__app__", "__app__", _send_to_app, data),
             )
