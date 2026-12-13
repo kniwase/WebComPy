@@ -697,6 +697,7 @@ class RemoteDOMNode:
         if event_type == "click" and self._tag == "a" and self.hasAttribute("webcompy-routerlink"):
             flags |= EVENT_FLAG_PREVENT_DEFAULT
         capture_props = _capture_props_for(self._tag, event_type)
+        prevent_keys = getattr(handler, "__webcompy_prevent_keys__", None)
         entry = self._port._register_listener(
             self._id,
             event_type,
@@ -704,6 +705,7 @@ class RemoteDOMNode:
             capture=capture,
             flags=flags,
             capture_props=capture_props,
+            prevent_keys=prevent_keys,
         )
         self._listeners.append(entry)
 
@@ -786,12 +788,15 @@ class RemoteDOMNode:
     def focus(self) -> None:
         """Emit an imperative ``call`` instruction invoking ``focus()`` on the host node."""
         self._check_not_inert("focus")
+        self._port._active_element = self
         if not self._synthetic:
             self._port.emit(op_call(self._id, "focus"))
 
     def blur(self) -> None:
         """Emit an imperative ``call`` instruction invoking ``blur()`` on the host node."""
         self._check_not_inert("blur")
+        if self._port._active_element is self:
+            self._port._active_element = None
         if not self._synthetic:
             self._port.emit(op_call(self._id, "blur"))
 
@@ -864,6 +869,7 @@ class RemoteDOMPort(DOMPort):
         self._disposed = False
         self._rect_seq = itertools.count(1)
         self._rect_queries: dict[int, asyncio.Future[BoundingClientRect]] = {}
+        self._active_element: RemoteDOMNode | None = None
 
         self._doc = RemoteDOMNode(self, TARGET_DOCUMENT, 9, "#document")
         self._head = RemoteDOMNode(self, TARGET_HEAD, 1, "head")
@@ -874,6 +880,11 @@ class RemoteDOMPort(DOMPort):
         self._nodes[TARGET_DOCUMENT] = self._doc
         self._nodes[TARGET_HEAD] = self._head
         self._nodes[TARGET_BODY] = self._body
+
+    @property
+    def active_element(self) -> RemoteDOMNode | None:
+        """Return the shadow DOM node last reported or focused as ``document.activeElement``."""
+        return self._active_element
 
     def _next_node_id(self) -> str:
         return f"w{next(self._node_counter)}"
@@ -886,6 +897,8 @@ class RemoteDOMPort(DOMPort):
             self._nodes[node._id] = node
 
     def _unregister_subtree(self, node: RemoteDOMNode) -> None:
+        if self._active_element is node:
+            self._active_element = None
         if not node._synthetic:
             self._nodes.pop(node._id, None)
         for listener in node._listeners:
@@ -997,6 +1010,7 @@ class RemoteDOMPort(DOMPort):
         capture: bool,
         flags: int,
         capture_props: Sequence[str],
+        prevent_keys: Sequence[Mapping[str, Any]] | None = None,
     ) -> _RegisteredListener:
         hid = f"h{next(self._handler_counter)}"
         entry = _RegisteredListener(
@@ -1007,7 +1021,7 @@ class RemoteDOMPort(DOMPort):
             handler=handler,
         )
         self._listeners_by_hid[hid] = entry
-        self.emit(op_add_listener(target_id, event_type, flags, hid, capture_props))
+        self.emit(op_add_listener(target_id, event_type, flags, hid, capture_props, prevent_keys=prevent_keys))
         return entry
 
     def _unregister_listener(self, hid: str) -> None:
@@ -1270,6 +1284,11 @@ class RemoteDOMPort(DOMPort):
                     resolved_target._sync_reflected_prop_silent(prop, payload[prop])
 
         ev_type = str(payload.get("type", entry.event_type))
+        if "active_element_id" in payload:
+            raw_active_id = payload.get("active_element_id")
+            self._active_element = self._nodes.get(str(raw_active_id)) if raw_active_id else None
+        elif ev_type == "focus" and resolved_target is not None:
+            self._active_element = resolved_target
         event = RemoteDOMEvent(
             ev_type,
             bubbles=bool(payload.get("bubbles", True)),
@@ -1284,6 +1303,7 @@ class RemoteDOMPort(DOMPort):
             self.flush()
 
     def _add_window_event_listener(self, event_type: str, handler: Any) -> Callable[[], None]:
+        prevent_keys = getattr(handler, "__webcompy_prevent_keys__", None)
         entry = self._register_listener(
             TARGET_WINDOW,
             event_type,
@@ -1291,6 +1311,7 @@ class RemoteDOMPort(DOMPort):
             capture=False,
             flags=0,
             capture_props=(),
+            prevent_keys=prevent_keys,
         )
 
         def _remove() -> None:
@@ -1446,6 +1467,7 @@ class RemoteDOMPort(DOMPort):
 
         """
         flags = EVENT_FLAG_CAPTURE if capture else 0
+        prevent_keys = getattr(handler, "__webcompy_prevent_keys__", None)
         entry = self._register_listener(
             TARGET_DOCUMENT,
             event_type,
@@ -1453,6 +1475,7 @@ class RemoteDOMPort(DOMPort):
             capture=capture,
             flags=flags,
             capture_props=(),
+            prevent_keys=prevent_keys,
         )
 
         def _remove() -> None:

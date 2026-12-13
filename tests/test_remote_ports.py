@@ -266,9 +266,11 @@ def test_remote_history_custom_element_host_ffi_and_stubs() -> None:
     ran: list[str] = []
     host.schedule_macro_task(lambda: ran.append("macro"))
     assert ran == ["macro"]
-    getter_default = host.create_js_global_getter("document", default="fallback")
+    getter_default = host.create_js_global_getter("unknown_global", default="fallback")
+    getter_doc = host.create_js_global_getter("document")
     getter_wrapped = host.create_js_global_getter("window", wrapper=lambda v: v is None)
     assert getter_default() == "fallback"
+    assert getter_doc().activeElement is None
     assert getter_wrapped() is True
     unsub_win = host.add_window_event_listener("resize", lambda ev: ran.append(ev.type))
     dom.flush()

@@ -20,6 +20,13 @@ EVENT_FLAG_AT_TARGET_ONLY = 8
 _FILE_EVENT_TYPES = ("change", "drop")
 _HAS_FILES_EVENT_TYPES = ("dragenter", "dragover", "drop")
 _SCROLL_EVENT_TYPES = ("click", "submit")
+_KEYBOARD_EVENT_TYPES = ("keydown", "keyup", "keypress")
+_EDITABLE_TAGS = ("INPUT", "TEXTAREA", "SELECT")
+_FOCUSABLE_SELECTOR = (
+    "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),"
+    "textarea:not([disabled]),audio[controls],video[controls],"
+    "[contenteditable='true'],[tabindex]:not([tabindex='-1'])"
+)
 _NAMESPACE_URIS = {
     "svg": "http://www.w3.org/2000/svg",
     "math": "http://www.w3.org/1998/Math/MathML",
@@ -444,16 +451,88 @@ class PatchApplier:
             return
         _flush_conn()
 
-    def _resolve_event_target_id(self, event: object, fallback_target_id: str) -> object:
-        ev_target = _try_get(self._gate, event, "target", None)
-        if is_js_nullish(ev_target, self._js):
-            return None if fallback_target_id in ("__doc__", "__win__") else fallback_target_id
-        wcp_id = _try_get(self._gate, ev_target, "__wcp_id", None)
+    def _resolve_node_id(self, node: object) -> object:
+        if is_js_nullish(node, self._js):
+            return None
+        wcp_id = _try_get(self._gate, node, "__wcp_id", None)
         if not is_js_nullish(wcp_id, self._js) and str(wcp_id):
             return str(wcp_id)
-        attr_id = _try_call(self._gate, ev_target, "getAttribute", ("data-wc-id",))
+        attr_id = _try_call(self._gate, node, "getAttribute", ("data-wc-id",))
         if not is_js_nullish(attr_id, self._js) and str(attr_id):
             return str(attr_id)
+        return None
+
+    def _is_editable_node(self, node: object) -> bool:
+        if is_js_nullish(node, self._js):
+            return False
+        tag_raw = _try_get(self._gate, node, "tagName", None)
+        if is_js_nullish(tag_raw, self._js):
+            tag_raw = _try_get(self._gate, node, "nodeName", None)
+        if not is_js_nullish(tag_raw, self._js) and str(tag_raw).upper() in _EDITABLE_TAGS:
+            return True
+        editable_raw = _try_get(self._gate, node, "isContentEditable", False)
+        return not is_js_nullish(editable_raw, self._js) and bool(editable_raw)
+
+    def _is_at_trap_boundary(self, container: object, shift: bool) -> bool:
+        if is_js_nullish(container, self._js):
+            return False
+        raw_nodes = _try_call(self._gate, container, "querySelectorAll", (_FOCUSABLE_SELECTOR,))
+        if is_js_nullish(raw_nodes, self._js):
+            return False
+        if isinstance(raw_nodes, (list, tuple)):
+            focusable = list(raw_nodes)
+        else:
+            count = self._gate.js_length(raw_nodes)
+            focusable = [self._gate.safe_get(raw_nodes, idx) for idx in range(count)]
+        if not focusable:
+            return False
+        active_el = _try_get(self._gate, self._doc, "activeElement", None)
+        if is_js_nullish(active_el, self._js):
+            return True
+        if self._gate.same_js(active_el, container):
+            return True
+        if shift:
+            return self._gate.same_js(active_el, focusable[0])
+        return self._gate.same_js(active_el, focusable[-1])
+
+    def _should_prevent_key(self, event: object, target: object, rules: list) -> bool:
+        raw_key = _try_get(self._gate, event, "key", None)
+        if is_js_nullish(raw_key, self._js):
+            return False
+        key_str = str(raw_key)
+        key_lower = key_str.lower()
+        ctrl_raw = _try_get(self._gate, event, "ctrlKey", False)
+        meta_raw = _try_get(self._gate, event, "metaKey", False)
+        shift_raw = _try_get(self._gate, event, "shiftKey", False)
+        ctrl_or_meta = (not is_js_nullish(ctrl_raw, self._js) and bool(ctrl_raw)) or (
+            not is_js_nullish(meta_raw, self._js) and bool(meta_raw)
+        )
+        shift = not is_js_nullish(shift_raw, self._js) and bool(shift_raw)
+        for rule in rules:
+            r_key = str(rule.get("key", ""))
+            if not r_key:
+                continue
+            if rule.get("ctrl_or_meta"):
+                if not ctrl_or_meta or key_lower != r_key.lower():
+                    continue
+            elif key_str != r_key:
+                continue
+            if rule.get("ignore_editable"):
+                ev_target = _try_get(self._gate, event, "target", None)
+                active_el = _try_get(self._gate, self._doc, "activeElement", None)
+                if self._is_editable_node(ev_target) or self._is_editable_node(active_el):
+                    continue
+            if rule.get("trap_container"):
+                if not self._is_at_trap_boundary(target, shift):
+                    continue
+            return True
+        return False
+
+    def _resolve_event_target_id(self, event: object, fallback_target_id: str) -> object:
+        ev_target = _try_get(self._gate, event, "target", None)
+        resolved = self._resolve_node_id(ev_target)
+        if resolved is not None:
+            return resolved
         return None if fallback_target_id in ("__doc__", "__win__") else fallback_target_id
 
     def _capture_event_payload(
@@ -623,6 +702,8 @@ class PatchApplier:
             hid = str(op[4])
             raw_capture_props = op[5] if len(op) >= 6 and op[5] is not None else ()
             capture_props = list(raw_capture_props)
+            raw_prevent_rules = op[6] if len(op) >= 7 and isinstance(op[6], list) else ()
+            prevent_rules = list(raw_prevent_rules)
             target = self._require_node(target_id)
             capture = bool(flags & EVENT_FLAG_CAPTURE)
             prevent = bool(flags & EVENT_FLAG_PREVENT_DEFAULT)
@@ -641,12 +722,20 @@ class PatchApplier:
                     expected = target if is_js_nullish(cur_target, self._js) else cur_target
                     if is_js_nullish(ev_target, self._js) or not self._gate.same_js(ev_target, expected):
                         return
-                if prevent:
+                if prevent or (prevent_rules and self._should_prevent_key(event, target, prevent_rules)):
                     _try_call(self._gate, event, "preventDefault", ())
                 if stop:
                     _try_call(self._gate, event, "stopPropagation", ())
                 resolved_tid = self._resolve_event_target_id(event, target_id)
                 payload = self._capture_event_payload(event, target, capture_props)
+                active_el = _try_get(self._gate, self._doc, "activeElement", None)
+                active_id = self._resolve_node_id(active_el)
+                if active_id is not None:
+                    payload["active_element_id"] = active_id
+                if event_type in _KEYBOARD_EVENT_TYPES:
+                    ev_t = _try_get(self._gate, event, "target", None)
+                    payload["target_editable"] = self._is_editable_node(ev_t)
+                    payload["active_editable"] = self._is_editable_node(active_el)
                 if event_type in _HAS_FILES_EVENT_TYPES:
                     payload["has_files"] = self._read_has_files(event)
                 msg = {

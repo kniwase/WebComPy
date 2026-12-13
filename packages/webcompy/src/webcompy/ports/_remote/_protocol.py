@@ -259,6 +259,7 @@ def op_add_listener(
     flags: int,
     handler_id: str,
     capture_props: Sequence[str] = (),
+    prevent_keys: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[Any]:
     """Build an ``on`` opcode registering a DOM, document, or window event listener.
 
@@ -269,11 +270,23 @@ def op_add_listener(
             :data:`EVENT_FLAG_STOP_PROPAGATION`, and :data:`EVENT_FLAG_CAPTURE`.
         handler_id: Unique worker handler correlation identifier.
         capture_props: Target node property names captured on the host before dispatch.
+        prevent_keys: Optional sequence of key-conditional synchronous
+            ``preventDefault`` rule dictionaries evaluated on the host thread.
 
     Returns:
         Encoded ``on`` opcode list.
 
     """
+    if prevent_keys:
+        return [
+            "on",
+            target_id,
+            event_type,
+            flags,
+            handler_id,
+            list(capture_props),
+            [dict(rule) for rule in prevent_keys],
+        ]
     return ["on", target_id, event_type, flags, handler_id, list(capture_props)]
 
 
