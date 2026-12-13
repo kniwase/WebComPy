@@ -689,6 +689,8 @@ class RemoteDOMNode:
         flags = _parse_listener_flags(options_or_capture)
         if getattr(handler, "__webcompy_at_target_only__", False):
             flags |= EVENT_FLAG_AT_TARGET_ONLY
+        if getattr(handler, "__webcompy_stop_propagation__", False):
+            flags |= EVENT_FLAG_STOP_PROPAGATION
         capture = bool(flags & EVENT_FLAG_CAPTURE)
         if event_type == "click" and self._tag == "a" and self.hasAttribute("webcompy-routerlink"):
             flags |= EVENT_FLAG_PREVENT_DEFAULT

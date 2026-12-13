@@ -42,6 +42,11 @@ def _generate_event_handler(_event_handler: EventHandler, element: ElementBase) 
             except Exception as err:
                 _route_error(err)
 
+    if getattr(_event_handler, "__webcompy_stop_propagation__", False):
+        event_handler.__webcompy_stop_propagation__ = True  # type: ignore[attr-defined]
+    if getattr(_event_handler, "__webcompy_at_target_only__", False):
+        event_handler.__webcompy_at_target_only__ = True  # type: ignore[attr-defined]
+
     return inject(FFI_PORT_KEY).create_proxy(event_handler)
 
 
