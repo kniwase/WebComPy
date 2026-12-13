@@ -215,12 +215,20 @@ class TestCreateHarnessAppHybridRoutes:
             ) as client:
                 page = await client.get("/testharness")
                 assert page.status_code == 200
+                assert '<meta name="webcompy-workers" content="' in page.text
+                assert "__webcompy_executor__" in page.text
+                assert "_wc_executor.py" in page.text
                 assert '<script type="mpy" async config="' in page.text
                 assert '<script type="py"' not in page.text
 
                 worker_resp = await client.get("/_webcompy-test/app_worker.py")
                 assert worker_resp.status_code == 200
                 assert "bootstrap_worker()" in worker_resp.text
+
+                exec_resp = await client.get("/_webcompy-worker/_wc_executor.py")
+                assert exec_resp.status_code == 200
+                assert "text/x-python" in exec_resp.headers["content-type"]
+                assert "run_worker(executor_worker)" in exec_resp.text
 
                 mjs_resp = await client.get(f"/{prefix}/micropython/micropython.mjs")
                 assert mjs_resp.status_code == 200
@@ -394,10 +402,63 @@ class TestDualRunRuntimeModeAndShell:
         assert bad.returncode != 0
         assert "invalid --runtime-mode" in bad.stderr
 
-    def test_hybrid_harness_script_resets_patch_applier_between_tests(self):
+    def test_hybrid_harness_script_resets_patch_applier_and_brokers_peers(self):
         script = harness_mod._HARNESS_MPY_MAIN_SCRIPT
         assert "def _reset_applier():" in script
         assert "old.dispose()" in script
         assert "applier_ref[0] = _make_applier(snap_info)" in script
         assert "applier = applier_ref[0]" in script
         assert "_reset_applier()" in script
+        assert 'if mtype == "wc_peer_request":' in script
+        assert 'broker.handle_peer_request("__app__", "__app__", _send_worker, data)' in script
+        assert 'if mtype == "wc_peer_release":' in script
+        assert "broker.handle_peer_release(raw_lease)" in script
+        assert 'broker.release_owner("__app__")' in script
+        assert '"get_broker_stats"' in script
+        assert "broker.dedicated_leases" in script
+
+    def test_create_harness_app_pyodide_serves_executor_worker_route(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        repo_root = Path(__file__).resolve().parent.parent
+        cache_root = tmp_path / "cache"
+        rt_dir = cache_root / "runtime-assets" / PYSCRIPT_VERSION / "pyscript"
+        (rt_dir / "pyodide").mkdir(parents=True)
+        core_js = rt_dir / "core.js"
+        core_css = rt_dir / "core.css"
+        py_mjs = rt_dir / "pyodide" / "pyodide.mjs"
+        core_js.write_text("export default {}", encoding="utf-8")
+        core_css.write_text("body{}", encoding="utf-8")
+        py_mjs.write_text("export default {}", encoding="utf-8")
+
+        lock_path = cache_root / "pyodide-lock" / f"pyodide-lock-{get_pyodide_version(PYSCRIPT_VERSION)}.json"
+        lock_path.parent.mkdir(parents=True)
+        lock_path.write_text(json.dumps({"packages": {}}), encoding="utf-8")
+
+        monkeypatch.setattr(
+            harness_mod,
+            "download_runtime_assets",
+            lambda *_args, **_kwargs: {
+                "core.js": (core_js, "0" * 64),
+                "core.css": (core_css, "1" * 64),
+                "pyodide/pyodide.mjs": (py_mjs, "2" * 64),
+            },
+        )
+
+        harness = create_harness_app(repo_root, cache_root, base_url=BASE_URL, supply_mode="source")
+
+        async def _verify() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=harness.asgi),
+                base_url="http://127.0.0.1:8123",
+            ) as client:
+                page = await client.get("/testharness")
+                assert page.status_code == 200
+                assert "__webcompy_executor__" in page.text
+                exec_resp = await client.get("/_webcompy-worker/_wc_executor.py")
+                assert exec_resp.status_code == 200
+                assert "run_worker(executor_worker)" in exec_resp.text
+
+        asyncio.run(_verify())

@@ -8,6 +8,7 @@ from webcompy_cli._browser_test_harness import (
     build_py_config,
     collect_framework_source_files,
     discover_test_modules,
+    executor_worker_bootstrap_lines,
     generate_harness_html,
     report_uninstallable_packages,
     resolve_supply_mode,
@@ -135,6 +136,11 @@ def test_generate_harness_html_parity_and_order():
 
     expected_attr = html.escape(json.dumps(py_config), quote=True)
     assert f'config="{expected_attr}"' in page
+    expected_workers = html.escape(
+        json.dumps({"__webcompy_executor__": "http://127.0.0.1:8123/_webcompy-worker/_wc_executor.py"}),
+        quote=True,
+    )
+    assert f'<meta name="webcompy-workers" content="{expected_workers}">' in page
     collector_index = page.index("__webcompy_test_console__")
     py_script_index = page.index('<script type="py"')
     assert collector_index < py_script_index
@@ -178,6 +184,19 @@ def test_bootstrap_lines_source_mode():
 
     assert 'sys.path.insert(0, "/home/pyodide/_wc_src")' in lines
     assert 'sys.path.insert(0, "/home/pyodide")' in lines
+
+
+def test_executor_worker_bootstrap_lines_modes():
+    wheel_lines = executor_worker_bootstrap_lines("wheel")
+    assert 'sys.path.insert(0, "/home/pyodide")' in wheel_lines
+    assert "_wc_src" not in wheel_lines
+    assert "from webcompy.worker._executor_worker import executor_worker" in wheel_lines
+    assert wheel_lines.rstrip().endswith("run_worker(executor_worker)")
+
+    source_lines = executor_worker_bootstrap_lines("source")
+    assert 'sys.path.insert(0, "/home/pyodide/_wc_src")' in source_lines
+    assert 'sys.path.insert(0, "/home/pyodide")' in source_lines
+    assert source_lines.rstrip().endswith("run_worker(executor_worker)")
 
 
 def test_report_uninstallable_packages_warns_only_for_skipped(capsys):

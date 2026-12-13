@@ -8,7 +8,16 @@ from webcompy.elements import html
 from webcompy.router import Router, RouterView
 from webcompy.rpc import batch, notify
 from webcompy.signal import use_state
-from webcompy.worker import use_worker
+from webcompy.worker import WorkerExecutionError, use_worker, use_worker_executor
+from worker_app.compute import (
+    ExecBinaryReq,
+    PicklePayload,
+    busy_compute_ms,
+    get_executor_slot_id,
+    process_pickle_payload,
+    raise_exec_failure,
+    transform_exec_binary,
+)
 from worker_app.contracts import (
     AddParams,
     BinaryReq,
@@ -27,6 +36,15 @@ from worker_app.workers import worker
 def WorkerHomePage(context: ComponentContext[None]):
     context.set_title("Web Worker CLI E2E")
     client = use_worker(worker)
+    executor = use_worker_executor(max_workers=2, min_workers=0, idle_timeout=2.0, serializer="codec")
+    pickle_executor = use_worker_executor(
+        max_workers=1,
+        min_workers=0,
+        idle_timeout=2.0,
+        serializer="pickle",
+        shared=False,
+    )
+
     unary_result = use_state(lambda: "pending")
     binary_result = use_state(lambda: "pending")
     stream_result = use_state(lambda: "pending")
@@ -34,6 +52,14 @@ def WorkerHomePage(context: ComponentContext[None]):
     notify_result = use_state(lambda: "pending")
     status_text = use_state(lambda: "idle")
     error_text = use_state(lambda: "")
+
+    exec_status = use_state(lambda: "idle")
+    exec_parallel = use_state(lambda: "pending")
+    exec_binary = use_state(lambda: "pending")
+    exec_pickle = use_state(lambda: "pending")
+    exec_cancel = use_state(lambda: "pending")
+    exec_error = use_state(lambda: "pending")
+    exec_unexpected_err = use_state(lambda: "")
 
     async def run_all(_event) -> None:
         status_text.value = "running"
@@ -86,6 +112,60 @@ def WorkerHomePage(context: ComponentContext[None]):
             error_text.value = repr(exc)
             status_text.value = "error"
 
+    async def run_executor_tests(_event) -> None:
+        exec_status.value = "running"
+        exec_unexpected_err.value = ""
+        try:
+            await executor.warm_up(2)
+            r1, r2 = await asyncio.gather(
+                executor.submit(busy_compute_ms, 250, "a"),
+                executor.submit(busy_compute_ms, 250, "b"),
+            )
+            s1, t1 = r1.split(":", 1)
+            s2, t2 = r2.split(":", 1)
+            exec_parallel.value = f"{s1 != s2}:{t1},{t2}"
+
+            bin_out = await executor.submit(
+                transform_exec_binary,
+                ExecBinaryReq(label="z", payload=b"wxyz", buf=bytearray(b"codec")),
+            )
+            exec_binary.value = (
+                f"{bin_out.label}:{bin_out.reversed_payload.decode()}:"
+                f"{bin_out.upper_buf.decode()}:{isinstance(bin_out.upper_buf, bytearray)}"
+            )
+
+            p_out = await pickle_executor.submit(
+                process_pickle_payload,
+                PicklePayload("box", b"123", [1, 2]),
+                10,
+            )
+            exec_pickle.value = f"{p_out.title}:{p_out.data.decode()}:{p_out.values}"
+
+            fut_long = executor.submit(busy_compute_ms, 20_000, "long")
+            fut_other = executor.submit(get_executor_slot_id)
+            other_id = await fut_other
+            await asyncio.sleep(0.05)
+            graceful_ok = fut_long.cancel(force=False)
+            forced_ok = fut_long.cancel(force=True)
+            cancelled = False
+            try:
+                await fut_long
+            except asyncio.CancelledError:
+                cancelled = True
+            recovered = await executor.submit(busy_compute_ms, 10, "ok")
+            exec_cancel.value = f"{graceful_ok}:{forced_ok}:{cancelled}:{bool(other_id)}:{recovered.endswith(':ok')}"
+
+            try:
+                await executor.submit(raise_exec_failure, "bad-input")
+            except WorkerExecutionError as exc:
+                has_msg = "executor-fail:bad-input" in exc.remote_message
+                exec_error.value = f"{exc.remote_type}:{has_msg}:{bool(exc.remote_traceback)}"
+
+            exec_status.value = "done"
+        except Exception as exc:
+            exec_unexpected_err.value = repr(exc)
+            exec_status.value = "error"
+
     return html.DIV(
         {"data-testid": "worker-page"},
         html.H1({}, "Web Worker CLI E2E"),
@@ -97,6 +177,21 @@ def WorkerHomePage(context: ComponentContext[None]):
         html.DIV({"data-testid": "batch-result"}, batch_result),
         html.DIV({"data-testid": "notify-result"}, notify_result),
         html.DIV({"data-testid": "error"}, error_text),
+        html.SECTION(
+            {"data-testid": "executor-section"},
+            html.H2({}, "WorkerPoolExecutor E2E"),
+            html.BUTTON(
+                {"data-testid": "run-executor-tests", "@click": run_executor_tests},
+                "Run Executor Tests",
+            ),
+            html.DIV({"data-testid": "executor-status"}, exec_status),
+            html.DIV({"data-testid": "executor-parallel"}, exec_parallel),
+            html.DIV({"data-testid": "executor-binary"}, exec_binary),
+            html.DIV({"data-testid": "executor-pickle"}, exec_pickle),
+            html.DIV({"data-testid": "executor-cancel"}, exec_cancel),
+            html.DIV({"data-testid": "executor-error"}, exec_error),
+            html.DIV({"data-testid": "executor-unexpected-error"}, exec_unexpected_err),
+        ),
     )
 
 

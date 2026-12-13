@@ -51,8 +51,13 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
         proc.wait(timeout=5)
 
 
-def _start_prod_server(port: int, log_dir: pathlib.Path) -> subprocess.Popen[str]:
-    log_path = log_dir / f"worker-prod-{port}.log"
+def _start_prod_server(
+    port: int,
+    log_dir: pathlib.Path,
+    *,
+    runtime_mode: str = "pyodide",
+) -> subprocess.Popen[str]:
+    log_path = log_dir / f"worker-prod-{runtime_mode}-{port}.log"
     log_file = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(
         [
@@ -68,6 +73,8 @@ def _start_prod_server(port: int, log_dir: pathlib.Path) -> subprocess.Popen[str
             "worker_config",
             "--port",
             str(port),
+            "--runtime-mode",
+            runtime_mode,
         ],
         cwd=str(E2E_DIR),
         env=_e2e_env(),
@@ -152,12 +159,18 @@ def _verify_worker_page(
         assert worker_script_url.startswith("/_webcompy-worker/math-")
         assert worker_script_url.endswith(".py")
 
-        script_resp = page.request.get(f"{base_url.rstrip('/')}{worker_script_url}")
-        assert script_resp.status == 200
-        content_type = script_resp.headers.get("content-type", "").lower()
-        assert "text/x-python" in content_type
-        if expect_utf8_charset:
-            assert content_type == "text/x-python; charset=utf-8"
+        assert "__webcompy_executor__" in worker_map
+        executor_script_url = worker_map["__webcompy_executor__"]
+        assert executor_script_url.startswith("/_webcompy-worker/_wc_executor-")
+        assert executor_script_url.endswith(".py")
+
+        for script_url in (worker_script_url, executor_script_url):
+            script_resp = page.request.get(f"{base_url.rstrip('/')}{script_url}")
+            assert script_resp.status == 200
+            content_type = script_resp.headers.get("content-type", "").lower()
+            assert "text/x-python" in content_type
+            if expect_utf8_charset:
+                assert content_type == "text/x-python; charset=utf-8"
 
         page.click('[data-testid="run-worker-tests"]')
         expect(page.locator('[data-testid="status"]')).to_have_text("done", timeout=60_000)
@@ -168,6 +181,15 @@ def _verify_worker_page(
         expect(page.locator('[data-testid="batch-result"]')).to_have_text("15,15")
         expect(page.locator('[data-testid="notify-result"]')).to_have_text("33")
 
+        page.click('[data-testid="run-executor-tests"]')
+        expect(page.locator('[data-testid="executor-status"]')).to_have_text("done", timeout=90_000)
+        expect(page.locator('[data-testid="executor-unexpected-error"]')).to_have_text("")
+        expect(page.locator('[data-testid="executor-parallel"]')).to_have_text("True:a,b")
+        expect(page.locator('[data-testid="executor-binary"]')).to_have_text("z:exec:zyxw:CODEC:True")
+        expect(page.locator('[data-testid="executor-pickle"]')).to_have_text("box:pickled:321:[10, 20]")
+        expect(page.locator('[data-testid="executor-cancel"]')).to_have_text("False:True:True:True:True")
+        expect(page.locator('[data-testid="executor-error"]')).to_have_text("ValueError:True:True")
+
         console_errors = [m for m in console_messages if m.type == "error"]
         assert not console_errors, f"Unexpected browser console errors: {[m.format() for m in console_errors]}"
         assert not page_errors, f"Unexpected page errors: {page_errors}"
@@ -175,7 +197,7 @@ def _verify_worker_page(
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messages) -> None:
+def test_web_workers_cli_e2e_modes(serving_mode: str, runtime_mode: str, page: Page, console_messages) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     if tmp_base.exists():
         shutil.rmtree(tmp_base)
@@ -198,6 +220,8 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
                     "worker_config",
                     "--dist",
                     str(dist_dir),
+                    "--runtime-mode",
+                    runtime_mode,
                 ],
                 cwd=str(E2E_DIR),
                 env=_e2e_env(),
@@ -209,6 +233,8 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
 
             worker_files = list((dist_dir / "_webcompy-worker").glob("math-*.py"))
             assert len(worker_files) == 1
+            exec_files = list((dist_dir / "_webcompy-worker").glob("_wc_executor-*.py"))
+            assert len(exec_files) == 1
 
             handler_class = partial(_QuietHandler, directory=str(dist_dir))
             server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
@@ -228,7 +254,7 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
             return
 
         prod_port = _free_port()
-        prod_proc = _start_prod_server(prod_port, tmp_base)
+        prod_proc = _start_prod_server(prod_port, tmp_base, runtime_mode=runtime_mode)
         try:
             _verify_worker_page(
                 page,
@@ -256,6 +282,8 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
+                "--runtime-mode",
+                runtime_mode,
             ],
             cwd=str(E2E_DIR),
             env=_e2e_env(),

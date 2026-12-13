@@ -413,11 +413,20 @@ async def test_probe_micropython_renderer_non_coi_end_to_end(app: Any) -> None:
     js.window.__wcp_mpy_probe_done = done_proxy
 
     created_nodes: list[Any] = []
-    meta_workers = js.document.createElement("meta")
-    meta_workers.setAttribute("name", "webcompy-workers")
-    meta_workers.setAttribute("content", json.dumps({"compute": cmp_worker_url}))
-    js.document.head.appendChild(meta_workers)
-    created_nodes.append(meta_workers)
+    existing_workers_meta = js.document.querySelector('meta[name="webcompy-workers"]')
+    original_workers_meta_content: str | None = None
+    if existing_workers_meta is not None and not ffi.is_none(existing_workers_meta):
+        raw_workers_meta = existing_workers_meta.getAttribute("content") or "{}"
+        original_workers_meta_content = str(raw_workers_meta)
+        merged_workers_meta = dict(json.loads(original_workers_meta_content))
+        merged_workers_meta["compute"] = cmp_worker_url
+        existing_workers_meta.setAttribute("content", json.dumps(merged_workers_meta))
+    else:
+        meta_workers = js.document.createElement("meta")
+        meta_workers.setAttribute("name", "webcompy-workers")
+        meta_workers.setAttribute("content", json.dumps({"compute": cmp_worker_url}))
+        js.document.head.appendChild(meta_workers)
+        created_nodes.append(meta_workers)
 
     meta_cfgs = js.document.createElement("meta")
     meta_cfgs.setAttribute("name", "webcompy-worker-configs")
@@ -528,6 +537,9 @@ async def test_probe_micropython_renderer_non_coi_end_to_end(app: Any) -> None:
             del js.window.__wcp_mpy_probe_done
         with contextlib.suppress(Exception):
             done_proxy.destroy()
+        if existing_workers_meta is not None and original_workers_meta_content is not None:
+            with contextlib.suppress(Exception):
+                existing_workers_meta.setAttribute("content", original_workers_meta_content)
         for node in created_nodes:
             with contextlib.suppress(Exception):
                 node.remove()

@@ -267,6 +267,18 @@ def worker_bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def executor_worker_bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
+    """Return the built-in executor worker script lines booting ``executor_worker``."""
+    lines = ["import sys"]
+    if supply_mode == "source":
+        lines.append(f'sys.path.insert(0, "{_WC_SRC_MOUNT_ROOT}")')
+    lines.append(f'sys.path.insert(0, "{_TESTS_MOUNT_PARENT}")')
+    lines.append("from webcompy.worker import run_worker")
+    lines.append("from webcompy.worker._executor_worker import executor_worker")
+    lines.append("run_worker(executor_worker)")
+    return "\n".join(lines) + "\n"
+
+
 _HARNESS_MPY_MAIN_SCRIPT = """import asyncio
 import json
 
@@ -303,6 +315,7 @@ async def _boot_harness():
     port2 = gate.safe_get(ch, "port2")
 
     pending = {}
+    peer_tasks = []
     seq = [0]
     proxies = []
 
@@ -348,6 +361,15 @@ async def _boot_harness():
             applier = applier_ref[0]
             if applier is not None:
                 applier.apply_batch(batch_id, jsonl)
+            return
+        if mtype == "wc_peer_request":
+            peer_tasks[:] = [t for t in peer_tasks if not t.done()]
+            peer_tasks.append(asyncio.create_task(broker.handle_peer_request("__app__", "__app__", _send_worker, data)))
+            return
+        if mtype == "wc_peer_release":
+            raw_lease = data.get("lease_id")
+            if isinstance(raw_lease, str) and raw_lease:
+                broker.handle_peer_release(raw_lease)
             return
         if mtype in ("harness_result", "harness_eval_result"):
             req_id = data.get("req_id")
@@ -425,6 +447,7 @@ async def _boot_harness():
         gate.post_message(port1, msg)
         await ev.wait()
         if req_type == "harness_run_one":
+            broker.release_owner("__app__")
             _sweep_test_containers()
             _reset_applier()
         parsed = json.loads(holder[0])
@@ -445,12 +468,21 @@ async def _boot_harness():
     async def _js_evaluate(code):
         return await _dispatch_async("harness_evaluate", {"code": str(code)}, False)
 
+    def _js_get_broker_stats():
+        return json.dumps({
+            "rpc_relay_count": broker.rpc_relay_count,
+            "dedicated_leases": len(broker.dedicated_leases),
+            "shared_workers": len(broker.shared_workers),
+        })
+
     test_api = gate.to_js_json({})
     run_proxy = gate.create_proxy(_js_run_one)
     eval_proxy = gate.create_proxy(_js_evaluate)
-    proxies.extend([run_proxy, eval_proxy])
+    stats_proxy = gate.create_proxy(_js_get_broker_stats)
+    proxies.extend([run_proxy, eval_proxy, stats_proxy])
     gate.safe_set(test_api, "run_one", run_proxy)
     gate.safe_set(test_api, "evaluate", eval_proxy)
+    gate.safe_set(test_api, "get_broker_stats", stats_proxy)
     gate.safe_set(win, "__webcompy_test__", test_api)
 
     _HARNESS_MPY_KEEPALIVE.extend([gate, broker, applier_ref, snap_ref, port1, app_worker, proxies])
@@ -491,6 +523,10 @@ def generate_harness_html(
     """
     normalized = base_url.rstrip("/")
     runtime_prefix = get_runtime_asset_prefix(pyscript_version)
+    workers_meta = html_module.escape(
+        json.dumps({"__webcompy_executor__": f"{normalized}/_webcompy-worker/_wc_executor.py"}),
+        quote=True,
+    )
     if runtime_mode == "micropython-worker":
         harness_cfg = json.dumps(
             {
@@ -503,6 +539,7 @@ def generate_harness_html(
             "<!doctype html>"
             "<html>"
             "<head>"
+            f'<meta name="webcompy-workers" content="{workers_meta}">'
             f'<link rel="stylesheet" href="{normalized}/{runtime_prefix}/core.css">'
             f'<script type="module" src="{normalized}/{runtime_prefix}/core.js"></script>'
             "</head>"
@@ -521,6 +558,7 @@ def generate_harness_html(
         "<!doctype html>"
         "<html>"
         "<head>"
+        f'<meta name="webcompy-workers" content="{workers_meta}">'
         f'<link rel="stylesheet" href="{normalized}/{runtime_prefix}/core.css">'
         f'<script type="module" src="{normalized}/{runtime_prefix}/core.js"></script>'
         "</head>"
@@ -844,12 +882,18 @@ def create_harness_app(
         return Response(harness_html, media_type="text/html")
 
     runtime_prefix = get_runtime_asset_prefix(version)
+    executor_worker_source = executor_worker_bootstrap_lines(mode)
+
+    async def send_executor_worker(_request: Request):
+        return Response(executor_worker_source, media_type="text/x-python; charset=utf-8")
+
     routes = [
         Route(f"/{runtime_prefix}/{{filename:path}}", send_runtime_asset),
         Route("/_webcompy-test/files/{tree}/{path:path}", send_mounted_file),
         Route("/_webcompy-test/wheels/{filename}", send_wheel),
         Route("/_webcompy-test/config.json", send_config),
         Route("/_webcompy-test/manifest.json", send_manifest),
+        Route("/_webcompy-worker/_wc_executor.py", send_executor_worker),
         Route("/testharness", send_testharness),
     ]
     if active_runtime_mode == "micropython-worker":
