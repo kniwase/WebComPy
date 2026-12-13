@@ -16,9 +16,9 @@
 
 ## 3. `WorkerPoolExecutor`, `WorkerFuture` & `use_worker_executor`
 
-- [ ] 3.1 Create `packages/webcompy/src/webcompy/worker/_executor.py` implementing `WorkerExecutionError`, `WorkerFuture[T]`, `WorkerPoolExecutor` (`submit`, `map` with `ordered` / `timeout` / `max_in_flight`, `as_completed`, `warm_up`, `shutdown`, `async with`), module-level `as_completed()`, and `navigator.hardwareConcurrency`-based default `max_workers` calculation (`max(1, min(4, hw - 1))`, fallback `2`, reading directly from `window.navigator` or `self.navigator`).
-- [ ] 3.2 Add `use_worker_executor()` in `packages/webcompy/src/webcompy/worker/_composable.py` (with per-`RenderContext` ref-counted sharing for `shared=True`, dedicated cleanup for `shared=False`, `RenderContext.dispose()` teardown in both `BrowserRenderContext` and `WorkerAppRenderContext`, and SSR `noop` degradation using `is_live_client()`).
-- [ ] 3.3 Export `WorkerPoolExecutor`, `WorkerFuture`, `WorkerExecutionError`, `as_completed`, and `use_worker_executor` from `packages/webcompy/src/webcompy/worker/__init__.py` and lazily from `packages/webcompy/src/webcompy/__init__.py` with complete Google-style docstrings and type annotations.
+- [x] 3.1 Create `packages/webcompy/src/webcompy/worker/_executor.py` implementing `WorkerExecutionError`, `WorkerFuture[T]`, `WorkerPoolExecutor` (`submit`, `map` with `ordered` / `timeout` / `max_in_flight`, `as_completed`, `warm_up`, `shutdown`, `async with`), module-level `as_completed()`, and `navigator.hardwareConcurrency`-based default `max_workers` calculation (`max(1, min(4, hw - 1))`, fallback `2`, reading directly from `window.navigator` or `self.navigator`).
+- [x] 3.2 Add `use_worker_executor()` in `packages/webcompy/src/webcompy/worker/_composable.py` (with per-`RenderContext` ref-counted sharing for `shared=True`, dedicated cleanup for `shared=False`, `RenderContext.dispose()` teardown in both `BrowserRenderContext` and `WorkerAppRenderContext`, and SSR `noop` degradation using `is_live_client()`).
+- [x] 3.3 Export `WorkerPoolExecutor`, `WorkerFuture`, `WorkerExecutionError`, `as_completed`, and `use_worker_executor` from `packages/webcompy/src/webcompy/worker/__init__.py` and lazily from `packages/webcompy/src/webcompy/__init__.py` with complete Google-style docstrings and type annotations.
 
 ## 4. Browserless Testing Support (`webcompy-testing`)
 

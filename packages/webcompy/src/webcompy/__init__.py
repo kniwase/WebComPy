@@ -49,11 +49,16 @@ if TYPE_CHECKING:
     from .worker import (
         WebWorker,
         WorkerClient,
+        WorkerExecutionError,
+        WorkerFuture,
+        WorkerPoolExecutor,
         WorkerRegistry,
         WorkerServer,
+        as_completed,
         inject_worker_peer,
         run_worker,
         use_worker,
+        use_worker_executor,
     )
 
 _SUBMODULES: frozenset[str] = frozenset(
@@ -92,9 +97,13 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "WebComPyAppConfig": (".app._config", "WebComPyAppConfig"),
     "WebWorker": (".worker", "WebWorker"),
     "WorkerClient": (".worker", "WorkerClient"),
+    "WorkerExecutionError": (".worker", "WorkerExecutionError"),
+    "WorkerFuture": (".worker", "WorkerFuture"),
+    "WorkerPoolExecutor": (".worker", "WorkerPoolExecutor"),
     "WorkerRegistry": (".worker", "WorkerRegistry"),
     "WorkerServer": (".worker", "WorkerServer"),
     "__version__": ("._version", "__version__"),
+    "as_completed": (".worker", "as_completed"),
     "inject": (".di", "inject"),
     "inject_worker_peer": (".worker", "inject_worker_peer"),
     "load_bytes": (".resources", "load_bytes"),
@@ -114,6 +123,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "use_websocket": (".realtime", "use_websocket"),
     "use_window_event": (".events", "use_window_event"),
     "use_worker": (".worker", "use_worker"),
+    "use_worker_executor": (".worker", "use_worker_executor"),
 }
 
 
@@ -149,12 +159,16 @@ __all__ = [
     "WebComPyAppConfig",
     "WebWorker",
     "WorkerClient",
+    "WorkerExecutionError",
+    "WorkerFuture",
+    "WorkerPoolExecutor",
     "WorkerRegistry",
     "WorkerServer",
     "__version__",
     "aio",
     "ajax",
     "app",
+    "as_completed",
     "components",
     "di",
     "elements",
@@ -186,6 +200,7 @@ __all__ = [
     "use_websocket",
     "use_window_event",
     "use_worker",
+    "use_worker_executor",
     "utils",
     "worker",
 ]
