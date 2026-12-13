@@ -28,10 +28,18 @@ from webcompy_cli._pyodide_downloader import download_pyodide_wheel
 from webcompy_cli._pyodide_lock import fetch_pyodide_lock, get_pyodide_version
 from webcompy_cli._runtime_downloader import download_runtime_assets
 from webcompy_cli._utils import get_webcompy_packge_dir
-from webcompy_cli._wheel_builder import make_browser_webcompy_wheel, make_wheel
-from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_cli._wheel_builder import (
+    _MPY_PACKAGE_STUB_INIT,
+    make_browser_webcompy_wheel,
+    make_mpy_renderer_zip,
+    make_wheel,
+)
+from webcompy_server._html import _WCP_JS_GATE_SCRIPT, PYSCRIPT_VERSION, get_runtime_asset_prefix
 
 SUPPLY_MODE_ENV_VAR = "WEBCOMPY_BROWSER_SOURCE"
+RUNTIME_MODE_ENV_VAR = "WEBCOMPY_BROWSER_RUNTIME_MODE"
+_VALID_RUNTIME_MODES: tuple[str, ...] = ("pyodide", "micropython-worker")
+_HARNESS_MPY_WHEEL_FILENAME = "webcompy_mpy-0+harness.zip"
 BROWSER_TEST_DIR = "tests/browser"
 _HARNESS_WHEEL_VERSION = "0+harness"
 _HARNESS_PYODIDE_PACKAGES: tuple[str, ...] = ("micropip", "httpx", "starlette", "anyio")
@@ -66,6 +74,25 @@ def resolve_supply_mode() -> Literal["wheel", "source"]:
     if os.environ.get(SUPPLY_MODE_ENV_VAR) == "1":
         return "source"
     return "wheel"
+
+
+def resolve_runtime_mode() -> Literal["pyodide", "micropython-worker"]:
+    """Return the client runtime topology selected by ``WEBCOMPY_BROWSER_RUNTIME_MODE``.
+
+    Returns:
+        ``"pyodide"`` or ``"micropython-worker"``.
+
+    Raises:
+        ValueError: If ``WEBCOMPY_BROWSER_RUNTIME_MODE`` holds an unsupported value.
+
+    """
+    raw = os.environ.get(RUNTIME_MODE_ENV_VAR, "pyodide").strip() or "pyodide"
+    if raw not in _VALID_RUNTIME_MODES:
+        raise ValueError(
+            f"Unsupported browser runtime mode {raw!r} in {RUNTIME_MODE_ENV_VAR}; "
+            "expected 'pyodide' or 'micropython-worker'"
+        )
+    return raw  # type: ignore[return-value]
 
 
 def discover_test_modules(repo_root: Path) -> list[Path]:
@@ -175,6 +202,49 @@ def build_py_config(
     return config
 
 
+def build_mpy_config(
+    *,
+    base_url: str,
+    supply_mode: Literal["wheel", "source"],
+    framework_files: dict[str, list[str]] | None = None,
+    pyscript_version: str = PYSCRIPT_VERSION,
+) -> dict:
+    """Generate the isolated MicroPython config for hybrid ``/testharness`` sessions.
+
+    Args:
+        base_url: Base URL where the harness server is mounted.
+        supply_mode: Package delivery mode, ``"wheel"`` or ``"source"``.
+        framework_files: Framework source file mapping required when
+            ``supply_mode`` is ``"source"``.
+        pyscript_version: Target PyScript version whose local MicroPython
+            runtime prefix is emitted in ``interpreter``.
+
+    Returns:
+        Dictionary suitable for ``<script type="mpy" config>``.
+
+    Raises:
+        ValueError: If ``supply_mode`` is ``"source"`` and ``framework_files``
+            is ``None``.
+
+    """
+    if supply_mode == "source" and framework_files is None:
+        raise ValueError("supply_mode='source' requires the framework source inventory (framework_files)")
+    normalized = base_url.rstrip("/")
+    runtime_prefix = get_runtime_asset_prefix(pyscript_version)
+    files: dict[str, str] = {}
+    if supply_mode == "wheel":
+        files[f"{normalized}/_webcompy-test/wheels/{_HARNESS_MPY_WHEEL_FILENAME}"] = "./*"
+    elif framework_files is not None:
+        files[f"{normalized}/_webcompy-test/mpy-stub/__init__.py"] = "./webcompy/__init__.py"
+        for rel in framework_files.get("webcompy", ()):
+            if rel.startswith("webcompy/_mpy_renderer/"):
+                files[f"{normalized}/_webcompy-test/files/webcompy/{rel}"] = f"./{rel}"
+    return {
+        "files": files,
+        "interpreter": f"{normalized}/{runtime_prefix}/micropython/micropython.mjs",
+    }
+
+
 def bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
     """Return the inline ``<script type=\"py\">`` lines that boot the in-page runner."""
     lines = ["import sys"]
@@ -186,21 +256,236 @@ def bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
     return "\n".join(lines)
 
 
+def worker_bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
+    """Return the App Worker script lines booting ``bootstrap_worker``."""
+    lines = ["import sys"]
+    if supply_mode == "source":
+        lines.append(f'sys.path.insert(0, "{_WC_SRC_MOUNT_ROOT}")')
+    lines.append(f'sys.path.insert(0, "{_TESTS_MOUNT_PARENT}")')
+    lines.append("from webcompy_testing.browser_runner import bootstrap_worker")
+    lines.append("bootstrap_worker()")
+    return "\n".join(lines) + "\n"
+
+
+_HARNESS_MPY_MAIN_SCRIPT = """import asyncio
+import json
+
+from webcompy._mpy_renderer._broker import (
+    MainThreadWorkerBroker,
+    _create_message_channel,
+    _resolve_absolute_href,
+    await_js_promise,
+)
+from webcompy._mpy_renderer._gate import JsGate, is_js_nullish
+from webcompy._mpy_renderer._patch import PatchApplier
+from webcompy._mpy_renderer._phase1 import build_plan_beta_snapshot
+
+_HARNESS_MPY_KEEPALIVE = []
+
+
+async def _boot_harness():
+    gate = JsGate()
+    js_m = gate.js_mod
+    win = gate.window
+    doc = gate.safe_get(win, "document")
+    if is_js_nullish(doc, js_m):
+        doc = getattr(js_m, "document", None)
+
+    cfg_el = gate.safe_call(doc, "getElementById", ("wc-harness-config",))
+    raw_cfg = json.loads(str(gate.safe_get(cfg_el, "textContent")))
+    py_config = raw_cfg["py_config"]
+    worker_script = raw_cfg["worker_script"]
+
+    snap_info = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate, js_mod=js_m, win=win)
+    broker = MainThreadWorkerBroker(doc, win, gate, base_config=py_config)
+    ch = _create_message_channel(gate, js_m, win)
+    port1 = gate.safe_get(ch, "port1")
+    port2 = gate.safe_get(ch, "port2")
+
+    pending = {}
+    seq = [0]
+    proxies = []
+
+    def _send_worker(payload, transfer=None):
+        gate.post_message(port1, payload, transfer)
+
+    applier = PatchApplier(
+        snap_info["nodes"],
+        doc,
+        win,
+        gate,
+        _send_worker,
+        children_ids=snap_info["children_ids"],
+        parent_of=snap_info["parent_of"],
+    )
+
+    ready_event = asyncio.Event()
+    err_holder = [None]
+
+    def _on_worker_msg(event):
+        raw_data = gate.safe_get(event, "data")
+        data = gate.to_py_json(raw_data)
+        if not isinstance(data, dict):
+            return
+        mtype = data.get("type")
+        if mtype == "__webcompy_ready__":
+            ready_event.set()
+            return
+        if mtype == "patch":
+            batch_id = int(data.get("batch_id", 0))
+            jsonl = str(data.get("jsonl", "") or "")
+            applier.apply_batch(batch_id, jsonl)
+            return
+        if mtype in ("harness_result", "harness_eval_result"):
+            req_id = data.get("req_id")
+            cb = pending.pop(req_id, None)
+            if cb is not None:
+                cb(str(data.get("payload", "{}")))
+
+    def _on_worker_err(event):
+        raw_msg = gate.safe_get(event, "message")
+        err_holder[0] = str(raw_msg) if not is_js_nullish(raw_msg, js_m) else str(event)
+        ready_event.set()
+
+    msg_proxy = gate.create_proxy(_on_worker_msg)
+    err_proxy = gate.create_proxy(_on_worker_err)
+    proxies.extend([msg_proxy, err_proxy])
+    gate.safe_set(port1, "onmessage", msg_proxy)
+    gate.safe_call(port1, "start", ())
+
+    resolved_url = _resolve_absolute_href(gate, js_m, win, worker_script)
+    app_worker = broker.spawn_raw_worker(resolved_url, py_config)
+    gate.safe_set(app_worker, "onerror", err_proxy)
+    await await_js_promise(gate, gate.safe_get(app_worker, "ready"))
+    if err_holder[0] is not None:
+        raise RuntimeError(str(err_holder[0]))
+
+    gate.post_message(app_worker, {"type": "wc_init", "name": "__app__"}, (port2,))
+    await ready_event.wait()
+    if err_holder[0] is not None:
+        raise RuntimeError(str(err_holder[0]))
+
+    console_buf = gate.safe_get(win, "__webcompy_test_console__")
+    console_state = [gate.js_length(console_buf)]
+
+    def _collect_console_delta():
+        cur_len = gate.js_length(console_buf)
+        items = []
+        for idx in range(console_state[0], cur_len):
+            item = gate.safe_get(console_buf, idx)
+            items.append({
+                "type": str(gate.safe_get(item, "type")),
+                "text": str(gate.safe_get(item, "text")),
+            })
+        console_state[0] = cur_len
+        return items
+
+    def _sweep_test_containers():
+        body = gate.safe_get(doc, "body")
+        if is_js_nullish(body, js_m):
+            return
+        children = gate.safe_get(body, "childNodes")
+        stale = []
+        for idx in range(gate.js_length(children)):
+            child = gate.safe_get(children, idx)
+            if gate.safe_get(child, "nodeType") == 1:
+                if gate.safe_call(child, "hasAttribute", ("data-webcompy-test-root",)):
+                    stale.append(child)
+        for node in stale:
+            gate.safe_call(node, "remove", ())
+
+    def _dispatch_promise(req_type, extra, text_only_delta):
+        seq[0] += 1
+        req_id = seq[0]
+        promise_ctor = gate.safe_get(win, "Promise")
+        ev = asyncio.Event()
+        holder = ["{}"]
+
+        def _done(raw_payload):
+            holder[0] = raw_payload
+            ev.set()
+
+        pending[req_id] = _done
+        msg = {"type": req_type, "req_id": req_id}
+        msg.update(extra)
+
+        exec_holder = [None]
+
+        def _executor(resolve_fn, reject_fn):
+            async def _wait_reply():
+                try:
+                    await ev.wait()
+                    if req_type == "harness_run_one":
+                        _sweep_test_containers()
+                    parsed = json.loads(holder[0])
+                    delta = _collect_console_delta()
+                    if delta:
+                        parsed["console_error_delta"] = [d["text"] for d in delta] if text_only_delta else delta
+                    gate.safe_call(resolve_fn, "call", (None, json.dumps(parsed)))
+                except Exception as exc:
+                    gate.safe_call(reject_fn, "call", (None, repr(exc)))
+                finally:
+                    if exec_holder[0] is not None:
+                        gate.destroy_proxy(exec_holder[0])
+                        exec_holder[0] = None
+
+            asyncio.create_task(_wait_reply())
+
+        exec_proxy = gate.create_proxy(_executor)
+        exec_holder[0] = exec_proxy
+        gate.post_message(port1, msg)
+        return gate.safe_new(promise_ctor, (exec_proxy,))
+
+    def _js_run_one(test_id):
+        _sweep_test_containers()
+        return _dispatch_promise(
+            "harness_run_one",
+            {"test_id": str(test_id), "head_snapshot": snap_info["head_snapshot"], "snapshot": None},
+            True,
+        )
+
+    def _js_evaluate(code):
+        return _dispatch_promise("harness_evaluate", {"code": str(code)}, False)
+
+    test_api = gate.to_js_json({})
+    run_proxy = gate.create_proxy(_js_run_one)
+    eval_proxy = gate.create_proxy(_js_evaluate)
+    proxies.extend([run_proxy, eval_proxy])
+    gate.safe_set(test_api, "run_one", run_proxy)
+    gate.safe_set(test_api, "evaluate", eval_proxy)
+    gate.safe_set(win, "__webcompy_test__", test_api)
+
+    _HARNESS_MPY_KEEPALIVE.extend([gate, broker, applier, port1, app_worker, proxies])
+    doc_el = gate.safe_get(doc, "documentElement")
+    gate.safe_call(doc_el, "setAttribute", ("data-webcompy-test-ready", "1"))
+
+
+await _boot_harness()
+"""
+
+
 def generate_harness_html(
     py_config: dict,
     *,
     base_url: str,
     source_mounted: bool,
     pyscript_version: str = PYSCRIPT_VERSION,
+    runtime_mode: Literal["pyodide", "micropython-worker"] = "pyodide",
+    mpy_config: dict | None = None,
 ) -> str:
     """Render the harness page that boots PyScript with the given py-config.
 
     Args:
-        py_config: Harness configuration dictionary to embed on ``<script type="py">``.
+        py_config: Harness configuration dictionary for ``<script type="py">``
+            (or for the harness App Worker in ``micropython-worker`` mode).
         base_url: Base URL where the harness server is mounted.
         source_mounted: Whether framework packages are source-mounted rather than wheels.
         pyscript_version: Target PyScript version whose local ``core.js`` and
             ``core.css`` paths are referenced.
+        runtime_mode: Client runtime topology (``"pyodide"`` or
+            ``"micropython-worker"``).
+        mpy_config: Optional ``<script type="mpy" config>`` dictionary required
+            when ``runtime_mode == "micropython-worker"``.
 
     Returns:
         Rendered HTML document string for ``/testharness``.
@@ -208,6 +493,30 @@ def generate_harness_html(
     """
     normalized = base_url.rstrip("/")
     runtime_prefix = get_runtime_asset_prefix(pyscript_version)
+    if runtime_mode == "micropython-worker":
+        harness_cfg = json.dumps(
+            {
+                "worker_script": f"{normalized}/_webcompy-test/app_worker.py",
+                "py_config": py_config,
+            }
+        ).replace("</", "<\\/")
+        mpy_attr = html_module.escape(json.dumps(mpy_config or {}), quote=True)
+        return (
+            "<!doctype html>"
+            "<html>"
+            "<head>"
+            f'<link rel="stylesheet" href="{normalized}/{runtime_prefix}/core.css">'
+            f'<script type="module" src="{normalized}/{runtime_prefix}/core.js"></script>'
+            "</head>"
+            "<body>"
+            '<div id="webcompy-app"></div>'
+            f"<script>{ConsoleCollectorJS}</script>"
+            f"<script>{_WCP_JS_GATE_SCRIPT}</script>"
+            f'<script type="application/json" id="wc-harness-config">{harness_cfg}</script>'
+            f'<script type="mpy" async config="{mpy_attr}">\n{_HARNESS_MPY_MAIN_SCRIPT}\n</script>'
+            "</body>"
+            "</html>"
+        )
     config_attr = html_module.escape(json.dumps(py_config), quote=True)
     bootstrap = bootstrap_lines("source" if source_mounted else "wheel")
     return (
@@ -251,6 +560,13 @@ def _build_harness_wheels() -> dict[str, bytes]:
         for wheel_path in built:
             wheels[wheel_path.name] = wheel_path.read_bytes()
     return wheels
+
+
+def _build_harness_mpy_zip() -> bytes:
+    """Build the isolated MicroPython renderer archive used by hybrid harness sessions."""
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = make_mpy_renderer_zip(get_webcompy_packge_dir(), Path(tmp))
+        return zip_path.read_bytes()
 
 
 def resolve_pyodide_package_closure(
@@ -368,6 +684,7 @@ class HarnessServer:
     manifest_modules: list[str]
     supply_mode: Literal["wheel", "source"]
     wheel_filenames: list[str] = field(default_factory=list)
+    runtime_mode: Literal["pyodide", "micropython-worker"] = "pyodide"
 
 
 def create_harness_app(
@@ -378,6 +695,7 @@ def create_harness_app(
     supply_mode: Literal["wheel", "source"] | None = None,
     dual_test_relpaths: list[str] | None = None,
     pyscript_version: str | None = None,
+    runtime_mode: Literal["pyodide", "micropython-worker"] | None = None,
 ) -> HarnessServer:
     """Assemble the harness application serving assets, files, config, manifest, and page.
 
@@ -393,23 +711,42 @@ def create_harness_app(
             defaults to the pinned ``PYSCRIPT_VERSION``. Used by the
             version-bump sweep to boot a candidate interpreter without
             changing the pin.
+        runtime_mode: Client runtime topology override (default resolved from
+            ``WEBCOMPY_BROWSER_RUNTIME_MODE``).
 
     Returns:
         The assembled harness application plus driver-facing metadata.
 
+    Raises:
+        ValueError: If ``runtime_mode`` is not ``"pyodide"`` or
+            ``"micropython-worker"``.
+
     """
     mode = supply_mode or resolve_supply_mode()
+    active_runtime_mode = runtime_mode if runtime_mode is not None else resolve_runtime_mode()
+    if active_runtime_mode not in _VALID_RUNTIME_MODES:
+        raise ValueError(
+            f"Unsupported runtime_mode {active_runtime_mode!r}; expected 'pyodide' or 'micropython-worker'"
+        )
     version = pyscript_version or PYSCRIPT_VERSION
     print(
-        f"[webcompy-browser-harness] preparing runtime assets ({mode} mode, pyscript {version})...",
+        f"[webcompy-browser-harness] preparing runtime assets ({mode} mode, {active_runtime_mode}, pyscript {version})...",
         flush=True,
     )
     pyodide_version = get_pyodide_version(version)
-    runtime_assets = download_runtime_assets(
-        pyodide_version,
-        version,
-        cache_dir,
-    )
+    if active_runtime_mode == "micropython-worker":
+        runtime_assets = download_runtime_assets(
+            pyodide_version,
+            version,
+            cache_dir,
+            include_micropython=True,
+        )
+    else:
+        runtime_assets = download_runtime_assets(
+            pyodide_version,
+            version,
+            cache_dir,
+        )
     package_closure = resolve_pyodide_package_closure(
         pyodide_version,
         cache_dir,
@@ -430,9 +767,12 @@ def create_harness_app(
     wheel_names: list[str] = []
     framework_files: dict[str, list[str]] | None = None
     wheel_bytes: dict[str, bytes] = {}
+    mpy_zip_bytes: bytes | None = None
     if mode == "wheel":
         wheel_bytes = _build_harness_wheels()
         wheel_names = sorted(wheel_bytes)
+        if active_runtime_mode == "micropython-worker":
+            mpy_zip_bytes = _build_harness_mpy_zip()
     else:
         framework_files = collect_framework_source_files(repo_root)
 
@@ -445,11 +785,23 @@ def create_harness_app(
         pyodide_package_names=installable,
         pyscript_version=version,
     )
+    mpy_config = (
+        build_mpy_config(
+            base_url=base_url,
+            supply_mode=mode,
+            framework_files=framework_files,
+            pyscript_version=version,
+        )
+        if active_runtime_mode == "micropython-worker"
+        else None
+    )
     harness_html = generate_harness_html(
         py_config,
         base_url=base_url,
         source_mounted=mode == "source",
         pyscript_version=version,
+        runtime_mode=active_runtime_mode,
+        mpy_config=mpy_config,
     )
 
     async def send_runtime_asset(request: Request):
@@ -478,6 +830,8 @@ def create_harness_app(
     async def send_wheel(request: Request):
         filename: str = request.path_params.get("filename", "")  # type: ignore[assignment]
         content = wheel_bytes.get(filename)
+        if content is None and mpy_zip_bytes is not None and filename == _HARNESS_MPY_WHEEL_FILENAME:
+            content = mpy_zip_bytes
         if content is None:
             raise HTTPException(404)
         return Response(content, media_type="application/zip")
@@ -500,12 +854,27 @@ def create_harness_app(
         Route("/_webcompy-test/manifest.json", send_manifest),
         Route("/testharness", send_testharness),
     ]
+    if active_runtime_mode == "micropython-worker":
+        worker_source = worker_bootstrap_lines(mode)
+
+        async def send_app_worker(_request: Request):
+            return Response(worker_source, media_type="text/x-python; charset=utf-8")
+
+        routes.append(Route("/_webcompy-test/app_worker.py", send_app_worker))
+        if mode == "source":
+
+            async def send_mpy_stub(_request: Request):
+                return Response(_MPY_PACKAGE_STUB_INIT, media_type="text/x-python; charset=utf-8")
+
+            routes.append(Route("/_webcompy-test/mpy-stub/__init__.py", send_mpy_stub))
+
     return HarnessServer(
         asgi=Starlette(routes=routes),
         py_config=py_config,
         manifest_modules=manifest_modules,
         supply_mode=mode,
         wheel_filenames=wheel_names,
+        runtime_mode=active_runtime_mode,
     )
 
 

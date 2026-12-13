@@ -173,7 +173,11 @@ def browser_harness(request: pytest.FixtureRequest):
             if dual_enabled:
                 from webcompy_cli._browser_probes import run_dualrun_sweep
 
-                result = run_dualrun_sweep(repo_root=repo_root, driver=driver)
+                result = run_dualrun_sweep(
+                    repo_root=repo_root,
+                    driver=driver,
+                    runtime_mode=harness.runtime_mode,
+                )
                 request.config._webcompy_dualrun_result = result  # type: ignore[attr-defined]
         except Exception as e:
             print(f"[browser-dualrun] sweep failed during teardown: {e!r}", flush=True)
