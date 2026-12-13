@@ -411,6 +411,67 @@ def generate_worker_bootstrap_source(
     return "\n".join(lines) + "\n"
 
 
+APP_WORKER_NAME = "__app__"
+"""Reserved logical worker name identifying the hybrid Pyodide App Worker."""
+
+APP_WORKER_SCRIPT_PREFIX = "_wc_app_worker-"
+"""Reserved filename prefix for generated hybrid App Worker bootstrap scripts."""
+
+
+def generate_app_worker_bootstrap_source(
+    app_package_name: str,
+    app_var: str = "app",
+    *,
+    use_files_zip: bool = False,
+    extra_wheel_filenames: Sequence[str] | None = None,
+    profile: bool = False,
+) -> str:
+    """Generate the Pyodide App Worker bootstrap Python script source.
+
+    Configures ``sys.path`` identically to the main bundle when booting from
+    ``files``-mode zip archives, imports the application object from
+    ``{app_package_name}.app``, optionally records ``pyscript_ready`` timing,
+    and delegates lifecycle setup to :func:`webcompy.ports._remote._boot.run_app_worker`.
+
+    Args:
+        app_package_name: Importable name of the application package.
+        app_var: Attribute name holding the :class:`WebComPyApp` instance inside
+            ``{app_package_name}.app``.
+        use_files_zip: Whether the worker boots from zip archives unpacked into
+            CWD rather than ``packages`` wheel installation.
+        extra_wheel_filenames: Split-mode archive filenames prepended via
+            :func:`_split_zip_import_paths` when ``wheel_mode="split"``.
+        profile: Whether to record ``pyscript_ready`` startup timing on
+            ``app._profile_data``.
+
+    Returns:
+        Deterministic UTF-8 Python source code ending with a trailing newline.
+
+    """
+    lines: list[str] = []
+    if use_files_zip:
+        lines.append("import sys")
+        if extra_wheel_filenames:
+            import_paths = _split_zip_import_paths(extra_wheel_filenames)
+            lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
+        else:
+            lines.append('if "." not in sys.path:')
+            lines.append('    sys.path.insert(0, ".")')
+    if profile:
+        lines.append("import time")
+        lines.append("_pyscript_ready = time.perf_counter()")
+    lines.append("import importlib")
+    lines.append("")
+    lines.append("from webcompy.ports._remote._boot import run_app_worker")
+    lines.append("")
+    lines.append(f"_app_mod = importlib.import_module({f'{app_package_name}.app'!r})")
+    lines.append(f"_app_instance = getattr(_app_mod, {app_var!r})")
+    if profile:
+        lines.append('_app_instance._profile_data["pyscript_ready"] = _pyscript_ready')
+    lines.append("run_app_worker(_app_instance)")
+    return "\n".join(lines) + "\n"
+
+
 def resolve_worker_scripts(
     app: WebComPyApp,
     *,
@@ -441,9 +502,10 @@ def resolve_worker_scripts(
         when no bootstrap scripts need to be generated.
 
     Raises:
-        WebComPyException: If a worker lacks both ``script`` and ``entrypoint``,
-            has invalid ``entrypoint`` syntax, misses its source file, fails
-            external AST validation, or produces a filename collision.
+        WebComPyException: If a worker uses a reserved name/filename, lacks both
+            ``script`` and ``entrypoint``, has invalid ``entrypoint`` syntax,
+            misses its source file, fails external AST validation, or produces a
+            filename collision.
 
     """
     registry = getattr(app, "_worker_registry", None)
@@ -455,6 +517,8 @@ def resolve_worker_scripts(
     seen_owners: dict[str, str] = {}
 
     for worker in sorted(registry, key=lambda w: w.name):
+        if worker.name == APP_WORKER_NAME:
+            raise WebComPyException(f"Worker name {APP_WORKER_NAME!r} is reserved for the hybrid App Worker.")
         script = (worker.script or "").strip()
         if script:
             continue
@@ -482,6 +546,10 @@ def resolve_worker_scripts(
         payload = source.encode("utf-8")
         digest = hashlib.sha256(payload).hexdigest()[:8]
         filename = f"{_worker_slug(worker.name)}-{digest}.py"
+        if filename.startswith(APP_WORKER_SCRIPT_PREFIX):
+            raise WebComPyException(
+                f"Generated worker filename {filename!r} collides with reserved prefix {APP_WORKER_SCRIPT_PREFIX!r}."
+            )
         if filename in files and files[filename][0] != payload:
             raise WebComPyException(
                 f"Generated worker bootstrap filename collision {filename!r} between workers "
