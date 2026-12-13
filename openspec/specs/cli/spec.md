@@ -93,7 +93,7 @@ Every generated HTML page SHALL include PyScript bootstrapping appropriate to th
 - **AND** the HTML SHALL NOT contain `<script type="py"`
 
 ### Requirement: CLI flags shall override build config values
-CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags SHALL be supported: `--dev`, `--port`, `--dist`, `--config`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--standalone`, `--no-standalone`, `--wheel-mode`.
+CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags SHALL be supported: `--dev`, `--port`, `--dist`, `--config`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--standalone`, `--no-standalone`, `--wheel-mode`, `--runtime-mode`.
 
 #### Scenario: Overriding with --no-serve-all-deps
 - **WHEN** a developer runs `python -m webcompy start --dev --no-serve-all-deps`
@@ -110,6 +110,10 @@ CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags 
 #### Scenario: Overriding with --standalone
 - **WHEN** a developer runs `python -m webcompy generate --standalone`
 - **THEN** `WebComPyBuildConfig.standalone` SHALL be `True` for the session
+
+#### Scenario: Overriding with --runtime-mode micropython-worker
+- **WHEN** a developer runs `python -m webcompy start --runtime-mode micropython-worker` or `python -m webcompy generate --runtime-mode micropython-worker`
+- **THEN** `WebComPyBuildConfig.runtime_mode` SHALL be `"micropython-worker"` for the session
 
 ### Requirement: The dev server and SSG shall support both bundled and split wheel mode
 The dev server SHALL build wheel(s) containing the webcompy framework and application code. In the refactored package structure, the browser wheel contains only the `webcompy` core package (not `webcompy_cli`, `webcompy_server`, or `webcompy_testing`). The `_BROWSER_ONLY_EXCLUDE` mechanism is no longer needed because the packages are physically separate. When `wheel_mode="bundled"` (default), a single Python wheel is produced. When `wheel_mode="split"`, two wheel files are produced: a framework wheel (`webcompy` core only) and an app wheel (app code + all dependencies bundled). All wheels SHALL be served from a `/_webcompy-app-package/` endpoint.

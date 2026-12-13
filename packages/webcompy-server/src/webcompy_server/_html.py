@@ -650,6 +650,9 @@ def _find_mount_node(doc_root: Any, selector_id: str) -> Any:
             continue
         if node.getAttribute("id") == selector_id:
             return node
+        raw_lazy = getattr(node, "_lazy_inner_html", None)
+        if raw_lazy is not None and selector_id not in raw_lazy:
+            continue
         children = node.childNodes
         for idx in range(children.length - 1, -1, -1):
             stack.append(children[idx])
@@ -669,6 +672,9 @@ def _walk_element_preorder(root: Any) -> list[Any]:
         if el_id in ("webcompy-loading", "wc-manifest"):
             continue
         result.append(node)
+        raw_lazy = getattr(node, "_lazy_inner_html", None)
+        if raw_lazy is not None and "data-wc-" not in raw_lazy:
+            continue
         children = node.childNodes
         for idx in range(children.length - 1, -1, -1):
             stack.append(children[idx])
@@ -905,21 +911,25 @@ def _parse_wc_listeners(
                 item = clause.strip()
                 if not item:
                     continue
-                parts = item.split(":", 3)
-                if parts[0].strip() in ("toggle", "set") and len(parts) >= 2:
+                head, sep, _rest = item.partition(":")
+                if not sep:
+                    continue
+                if head.strip() in ("toggle", "set"):
+                    parts = item.split(":", 2)
                     ev_name = "click"
                     op = parts[0].strip()
                     state_key = parts[1].strip()
                     action_val = _parse_wc_literal(parts[2]) if len(parts) >= 3 else None
                     has_val = len(parts) >= 3
-                elif len(parts) >= 3:
+                else:
+                    parts = item.split(":", 3)
+                    if len(parts) < 3:
+                        continue
                     ev_name = parts[0].strip()
                     op = parts[1].strip()
                     state_key = parts[2].strip()
                     action_val = _parse_wc_literal(parts[3]) if len(parts) >= 4 else None
                     has_val = len(parts) >= 4
-                else:
-                    continue
                 action: list[Any] = [op, state_key, action_val] if op == "set" and has_val else [op, state_key]
                 listener: dict[str, Any] = {
                     "node_id": nid,

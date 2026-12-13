@@ -546,3 +546,57 @@ class TestHybridPwaPrecacheDeferral:
         )
         assert f"{runtime_prefix}/micropython/micropython.mjs" in runtime_entries
         assert f"{runtime_prefix}/micropython/micropython.wasm" in runtime_entries
+
+
+def test_wc_manifest_preserves_lazy_static_subtrees_without_wc_attrs() -> None:
+    from webcompy_server._html import _extract_wc_manifest as extract_wc_manifest
+    from webcompy_server.ports._virtual_dom import VirtualDOMNode
+
+    root = VirtualDOMNode("html")
+    body = VirtualDOMNode("body")
+    mount = VirtualDOMNode("div")
+    mount.setAttribute("id", "webcompy-app")
+
+    lazy_static = VirtualDOMNode("pre")
+    lazy_static._lazy_inner_html = "<code><span>hello world</span></code>"
+
+    lazy_with_wc = VirtualDOMNode("div")
+    lazy_with_wc._lazy_inner_html = '<button data-wc-state="flag=false" data-wc-local="toggle:flag">Hi</button>'
+
+    mount.appendChild(lazy_static)
+    mount.appendChild(lazy_with_wc)
+    body.appendChild(mount)
+    root.appendChild(body)
+
+    manifest = extract_wc_manifest(
+        root,
+        "webcompy-app",
+        app_worker_spec={"script": "/_webcompy-worker/app.py", "selector": "#webcompy-app", "config": {}},
+        loading_spec={"stages": [], "timeout_seconds": 30, "fade_out_ms": 200, "selector": "#webcompy-app"},
+    )
+
+    assert lazy_static._lazy_inner_html == "<code><span>hello world</span></code>"
+    assert lazy_static._children == []
+    assert lazy_with_wc._lazy_inner_html is None
+    assert len(lazy_with_wc._children) == 1
+    assert manifest["states"] == {"flag": False}
+    assert any(listener["action"] == ["toggle", "flag"] for listener in manifest["listeners"])
+
+
+def test_parse_wc_listeners_preserves_colons_in_shorthand_set_values() -> None:
+    from webcompy_server._html import _parse_wc_listeners
+
+    listeners: list[dict[str, Any]] = []
+    _parse_wc_listeners(
+        "set:url:https://example.com/a:b;set:time:12:34:56;click:set:explicit:https://webcompy.net:8080",
+        None,
+        "el-1",
+        listeners,
+    )
+
+    assert [entry["action"] for entry in listeners] == [
+        ["set", "url", "https://example.com/a:b"],
+        ["set", "time", "12:34:56"],
+        ["set", "explicit", "https://webcompy.net:8080"],
+    ]
+    assert [entry["event"] for entry in listeners] == ["click", "click", "click"]

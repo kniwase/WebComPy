@@ -296,7 +296,7 @@ async def _boot_harness():
     py_config = raw_cfg["py_config"]
     worker_script = raw_cfg["worker_script"]
 
-    snap_info = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate, js_mod=js_m, win=win)
+    snap_ref = [build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate, js_mod=js_m, win=win)]
     broker = MainThreadWorkerBroker(doc, win, gate, base_config=py_config)
     ch = _create_message_channel(gate, js_m, win)
     port1 = gate.safe_get(ch, "port1")
@@ -309,15 +309,26 @@ async def _boot_harness():
     def _send_worker(payload, transfer=None):
         gate.post_message(port1, payload, transfer)
 
-    applier = PatchApplier(
-        snap_info["nodes"],
-        doc,
-        win,
-        gate,
-        _send_worker,
-        children_ids=snap_info["children_ids"],
-        parent_of=snap_info["parent_of"],
-    )
+    def _make_applier(snap_info):
+        return PatchApplier(
+            snap_info["nodes"],
+            doc,
+            win,
+            gate,
+            _send_worker,
+            children_ids=snap_info["children_ids"],
+            parent_of=snap_info["parent_of"],
+        )
+
+    applier_ref = [_make_applier(snap_ref[0])]
+
+    def _reset_applier():
+        old = applier_ref[0]
+        if old is not None:
+            old.dispose()
+        snap_info = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate, js_mod=js_m, win=win)
+        snap_ref[0] = snap_info
+        applier_ref[0] = _make_applier(snap_info)
 
     ready_event = asyncio.Event()
     err_holder = [None]
@@ -334,7 +345,9 @@ async def _boot_harness():
         if mtype == "patch":
             batch_id = int(data.get("batch_id", 0))
             jsonl = str(data.get("jsonl", "") or "")
-            applier.apply_batch(batch_id, jsonl)
+            applier = applier_ref[0]
+            if applier is not None:
+                applier.apply_batch(batch_id, jsonl)
             return
         if mtype in ("harness_result", "harness_eval_result"):
             req_id = data.get("req_id")
@@ -413,6 +426,7 @@ async def _boot_harness():
         await ev.wait()
         if req_type == "harness_run_one":
             _sweep_test_containers()
+            _reset_applier()
         parsed = json.loads(holder[0])
         delta = _collect_console_delta()
         if delta:
@@ -421,9 +435,10 @@ async def _boot_harness():
 
     async def _js_run_one(test_id):
         _sweep_test_containers()
+        _reset_applier()
         return await _dispatch_async(
             "harness_run_one",
-            {"test_id": str(test_id), "head_snapshot": snap_info["head_snapshot"], "snapshot": None},
+            {"test_id": str(test_id), "head_snapshot": snap_ref[0]["head_snapshot"], "snapshot": None},
             True,
         )
 
@@ -438,7 +453,7 @@ async def _boot_harness():
     gate.safe_set(test_api, "evaluate", eval_proxy)
     gate.safe_set(win, "__webcompy_test__", test_api)
 
-    _HARNESS_MPY_KEEPALIVE.extend([gate, broker, applier, port1, app_worker, proxies])
+    _HARNESS_MPY_KEEPALIVE.extend([gate, broker, applier_ref, snap_ref, port1, app_worker, proxies])
     doc_el = gate.safe_get(doc, "documentElement")
     gate.safe_call(doc_el, "setAttribute", ("data-webcompy-test-ready", "1"))
 

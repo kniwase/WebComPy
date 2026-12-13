@@ -393,3 +393,11 @@ class TestDualRunRuntimeModeAndShell:
         )
         assert bad.returncode != 0
         assert "invalid --runtime-mode" in bad.stderr
+
+    def test_hybrid_harness_script_resets_patch_applier_between_tests(self):
+        script = harness_mod._HARNESS_MPY_MAIN_SCRIPT
+        assert "def _reset_applier():" in script
+        assert "old.dispose()" in script
+        assert "applier_ref[0] = _make_applier(snap_info)" in script
+        assert "applier = applier_ref[0]" in script
+        assert "_reset_applier()" in script
