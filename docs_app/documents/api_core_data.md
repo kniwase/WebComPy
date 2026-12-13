@@ -1669,7 +1669,7 @@ Yield `WorkerFuture` instances as each completes.
 
 **Raises:**
 
-- `ValueError`: If `timeout` is negative or a boolean.
+- `ValueError`: If `timeout` is negative, non-finite, or a boolean.
 
 ### inject_worker_peer
 
@@ -2140,7 +2140,8 @@ Await completion and return the raised exception, or `None` on success.
 
 **Raises:**
 
-- `TimeoutError`: If `timeout` expires before the future completes. asyncio.CancelledError: If the future or waiter was cancelled.
+- `TimeoutError`: If `timeout` expires before the future completes.
+- `asyncio.CancelledError`: If the future or waiter was cancelled.
 
 **`result`** (async_method)
 
@@ -2158,7 +2159,8 @@ Await and return the computation result, optionally bounded by `timeout`.
 
 **Raises:**
 
-- `TimeoutError`: If `timeout` expires before completion. asyncio.CancelledError: If the future or waiter was cancelled.
+- `TimeoutError`: If `timeout` expires before completion.
+- `asyncio.CancelledError`: If the future or waiter was cancelled.
 - `WorkerExecutionError`: If the callable raises an exception in the worker.
 - `RpcError`: If worker startup, transport, or shutdown fails before completion.
 

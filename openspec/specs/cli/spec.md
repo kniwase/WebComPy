@@ -716,8 +716,8 @@ Generated worker scripts SHALL be served at `/_webcompy-worker/{filename}` (and 
 
 - **WHEN** `generate_static_site()` runs for an app with generated worker scripts
 - **THEN** `{dist_dir}/_webcompy-worker/{filename}` SHALL be written and eligible for PWA `sw.js` precaching when PWA is enabled
-- **WHEN** `generate_static_site()` runs for an app without generated worker scripts
-- **THEN** `{dist_dir}/_webcompy-worker` SHALL NOT be created
+- **WHEN** `materialize_build_assets()` runs with an empty `worker_script_files` mapping
+- **THEN** `{out_dir}/_webcompy-worker` SHALL NOT be created
 
 ### Requirement: Generated HTML SHALL emit worker script metadata when generated workers exist
 
@@ -820,7 +820,7 @@ When `run_server()` runs with reload enabled (`dev=True` for importable apps), `
 
 When `WebComPyBuildConfig.runtime_mode == "micropython-worker"`, `resolve_build_artifacts()` SHALL:
 1. Build `webcompy_mpy-0+sha.{hash8}.zip` via `make_mpy_renderer_zip()`, register it in `app_package_files` and `BuildArtifacts.mpy_wheel_filename`, and serve/materialize it under `/_webcompy-app-package/`.
-2. Generate a deterministic `_wc_app_worker-{hash8}.py` bootstrap script configuring `sys.path` (matching `bundled`/`split` `.zip` or `.whl` layouts), importing the application instance, and calling `webcompy.ports._remote._boot.run_app_worker(app)`, register it in `worker_script_files` and `BuildArtifacts.app_worker_script` (served/materialized under `/_webcompy-worker/`), and omit it from `worker_script_map` so `<meta name="webcompy-workers">` contains only user-registered `WebWorker`s.
+2. Generate a deterministic `_wc_app_worker-{hash8}.py` bootstrap script configuring `sys.path` (matching `bundled`/`split` `.zip` or `.whl` layouts), importing the application instance, and calling `webcompy.ports._remote._boot.run_app_worker(app)`, register it in `worker_script_files` and `BuildArtifacts.app_worker_script` (served/materialized under `/_webcompy-worker/`), and omit it from `worker_script_map` so `<meta name="webcompy-workers">` excludes the internal App Worker (`"__app__"`).
 3. Extract explicit declarative SSR Phase 1 attributes (`data-wc-state`, `data-wc-bind-attr`, `data-wc-bind-class`, `data-wc-bind-text`, `data-wc-local`, `data-wc-replay`) into `<script id="wc-manifest" type="application/json">` with deterministic `data-wc-id` identifiers, while treating `"data-wc-id"` as a framework-internal attribute during hydration (`_WEBCOMPY_INTERNAL_ATTRS`) so `0` attribute hydration mismatches occur.
 4. Reuse `v0.0.17` per-worker dependency archives (`worker_dep_archives`), `<meta name="webcompy-worker-configs">`, `webcompy-lock.json` v2 `"workers"`, local WASM/CDN mirroring, and PWA `precache="auto"` worker-archive deferral without modification.
 

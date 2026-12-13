@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import math
 import sys
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Generator, Iterable
@@ -294,11 +295,13 @@ def as_completed(
         An asynchronous iterator yielding each :class:`WorkerFuture` upon completion.
 
     Raises:
-        ValueError: If ``timeout`` is negative or a boolean.
+        ValueError: If ``timeout`` is negative, non-finite, or a boolean.
 
     """
-    if timeout is not None and (isinstance(timeout, bool) or timeout < 0):
-        raise ValueError(f"timeout must be non-negative or None, got {timeout!r}")
+    if timeout is not None and (
+        isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout < 0
+    ):
+        raise ValueError(f"timeout must be a finite non-negative number or None, got {timeout!r}")
     unique_futures = list(dict.fromkeys(fs))
     return _iter_as_completed(unique_futures, timeout=timeout)
 
@@ -651,8 +654,13 @@ class WorkerPoolExecutor:
             isinstance(max_in_flight, bool) or not isinstance(max_in_flight, int) or max_in_flight < 1
         ):
             raise ValueError(f"max_in_flight must be a positive integer or None, got {max_in_flight!r}")
-        if timeout is not None and (isinstance(timeout, bool) or timeout < 0):
-            raise ValueError(f"timeout must be non-negative or None, got {timeout!r}")
+        if timeout is not None and (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout < 0
+        ):
+            raise ValueError(f"timeout must be a finite non-negative number or None, got {timeout!r}")
 
         try:
             _validate_and_unwrap_callable(fn)

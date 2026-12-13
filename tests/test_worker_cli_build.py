@@ -381,7 +381,7 @@ class TestWorkerServingAndSSG:
         assert "worker_pkg.workers" in files[0].read_text(encoding="utf-8")
 
     @pytest.mark.asyncio
-    async def test_ssg_omits_worker_directory_when_no_generated_workers(
+    async def test_ssg_emits_only_builtin_executor_worker_when_no_user_workers(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,

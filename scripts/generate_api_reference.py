@@ -36,7 +36,7 @@ _AUTHOR_NAMED_RE = re.compile(r"<!-- author:start:([a-zA-Z0-9_-]+) -->(.*?)<!-- 
 _AUTHOR_BARE_RE = re.compile(r"<!-- author:start -->(.*?)<!-- author:end -->", re.DOTALL)
 _SECTION_HEADING_RE = re.compile(r"^### (.+)$", re.MULTILINE)
 _TABLE_ROW_RE = re.compile(r"^\| `([^`]+)` \| (.+) \|$", re.MULTILINE)
-_ARG_ITEM_RE = re.compile(r"^([A-Za-z0-9_*]+)\s*:\s*(.*)$")
+_ARG_ITEM_RE = re.compile(r"^([A-Za-z0-9_*]+(?:\.[A-Za-z0-9_]+)*)\s*:\s*(.*)$")
 
 
 @dataclass(frozen=True)

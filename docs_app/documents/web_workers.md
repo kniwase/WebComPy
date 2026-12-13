@@ -377,7 +377,6 @@ def process_chunk(chunk: FrameChunk, factor: int = 1) -> FrameChunk:
 
 ```python
 # my_app/pages/compute.py
-import asyncio
 import functools
 
 from webcompy.components import ComponentContext, define_component

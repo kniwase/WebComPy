@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import math
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -60,8 +61,13 @@ def _validate_pool_params(
         raise ValueError(f"min_workers must be >= 0, got {min_workers!r}")
     if min_workers > max_workers:
         raise ValueError(f"min_workers ({min_workers}) cannot exceed max_workers ({max_workers})")
-    if idle_timeout is not None and (isinstance(idle_timeout, bool) or idle_timeout < 0):
-        raise ValueError(f"idle_timeout must be >= 0 or None, got {idle_timeout!r}")
+    if idle_timeout is not None and (
+        isinstance(idle_timeout, bool)
+        or not isinstance(idle_timeout, (int, float))
+        or not math.isfinite(idle_timeout)
+        or idle_timeout < 0
+    ):
+        raise ValueError(f"idle_timeout must be a finite number >= 0 or None, got {idle_timeout!r}")
     return float(idle_timeout) if idle_timeout is not None else None
 
 
@@ -269,12 +275,20 @@ class _WorkerPool:
             slot.runner_task = None
             task.on_result(result)
         except asyncio.CancelledError:
+            slot.current_task = None
+            slot.runner_task = None
             if task.state != "cancelled" and slot.state is not _SlotState.CLOSING:
                 task.state = "done"
                 task.slot = None
-                task.on_error(RpcError(SERVER_ERROR, "Worker task was cancelled"))
-            if slot.state is not _SlotState.CLOSING:
                 self._discard_slot_sync(slot, state=_SlotState.DEAD)
+                task.on_error(RpcError(SERVER_ERROR, "Worker task was cancelled"))
+            elif slot in self._slots:
+                discard_state = _SlotState.CLOSING if slot.state is _SlotState.CLOSING else _SlotState.DEAD
+                self._discard_slot_sync(slot, state=discard_state)
+            if not self._closed:
+                self._pump()
+            self._notify_drained_if_ready()
+            return
         except Exception as exc:
             if slot.state is _SlotState.CLOSING or task.state == "cancelled":
                 return

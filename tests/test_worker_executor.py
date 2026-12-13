@@ -625,3 +625,17 @@ class TestWorkerExecutorCompositionAndPeers:
         finally:
             _live_client_cv.reset(token3)
             client_pool3.dispose()
+
+    @pytest.mark.asyncio
+    async def test_non_finite_timeout_and_idle_timeout_rejected(self) -> None:
+        port = InProcessWorkerPort()
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with pytest.raises(ValueError, match="idle_timeout"):
+                WorkerPoolExecutor(idle_timeout=bad, port=port)
+            with pytest.raises(ValueError, match="timeout"):
+                as_completed([], timeout=bad)
+
+        async with WorkerPoolExecutor(max_workers=1, port=port) as ex:
+            for bad in (float("nan"), float("inf"), float("-inf")):
+                with pytest.raises(ValueError, match="timeout"):
+                    ex.map(_square, [1, 2], timeout=bad)

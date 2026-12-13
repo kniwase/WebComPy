@@ -451,3 +451,51 @@ class TestWorkerPoolShutdownAndRouting:
         await pool.shutdown(wait=True)
         helper_pool.dispose()
         assert len(port.active_connections) == 0
+
+    @pytest.mark.asyncio
+    async def test_external_runner_cancel_discards_slot_without_marking_idle(self) -> None:
+        worker, _ = _make_tracked_worker("external-cancel")
+        entered = asyncio.Event()
+        gate = asyncio.Event()
+
+        class _NonClosingStubClient:
+            def __init__(self) -> None:
+                self.closed = False
+                self.lease_closed = False
+
+            async def connect(self) -> None:
+                return None
+
+            def _close_lease(self) -> None:
+                self.lease_closed = True
+
+        stub1 = _NonClosingStubClient()
+        stub2 = _NonClosingStubClient()
+        peer_pool = MagicMock()
+        peer_pool.acquire.side_effect = [stub1, stub2]
+
+        pool = _WorkerPool(worker, max_workers=1, min_workers=0, peer_pool=peer_pool)
+
+        async def _blocking_work(_client: Any) -> int:
+            entered.set()
+            await gate.wait()
+            return 1
+
+        fut1, _ = _submit_to_pool(pool, _blocking_work)
+        fut2, _ = _submit_to_pool(pool, lambda _client: asyncio.sleep(0, result=42))
+
+        await entered.wait()
+        slot1 = pool._slots[0]
+        runner1 = slot1.runner_task
+        assert runner1 is not None
+
+        runner1.cancel()
+        with pytest.raises(RpcError, match="cancelled"):
+            await fut1
+
+        assert slot1.state is _SlotState.DEAD
+        assert stub1.lease_closed is True
+        assert slot1 not in pool._slots
+        assert await fut2 == 42
+
+        await pool.shutdown(wait=True)
