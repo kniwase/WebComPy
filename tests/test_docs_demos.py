@@ -992,4 +992,3 @@ async def test_hybrid_runtime_demo_runs_worker_pipeline_and_storage_and_rect():
             await scheduler.drain()
             rect_el = result.find_by_attribute("id", "hybrid-rect-output")
             assert rect_el is not None and (rect_el.textContent or "") != "Not measured yet."
-

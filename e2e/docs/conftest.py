@@ -178,21 +178,26 @@ def _wait_for_demo_iframe(page: Page, app_name: str):
 def docs_prod_server():
     env = os.environ.copy()
     env["PYTHONPATH"] = str(PROJECT_ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+    runtime_mode_override = os.environ.get("WEBCOMPY_DOCS_RUNTIME_MODE", "").strip()
+
+    cmd = [
+        "uv",
+        "run",
+        "--project",
+        str(PROJECT_ROOT),
+        "python",
+        "-m",
+        "webcompy",
+        "start",
+        "--port",
+        str(PORT),
+    ]
+    if runtime_mode_override:
+        cmd.extend(["--runtime-mode", runtime_mode_override])
 
     log_file = SERVER_LOG.open("w")
     proc = subprocess.Popen(
-        [
-            "uv",
-            "run",
-            "--project",
-            str(PROJECT_ROOT),
-            "python",
-            "-m",
-            "webcompy",
-            "start",
-            "--port",
-            str(PORT),
-        ],
+        cmd,
         cwd=str(DOCS_APP_DIR),
         stdout=log_file,
         stderr=subprocess.STDOUT,
@@ -234,8 +239,9 @@ def docs_prod_server():
 
 @pytest.fixture(scope="session")
 def docs_static_site():
+    runtime_mode_override = os.environ.get("WEBCOMPY_DOCS_RUNTIME_MODE", "").strip()
     dist_dir_env = os.environ.get("DOCS_DIST_DIR")
-    if dist_dir_env:
+    if dist_dir_env and not runtime_mode_override:
         dist_dir = pathlib.Path(dist_dir_env)
         assert dist_dir.exists(), f"DOCS_DIST_DIR does not exist: {dist_dir}"
         yield dist_dir
@@ -250,19 +256,23 @@ def docs_static_site():
 
     dist_dir = TMP_DIR / "dist"
 
+    cmd = [
+        "uv",
+        "run",
+        "--project",
+        str(PROJECT_ROOT),
+        "python",
+        "-m",
+        "webcompy",
+        "generate",
+        "--dist",
+        str(dist_dir),
+    ]
+    if runtime_mode_override:
+        cmd.extend(["--runtime-mode", runtime_mode_override])
+
     result = subprocess.run(
-        [
-            "uv",
-            "run",
-            "--project",
-            str(PROJECT_ROOT),
-            "python",
-            "-m",
-            "webcompy",
-            "generate",
-            "--dist",
-            str(dist_dir),
-        ],
+        cmd,
         cwd=str(DOCS_APP_DIR),
         env=env,
         capture_output=True,

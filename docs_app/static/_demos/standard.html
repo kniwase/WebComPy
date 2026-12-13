@@ -492,15 +492,15 @@
       let coreCss = "";
       try {
         if (parentDoc) {
-          const parentConfig = resolveParentPyodideConfig(parentDoc);
-          if (parentConfig) {
+          const config = resolveParentPyodideConfig(parentDoc);
+          if (config) {
             const candidateArchives = [
-              ...(Array.isArray(parentConfig.packages) ? parentConfig.packages : []),
-              ...(parentConfig.files && typeof parentConfig.files === "object" ? Object.keys(parentConfig.files) : []),
+              ...(Array.isArray(config.packages) ? config.packages : []),
+              ...(config.files && typeof config.files === "object" ? Object.keys(config.files) : []),
             ];
             wheel = candidateArchives.find(function (pkg) { return pkg.indexOf("webcompy-") !== -1; }) || "";
-            parentInterpreter = parentConfig.interpreter || "";
-            parentLockfileUrl = parentConfig.lockFileURL || "";
+            parentInterpreter = config.interpreter || "";
+            parentLockfileUrl = config.lockFileURL || "";
           }
           parentMpyInterpreter = resolveParentMpyInterpreter(parentDoc);
           const parentCoreScript = parentDoc.querySelector('script[type="module"][src*="core.js"]');

@@ -46,11 +46,7 @@ def HybridRuntimeDemo(_: ComponentContext[None]):
     notes = use_local_storage("wc-hybrid-notes", "Persisted via StoragePort")
 
     live_flag = is_live_client()
-    runtime_label = (
-        "MicroPython v1.28+ (Main Thread) + Pyodide App Worker"
-        if IS_WORKER
-        else "Direct / TestRenderer"
-    )
+    runtime_label = "MicroPython v1.28+ (Main Thread) + Pyodide App Worker" if IS_WORKER else "Direct / TestRenderer"
 
     def _select_samples(count: int):
         def _on_click(_ev: Any) -> None:
@@ -175,7 +171,10 @@ def HybridRuntimeDemo(_: ComponentContext[None]):
                     use_computed(lambda: f"UI Ping ({ui_pings.value})"),
                 ),
             ),
-            html.DIV({"id": "hybrid-pipeline-output", "style": "font-family: monospace; font-size: 0.85rem;"}, pipeline_output),
+            html.DIV(
+                {"id": "hybrid-pipeline-output", "style": "font-family: monospace; font-size: 0.85rem;"},
+                pipeline_output,
+            ),
         ),
         html.DIV(
             {
@@ -200,7 +199,9 @@ def HybridRuntimeDemo(_: ComponentContext[None]):
                     },
                     "Measure Telemetry Card",
                 ),
-                html.SPAN({"id": "hybrid-rect-output", "style": "font-family: monospace; font-size: 0.85rem;"}, rect_output),
+                html.SPAN(
+                    {"id": "hybrid-rect-output", "style": "font-family: monospace; font-size: 0.85rem;"}, rect_output
+                ),
             ),
         ),
         html.DIV(
@@ -241,9 +242,9 @@ def HybridRuntimeDemo(_: ComponentContext[None]):
                 html.SPAN(
                     {"id": "hybrid-inspector-status", "style": "font-size: 0.85rem; color: var(--color-fg-muted);"},
                     use_computed(
-                        lambda: f"Notes length: {len(notes.value)} chars"
-                        if inspector_open.value
-                        else "Details collapsed"
+                        lambda: (
+                            f"Notes length: {len(notes.value)} chars" if inspector_open.value else "Details collapsed"
+                        )
                     ),
                 ),
             ),
