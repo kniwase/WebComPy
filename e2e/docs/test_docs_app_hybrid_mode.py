@@ -1,3 +1,4 @@
+import contextlib
 import re
 
 import pytest
@@ -51,19 +52,15 @@ def test_docs_app_runs_in_production_micropython_worker_mode(
     expect(page).to_have_url(re.compile(r"/documents/advanced/hybrid-runtime/?$"))
     expect(page.locator("article.prose h1")).to_contain_text("Hybrid Runtime")
 
-    try:
+    with contextlib.suppress(Exception):
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    except Exception:
-        pass
     copy_btn = page.locator("article.prose button.code-block-copy").first
     expect(copy_btn).to_be_visible()
     copy_btn.click()
     expect(copy_btn).to_have_attribute("aria-label", "Copied to clipboard", timeout=10_000)
-    try:
+    with contextlib.suppress(Exception):
         copied_text = page.evaluate("async () => await navigator.clipboard.readText()")
         assert "micropython-worker" in copied_text
-    except Exception:
-        pass
 
     toc_link = page.locator('.docs-toc a[href$="#next-steps"]').first
     expect(toc_link).to_be_visible()
@@ -71,9 +68,7 @@ def test_docs_app_runs_in_production_micropython_worker_mode(
     expect(page).to_have_url(re.compile(r"#next-steps$"))
 
 
-def test_docs_app_hybrid_keyboard_search_and_modal_focus_trap(
-    page, docs_page_on, assert_no_console_errors
-):
+def test_docs_app_hybrid_keyboard_search_and_modal_focus_trap(page, docs_page_on, assert_no_console_errors):
     page.set_viewport_size({"width": 1280, "height": 900})
     docs_page_on("/documents/getting-started/what-is-webcompy")
 
@@ -126,9 +121,7 @@ def test_docs_app_hybrid_keyboard_search_and_modal_focus_trap(
     expect(page).not_to_have_url(re.compile(r"/documents/getting-started/what-is-webcompy/?$"))
 
 
-def test_docs_app_hybrid_popstate_and_mobile_viewport(
-    page, docs_page_on, assert_no_console_errors
-):
+def test_docs_app_hybrid_popstate_and_mobile_viewport(page, docs_page_on, assert_no_console_errors):
     page.set_viewport_size({"width": 1280, "height": 900})
     docs_page_on("/")
 
@@ -144,7 +137,9 @@ def test_docs_app_hybrid_popstate_and_mobile_viewport(
 
     # Mobile viewport: hamburger / sidebar toggle
     page.set_viewport_size({"width": 375, "height": 812})
-    sidebar_toggle = page.locator("button.mobile-sidebar-toggle, button[aria-label*='menu' i], button[aria-label*='sidebar' i]").first
+    sidebar_toggle = page.locator(
+        "button.mobile-sidebar-toggle, button[aria-label*='menu' i], button[aria-label*='sidebar' i]"
+    ).first
     if sidebar_toggle.count() > 0 and sidebar_toggle.is_visible():
         sidebar_toggle.click()
         expect(page.locator(".docs-sidebar")).to_be_visible(timeout=10_000)
@@ -165,4 +160,3 @@ def test_docs_app_hybrid_worker_failure_shows_error_ui(browser, docs_server_url)
         expect(reload_btn).to_be_visible()
     finally:
         ctx.close()
-

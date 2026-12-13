@@ -564,9 +564,8 @@ class PatchApplier:
                 active_el = _try_get(self._gate, self._doc, "activeElement", None)
                 if self._is_editable_node(ev_target) or self._is_editable_node(active_el):
                     continue
-            if rule.get("trap_container"):
-                if not self._is_at_trap_boundary(target, shift):
-                    continue
+            if rule.get("trap_container") and not self._is_at_trap_boundary(target, shift):
+                continue
             return True
         return False
 

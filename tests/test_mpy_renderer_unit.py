@@ -2922,7 +2922,9 @@ def test_boot_shows_loading_error_ui_on_worker_connect_failure_and_keeps_reload_
         doc.body.appendChild(loading_root)
 
         manifest = {"v": 1, "app_worker": {"script": "/missing_worker.py", "config": {}}}
-        manifest_script = _FakeDOMNode(1, "script", attrs={"id": "wc-manifest", "type": "application/json"}, owner_doc=doc)
+        manifest_script = _FakeDOMNode(
+            1, "script", attrs={"id": "wc-manifest", "type": "application/json"}, owner_doc=doc
+        )
         manifest_script.textContent = json.dumps(manifest)
         doc.body.appendChild(manifest_script)
 
@@ -3172,4 +3174,3 @@ def test_patch_applier_ime_composition_and_rapid_typing_guard() -> None:
     assert applier.apply_batch(4, json.dumps(["pr", "w1", "value", "cleared"])) == 1
     assert inp.value == "cleared"
     applier.dispose()
-

@@ -87,4 +87,3 @@ def test_examples_hybrid_runtime_phase1_shell_and_rapid_ime_input(page, docs_pag
     )
     page.wait_for_timeout(400)
     expect(notes_input).to_have_value("日本語テスト")
-

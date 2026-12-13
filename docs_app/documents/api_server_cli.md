@@ -5409,6 +5409,15 @@ Key: `webcompy.ports._remote._dom:RemoteDOMPort` · Exports: `from webcompy.port
 
 #### Members
 
+**`active_element`** (property)
+
+```python
+@property
+def active_element(self) -> RemoteDOMNode | None
+```
+
+Return the shadow DOM node last reported or focused as `document.activeElement`.
+
 **`add_document_event_listener`** (method)
 
 ```python
@@ -5836,7 +5845,7 @@ def create_js_global_getter(
 ) -> Callable[[], Any]
 ```
 
-Return a proxy getter for supported worker globals such as `navigator`.
+Return a proxy getter for supported worker globals such as `navigator` and `document`.
 
 **Args:**
 

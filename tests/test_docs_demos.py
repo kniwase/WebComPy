@@ -999,6 +999,7 @@ def test_standard_html_hybrid_manifest_contract_with_phase1_runtime():
     import re
     from pathlib import Path
     from types import SimpleNamespace
+    from typing import Any
 
     from webcompy._mpy_renderer._gate import JsGate
     from webcompy._mpy_renderer._phase1 import Phase1ManifestRuntime
@@ -1135,7 +1136,6 @@ def test_docs_immutable_cache_headers_only_target_hashed_paths():
             path_match = re.search(r'path\s*=\s*["\']([^"\']+)["\']', body)
             assert path_match is not None
             route_path = path_match.group(1)
-            assert route_path.startswith(allowed_immutable_prefixes) or re.search(
-                r"-[0-9a-f]{8,}\.", route_path
-            ), f"StaticRoute {route_path!r} must not use immutable caching without a content hash"
-
+            assert route_path.startswith(allowed_immutable_prefixes) or re.search(r"-[0-9a-f]{8,}\.", route_path), (
+                f"StaticRoute {route_path!r} must not use immutable caching without a content hash"
+            )
