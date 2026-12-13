@@ -83,13 +83,25 @@ Workers listed in `WebComPyBuildConfig.workers` (see [`WorkerBuildConfig`](/docu
 
 Workers declared with an explicit `script=` URL are not generated; serve that file yourself. Apps without registered workers emit neither the metadata tag nor the `_webcompy-worker/` directory.
 
+## Hybrid Runtime artifacts (`runtime_mode="micropython-worker"`)
+
+When `WebComPyBuildConfig.runtime_mode="micropython-worker"` (or `--runtime-mode micropython-worker`) is active, WebComPy emits a small main-thread MicroPython payload alongside the Dedicated Pyodide App Worker (see [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)):
+
+| Artifact | Location | Purpose |
+|---|---|---|
+| MicroPython renderer archive | `/_webcompy-app-package/webcompy_mpy-*.zip` | Minimal `< 20 KB` main-thread UI IR patcher, Phase 1 `wc-manifest` runtime, and `MessageChannel` broker |
+| App Worker bootstrap | `/_webcompy-worker/_wc_app_worker-*.py` | Generated Dedicated Pyodide Worker entrypoint calling `run_app_worker(app)` |
+| Local MicroPython runtime | `/_webcompy-assets/{pyscript_version}/micropython/{micropython.mjs,micropython.wasm}` | Bundled automatically when `runtime_serving="local"` (including `standalone=True`) |
+
+Phase 1 `<head>` preload hints prioritize `core.js`, `micropython/micropython.mjs`, `micropython/micropython.wasm`, and `webcompy_mpy-*.zip` so the main thread reaches Phase 1 interactivity before Pyodide downloads inside the worker. Static hosts should configure `Cache-Control: public, max-age=31536000, immutable` for `/_webcompy-worker/*` alongside `/_webcompy-assets/*` and `/_webcompy-app-package/*`.
+
 ## Prebuilt deployment & edge asset offload
 
 Running `python -m webcompy prebuild` writes three things cleanly:
 
 - `<prebuilt_dir>/.gitignore` (`*`) so build outputs stay untracked without editing project-root ignore rules.
 - `<prebuilt_dir>/public/` mirroring URL paths 1:1 (`_webcompy-app-package/`, rewritten `_webcompy-ui/`, `_webcompy-resource/`, generated `_webcompy-worker/` scripts, copied static files, materialized `StaticRoute`s, pre-rendered HTML pages, and optional PWA outputs).
-- `<prebuilt_dir>/prebuild.json` (`PrebuildManifest`) recording asset hashes, `resource_version`, resolved `loading_template_html`, `prerender` decisions, `ssr_enabled`, and `worker_scripts`.
+- `<prebuilt_dir>/prebuild.json` (`PrebuildManifest`) recording asset hashes, `resource_version`, resolved `loading_template_html`, `prerender` decisions, `ssr_enabled`, `worker_scripts`, `runtime_mode`, `mpy_wheel_filename`, and `app_worker_script`.
 
 At startup, `create_prebuilt_asgi_app()` from `webcompy_server` (without importing `webcompy_cli`, `uvicorn`, `sse-starlette`, or `aiofiles`) validates `prebuild.json` in `O(1)` time without writing `.webcompy_modules/`, touching `webcompy-lock.json`, or hashing assets:
 
@@ -138,7 +150,8 @@ config = WebComPyBuildConfig(
 - See an isolated iframe loading NumPy and Matplotlib WASM wheels on demand in the [Matplotlib](/documents/examples/matplotlib) example.
 - Pair self-hosted serving with precaching and runtime cache rules in [Progressive Web App](/documents/advanced/pwa).
 - Declare background workers whose bootstrap scripts are generated for every serving mode in [Web Workers](/documents/advanced/web-workers).
-- Configure `standalone`, `wheel_mode`, and `lockfile_sync_config` in [Project Configuration](/documents/server/project-configuration).
+- Opt into MicroPython main-thread rendering paired with a Pyodide App Worker in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
+- Configure `standalone`, `wheel_mode`, `runtime_mode`, and `lockfile_sync_config` in [Project Configuration](/documents/server/project-configuration).
 - Override serving flags per run from the CLI in [CLI Reference](/documents/server/cli-reference).
 - Reduce initial page payload and navigation requests with `resource_transfer="all-text"` in [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

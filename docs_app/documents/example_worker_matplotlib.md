@@ -144,5 +144,6 @@ In both layouts the CLI emits a `worker_chart_deps-0+sha.<hash8>.zip` archive (w
 
 - Read the full guide, including per-worker dependencies, external packages, and testing, in [Web Workers](/documents/advanced/web-workers).
 - See the unary, streaming, and binary-transfer demo in the [Web Worker Showcase](/documents/examples/web-workers).
+- Run a full application in a Pyodide App Worker with MicroPython main-thread rendering in the [Hybrid Runtime Showcase](/documents/examples/hybrid-runtime).
 - Compare with Matplotlib on the main thread in [Matplotlib](/documents/examples/matplotlib).
 - Learn how per-worker archives are served in [Serving Modes](/documents/server/serving-modes#per-worker-dependency-archives).

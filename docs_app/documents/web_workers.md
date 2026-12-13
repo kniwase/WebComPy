@@ -530,8 +530,18 @@ port = InProcessWorkerPort(resolve_entrypoints=False)
 - **Native extensions or overlapping paths in `package_path`**: Packages containing `.so`, `.pyd`, or `.dylib` files, paths that overlap the application package, and names that collide with `webcompy` or the application are rejected at build time. Declare binary dependencies in `dependencies` instead.
 - **Expecting DOM access inside the worker**: Handlers run off the main thread. Return data and update signals on the main thread instead of touching `document` from the worker.
 
+## Worker DI scopes and P2P channels (`inject_worker_peer`)
+
+Each `WorkerServer` owns a long-lived `WorkerServer.di_scope` (`DIScope`) and creates a per-call child `DIScope` paired with an `AsyncExitStack` around every incoming RPC call so per-request dependencies are cleaned up deterministically when the call returns or cancels.
+
+Inside a worker handler, call `inject_worker_peer(target, *, shared=True)` (`webcompy.worker`) to obtain a `WorkerClient` connected directly to another worker over a browser-brokered `MessageChannel` (avoiding main-thread payload relays):
+
+- In [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime), the MicroPython main thread brokers the `MessageChannel` automatically between the App Worker and compute workers, and `is_live_client()` returns `True` in both main-thread Pyodide and the App Worker (whereas `IS_WORKER` is `True` inside any PyScript worker).
+- In headless tests, `InProcessWorkerPort(parent_scope=..., shared=True)` mirrors both DI inheritance and Single-Writer peer routing.
+
 ## Next steps
 
+- Run the entire application off the main thread with MicroPython rendering and P2P worker channels in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
 - Try the live Unary, streaming, and binary demo in the [Web Worker Showcase](/documents/examples/web-workers) example.
 - Try Matplotlib running only inside a worker, with a zero-`micropip` main thread, in the [Matplotlib in Worker](/documents/examples/worker-matplotlib) example.
 - Review contract definitions, `batch(...)`, and `notify(...)` in [RPC Contracts](/documents/advanced/rpc-contracts).

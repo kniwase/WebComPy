@@ -215,5 +215,6 @@ uv run python -m webcompy inspect stop PORT
 - Configure the fields those flags override in [Project Configuration](/documents/server/project-configuration).
 - Understand how `start --dev`, `start`, and `generate` share the SSR pipeline in [SSR & SSG](/documents/advanced/ssr-and-ssg).
 - Compare CDN, standalone, and wheel-packaging options in [Serving Modes](/documents/server/serving-modes).
+- Learn how `--runtime-mode micropython-worker` runs the app inside a Dedicated Pyodide App Worker in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
 - Run fast browserless component and ASGI tests before reaching for Chromium in [Testing](/documents/server/testing).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

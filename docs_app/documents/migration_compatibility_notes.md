@@ -138,6 +138,10 @@ WebComPy provides `index`, `index0`, `revindex`, `revindex0`, `first`, `last`, a
 | Whitespace trim markers (`{%- if x -%}`) | **Behavior differs (not stripped)**: stays literal text instead of executing directive | Use plain `{% if x %}` without `-`; HTML DOM whitespace rarely matches Jinja2 text emission |
 | Jinja2 `url_for()` global | `KeyError: "Template variable 'url_for' not found in context ..."` | Use [`RouterLink`](/documents/basic/routing) / `<router-link>` and static paths relative to `WebComPyAppConfig.base_url` |
 
+## Runtime environment detection (`is_live_client()`)
+
+When guarding client-only logic that must run in the browser but not during SSR or `webcompy generate`, prefer `webcompy.utils.is_live_client()` over checking `ENVIRONMENT == "pyscript"`. Under [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime), application code executes inside a PyScript Web Worker where `ENVIRONMENT == "other"` and `IS_WORKER == True`, while `is_live_client()` returns `True` in both main-thread `"pyodide"` and `"micropython-worker"` modes.
+
 ## Next steps
 
 - Return to [Migrating from Jinja2 + FastAPI](/documents/migration/from-jinja2-fastapi) for integration strategies, the live before/after comparison, and the strangler checklist.
