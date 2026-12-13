@@ -404,3 +404,78 @@ async def test_worker_context_hydrates_theme_i18n_prepaint_storage_codeblock_and
     finally:
         ctx.dispose()
     assert any(m == {"type": "storage_listen", "enabled": False} for m in transport.sent_messages)
+
+
+@pytest.mark.asyncio
+async def test_dropdown_anchors_asynchronously_via_remote_query_bounding_client_rect() -> None:
+    from webcompy.elements import html
+    from webcompy.signal import Signal
+    from webcompy.ui.headless import Dropdown
+
+    is_open: Signal[bool] = Signal(False)
+
+    @define_component()
+    def DropdownHost(_ctx: ComponentContext[None]):
+        return html.DIV(
+            {"id": "dd-host"},
+            Dropdown(
+                {"open": is_open, "on_close": lambda: setattr(is_open, "value", False), "render_closed": True},
+                slots={
+                    "trigger": lambda: "Menu",
+                    "default": lambda: html.A({"role": "menuitem", "href": "/x"}, "Item"),
+                },
+            ),
+        )
+
+    app = WebComPyApp(root_component=DropdownHost)
+    transport = InMemoryRemoteTransport()
+    ctx = WorkerAppRenderContext(
+        app,
+        transport,
+        boot_payload={
+            "type": "boot_app",
+            "v": 1,
+            "head_snapshot": [],
+            "body": {
+                "t": 1,
+                "id": "__body__",
+                "tag": "body",
+                "attrs": {},
+                "children": [{"t": 1, "id": "s1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []}],
+            },
+            "snapshot": {"t": 1, "id": "s1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []},
+            "location": {"pathname": "/", "search": "", "hash": "", "state": None},
+        },
+    )
+    try:
+        await ctx.render()
+        with ctx._activate():
+            is_open.value = True
+            await asyncio.sleep(0.02)
+            q_rects = [m for m in transport.sent_messages if m.get("type") == "q_rect"]
+            assert len(q_rects) >= 1
+            req_id = q_rects[-1]["req_id"]
+            transport.deliver(
+                {
+                    "type": "q_rect_res",
+                    "req_id": req_id,
+                    "rect": {
+                        "x": 20.0,
+                        "y": 10.0,
+                        "width": 80.0,
+                        "height": 32.0,
+                        "top": 10.0,
+                        "right": 100.0,
+                        "bottom": 42.0,
+                        "left": 20.0,
+                    },
+                }
+            )
+            await asyncio.sleep(0.02)
+            menu = ctx.dom_port.query_selector("ul.webcompy-headless-dropdown-menu")
+            assert menu is not None
+            style = menu.getAttribute("style") or ""
+            assert "top: 42.0px;" in style
+            assert "left: 20.0px;" in style
+    finally:
+        ctx.dispose()

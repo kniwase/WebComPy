@@ -2843,3 +2843,48 @@ def test_broker_resolves_builtin_executor_from_app_worker_manifest_and_releases_
         assert handle.terminated is True
 
     asyncio.run(_run())
+
+
+def test_build_plan_beta_snapshot_fast_gate_and_csp_clean_script() -> None:
+    from types import SimpleNamespace
+
+    from webcompy_server._html import _WCP_JS_GATE_SCRIPT
+
+    assert "snapshotDom:" in _WCP_JS_GATE_SCRIPT
+    assert "postBootWithSnap:" in _WCP_JS_GATE_SCRIPT
+    assert "eval(" not in _WCP_JS_GATE_SCRIPT
+    assert "new Function" not in _WCP_JS_GATE_SCRIPT
+
+    mount = SimpleNamespace(tagName="DIV", nodeType=1)
+    head = SimpleNamespace(tagName="HEAD", nodeType=1)
+    body = SimpleNamespace(tagName="BODY", nodeType=1)
+    doc = SimpleNamespace(head=head, body=body)
+    win = SimpleNamespace()
+    fake_js = SimpleNamespace(window=win, document=doc, undefined=object(), null=object())
+
+    js_snap = SimpleNamespace(
+        snapshot={"t": 1, "id": "m1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []},
+        body={"t": 1, "id": "__body__", "tag": "body", "attrs": {}, "children": []},
+        head_snapshot=[],
+        hydration_data='{"signals":{}}',
+        mount_id="m1",
+        ids_json=json.dumps(["m1"]),
+        refs=[mount],
+        parent_of_json=json.dumps({"m1": "__body__"}),
+        children_ids_json=json.dumps({"__head__": [], "__body__": ["m1"], "m1": []}),
+        inert_ids_json=json.dumps({}),
+    )
+    win.__wcp_js_gate = SimpleNamespace(
+        isNullish=lambda v: v is None,
+        call=lambda obj, prop, args=(): [True, getattr(obj, prop)(*(args or ())), "", ""],
+        set=lambda obj, prop, val: [True, setattr(obj, prop, val), "", ""],
+        get=lambda obj, prop: [True, getattr(obj, prop, None), "", ""],
+        construct=lambda ctor, args=(): [True, ctor(*(args or ())), "", ""],
+        same=lambda a, b: a is b,
+        snapshotDom=lambda _d, _ms: [True, js_snap, "", ""],
+    )
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", js_mod=fake_js, win=win)
+    assert snap["mount_id"] == "m1"
+    assert snap["nodes"]["m1"] is mount
+    assert snap["hydration_data"] == '{"signals":{}}'
+    assert snap["_js_snap"] is js_snap

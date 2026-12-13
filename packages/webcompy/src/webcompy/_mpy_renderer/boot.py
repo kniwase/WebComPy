@@ -11,7 +11,7 @@ from webcompy._mpy_renderer._broker import (
     await_js_promise,
     resolve_worker_config,
 )
-from webcompy._mpy_renderer._gate import JsGate, is_js_nullish
+from webcompy._mpy_renderer._gate import JsError, JsGate, is_js_nullish
 from webcompy._mpy_renderer._loading import LoadingController
 from webcompy._mpy_renderer._patch import PatchApplier
 from webcompy._mpy_renderer._phase1 import (
@@ -792,7 +792,9 @@ async def boot_hybrid_main(
         "local_states": manifest_rt.get_local_states(),
     }
     if fast_post is not None and js_snap is not None and app_port_holder[0] is not None:
-        fast_post(app_port_holder[0], json.dumps(boot_msg), js_snap)
+        post_res = fast_post(app_port_holder[0], json.dumps(boot_msg), js_snap)
+        if not bool(post_res[0]):
+            raise JsError(str(post_res[2]), str(post_res[3]))
     else:
         boot_msg["snapshot"] = snap_info["snapshot"]
         boot_msg["body"] = snap_info["body"]
