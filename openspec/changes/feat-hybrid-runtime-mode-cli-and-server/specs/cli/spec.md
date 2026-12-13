@@ -3,9 +3,9 @@
 ## MODIFIED Requirements
 
 ### Requirement: Generated HTML shall include PyScript bootstrapping
-Every generated HTML page SHALL include PyScript bootstrapping appropriate to the active `runtime_mode`. In `runtime_mode="pyodide"` (default), generated HTML SHALL contain `<script type="py" config="...">` importing `from {package}.app import app` (not `from {package}.bootstrap import app`) and calling `app.run()`. In `runtime_mode="micropython-worker"`, generated HTML SHALL NOT emit `<script type="py">`; instead, it SHALL emit `<script type="application/json" id="wc-manifest">` carrying Phase 1 declarative rules, loading parameters, and `"app_worker"` (`script` URL under `{base_url}_webcompy-worker/` and the resolved Pyodide `config`), followed by `<script type="mpy" config="...">` loading `{base_url}_webcompy-app-package/{mpy_wheel_filename}` (and local `{base_url}_webcompy-assets/{PYSCRIPT_VERSION}/micropython/micropython.mjs` when `runtime_serving="local"`) and invoking `from webcompy._mpy_renderer.boot import boot_hybrid_main; boot_hybrid_main()`. In both modes, the mount div SHALL use the ID from `WebComPyAppConfig.selector` (without the `#` prefix).
+Every generated HTML page SHALL include PyScript bootstrapping appropriate to the active `runtime_mode`. In `runtime_mode="pyodide"` (default), generated HTML SHALL contain `<script type="py" config="...">` importing `from {package}.app import app` (not `from {package}.bootstrap import app`) and calling `app.run()`. In `runtime_mode="micropython-worker"`, generated HTML SHALL NOT emit `<script type="py">`; instead, it SHALL emit `<script type="application/json" id="wc-manifest">` carrying Phase 1 declarative rules, loading parameters, and `"app_worker"` (`script` URL under `{base_url}_webcompy-worker/` and the resolved Pyodide `config`), followed by `<script type="mpy" config="...">` loading `{base_url}_webcompy-app-package/{mpy_wheel_filename}` (and local `{base_url}_webcompy-assets/{PYSCRIPT_VERSION}/micropython/micropython.mjs` when `runtime_serving="local"`) and scheduling `from webcompy._mpy_renderer.boot import boot_hybrid_main; asyncio.create_task(boot_hybrid_main())`. In both modes, the mount div SHALL use the ID from `WebComPyAppConfig.selector` (without the `#` prefix).
 
-#### Scenario: Inspecting generated HTML in default pyodide mode
+#### Scenario: Inspecting generated HTML
 - **WHEN** a generated `index.html` is examined for an app package named `myapp` with `runtime_mode="pyodide"`
 - **THEN** it SHALL contain `<script type="py">` with `from myapp.app import app`
 - **AND** it SHALL NOT contain `<script type="mpy">` or `<script type="application/json" id="wc-manifest">`
@@ -15,30 +15,34 @@ Every generated HTML page SHALL include PyScript bootstrapping appropriate to th
 - **WHEN** `WebComPyAppConfig(selector="#my-widget")` is used
 - **THEN** the generated HTML SHALL contain `<div id="my-widget">`
 
-#### Scenario: Inspecting generated HTML with profiling enabled in pyodide mode
+#### Scenario: Inspecting generated HTML with profiling enabled
 - **WHEN** `WebComPyAppConfig(profile=True)` and `runtime_mode="pyodide"` are used and a generated `index.html` is examined
 - **THEN** the `<script type="py">` tag SHALL start with `import time` and `_pyscript_ready = time.perf_counter()`
 - **AND** after the app import, `app._profile_data["pyscript_ready"] = _pyscript_ready` SHALL be present
 - **AND** `app.run()` SHALL follow
 
-#### Scenario: Inspecting generated HTML with profiling disabled in pyodide mode
+#### Scenario: Inspecting generated HTML with profiling disabled
 - **WHEN** `WebComPyAppConfig(profile=False)` (default) and `runtime_mode="pyodide"` are used and a generated `index.html` is examined
 - **THEN** the `<script type="py">` tag SHALL contain only `from <package>.app import app; app.run()`
 
 #### Scenario: Inspecting generated HTML in micropython-worker hybrid mode
 - **WHEN** `generate_html()` renders a page with `runtime_mode="micropython-worker"`, `mpy_wheel_filename="webcompy_mpy-0+sha.12345678.zip"`, and `app_worker_script="_wc_app_worker-abcdef01.py"`
 - **THEN** the HTML SHALL contain `<script type="application/json" id="wc-manifest">` embedding `"app_worker"` (`script` pointing to `{base_url}_webcompy-worker/_wc_app_worker-abcdef01.py` and the resolved Pyodide `config`) and `"loading"` metadata
-- **AND** the HTML SHALL contain `<script type="mpy" config="...">` configuring `files` exclusively for `webcompy_mpy-0+sha.12345678.zip` (plus local `micropython/micropython.mjs` `interpreter` when `runtime_serving="local"`) and calling `boot_hybrid_main()`
+- **AND** the HTML SHALL contain `<script type="mpy" config="...">` configuring `files` exclusively for `webcompy_mpy-0+sha.12345678.zip` (plus local `micropython/micropython.mjs` `interpreter` when `runtime_serving="local"`) and scheduling `boot_hybrid_main()`
 - **AND** the HTML SHALL NOT contain `<script type="py"`
 
 ### Requirement: Generated HTML shall include the loading controller script
 
 In `runtime_mode="pyodide"` (default), every generated HTML page SHALL include an inline classic `<script>` (the JavaScript loading controller) immediately after the `#webcompy-loading` element that registers `window` listeners for PyScript progress lifecycle events and drives stage labels, sub-status, progress bar, and the stall watchdog. In `runtime_mode="micropython-worker"`, the inline JavaScript loading controller SHALL be omitted because `webcompy._mpy_renderer` boots before `reveal_delay_ms` (`350 ms` default) and drives `#webcompy-loading` from Python; instead, a minimal non-`eval` `window.__wcp_js_gate` helper SHALL be present so the Approach 1A JS-boundary gate operates even on strict-CSP pages disallowing `'unsafe-eval'`.
 
-#### Scenario: JavaScript loading controller present in pyodide mode
-- **WHEN** HTML is generated by the dev server SSR handler or `webcompy generate` with `runtime_mode="pyodide"`
-- **THEN** an inline classic script implementing the JavaScript loading controller SHALL appear immediately after the `#webcompy-loading` element
+#### Scenario: Controller present in generated HTML
+- **WHEN** a generated `index.html` is examined in default `runtime_mode="pyodide"`
+- **THEN** an inline classic script implementing the loading controller SHALL appear immediately after the `#webcompy-loading` element
 - **AND** the controller SHALL NOT be a module script
+
+#### Scenario: Controller present for both dev server and SSG output
+- **WHEN** HTML is produced by the dev server SSR handler or by `webcompy generate` in `runtime_mode="pyodide"`
+- **THEN** both outputs SHALL include the loading controller
 
 #### Scenario: JavaScript loading controller omitted and __wcp_js_gate installed in micropython-worker mode
 - **WHEN** HTML is generated with `runtime_mode="micropython-worker"`
