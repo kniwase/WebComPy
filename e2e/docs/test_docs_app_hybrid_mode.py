@@ -158,5 +158,152 @@ def test_docs_app_hybrid_worker_failure_shows_error_ui(browser, docs_server_url)
         expect(timeout_el).to_be_visible(timeout=20_000)
         reload_btn = err_page.locator("#webcompy-loading [data-wc-reload]")
         expect(reload_btn).to_be_visible()
+        substatus = err_page.locator("#webcompy-loading [data-wc-substatus]")
+        if substatus.count() > 0 and (substatus.text_content() or "").strip():
+            assert substatus.get_attribute("aria-hidden") is None
     finally:
         ctx.close()
+
+
+def test_docs_app_large_dom_server_and_cli_has_no_long_main_thread_freeze(browser, docs_server_url):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    try:
+        page = ctx.new_page()
+        failed_requests: list[tuple[int, str]] = []
+        console_errors: list[str] = []
+        page.on(
+            "response",
+            lambda res: failed_requests.append((res.status, res.url)) if res.status >= 400 else None,
+        )
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+        )
+        page.add_init_script(
+            """(() => {
+                window.__wcLongTasks = [];
+                if (typeof PerformanceObserver !== 'undefined') {
+                    try {
+                        new PerformanceObserver((list) => {
+                            for (const entry of list.getEntries()) {
+                                window.__wcLongTasks.push({
+                                    start: Math.round(entry.startTime),
+                                    duration: Math.round(entry.duration),
+                                });
+                            }
+                        }).observe({ type: 'longtask', buffered: true });
+                    } catch (_e) {}
+                }
+            })();"""
+        )
+        base = docs_server_url.rstrip("/")
+        page.goto(f"{base}/documents/api/server-and-cli/", wait_until="domcontentloaded", timeout=120_000)
+        page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
+        page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
+        expect(page.locator("article.prose h1")).to_be_visible(timeout=15_000)
+
+        metrics = page.evaluate(
+            """() => {
+                const tasks = window.__wcLongTasks || [];
+                const maxLongTaskMs = tasks.reduce((m, t) => Math.max(m, t.duration), 0);
+                const tbtMs = tasks.reduce((s, t) => s + Math.max(0, t.duration - 50), 0);
+                return {
+                    nodeCount: document.querySelectorAll('*').length,
+                    longTaskCount: tasks.length,
+                    maxLongTaskMs,
+                    tbtMs,
+                };
+            }"""
+        )
+        assert metrics["nodeCount"] > 5000, f"Expected large DOM on server-and-cli page, got {metrics}"
+        assert metrics["maxLongTaskMs"] < 1000, f"Main-thread Long Task regression on large DOM: {metrics}"
+        assert not failed_requests, f"Unexpected HTTP error responses: {failed_requests}"
+        assert not console_errors, f"Unexpected console errors: {console_errors}"
+    finally:
+        ctx.close()
+
+
+def test_docs_app_i18n_scroll_reset_popstate_toc_and_codeblock_copy(browser, docs_server_url):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    with contextlib.suppress(Exception):
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"])
+    try:
+        page = ctx.new_page()
+        failed_requests: list[tuple[int, str]] = []
+        console_errors: list[str] = []
+        page.on(
+            "response",
+            lambda res: failed_requests.append((res.status, res.url)) if res.status >= 400 else None,
+        )
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+        )
+
+        base = docs_server_url.rstrip("/")
+        page.goto(f"{base}/documents/advanced/i18n/", wait_until="domcontentloaded", timeout=120_000)
+        page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
+        page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
+        expect(page.locator("article.prose h1")).to_contain_text("Internationalization")
+
+        # 1. CodeBlock copy button updates UI feedback and reverts
+        copy_btn = page.locator("article.prose button.code-block-copy").first
+        expect(copy_btn).to_be_visible()
+        copy_btn.click()
+        expect(copy_btn).to_have_attribute("aria-label", "Copied to clipboard", timeout=10_000)
+        expect(copy_btn).to_have_attribute("data-copied", "true", timeout=10_000)
+        expect(copy_btn).to_have_text("Copied", timeout=10_000)
+        expect(copy_btn).to_have_text("Copy", timeout=10_000)
+        expect(copy_btn).to_have_attribute("data-copied", "false", timeout=10_000)
+
+        # 2. TOC anchor links scroll accurately to target headings
+        setup_toc = page.locator('.docs-toc a[href$="#setup"]').first
+        expect(setup_toc).to_be_visible()
+        setup_toc.click()
+        expect(page).to_have_url(re.compile(r"#setup$"))
+        page.wait_for_function("() => window.scrollY > 100", timeout=10_000)
+        setup_top = page.evaluate("() => document.getElementById('setup').getBoundingClientRect().top")
+        assert -20 <= setup_top <= 200, f"#setup heading not near viewport top: top={setup_top}"
+
+        next_steps_toc = page.locator('.docs-toc a[href$="#next-steps"]').first
+        expect(next_steps_toc).to_be_visible()
+        next_steps_toc.click()
+        expect(page).to_have_url(re.compile(r"#next-steps$"))
+        page.wait_for_function("() => window.scrollY > 1000", timeout=10_000)
+        next_steps_pos = page.evaluate(
+            """() => {
+                const top = document.getElementById('next-steps').getBoundingClientRect().top;
+                const atBottom = Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 4;
+                return { top, atBottom };
+            }"""
+        )
+        assert 0 <= next_steps_pos["top"] < 900 and (next_steps_pos["top"] <= 200 or next_steps_pos["atBottom"]), (
+            f"#next-steps heading not scrolled into view properly: {next_steps_pos}"
+        )
+
+        # 3. Scroll to bottom, click Next pager -> scrollY resets to 0; Back -> restores scroll
+        page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_timeout(150)
+        scroll_before = page.evaluate("() => Math.round(window.scrollY)")
+        assert scroll_before > 1000, f"Expected tall i18n page scrollY > 1000, got {scroll_before}"
+
+        next_link = page.locator(".docs-pager-next a").first
+        expect(next_link).to_be_visible()
+        next_link.click()
+        expect(page).not_to_have_url(re.compile(r"/documents/advanced/i18n"))
+        page.wait_for_function("() => Math.round(window.scrollY) === 0", timeout=10_000)
+
+        page.go_back()
+        expect(page).to_have_url(re.compile(r"/documents/advanced/i18n/?(?:#.*)?$"))
+        expect(page.locator("article.prose h1")).to_contain_text("Internationalization", timeout=15_000)
+        page.wait_for_function("() => window.scrollY > 1000", timeout=10_000)
+        restored_y = page.evaluate("() => Math.round(window.scrollY)")
+        assert abs(restored_y - scroll_before) < 400, (
+            f"Expected popstate scroll restore near {scroll_before}, got {restored_y}"
+        )
+
+        assert not failed_requests, f"Unexpected HTTP error responses: {failed_requests}"
+        assert not console_errors, f"Unexpected console errors: {console_errors}"
+    finally:
+        ctx.close()
+
