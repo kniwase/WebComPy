@@ -810,6 +810,15 @@
           workerPyConfig.lockFileURL = parentLockfileUrl;
         }
 
+        const loadingEl = document.getElementById("webcompy-loading");
+        if (loadingEl) {
+          loadingEl.style.inset = "auto";
+          loadingEl.style.top = "10px";
+          loadingEl.style.right = "12px";
+          loadingEl.style.background = "transparent";
+          loadingEl.style.pointerEvents = "none";
+        }
+
         if (appEl) {
           appEl.innerHTML =
             '<div id="hybrid-phase1-shell" style="font-family:system-ui,sans-serif;padding:16px;">' +

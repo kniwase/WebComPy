@@ -313,6 +313,15 @@ async def _connect_app_worker(
         runtime._proxies.append(app_err_proxy)
 
         loading.set_stage("runtime_download")
+        fetch_fn = getattr(win, "fetch", None)
+        if callable(fetch_fn):
+            resp_promise = gate.safe_call(win, "fetch", (resolved_url,))
+            resp = await await_js_promise(gate, resp_promise)
+            raw_ok = gate.safe_get(resp, "ok")
+            if not is_js_nullish(raw_ok, js_m) and not bool(raw_ok):
+                raw_status = gate.safe_get(resp, "status")
+                status_str = "" if is_js_nullish(raw_status, js_m) else str(raw_status)
+                raise RuntimeError(f"Failed to load App Worker script (HTTP {status_str})")
         app_worker = broker.spawn_raw_worker(resolved_url, merged_cfg)
         runtime._app_worker = app_worker
         gate.safe_set(app_worker, "onerror", app_err_proxy)

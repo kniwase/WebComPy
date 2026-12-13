@@ -36,3 +36,55 @@ def test_examples_hybrid_runtime_boots_mpy_and_p2p_workers(page, docs_page_on, a
 
     assert not [url for url in failed_requests if "/_demos/hybrid_runtime/" in url or "/_webcompy-" in url]
     expect(frame.get_by_text("Traceback")).to_have_count(0)
+
+
+def test_examples_hybrid_runtime_phase1_shell_and_rapid_ime_input(page, docs_page_on, assert_no_console_errors):
+    def _delay_worker(route):
+        resp = route.fetch()
+        body = "import time\ntime.sleep(4.0)\n" + resp.text()
+        route.fulfill(response=resp, body=body)
+
+    page.route("**/_demos/hybrid_runtime/_wc_app_worker.py", _delay_worker)
+    docs_page_on("/documents/examples/hybrid-runtime")
+
+    iframe_el = page.wait_for_selector('iframe[src*="hybrid_runtime"]', timeout=30_000)
+    assert iframe_el is not None
+    frame = iframe_el.content_frame()
+    assert frame is not None
+    p1_toggle = frame.locator("#hybrid-p1-toggle")
+    p1_panel = frame.locator("#hybrid-p1-panel")
+    p1_replay = frame.locator("#hybrid-p1-replay")
+
+    expect(p1_toggle).to_be_visible(timeout=30_000)
+    expect(p1_panel).to_be_hidden()
+    p1_toggle.click()
+    expect(p1_panel).to_be_visible(timeout=10_000)
+    p1_replay.click()
+
+    # Transition to Phase 2 once delayed worker finishes booting
+    expect(frame.locator("#hybrid-runtime-mode")).to_contain_text("MicroPython", timeout=_WORKER_TIMEOUT)
+
+    # Rapid typing + synthetic IME composition on controlled #hybrid-notes-input
+    notes_input = frame.locator("#hybrid-notes-input")
+    expect(notes_input).to_be_visible(timeout=30_000)
+    notes_input.fill("")
+    notes_input.click()
+    notes_input.press_sequentially("FastTyping12345", delay=15)
+    page.wait_for_timeout(400)
+    expect(notes_input).to_have_value("FastTyping12345")
+
+    notes_input.evaluate(
+        """(el) => {
+            el.focus();
+            el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+            el.value = 'にほんご';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'にほんご' }));
+            el.value = '日本語テスト';
+            el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語テスト' }));
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }"""
+    )
+    page.wait_for_timeout(400)
+    expect(notes_input).to_have_value("日本語テスト")
+
