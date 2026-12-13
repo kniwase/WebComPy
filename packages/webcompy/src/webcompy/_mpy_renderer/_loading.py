@@ -391,6 +391,7 @@ class LoadingController:
         if isinstance(message, str):
             text = message.strip()
             if text and self._substatus_el is not None:
+                self._gate.safe_call(self._substatus_el, "removeAttribute", ("aria-hidden",))
                 self._gate.safe_set(self._substatus_el, "textContent", text)
 
     def _detach_listener(self, target: object, event_name: str, proxy: object) -> None:

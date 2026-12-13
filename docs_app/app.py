@@ -48,6 +48,10 @@ def create_docs_app(*, is_dev: bool | None = None) -> WebComPyApp:
             "meta": meta,
             "link": [
                 {
+                    "rel": "icon",
+                    "href": "/favicon.ico",
+                },
+                {
                     "rel": "stylesheet",
                     "href": "/styles/components.css",
                 },

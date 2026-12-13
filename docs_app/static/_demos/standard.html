@@ -767,7 +767,35 @@
         console.error("Failed to resolve runtime configuration from parent config:", e);
       }
       if (!wheel || !/^\/_webcompy-app-package\//.test(wheel)) {
-        document.body.textContent = "Wheel URL not found.";
+        const loadingEl = document.getElementById("webcompy-loading");
+        if (loadingEl) {
+          loadingEl.style.display = "none";
+        }
+        const docsHref = app === "hybrid_runtime" ? "/documents/examples/hybrid-runtime/" : "/documents/examples/";
+        const card = document.createElement("div");
+        card.style.cssText =
+          "max-width:520px;margin:48px auto;padding:20px 24px;border:1px solid var(--color-border, #d0d7de);" +
+          "border-radius:10px;background:var(--color-bg-elevated, #f6f8fa);color:var(--color-fg, #1f2328);" +
+          "font-family:system-ui,-apple-system,sans-serif;line-height:1.6;";
+        const title = document.createElement("h2");
+        title.style.cssText = "margin:0 0 8px 0;font-size:18px;";
+        title.textContent = "Embedded WebComPy Demo";
+        const desc = document.createElement("p");
+        desc.style.cssText = "margin:0 0 12px 0;font-size:14px;";
+        desc.textContent =
+          "This demo iframe inherits its Python runtime configuration from the parent WebComPy documentation page. " +
+          "Open the documentation page to run it interactively.";
+        const link = document.createElement("a");
+        link.href = docsHref;
+        link.textContent = "Open in WebComPy Documentation";
+        link.style.cssText =
+          "display:inline-block;padding:8px 14px;border-radius:6px;background:var(--color-accent, #1f6feb);" +
+          "color:var(--color-on-accent, #ffffff);text-decoration:none;font-size:14px;font-weight:500;";
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(link);
+        document.body.innerHTML = "";
+        document.body.appendChild(card);
         return;
       }
       if (!isSafeCoreAssetUrl(coreJs)) {
