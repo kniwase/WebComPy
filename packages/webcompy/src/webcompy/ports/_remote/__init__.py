@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from webcompy.ports._remote._async_scheduler import WorkerAsyncSchedulerPort
+from webcompy.ports._remote._boot import run_app_worker
 from webcompy.ports._remote._custom_element import RemoteCustomElementPort
 from webcompy.ports._remote._dom import RemoteDOMEvent, RemoteDOMNode, RemoteDOMPort
 from webcompy.ports._remote._ffi import WorkerFFIPort
@@ -79,4 +80,5 @@ __all__ = [
     "parse_selector",
     "resolve_all",
     "resolve_first",
+    "run_app_worker",
 ]

@@ -505,6 +505,7 @@ def _build_prebuilt_asset_routes(
         {manifest.wheel_filename}
         | set(manifest.extra_wheel_filenames or ())
         | set(manifest.worker_dep_archives.values())
+        | ({manifest.mpy_wheel_filename} if manifest.mpy_wheel_filename else set())
     )
 
     async def send_app_package_file(request: Request) -> Response:
@@ -583,8 +584,13 @@ def _build_prebuilt_asset_routes(
     if base_url_stripped:
         asset_routes.append(Route(f"{base_url_stripped}/_webcompy-ui/{{filename:path}}", send_framework_ui_css))
 
-    if manifest.worker_scripts:
-        allowed_workers = frozenset(manifest.worker_scripts.values())
+    if manifest.worker_scripts or manifest.app_worker_script:
+        allowed_workers = frozenset(
+            (
+                *manifest.worker_scripts.values(),
+                *((manifest.app_worker_script,) if manifest.app_worker_script else ()),
+            )
+        )
 
         async def send_worker_script(request: Request) -> Response:
             filename = str(request.path_params.get("filename", ""))
@@ -793,6 +799,9 @@ def _build_prebuilt_serving_components(
         worker_packages=manifest.worker_packages if manifest.worker_packages else None,
         worker_dep_archives=manifest.worker_dep_archives if manifest.worker_dep_archives else None,
         worker_lockfile_url=worker_lockfile_url,
+        runtime_mode=manifest.runtime_mode,
+        mpy_wheel_filename=manifest.mpy_wheel_filename or None,
+        app_worker_script=manifest.app_worker_script or None,
     )
 
     hash_cache: list[str] = []

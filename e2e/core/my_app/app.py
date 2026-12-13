@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator, Iterator
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 
+from .hybrid_worker import hybrid_worker
 from .keys import E2E_ACCENT_STYLE, AppThemeKey
 from .layout import AppRoot
 from .router import router
@@ -52,6 +53,7 @@ app = WebComPyApp(
         ],
     ),
 )
+app.workers.register(hybrid_worker)
 app.provide(AppThemeKey, "app-dark-theme")
 app.append_style(E2E_ACCENT_STYLE)
 app.rpc.bind(add, _add)

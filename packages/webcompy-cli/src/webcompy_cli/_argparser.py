@@ -57,6 +57,12 @@ def _add_shared_build_args(parser: ArgumentParser) -> None:
         default=None,
         help="wheel bundling mode: 'bundled' (default) or 'split'",
     )
+    parser.add_argument(
+        "--runtime-mode",
+        choices=["pyodide", "micropython-worker"],
+        default=None,
+        help="client runtime topology: 'pyodide' (default) or 'micropython-worker'",
+    )
 
 
 def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock", "inspect"], dict[str, Any]]:
@@ -222,6 +228,7 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
                 ("--runtime-serving", args_dict.get("runtime_serving") is not None),
                 ("--standalone / --no-standalone", args_dict.get("standalone") is not None),
                 ("--wheel-mode", args_dict.get("wheel_mode") is not None),
+                ("--runtime-mode", args_dict.get("runtime_mode") is not None),
             ]
             for flag_name, is_set in incompatible:
                 if is_set:

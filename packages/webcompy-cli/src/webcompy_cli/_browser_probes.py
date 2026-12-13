@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import time
 from collections.abc import Callable
@@ -424,6 +425,8 @@ class DualRunSweepResult:
         duration_ms: Total sweep wall time in milliseconds.
         error: Infrastructure error message when the CPython side could not
             produce a report; ``None`` on a structurally complete sweep.
+        runtime_mode: Client runtime topology used for the PyScript side
+            (``"pyodide"`` or ``"micropython-worker"``).
 
     """
 
@@ -433,6 +436,7 @@ class DualRunSweepResult:
     pyscript_map: dict[str, str] = field(default_factory=dict)
     duration_ms: float = 0.0
     error: str | None = None
+    runtime_mode: str = "pyodide"
 
 
 def convert_cpython_id(nodeid: str, param_indices: dict[str, int]) -> str:
@@ -511,6 +515,7 @@ def write_dualrun_artifact(result: DualRunSweepResult, artifacts_dir: Path) -> P
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     path = artifacts_dir / _DUALRUN_ARTIFACT_NAME
     payload = {
+        "runtime_mode": result.runtime_mode,
         "eligible_count": result.eligible_count,
         "buckets": {name: sorted(ids) for name, ids in result.buckets.items()},
         "cpython_map": dict(sorted(result.cpython_map.items())),
@@ -529,6 +534,7 @@ def run_dualrun_sweep(
     driver: Any,
     artifacts_dir: Path | None = None,
     report_path: Path | None = None,
+    runtime_mode: str | None = None,
 ) -> DualRunSweepResult:
     """Execute the eligible subset under both interpreters and diff results.
 
@@ -546,16 +552,22 @@ def run_dualrun_sweep(
             ``<repo_root>/artifacts``.
         report_path: Where the CPython plugin writes its outcome JSON;
             defaults to a scratch file under ``<repo_root>/.tmp``.
+        runtime_mode: Client runtime topology used on the browser side
+            (``"pyodide"`` or ``"micropython-worker"``); defaults to
+            ``WEBCOMPY_BROWSER_RUNTIME_MODE`` or ``"pyodide"``.
 
     Returns:
         A :class:`DualRunSweepResult` describing the paired outcomes.
 
     """
     started = time.perf_counter()
+    resolved_runtime_mode = (
+        runtime_mode or os.environ.get("WEBCOMPY_BROWSER_RUNTIME_MODE", "pyodide").strip() or "pyodide"
+    )
     destination = artifacts_dir or repo_root / "artifacts"
     scratch = report_path or repo_root / ".tmp" / "dualrun-cpython.json"
     classification = classify_tests(repo_root)
-    result = DualRunSweepResult(eligible_count=len(classification.eligible))
+    result = DualRunSweepResult(eligible_count=len(classification.eligible), runtime_mode=resolved_runtime_mode)
     if not classification.eligible:
         result.duration_ms = (time.perf_counter() - started) * 1000
         write_dualrun_artifact(result, destination)

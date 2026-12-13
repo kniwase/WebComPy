@@ -112,6 +112,7 @@ class TestRunServerReloadDispatch:
             "runtime_serving": "local",
             "standalone": False,
             "wheel_mode": "split",
+            "runtime_mode": None,
         }
         assert _DEV_SERVER_ARGS_ENV not in os.environ
 
@@ -294,6 +295,7 @@ class TestCreateDevAsgiAppFactory:
                     "runtime_serving": "local",
                     "standalone": True,
                     "wheel_mode": "split",
+                    "runtime_mode": "micropython-worker",
                 }
             ),
         )
@@ -311,6 +313,7 @@ class TestCreateDevAsgiAppFactory:
         assert build_config.wasm_serving == "local"
         assert build_config.runtime_serving == "local"
         assert build_config.wheel_mode == "split"
+        assert build_config.runtime_mode == "micropython-worker"
         assert result is fake_asgi
 
     def test_imports_app_module_when_set(self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:

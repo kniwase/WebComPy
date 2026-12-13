@@ -7,7 +7,7 @@ The inspect CLI provides programmatic access to a running WebComPy application f
 ## Requirements
 
 ### Requirement: The inspect serve command shall launch a WebComPy app server as a subprocess on an auto-detected port
-The `webcompy inspect serve` command SHALL start a WebComPy application server by launching `webcompy start` as a background subprocess. When `--port 0` is specified (the default), `serve` SHALL find a free port before starting the subprocess and pass it to `webcompy start --port N`. The PID file SHALL use this pre-detected port. The command SHALL output JSON containing the `port`, `url`, and `pid` of the server process. The `--config` flag SHALL accept an import path to a `WebComPyBuildConfig` instance, following the same discovery rules as `webcompy start` (i.e., `discover_config()`). The `--dev` flag SHALL enable hot-reload mode. The `--runtime-serving` flag SHALL accept `"cdn"` or `"local"` and override `WebComPyBuildConfig.runtime_serving`.
+The `webcompy inspect serve` command SHALL start a WebComPy application server by launching `webcompy start` as a background subprocess. When `--port 0` is specified (the default), `serve` SHALL find a free port before starting the subprocess and pass it to `webcompy start --port N`. The PID file SHALL use this pre-detected port. The command SHALL output JSON containing the `port`, `url`, and `pid` of the server process. The `--config` flag SHALL accept an import path to a `WebComPyBuildConfig` instance, following the same discovery rules as `webcompy start` (i.e., `discover_config()`). The `--dev` flag SHALL enable hot-reload mode. The `--runtime-serving` flag SHALL accept `"cdn"` or `"local"` and override `WebComPyBuildConfig.runtime_serving`. The `--runtime-mode` flag SHALL accept `"pyodide"` or `"micropython-worker"` and override `WebComPyBuildConfig.runtime_mode`.
 
 #### Scenario: Starting a server with auto-detected port
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config`
@@ -27,6 +27,10 @@ The `webcompy inspect serve` command SHALL start a WebComPy application server b
 #### Scenario: Starting a server with runtime-serving override
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config --runtime-serving local`
 - **THEN** `runtime_serving` SHALL be `"local"` for the session
+
+#### Scenario: Starting a server with runtime-mode override
+- **WHEN** a developer runs `webcompy inspect serve --config my_app.config --runtime-mode micropython-worker`
+- **THEN** `runtime_mode` SHALL be `"micropython-worker"` for the session
 
 #### Scenario: Starting a server using default config discovery
 - **WHEN** a developer runs `webcompy inspect serve` without `--config`

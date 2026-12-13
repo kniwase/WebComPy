@@ -38,10 +38,11 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 | `--standalone` | flag | Enable standalone local asset serving (`serve_all_deps=True` plus local defaults) |
 | `--no-standalone` | flag | Disable standalone mode (CDN defaults) |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
+| `--runtime-mode` | `pyodide` or `micropython-worker` | Override `WebComPyBuildConfig.runtime_mode` (`pyodide` main thread default or hybrid MicroPython main thread + Pyodide App Worker) |
 | `--prebuilt [DIR]` | Build dir / `WEBCOMPY_PREBUILT_DIR` / config `prebuild_dir` | Serve prebuilt artifacts with O(1) manifest validation (`mode="prod"` only) |
 | `--no-serve-assets` | flag | Skip serving static/framework assets and pre-rendered HTML from Python (for CDN / edge offload with `--prebuilt`) |
 
-`--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--wheel-mode`). CLI flags override values read from `webcompy_config.py`.
+`--serve-all-deps` / `--no-serve-all-deps` are mutually exclusive, as are `--standalone` / `--no-standalone`. `--prebuilt` cannot be combined with `--dev` or build-time options (`--standalone`, `--no-standalone`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--wheel-mode`, `--runtime-mode`). CLI flags override values read from `webcompy_config.py`.
 
 When the app registers Web Workers with `entrypoint=`, `start` (without `--prebuilt`) validates each entrypoint at startup and serves the generated bootstrap scripts at `/_webcompy-worker/`. An invalid entrypoint stops the server with an error instead of failing later in the browser. Entrypoints that belong to an external `package_path` worker package are validated by reading their source, which rejects missing attributes and import-time `run_worker()` calls without importing the worker's dependencies. In dev mode, edits inside an external worker package directory reload the server just like edits to the application package.
 
@@ -60,6 +61,7 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 | `--standalone` | flag | Enable standalone local asset serving |
 | `--no-standalone` | flag | Disable standalone mode |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
+| `--runtime-mode` | `pyodide` or `micropython-worker` | Override `WebComPyBuildConfig.runtime_mode` |
 
 ### `init`
 
@@ -81,6 +83,7 @@ Materializes wheels, PyScript runtime assets (when standalone), package resource
 | `--wasm-serving` | From config | Override where WASM wheels load from (`"cdn"` or `"local"`) |
 | `--runtime-serving` | From config | Override where PyScript and Pyodide runtime files load from (`"cdn"` or `"local"`) |
 | `--wheel-mode` | From config (`"bundled"`) | Package core framework together with app (`"bundled"`) or separately (`"split"`) |
+| `--runtime-mode` | From config (`"pyodide"`) | Override `WebComPyBuildConfig.runtime_mode` (`"pyodide"` or `"micropython-worker"`) |
 
 ### `lock`
 
@@ -107,12 +110,12 @@ Per-worker dependencies from `WebComPyBuildConfig.workers` are locked in the `"w
 
 | Subcommand | Positional args | Options | Description |
 |---|---|---|---|
-| `serve` | — | `--source` (`app` or `ssg`), `--dist`, `--config`, `--dev`, `--port`, `--runtime-serving` | Start an app server or static file server for `dist/` |
+| `serve` | — | `--source` (`app` or `ssg`), `--dist`, `--config`, `--dev`, `--port`, `--runtime-serving`, `--runtime-mode` | Start an app server or static file server for `dist/` |
 | `stop` | `port` (`int`) | `--timeout` (`int`, default `10`) | Send SIGTERM (then SIGKILL after timeout) and remove `.pid`/`.log` files |
 
 Constraints enforced by `inspect serve`:
 
-- `--source=ssg` requires `--dist <dir>` and disallows `--dev` and `--runtime-serving`.
+- `--source=ssg` requires `--dist <dir>` and disallows `--dev`, `--runtime-serving`, and `--runtime-mode`.
 - `--source=app` disallows `--dist`.
 - `--port 0` automatically binds an ephemeral free TCP port.
 

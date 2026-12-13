@@ -725,3 +725,55 @@ def make_worker_deps_zip(
     hash_version = f"0+sha.{digest}"
     zip_path = dest / get_zip_filename(dist_name, hash_version)
     return _write_zip_archive(zip_path, payload_entries)
+
+
+_MPY_PACKAGE_STUB_INIT = b'"""MicroPython main-thread package stub."""\n'
+
+
+def make_mpy_renderer_zip(
+    webcompy_package_dir: pathlib.Path,
+    dest: pathlib.Path,
+) -> pathlib.Path:
+    """Build a deterministic zip archive bundling only ``webcompy._mpy_renderer``.
+
+    Excludes the full CPython/Pyodide ``webcompy/__init__.py`` (which uses
+    ``from __future__ import annotations`` and ``typing`` imports unsupported on
+    MicroPython), replacing it with a minimal MicroPython-safe package stub so
+    main-thread `<script type="mpy">` boots with minimal download overhead.
+
+    Args:
+        webcompy_package_dir: Root directory of the ``webcompy`` package.
+        dest: Output directory where ``webcompy_mpy-0+sha.<hash8>.zip`` will be
+            written.
+
+    Returns:
+        Path to the created ``webcompy_mpy-0+sha.<hash8>.zip`` archive.
+
+    Raises:
+        FileNotFoundError: If ``webcompy_package_dir / "_mpy_renderer"`` does
+            not exist.
+
+    """
+    mpy_dir = webcompy_package_dir / "_mpy_renderer"
+    if not mpy_dir.is_dir():
+        raise FileNotFoundError(f"Missing MicroPython renderer directory: {mpy_dir}")
+
+    payload_entries: list[tuple[str, bytes]] = [
+        ("webcompy/__init__.py", _MPY_PACKAGE_STUB_INIT),
+    ]
+    for root, dirs, filenames in os.walk(mpy_dir):
+        root_path = pathlib.Path(root)
+        dirs[:] = sorted(d for d in dirs if not _is_excluded_dir(root_path / d, mpy_dir))
+        for filename in sorted(filenames):
+            if not filename.endswith(".py"):
+                continue
+            filepath = root_path / filename
+            rel_posix = filepath.relative_to(mpy_dir).as_posix()
+            payload_entries.append((f"webcompy/_mpy_renderer/{rel_posix}", filepath.read_bytes()))
+
+    payload_entries.sort(key=lambda item: item[0])
+    dist_name = _normalize_name("webcompy_mpy")
+    digest = _compute_canonical_zip_hash(dist_name, payload_entries)
+    hash_version = f"0+sha.{digest}"
+    zip_path = dest / get_zip_filename(dist_name, hash_version)
+    return _write_zip_archive(zip_path, payload_entries)

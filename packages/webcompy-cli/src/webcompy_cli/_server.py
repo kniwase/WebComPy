@@ -358,6 +358,10 @@ def create_asgi_app(
         worker_packages=artifacts.worker_packages,
         worker_dep_archives=artifacts.worker_dep_archives,
         worker_lockfile_url=artifacts.worker_lockfile_url,
+        runtime_mode=artifacts.runtime_mode,
+        mpy_wheel_filename=artifacts.mpy_wheel_filename,
+        app_worker_script=artifacts.app_worker_script,
+        app_var=build_config.app_var,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML
@@ -461,6 +465,13 @@ def _apply_cli_overrides(build_config: WebComPyBuildConfig, args: dict[str, Any]
     wheel_mode = args.get("wheel_mode")
     if wheel_mode is not None:
         build_config.wheel_mode = wheel_mode
+    runtime_mode = args.get("runtime_mode")
+    if runtime_mode is not None:
+        if runtime_mode not in ("pyodide", "micropython-worker"):
+            raise WebComPyException(
+                f"Invalid runtime_mode: {runtime_mode!r}. Valid values: 'pyodide', 'micropython-worker'"
+            )
+        build_config.runtime_mode = runtime_mode
     build_config.resolve_standalone()
 
 
@@ -548,6 +559,7 @@ def run_server(app: WebComPyApp | None = None):
             ("--runtime-serving", args.get("runtime_serving") is not None),
             ("--standalone / --no-standalone", args.get("standalone") is not None),
             ("--wheel-mode", args.get("wheel_mode") is not None),
+            ("--runtime-mode", args.get("runtime_mode") is not None),
         ]
         for flag_name, is_set in incompatible:
             if is_set:
@@ -591,6 +603,7 @@ def run_server(app: WebComPyApp | None = None):
                 "runtime_serving": args.get("runtime_serving"),
                 "standalone": args.get("standalone"),
                 "wheel_mode": args.get("wheel_mode"),
+                "runtime_mode": args.get("runtime_mode"),
             }
             prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
             os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
