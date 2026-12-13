@@ -467,11 +467,49 @@
         writeClipboard: (t, cb) => {
           try {
             const s = String(t == null ? "" : t);
+            const fallbackCopy = () => {
+              try {
+                const prev = document.activeElement;
+                const ta = document.createElement("textarea");
+                ta.value = s;
+                ta.setAttribute("readonly", "");
+                ta.style.position = "fixed";
+                ta.style.top = "-9999px";
+                ta.style.opacity = "0";
+                const host = document.body || document.documentElement;
+                if (!host) return false;
+                host.appendChild(ta);
+                ta.select();
+                let ok = false;
+                try {
+                  ok = !!(document.execCommand && document.execCommand("copy"));
+                } catch (_e) {
+                  ok = false;
+                }
+                ta.remove();
+                if (prev && typeof prev.focus === "function") {
+                  try {
+                    prev.focus();
+                  } catch (_e) {}
+                }
+                return ok;
+              } catch (_e) {
+                return false;
+              }
+            };
             if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
               navigator.clipboard.writeText(s).then(
                 () => cb(true, null),
-                (e) => cb(false, e && e.message !== void 0 ? String(e.message) : String(e))
+                (e) => {
+                  if (fallbackCopy()) {
+                    cb(true, null);
+                  } else {
+                    cb(false, e && e.message !== void 0 ? String(e.message) : String(e));
+                  }
+                }
               );
+            } else if (fallbackCopy()) {
+              cb(true, null);
             } else {
               cb(false, "Clipboard API unavailable");
             }

@@ -128,6 +128,9 @@ class PatchApplier:
         self._ce_microtask_proxies = []
         self._ce_cb_proxy = None
         self._applying_attr_nid = None
+        self._composing_nodes = {}
+        self._recent_input_values = {}
+        self._doc_comp_listeners = []
 
         if "__head__" not in self._children_ids:
             self._children_ids["__head__"] = []
@@ -137,6 +140,43 @@ class PatchApplier:
             body_el = _try_get(self._gate, doc, "body", None)
             if not is_js_nullish(body_el, self._js):
                 self._nodes["__body__"] = body_el
+        if not is_js_nullish(doc, self._js):
+            self._attach_composition_listeners()
+
+    def _attach_composition_listeners(self) -> None:
+        def _on_comp_start(event: object) -> None:
+            if self._disposed:
+                return
+            nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
+            if nid is not None:
+                self._composing_nodes[str(nid)] = True
+
+        def _on_comp_end(event: object) -> None:
+            if self._disposed:
+                return
+            nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
+            if nid is not None:
+                self._composing_nodes.pop(str(nid), None)
+
+        def _on_blur(event: object) -> None:
+            if self._disposed:
+                return
+            nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
+            if nid is not None:
+                self._composing_nodes.pop(str(nid), None)
+                self._recent_input_values.pop(str(nid), None)
+
+        for ev_name, fn in (
+            ("compositionstart", _on_comp_start),
+            ("compositionend", _on_comp_end),
+            ("blur", _on_blur),
+        ):
+            proxy = self._gate.create_proxy(fn)
+            try:
+                self._gate.safe_call(self._doc, "addEventListener", (ev_name, proxy, True))
+                self._doc_comp_listeners.append((ev_name, proxy))
+            except Exception:
+                self._gate.destroy_proxy(proxy)
 
     @property
     def errors(self) -> list:
@@ -238,6 +278,8 @@ class PatchApplier:
         for nid in ids:
             self._detach_node_listeners(nid)
             self._detach_ce_binding_for_node(nid)
+            self._composing_nodes.pop(nid, None)
+            self._recent_input_values.pop(nid, None)
             self._children_ids.pop(nid, None)
             self._parent_of.pop(nid, None)
             if nid not in ("__head__", "__body__", "__doc__", "__win__"):
@@ -676,6 +718,18 @@ class PatchApplier:
             prop = str(op[2])
             val = op[3]
             node = self._require_node(nid)
+            if prop == "value":
+                if nid in self._composing_nodes:
+                    return
+                active_el = _try_get(self._gate, self._doc, "activeElement", None)
+                if not is_js_nullish(active_el, self._js) and self._gate.same_js(active_el, node):
+                    val_str = "" if val is None else str(val)
+                    cur_val = _try_get(self._gate, node, "value", None)
+                    if not is_js_nullish(cur_val, self._js) and str(cur_val) == val_str:
+                        return
+                    recent = self._recent_input_values.get(nid)
+                    if isinstance(recent, list) and val_str in recent:
+                        return
             self._gate.safe_set(node, prop, val)
             return
 
@@ -728,6 +782,15 @@ class PatchApplier:
                     _try_call(self._gate, event, "stopPropagation", ())
                 resolved_tid = self._resolve_event_target_id(event, target_id)
                 payload = self._capture_event_payload(event, target, capture_props)
+                if event_type == "input" and "value" in payload:
+                    rec_nid = str(resolved_tid) if resolved_tid is not None else target_id
+                    recent_list = self._recent_input_values.get(rec_nid)
+                    if not isinstance(recent_list, list):
+                        recent_list = []
+                        self._recent_input_values[rec_nid] = recent_list
+                    recent_list.append(str(payload["value"]))
+                    if len(recent_list) > 16:
+                        del recent_list[:-16]
                 active_el = _try_get(self._gate, self._doc, "activeElement", None)
                 active_id = self._resolve_node_id(active_el)
                 if active_id is not None:
@@ -990,3 +1053,9 @@ class PatchApplier:
         if self._ce_cb_proxy is not None:
             self._gate.destroy_proxy(self._ce_cb_proxy)
             self._ce_cb_proxy = None
+        for ev_name, proxy in self._doc_comp_listeners:
+            _try_call(self._gate, self._doc, "removeEventListener", (ev_name, proxy, True))
+            self._gate.destroy_proxy(proxy)
+        self._doc_comp_listeners.clear()
+        self._composing_nodes.clear()
+        self._recent_input_values.clear()
