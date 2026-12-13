@@ -992,3 +992,150 @@ async def test_hybrid_runtime_demo_runs_worker_pipeline_and_storage_and_rect():
             await scheduler.drain()
             rect_el = result.find_by_attribute("id", "hybrid-rect-output")
             assert rect_el is not None and (rect_el.textContent or "") != "Not measured yet."
+
+
+def test_standard_html_hybrid_manifest_contract_with_phase1_runtime():
+    import json
+    import re
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from webcompy._mpy_renderer._gate import JsGate
+    from webcompy._mpy_renderer._phase1 import Phase1ManifestRuntime
+
+    standard_html = Path(__file__).resolve().parents[1] / "docs_app" / "static" / "_demos" / "standard.html"
+    src = standard_html.read_text(encoding="utf-8")
+
+    match = re.search(r"const\s+manifest\s*=\s*(\{[\s\S]*?\n\s*\});", src)
+    assert match is not None, "Could not locate HYBRID_APPS manifest literal in standard.html"
+    raw_js = match.group(1)
+    # Replace JS variable references with dummy JSON so the manifest literal parses as JSON
+    normalized = re.sub(r"\bworkerPyConfig\b", "{}", raw_js)
+    normalized = re.sub(r"([{\[,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:", r'\1"\2":', normalized)
+    normalized = re.sub(r",(\s*[}\]])", r"\1", normalized)
+    manifest = json.loads(normalized)
+
+    class _MiniNode:
+        def __init__(self, tag: str) -> None:
+            self.tagName = tag.upper()
+            self.attrs: dict[str, str] = {}
+            self.listeners: dict[str, list[Any]] = {}
+
+        def setAttribute(self, name: str, val: str) -> None:
+            self.attrs[name] = str(val)
+
+        def removeAttribute(self, name: str) -> None:
+            self.attrs.pop(name, None)
+
+        def hasAttribute(self, name: str) -> bool:
+            return name in self.attrs
+
+        def addEventListener(self, ev_type: str, fn: Any, _capture: bool = False) -> None:
+            self.listeners.setdefault(ev_type, []).append(fn)
+
+        def removeEventListener(self, ev_type: str, fn: Any, _capture: bool = False) -> None:
+            lst = self.listeners.get(ev_type, [])
+            if fn in lst:
+                lst.remove(fn)
+
+        def click(self) -> None:
+            ev = SimpleNamespace(type="click", target=self)
+            for fn in list(self.listeners.get("click", [])):
+                fn(ev)
+
+    panel = _MiniNode("div")
+    toggle_btn = _MiniNode("button")
+    replay_btn = _MiniNode("button")
+    nodes = {"p1-panel": panel, "p1-toggle": toggle_btn, "p1-replay": replay_btn}
+    win = SimpleNamespace(
+        __wcp_js_gate=SimpleNamespace(
+            isNullish=lambda v: v is None,
+            call=lambda obj, prop, args=(): [True, getattr(obj, prop)(*(args or ())), "", ""],
+            set=lambda obj, prop, val: [True, setattr(obj, prop, val), "", ""],
+            get=lambda obj, prop: [True, getattr(obj, prop, None), "", ""],
+            construct=lambda ctor, args=(): [True, ctor(*(args or ())), "", ""],
+            same=lambda a, b: a is b,
+        )
+    )
+    fake_js = SimpleNamespace(window=win, document=SimpleNamespace(), undefined=object(), null=object())
+    gate = JsGate(js_mod=fake_js)
+
+    rt = Phase1ManifestRuntime(fake_js.document, gate, nodes, manifest=manifest)
+    rt.start()
+    assert panel.hasAttribute("hidden") is True
+    assert rt.get_local_states()["inspector_hidden"] is True
+
+    toggle_btn.click()
+    assert panel.hasAttribute("hidden") is False
+    assert rt.get_local_states()["inspector_hidden"] is False
+
+    toggle_btn.click()
+    assert panel.hasAttribute("hidden") is True
+    assert rt.get_local_states()["inspector_hidden"] is True
+
+    replay_btn.click()
+    queued = rt.drain_replay_queue()
+    assert len(queued) == 1
+    assert queued[0][0] == "p1-replay"
+    assert queued[0][1] == "click"
+    rt.detach_all()
+
+
+def test_standard_html_js_gate_parity_with_server_html():
+    import re
+    from pathlib import Path
+
+    from webcompy_server._html import _WCP_JS_GATE_SCRIPT
+
+    server_methods = set(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*:\s*function\s*\(", _WCP_JS_GATE_SCRIPT))
+    assert server_methods, "Expected JS gate methods in _WCP_JS_GATE_SCRIPT"
+
+    standard_html = Path(__file__).resolve().parents[1] / "docs_app" / "static" / "_demos" / "standard.html"
+    src = standard_html.read_text(encoding="utf-8")
+    gate_match = re.search(r"window\.__wcp_js_gate\s*=\s*\{([\s\S]*?)\n      \};", src)
+    assert gate_match is not None, "Could not locate window.__wcp_js_gate in standard.html"
+    demo_methods = set(re.findall(r"^\s{8}([A-Za-z_][A-Za-z0-9_]*)\s*:\s*\(", gate_match.group(1), re.MULTILINE))
+
+    missing = server_methods - demo_methods
+    assert not missing, f"standard.html installWcpJsGate is missing methods from _WCP_JS_GATE_SCRIPT: {missing}"
+
+
+def test_docs_immutable_cache_headers_only_target_hashed_paths():
+    import re
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    headers_path = repo_root / "docs_app" / "static" / "_headers"
+    allowed_immutable_prefixes = (
+        "/_webcompy-assets/",
+        "/_webcompy-app-package/",
+        "/_webcompy-resource/",
+        "/_webcompy-worker/",
+    )
+
+    current_path: str | None = None
+    for raw_line in headers_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not raw_line.startswith((" ", "\t")):
+            current_path = line
+            continue
+        if "immutable" in line.lower():
+            assert current_path is not None
+            assert current_path.startswith(allowed_immutable_prefixes), (
+                f"Unhashed path {current_path!r} in docs_app/static/_headers must not use immutable caching"
+            )
+
+    config_path = repo_root / "docs_app" / "webcompy_config.py"
+    config_src = config_path.read_text(encoding="utf-8")
+    for route_match in re.finditer(r"StaticRoute\(([\s\S]*?)\)", config_src):
+        body = route_match.group(1)
+        if "immutable" in body.lower():
+            path_match = re.search(r'path\s*=\s*["\']([^"\']+)["\']', body)
+            assert path_match is not None
+            route_path = path_match.group(1)
+            assert route_path.startswith(allowed_immutable_prefixes) or re.search(
+                r"-[0-9a-f]{8,}\.", route_path
+            ), f"StaticRoute {route_path!r} must not use immutable caching without a content hash"
+

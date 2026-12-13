@@ -345,6 +345,13 @@ class _FakeDocument:
             if not (item[0] == event_type and item[1] is listener and item[2] == bool(capture))
         ]
 
+    def dispatch(self, event: _FakeEvent) -> None:
+        if getattr(event, "target", None) is None:
+            event.target = self  # type: ignore[attr-defined]
+        for ev_type, listener, _capture in list(self._listeners):
+            if ev_type == event.type:
+                listener(event)
+
 
 class _FakeLocation:
     def __init__(self) -> None:
@@ -2888,3 +2895,281 @@ def test_build_plan_beta_snapshot_fast_gate_and_csp_clean_script() -> None:
     assert snap["nodes"]["m1"] is mount
     assert snap["hydration_data"] == '{"signals":{}}'
     assert snap["_js_snap"] is js_snap
+
+
+def test_boot_shows_loading_error_ui_on_worker_connect_failure_and_keeps_reload_active() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        doc = fake_js.document
+        win = fake_js.window
+        reload_calls: list[str] = []
+        win.location = types.SimpleNamespace(
+            href="http://127.0.0.1:8080/",
+            origin="http://127.0.0.1:8080",
+            pathname="/",
+            search="",
+            hash="",
+            reload=lambda: reload_calls.append("reloaded"),
+        )
+
+        loading_root = _FakeDOMNode(1, "div", attrs={"id": "webcompy-loading"}, owner_doc=doc)
+        substatus_el = _FakeDOMNode(1, "div", attrs={"data-wc-substatus": ""}, owner_doc=doc)
+        timeout_el = _FakeDOMNode(1, "div", attrs={"data-wc-timeout": ""}, owner_doc=doc)
+        reload_el = _FakeDOMNode(1, "button", attrs={"data-wc-reload": ""}, owner_doc=doc)
+        timeout_el.appendChild(reload_el)
+        loading_root.appendChild(substatus_el)
+        loading_root.appendChild(timeout_el)
+        doc.body.appendChild(loading_root)
+
+        manifest = {"v": 1, "app_worker": {"script": "/missing_worker.py", "config": {}}}
+        manifest_script = _FakeDOMNode(1, "script", attrs={"id": "wc-manifest", "type": "application/json"}, owner_doc=doc)
+        manifest_script.textContent = json.dumps(manifest)
+        doc.body.appendChild(manifest_script)
+
+        fake_js.MessageChannel = _FakeMessageChannel
+        fake_js.URL = _FakeURL
+        win.MessageChannel = _FakeMessageChannel
+        win.URL = _FakeURL
+
+        def _failing_factory(_url: str, _opts: Any) -> Any:
+            raise RuntimeError("Worker 404 failed")
+
+        with pytest.raises(RuntimeError, match="Worker 404 failed"):
+            await boot_hybrid_main(
+                js_mod=fake_js,
+                worker_factory=_failing_factory,
+            )
+
+        assert timeout_el.hidden is False
+        assert "Worker 404 failed" in substatus_el.textContent
+        reload_el.dispatch(_FakeEvent("click"))
+        assert reload_calls == ["reloaded"]
+
+    asyncio.run(_run())
+
+
+def test_boot_shows_loading_error_ui_immediately_on_pre_hydration_worker_error_and_pagehide_disposes() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        doc = fake_js.document
+        win = fake_js.window
+        reload_calls: list[str] = []
+        win.location = types.SimpleNamespace(
+            href="http://127.0.0.1:8080/",
+            origin="http://127.0.0.1:8080",
+            pathname="/",
+            search="",
+            hash="",
+            reload=lambda: reload_calls.append("reloaded"),
+        )
+
+        loading_root = _FakeDOMNode(1, "div", attrs={"id": "webcompy-loading"}, owner_doc=doc)
+        timeout_el = _FakeDOMNode(1, "div", attrs={"data-wc-timeout": ""}, owner_doc=doc)
+        reload_el = _FakeDOMNode(1, "button", attrs={"data-wc-reload": ""}, owner_doc=doc)
+        timeout_el.appendChild(reload_el)
+        loading_root.appendChild(timeout_el)
+        doc.body.appendChild(loading_root)
+
+        ch = _FakeMessageChannel()
+        port1, port2 = ch.port1, ch.port2
+        rt = await boot_hybrid_main(js_mod=fake_js, app_port=port1)
+        assert timeout_el.hidden is True
+
+        port2.postMessage({"type": "worker_error", "error": "ImportError: broken app"})
+        await asyncio.sleep(0)
+        assert timeout_el.hidden is False
+        assert "ImportError: broken app" in rt.worker_errors
+        reload_el.dispatch(_FakeEvent("click"))
+        assert reload_calls == ["reloaded"]
+
+        persisted_ev = _FakeEvent("pagehide")
+        persisted_ev.persisted = True  # type: ignore[attr-defined]
+        win.dispatch(persisted_ev)
+        assert rt._disposed is False
+
+        unload_ev = _FakeEvent("pagehide")
+        unload_ev.persisted = False  # type: ignore[attr-defined]
+        win.dispatch(unload_ev)
+        assert rt._disposed is True
+
+    asyncio.run(_run())
+
+
+def test_patch_applier_key_conditional_prevent_default_and_active_element() -> None:
+    from webcompy.ports._remote._dom import RemoteDOMPort
+    from webcompy.ports._remote._host import RemoteHostPort
+    from webcompy.ports._remote._protocol import op_add_listener
+    from webcompy.ports._remote._transport import RemoteTransport
+
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    gate = JsGate(js_mod=fake_js)
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate)
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        snap["nodes"],
+        doc,
+        fake_js.window,
+        gate,
+        sent.append,
+        children_ids=snap["children_ids"],
+        parent_of=snap["parent_of"],
+    )
+
+    ops = [
+        ["cr", "w1", "div"],
+        ["cr", "w2", "input"],
+        ["cr", "w3", "button"],
+        ["ins", "__body__", "w1", None],
+        ["ins", "w1", "w2", None],
+        ["ins", "w1", "w3", None],
+        op_add_listener(
+            "__doc__",
+            "keydown",
+            0,
+            "h_doc",
+            (),
+            prevent_keys=[
+                {"key": "k", "ctrl_or_meta": True},
+                {"key": "/", "ignore_editable": True},
+            ],
+        ),
+        op_add_listener(
+            "w1",
+            "keydown",
+            0,
+            "h_trap",
+            (),
+            prevent_keys=[{"key": "Tab", "trap_container": True}],
+        ),
+    ]
+    assert applier.apply_batch(1, encode_patch_jsonl(ops)) == len(ops)
+    assert applier.errors == []
+
+    modal = snap["nodes"]["w1"]
+    inp = snap["nodes"]["w2"]
+    btn = snap["nodes"]["w3"]
+    modal.querySelectorAll = lambda _sel: [inp, btn]
+
+    # Ctrl+k prevented, plain k not prevented
+    ev_ctrl_k = _FakeEvent("keydown", key="k")
+    ev_ctrl_k.ctrlKey = True  # type: ignore[attr-defined]
+    doc.activeElement = btn
+    doc.dispatch(ev_ctrl_k)
+    assert ev_ctrl_k.prevent_called is True
+    assert sent[-1]["ev"]["active_element_id"] == "w3"
+    assert sent[-1]["ev"]["active_editable"] is False
+
+    ev_plain_k = _FakeEvent("keydown", key="k")
+    doc.dispatch(ev_plain_k)
+    assert ev_plain_k.prevent_called is False
+
+    # '/' prevented when non-editable, NOT prevented when input is focused
+    ev_slash_ok = _FakeEvent("keydown", key="/")
+    doc.activeElement = btn
+    doc.dispatch(ev_slash_ok)
+    assert ev_slash_ok.prevent_called is True
+
+    ev_slash_inp = _FakeEvent("keydown", key="/")
+    ev_slash_inp.target = inp
+    doc.activeElement = inp
+    doc.dispatch(ev_slash_inp)
+    assert ev_slash_inp.prevent_called is False
+    assert sent[-1]["ev"]["target_editable"] is True
+    assert sent[-1]["ev"]["active_editable"] is True
+
+    # Tab trap_container: not prevented on inp (forward), prevented on btn (forward), prevented on inp (shift)
+    doc.activeElement = inp
+    ev_tab_mid = _FakeEvent("keydown", key="Tab")
+    modal.dispatch(ev_tab_mid)
+    assert ev_tab_mid.prevent_called is False
+
+    doc.activeElement = btn
+    ev_tab_last = _FakeEvent("keydown", key="Tab")
+    modal.dispatch(ev_tab_last)
+    assert ev_tab_last.prevent_called is True
+
+    doc.activeElement = inp
+    ev_shift_tab_first = _FakeEvent("keydown", key="Tab")
+    ev_shift_tab_first.shiftKey = True  # type: ignore[attr-defined]
+    modal.dispatch(ev_shift_tab_first)
+    assert ev_shift_tab_first.prevent_called is True
+
+    # RemoteDOMPort + RemoteHostPort document.activeElement sync
+    class _NoopTransport(RemoteTransport):
+        def send_patch(self, batch_id: int, jsonl: str) -> None:
+            pass
+
+        def send_control(self, message: dict[str, Any], *, transfer: list[Any] | None = None) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+    dom_port = RemoteDOMPort(_NoopTransport())
+    host_port = RemoteHostPort(dom_port)
+    r_btn = dom_port.create_element("button")
+    seen_active: list[Any] = []
+    dom_port.add_document_event_listener(
+        "keydown",
+        lambda _ev: seen_active.append(host_port.create_js_global_getter("document")().activeElement),
+    )
+    hid = next(iter(dom_port._listeners_by_hid))
+    dom_port.dispatch_event(hid, "__doc__", {"type": "keydown", "key": "Tab", "active_element_id": r_btn._id})
+    assert seen_active == [r_btn]
+    applier.dispose()
+
+
+def test_patch_applier_ime_composition_and_rapid_typing_guard() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    gate = JsGate(js_mod=fake_js)
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate)
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        snap["nodes"],
+        doc,
+        fake_js.window,
+        gate,
+        sent.append,
+        children_ids=snap["children_ids"],
+        parent_of=snap["parent_of"],
+    )
+
+    ops = [
+        ["cr", "w1", "input"],
+        ["ins", "__body__", "w1", None],
+        ["on", "w1", "input", 0, "h_in", ["value"]],
+    ]
+    assert applier.apply_batch(1, encode_patch_jsonl(ops)) == len(ops)
+    inp = snap["nodes"]["w1"]
+    doc.activeElement = inp
+
+    # Rapid typing: user types 'a', 'ab', 'abc'; stale echo 'a' must not rewind 'abc'
+    for typed in ("a", "ab", "abc"):
+        inp.value = typed
+        inp.dispatch(_FakeEvent("input"))
+    assert applier.apply_batch(2, json.dumps(["pr", "w1", "value", "a"])) == 1
+    assert inp.value == "abc"
+
+    # IME composition: pr(value) ignored while composing, allowed after compositionend + blur
+    comp_start = _FakeEvent("compositionstart")
+    comp_start.target = inp
+    doc.dispatch(comp_start)
+    inp.value = "にほん"
+    assert applier.apply_batch(3, json.dumps(["pr", "w1", "value", "reset-during-ime"])) == 1
+    assert inp.value == "にほん"
+
+    comp_end = _FakeEvent("compositionend")
+    comp_end.target = inp
+    doc.dispatch(comp_end)
+    inp.value = "日本"
+    blur_ev = _FakeEvent("blur")
+    blur_ev.target = inp
+    doc.dispatch(blur_ev)
+    doc.activeElement = None
+
+    assert applier.apply_batch(4, json.dumps(["pr", "w1", "value", "cleared"])) == 1
+    assert inp.value == "cleared"
+    applier.dispose()
+
