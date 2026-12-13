@@ -102,8 +102,8 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
 
     _register_before_destroy_chained(_on_destroy)
 
-    def _set_copied_state(is_copied: bool) -> None:
-        btn_node = btn_ref._node
+    def _set_copied_state(is_copied: bool, target_node: Any = None, dom_port: Any = None) -> None:
+        btn_node = btn_ref._node if btn_ref._node is not None else target_node
         if btn_node is None or destroyed[0]:
             return
         if is_copied:
@@ -114,20 +114,22 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
             btn_node.setAttribute("aria-label", "Copy code")
             btn_node.setAttribute("data-copied", "false")
             btn_node.textContent = "Copy"
+        if dom_port is not None and hasattr(dom_port, "flush"):
+            dom_port.flush()
 
-    async def _finalize(promise: Any, gen: int) -> None:
+    async def _finalize(promise: Any, gen: int, target_node: Any, dom_port: Any) -> None:
         if promise is not None and hasattr(promise, "__await__"):
             try:
                 await promise
             except Exception:
                 if not destroyed[0] and reset_gen[0] == gen:
-                    _set_copied_state(False)
+                    _set_copied_state(False, target_node, dom_port)
                 return
         await asyncio.sleep(1.5)
         if not destroyed[0] and reset_gen[0] == gen:
-            _set_copied_state(False)
+            _set_copied_state(False, target_node, dom_port)
 
-    def _on_copy(_ev: Any) -> None:
+    def _on_copy(ev: Any) -> None:
         code_text = (
             _resolve_code(initial_code) if isinstance(initial_code, SignalBase) else _resolve_static(initial_code)
         )
@@ -146,10 +148,14 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
         if scheduler is None:
             return
-        _set_copied_state(True)
+        from webcompy.ports._keys import DOM_PORT_KEY
+
+        dom_port = inject(DOM_PORT_KEY, default=None)
+        target_node = getattr(ev, "currentTarget", None)
+        _set_copied_state(True, target_node, dom_port)
         reset_gen[0] += 1
         gen = reset_gen[0]
-        scheduler.schedule(_finalize(promise, gen), render=False)
+        scheduler.schedule(_finalize(promise, gen, target_node, dom_port), render=False)
 
     copy_btn = Element._with_static_children(
         "button",
