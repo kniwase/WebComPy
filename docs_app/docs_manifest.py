@@ -466,6 +466,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "path": "/documents/examples/worker-matplotlib",
                 "source": "documents/example_worker_matplotlib.md",
             },
+            {
+                "label": "Hybrid Runtime Showcase",
+                "path": "/documents/examples/hybrid-runtime",
+                "source": "documents/example_hybrid_runtime.md",
+            },
         ],
     },
     {

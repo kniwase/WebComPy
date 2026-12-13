@@ -944,3 +944,52 @@ async def test_worker_matplotlib_demo_renders_chart_through_worker_lazily():
             await scheduler.drain()
             assert port.spawn_calls == ["chart"]
             assert result.query_selector_all("img")[0].getAttribute("src") != first_src
+
+
+@pytest.mark.asyncio
+async def test_hybrid_runtime_demo_runs_worker_pipeline_and_storage_and_rect():
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+    from webcompy_testing import InProcessWorkerPort
+
+    with mock_app_run():
+        from static._demos.hybrid_runtime.app import HybridRuntimeDemo as App
+        from static._demos.hybrid_runtime.worker import hybrid_compute
+
+        with TestRenderer.render(App) as result:
+            port = result.worker_port
+            assert isinstance(port, InProcessWorkerPort)
+            port.register(hybrid_compute)
+            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+
+            html_before = result.to_html()
+            assert "Hybrid Runtime Telemetry" in html_before
+            assert "IS_WORKER=False" in html_before
+            assert port.spawn_calls == []
+
+            run_btn = result.find_by_attribute("id", "hybrid-run-pipeline-btn")
+            assert run_btn is not None
+            run_btn.dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+
+            assert port.spawn_calls == ["hybrid-compute"]
+            out_el = result.find_by_attribute("id", "hybrid-pipeline-output")
+            assert out_el is not None and "pi ≈ 3." in (out_el.textContent or "")
+
+            ping_btn = result.find_by_attribute("id", "hybrid-ping-btn")
+            assert ping_btn is not None
+            ping_btn.dispatchEvent(VirtualDOMEvent("click"))
+            assert "UI Ping (1)" in (ping_btn.textContent or "")
+
+            toggle_btn = result.find_by_attribute("id", "hybrid-inspector-toggle")
+            assert toggle_btn is not None
+            toggle_btn.dispatchEvent(VirtualDOMEvent("click"))
+            status_el = result.find_by_attribute("id", "hybrid-inspector-status")
+            assert status_el is not None and "Notes length:" in (status_el.textContent or "")
+
+            measure_btn = result.find_by_attribute("id", "hybrid-measure-btn")
+            assert measure_btn is not None
+            measure_btn.dispatchEvent(VirtualDOMEvent("click"))
+            await scheduler.drain()
+            rect_el = result.find_by_attribute("id", "hybrid-rect-output")
+            assert rect_el is not None and (rect_el.textContent or "") != "Not measured yet."
+

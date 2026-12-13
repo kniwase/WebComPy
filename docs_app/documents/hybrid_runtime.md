@@ -96,15 +96,14 @@ if is_live_client():
    `use_local_storage()` and `use_session_storage()` resolve `STORAGE_PORT_KEY` (`StoragePort`), which transparently bridges to host storage and cross-tab `storage` events in hybrid mode. See [Storage](/documents/basic/storage) and [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).
 
 3. **Measure layout asynchronously with `await ref.get_bounding_client_rect()`**:
-   Direct synchronous DOM geometry reads do not cross worker boundaries. Use `DomNodeRef.get_bounding_client_rect()` to receive a `BoundingClientRect` dataclass in both runtime modes (see [Elements & Events](/documents/basic/elements-and-events)):
+   Direct synchronous DOM geometry reads do not cross worker boundaries. Use `DomNodeRef.get_bounding_client_rect()` to receive a `BoundingClientRect` `TypedDict` in both runtime modes (see [Elements & Events](/documents/basic/elements-and-events)):
 
 ```python
 from webcompy.elements import DomNodeRef
 
 card_ref = DomNodeRef()
 rect = await card_ref.get_bounding_client_rect()
-if rect is not None:
-    width_px = rect.width
+width_px = rect["width"]
 ```
 
 4. **Use P2P `MessageChannel` workers via `use_worker()` and `inject_worker_peer()`**:

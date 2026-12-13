@@ -236,6 +236,7 @@
       rpc_middleware_mock: [],
       web_workers: [],
       worker_matplotlib: [],
+      hybrid_runtime: [],
       migration_users: [],
       matplotlib_sample: ["numpy", "matplotlib"],
       "todo_tutorial/step1": [],
@@ -245,6 +246,7 @@
       "todo_tutorial/step5": [],
       "todo_tutorial/step6": [],
     };
+    const HYBRID_APPS = new Set(["hybrid_runtime"]);
     const p = new URLSearchParams(location.search);
     const app = p.get("app");
     if (!app || !(app in APP_PACKAGES)) {
@@ -258,12 +260,51 @@
       typeof u === "string" &&
       /^(\/_webcompy-assets\/|https:\/\/pyscript\.net\/releases\/)[A-Za-z0-9._-]+\//.test(u);
 
+    const resolveParentPyodideConfig = (doc) => {
+      if (!doc) {
+        return null;
+      }
+      const parentScript = doc.querySelector('script[type="py"][config]');
+      if (parentScript) {
+        const raw = (parentScript.getAttribute("config") || "").replace(/&quot;/g, '"');
+        return JSON.parse(raw);
+      }
+      const manifestEl = doc.getElementById("wc-manifest");
+      if (manifestEl && manifestEl.textContent) {
+        const manifest = JSON.parse(manifestEl.textContent);
+        if (manifest && manifest.app_worker && manifest.app_worker.config) {
+          return manifest.app_worker.config;
+        }
+      }
+      return null;
+    };
+
+    const resolveParentMpyInterpreter = (doc) => {
+      if (!doc) {
+        return "";
+      }
+      const mpyScript = doc.querySelector('script[type="mpy"][config]');
+      if (!mpyScript) {
+        return "";
+      }
+      try {
+        const raw = (mpyScript.getAttribute("config") || "").replace(/&quot;/g, '"');
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed.interpreter === "string") ? parsed.interpreter : "";
+      } catch (_err) {
+        return "";
+      }
+    };
+
     const hasParentPyConfig = () => {
       if (!parentDoc) {
         return false;
       }
       try {
-        return Boolean(parentDoc.querySelector('script[type="py"][config]'));
+        return Boolean(
+          parentDoc.querySelector('script[type="py"][config]') ||
+          parentDoc.getElementById("wc-manifest")
+        );
       } catch (_err) {
         parentDoc = null;
         return false;
@@ -282,6 +323,160 @@
       }
     };
 
+    const installWcpJsGate = () => {
+      if (window.__wcp_js_gate) {
+        return;
+      }
+      const dce = {};
+      const fail = (e) => [
+        false,
+        null,
+        e && e.name ? String(e.name) : "Error",
+        e && e.message !== void 0 ? String(e.message) : String(e),
+      ];
+      window.__wcp_js_gate = {
+        call: (o, prop, a) => {
+          try {
+            return [true, o[prop].apply(o, a || []), "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        set: (o, prop, v) => {
+          try {
+            o[prop] = v;
+            return [true, null, "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        get: (o, prop) => {
+          try {
+            return [true, o[prop], "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        construct: (c, a) => {
+          try {
+            return [true, Reflect.construct(c, a || []), "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        same: (a, b) => a === b,
+        isNullish: (v) => v === null || v === undefined,
+        defineCustomElement: (n, o) => {
+          try {
+            const tag = String(n).toLowerCase();
+            const obs = o ? Array.from(o, String) : [];
+            const ex = customElements.get(tag);
+            if (ex) {
+              const prev = ex.__wcp_observed__;
+              if (Array.isArray(prev) && prev.length === obs.length && prev.every((v, i) => v === obs[i])) {
+                dce[tag] = obs.slice();
+                return [true, false, "", ""];
+              }
+              throw new Error("Custom element '" + tag + "' is already defined with incompatible metadata");
+            }
+            function WcpElement() {
+              return Reflect.construct(HTMLElement, [], new.target);
+            }
+            WcpElement.prototype = Object.create(HTMLElement.prototype);
+            WcpElement.prototype.constructor = WcpElement;
+            Object.setPrototypeOf(WcpElement, HTMLElement);
+            Object.defineProperty(WcpElement, "observedAttributes", { get: () => obs.slice() });
+            WcpElement.__wcp_observed__ = obs.slice();
+            WcpElement.prototype.connectedCallback = function () {
+              if (this.__wcp_cb__) this.__wcp_cb__(this.__wcp_bid__, 1, null, null);
+            };
+            WcpElement.prototype.disconnectedCallback = function () {
+              if (this.__wcp_cb__) this.__wcp_cb__(this.__wcp_bid__, 2, null, null);
+            };
+            WcpElement.prototype.attributeChangedCallback = function (a, ov, nv) {
+              if (ov !== nv && this.__wcp_cb__) this.__wcp_cb__(this.__wcp_bid__, 3, a, nv);
+            };
+            customElements.define(tag, WcpElement);
+            dce[tag] = obs.slice();
+            return [true, true, "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        getDefinedCustomElements: (d) => {
+          try {
+            const res = {};
+            for (const k in dce) {
+              if (Object.prototype.hasOwnProperty.call(dce, k)) res[k] = dce[k].slice();
+            }
+            if (d && typeof d.querySelectorAll === "function") {
+              const els = d.querySelectorAll("*");
+              for (let i = 0; i < els.length; i++) {
+                const t = String(els[i].tagName || "").toLowerCase();
+                if (t.indexOf("-") !== -1 && !Object.prototype.hasOwnProperty.call(res, t)) {
+                  const c = customElements.get(t);
+                  if (c) res[t] = Array.isArray(c.__wcp_observed__) ? c.__wcp_observed__.slice() : null;
+                }
+              }
+            }
+            return [true, res, "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        triggerDownload: (b, fn, mt) => {
+          try {
+            const blob = new Blob([b], { type: mt || "application/octet-stream" });
+            const u = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = u;
+            a.download = fn || "download";
+            a.style.display = "none";
+            (document.body || document.documentElement).appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => {
+              try {
+                URL.revokeObjectURL(u);
+              } catch (_e) {}
+            }, 60000);
+            return [true, null, "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        writeClipboard: (t, cb) => {
+          try {
+            const s = String(t == null ? "" : t);
+            if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              navigator.clipboard.writeText(s).then(
+                () => cb(true, null),
+                (e) => cb(false, e && e.message !== void 0 ? String(e.message) : String(e))
+              );
+            } else {
+              cb(false, "Clipboard API unavailable");
+            }
+            return [true, null, "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+        postWithFiles: (port, m, fl) => {
+          try {
+            if (fl && fl.length) {
+              const arr = [];
+              for (let i = 0; i < fl.length; i++) arr.push(fl[i]);
+              if (m && m.ev) m.ev.files = arr;
+            }
+            port.postMessage(m);
+            return [true, null, "", ""];
+          } catch (e) {
+            return fail(e);
+          }
+        },
+      };
+    };
+
     let booted = false;
     const bootDemo = () => {
       if (booted) {
@@ -292,22 +487,22 @@
       let wheel = "";
       let parentInterpreter = "";
       let parentLockfileUrl = "";
+      let parentMpyInterpreter = "";
       let coreJs = "";
       let coreCss = "";
       try {
         if (parentDoc) {
-          const parentScript = parentDoc.querySelector('script[type="py"][config]');
-          if (parentScript) {
-            const raw = parentScript.getAttribute("config").replace(/&quot;/g, '"');
-            const config = JSON.parse(raw);
+          const parentConfig = resolveParentPyodideConfig(parentDoc);
+          if (parentConfig) {
             const candidateArchives = [
-              ...(Array.isArray(config.packages) ? config.packages : []),
-              ...(config.files && typeof config.files === "object" ? Object.keys(config.files) : []),
+              ...(Array.isArray(parentConfig.packages) ? parentConfig.packages : []),
+              ...(parentConfig.files && typeof parentConfig.files === "object" ? Object.keys(parentConfig.files) : []),
             ];
             wheel = candidateArchives.find(function (pkg) { return pkg.indexOf("webcompy-") !== -1; }) || "";
-            parentInterpreter = config.interpreter || "";
-            parentLockfileUrl = config.lockFileURL || "";
+            parentInterpreter = parentConfig.interpreter || "";
+            parentLockfileUrl = parentConfig.lockFileURL || "";
           }
+          parentMpyInterpreter = resolveParentMpyInterpreter(parentDoc);
           const parentCoreScript = parentDoc.querySelector('script[type="module"][src*="core.js"]');
           if (parentCoreScript) {
             coreJs = parentCoreScript.getAttribute("src") || "";
@@ -337,6 +532,82 @@
       }
 
       const extra = APP_PACKAGES[app];
+      if (HYBRID_APPS.has(app)) {
+        const legacyPy = document.getElementById("demo-script");
+        if (legacyPy) {
+          legacyPy.remove();
+        }
+        installWcpJsGate();
+
+        const workerPyConfig = wheel.endsWith(".zip")
+          ? {
+              files: {
+                [wheel]: "./*",
+                "/_demos/hybrid_runtime/app.py": "./hybrid_runtime_app.py",
+              },
+              experimental_create_proxy: "auto",
+            }
+          : {
+              packages: [wheel],
+              files: { "/_demos/hybrid_runtime/app.py": "./hybrid_runtime_app.py" },
+              experimental_create_proxy: "auto",
+            };
+        if (isSafeLocalRuntimeUrl(parentInterpreter) && isSafeLocalRuntimeUrl(parentLockfileUrl)) {
+          workerPyConfig.interpreter = parentInterpreter;
+          workerPyConfig.lockFileURL = parentLockfileUrl;
+        }
+
+        if (appEl) {
+          appEl.innerHTML =
+            '<div id="hybrid-phase1-shell" style="font-family:system-ui,sans-serif;padding:16px;">' +
+            '<p style="margin:0 0 8px 0;">Phase 1 MicroPython shell active — warming Pyodide App Worker...</p>' +
+            '<button id="hybrid-p1-toggle" data-wc-id="p1-toggle" type="button">Toggle Phase 1 Inspector</button> ' +
+            '<button id="hybrid-p1-replay" data-wc-id="p1-replay" type="button">Queue Early Action</button>' +
+            '<div id="hybrid-p1-panel" data-wc-id="p1-panel" hidden>Phase 1 local state toggled before hydration.</div>' +
+            "</div>";
+        }
+
+        const manifest = {
+          v: 1,
+          selector: "#webcompy-app",
+          states: { inspector: false },
+          bindings: [{ nid: "p1-panel", state: "inspector", kind: "show" }],
+          locals: [{ nid: "p1-toggle", event: "click", target: "inspector", op: "toggle" }],
+          replays: [{ nid: "p1-replay", events: ["click"] }],
+          loading: { mode: "content", interaction: "allow", selector: "#webcompy-app" },
+          app_worker: {
+            script: "/_demos/hybrid_runtime/_wc_app_worker.py",
+            selector: "#webcompy-app",
+            config: workerPyConfig,
+            app_var: "app",
+          },
+        };
+        const manifestScript = document.createElement("script");
+        manifestScript.type = "application/json";
+        manifestScript.id = "wc-manifest";
+        manifestScript.textContent = JSON.stringify(manifest);
+        document.body.appendChild(manifestScript);
+
+        const mpyConfig = {
+          files: { "/_demos/hybrid_runtime/webcompy_mpy.zip": "./*" },
+        };
+        if (isSafeLocalRuntimeUrl(parentMpyInterpreter)) {
+          mpyConfig.interpreter = parentMpyInterpreter;
+        }
+        const mpyScript = document.createElement("script");
+        mpyScript.type = "mpy";
+        mpyScript.setAttribute("config", JSON.stringify(mpyConfig));
+        mpyScript.textContent =
+          "import asyncio\nfrom webcompy._mpy_renderer.boot import boot_hybrid_main\nasyncio.create_task(boot_hybrid_main())\n";
+        document.body.appendChild(mpyScript);
+
+        const coreScript = document.createElement("script");
+        coreScript.type = "module";
+        coreScript.src = coreJs;
+        document.body.appendChild(coreScript);
+        return;
+      }
+
       const config = wheel.endsWith(".zip")
         ? {
             files: { [wheel]: "./*" },
