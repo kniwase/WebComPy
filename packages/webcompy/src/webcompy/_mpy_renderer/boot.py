@@ -368,6 +368,7 @@ async def boot_hybrid_main(
         Active :class:`HybridMainRuntime` managing Phase 1, Phase 2, and workers.
 
     Raises:
+        JsError: If posting the initial ``boot_app`` snapshot via the JS gate fails.
         RuntimeError: If neither ``app_port`` nor an App Worker script URL is
             configured in arguments or ``#wc-manifest``.
 
