@@ -147,6 +147,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
+- **Hybrid Runtime Packaging, Preload & `wc-manifest` Isolation** — `app-config/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `ssg-via-ssr/spec.md`, `browser-test-harness/spec.md`, `browser-dualrun/spec.md`, `e2e-testing/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture/spec.md` and `theme-system/spec.md`.
