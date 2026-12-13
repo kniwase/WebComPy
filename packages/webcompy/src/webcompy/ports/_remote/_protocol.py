@@ -102,17 +102,21 @@ class RemoteDOMError:
     message: str
 
 
-def op_create_element(node_id: str, tag: str) -> list[Any]:
+def op_create_element(node_id: str, tag: str, namespace: str | None = None) -> list[Any]:
     """Build a ``cr`` opcode creating a DOM element.
 
     Args:
         node_id: Worker-allocated node identifier.
-        tag: HTML element tag name.
+        tag: HTML, SVG, or MathML element tag name.
+        namespace: Optional foreign element namespace key (``"svg"`` or
+            ``"math"``), or ``None`` for standard HTML elements.
 
     Returns:
         Encoded ``cr`` opcode list.
 
     """
+    if namespace is not None:
+        return ["cr", node_id, tag, namespace]
     return ["cr", node_id, tag]
 
 

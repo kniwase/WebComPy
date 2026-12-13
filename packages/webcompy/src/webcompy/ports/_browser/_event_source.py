@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from webcompy.exception import WebComPyException
-from webcompy.ports._browser._globals import _resolve_web_globals
+from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._event_source import EventSourcePort
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
@@ -15,7 +15,7 @@ _CLOSED_READY_STATE = 2
 
 
 class BrowserEventSourcePort(EventSourcePort):
-    def __init__(self) -> None:
+    def __init__(self, *, base_url: str | None = None) -> None:
         self._browser = _resolve_web_globals(
             "BrowserEventSourcePort",
             environment=ENVIRONMENT,
@@ -23,6 +23,7 @@ class BrowserEventSourcePort(EventSourcePort):
             is_worker=IS_WORKER,
             raw_browser=_raw_browser,
         )
+        self._base_url = base_url
 
     def open(
         self,
@@ -41,7 +42,12 @@ class BrowserEventSourcePort(EventSourcePort):
             es_ctor = getattr(window_obj, "EventSource", None) if window_obj is not None else None
         if es_ctor is None:
             raise WebComPyException("EventSource is not available in this environment")
-        es = es_ctor.new(url)
+        target_url = (
+            _resolve_worker_url(self._browser, url, base_href=self._base_url)
+            if IS_WORKER or self._base_url is not None
+            else url
+        )
+        es = es_ctor.new(target_url)
 
         def _open_handler(_event: Any) -> None:
             on_open()

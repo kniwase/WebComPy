@@ -288,10 +288,19 @@ class WorkerAppRenderContext(RenderContext):
 
             return DefaultMarkdownParser()
 
+        worker_base_url: str | None = None
+        if location is not None:
+            raw_href = location.get("href")
+            raw_origin = location.get("origin")
+            if isinstance(raw_href, str) and "://" in raw_href:
+                worker_base_url = raw_href
+            elif isinstance(raw_origin, str) and "://" in raw_origin:
+                worker_base_url = raw_origin.rstrip("/") + "/"
+
         def _make_fetch_port() -> Any:
             from webcompy.ports._browser._fetch import BrowserFetchPort
 
-            port = BrowserFetchPort()
+            port = BrowserFetchPort(base_url=worker_base_url)
             if self._pending_fetch_transfer:
                 port.populate_from_transfer(self._pending_fetch_transfer)
                 self._pending_fetch_transfer = None
@@ -300,12 +309,12 @@ class WorkerAppRenderContext(RenderContext):
         def _make_websocket_port() -> Any:
             from webcompy.ports._browser._websocket import BrowserWebSocketPort
 
-            return BrowserWebSocketPort()
+            return BrowserWebSocketPort(base_url=worker_base_url)
 
         def _make_event_source_port() -> Any:
             from webcompy.ports._browser._event_source import BrowserEventSourcePort
 
-            return BrowserEventSourcePort()
+            return BrowserEventSourcePort(base_url=worker_base_url)
 
         def _make_media_query_port() -> RemoteMediaQueryPort:
             if self._media_query_port is None:

@@ -11,6 +11,14 @@ from typing import TYPE_CHECKING, Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode, DOMNodeList, DOMPort
+from webcompy.ports._remote._html_fragment import (
+    ParsedComment,
+    ParsedNode,
+    ParsedText,
+    matches_raw_html,
+    parse_html_fragment,
+    serialize_remote_children,
+)
 from webcompy.ports._remote._protocol import (
     EVENT_FLAG_AT_TARGET_ONLY,
     EVENT_FLAG_CAPTURE,
@@ -189,6 +197,8 @@ class RemoteDOMNode:
             (never emitting wire creation/removal instructions).
         inert: When ``True``, represents a host runtime element (such as
             ``<script>`` or ``<template>``) protected against mutations/removal.
+        namespace: Optional foreign element namespace key (``"svg"`` or
+            ``"math"``), or ``None`` for standard HTML elements.
 
     """
 
@@ -203,11 +213,17 @@ class RemoteDOMNode:
         attrs: Mapping[str, str] | None = None,
         synthetic: bool = False,
         inert: bool = False,
+        namespace: str | None = None,
     ) -> None:
         object.__setattr__(self, "_port", port)
         object.__setattr__(self, "_id", node_id)
         object.__setattr__(self, "_node_type", node_type)
-        object.__setattr__(self, "_tag", tag.lower() if node_type == 1 else tag)
+        object.__setattr__(
+            self,
+            "_tag",
+            tag if (node_type == 1 and namespace is not None) else (tag.lower() if node_type == 1 else tag),
+        )
+        object.__setattr__(self, "_namespace", namespace)
         object.__setattr__(self, "_text", text)
         object.__setattr__(self, "_attrs", dict(attrs) if attrs is not None else {})
         object.__setattr__(self, "_props", {})
@@ -294,14 +310,16 @@ class RemoteDOMNode:
 
     @property
     def nodeName(self) -> str:
-        """Uppercase tag name for elements, or DOM marker name."""
+        """Tag name for elements (uppercase for HTML), or DOM marker name."""
         if self._node_type == 1:
+            if self._namespace is not None:
+                return self._tag
             return self._tag.upper()
         return self._tag
 
     @property
     def tagName(self) -> str:
-        """Uppercase HTML tag name for elements."""
+        """Element tag name matching :attr:`nodeName`."""
         return self.nodeName
 
     @property
@@ -334,6 +352,24 @@ class RemoteDOMNode:
                 stack.extend(reversed(cur._children))
         return "".join(parts)
 
+    def _clear_children(self, action: str, *, emit_clear: bool) -> None:
+        self._check_not_inert(action)
+        stack: list[RemoteDOMNode] = list(self._children)
+        while stack:
+            cur = stack.pop()
+            cur._check_not_inert("clear")
+            stack.extend(cur._children)
+        old_children = list(self._children)
+        was_connected = self.isConnected
+        self._children.clear()
+        for child in old_children:
+            child._parent = None
+            if was_connected:
+                self._port._notify_subtree_connectivity(child, connected=False)
+            self._port._unregister_subtree(child)
+        if emit_clear and not self._synthetic:
+            self._port.emit(op_clear(self._id))
+
     @textContent.setter
     def textContent(self, value: str | None) -> None:
         self._check_not_inert("set textContent")
@@ -343,20 +379,8 @@ class RemoteDOMNode:
             if not self._synthetic:
                 self._port.emit(op_set_text(self._id, text))
             return
-        old_children = list(self._children)
-        for child in old_children:
-            child._check_not_inert("clear")
-        was_connected = self.isConnected
-        self._children.clear()
-        for child in old_children:
-            child._parent = None
-            if was_connected:
-                self._port._notify_subtree_connectivity(child, connected=False)
-            self._port._unregister_subtree(child)
-        if text == "":
-            if not self._synthetic:
-                self._port.emit(op_clear(self._id))
-        else:
+        self._clear_children("set textContent", emit_clear=(text == ""))
+        if text != "":
             synthetic_text = RemoteDOMNode(
                 self._port,
                 f"{self._id}:tx",
@@ -369,6 +393,44 @@ class RemoteDOMNode:
             self._children.append(synthetic_text)
             if not self._synthetic:
                 self._port.emit(op_set_text(self._id, text))
+
+    def _append_parsed_nodes(self, parent: RemoteDOMNode, nodes: Sequence[ParsedNode]) -> None:
+        for item in nodes:
+            if isinstance(item, ParsedText):
+                parent.appendChild(self._port.create_text_node(item.text))
+            elif isinstance(item, ParsedComment):
+                parent.appendChild(self._port.create_comment(item.data))
+            else:
+                el: Any = self._port.create_element(item.tag, namespace=item.namespace)
+                for attr_name, attr_val in item.attrs.items():
+                    el.setAttribute(attr_name, attr_val)
+                if item.children:
+                    self._append_parsed_nodes(el, item.children)
+                parent.appendChild(el)
+
+    @property
+    def innerHTML(self) -> str:
+        """Serialized inner HTML string reconstructed from shadow child nodes."""
+        if self._node_type != 1:
+            return ""
+        return serialize_remote_children(self._children, parent_tag=self._tag.lower())
+
+    @innerHTML.setter
+    def innerHTML(self, value: str | None) -> None:
+        self._check_not_inert("set innerHTML")
+        if self._node_type != 1:
+            return
+        self._clear_children("set innerHTML", emit_clear=True)
+        markup = "" if value is None else str(value)
+        if not markup:
+            return
+        parsed = parse_html_fragment(markup, initial_ns=self._namespace)
+        self._append_parsed_nodes(self, parsed)
+
+    def _matches_raw_html(self, value: str) -> bool:
+        if self._node_type != 1:
+            return False
+        return matches_raw_html(self._children, value, initial_ns=self._namespace)
 
     def splitText(self, offset: int) -> RemoteDOMNode:
         """Split a text node at a UTF-16 code-unit offset and emit ``sp``.
@@ -1077,7 +1139,12 @@ class RemoteDOMPort(DOMPort):
                 text_child._parent = existing_hydration
                 existing_hydration._children.append(text_child)
 
-    def _build_snapshot_node(self, spec: Mapping[str, Any]) -> RemoteDOMNode | None:
+    def _build_snapshot_node(
+        self,
+        spec: Mapping[str, Any],
+        *,
+        parent_ns: str | None = None,
+    ) -> RemoteDOMNode | None:
         raw_t = spec.get("t", 1)
         node_type = int(raw_t) if isinstance(raw_t, (int, float)) and not isinstance(raw_t, bool) else 1
         raw_id = spec.get("id")
@@ -1096,7 +1163,29 @@ class RemoteDOMPort(DOMPort):
         if node_type != 1:
             return None
 
-        tag = str(spec.get("tag", "div")).lower()
+        raw_tag = str(spec.get("tag", "div"))
+        tag_lower = raw_tag.lower()
+        if tag_lower == "svg":
+            node_ns: str | None = "svg"
+            child_ns: str | None = "svg"
+            stored_tag = "svg"
+        elif tag_lower == "math":
+            node_ns = "math"
+            child_ns = "math"
+            stored_tag = "math"
+        elif parent_ns == "svg":
+            node_ns = "svg"
+            child_ns = None if tag_lower == "foreignobject" else "svg"
+            stored_tag = raw_tag
+        elif parent_ns == "math":
+            node_ns = "math"
+            child_ns = "math"
+            stored_tag = tag_lower
+        else:
+            node_ns = None
+            child_ns = None
+            stored_tag = tag_lower
+
         raw_attrs = spec.get("attrs")
         attrs: dict[str, str] = {}
         if isinstance(raw_attrs, Mapping):
@@ -1106,9 +1195,10 @@ class RemoteDOMPort(DOMPort):
             self,
             node_id,
             1,
-            tag,
+            stored_tag,
             attrs=attrs,
             inert=bool(spec.get("inert", False)),
+            namespace=node_ns,
         )
         el.__webcompy_prerendered_node__ = True
         self._register_node(el)
@@ -1117,7 +1207,7 @@ class RemoteDOMPort(DOMPort):
         if isinstance(raw_children, Sequence) and not isinstance(raw_children, (str, bytes)):
             for child_spec in raw_children:
                 if isinstance(child_spec, Mapping):
-                    child = self._build_snapshot_node(child_spec)
+                    child = self._build_snapshot_node(child_spec, parent_ns=child_ns)
                     if child is not None:
                         child._parent = el
                         el._children.append(child)
@@ -1209,21 +1299,32 @@ class RemoteDOMPort(DOMPort):
     ) -> DOMNode | None:
         return None
 
-    def create_element(self, tag: str) -> DOMNode:
+    def create_element(self, tag: str, *, namespace: str | None = None) -> DOMNode:
         """Create a shadow DOM element node and emit ``cr``.
 
         Args:
-            tag: HTML element tag name.
+            tag: Element tag name.
+            namespace: Optional foreign element namespace key (``"svg"`` or
+                ``"math"``), defaulting automatically when ``tag`` is
+                ``svg`` or ``math``.
 
         Returns:
             New :class:`RemoteDOMNode` element.
 
         """
         node_id = self._next_node_id()
-        tag_lower = tag.lower()
-        node = RemoteDOMNode(self, node_id, 1, tag_lower)
+        raw_tag = tag.strip()
+        tag_lower = raw_tag.lower()
+        resolved_ns = namespace
+        if resolved_ns is None:
+            if tag_lower == "svg":
+                resolved_ns = "svg"
+            elif tag_lower == "math":
+                resolved_ns = "math"
+        stored_tag = raw_tag if resolved_ns is not None else tag_lower
+        node = RemoteDOMNode(self, node_id, 1, stored_tag, namespace=resolved_ns)
         self._register_node(node)
-        self.emit(op_create_element(node_id, tag_lower))
+        self.emit(op_create_element(node_id, stored_tag, namespace=resolved_ns))
         return node
 
     def create_text_node(self, text: str) -> DOMNode:

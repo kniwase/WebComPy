@@ -7,7 +7,7 @@ import hashlib
 from typing import Any
 
 from webcompy.hydration._payload import TransferFetchEntry
-from webcompy.ports._browser._globals import _resolve_web_globals
+from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._fetch import FetchPort, FetchStream, Response, _BufferedFetchStream
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
@@ -59,7 +59,7 @@ class _BrowserFetchStream(FetchStream):
 
 
 class BrowserFetchPort(FetchPort):
-    def __init__(self) -> None:
+    def __init__(self, *, base_url: str | None = None) -> None:
         self._browser = _resolve_web_globals(
             "BrowserFetchPort",
             environment=ENVIRONMENT,
@@ -67,7 +67,14 @@ class BrowserFetchPort(FetchPort):
             is_worker=IS_WORKER,
             raw_browser=_raw_browser,
         )
+        self._base_url = base_url
         self._response_cache: dict[str, Response] = {}
+
+    def _resolve_request_url(self, url: str) -> str:
+        base_url = getattr(self, "_base_url", None)
+        if IS_WORKER or base_url is not None:
+            return _resolve_worker_url(self._browser, url, base_href=base_url)
+        return url
 
     def _cache_key(self, url: str, method: str, body: str | bytes | None = None) -> str:
         if method == "GET":
@@ -107,7 +114,8 @@ class BrowserFetchPort(FetchPort):
             req_headers = self._browser.Headers.new()
             for key, value in headers.items():
                 req_headers.set(key, value)
-        res = await self._browser.fetch(url, method=method, headers=req_headers, body=body)
+        target_url = self._resolve_request_url(url)
+        res = await self._browser.fetch(target_url, method=method, headers=req_headers, body=body)
 
         headers_obj = res.headers
         cloned = res.clone()
@@ -147,9 +155,10 @@ class BrowserFetchPort(FetchPort):
             req_headers = self._browser.Headers.new()
             for key, value in headers.items():
                 req_headers.set(key, value)
+        target_url = self._resolve_request_url(url)
         try:
             res = await self._browser.fetch(
-                url,
+                target_url,
                 method=method,
                 headers=req_headers,
                 body=body,

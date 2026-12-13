@@ -66,24 +66,48 @@ def is_js_nullish(value: object, js_mod: object = None, pyscript_mod: object = N
     """
     if value is None:
         return True
+    if isinstance(value, (str, bytes, int, float, bool, list, dict, tuple)):
+        return False
     resolved = js_mod
     if resolved is None:
         try:
             resolved = _resolve_js(None)
         except ImportError:
-            return False
-    undef = getattr(resolved, "undefined", None)
-    if undef is not None and value is undef:
-        return True
+            resolved = None
+    if resolved is not None:
+        undef = getattr(resolved, "undefined", None)
+        if undef is not None and value is undef:
+            return True
+        null_obj = getattr(resolved, "null", None)
+        if null_obj is not None and value is null_obj:
+            return True
+        try:
+            win = getattr(resolved, "window", resolved)
+            gate_obj = getattr(win, "__wcp_js_gate", None)
+            if gate_obj is not None and gate_obj is not undef and gate_obj is not null_obj:
+                is_nullish_fn = getattr(gate_obj, "isNullish", None)
+                if callable(is_nullish_fn) and bool(is_nullish_fn(value)):
+                    return True
+        except Exception:
+            gate_obj = None
     ffi = _resolve_ffi(resolved, pyscript_mod)
     if ffi is not None:
+        jsnull_obj = getattr(ffi, "jsnull", None)
+        if jsnull_obj is not None and value is jsnull_obj:
+            return True
         is_none_fn = getattr(ffi, "is_none", None)
         if callable(is_none_fn):
             try:
-                return bool(is_none_fn(value))
+                if bool(is_none_fn(value)):
+                    return True
             except Exception:
-                return False
-    return False
+                is_none_fn = None
+    if type(value).__name__ in ("JsNull", "JsUndefined"):
+        return True
+    try:
+        return str(value) == "jsnull"
+    except Exception:
+        return False
 
 
 def _resolve_ffi(js_mod: object = None, pyscript_mod: object = None) -> object:

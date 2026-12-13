@@ -56,7 +56,7 @@ declare -A E2E_GROUPS=(
   ["pwa"]="e2e/core/test_pwa.py"
   ["prebuild"]="e2e/core/test_prebuild.py"
   ["web-workers"]="e2e/core/test_web_workers.py"
-  ["hybrid-runtime"]="e2e/core/test_hybrid_runtime.py"
+  ["hybrid-runtime"]="e2e/core/test_hybrid_runtime.py e2e/core/test_hybrid_advanced_ports.py"
 )
 
 # Docs groups are static-only in CI, except docs-documents (prod + static)

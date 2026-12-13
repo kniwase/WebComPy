@@ -20,6 +20,10 @@ EVENT_FLAG_AT_TARGET_ONLY = 8
 _FILE_EVENT_TYPES = ("change", "drop")
 _HAS_FILES_EVENT_TYPES = ("dragenter", "dragover", "drop")
 _SCROLL_EVENT_TYPES = ("click", "submit")
+_NAMESPACE_URIS = {
+    "svg": "http://www.w3.org/2000/svg",
+    "math": "http://www.w3.org/1998/Math/MathML",
+}
 
 _STANDARD_EVENT_PROPS = (
     "type",
@@ -466,8 +470,12 @@ class PatchApplier:
     def _apply_one(self, op: list, kind: str) -> None:
         if kind == "cr":
             nid = str(op[1])
-            tag = str(op[2]).strip().lower()
-            el = self._gate.safe_call(self._doc, "createElement", (tag,))
+            raw_tag = str(op[2]).strip()
+            ns_key = None if len(op) < 4 or op[3] is None else str(op[3])
+            if ns_key is not None and ns_key in _NAMESPACE_URIS:
+                el = self._gate.safe_call(self._doc, "createElementNS", (_NAMESPACE_URIS[ns_key], raw_tag))
+            else:
+                el = self._gate.safe_call(self._doc, "createElement", (raw_tag.lower(),))
             self._gate.safe_set(el, "__wcp_id", nid)
             self._nodes[nid] = el
             self._children_ids[nid] = []

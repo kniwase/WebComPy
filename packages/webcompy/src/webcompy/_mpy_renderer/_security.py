@@ -53,6 +53,9 @@ ALLOWED_NAV_MODES = ("push", "replace")
 RESERVED_NODE_IDS = ("__head__", "__body__", "__doc__", "__win__")
 """Reserved global node identifiers rejected as newly created node IDs."""
 
+ALLOWED_NAMESPACES = ("svg", "math")
+"""Supported foreign element namespace keys accepted by ``cr`` instructions."""
+
 
 class SecurityPolicyError(JsError):
     """Exception raised when a UI IR patch operation violates the DOM security policy.
@@ -125,6 +128,10 @@ def validate_patch_op(op: object) -> str:
             raise SecurityPolicyError(f"Invalid element tag name: {tag_lower!r}")
         if tag_lower in BLOCKED_TAGS:
             raise SecurityPolicyError(f"Blocked element tag: {tag_lower}")
+        if len(op) >= 4 and op[3] is not None:
+            ns = str(op[3])
+            if ns not in ALLOWED_NAMESPACES:
+                raise SecurityPolicyError(f"Unsupported element namespace: {op[3]!r}")
         return kind
 
     if kind == "ct" or kind == "cc":

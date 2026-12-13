@@ -113,9 +113,15 @@ class _FakeDOMNode:
         data: str = "",
         attrs: dict[str, str] | None = None,
         owner_doc: Any = None,
+        namespace_uri: str | None = None,
     ) -> None:
         self.nodeType = node_type
-        self.tagName = tag_or_name.upper() if node_type == 1 else ""
+        self.namespaceURI = namespace_uri
+        self.tagName = (
+            tag_or_name
+            if (node_type == 1 and namespace_uri is not None)
+            else (tag_or_name.upper() if node_type == 1 else "")
+        )
         self._data = data
         self._attrs: dict[str, str] = dict(attrs) if attrs else {}
         self._children: list[_FakeDOMNode] = []
@@ -306,6 +312,9 @@ class _FakeDocument:
 
     def createElement(self, tag: str) -> _FakeDOMNode:
         return _FakeDOMNode(1, tag, owner_doc=self)
+
+    def createElementNS(self, namespace_uri: str, tag: str) -> _FakeDOMNode:
+        return _FakeDOMNode(1, tag, namespace_uri=namespace_uri, owner_doc=self)
 
     def createTextNode(self, text: str) -> _FakeDOMNode:
         return _FakeDOMNode(3, "#text", data=str(text), owner_doc=self)
@@ -1378,6 +1387,8 @@ def test_boot_hybrid_main_end_to_end_phase1_to_phase2_and_replay() -> None:
         _enable_channels_and_urls(fake_js)
         doc = fake_js.document
         win = fake_js.window
+        win.location.origin = "https://example.test"
+        win.location.href = "https://example.test/docs/?q=1"
         win.location.pathname = "/docs/"
         win.location.search = "?q=1"
         doc.cookie = "wc_theme=dark"
@@ -1473,6 +1484,8 @@ def test_boot_hybrid_main_end_to_end_phase1_to_phase2_and_replay() -> None:
         assert boot_msg["cookie_header"] == "wc_theme=dark"
         assert boot_msg["location"]["pathname"] == "/docs/"
         assert boot_msg["location"]["search"] == "?q=1"
+        assert boot_msg["location"]["origin"] == "https://example.test"
+        assert boot_msg["location"]["href"] == "https://example.test/docs/?q=1"
 
         replayed = [m for m in app_inbox if m.get("type") == "ev" and m.get("hid") == "h_inc"]
         assert len(replayed) == 2
@@ -2563,3 +2576,111 @@ async def test_boot_hybrid_captures_storage_media_ce_scroll_and_handlers() -> No
 
     runtime.dispose()
     assert created_proxies and all(p.destroyed for p in created_proxies)
+
+
+def test_security_and_patch_applier_support_svg_and_math_namespaces() -> None:
+    assert validate_patch_op(["cr", "w1", "svg", "svg"]) == "cr"
+    assert validate_patch_op(["cr", "w2", "linearGradient", "svg"]) == "cr"
+    assert validate_patch_op(["cr", "w3", "math", "math"]) == "cr"
+    assert validate_patch_op(["cr", "w4", "div", None]) == "cr"
+
+    with pytest.raises(SecurityPolicyError, match="Unsupported element namespace"):
+        validate_patch_op(["cr", "w5", "svg", "xlink"])
+    with pytest.raises(SecurityPolicyError, match="Blocked element tag"):
+        validate_patch_op(["cr", "w6", "script", "svg"])
+
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+    gate = JsGate(js_mod=fake_js)
+    nodes = {"__doc__": doc, "__win__": win, "__head__": doc.head, "__body__": doc.body}
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(nodes, doc, win, gate, sent.append)
+
+    applied = applier.apply_batch(
+        1,
+        encode_patch_jsonl(
+            [
+                ["cr", "w1", "svg", "svg"],
+                ["cr", "w2", "linearGradient", "svg"],
+                ["cr", "w3", "math", "math"],
+                ["ins", "w1", "w2"],
+                ["ins", "__body__", "w1"],
+                ["ins", "__body__", "w3"],
+            ]
+        ),
+    )
+    assert applied == 6
+    assert sent == []
+    assert nodes["w1"].namespaceURI == "http://www.w3.org/2000/svg"
+    assert nodes["w1"].tagName == "svg"
+    assert nodes["w2"].namespaceURI == "http://www.w3.org/2000/svg"
+    assert nodes["w2"].tagName == "linearGradient"
+    assert nodes["w3"].namespaceURI == "http://www.w3.org/1998/Math/MathML"
+    assert nodes["w3"].tagName == "math"
+    applier.dispose()
+
+
+def test_is_js_nullish_detects_jsnull_object_and_preserves_literal_string() -> None:
+    class _FakeJsNull:
+        def __str__(self) -> str:
+            return "jsnull"
+
+    class JsNull:
+        pass
+
+    sentinel = _FakeJsNull()
+    typed_null = JsNull()
+    fake_js = _make_fake_js()
+
+    assert is_js_nullish(sentinel, fake_js) is True
+    assert is_js_nullish(typed_null, fake_js) is True
+    assert is_js_nullish("jsnull", fake_js) is False
+
+
+def test_boot_hybrid_main_logs_worker_error_to_console() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        console_errors: list[Any] = []
+        fake_js.console = types.SimpleNamespace(error=lambda msg: console_errors.append(msg))
+        doc = fake_js.document
+        mount = doc.createElement("div")
+        mount.setAttribute("id", "webcompy-app")
+        doc.body.appendChild(mount)
+        loading = doc.createElement("div")
+        loading.setAttribute("id", "webcompy-loading")
+        doc.body.appendChild(loading)
+
+        def _spawn_failing(script_url: str, cfg: dict[str, Any]) -> _FakePyWorkerHandle:
+            def _on_init(event: Any) -> None:
+                if event.data.get("type") == "wc_init":
+                    ctrl = event.ports[0]
+
+                    def _on_msg(ev: Any) -> None:
+                        if ev.data.get("type") == "boot_app":
+                            ctrl.postMessage(
+                                {
+                                    "type": "worker_error",
+                                    "error": "Custom element 'e2e-card' is already defined with incompatible metadata",
+                                }
+                            )
+
+                    ctrl.onmessage = _on_msg
+                    ctrl.start()
+                    ctrl.postMessage({"type": "__webcompy_ready__"})
+
+            return _FakePyWorkerHandle(script_url, cfg, _on_init)
+
+        runtime = await boot_hybrid_main(
+            app_worker_script="https://example.test/app_worker.py",
+            js_mod=fake_js,
+            worker_factory=_spawn_failing,
+        )
+        await asyncio.sleep(0.02)
+        assert runtime.worker_errors == ["Custom element 'e2e-card' is already defined with incompatible metadata"]
+        assert console_errors == ["Custom element 'e2e-card' is already defined with incompatible metadata"]
+        assert runtime.hydrated_event.is_set() is False
+        runtime.dispose()
+
+    asyncio.run(_run())

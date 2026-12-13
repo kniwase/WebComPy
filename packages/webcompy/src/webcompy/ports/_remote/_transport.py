@@ -15,6 +15,12 @@ from webcompy.ports._worker import WorkerConnection, WorkerDescriptor, WorkerPor
 
 
 def _convert_js_value(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, (str, bytes, int, float, bool)):
+        return value
+    if type(value).__name__ in ("JsNull", "JsUndefined"):
+        return None
     to_py = getattr(value, "to_py", None)
     if callable(to_py):
         try:
@@ -28,8 +34,13 @@ def _convert_js_value(value: Any) -> Any:
         return converted
     if isinstance(value, Mapping):
         return {str(k): _convert_js_value(v) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_convert_js_value(v) for v in value]
+    try:
+        if str(value) == "jsnull":
+            return None
+    except Exception:
+        pass
     return value
 
 

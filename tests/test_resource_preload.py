@@ -48,7 +48,7 @@ class _FakeFetchPort(FetchPort):
 
 @pytest.fixture
 def browser_scope(monkeypatch):
-    monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
     scope = DIScope()
     fetch_port = _FakeFetchPort()
     scope.provide(FETCH_PORT_KEY, fetch_port)

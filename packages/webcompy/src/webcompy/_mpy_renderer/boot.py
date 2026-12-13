@@ -25,16 +25,24 @@ def _read_location_info(gate: JsGate, win: object, js_mod: object) -> dict:
     pathname = "/"
     search = ""
     hash_str = ""
+    origin = ""
+    href = ""
     if not is_js_nullish(loc, js_mod):
         raw_path = gate.safe_get(loc, "pathname")
         raw_search = gate.safe_get(loc, "search")
         raw_hash = gate.safe_get(loc, "hash")
+        raw_origin = gate.safe_get(loc, "origin")
+        raw_href = gate.safe_get(loc, "href")
         if not is_js_nullish(raw_path, js_mod) and str(raw_path):
             pathname = str(raw_path)
         if not is_js_nullish(raw_search, js_mod):
             search = str(raw_search)
         if not is_js_nullish(raw_hash, js_mod):
             hash_str = str(raw_hash)
+        if not is_js_nullish(raw_origin, js_mod):
+            origin = str(raw_origin)
+        if not is_js_nullish(raw_href, js_mod):
+            href = str(raw_href)
 
     state = None
     hist = gate.safe_get(win, "history")
@@ -48,6 +56,8 @@ def _read_location_info(gate: JsGate, win: object, js_mod: object) -> dict:
         "pathname": pathname,
         "search": search,
         "hash": hash_str,
+        "origin": origin,
+        "href": href,
         "state": state,
     }
 
@@ -608,6 +618,12 @@ async def boot_hybrid_main(
             err_text = str(data.get("error", "App worker error"))
             runtime.worker_errors.append(err_text)
             err_holder[0] = err_text
+            try:
+                console = getattr(js_m, "console", None)
+                if not is_js_nullish(console, js_m):
+                    gate.safe_call(console, "error", (err_text,))
+            except Exception:
+                console = None
             ready_event.set()
             return
         if msg_type == "wc_peer_request":

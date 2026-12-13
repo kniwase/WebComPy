@@ -2344,6 +2344,16 @@ Schedule a coroutine as an `asyncio.Task`.
 
 **Returns:** The `asyncio.Task` wrapping the scheduled coroutine.
 
+### BoundingClientRect
+
+```python
+class BoundingClientRect(TypedDict)
+```
+
+Key: `webcompy.ports._dom:BoundingClientRect` · Exports: `from webcompy.elements import BoundingClientRect`, `from webcompy.ports import BoundingClientRect`
+
+Viewport-relative bounding rectangle coordinates returned by layout measurement.
+
 ### BrokeredWorkerConnection
 
 ```python
@@ -3192,6 +3202,20 @@ Retrieve an element by its `id` attribute.
 
 **Returns:** The matching element, or `None` if not found.
 
+**`query_bounding_client_rect`** (async_method)
+
+```python
+async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect
+```
+
+Return the bounding rectangle of `node` in viewport pixel coordinates.
+
+**Args:**
+
+- `node`: Mounted DOM node to measure.
+
+**Returns:** `BoundingClientRect` dictionary containing float pixel metrics.
+
 **`query_selector`** (method)
 
 ```python
@@ -3252,6 +3276,16 @@ Serialize a sequence of UI IR operations into validated JSONL lines.
 **Raises:**
 
 - `ValueError`: If an operation is empty or carries an opcode outside `VALID_OPCODES`.
+
+### EVENT_FLAG_AT_TARGET_ONLY
+
+```python
+EVENT_FLAG_AT_TARGET_ONLY: Final[int] = 8
+```
+
+Key: `webcompy.ports._remote._protocol:EVENT_FLAG_AT_TARGET_ONLY` · Exports: `from webcompy.ports._remote import EVENT_FLAG_AT_TARGET_ONLY`
+
+Listener bitflag ignoring bubbled events where `event.target !== currentTarget`.
 
 ### EVENT_FLAG_CAPTURE
 
@@ -3900,6 +3934,25 @@ Defer a callback to the next macrotask (via `setTimeout(callback, 0)`).
 
 - `callback`: Zero-argument callable to execute.
 
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | memoryview,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Trigger a browser file download for binary data.
+
+**Args:**
+
+- `data`: Raw binary file payload.
+- `filename`: Suggested download filename passed to `<a download>`.
+- `mime_type`: MIME type for the constructed download `Blob`.
+
 ### IMPERATIVE_METHODS
 
 ```python
@@ -4003,7 +4056,12 @@ Register a synchronous hook invoked whenever `send_control` is called.
 **`send_control`** (method)
 
 ```python
-def send_control(self, message: dict[str, Any]) -> None
+def send_control(
+    self,
+    message: dict[str, Any],
+    *,
+    transfer: Sequence[Any] | None = None,
+) -> None
 ```
 
 Record an outbound control envelope and decode any `patch` payload.
@@ -4011,6 +4069,7 @@ Record an outbound control envelope and decode any `patch` payload.
 **Args:**
 
 - `message`: Outbound control dictionary.
+- `transfer`: Optional sequence of transferable objects recorded onto `sent_transfers`.
 
 **Raises:**
 
@@ -4092,6 +4151,41 @@ Load an embedded UTF-8 text resource from memory.
 
 - `ResourceNotFoundError`: If the resource is missing, not UTF-8, or outside the allow-list.
 
+### make_clipboard_write_message
+
+```python
+def make_clipboard_write_message(req_id: int, text: str) -> dict[str, Any]
+```
+
+Key: `webcompy.ports._remote._protocol:make_clipboard_write_message` · Exports: `from webcompy.ports._remote import make_clipboard_write_message`
+
+Build a `clipboard_write` control message requesting `navigator.clipboard.writeText`.
+
+**Args:**
+
+- `req_id`: Worker-allocated integer correlation identifier matched in `clipboard_ack`.
+- `text`: Text string to copy to the system clipboard.
+
+**Returns:** Dictionary representing the outbound `clipboard_write` envelope.
+
+### make_download_message
+
+```python
+def make_download_message(filename: str, mime_type: str, buffer: Any) -> dict[str, Any]
+```
+
+Key: `webcompy.ports._remote._protocol:make_download_message` · Exports: `from webcompy.ports._remote import make_download_message`
+
+Build a `download` control message triggering a file download on the host.
+
+**Args:**
+
+- `filename`: Suggested download filename passed to `<a download>`.
+- `mime_type`: MIME type for the constructed `Blob`.
+- `buffer`: Binary payload or transferable `ArrayBuffer` backing the download.
+
+**Returns:** Dictionary representing the outbound `download` envelope.
+
 ### make_patch_message
 
 ```python
@@ -4108,6 +4202,72 @@ Wrap encoded UI IR operations in a `patch` control envelope.
 - `ops`: Sequence of UI IR instruction lists to encode.
 
 **Returns:** Dictionary representing the outbound `patch` envelope.
+
+### make_q_rect_message
+
+```python
+def make_q_rect_message(req_id: int, nid: str) -> dict[str, Any]
+```
+
+Key: `webcompy.ports._remote._protocol:make_q_rect_message` · Exports: `from webcompy.ports._remote import make_q_rect_message`
+
+Build a `q_rect` control message querying host `getBoundingClientRect()`.
+
+**Args:**
+
+- `req_id`: Worker-allocated integer request identifier echoed in `q_rect_res`.
+- `nid`: Target DOM node identifier on the host renderer.
+
+**Returns:** Dictionary representing the outbound `q_rect` envelope.
+
+### make_q_style_message
+
+```python
+def make_q_style_message(req_id: int, nid: str) -> dict[str, Any]
+```
+
+Key: `webcompy.ports._remote._protocol:make_q_style_message` · Exports: `from webcompy.ports._remote import make_q_style_message`
+
+Build a `q_style` control message inspecting host computed transition styles.
+
+**Args:**
+
+- `req_id`: Worker-allocated integer request identifier echoed in `q_style_res`.
+- `nid`: Target DOM node identifier on the host renderer.
+
+**Returns:** Dictionary representing the outbound `q_style` envelope.
+
+### make_raf2_message
+
+```python
+def make_raf2_message(req_id: int) -> dict[str, Any]
+```
+
+Key: `webcompy.ports._remote._protocol:make_raf2_message` · Exports: `from webcompy.ports._remote import make_raf2_message`
+
+Build a `raf2` control message requesting a main-thread double-rAF tick.
+
+**Args:**
+
+- `req_id`: Worker-allocated integer request identifier echoed in `raf2_done`.
+
+**Returns:** Dictionary representing the outbound `raf2` envelope.
+
+### make_storage_listen_message
+
+```python
+def make_storage_listen_message(enabled: bool) -> dict[str, Any]
+```
+
+Key: `webcompy.ports._remote._protocol:make_storage_listen_message` · Exports: `from webcompy.ports._remote import make_storage_listen_message`
+
+Build a `storage_listen` control message toggling cross-tab storage forwarding.
+
+**Args:**
+
+- `enabled`: `True` to attach the host `storage` listener, `False` to detach it when no worker subscribers remain.
+
+**Returns:** Dictionary representing the outbound `storage_listen` envelope.
 
 ### MARKDOWN_PORT_KEY
 
@@ -4237,7 +4397,12 @@ Register an inbound control message listener on the port.
 **`send_control`** (method)
 
 ```python
-def send_control(self, message: dict[str, Any]) -> None
+def send_control(
+    self,
+    message: dict[str, Any],
+    *,
+    transfer: Sequence[Any] | None = None,
+) -> None
 ```
 
 Serialize `message` to JS and post it over the underlying `MessagePort`.
@@ -4245,10 +4410,165 @@ Serialize `message` to JS and post it over the underlying `MessagePort`.
 **Args:**
 
 - `message`: Outbound control dictionary.
+- `transfer`: Optional sequence of transferable objects (such as `ArrayBuffer`) passed as the second `postMessage` argument.
 
 **Raises:**
 
 - `WebComPyException`: If the transport has already been closed.
+
+### op_ce_bind
+
+```python
+def op_ce_bind(
+    node_id: str,
+    binding_id: int,
+    observed_attributes: Sequence[str] = (),
+) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_ce_bind` · Exports: `from webcompy.ports._remote import op_ce_bind`
+
+Build a `ce_bind` opcode attaching lifecycle/attribute observers to a host element.
+
+**Args:**
+
+- `node_id`: Target shadow element identifier.
+- `binding_id`: Worker-allocated integer binding correlation identifier.
+- `observed_attributes`: Observed HTML attribute names for `ce_ev` filtering.
+
+**Returns:** Encoded `ce_bind` opcode list.
+
+### op_ce_define
+
+```python
+def op_ce_define(name: str, observed_attributes: Sequence[str] = ()) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_ce_define` · Exports: `from webcompy.ports._remote import op_ce_define`
+
+Build a `ce_def` opcode defining a Light DOM custom element without `eval()`.
+
+**Args:**
+
+- `name`: Hyphenated custom element tag name.
+- `observed_attributes`: Attribute names observed on instances.
+
+**Returns:** Encoded `ce_def` opcode list.
+
+### op_ce_unbind
+
+```python
+def op_ce_unbind(node_id: str, binding_id: int) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_ce_unbind` · Exports: `from webcompy.ports._remote import op_ce_unbind`
+
+Build a `ce_unbind` opcode detaching lifecycle observers for `binding_id`.
+
+**Args:**
+
+- `node_id`: Target shadow element identifier.
+- `binding_id`: Binding correlation identifier passed to `op_ce_bind`.
+
+**Returns:** Encoded `ce_unbind` opcode list.
+
+### op_cookie_set
+
+```python
+def op_cookie_set(cookie_string: str) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_cookie_set` · Exports: `from webcompy.ports._remote import op_cookie_set`
+
+Build a `ck` opcode assigning a serialized cookie string on `document.cookie`.
+
+**Args:**
+
+- `cookie_string`: Formatted `name=value; ...` cookie assignment string.
+
+**Returns:** Encoded `ck` opcode list.
+
+### op_scroll_mode
+
+```python
+def op_scroll_mode(mode: str) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_scroll_mode` · Exports: `from webcompy.ports._remote import op_scroll_mode`
+
+Build a `scroll_mode` opcode setting `history.scrollRestoration`.
+
+**Args:**
+
+- `mode`: Scroll restoration mode (only `"manual"` is supported).
+
+**Returns:** Encoded `scroll_mode` opcode list.
+
+**Raises:**
+
+- `ValueError`: If `mode` is not `"manual"`.
+
+### op_scroll_to
+
+```python
+def op_scroll_to(x: int, y: int, max_attempts: int, nav_seq: int) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_scroll_to` · Exports: `from webcompy.ports._remote import op_scroll_to`
+
+Build a `scroll_to` opcode scheduling bounded macro-task window scrolling.
+
+**Args:**
+
+- `x`: Horizontal target scroll offset in pixels.
+- `y`: Vertical target scroll offset in pixels.
+- `max_attempts`: Maximum bounded retry attempts when document height is growing.
+- `nav_seq`: Monotonic navigation sequence counter superseding stale retries.
+
+**Returns:** Encoded `scroll_to` opcode list.
+
+### op_storage_remove
+
+```python
+def op_storage_remove(area: str, key: str) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_storage_remove` · Exports: `from webcompy.ports._remote import op_storage_remove`
+
+Build an `st_rm` opcode deleting a key from Web Storage.
+
+**Args:**
+
+- `area`: Storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**Returns:** Encoded `st_rm` opcode list.
+
+**Raises:**
+
+- `ValueError`: If `area` is neither `"local"` nor `"session"`.
+
+### op_storage_set
+
+```python
+def op_storage_set(area: str, key: str, value: str) -> list[Any]
+```
+
+Key: `webcompy.ports._remote._protocol:op_storage_set` · Exports: `from webcompy.ports._remote import op_storage_set`
+
+Build an `st_set` opcode persisting a key/value pair in Web Storage.
+
+**Args:**
+
+- `area`: Storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+- `value`: Serialized string value.
+
+**Returns:** Encoded `st_set` opcode list.
+
+**Raises:**
+
+- `ValueError`: If `area` is neither `"local"` nor `"session"`.
 
 ### parse_dom_error
 
@@ -4339,16 +4659,24 @@ DOM property names synchronized via `pr` opcodes and input event captures.
 
 ```python
 class RemoteCookiePort(CookiePort):
-    def __init__(self, cookie_header: str = '') -> None
+    def __init__(
+        self,
+        cookie_header: str = '',
+        *,
+        dom_port: RemoteDOMPort | None = None,
+    ) -> None
 ```
 
-Key: `webcompy.ports._remote._stubs:RemoteCookiePort` · Exports: `from webcompy.ports._remote import RemoteCookiePort`
+Key: `webcompy.ports._remote._cookie:RemoteCookiePort` · Exports: `from webcompy.ports._remote import RemoteCookiePort`
 
-Snapshot-backed in-memory `CookiePort` for worker-hosted app contexts.
+Remote `CookiePort` seeded from `boot_app` and synced via `ck` ops.
+
+Reads operate synchronously against an in-worker cookie map parsed from the initial `boot_app["cookie"]` snapshot (and refreshed on inbound `cookie_sync` messages). Mutations validate attributes like `BrowserCookiePort`, update the readable local mirror, and emit `ck` instructions through the paired `RemoteDOMPort`.
 
 **Args:**
 
-- `cookie_header`: Initial raw `Cookie` header string supplied during boot.
+- `cookie_header`: Initial `document.cookie` / `Cookie` header string.
+- `dom_port`: Optional `RemoteDOMPort` receiving outbound `ck` instructions; when omitted, mutations only update the local mirror.
 
 #### Members
 
@@ -4358,12 +4686,12 @@ Snapshot-backed in-memory `CookiePort` for worker-hosted app contexts.
 def delete(self, name: str, path: str = '/') -> None
 ```
 
-Delete a cookie entry by `name`.
+Delete cookie `name` for `path` by setting `max-age=0`.
 
 **Args:**
 
 - `name`: Cookie name.
-- `path`: Cookie path scope.
+- `path`: Cookie path scope (defaults to `"/"`).
 
 **`get`** (method)
 
@@ -4371,13 +4699,13 @@ Delete a cookie entry by `name`.
 def get(self, name: str) -> str | None
 ```
 
-Read a single cookie value by `name`.
+Return the value of cookie `name`, or `None` if absent.
 
 **Args:**
 
 - `name`: Cookie name.
 
-**Returns:** Stored cookie value, or `None` if absent.
+**Returns:** Decoded cookie string value, or `None` if missing.
 
 **`get_all`** (method)
 
@@ -4385,9 +4713,9 @@ Read a single cookie value by `name`.
 def get_all(self) -> dict[str, str]
 ```
 
-Return a shallow copy of all stored cookies.
+Return a shallow copy of all readable cookies in the local mirror.
 
-**Returns:** Dictionary mapping cookie names to values.
+**Returns:** Dictionary mapping cookie names to decoded string values.
 
 **`set`** (method)
 
@@ -4407,34 +4735,52 @@ def set(
 ) -> None
 ```
 
-Store or delete a cookie value in the worker-local snapshot store.
+Set a cookie and emit a host `ck` instruction when connected to DOMPort.
 
 **Args:**
 
 - `name`: Cookie name.
 - `value`: Cookie value.
-- `max_age`: Optional lifetime in seconds (`<= 0` deletes the entry).
+- `max_age`: Optional max lifetime in seconds; non-positive values delete the cookie from the readable mirror.
 - `expires`: Optional expiration timestamp.
-- `path`: Cookie path scope.
+- `path`: Cookie path scope (defaults to `"/"`).
 - `domain`: Optional domain scope.
-- `secure`: Whether HTTPS is required.
-- `httponly`: Whether cookie is HTTP-only.
-- `samesite`: SameSite policy string.
+- `secure`: Whether to include the `secure` attribute.
+- `httponly`: Whether to include the `httponly` attribute (excluded from `document.cookie` readable mirrors).
+- `samesite`: Optional `SameSite` attribute value.
+
+**`sync_cookie_header`** (method)
+
+```python
+def sync_cookie_header(self, cookie_header: str) -> None
+```
+
+Replace the local cookie mirror from an inbound `cookie_sync` string.
+
+**Args:**
+
+- `cookie_header`: Updated `document.cookie` string from the host.
 
 ### RemoteCustomElementPort
 
 ```python
 class RemoteCustomElementPort(CustomElementPort):
-    def __init__(self, dom_port: RemoteDOMPort) -> None
+    def __init__(
+        self,
+        dom_port: RemoteDOMPort,
+        *,
+        predefined: Mapping[str, Any] | Collection[str] | None = None,
+    ) -> None
 ```
 
 Key: `webcompy.ports._remote._custom_element:RemoteCustomElementPort` · Exports: `from webcompy.ports._remote import RemoteCustomElementPort`
 
-`CustomElementPort` validating definitions and observing shadow-tree connectivity.
+`CustomElementPort` bridging custom-element definitions and host lifecycles.
 
 **Args:**
 
-- `dom_port`: Owning `RemoteDOMPort` whose shadow tree drives connection and attribute notifications.
+- `dom_port`: Owning `RemoteDOMPort` whose shadow tree and main-thread channel carry custom-element operations and host events.
+- `predefined`: Custom element tag names or `{tag: observed_attrs | None}` mapping reported in `boot_app["defined_custom_elements"]`.
 
 #### Members
 
@@ -4452,17 +4798,46 @@ def bind(
 ) -> CustomElementBinding
 ```
 
-Attach connection and attribute observers to a shadow `RemoteDOMNode`.
+Attach host lifecycle and attribute observers via `ce_bind` and shadow hooks.
 
 **Args:**
 
 - `node`: Target shadow DOM wrapper node.
 - `observed_attributes`: Attributes whose mutations invoke `on_attribute_changed`.
-- `on_connected`: Callback fired when the node joins the shadow document.
-- `on_disconnected`: Callback fired when the node leaves the shadow document.
+- `on_connected`: Callback fired when the host joins the live document.
+- `on_disconnected`: Callback fired when the host leaves the live document.
 - `on_attribute_changed`: Callback fired on observed attribute changes.
 
 **Returns:** `CustomElementBinding` detaching observers on `dispose()`.
+
+**`dispatch_event`** (method)
+
+```python
+def dispatch_event(
+    self,
+    binding_id: int,
+    kind: str,
+    name: str | None = None,
+    value: str | None = None,
+) -> None
+```
+
+Dispatch a main-thread custom-element lifecycle event to the bound host.
+
+**Args:**
+
+- `binding_id`: Binding identifier assigned by `bind`.
+- `kind`: Event kind (`"mount"` / `"connected"` / `"c"`, `"unmount"` / `"disconnected"` / `"d"`, or `"attr"` / `"a"`).
+- `name`: Changed attribute name when `kind` is `"attr"`.
+- `value`: New attribute value (or `None` if removed) when `kind` is `"attr"`.
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Mark the port disposed and release all active custom-element bindings.
 
 **`ensure_defined`** (method)
 
@@ -4485,7 +4860,7 @@ Ensure `name` is compatibly registered within this context.
 
 **Raises:**
 
-- `WebComPyComponentException`: If `name` was previously registered with conflicting metadata.
+- `WebComPyComponentException`: If `name` was previously registered with incompatible metadata or already exists incompatibly in main DOM.
 
 **`is_document_connected`** (method)
 
@@ -4493,13 +4868,13 @@ Ensure `name` is compatibly registered within this context.
 def is_document_connected(self, node: DOMNode) -> bool
 ```
 
-Return whether `node` connects via ancestors to `_head` or `_body`.
+Return whether `node` is connected to the live or shadow document.
 
 **Args:**
 
 - `node`: DOM node to inspect.
 
-**Returns:** `True` when connected to the shadow document tree, else `False`.
+**Returns:** `True` when connected in both shadow ancestry and settled host state.
 
 ### RemoteDOMError
 
@@ -4600,6 +4975,24 @@ def eventPhase(self) -> int
 
 Numeric DOM propagation phase constant.
 
+**`files`** (property)
+
+```python
+@property
+def files(self) -> tuple[Any, ...]
+```
+
+Structured-cloned host JS `File` handles attached to `change` or `drop`.
+
+**`has_files`** (property)
+
+```python
+@property
+def has_files(self) -> bool
+```
+
+Whether this event carries or signals dragged/selected files.
+
 **`preventDefault`** (method)
 
 ```python
@@ -4657,6 +5050,8 @@ class RemoteDOMNode:
         text: str = '',
         attrs: Mapping[str, str] | None = None,
         synthetic: bool = False,
+        inert: bool = False,
+        namespace: str | None = None,
     ) -> None
 ```
 
@@ -4673,6 +5068,8 @@ Shadow DOM node synchronized to the host renderer via UI IR JSONL opcodes.
 - `text`: Initial text content for text or comment nodes.
 - `attrs`: Initial element attributes mapping.
 - `synthetic`: When `True`, node exists only in the local shadow tree (never emitting wire creation/removal instructions).
+- `inert`: When `True`, represents a host runtime element (such as `<script>` or `<template>`) protected against mutations/removal.
+- `namespace`: Optional foreign element namespace key (`"svg"` or `"math"`), or `None` for standard HTML elements.
 
 #### Members
 
@@ -4796,6 +5193,15 @@ Return whether an attribute is present on this element.
 
 **Returns:** `True` when the attribute is set.
 
+**`innerHTML`** (property)
+
+```python
+@property
+def innerHTML(self) -> str
+```
+
+Serialized inner HTML string reconstructed from shadow child nodes.
+
 **`insertBefore`** (method)
 
 ```python
@@ -4830,7 +5236,7 @@ Whether this node is connected under `__head__` or `__body__`.
 def nodeName(self) -> str
 ```
 
-Uppercase tag name for elements, or DOM marker name.
+Tag name for elements (uppercase for HTML), or DOM marker name.
 
 **`nodeType`** (property)
 
@@ -4975,7 +5381,7 @@ Split a text node at a UTF-16 code-unit offset and emit `sp`.
 def tagName(self) -> str
 ```
 
-Uppercase HTML tag name for elements.
+Element tag name matching `nodeName`.
 
 **`textContent`** (property)
 
@@ -5042,14 +5448,15 @@ Create a shadow DOM comment node and emit `cc`.
 **`create_element`** (method)
 
 ```python
-def create_element(self, tag: str) -> DOMNode
+def create_element(self, tag: str, *, namespace: str | None = None) -> DOMNode
 ```
 
 Create a shadow DOM element node and emit `cr`.
 
 **Args:**
 
-- `tag`: HTML element tag name.
+- `tag`: Element tag name.
+- `namespace`: Optional foreign element namespace key (`"svg"` or `"math"`), defaulting automatically when `tag` is `svg` or `math`.
 
 **Returns:** New `RemoteDOMNode` element.
 
@@ -5131,6 +5538,18 @@ Buffer an outbound UI IR operation and schedule microtask batch flushing.
 
 - `op`: UI IR instruction list whose opcode is in `VALID_OPCODES`.
 
+**`emit_front`** (method)
+
+```python
+def emit_front(self, op: list[Any]) -> None
+```
+
+Buffer an outbound UI IR operation at the front of the current batch.
+
+**Args:**
+
+- `op`: UI IR instruction list whose opcode is in `VALID_OPCODES`.
+
 **`flush`** (method)
 
 ```python
@@ -5173,6 +5592,24 @@ Populate the shadow `_head` and `_body` trees from a DOM snapshot.
 - `head_snapshot`: Sequence of snapshot node mappings inside `<head>`.
 - `hydration_data`: Optional JSON string for `#__webcompy_data__` transfer when delivered outside the inline DOM snapshot.
 
+**`query_bounding_client_rect`** (async_method)
+
+```python
+async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect
+```
+
+Query the live `getBoundingClientRect()` metrics of `node`.
+
+**Args:**
+
+- `node`: Target shadow DOM node.
+
+**Returns:** Dictionary with DOMRect numeric geometry fields.
+
+**Raises:**
+
+- `WebComPyException`: If the port is disposed or `node` is invalid.
+
 **`query_selector`** (method)
 
 ```python
@@ -5201,6 +5638,19 @@ Find all elements matching `selector` within `root` or the document.
 - `root`: Optional subtree root node; defaults to the shadow document.
 
 **Returns:** List of matching `RemoteDOMNode` instances in document order.
+
+**`resolve_rect_query`** (method)
+
+```python
+def resolve_rect_query(self, req_id: int, rect: Mapping[str, Any] | None) -> None
+```
+
+Resolve an in-flight bounding-client-rect query from `q_rect_res`.
+
+**Args:**
+
+- `req_id`: Query request identifier returned by `q_rect`.
+- `rect`: Geometry mapping from main thread, or `None` if unavailable.
 
 **`set_title`** (method)
 
@@ -5313,6 +5763,176 @@ Emit a `["nav", "replace", url, state]` instruction through `_dom_port`.
 - `path`: App-internal destination path.
 - `state`: Optional history state mapping.
 
+### RemoteHostPort
+
+```python
+class RemoteHostPort(HostPort):
+    def __init__(
+        self,
+        dom_port: RemoteDOMPort,
+        transport: RemoteTransport | None = None,
+    ) -> None
+```
+
+Key: `webcompy.ports._remote._host:RemoteHostPort` · Exports: `from webcompy.ports._remote import RemoteHostPort`, `from webcompy.ports._remote import WorkerHostPort`
+
+Worker-side `HostPort` bridging timers, window events, clipboard, and downloads.
+
+**Args:**
+
+- `dom_port`: Owning `RemoteDOMPort` used to register window event listeners onto the `"__win__"` remote target.
+- `transport`: Optional control transport; defaults to `dom_port._transport` when omitted.
+
+#### Members
+
+**`add_window_event_listener`** (method)
+
+```python
+def add_window_event_listener(self, event_type: str, handler: Any) -> Callable[[], None]
+```
+
+Register a window listener over the remote `"__win__"` target.
+
+**Args:**
+
+- `event_type`: Window event name (e.g. `"resize"`, `"scroll"`).
+- `handler`: Callback invoked when the host forwards the event.
+
+**Returns:** Cleanup callable emitting `off` for the window listener.
+
+**`clear_interval`** (method)
+
+```python
+def clear_interval(self, timer_id: int) -> None
+```
+
+Cancel a repeating timer scheduled via `set_interval`.
+
+**Args:**
+
+- `timer_id`: Identifier returned by `set_interval`.
+
+**`clear_timeout`** (method)
+
+```python
+def clear_timeout(self, timer_id: int) -> None
+```
+
+Cancel a timer scheduled via `set_timeout`.
+
+**Args:**
+
+- `timer_id`: Identifier returned by `set_timeout`.
+
+**`create_js_global_getter`** (method)
+
+```python
+def create_js_global_getter(
+    self,
+    name: str,
+    *,
+    wrapper: Callable[[Any | None], Any] | None = None,
+    default: Any = None,
+) -> Callable[[], Any]
+```
+
+Return a proxy getter for supported worker globals such as `navigator`.
+
+**Args:**
+
+- `name`: Global property name.
+- `wrapper`: Optional transform invoked with the resolved value.
+- `default`: Fallback value returned when the global is unsupported.
+
+**Returns:** Zero-argument callable returning the bridged global or fallback.
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Cancel all worker timers and reject pending clipboard requests.
+
+**`resolve_clipboard_ack`** (method)
+
+```python
+def resolve_clipboard_ack(self, req_id: int, ok: bool, error: str | None = None) -> None
+```
+
+Complete an in-flight `clipboard_write` request from `clipboard_ack`.
+
+**Args:**
+
+- `req_id`: Request identifier matching the outbound `clipboard_write`.
+- `ok`: Whether the host clipboard write succeeded.
+- `error`: Optional error description when `ok` is `False`.
+
+**`schedule_macro_task`** (method)
+
+```python
+def schedule_macro_task(self, callback: Callable[..., Any]) -> None
+```
+
+Schedule `callback` on the active event loop or run immediately if none exists.
+
+**Args:**
+
+- `callback`: Zero-argument callback to defer.
+
+**`set_interval`** (method)
+
+```python
+def set_interval(self, callback: Callable[..., Any], interval_ms: float) -> int
+```
+
+Schedule a repeating worker timer executing `callback` every `interval_ms`.
+
+**Args:**
+
+- `callback`: Callback invoked on each interval tick.
+- `interval_ms`: Interval period in milliseconds.
+
+**Returns:** Interval identifier that can be passed to `clear_interval`.
+
+**`set_timeout`** (method)
+
+```python
+def set_timeout(self, callback: Callable[..., Any], delay_ms: float) -> int
+```
+
+Schedule a one-shot worker timer executing `callback` after `delay_ms`.
+
+**Args:**
+
+- `callback`: Callback invoked when the timeout expires.
+- `delay_ms`: Delay in milliseconds before execution.
+
+**Returns:** Timer identifier that can be passed to `clear_timeout`.
+
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | memoryview,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Transfer binary bytes to the main thread to trigger a file download.
+
+**Args:**
+
+- `data`: Binary file content as `bytes` or `memoryview`.
+- `filename`: Suggested download filename passed to `<a download>`.
+- `mime_type`: MIME type for the constructed host `Blob`.
+
+**Raises:**
+
+- `WebComPyException`: When no control transport is attached to this port.
+
 ### RemoteMediaQueryPort
 
 ```python
@@ -5320,14 +5940,16 @@ class RemoteMediaQueryPort(MediaQueryPort):
     def __init__(self, *, dark: bool = False, reduced_motion: bool = False) -> None
 ```
 
-Key: `webcompy.ports._remote._stubs:RemoteMediaQueryPort` · Exports: `from webcompy.ports._remote import RemoteMediaQueryPort`
+Key: `webcompy.ports._remote._media_query:RemoteMediaQueryPort` · Exports: `from webcompy.ports._remote import RemoteMediaQueryPort`
 
-Snapshot-backed `MediaQueryPort` for worker-hosted app contexts.
+Remote `MediaQueryPort` backed by snapshot state and live `media_ev` updates.
+
+Backed by reactive signals internally so calls inside computed expressions or reactive effects track changes automatically when the host pushes updated media-query preferences over the control channel.
 
 **Args:**
 
-- `dark`: Initial `prefers-color-scheme: dark` flag from host boot state.
-- `reduced_motion`: Initial `prefers-reduced-motion: reduce` flag.
+- `dark`: Initial dark-scheme preference.
+- `reduced_motion`: Initial reduced-motion preference.
 
 #### Members
 
@@ -5337,7 +5959,7 @@ Snapshot-backed `MediaQueryPort` for worker-hosted app contexts.
 def prefers_dark(self) -> bool
 ```
 
-Return whether dark color scheme preference is set.
+Return whether the user prefers a dark color scheme.
 
 **`prefers_reduced_motion`** (method)
 
@@ -5345,7 +5967,25 @@ Return whether dark color scheme preference is set.
 def prefers_reduced_motion(self) -> bool
 ```
 
-Return whether reduced-motion preference is set.
+Return whether the user prefers reduced motion.
+
+**`update`** (method)
+
+```python
+def update(
+    self,
+    *,
+    prefers_dark: bool | None = None,
+    prefers_reduced_motion: bool | None = None,
+) -> None
+```
+
+Update media-query preferences from a host `media_ev` payload.
+
+**Args:**
+
+- `prefers_dark`: Updated dark color-scheme preference, when provided.
+- `prefers_reduced_motion`: Updated reduced-motion preference, when provided.
 
 ### RemoteResourcePort
 
@@ -5405,17 +6045,155 @@ Warm caches for `paths` without raising on individual failures.
 
 - `paths`: Package-relative POSIX resource paths to preload.
 
+### RemoteStoragePort
+
+```python
+class RemoteStoragePort(StoragePort):
+    def __init__(
+        self,
+        dom_port: RemoteDOMPort,
+        transport: RemoteTransport,
+        *,
+        initial_local: Mapping[str, str] | None = None,
+        initial_session: Mapping[str, str] | None = None,
+        storage_unavailable: bool | Mapping[str, bool] | None = None,
+    ) -> None
+```
+
+Key: `webcompy.ports._remote._storage:RemoteStoragePort` · Exports: `from webcompy.ports._remote import RemoteStoragePort`
+
+Remote `StoragePort` synchronizing worker state with host Web Storage.
+
+Reads are served synchronously from snapshot-seeded in-memory dictionaries for `"local"` and `"session"` areas. Writes update the local mirror and emit `st_set` / `st_rm` patch instructions over the paired `RemoteDOMPort`. Cross-tab updates received via `storage_ev` control messages update the mirror and dispatch local-storage listeners.
+
+**Args:**
+
+- `dom_port`: Worker shadow DOM port used to emit storage mutations.
+- `transport`: Peer transport used to toggle `storage_listen`.
+- `initial_local`: Initial `localStorage` snapshot mapping.
+- `initial_session`: Initial `sessionStorage` snapshot mapping.
+- `storage_unavailable`: Boolean or area mapping indicating that browser storage access was blocked (e.g. `SecurityError`).
+
+#### Members
+
+**`apply_storage_event`** (method)
+
+```python
+def apply_storage_event(
+    self,
+    key: str | None,
+    new_value: str | None,
+    *,
+    area: StorageArea = 'local',
+) -> None
+```
+
+Apply an inbound `storage_ev` notification and notify local subscribers.
+
+**Args:**
+
+- `key`: Changed key name, or `None` when `Storage.clear()` fired.
+- `new_value`: Updated string value, or `None` on removal/clear.
+- `area`: Storage area reported by the browser (defaults to `"local"`).
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Clear all registered subscribers and disable host storage forwarding.
+
+**`get_item`** (method)
+
+```python
+def get_item(self, area: StorageArea, key: str) -> str | None
+```
+
+Read a stored string value from the shadow storage mirror.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**Returns:** Stored string, or `None` when absent or when the host reported storage access as unavailable.
+
+**`remove_item`** (method)
+
+```python
+def remove_item(self, area: StorageArea, key: str) -> None
+```
+
+Delete a key from the shadow mirror and emit a host `st_rm` instruction.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**`set_item`** (method)
+
+```python
+def set_item(self, area: StorageArea, key: str, value: str) -> None
+```
+
+Update the shadow mirror and emit a host `st_set` instruction.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+- `value`: String payload to write.
+
+**`subscribe_storage`** (method)
+
+```python
+def subscribe_storage(
+    self,
+    key: str,
+    callback: Callable[[str | None], None],
+) -> Callable[[], None]
+```
+
+Subscribe to cross-tab host `"storage"` events for `key`.
+
+**Args:**
+
+- `key`: Local storage key name to watch.
+- `callback`: Handler receiving the raw `newValue` or `None`.
+
+**Returns:** Idempotent unsubscribe callable disabling host listening when the final subscriber is removed.
+
 ### RemoteTransitionPort
 
 ```python
-class RemoteTransitionPort(TransitionPort)
+class RemoteTransitionPort(TransitionPort):
+    def __init__(
+        self,
+        dom_port: RemoteDOMPort | None = None,
+        transport: RemoteTransport | None = None,
+    ) -> None
 ```
 
-Key: `webcompy.ports._remote._stubs:RemoteTransitionPort` · Exports: `from webcompy.ports._remote import RemoteTransitionPort`
+Key: `webcompy.ports._remote._transition:RemoteTransitionPort` · Exports: `from webcompy.ports._remote import RemoteTransitionPort`
 
-Baseline disabled `TransitionPort` degrading transitions cleanly in workers.
+Worker-side `TransitionPort` bridging double-rAF frames and computed styles.
+
+**Args:**
+
+- `dom_port`: Optional `RemoteDOMPort` flushed before scheduling animation frames or querying computed styles. When omitted, operates as a disabled baseline stub for isolated unit checks.
+- `transport`: Optional `RemoteTransport` carrying `raf2` and `q_style` control messages. Defaults to `dom_port._transport` when `dom_port` is provided.
 
 #### Members
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Cancel pending animation frames, fallback timers, and style queries.
 
 **`enabled`** (property)
 
@@ -5424,7 +6202,7 @@ Baseline disabled `TransitionPort` degrading transitions cleanly in workers.
 def enabled(self) -> bool
 ```
 
-Return `False` so transitions degrade to immediate mount/removal.
+Return whether transitions can animate over an attached host transport.
 
 **`get_computed_style`** (method)
 
@@ -5432,13 +6210,46 @@ Return `False` so transitions degrade to immediate mount/removal.
 def get_computed_style(self, node: DOMNode) -> TransitionStyle
 ```
 
-Return an empty read-only transition style view for `node`.
+Return an empty fallback style for synchronous callers.
+
+**`handle_q_style_res`** (method)
+
+```python
+def handle_q_style_res(self, req_id: int, style: Mapping[str, Any] | None) -> None
+```
+
+Complete an in-flight computed-style query upon receiving `q_style_res`.
 
 **Args:**
 
-- `node`: Target DOM node.
+- `req_id`: Request identifier echoed by the host.
+- `style`: Dictionary of CSS property strings reported by the host.
 
-**Returns:** Empty `TransitionStyle`.
+**`handle_raf2_done`** (method)
+
+```python
+def handle_raf2_done(self, req_id: int) -> None
+```
+
+Invoke the callback registered for `req_id` upon host `raf2_done`.
+
+**Args:**
+
+- `req_id`: Request identifier echoed by the main thread.
+
+**`resolve_computed_style`** (async_method)
+
+```python
+async def resolve_computed_style(self, node: DOMNode) -> TransitionStyle
+```
+
+Flush pending DOM patches and query host computed styles via `q_style`.
+
+**Args:**
+
+- `node`: Target shadow DOM node whose computed CSS values are inspected.
+
+**Returns:** Resolved `TransitionStyle` wrapper populated from `q_style_res`.
 
 **`schedule_next_frame`** (method)
 
@@ -5446,13 +6257,13 @@ Return an empty read-only transition style view for `node`.
 def schedule_next_frame(self, callback: Callable[[], Any]) -> Callable[[], None]
 ```
 
-Return a no-op cancel handle without scheduling an animation frame.
+Flush DOM patches and request a host double-`requestAnimationFrame` tick.
 
 **Args:**
 
-- `callback`: Deferred callback (not invoked in baseline mode).
+- `callback`: Callable executed when `raf2_done` arrives.
 
-**Returns:** No-op cancellation callable.
+**Returns:** Idempotent cancel function suppressing execution if canceled first.
 
 **`schedule_timeout`** (method)
 
@@ -5464,14 +6275,14 @@ def schedule_timeout(
 ) -> Callable[[], None]
 ```
 
-Return a no-op cancel handle without scheduling a transition timeout.
+Schedule a fallback timeout on the worker asyncio event loop.
 
 **Args:**
 
-- `callback`: Deferred callback.
-- `delay_ms`: Requested delay in milliseconds.
+- `callback`: Callable invoked when `delay_ms` elapses.
+- `delay_ms`: Delay duration in milliseconds.
 
-**Returns:** No-op cancellation callable.
+**Returns:** Idempotent cancellation callable.
 
 ### RemoteTransport
 
@@ -5510,7 +6321,12 @@ Register a listener invoked for each inbound control envelope.
 **`send_control`** (method)
 
 ```python
-def send_control(self, message: dict[str, Any]) -> None
+def send_control(
+    self,
+    message: dict[str, Any],
+    *,
+    transfer: Sequence[Any] | None = None,
+) -> None
 ```
 
 Send an outbound control envelope to the host renderer.
@@ -5518,6 +6334,7 @@ Send an outbound control envelope to the host renderer.
 **Args:**
 
 - `message`: Control dictionary (e.g. `patch`, `hydrated`, `wc_peer_request`).
+- `transfer`: Optional sequence of transferable JS objects (such as `ArrayBuffer` or `MessagePort`) passed to `postMessage`.
 
 ### RESERVED_TARGET_IDS
 
@@ -6079,6 +6896,20 @@ Return the element with `element_id`.
 
 **Returns:** `None` on the server.
 
+**`query_bounding_client_rect`** (async_method)
+
+```python
+async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect
+```
+
+Return a zeroed bounding rectangle on the server virtual DOM.
+
+**Args:**
+
+- `node`: Virtual DOM node.
+
+**Returns:** `BoundingClientRect` with all coordinate fields set to `0.0`.
+
 **`query_selector`** (method)
 
 ```python
@@ -6489,6 +7320,25 @@ Schedule `callback` as a macro task.
 
 **Returns:** `None`.
 
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | memoryview,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+No-op download handler on the server host port.
+
+**Args:**
+
+- `data`: Raw binary file payload.
+- `filename`: Suggested download filename.
+- `mime_type`: MIME type for the download.
+
 ### ServerMediaQueryPort
 
 ```python
@@ -6607,6 +7457,79 @@ Load a UTF-8 text resource.
 **Raises:**
 
 - `ResourceNotFoundError`: If the resource is missing, unreadable, invalid UTF-8, or outside the allow-list.
+
+### ServerStoragePort
+
+```python
+class ServerStoragePort(StoragePort)
+```
+
+Key: `webcompy_server.ports._storage:ServerStoragePort` · Exports: `from webcompy_server.ports import ServerStoragePort`
+
+Server-side `StoragePort` performing no storage I/O.
+
+#### Members
+
+**`get_item`** (method)
+
+```python
+def get_item(self, area: StorageArea, key: str) -> str | None
+```
+
+Return `None` on the server without accessing browser storage.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**Returns:** Always `None` on the server.
+
+**`remove_item`** (method)
+
+```python
+def remove_item(self, area: StorageArea, key: str) -> None
+```
+
+No-op storage removal on the server.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**`set_item`** (method)
+
+```python
+def set_item(self, area: StorageArea, key: str, value: str) -> None
+```
+
+No-op storage write on the server.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+- `value`: String payload (ignored).
+
+**`subscribe_storage`** (method)
+
+```python
+def subscribe_storage(
+    self,
+    key: str,
+    callback: Callable[[str | None], None],
+) -> Callable[[], None]
+```
+
+Return a no-op unsubscribe callable without registering listeners.
+
+**Args:**
+
+- `key`: Local storage key name (ignored).
+- `callback`: Handler callback (ignored).
+
+**Returns:** A no-op callable.
 
 ### ServerTransitionPort
 
@@ -6778,6 +7701,113 @@ Return a closed no-op connection without spawning a worker.
 
 **Returns:** No-op `ServerWorkerConnection`.
 
+### STORAGE_PORT_KEY
+
+```python
+STORAGE_PORT_KEY: InjectKey[StoragePort] = InjectKey('webcompy-port-storage')
+```
+
+Key: `webcompy.ports._keys:STORAGE_PORT_KEY` · Exports: `from webcompy.ports import STORAGE_PORT_KEY`
+
+Injection key for the `StoragePort` implementation.
+
+### StorageArea
+
+```python
+StorageArea = Literal['local', 'session']
+```
+
+Key: `webcompy.ports._storage:StorageArea` · Exports: `from webcompy.ports import StorageArea`
+
+Web Storage backend selector: `"local"` or `"session"`.
+
+### StoragePort
+
+```python
+class StoragePort(ABC)
+```
+
+Key: `webcompy.ports._storage:StoragePort` · Exports: `from webcompy.ports import StoragePort`
+
+Port abstracting browser `localStorage` and `sessionStorage` access.
+
+Implementations provide synchronous read/write/removal for both areas plus cross-tab `storage` event subscriptions for local storage. Server implementations set `noop = True` and perform no storage I/O.
+
+**Attributes:**
+
+- `noop`: `True` on server/no-op ports so callers skip storage reads, writes, and cross-tab subscriptions.
+
+#### Members
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Release any registered event listeners or resources held by this port.
+
+**`get_item`** (method)
+
+```python
+def get_item(self, area: StorageArea, key: str) -> str | None
+```
+
+Read a serialized item string from the specified storage area.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**Returns:** Stored string value, or `None` when absent or unavailable.
+
+**`remove_item`** (method)
+
+```python
+def remove_item(self, area: StorageArea, key: str) -> None
+```
+
+Remove an item from the specified storage area.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+
+**`set_item`** (method)
+
+```python
+def set_item(self, area: StorageArea, key: str, value: str) -> None
+```
+
+Write a serialized item string to the specified storage area.
+
+**Args:**
+
+- `area`: Target storage area (`"local"` or `"session"`).
+- `key`: Storage key name.
+- `value`: String payload to persist.
+
+**`subscribe_storage`** (method)
+
+```python
+def subscribe_storage(
+    self,
+    key: str,
+    callback: Callable[[str | None], None],
+) -> Callable[[], None]
+```
+
+Subscribe to cross-tab updates affecting `key` in local storage.
+
+**Args:**
+
+- `key`: Local storage key to watch.
+- `callback`: Handler invoked with `newValue` or `None`.
+
+**Returns:** Idempotent unsubscribe callable.
+
 ### TARGET_BODY
 
 ```python
@@ -6862,6 +7892,20 @@ def get_computed_style(self, node: DOMNode) -> TransitionStyle
 ```
 
 Return a read-only view of `node`'s computed style.
+
+**Args:**
+
+- `node`: The DOM node whose computed style is requested.
+
+**Returns:** A style view exposing `get_property_value(name)`.
+
+**`resolve_computed_style`** (async_method)
+
+```python
+async def resolve_computed_style(self, node: DOMNode) -> TransitionStyle
+```
+
+Asynchronously resolve `node`'s computed style when required.
 
 **Args:**
 
@@ -7724,72 +8768,6 @@ Return `obj` unchanged inside the worker FFI port.
 - `obj`: Python object.
 
 **Returns:** `obj` unchanged.
-
-### WorkerHostPort
-
-```python
-class WorkerHostPort(HostPort):
-    def __init__(self, dom_port: RemoteDOMPort) -> None
-```
-
-Key: `webcompy.ports._remote._host:WorkerHostPort` · Exports: `from webcompy.ports._remote import WorkerHostPort`
-
-`HostPort` running inside an App Worker over `RemoteDOMPort`.
-
-**Args:**
-
-- `dom_port`: Owning `RemoteDOMPort` used to bridge window event listeners onto the `"__win__"` remote target.
-
-#### Members
-
-**`add_window_event_listener`** (method)
-
-```python
-def add_window_event_listener(self, event_type: str, handler: Any) -> Callable[[], None]
-```
-
-Register a window listener over the remote `"__win__"` target.
-
-**Args:**
-
-- `event_type`: Window event name (e.g. `"resize"`, `"scroll"`).
-- `handler`: Callback invoked when the host forwards the event.
-
-**Returns:** Cleanup callable emitting `off` for the window listener.
-
-**`create_js_global_getter`** (method)
-
-```python
-def create_js_global_getter(
-    self,
-    name: str,
-    *,
-    wrapper: Callable[[Any | None], Any] | None = None,
-    default: Any = None,
-) -> Callable[[], Any]
-```
-
-Return an inert getter because App Workers do not expose `window`.
-
-**Args:**
-
-- `name`: Global property name.
-- `wrapper`: Optional transform invoked with `None`.
-- `default`: Fallback value returned when `wrapper` is omitted.
-
-**Returns:** Zero-argument callable returning `wrapper(None)` or `default`.
-
-**`schedule_macro_task`** (method)
-
-```python
-def schedule_macro_task(self, callback: Callable[..., Any]) -> None
-```
-
-Schedule `callback` on the active event loop or run immediately if none exists.
-
-**Args:**
-
-- `callback`: Zero-argument callback to defer.
 
 ### WorkerPort
 

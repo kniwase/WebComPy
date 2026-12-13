@@ -25,6 +25,7 @@ from webcompy.ports._keys import (
     MARKDOWN_PORT_KEY,
     MEDIA_QUERY_PORT_KEY,
     RESOURCE_PORT_KEY,
+    STORAGE_PORT_KEY,
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
     WORKER_PORT_KEY,
@@ -148,6 +149,7 @@ def test_browser_render_context_skips_importing_optional_ports_in_isolated_subpr
                     "    'webcompy.ports._browser._fetch',",
                     "    'webcompy.ports._browser._media_query',",
                     "    'webcompy.ports._browser._resource',",
+                    "    'webcompy.ports._browser._storage',",
                     "    'webcompy.ports._browser._transition',",
                     "    'webcompy.ports._browser._websocket',",
                     "    'webcompy.ports._browser._worker',",
@@ -187,6 +189,7 @@ def test_browser_render_context_registers_optional_ports_lazily_and_caches_on_in
         EVENT_SOURCE_PORT_KEY,
         FETCH_PORT_KEY,
         RESOURCE_PORT_KEY,
+        STORAGE_PORT_KEY,
         MEDIA_QUERY_PORT_KEY,
         MARKDOWN_PORT_KEY,
         TRANSITION_PORT_KEY,
@@ -199,7 +202,7 @@ def test_browser_render_context_registers_optional_ports_lazily_and_caches_on_in
         assert callable(raw) and not isinstance(raw, type), f"Expected lazy factory for {key}"
 
     # Injecting twice returns the exact same cached instance.
-    monkeypatch.setattr("webcompy.ports._browser._resource.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
     res1 = instance._di_scope.inject(RESOURCE_PORT_KEY)
     res2 = instance._di_scope.inject(RESOURCE_PORT_KEY)
     assert isinstance(res1, ResourcePort)

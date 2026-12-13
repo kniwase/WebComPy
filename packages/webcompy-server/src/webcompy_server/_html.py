@@ -601,6 +601,7 @@ _WCP_JS_GATE_SCRIPT = (
     "get:function(o,p){try{return[true,o[p],'','']}catch(e){return f(e)}},\n"
     "construct:function(c,a){try{return[true,Reflect.construct(c,a||[]),'','']}catch(e){return f(e)}},\n"
     "same:function(a,b){return a===b},\n"
+    "isNullish:function(v){return v===null||v===undefined},\n"
     "defineCustomElement:function(n,o){try{var tag=String(n).toLowerCase();var obs=[];"
     "if(o){for(var i=0;i<o.length;i++)obs.push(String(o[i]));}"
     "var ex=customElements.get(tag);"
