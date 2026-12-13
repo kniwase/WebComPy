@@ -255,9 +255,10 @@ def trap_focus(root: DOMNode) -> Callable[[], None]:
         shift = bool(getattr(event, "shiftKey", False) or (isinstance(event, dict) and event.get("shiftKey")))
         first = focusable[0]
         last = focusable[-1]
-        if active is None:
+        if active is None or active is root:
+            target_el = last if shift else first
             with contextlib.suppress(Exception):
-                first.focus()
+                target_el.focus()
             _prevent(event)
             return
         if not shift and active is last:

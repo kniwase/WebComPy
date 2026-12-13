@@ -129,7 +129,7 @@ class PatchApplier:
         self._ce_cb_proxy = None
         self._applying_attr_nid = None
         self._composing_nodes = {}
-        self._recent_input_values = {}
+        self._input_seq = {}
         self._doc_comp_listeners = []
 
         if "__head__" not in self._children_ids:
@@ -164,7 +164,6 @@ class PatchApplier:
             nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
             if nid is not None:
                 self._composing_nodes.pop(str(nid), None)
-                self._recent_input_values.pop(str(nid), None)
 
         for ev_name, fn in (
             ("compositionstart", _on_comp_start),
@@ -279,7 +278,7 @@ class PatchApplier:
             self._detach_node_listeners(nid)
             self._detach_ce_binding_for_node(nid)
             self._composing_nodes.pop(nid, None)
-            self._recent_input_values.pop(nid, None)
+            self._input_seq.pop(nid, None)
             self._children_ids.pop(nid, None)
             self._parent_of.pop(nid, None)
             if nid not in ("__head__", "__body__", "__doc__", "__win__"):
@@ -720,14 +719,16 @@ class PatchApplier:
             if prop == "value":
                 if nid in self._composing_nodes:
                     return
+                if len(op) >= 5 and op[4] is not None:
+                    op_seq = int(op[4])
+                    latest_seq = self._input_seq.get(nid, 0)
+                    if op_seq < latest_seq:
+                        return
                 active_el = _try_get(self._gate, self._doc, "activeElement", None)
                 if not is_js_nullish(active_el, self._js) and self._gate.same_js(active_el, node):
                     val_str = "" if val is None else str(val)
                     cur_val = _try_get(self._gate, node, "value", None)
                     if not is_js_nullish(cur_val, self._js) and str(cur_val) == val_str:
-                        return
-                    recent = self._recent_input_values.get(nid)
-                    if isinstance(recent, list) and val_str in recent:
                         return
             self._gate.safe_set(node, prop, val)
             return
@@ -783,13 +784,9 @@ class PatchApplier:
                 payload = self._capture_event_payload(event, target, capture_props)
                 if event_type == "input" and "value" in payload:
                     rec_nid = str(resolved_tid) if resolved_tid is not None else target_id
-                    recent_list = self._recent_input_values.get(rec_nid)
-                    if not isinstance(recent_list, list):
-                        recent_list = []
-                        self._recent_input_values[rec_nid] = recent_list
-                    recent_list.append(str(payload["value"]))
-                    if len(recent_list) > 16:
-                        del recent_list[:-16]
+                    next_seq = self._input_seq.get(rec_nid, 0) + 1
+                    self._input_seq[rec_nid] = next_seq
+                    payload["input_seq"] = next_seq
                 active_el = _try_get(self._gate, self._doc, "activeElement", None)
                 active_id = self._resolve_node_id(active_el)
                 if active_id is not None:
@@ -1057,4 +1054,4 @@ class PatchApplier:
             self._gate.destroy_proxy(proxy)
         self._doc_comp_listeners.clear()
         self._composing_nodes.clear()
-        self._recent_input_values.clear()
+        self._input_seq.clear()

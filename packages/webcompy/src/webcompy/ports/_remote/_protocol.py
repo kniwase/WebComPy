@@ -219,13 +219,15 @@ def op_set_attr(node_id: str, name: str, value: str | None) -> list[Any]:
     return ["at", node_id, name, value]
 
 
-def op_set_prop(node_id: str, prop: str, value: Any) -> list[Any]:
+def op_set_prop(node_id: str, prop: str, value: Any, input_seq: int | None = None) -> list[Any]:
     """Build a ``pr`` opcode assigning a reflected DOM property.
 
     Args:
         node_id: Target element identifier.
         prop: Reflected property name in :data:`REFLECTED_PROPS`.
         value: Property value to assign.
+        input_seq: Optional latest host input sequence acknowledged by the
+            worker when emitting a ``value`` property update.
 
     Returns:
         Encoded ``pr`` opcode list.
@@ -236,6 +238,8 @@ def op_set_prop(node_id: str, prop: str, value: Any) -> list[Any]:
     """
     if prop not in REFLECTED_PROPS:
         raise ValueError(f"Unsupported reflected property: {prop!r}")
+    if prop == "value" and input_seq is not None:
+        return ["pr", node_id, prop, value, int(input_seq)]
     return ["pr", node_id, prop, value]
 
 

@@ -1141,7 +1141,7 @@ def test_patch_applier_executes_all_15_opcodes_and_cleans_subtree_listeners() ->
         "hid": "h_in",
         "nid": "w2",
         "target_id": "w2",
-        "ev": {"type": "input", "bubbles": True, "cancelable": True, "key": "o", "value": "hello"},
+        "ev": {"type": "input", "bubbles": True, "cancelable": True, "key": "o", "value": "hello", "input_seq": 1},
     }
 
     span_proxy = applier._listeners_by_hid["h_span"][3]
@@ -3147,19 +3147,23 @@ def test_patch_applier_ime_composition_and_rapid_typing_guard() -> None:
     inp = snap["nodes"]["w1"]
     doc.activeElement = inp
 
-    # Rapid typing: user types 'a', 'ab', 'abc'; stale echo 'a' must not rewind 'abc'
+    # Rapid typing: user types 'a' (seq=1), 'ab' (seq=2), 'abc' (seq=3);
+    # stale echo with seq=1 must not rewind 'abc', while fresh programmatic reset with seq=3 MUST apply while focused.
     for typed in ("a", "ab", "abc"):
         inp.value = typed
         inp.dispatch(_FakeEvent("input"))
-    assert applier.apply_batch(2, json.dumps(["pr", "w1", "value", "a"])) == 1
+    assert sent[-1]["ev"]["input_seq"] == 3
+    assert applier.apply_batch(2, json.dumps(["pr", "w1", "value", "a", 1])) == 1
     assert inp.value == "abc"
+    assert applier.apply_batch(3, json.dumps(["pr", "w1", "value", "", 3])) == 1
+    assert inp.value == ""
 
     # IME composition: pr(value) ignored while composing, allowed after compositionend + blur
     comp_start = _FakeEvent("compositionstart")
     comp_start.target = inp
     doc.dispatch(comp_start)
     inp.value = "にほん"
-    assert applier.apply_batch(3, json.dumps(["pr", "w1", "value", "reset-during-ime"])) == 1
+    assert applier.apply_batch(4, json.dumps(["pr", "w1", "value", "reset-during-ime", 3])) == 1
     assert inp.value == "にほん"
 
     comp_end = _FakeEvent("compositionend")
@@ -3171,6 +3175,6 @@ def test_patch_applier_ime_composition_and_rapid_typing_guard() -> None:
     doc.dispatch(blur_ev)
     doc.activeElement = None
 
-    assert applier.apply_batch(4, json.dumps(["pr", "w1", "value", "cleared"])) == 1
+    assert applier.apply_batch(5, json.dumps(["pr", "w1", "value", "cleared", 3])) == 1
     assert inp.value == "cleared"
     applier.dispose()

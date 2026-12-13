@@ -277,7 +277,8 @@ class RemoteDOMNode:
                 return
             props[name] = value
             if object.__getattribute__(self, "_node_type") == 1:
-                self._port.emit(op_set_prop(self._id, name, value))
+                in_seq = self._port._latest_input_seq.get(self._id) if name == "value" else None
+                self._port.emit(op_set_prop(self._id, name, value, input_seq=in_seq))
             return
         object.__setattr__(self, name, value)
 
@@ -870,6 +871,7 @@ class RemoteDOMPort(DOMPort):
         self._rect_seq = itertools.count(1)
         self._rect_queries: dict[int, asyncio.Future[BoundingClientRect]] = {}
         self._active_element: RemoteDOMNode | None = None
+        self._latest_input_seq: dict[str, int] = {}
 
         self._doc = RemoteDOMNode(self, TARGET_DOCUMENT, 9, "#document")
         self._head = RemoteDOMNode(self, TARGET_HEAD, 1, "head")
@@ -901,6 +903,7 @@ class RemoteDOMPort(DOMPort):
             self._active_element = None
         if not node._synthetic:
             self._nodes.pop(node._id, None)
+            self._latest_input_seq.pop(node._id, None)
         for listener in node._listeners:
             self._listeners_by_hid.pop(listener.handler_id, None)
         node._listeners.clear()
@@ -1282,6 +1285,11 @@ class RemoteDOMPort(DOMPort):
             for prop in ("value", "checked", "disabled", "selected", "indeterminate", "selectedIndex", "files"):
                 if prop in payload:
                     resolved_target._sync_reflected_prop_silent(prop, payload[prop])
+            raw_in_seq = payload.get("input_seq")
+            if isinstance(raw_in_seq, int) and not isinstance(raw_in_seq, bool):
+                prev_seq = self._latest_input_seq.get(resolved_target._id, 0)
+                if raw_in_seq > prev_seq:
+                    self._latest_input_seq[resolved_target._id] = raw_in_seq
 
         ev_type = str(payload.get("type", entry.event_type))
         if "active_element_id" in payload:
