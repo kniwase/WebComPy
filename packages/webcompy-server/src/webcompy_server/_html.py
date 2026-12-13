@@ -1700,8 +1700,25 @@ async def _generate_html_impl(
         )
         mpy_script = (
             "import asyncio\n"
+            "import js\n"
             "from webcompy._mpy_renderer.boot import boot_hybrid_main\n"
-            "asyncio.create_task(boot_hybrid_main())"
+            "async def _wc_boot():\n"
+            "    try:\n"
+            "        await boot_hybrid_main()\n"
+            "    except Exception as _wc_exc:\n"
+            "        try:\n"
+            "            js.console.error(str(_wc_exc))\n"
+            "        except Exception:\n"
+            "            pass\n"
+            "        try:\n"
+            '            _root = js.document.getElementById("webcompy-loading")\n'
+            "            if _root is not None:\n"
+            '                _to = _root.querySelector("[data-wc-timeout]")\n'
+            "                if _to is not None:\n"
+            "                    _to.hidden = False\n"
+            "        except Exception:\n"
+            "            pass\n"
+            "asyncio.create_task(_wc_boot())"
         )
         app_loader_html = (
             f'<script type="application/json" id="wc-manifest">{manifest_json}</script>\n'

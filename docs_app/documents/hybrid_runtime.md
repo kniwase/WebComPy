@@ -72,7 +72,7 @@ Hybrid pages execute in two seamless phases coordinated by `<script type="applic
 
 All DOM mutations from the App Worker travel over `MessageChannel` as compact **UI IR / JSONL v1** opcodes applied by `webcompy._mpy_renderer`:
 
-- **DOM Security Gatekeeper**: `PatchApplier` enforces an explicit tag/attribute/URL/namespace allow-list, blocking `<script>`, `<iframe>`, `<object>`, `<embed>`, inline `on*` event attributes, `javascript:`/`vbscript:`/`data:text/html` URLs, and writes to inert host runtime nodes (`<script>`, `<template>`, `#wc-manifest`).
+- **DOM Security Gatekeeper**: `PatchApplier` enforces an explicit tag/attribute/URL/namespace allow-list, blocking `<script>`, `<object>`, `<embed>`, `<applet>`, `<base>`, inline `on*` event attributes, `srcdoc`/`http-equiv` attributes, `javascript:`/`vbscript:`/`data:text/html` URLs, and writes to inert host runtime nodes (`<script>`, `<template>`, `#wc-manifest`).
 - **Strict-CSP without `'unsafe-eval'`**: `generate_html()` installs a small non-`eval` helper (`window.__wcp_js_gate`) using `Reflect.construct` for custom-element registration and safe JS property/method invocation. No `eval()`, `new Function()`, or `'unsafe-eval'` CSP relaxation is required.
 - **No `COOP`/`COEP` headers required**: Because all communication uses asynchronous `MessageChannel` and structured-clone/Transferable messaging (never `SharedArrayBuffer` or `Atomics.wait`), hybrid sites deploy directly to GitHub Pages, Cloudflare Pages, Netlify, and S3/CloudFront. See [Serving Modes](/documents/server/serving-modes) for cache headers and preload hints.
 

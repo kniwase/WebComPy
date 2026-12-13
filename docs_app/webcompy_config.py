@@ -32,7 +32,7 @@ def _build_docs_static_routes() -> list[StaticRoute]:
             path="/_demos/hybrid_runtime/webcompy_mpy.zip",
             handler=_build_hybrid_demo_mpy_zip_bytes,
             media_type="application/zip",
-            cache_control="public, max-age=31536000, immutable",
+            cache_control="public, max-age=300, must-revalidate",
         ),
         StaticRoute(
             path="/_demos/hybrid_runtime/_wc_app_worker.py",

@@ -328,9 +328,10 @@ async def _connect_app_worker(
         await ready_event.wait()
         if err_holder[0] is not None:
             raise RuntimeError(str(err_holder[0]))
-    except Exception:
+    except Exception as exc:
         if not port2_transferred[0]:
             _safe_close_port(gate, port2)
+        loading.show_error(str(exc))
         runtime.dispose()
         raise
 
@@ -627,6 +628,8 @@ async def boot_hybrid_main(
                     gate.safe_call(console, "error", (err_text,))
             except Exception:
                 console = None
+            if not runtime.hydrated_event.is_set():
+                loading.show_error(err_text)
             ready_event.set()
             return
         if msg_type == "wc_peer_request":
@@ -649,6 +652,7 @@ async def boot_hybrid_main(
             app_worker_script if isinstance(app_worker_script, str) and app_worker_script else app_spec.get("script")
         )
         if not isinstance(script_val, str) or not script_val.strip():
+            loading.show_error("App Worker script URL is missing")
             runtime.dispose()
             raise RuntimeError("App Worker script URL is required in manifest or arguments")
         req_cfg = app_worker_config if isinstance(app_worker_config, dict) else app_spec.get("config")
@@ -763,6 +767,26 @@ async def boot_hybrid_main(
         runtime._cleanups.append(lambda: runtime._detach_target_listener(win, "focus", focus_proxy))
     except Exception:
         gate.destroy_proxy(focus_proxy)
+
+    def _on_pagehide(ev: object = None) -> None:
+        if runtime._disposed:
+            return
+        persisted = False
+        if ev is not None:
+            try:
+                raw_p = gate.safe_get(ev, "persisted")
+                persisted = not is_js_nullish(raw_p, js_m) and bool(raw_p)
+            except Exception:
+                persisted = False
+        if not persisted:
+            runtime.dispose()
+
+    pagehide_proxy = gate.create_proxy(_on_pagehide)
+    try:
+        gate.safe_call(win, "addEventListener", ("pagehide", pagehide_proxy))
+        runtime._cleanups.append(lambda: runtime._detach_target_listener(win, "pagehide", pagehide_proxy))
+    except Exception:
+        gate.destroy_proxy(pagehide_proxy)
 
     cookie_str = _safe_str_attr(gate, doc, "cookie", "")
     js_snap = snap_info.get("_js_snap")

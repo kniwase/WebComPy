@@ -125,6 +125,7 @@ class LoadingController:
         self._progress = 0.0
         self._show_sub = False
         self._completed = False
+        self._error_shown = False
         self._started = False
         self._start_time = self._now_seconds()
         self._last_activity_at = self._start_time
@@ -348,13 +349,49 @@ class LoadingController:
                 self._gate.safe_set(self._timeout_el, "hidden", False)
             return
 
-    def _cleanup_listeners(self) -> None:
+    def _cleanup_win_listeners(self) -> None:
         for ev_name, proxy in self._win_listeners:
             self._detach_listener(self._win, ev_name, proxy)
         self._win_listeners.clear()
+
+    def _cleanup_listeners(self) -> None:
+        self._cleanup_win_listeners()
         if self._reload_el is not None and self._reload_proxy is not None:
             self._detach_listener(self._reload_el, "click", self._reload_proxy)
             self._reload_proxy = None
+
+    def _cancel_tasks(self) -> None:
+        if self._trickle_task is not None and not self._trickle_task.done():
+            self._trickle_task.cancel()
+        if self._watchdog_task is not None and not self._watchdog_task.done():
+            self._watchdog_task.cancel()
+        self._trickle_task = None
+        self._watchdog_task = None
+
+    def show_error(self, message: object = None) -> None:
+        """Display the timeout/reload error UI immediately while keeping the reload button active.
+
+        Args:
+            message: Optional error description to display in the substatus element.
+
+        """
+        if self._completed:
+            return
+        self._error_shown = True
+        self._cancel_tasks()
+        self._cleanup_win_listeners()
+        if self._root is None:
+            root = self._gate.safe_call(self._doc, "getElementById", ("webcompy-loading",))
+            if not is_js_nullish(root, self._js):
+                self._root = root
+                self._substatus_el = self._query_root("[data-wc-substatus]")
+                self._timeout_el = self._query_root("[data-wc-timeout]")
+        if self._timeout_el is not None:
+            self._gate.safe_set(self._timeout_el, "hidden", False)
+        if isinstance(message, str):
+            text = message.strip()
+            if text and self._substatus_el is not None:
+                self._gate.safe_set(self._substatus_el, "textContent", text)
 
     def _detach_listener(self, target: object, event_name: str, proxy: object) -> None:
         try:
@@ -388,14 +425,9 @@ class LoadingController:
         if self._completed:
             return
         self._completed = True
+        self._error_shown = False
         self._cleanup_listeners()
-
-        if self._trickle_task is not None and not self._trickle_task.done():
-            self._trickle_task.cancel()
-        if self._watchdog_task is not None and not self._watchdog_task.done():
-            self._watchdog_task.cancel()
-        self._trickle_task = None
-        self._watchdog_task = None
+        self._cancel_tasks()
 
         mount = self._gate.safe_call(self._doc, "querySelector", (self._selector,))
         if not is_js_nullish(mount, self._js):
@@ -431,13 +463,16 @@ class LoadingController:
                     await asyncio.sleep(float(wake_ms) / 1000.0)
                 self._swap_body_class(body_el, "wc-waking", None)
 
-    def dispose(self) -> None:
-        """Cancel background loading tasks and detach DOM listeners immediately."""
+    def dispose(self, force: bool = False) -> None:
+        """Cancel background loading tasks and detach DOM listeners immediately.
+
+        Args:
+            force: When ``True``, detach the reload button listener even if error UI is shown.
+
+        """
         self._completed = True
-        self._cleanup_listeners()
-        if self._trickle_task is not None and not self._trickle_task.done():
-            self._trickle_task.cancel()
-        if self._watchdog_task is not None and not self._watchdog_task.done():
-            self._watchdog_task.cancel()
-        self._trickle_task = None
-        self._watchdog_task = None
+        if self._error_shown and not force:
+            self._cleanup_win_listeners()
+        else:
+            self._cleanup_listeners()
+        self._cancel_tasks()
