@@ -2299,6 +2299,15 @@ def test_patch_at_target_only_files_has_files_and_scroll() -> None:
     assert len(posted) == 1
     assert posted[0][0]["hid"] == "hid-chg"
     assert posted[0][1][0] is file_handle
+
+    host.files = _FakeJsArray([])
+    chg_cb(_FakeEvent("change", target=host))
+    assert len(posted) == 1
+    assert sent[-1]["hid"] == "hid-chg"
+    assert sent[-1]["ev"]["files"] == []
+
+    chg_cb(_FakeEvent("change", target=inner))
+    assert "files" not in sent[-1]["ev"]
     applier.dispose()
 
 
@@ -2488,9 +2497,12 @@ async def test_boot_hybrid_captures_storage_media_ce_scroll_and_handlers() -> No
     app_el = _FakeDOMNode(1, "div", attrs={"id": "webcompy-app"})
     app_el.appendChild(box)
     doc.body.appendChild(app_el)
-    win.getComputedStyle = lambda _el: types.SimpleNamespace(
-        getPropertyValue=lambda name: "0.2s" if name == "transition-duration" else "block"
-    )
+    _style_map = {
+        "transition-duration": "0.2s",
+        "animation-iteration-count": "infinite",
+        "display": "block",
+    }
+    win.getComputedStyle = lambda _el: types.SimpleNamespace(getPropertyValue=lambda name: _style_map.get(name, ""))
 
     posted_to_worker: list[Any] = []
     app_port = types.SimpleNamespace(
@@ -2532,7 +2544,11 @@ async def test_boot_hybrid_captures_storage_media_ce_scroll_and_handlers() -> No
 
     app_port.onmessage(types.SimpleNamespace(data={"type": "q_style", "req_id": 8, "nid": box_id}))
     style_msg = next(m for m in posted_to_worker if m.get("type") == "q_style_res")
-    assert style_msg["req_id"] == 8 and style_msg["style"]["transition-duration"] == "0.2s"
+    assert style_msg["req_id"] == 8
+    assert style_msg["style"]["transition-duration"] == "0.2s"
+    assert style_msg["style"]["animation-iteration-count"] == "infinite"
+    assert style_msg["style"]["display"] == "block"
+    assert "scroll" not in win_listeners
 
     app_port.onmessage(types.SimpleNamespace(data={"type": "q_rect", "req_id": 9, "nid": box_id}))
     rect_msg = next(m for m in posted_to_worker if m.get("type") == "q_rect_res")

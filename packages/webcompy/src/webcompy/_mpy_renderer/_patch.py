@@ -301,6 +301,18 @@ class PatchApplier:
             return raw_files if len(raw_files) > 0 else None
         return raw_files if self._gate.js_length(raw_files) > 0 else None
 
+    def _is_empty_change_files(self, event_type: str, event: object, fallback_target: object) -> bool:
+        if event_type != "change":
+            return False
+        ev_target = _try_get(self._gate, event, "target", None)
+        src = ev_target if not is_js_nullish(ev_target, self._js) else fallback_target
+        raw_files = _try_get(self._gate, src, "files", None)
+        if is_js_nullish(raw_files, self._js):
+            return False
+        if isinstance(raw_files, (list, tuple)):
+            return len(raw_files) == 0
+        return self._gate.js_length(raw_files) == 0
+
     def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int) -> None:
         if self._disposed or nav_seq != self._latest_scroll_seq:
             return
@@ -657,6 +669,8 @@ class PatchApplier:
                     else:
                         f_len = self._gate.js_length(raw_files)
                         payload["files"] = [self._gate.safe_get(raw_files, idx) for idx in range(f_len)]
+                elif self._is_empty_change_files(event_type, event, target):
+                    payload["files"] = []
                 self._emit_msg(msg)
 
             proxy = self._gate.create_proxy(_on_dom_event)

@@ -767,3 +767,29 @@ async def test_async_query_cancellation_cleans_up_pending_maps() -> None:
     transition_port.dispose()
     host_port.dispose()
     dom_port.dispose()
+
+
+def test_remote_dom_dispatch_event_resets_cleared_file_input() -> None:
+    transport = InMemoryRemoteTransport()
+    dom_port = RemoteDOMPort(transport)
+    input_node = dom_port.create_element("input")
+    input_node.setAttribute("type", "file")
+    observed: list[Any] = []
+    input_node.addEventListener("change", lambda ev: observed.append(ev))
+    dom_port.flush()
+
+    hid = input_node._listeners[0].handler_id
+    f1 = object()
+    dom_port.dispatch_event(hid, input_node._id, {"type": "change", "files": [f1]})
+    assert input_node.files == (f1,)
+    assert observed[-1].target is input_node
+    assert observed[-1].target.files == (f1,)
+    assert observed[-1].files == (f1,)
+
+    dom_port.dispatch_event(hid, input_node._id, {"type": "change", "files": []})
+    assert input_node.files == ()
+    assert observed[-1].target is input_node
+    assert observed[-1].target.files == ()
+    assert observed[-1].files == ()
+
+    dom_port.dispose()

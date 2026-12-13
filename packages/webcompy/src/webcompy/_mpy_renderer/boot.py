@@ -132,6 +132,7 @@ def _query_computed_style(gate: JsGate, win: object, js_m: object, node: object)
         "transition-delay",
         "animation-duration",
         "animation-delay",
+        "animation-iteration-count",
     )
     out = {}
     try:
@@ -420,12 +421,9 @@ async def boot_hybrid_main(
     reduced_match, reduced_mql = _read_mql(gate, win, js_m, "(prefers-reduced-motion: reduce)")
     media_state = {"prefers_dark": dark_match, "prefers_reduced_motion": reduced_match}
     defined_ce = gate.get_defined_custom_elements(doc)
-    scroll_cache = [_read_scroll_pair(gate, win, js_m)]
 
     def _get_scroll() -> list:
-        cur = _read_scroll_pair(gate, win, js_m)
-        scroll_cache[0] = cur
-        return cur
+        return _read_scroll_pair(gate, win, js_m)
 
     def _post_with_files(msg: dict, raw_files: object) -> None:
         port = app_port_holder[0]
@@ -700,17 +698,6 @@ async def boot_hybrid_main(
     pop_proxy = gate.create_proxy(_on_popstate)
     runtime._popstate_proxy = pop_proxy
     gate.safe_call(win, "addEventListener", ("popstate", pop_proxy))
-
-    def _on_scroll(_ev: object = None) -> None:
-        if not runtime._disposed:
-            scroll_cache[0] = _read_scroll_pair(gate, win, js_m)
-
-    scroll_proxy = gate.create_proxy(_on_scroll)
-    try:
-        gate.safe_call(win, "addEventListener", ("scroll", scroll_proxy))
-        runtime._cleanups.append(lambda: runtime._detach_target_listener(win, "scroll", scroll_proxy))
-    except Exception:
-        gate.destroy_proxy(scroll_proxy)
 
     def _attach_media_listener(mql: object, field: str) -> None:
         if mql is None:
