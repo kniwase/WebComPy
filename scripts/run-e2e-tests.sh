@@ -56,6 +56,7 @@ declare -A E2E_GROUPS=(
   ["pwa"]="e2e/core/test_pwa.py"
   ["prebuild"]="e2e/core/test_prebuild.py"
   ["web-workers"]="e2e/core/test_web_workers.py"
+  ["hybrid-runtime"]="e2e/core/test_hybrid_runtime.py"
 )
 
 # Docs groups are static-only in CI, except docs-documents (prod + static)
@@ -70,6 +71,7 @@ declare -A DOCS_GROUPS=(
 SERVING_MODES=("prod" "static")
 SELECTED_GROUPS=()
 SERVING_MODE_FILTER=""
+RUNTIME_MODE="${WEBCOMPY_E2E_RUNTIME_MODE:-pyodide}"
 CONSOLE_LEVEL=""
 CONSOLE_FILE_LEVEL=""
 PARALLEL=0
@@ -81,6 +83,15 @@ while [ $_i -lt ${#_args[@]} ]; do
   arg="${_args[$_i]}"
   if [[ "$arg" == --serving-mode=* ]]; then
     SERVING_MODE_FILTER="${arg#--serving-mode=}"
+  elif [[ "$arg" == --runtime-mode ]]; then
+    if [ $((_i + 1)) -ge ${#_args[@]} ]; then
+      echo "error: --runtime-mode requires a value (expected pyodide or micropython-worker)" >&2
+      exit 1
+    fi
+    _i=$((_i + 1))
+    RUNTIME_MODE="${_args[$_i]}"
+  elif [[ "$arg" == --runtime-mode=* ]]; then
+    RUNTIME_MODE="${arg#--runtime-mode=}"
   elif [[ "$arg" == --console-level=* ]]; then
     CONSOLE_LEVEL="${arg#--console-level=}"
   elif [[ "$arg" == --console-file-level=* ]]; then
@@ -109,6 +120,8 @@ while [ $_i -lt ${#_args[@]} ]; do
     echo ""
     echo "Options:"
     echo "  --serving-mode=prod|static    Run only the specified serving mode"
+    echo "  --runtime-mode=pyodide|micropython-worker"
+    echo "                                Run core E2E tests under the specified runtime mode (default: pyodide)"
     echo "  --file <path>                 Run a single test file via the canonical path (e.g., --file e2e/core/test_overlay.py --serving-mode=static)"
     echo "  --console-level=off|error|warning|info|log|debug"
     echo "      Minimum console level to display in output (default: warning)"
@@ -134,6 +147,15 @@ while [ $_i -lt ${#_args[@]} ]; do
   fi
   _i=$((_i + 1))
 done
+
+case "$RUNTIME_MODE" in
+  pyodide | micropython-worker) ;;
+  *)
+    echo "error: invalid --runtime-mode '$RUNTIME_MODE' (expected pyodide or micropython-worker)" >&2
+    exit 1
+    ;;
+esac
+export WEBCOMPY_E2E_RUNTIME_MODE="$RUNTIME_MODE"
 
 if [ -n "$FILE_FILTER" ] && [ ${#SELECTED_GROUPS[@]} -ne 0 ]; then
   echo "error: --file cannot be combined with group names" >&2
@@ -326,14 +348,20 @@ _run_single() {
 
   local env_cmd=(env)
   env_cmd+=("WEBCOMPY_RUN_E2E=1")
+  env_cmd+=("WEBCOMPY_E2E_RUNTIME_MODE=$RUNTIME_MODE")
   for e in "${env_extra[@]}"; do
     env_cmd+=("$e")
   done
 
+  local runtime_args=()
+  if [[ "$group_name" != docs-* ]] && [[ "$files" != e2e/docs/* ]]; then
+    runtime_args+=("--runtime-mode=$RUNTIME_MODE")
+  fi
+
   if "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
      CONSOLE_FILE_LEVEL="$env_console_file_level" \
      CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-     uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1; then
+     uv run python -m pytest $files --tb=short --serving-mode="$mode" "${runtime_args[@]}" > "$log_file" 2>&1; then
     local elapsed=$(($(date +%s) - start_time))
     echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
     _print_console_logs "$console_dir" "$env_console_stdout_level"
@@ -395,16 +423,22 @@ _run_single_bg() {
 
   local env_cmd=(env)
   env_cmd+=("WEBCOMPY_RUN_E2E=1")
+  env_cmd+=("WEBCOMPY_E2E_RUNTIME_MODE=$RUNTIME_MODE")
   for e in "${env_args[@]}"; do
     env_cmd+=("$e")
   done
+
+  local runtime_args=()
+  if [[ "$group_name" != docs-* ]] && [[ "$files" != e2e/docs/* ]]; then
+    runtime_args+=("--runtime-mode=$RUNTIME_MODE")
+  fi
 
   echo -e "${CYAN}━━━ $group_name ($mode) ━━━${NC}${port:+  port=$port} [background]"
 
   "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
     CONSOLE_FILE_LEVEL="$env_console_file_level" \
     CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-    uv run python -m pytest $files --tb=short --serving-mode="$mode" \
+    uv run python -m pytest $files --tb=short --serving-mode="$mode" "${runtime_args[@]}" \
     > "$log_file" 2>&1
 }
 
@@ -528,14 +562,20 @@ else
 
     env_cmd=(env)
     env_cmd+=("WEBCOMPY_RUN_E2E=1")
+    env_cmd+=("WEBCOMPY_E2E_RUNTIME_MODE=$RUNTIME_MODE")
     for e in "${env_args[@]}"; do
       env_cmd+=("$e")
     done
 
+    runtime_args=()
+    if [[ "$group_name" != docs-* ]] && [[ "$files" != e2e/docs/* ]]; then
+      runtime_args+=("--runtime-mode=$RUNTIME_MODE")
+    fi
+
     if "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
        CONSOLE_FILE_LEVEL="$env_console_file_level" \
        CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-       uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1; then
+       uv run python -m pytest $files --tb=short --serving-mode="$mode" "${runtime_args[@]}" > "$log_file" 2>&1; then
       elapsed=$(($(date +%s) - start_time))
       echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
       _print_console_logs "$console_dir" "$env_console_stdout_level"

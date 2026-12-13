@@ -12,7 +12,7 @@
 ## 3. Dual-Mode Browser Harness, Dual-Run & Playwright E2E Suite
 
 - [x] 3.1 Extend `webcompy_cli/_browser_test_harness.py`, `webcompy_cli/_browser_probes.py`, `packages/webcompy-testing/src/webcompy_testing/browser_runner/_runner.py`, and `scripts/run-browser-tests.sh` to support `runtime_mode="micropython-worker"` (`WEBCOMPY_BROWSER_RUNTIME_MODE=micropython-worker`), bridging `window.__webcompy_test__.run_one` and `evaluate` over `MessageChannel` to a Pyodide harness App Worker backed by live MicroPython DOM rendering and recording `runtime_mode` in `artifacts/browser-dualrun.json`. Add harness unit tests in `tests/test_browser_harness_hybrid.py`.
-- [ ] 3.2 Extend `e2e/core/conftest.py` and `scripts/run-e2e-tests.sh` with `--runtime-mode {pyodide,micropython-worker}` (`WEBCOMPY_E2E_RUNTIME_MODE`), update `split_static_site` archive assertions for hybrid builds, and add `e2e/core/test_hybrid_runtime.py` verifying Phase 0 SSR, Phase 1 local UI + Event Replay, Phase 2 hydration (`0` mismatches), Signal/Repeat updates, `RouterLink` + browser `popstate` back navigation, `use_worker` P2P RPC, and zero console/Python errors across `prod` and `static` modes.
+- [x] 3.2 Extend `e2e/core/conftest.py` and `scripts/run-e2e-tests.sh` with `--runtime-mode {pyodide,micropython-worker}` (`WEBCOMPY_E2E_RUNTIME_MODE`), update `split_static_site` archive assertions for hybrid builds, and add `e2e/core/test_hybrid_runtime.py` verifying Phase 0 SSR, Phase 1 local UI + Event Replay, Phase 2 hydration (`0` mismatches), Signal/Repeat updates, `RouterLink` + browser `popstate` back navigation, `use_worker` P2P RPC, and zero console/Python errors across `prod` and `static` modes.
 
 ## 4. API Reference, LLM Docs, Verification & Spec Synchronization
 
