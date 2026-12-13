@@ -603,6 +603,18 @@ def resolve_lockfile(
         )
         issues = validate_lockfile(existing, dependencies, worker_dependencies=worker_dependencies)
         if version_matches and not issues:
+            if runtime_serving == "local" and include_micropython:
+                from webcompy_cli._runtime_downloader import MICROPYTHON_RUNTIME_ASSETS, PYSCRIPT_OFFLINE_URL_TEMPLATE
+
+                offline_url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
+                updated = False
+                for mpy_rel in MICROPYTHON_RUNTIME_ASSETS:
+                    mpy_key = mpy_rel.rsplit("/", 1)[-1]
+                    if mpy_key not in existing.runtime_assets:
+                        existing.runtime_assets[mpy_key] = RuntimeAssetEntry(url=offline_url)
+                        updated = True
+                if updated:
+                    save_lockfile(existing, lockfile_path)
             return existing, [], []
     try:
         lockfile, errors, warnings = generate_lockfile(

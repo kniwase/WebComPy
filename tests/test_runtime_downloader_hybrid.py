@@ -139,3 +139,93 @@ def test_download_runtime_assets_and_lockfile_verify_micropython(tmp_path: pathl
     assert (
         saved["runtime_assets"]["micropython.wasm"]["sha256"] == hashlib.sha256(b"micropython-wasm-bytes").hexdigest()
     )
+
+
+def test_resolve_lockfile_backfills_micropython_preserving_pinned_hashes(tmp_path: pathlib.Path) -> None:
+    from webcompy_cli._lockfile import (
+        Lockfile,
+        RuntimeAssetEntry,
+        save_lockfile,
+    )
+    from webcompy_cli._pyodide_lock import get_pyodide_version
+
+    pyscript_version = "2026.7.3"
+    pyodide_version = get_pyodide_version(pyscript_version)
+    modules_dir = tmp_path / ".webcompy_modules"
+    modules_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = tmp_path / "webcompy-lock.json"
+
+    existing = Lockfile(
+        pyodide_version=pyodide_version,
+        pyscript_version=pyscript_version,
+        wasm_serving="local",
+        runtime_serving="local",
+        runtime_assets={
+            "core.js": RuntimeAssetEntry(url="https://example.invalid/offline.zip", sha256="pinned-core-hash"),
+        },
+        standalone=True,
+    )
+    save_lockfile(existing, lock_path)
+
+    with patch("webcompy_cli._lockfile.generate_lockfile", side_effect=AssertionError("should not regenerate")):
+        resolved, errors, warnings = resolve_lockfile(
+            [],
+            pyscript_version,
+            lock_path,
+            modules_dir,
+            wasm_serving="local",
+            runtime_serving="local",
+            standalone=True,
+            include_micropython=True,
+        )
+
+    assert errors == []
+    assert warnings == []
+    assert resolved is not None
+    assert resolved.runtime_assets["core.js"].sha256 == "pinned-core-hash"
+    assert "micropython.mjs" in resolved.runtime_assets
+    assert "micropython.wasm" in resolved.runtime_assets
+
+    persisted = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert persisted["runtime_assets"]["core.js"]["sha256"] == "pinned-core-hash"
+    assert persisted["runtime_assets"]["micropython.mjs"]["sha256"] is None
+    assert persisted["runtime_assets"]["micropython.wasm"]["sha256"] is None
+
+
+def test_lock_command_forwards_include_micropython_by_runtime_mode(tmp_path: pathlib.Path) -> None:
+    import types
+
+    from webcompy.app import WebComPyApp
+    from webcompy.components import define_component
+    from webcompy.elements import html
+    from webcompy_cli._lock import lock_command
+    from webcompy_cli._lockfile import Lockfile
+    from webcompy_cli.config._build_config import WebComPyBuildConfig
+
+    @define_component()
+    def LockModeRoot(_ctx):
+        return html.DIV({}, "ok")
+
+    pkg_dir = tmp_path / "lock_mode_app"
+    pkg_dir.mkdir()
+    (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+    app = WebComPyApp(root_component=LockModeRoot)
+    fake_mod = types.SimpleNamespace(__file__=str(pkg_dir / "app.py"), app=app)
+
+    for mode, expected_flag in (("pyodide", False), ("micropython-worker", True)):
+        cfg = WebComPyBuildConfig(fake_mod, dependencies=[], runtime_mode=mode)  # type: ignore[arg-type]
+        captured: dict[str, object] = {}
+
+        def _fake_resolve(deps, pyscript_ver, lock_path, modules_dir, *, _captured=captured, **kwargs):
+            _captured["include_micropython"] = kwargs.get("include_micropython")
+            return Lockfile(pyodide_version="314.0.3", pyscript_version=pyscript_ver), [], []
+
+        with (
+            patch("webcompy_cli._lock.get_params", return_value=("lock", {})),
+            patch("webcompy_cli._lock.discover_config", return_value=cfg),
+            patch("webcompy_cli._lock.ensure_webcompy_modules_dir"),
+            patch("webcompy_cli._lock.resolve_lockfile", side_effect=_fake_resolve),
+        ):
+            lock_command()
+
+        assert captured["include_micropython"] is expected_flag

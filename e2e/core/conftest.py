@@ -136,6 +136,14 @@ def pytest_configure(config):
     )
 
 
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--runtime-mode") != "micropython-worker":
+        skip_hybrid = pytest.mark.skip(reason="Hybrid runtime E2E tests require --runtime-mode=micropython-worker")
+        for item in items:
+            if item.path.name == "test_hybrid_runtime.py":
+                item.add_marker(skip_hybrid)
+
+
 def _check_asset_errors(messages: list[ConsoleMessage]):
     asset_errors = [m for m in messages if m.type == "error" and any(p in m.text for p in _ASSET_ERROR_PATTERNS)]
     if asset_errors:
