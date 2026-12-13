@@ -857,3 +857,33 @@ def test_remote_dom_add_event_listener_honors_handler_stop_propagation_attribute
         scope.provide(FFI_PORT_KEY, WorkerFFIPort())
         wrapped = _generate_event_handler(on_click, html.BUTTON({}))
     assert getattr(wrapped, "__webcompy_stop_propagation__", False) is True
+
+
+def test_remote_dom_skips_redundant_reflected_prop_echo_on_input() -> None:
+    transport = InMemoryRemoteTransport()
+    dom = RemoteDOMPort(transport)
+    body = dom.query_selector("body")
+    assert body is not None
+
+    inp = dom.create_element("input")
+    seen: list[str] = []
+
+    def on_input(ev: Any) -> None:
+        val = ev.target.value
+        seen.append(val)
+        inp.value = val
+
+    inp.addEventListener("input", on_input)
+    body.appendChild(inp)
+    dom.flush()
+    hid = [op for op in transport.applied_ops if op and op[0] == "on"][-1][4]
+    transport.applied_ops.clear()
+
+    dom.dispatch_event(hid, inp._id, {"type": "input", "value": "worker"})
+    assert seen == ["worker"]
+    assert [op for op in transport.applied_ops if op and op[0] == "pr"] == []
+
+    inp.value = ""
+    dom.flush()
+    prop_ops = [op for op in transport.applied_ops if op and op[0] == "pr"]
+    assert prop_ops == [["pr", inp._id, "value", ""]]

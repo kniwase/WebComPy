@@ -273,6 +273,8 @@ class RemoteDOMNode:
         if name in REFLECTED_PROPS:
             self._check_not_inert(f"set property '{name}'")
             props: dict[str, Any] = object.__getattribute__(self, "_props")
+            if name in props and props[name] == value and type(props[name]) is type(value):
+                return
             props[name] = value
             if object.__getattribute__(self, "_node_type") == 1:
                 self._port.emit(op_set_prop(self._id, name, value))

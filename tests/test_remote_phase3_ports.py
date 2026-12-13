@@ -822,3 +822,27 @@ def test_remote_scroll_manager_updates_current_scroll_after_scroll_to() -> None:
     assert mgr._current_scroll == (10, 400)
 
     dom_port.dispose()
+
+
+def test_remote_transition_handle_raf2_done_flushes_dom_port() -> None:
+    from webcompy.ports._remote._transition import RemoteTransitionPort
+
+    transport = InMemoryRemoteTransport()
+    dom_port = RemoteDOMPort(transport)
+    body = dom_port.query_selector("body")
+    assert body is not None
+    box = dom_port.create_element("div")
+    body.appendChild(box)
+    dom_port.flush()
+
+    tr = RemoteTransitionPort(dom_port, transport)
+    transport.applied_ops.clear()
+    tr.schedule_next_frame(lambda: body.removeChild(box))
+    raf_msg = [m for m in transport.sent_messages if m.get("type") == "raf2"][-1]
+    assert not any(op and op[0] == "rm" for op in transport.applied_ops)
+
+    tr.handle_raf2_done(raf_msg["req_id"])
+    assert any(op == ["rm", box._id] for op in transport.applied_ops)
+
+    tr.dispose()
+    dom_port.dispose()

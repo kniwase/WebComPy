@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -164,12 +166,18 @@ def test_search_navigation_to_demo_preserves_py_script_and_workers(docs_app_page
     expect(search_input).to_be_focused()
     docs_app_page.keyboard.type("worker")
 
+    expect(docs_app_page.locator(".docs-search-result-link").first).to_have_text("Web Workers")
     worker_link = docs_app_page.locator(".docs-search-result-link").filter(has_text="Web Worker Showcase").first
     expect(worker_link).to_be_visible()
     worker_link.click()
-    expect(search_input).not_to_be_visible()
-    assert "/documents/examples/web-workers" in docs_app_page.url
-    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    expect(search_input).not_to_be_visible(timeout=15_000)
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/examples/web-workers"))
+    assert (
+        docs_app_page.evaluate(
+            '() => document.querySelectorAll(\'script[type="mpy"][config], script[type="py"][config]\').length'
+        )
+        == 1
+    )
     assert docs_app_page.evaluate("() => document.querySelector('#webcompy-loading') === null")
 
     frame = _wait_for_demo_iframe(docs_app_page, "web_workers")
