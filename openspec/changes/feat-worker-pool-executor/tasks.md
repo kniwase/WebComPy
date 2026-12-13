@@ -4,9 +4,9 @@
 
 ## 1. Reserved Executor Worker & Callable Codec
 
-- [ ] 1.1 Create `packages/webcompy/src/webcompy/worker/_executor_worker.py` defining `EXECUTOR_WORKER_NAME = "__webcompy_executor__"`, `executor_worker = WebWorker(...)`, the internal `_webcompy.exec_callable` procedure, callable resolution (`importlib.import_module` + `qualname` + sync/async dispatch), `"codec"` dataclass marker round-tripping, `"pickle"` Transferable bytes handling, and structured remote exception capture.
-- [ ] 1.2 Update `WorkerRegistry.register()` in `packages/webcompy/src/webcompy/worker/_definition.py` to reject user-registered workers using the reserved name `"__webcompy_executor__"` with `ValueError`.
-- [ ] 1.3 Add unit tests for callable validation (`def`, `async def`, classmethod, staticmethod, `functools.partial`, rejection of `lambda` / `<locals>` / `__main__`), `"codec"` dataclass + binary Transferable round-trips, `"pickle"` Transferable round-trips, and remote exception formatting.
+- [x] 1.1 Create `packages/webcompy/src/webcompy/worker/_executor_worker.py` defining `EXECUTOR_WORKER_NAME = "__webcompy_executor__"`, `executor_worker = WebWorker(...)`, the internal `_webcompy.exec_callable` procedure, callable resolution (`importlib.import_module` + `qualname` + sync/async dispatch), `"codec"` dataclass marker round-tripping, `"pickle"` Transferable bytes handling, and structured remote exception capture.
+- [x] 1.2 Update `WorkerRegistry.register()` in `packages/webcompy/src/webcompy/worker/_definition.py` to reject user-registered workers using the reserved name `"__webcompy_executor__"` with `ValueError`.
+- [x] 1.3 Add unit tests for callable validation (`def`, `async def`, classmethod, staticmethod, `functools.partial`, rejection of `lambda` / `<locals>` / `__main__`), `"codec"` dataclass + binary Transferable round-trips, `"pickle"` Transferable round-trips, and remote exception formatting.
 
 ## 2. Internal Pool Scheduler (`_WorkerPool`)
 

@@ -8,6 +8,9 @@ from typing import Any
 from webcompy.exception import WebComPyException
 from webcompy.rpc._registry import ProcedureRegistry
 
+EXECUTOR_WORKER_NAME = "__webcompy_executor__"
+"""Reserved logical worker name for the built-in executor worker pool."""
+
 
 class WebWorker:
     """Declaration and local RPC contract registry for a dedicated Web Worker.
@@ -140,11 +143,14 @@ class WorkerRegistry:
             The registered :class:`WebWorker`.
 
         Raises:
-            ValueError: If the worker name is empty or already registered.
+            ValueError: If the worker name is empty, reserved, or already
+                registered.
 
         """
         if not isinstance(worker.name, str) or not worker.name.strip():
             raise ValueError("Worker name must be a non-empty string")
+        if worker.name == EXECUTOR_WORKER_NAME:
+            raise ValueError(f"WebWorker name {EXECUTOR_WORKER_NAME!r} is reserved for the built-in executor")
         if worker.name in self._workers:
             raise ValueError(f"WebWorker {worker.name!r} is already registered")
         self._workers[worker.name] = worker
