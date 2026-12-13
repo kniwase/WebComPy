@@ -20,6 +20,7 @@ from webcompy.ports._ffi import FFIPort
 from webcompy.ports._history import HistoryPort
 from webcompy.ports._host import HostPort
 from webcompy.ports._media_query import MediaQueryPort
+from webcompy.ports._storage import StorageArea, StoragePort
 from webcompy.ports._transition import TransitionPort, TransitionStyle
 from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
 from webcompy_server.ports._dom import ServerDOMPort
@@ -1392,3 +1393,156 @@ class FakeWebSocketPort(WebSocketPort):
         for reg in self._matching(url, protocols):
             frames.extend(reg.sent)
         return frames
+
+
+class FakeStoragePort(StoragePort):
+    """In-memory ``StoragePort`` for deterministic browserless unit tests.
+
+    Args:
+        local_initial: Optional initial entries for ``localStorage``.
+        session_initial: Optional initial entries for ``sessionStorage``.
+        fail_on_read: When ``True``, ``get_item`` simulates a storage policy block
+            by returning ``None``.
+        fail_on_write: When ``True``, ``set_item`` logs a warning matching
+            quota/privacy mode failures without writing.
+        fail_on_remove: When ``True``, ``remove_item`` logs a warning without
+            removing.
+
+    Attributes:
+        local: Mutable dictionary storing ``"local"`` area entries.
+        session: Mutable dictionary storing ``"session"`` area entries.
+        set_calls: Recorded ``(area, key, value)`` write attempts.
+        remove_calls: Recorded ``(area, key)`` removal attempts.
+        noop: Always ``False`` unless explicitly overridden for testing.
+
+    """
+
+    def __init__(
+        self,
+        local_initial: dict[str, str] | None = None,
+        session_initial: dict[str, str] | None = None,
+        *,
+        fail_on_read: bool = False,
+        fail_on_write: bool = False,
+        fail_on_remove: bool = False,
+    ) -> None:
+        self.noop: bool = False
+        self.local: dict[str, str] = dict(local_initial or {})
+        self.session: dict[str, str] = dict(session_initial or {})
+        self.set_calls: list[tuple[StorageArea, str, str]] = []
+        self.remove_calls: list[tuple[StorageArea, str]] = []
+        self.fail_on_read = fail_on_read
+        self.fail_on_write = fail_on_write
+        self.fail_on_remove = fail_on_remove
+        self._subscribers: dict[str, list[Callable[[str | None], None]]] = {}
+
+    def _area_dict(self, area: StorageArea) -> dict[str, str]:
+        return self.local if area == "local" else self.session
+
+    def get_item(self, area: StorageArea, key: str) -> str | None:
+        """Read a stored string value from the in-memory fake area.
+
+        Args:
+            area: Target storage area (``"local"`` or ``"session"``).
+            key: Storage key name.
+
+        Returns:
+            Stored string, or ``None`` when absent.
+
+        """
+        if self.fail_on_read:
+            return None
+        return self._area_dict(area).get(key)
+
+    def set_item(self, area: StorageArea, key: str, value: str) -> None:
+        """Write a string payload into the fake area unless configured to fail.
+
+        Args:
+            area: Target storage area (``"local"`` or ``"session"``).
+            key: Storage key name.
+            value: String payload to persist.
+
+        """
+        if self.fail_on_write:
+            _logger.warning("webcompy storage: failed to write key %r", key)
+            return
+        self.set_calls.append((area, key, value))
+        self._area_dict(area)[key] = value
+
+    def remove_item(self, area: StorageArea, key: str) -> None:
+        """Remove a key from the fake area unless configured to fail.
+
+        Args:
+            area: Target storage area (``"local"`` or ``"session"``).
+            key: Storage key name.
+
+        """
+        if self.fail_on_remove:
+            _logger.warning("webcompy storage: failed to remove key %r", key)
+            return
+        self.remove_calls.append((area, key))
+        self._area_dict(area).pop(key, None)
+
+    def subscribe_storage(
+        self,
+        key: str,
+        callback: Callable[[str | None], None],
+    ) -> Callable[[], None]:
+        """Subscribe a callback to simulated cross-tab updates for ``key``.
+
+        Args:
+            key: Local storage key name to watch.
+            callback: Handler invoked with incoming ``new_value`` or ``None``.
+
+        Returns:
+            Idempotent unsubscribe callable.
+
+        """
+        self._subscribers.setdefault(key, []).append(callback)
+        active = True
+
+        def _unsubscribe() -> None:
+            nonlocal active
+            if not active:
+                return
+            active = False
+            callbacks = self._subscribers.get(key)
+            if not callbacks:
+                return
+            with contextlib.suppress(ValueError):
+                callbacks.remove(callback)
+            if not callbacks:
+                del self._subscribers[key]
+
+        return _unsubscribe
+
+    def simulate_remote_storage_event(self, key: str | None, new_value: str | None) -> None:
+        """Simulate a cross-tab ``storage`` event on local storage.
+
+        Args:
+            key: Updated/removed key name, or ``None`` to simulate ``clear()``.
+            new_value: New JSON-encoded string value, or ``None`` for removal/clear.
+
+        """
+        if key is None:
+            self.local.clear()
+            callbacks = [cb for subs in list(self._subscribers.values()) for cb in list(subs)]
+        else:
+            if new_value is None:
+                self.local.pop(key, None)
+            else:
+                self.local[key] = new_value
+            callbacks = list(self._subscribers.get(key, ()))
+        for callback in callbacks:
+            try:
+                callback(new_value)
+            except Exception as err:
+                _logger.warning(
+                    "webcompy storage: storage event handler for key %r failed; continuing dispatch: %s",
+                    key,
+                    err,
+                )
+
+    def dispose(self) -> None:
+        """Clear all recorded storage subscribers."""
+        self._subscribers.clear()

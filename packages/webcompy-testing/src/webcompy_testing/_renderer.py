@@ -18,6 +18,7 @@ from webcompy.ports._keys import (
     FFI_PORT_KEY,
     HOST_PORT_KEY,
     MEDIA_QUERY_PORT_KEY,
+    STORAGE_PORT_KEY,
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
     WORKER_PORT_KEY,
@@ -33,6 +34,7 @@ from webcompy_testing._ports import (
     FakeCustomElementPort,
     FakeEventSourcePort,
     FakeMediaQueryPort,
+    FakeStoragePort,
     FakeTransitionPort,
     FakeWebSocketPort,
 )
@@ -81,6 +83,8 @@ class TestRendererResult:
             or ``None``.
         media_query_port: ``FakeMediaQueryPort`` installed for the
             render, or ``None``.
+        storage_port: ``FakeStoragePort`` installed for the render, or
+            ``None``.
         event_source_port: ``FakeEventSourcePort`` installed for the
             render, or ``None``.
         websocket_port: ``FakeWebSocketPort`` installed for the render,
@@ -209,6 +213,9 @@ class TestRendererResult:
         raw_pool = self._scope._providers.get(_WORKER_CLIENT_POOL_KEY)
         if raw_pool is not None and not callable(raw_pool):
             raw_pool.dispose()
+        raw_storage = self._scope._providers.get(STORAGE_PORT_KEY)
+        if raw_storage is not None and not callable(raw_storage):
+            raw_storage.dispose()
         self._scope.dispose()
         if self._di_token is not None:
             try:
@@ -237,6 +244,11 @@ class TestRendererResult:
     def media_query_port(self) -> FakeMediaQueryPort | None:
         """Return the ``FakeMediaQueryPort`` installed for the render."""
         return self._scope.inject(MEDIA_QUERY_PORT_KEY, default=None)
+
+    @property
+    def storage_port(self) -> FakeStoragePort | None:
+        """Return the ``FakeStoragePort`` installed for the render."""
+        return self._scope.inject(STORAGE_PORT_KEY, default=None)
 
     @property
     def event_source_port(self) -> FakeEventSourcePort | None:
@@ -301,6 +313,8 @@ class TestRenderer:
             scope.provide(FFI_PORT_KEY, FakeBrowserFFIPort())
             scope.provide(CUSTOM_ELEMENT_PORT_KEY, FakeCustomElementPort())
             scope.provide(EVENT_SOURCE_PORT_KEY, FakeEventSourcePort())
+            if not _has_provider(parent_scope, STORAGE_PORT_KEY):
+                scope.provide(STORAGE_PORT_KEY, FakeStoragePort())
             scope.provide(TRANSITION_PORT_KEY, FakeTransitionPort())
             scope.provide(MEDIA_QUERY_PORT_KEY, FakeMediaQueryPort())
             scope.provide(WEBSOCKET_PORT_KEY, FakeWebSocketPort())

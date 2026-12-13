@@ -650,11 +650,20 @@ class RenderContext(ABC):
         self._di_scope_token = None
         if di_scope._token is not None:
             di_scope._token = None
+        from webcompy.di._keys import _STORAGE_SYNC_REGISTRY_KEY
+        from webcompy.ports._keys import STORAGE_PORT_KEY
+
         raw_worker_pool = di_scope._providers.get(_WORKER_CLIENT_POOL_KEY)
         if raw_worker_pool is not None and not callable(raw_worker_pool):
             dispose_fn = getattr(raw_worker_pool, "dispose", None)
             if callable(dispose_fn):
                 dispose_fn()
+        for cleanup_key in (STORAGE_PORT_KEY, _STORAGE_SYNC_REGISTRY_KEY):
+            raw_provider = di_scope._providers.get(cleanup_key)
+            if raw_provider is not None and not callable(raw_provider):
+                dispose_fn = getattr(raw_provider, "dispose", None)
+                if callable(dispose_fn):
+                    dispose_fn()
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
         self._post_hydration_callbacks.clear()
@@ -765,6 +774,7 @@ class BrowserRenderContext(RenderContext):
             MARKDOWN_PORT_KEY,
             MEDIA_QUERY_PORT_KEY,
             RESOURCE_PORT_KEY,
+            STORAGE_PORT_KEY,
             TRANSITION_PORT_KEY,
             WEBSOCKET_PORT_KEY,
             WORKER_PORT_KEY,
@@ -785,6 +795,11 @@ class BrowserRenderContext(RenderContext):
             from webcompy.ports._browser._cookie import BrowserCookiePort
 
             return BrowserCookiePort()
+
+        def _make_storage_port():
+            from webcompy.ports._browser._storage import BrowserStoragePort
+
+            return BrowserStoragePort()
 
         def _make_custom_element_port():
             from webcompy.ports._browser._custom_element import BrowserCustomElementPort
@@ -851,6 +866,7 @@ class BrowserRenderContext(RenderContext):
             return RpcMiddlewareRegistry()
 
         self._di_scope.provide(COOKIE_PORT_KEY, _make_cookie_port)
+        self._di_scope.provide(STORAGE_PORT_KEY, _make_storage_port)
         self._di_scope.provide(CUSTOM_ELEMENT_PORT_KEY, _make_custom_element_port)
         self._di_scope.provide(EVENT_SOURCE_PORT_KEY, _make_event_source_port)
         self._di_scope.provide(FETCH_PORT_KEY, _make_fetch_port)
