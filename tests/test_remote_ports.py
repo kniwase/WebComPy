@@ -767,3 +767,62 @@ def test_remote_dom_synthetic_split_text_and_event_timestamp() -> None:
     assert RemoteDOMEvent("click", payload={"timeStamp": True}).timeStamp == 0
     assert RemoteDOMEvent("click", payload={"timeStamp": "bad"}).timeStamp == 0
     assert RemoteDOMEvent("click", payload={"timeStamp": 987}).timeStamp == 987
+
+
+@pytest.mark.asyncio
+async def test_dynamic_element_remove_propagates_remove_node_flag() -> None:
+    from webcompy.app import WebComPyApp, WebComPyAppConfig, boot_worker_app
+    from webcompy.components import ComponentContext, define_component
+    from webcompy.elements import html, repeat
+    from webcompy.router import Router, RouterView
+    from webcompy.signal import use_reactive_list
+
+    @define_component()
+    def ListPage(_context: ComponentContext[None]):
+        items = use_reactive_list(lambda: ["alpha", "beta"])
+        return html.DIV(
+            {"id": "box"},
+            html.UL({}, repeat(items, lambda it: html.LI({}, it))),
+        )
+
+    @define_component()
+    def OtherPage(_context: ComponentContext[None]):
+        return html.DIV({"id": "other"}, "done")
+
+    @define_component()
+    def AppRoot(_context: ComponentContext[None]):
+        return html.DIV({}, RouterView())
+
+    router = Router(
+        {"path": "/", "component": ListPage},
+        {"path": "/other", "component": OtherPage},
+        mode="history",
+    )
+    app = WebComPyApp(root_component=AppRoot, router=router, config=WebComPyAppConfig(hydrate=False))
+    transport = InMemoryRemoteTransport()
+    ctx = await boot_worker_app(
+        app,
+        transport,
+        boot_payload={
+            "type": "boot_app",
+            "v": 1,
+            "head_snapshot": [],
+            "snapshot": {"t": 1, "id": "s1", "tag": "div", "attrs": {"id": "webcompy-app"}, "children": []},
+            "hydration_data": None,
+            "cookie_header": "",
+            "location": {"pathname": "/", "search": "", "hash": "", "state": None},
+            "local_states": {},
+        },
+    )
+    li_ids = [el._id for el in ctx.dom_port.query_selector_all("li")]
+    assert len(li_ids) == 2
+
+    transport.applied_ops.clear()
+    router.__set_path__("/other", None)
+    await asyncio.sleep(0.05)
+    ctx.dom_port.flush()
+
+    rm_ops = [op for op in transport.applied_ops if op and op[0] == "rm"]
+    assert len(rm_ops) == 1
+    assert all(op[1] not in li_ids for op in rm_ops)
+    ctx.dispose()

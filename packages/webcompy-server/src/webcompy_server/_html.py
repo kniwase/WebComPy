@@ -1045,23 +1045,6 @@ def _build_runtime_preload_links(
             )
         else:
             mpy_links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{PYSCRIPT_BASE_URL}/core.js"}))
-            mpy_links.append(
-                _HtmlElement(
-                    "link",
-                    {"rel": "modulepreload", "href": f"{PYSCRIPT_BASE_URL}/micropython/micropython.mjs"},
-                )
-            )
-            mpy_links.append(
-                _HtmlElement(
-                    "link",
-                    {
-                        "rel": "preload",
-                        "href": f"{PYSCRIPT_BASE_URL}/micropython/micropython.wasm",
-                        "as": "fetch",
-                        "crossorigin": "anonymous",
-                    },
-                )
-            )
         if mpy_wheel_filename:
             mpy_links.append(
                 _HtmlElement(

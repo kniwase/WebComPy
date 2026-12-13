@@ -278,11 +278,7 @@ class TestGenerateHtmlHybridPreloadsAndValidation:
         )
         head = html_str.split("</head>")[0]
         assert f'<link rel="modulepreload" href="{PYSCRIPT_BASE_URL}/core.js">' in head
-        assert f'<link rel="modulepreload" href="{PYSCRIPT_BASE_URL}/micropython/micropython.mjs">' in head
-        assert (
-            f'<link rel="preload" href="{PYSCRIPT_BASE_URL}/micropython/micropython.wasm" '
-            'as="fetch" crossorigin="anonymous">' in head
-        )
+        assert f"{PYSCRIPT_BASE_URL}/micropython/" not in head
         assert (
             '<link rel="preload" href="/_webcompy-app-package/webcompy_mpy-0+sha.12345678.zip" '
             'as="fetch" crossorigin="anonymous">' in head

@@ -182,7 +182,7 @@ class DynamicElement(ElementWithChildren):
         self.__purge_signal_members__()
         if recursive:
             for child in self._children:
-                child._remove_element(True, True)
+                child._remove_element(True, remove_node)
 
     def _hydrate_node(self) -> None:
         self._hydrated = True
