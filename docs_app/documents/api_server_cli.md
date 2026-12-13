@@ -150,6 +150,11 @@ async def generate_html(
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
+    *,
+    runtime_mode: Literal['pyodide', 'micropython-worker'] | str = 'pyodide',
+    mpy_wheel_filename: str | None = None,
+    app_worker_script: str | None = None,
+    app_var: str = 'app',
 )
 ```
 
@@ -179,6 +184,10 @@ Generate the full HTML document for the application.
 - `worker_packages`: Optional mapping of worker names to package names emitted in `<meta name="webcompy-worker-configs">`.
 - `worker_dep_archives`: Optional mapping of worker names to dependency `.zip` archive filenames under `_webcompy-app-package/`.
 - `worker_lockfile_url`: Optional Pyodide lockfile URL forwarded to workers with external packages when `runtime_serving != "local"`.
+- `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
+- `mpy_wheel_filename`: Filename of the MicroPython renderer archive in `_webcompy-app-package/` when `runtime_mode == "micropython-worker"`.
+- `app_worker_script`: Filename of the generated App Worker bootstrap script under `_webcompy-worker/` when `runtime_mode == "micropython-worker"`.
+- `app_var`: Attribute name holding the application instance in `{app_package_name}.app`.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -399,6 +408,9 @@ class PrebuildManifest:
     worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     worker_packages: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
     worker_dep_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    runtime_mode: Literal['pyodide', 'micropython-worker'] = 'pyodide'
+    mpy_wheel_filename: str = ''
+    app_worker_script: str = ''
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 ```
@@ -441,6 +453,9 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `worker_scripts`: Optional mapping from registered worker name to generated script filename under `public/_webcompy-worker/`.
 - `worker_packages`: Optional mapping from registered worker name to worker-scoped Pyodide/CDN package names.
 - `worker_dep_archives`: Optional mapping from registered worker name to worker dependency archive filename under `public/_webcompy-app-package/`.
+- `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
+- `mpy_wheel_filename`: Filename of the MicroPython main-thread renderer archive under `public/_webcompy-app-package/`, else `""`.
+- `app_worker_script`: Filename of the generated App Worker bootstrap script under `public/_webcompy-worker/`, else `""`.
 - `prebuilt_dir`: Optional directory on disk containing `prebuild.json` and `public/`.
 - `embedded_resources`: Optional in-memory resource bytes for zero-FS deployments.
 
@@ -476,6 +491,9 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `worker_scripts`: Immutable mapping from worker name to generated script filename under `public/_webcompy-worker/`.
 - `worker_packages`: Immutable mapping from worker name to worker package names.
 - `worker_dep_archives`: Immutable mapping from worker name to dependency archive filename under `public/_webcompy-app-package/`.
+- `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
+- `mpy_wheel_filename`: MicroPython renderer archive filename under `public/_webcompy-app-package/`, else empty string.
+- `app_worker_script`: App Worker bootstrap script filename under `public/_webcompy-worker/`, else empty string.
 - `prebuilt_dir`: Resolved root prebuild directory when loaded from disk, or `None`.
 - `embedded_resources`: Immutable mapping of embedded resource bytes, or `None`.
 
@@ -799,6 +817,7 @@ class WebComPyBuildConfig:
     server: WebComPyServerConfig = field(default_factory=WebComPyServerConfig)
     pwa: PWAConfig = field(default_factory=PWAConfig)
     static_routes: Callable[[], Sequence[StaticRoute]] | None = None
+    runtime_mode: Literal['pyodide', 'micropython-worker'] = 'pyodide'
 ```
 
 Key: `webcompy_cli.config._build_config:WebComPyBuildConfig` · Exports: `from webcompy_cli.config import WebComPyBuildConfig`
@@ -831,6 +850,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `server`: Server configuration.
 - `pwa`: Progressive Web App build configuration.
 - `static_routes`: Optional zero-argument callable returning virtual `StaticRoute` endpoints to serve and export during SSG.
+- `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
 
 **Attributes:**
 
@@ -858,6 +878,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `server`: Server configuration.
 - `pwa`: Progressive Web App build configuration.
 - `static_routes`: Optional zero-argument callable returning virtual `StaticRoute` endpoints.
+- `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
 
 #### Members
 
@@ -5691,6 +5712,37 @@ Raise an exception when the response is not successful.
 **Raises:**
 
 - `Exception`: If the response status is not successful.
+
+### run_app_worker
+
+```python
+def run_app_worker(
+    app: WebComPyApp,
+    *,
+    worker_global: Any = None,
+    js_mod: Any = None,
+    to_js: Any = None,
+    create_proxy: Any = None,
+) -> None
+```
+
+Key: `webcompy.ports._remote._boot:run_app_worker` · Exports: `from webcompy.ports._remote import run_app_worker`
+
+Register the App Worker initialization listener and serve `boot_app` requests.
+
+Must run inside a PyScript Pyodide Web Worker runtime (or in tests supplying `worker_global`). Listens once for the `wc_init` control handshake carrying the transferred host `MessagePort`, wraps the port in `webcompy.ports._remote._transport.MessagePortRemoteTransport`, subscribes to inbound `boot_app` envelopes before signaling `{"type": "__webcompy_ready__"}`, boots `WorkerAppRenderContext`, and reports uncaught startup errors via `{"type": "worker_error"}`.
+
+**Args:**
+
+- `app`: Application instance hosted inside the Pyodide App Worker.
+- `worker_global`: Optional worker global target overriding `xworker` / `js.self` (intended for CPython unit tests).
+- `js_mod`: Optional `js` namespace override for testing.
+- `to_js`: Optional `pyodide.ffi.to_js` override for testing.
+- `create_proxy`: Optional `pyodide.ffi.create_proxy` override for testing.
+
+**Raises:**
+
+- `WebComPyException`: If called outside a PyScript Web Worker runtime without an explicit `worker_global` override.
 
 ### ServerAsyncSchedulerPort
 
