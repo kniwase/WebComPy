@@ -254,7 +254,7 @@ def test_codeblock_copy_and_heading_anchors(docs_page_on, context, assert_no_con
     assert href is not None and "/documents/basic/components" in href and "#" in href
     page.locator("article.prose h2").first.hover()
     anchor.click()
-    assert "/documents/basic/components" in page.url
+    expect(page).to_have_url(re.compile(r"/documents/basic/components"))
 
 
 @pytest.mark.e2e
