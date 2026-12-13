@@ -9,8 +9,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from webcompy.ports._dom import DOMEvent, DOMNode, DOMNodeList, DOMPort
+from webcompy.exception import WebComPyException
+from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode, DOMNodeList, DOMPort
 from webcompy.ports._remote._protocol import (
+    EVENT_FLAG_AT_TARGET_ONLY,
     EVENT_FLAG_CAPTURE,
     EVENT_FLAG_PREVENT_DEFAULT,
     EVENT_FLAG_STOP_PROPAGATION,
@@ -20,6 +22,7 @@ from webcompy.ports._remote._protocol import (
     TARGET_HEAD,
     TARGET_WINDOW,
     make_patch_message,
+    make_q_rect_message,
     op_add_listener,
     op_call,
     op_clear,
@@ -58,6 +61,12 @@ class _NodeObserver:
     observed_attributes: tuple[str, ...]
 
 
+class _RemoteDataTransfer:
+    def __init__(self, files: tuple[Any, ...], has_files: bool) -> None:
+        self.files = files
+        self.types = ("Files",) if (has_files or files) else ()
+
+
 class RemoteDOMEvent:
     """In-worker ``DOMEvent`` representing inbound or locally dispatched events.
 
@@ -92,6 +101,14 @@ class RemoteDOMEvent:
         self._extras: dict[str, Any] = dict(payload) if payload is not None else {}
         raw_ts = self._extras.get("timeStamp")
         self._time_stamp = int(raw_ts) if isinstance(raw_ts, (int, float)) and not isinstance(raw_ts, bool) else 0
+        raw_files = self._extras.get("files")
+        if raw_files is not None and not isinstance(raw_files, (str, bytes)):
+            self._files: tuple[Any, ...] = tuple(raw_files)
+        else:
+            self._files = ()
+        self._has_files = bool(self._extras.get("has_files", bool(self._files)))
+        if (self._files or self._has_files) and "dataTransfer" not in self._extras:
+            self._extras["dataTransfer"] = _RemoteDataTransfer(self._files, self._has_files)
 
     def __getattr__(self, _: str) -> Any:
         if _ in self._extras:
@@ -122,6 +139,16 @@ class RemoteDOMEvent:
     def eventPhase(self) -> int:
         """Numeric DOM propagation phase constant."""
         return self._event_phase
+
+    @property
+    def files(self) -> tuple[Any, ...]:
+        """Structured-cloned host JS ``File`` handles attached to ``change`` or ``drop``."""
+        return self._files
+
+    @property
+    def has_files(self) -> bool:
+        """Whether this event carries or signals dragged/selected files."""
+        return self._has_files
 
     @property
     def target(self) -> DOMNode | None:
@@ -160,6 +187,8 @@ class RemoteDOMNode:
         attrs: Initial element attributes mapping.
         synthetic: When ``True``, node exists only in the local shadow tree
             (never emitting wire creation/removal instructions).
+        inert: When ``True``, represents a host runtime element (such as
+            ``<script>`` or ``<template>``) protected against mutations/removal.
 
     """
 
@@ -173,6 +202,7 @@ class RemoteDOMNode:
         text: str = "",
         attrs: Mapping[str, str] | None = None,
         synthetic: bool = False,
+        inert: bool = False,
     ) -> None:
         object.__setattr__(self, "_port", port)
         object.__setattr__(self, "_id", node_id)
@@ -185,12 +215,27 @@ class RemoteDOMNode:
         object.__setattr__(self, "_parent", None)
         object.__setattr__(self, "_listeners", [])
         object.__setattr__(self, "_synthetic", synthetic)
+        object.__setattr__(self, "_inert", bool(inert))
         object.__setattr__(self, "_wc_node", False)
         object.__setattr__(self, "_wc_prerendered", False)
 
+    def _check_not_inert(self, action: str) -> None:
+        if object.__getattribute__(self, "_inert"):
+            raise WebComPyException(f"Cannot {action} on inert host node '{object.__getattribute__(self, '_id')}'")
+
+    def _set_attr_silent(self, name: str, value: str | None) -> None:
+        attrs: dict[str, str] = object.__getattribute__(self, "_attrs")
+        if value is None:
+            attrs.pop(name, None)
+        else:
+            attrs[name] = str(value)
+
     def __getattr__(self, name: str) -> Any:
-        if name in REFLECTED_PROPS:
+        if name == "files":
             props: dict[str, Any] = object.__getattribute__(self, "_props")
+            return props.get("files", ())
+        if name in REFLECTED_PROPS:
+            props = object.__getattribute__(self, "_props")
             if name in props:
                 return props[name]
             attrs: dict[str, str] = object.__getattribute__(self, "_attrs")
@@ -210,6 +255,7 @@ class RemoteDOMNode:
 
     def __setattr__(self, name: str, value: Any) -> None:
         if name in REFLECTED_PROPS:
+            self._check_not_inert(f"set property '{name}'")
             props: dict[str, Any] = object.__getattribute__(self, "_props")
             props[name] = value
             if object.__getattribute__(self, "_node_type") == 1:
@@ -218,7 +264,9 @@ class RemoteDOMNode:
         object.__setattr__(self, name, value)
 
     def _sync_reflected_prop_silent(self, name: str, value: Any) -> None:
-        if name in REFLECTED_PROPS:
+        if name == "files":
+            self._props["files"] = () if value is None else tuple(value)
+        elif name in REFLECTED_PROPS:
             self._props[name] = value
 
     @property
@@ -288,6 +336,7 @@ class RemoteDOMNode:
 
     @textContent.setter
     def textContent(self, value: str | None) -> None:
+        self._check_not_inert("set textContent")
         text = "" if value is None else str(value)
         if self._node_type in (3, 8):
             self._text = text
@@ -295,6 +344,8 @@ class RemoteDOMNode:
                 self._port.emit(op_set_text(self._id, text))
             return
         old_children = list(self._children)
+        for child in old_children:
+            child._check_not_inert("clear")
         was_connected = self.isConnected
         self._children.clear()
         for child in old_children:
@@ -372,6 +423,8 @@ class RemoteDOMNode:
         """
         if not isinstance(child, RemoteDOMNode):
             raise TypeError("RemoteDOMNode child must be a RemoteDOMNode")
+        self._check_not_inert("appendChild")
+        child._check_not_inert("move")
         old_states = self._port._snapshot_connectivity(child)
         if child._parent is not None:
             with contextlib.suppress(ValueError):
@@ -396,6 +449,8 @@ class RemoteDOMNode:
         """
         if not isinstance(new_node, RemoteDOMNode) or not isinstance(ref_node, RemoteDOMNode):
             raise TypeError("RemoteDOMNode insertBefore expects RemoteDOMNode arguments")
+        self._check_not_inert("insertBefore")
+        new_node._check_not_inert("move")
         if ref_node not in self._children:
             raise ValueError("Reference node is not a child of target parent")
         if new_node is ref_node:
@@ -425,6 +480,8 @@ class RemoteDOMNode:
         """
         if not isinstance(child, RemoteDOMNode):
             raise TypeError("RemoteDOMNode removeChild expects a RemoteDOMNode")
+        self._check_not_inert("removeChild")
+        child._check_not_inert("remove")
         if child not in self._children:
             raise ValueError("Node to be removed is not a child of this node")
         was_connected = child.isConnected
@@ -450,6 +507,9 @@ class RemoteDOMNode:
         """
         if not isinstance(new_node, RemoteDOMNode) or not isinstance(old_node, RemoteDOMNode):
             raise TypeError("RemoteDOMNode replaceChild expects RemoteDOMNode arguments")
+        self._check_not_inert("replaceChild")
+        old_node._check_not_inert("replace")
+        new_node._check_not_inert("move")
         if old_node not in self._children:
             raise ValueError("Node to be replaced is not a child of this node")
         if new_node is old_node:
@@ -476,6 +536,7 @@ class RemoteDOMNode:
 
     def remove(self) -> None:
         """Detach and remove this node from its parent if currently attached."""
+        self._check_not_inert("remove")
         parent = self._parent
         if parent is not None:
             parent.removeChild(self)
@@ -488,6 +549,7 @@ class RemoteDOMNode:
             value: Attribute string value, or ``None`` to remove.
 
         """
+        self._check_not_inert("modify attributes")
         if value is None:
             self.removeAttribute(name)
             return
@@ -518,6 +580,7 @@ class RemoteDOMNode:
             name: Attribute name.
 
         """
+        self._check_not_inert("modify attributes")
         existed = name in self._attrs
         self._attrs.pop(name, None)
         if not self._synthetic:
@@ -561,6 +624,8 @@ class RemoteDOMNode:
 
         """
         flags = _parse_listener_flags(options_or_capture)
+        if getattr(handler, "__webcompy_at_target_only__", False):
+            flags |= EVENT_FLAG_AT_TARGET_ONLY
         capture = bool(flags & EVENT_FLAG_CAPTURE)
         if event_type == "click" and self._tag == "a" and self.hasAttribute("webcompy-routerlink"):
             flags |= EVENT_FLAG_PREVENT_DEFAULT
@@ -688,6 +753,8 @@ def _parse_listener_flags(options_or_capture: Any) -> int:
             flags |= EVENT_FLAG_PREVENT_DEFAULT
         if options_or_capture.get("stopPropagation") or options_or_capture.get("stop_propagation"):
             flags |= EVENT_FLAG_STOP_PROPAGATION
+        if options_or_capture.get("at_target_only") or options_or_capture.get("atTargetOnly"):
+            flags |= EVENT_FLAG_AT_TARGET_ONLY
         return flags
     return 0
 
@@ -724,6 +791,8 @@ class RemoteDOMPort(DOMPort):
         self._pending_ops: list[list[Any]] = []
         self._flush_handle: asyncio.Handle | None = None
         self._disposed = False
+        self._rect_seq = itertools.count(1)
+        self._rect_queries: dict[int, asyncio.Future[BoundingClientRect]] = {}
 
         self._doc = RemoteDOMNode(self, TARGET_DOCUMENT, 9, "#document")
         self._head = RemoteDOMNode(self, TARGET_HEAD, 1, "head")
@@ -891,6 +960,21 @@ class RemoteDOMPort(DOMPort):
                 loop = asyncio.get_running_loop()
                 self._flush_handle = loop.call_soon(self.flush)
 
+    def emit_front(self, op: list[Any]) -> None:
+        """Buffer an outbound UI IR operation at the front of the current batch.
+
+        Args:
+            op: UI IR instruction list whose opcode is in ``VALID_OPCODES``.
+
+        """
+        if self._disposed:
+            return
+        self._pending_ops.insert(0, op)
+        if self._flush_handle is None:
+            with contextlib.suppress(RuntimeError):
+                loop = asyncio.get_running_loop()
+                self._flush_handle = loop.call_soon(self.flush)
+
     def flush(self) -> None:
         """Flush all pending UI IR operations immediately as one JSONL ``patch`` batch."""
         if self._flush_handle is not None:
@@ -956,28 +1040,42 @@ class RemoteDOMPort(DOMPort):
                     mount_node._parent = self._body
                     self._body._children.append(mount_node)
 
-        if hydration_data is not None and self.get_element_by_id("__webcompy_data__") is None:
-            script_node = RemoteDOMNode(
-                self,
-                self._next_snapshot_id(),
-                1,
-                "script",
-                attrs={"id": "__webcompy_data__", "type": "application/json"},
-                synthetic=True,
-            )
-            script_node.__webcompy_prerendered_node__ = True
-            text_child = RemoteDOMNode(
-                self,
-                f"{script_node._id}:tx",
-                3,
-                "#text",
-                text=hydration_data,
-                synthetic=True,
-            )
-            text_child._parent = script_node
-            script_node._children.append(text_child)
-            script_node._parent = self._body
-            self._body._children.append(script_node)
+        if hydration_data is not None:
+            existing_hydration = self.get_element_by_id("__webcompy_data__")
+            if existing_hydration is None:
+                script_node = RemoteDOMNode(
+                    self,
+                    self._next_snapshot_id(),
+                    1,
+                    "script",
+                    attrs={"id": "__webcompy_data__", "type": "application/json"},
+                    synthetic=True,
+                )
+                script_node.__webcompy_prerendered_node__ = True
+                text_child = RemoteDOMNode(
+                    self,
+                    f"{script_node._id}:tx",
+                    3,
+                    "#text",
+                    text=hydration_data,
+                    synthetic=True,
+                )
+                text_child._parent = script_node
+                script_node._children.append(text_child)
+                script_node._parent = self._body
+                self._body._children.append(script_node)
+            elif isinstance(existing_hydration, RemoteDOMNode) and not existing_hydration._children:
+                text_child = RemoteDOMNode(
+                    self,
+                    f"{existing_hydration._id}:tx",
+                    3,
+                    "#text",
+                    text=hydration_data,
+                    synthetic=True,
+                )
+                text_child.__webcompy_prerendered_node__ = True
+                text_child._parent = existing_hydration
+                existing_hydration._children.append(text_child)
 
     def _build_snapshot_node(self, spec: Mapping[str, Any]) -> RemoteDOMNode | None:
         raw_t = spec.get("t", 1)
@@ -1004,7 +1102,14 @@ class RemoteDOMPort(DOMPort):
         if isinstance(raw_attrs, Mapping):
             for k, v in raw_attrs.items():
                 attrs[str(k)] = "" if v is None else str(v)
-        el = RemoteDOMNode(self, node_id, 1, tag, attrs=attrs)
+        el = RemoteDOMNode(
+            self,
+            node_id,
+            1,
+            tag,
+            attrs=attrs,
+            inert=bool(spec.get("inert", False)),
+        )
         el.__webcompy_prerendered_node__ = True
         self._register_node(el)
 
@@ -1061,7 +1166,7 @@ class RemoteDOMPort(DOMPort):
             resolved_target = resolved_current
 
         if resolved_target is not None:
-            for prop in ("value", "checked", "disabled", "selected", "indeterminate", "selectedIndex"):
+            for prop in ("value", "checked", "disabled", "selected", "indeterminate", "selectedIndex", "files"):
                 if prop in payload:
                     resolved_target._sync_reflected_prop_silent(prop, payload[prop])
 
@@ -1265,12 +1370,76 @@ class RemoteDOMPort(DOMPort):
         """
         return RemoteDOMEvent(event_type, bubbles=bubbles, cancelable=cancelable)
 
+    async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect:
+        """Query the live ``getBoundingClientRect()`` metrics of ``node``.
+
+        Args:
+            node: Target shadow DOM node.
+
+        Returns:
+            Dictionary with DOMRect numeric geometry fields.
+
+        Raises:
+            WebComPyException: If the port is disposed or ``node`` is invalid.
+
+        """
+        if self._disposed:
+            raise WebComPyException("RemoteDOMPort is disposed")
+        if not isinstance(node, RemoteDOMNode):
+            raise WebComPyException("query_bounding_client_rect requires a RemoteDOMNode")
+        if node._synthetic:
+            return {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 0.0,
+                "height": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0,
+                "left": 0.0,
+            }
+        self.flush()
+        req_id = next(self._rect_seq)
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future[BoundingClientRect] = loop.create_future()
+        self._rect_queries[req_id] = fut
+        self._transport.send_control(make_q_rect_message(req_id, node._id))
+        return await fut
+
+    def resolve_rect_query(self, req_id: int, rect: Mapping[str, Any] | None) -> None:
+        """Resolve an in-flight bounding-client-rect query from ``q_rect_res``.
+
+        Args:
+            req_id: Query request identifier returned by ``q_rect``.
+            rect: Geometry mapping from main thread, or ``None`` if unavailable.
+
+        """
+        fut = self._rect_queries.pop(req_id, None)
+        if fut is None or fut.done():
+            return
+        data = rect if rect is not None else {}
+        result: BoundingClientRect = {
+            "x": float(data.get("x", 0.0)),
+            "y": float(data.get("y", 0.0)),
+            "width": float(data.get("width", 0.0)),
+            "height": float(data.get("height", 0.0)),
+            "top": float(data.get("top", 0.0)),
+            "right": float(data.get("right", 0.0)),
+            "bottom": float(data.get("bottom", 0.0)),
+            "left": float(data.get("left", 0.0)),
+        }
+        fut.set_result(result)
+
     def dispose(self) -> None:
         """Cancel any pending flush timer and clear port listener state."""
         self._disposed = True
         if self._flush_handle is not None:
             self._flush_handle.cancel()
             self._flush_handle = None
+        for fut in list(self._rect_queries.values()):
+            if not fut.done():
+                fut.cancel()
+        self._rect_queries.clear()
         self._pending_ops.clear()
         self._listeners_by_hid.clear()
         self._observers_by_node.clear()

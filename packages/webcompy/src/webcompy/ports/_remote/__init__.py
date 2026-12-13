@@ -12,6 +12,7 @@ from webcompy.ports._remote._history import RemoteHistoryPort
 from webcompy.ports._remote._host import RemoteHostPort, WorkerHostPort
 from webcompy.ports._remote._media_query import RemoteMediaQueryPort
 from webcompy.ports._remote._protocol import (
+    EVENT_FLAG_AT_TARGET_ONLY,
     EVENT_FLAG_CAPTURE,
     EVENT_FLAG_PREVENT_DEFAULT,
     EVENT_FLAG_STOP_PROPAGATION,
@@ -30,8 +31,16 @@ from webcompy.ports._remote._protocol import (
     make_clipboard_write_message,
     make_download_message,
     make_patch_message,
+    make_q_rect_message,
+    make_q_style_message,
+    make_raf2_message,
     make_storage_listen_message,
+    op_ce_bind,
+    op_ce_define,
+    op_ce_unbind,
     op_cookie_set,
+    op_scroll_mode,
+    op_scroll_to,
     op_storage_remove,
     op_storage_set,
     parse_dom_error,
@@ -50,6 +59,7 @@ from webcompy.ports._remote._transport import (
 from webcompy.ports._remote._worker import BrokeredWorkerConnection, BrokeredWorkerPort
 
 __all__ = [
+    "EVENT_FLAG_AT_TARGET_ONLY",
     "EVENT_FLAG_CAPTURE",
     "EVENT_FLAG_PREVENT_DEFAULT",
     "EVENT_FLAG_STOP_PROPAGATION",
@@ -87,8 +97,16 @@ __all__ = [
     "make_clipboard_write_message",
     "make_download_message",
     "make_patch_message",
+    "make_q_rect_message",
+    "make_q_style_message",
+    "make_raf2_message",
     "make_storage_listen_message",
+    "op_ce_bind",
+    "op_ce_define",
+    "op_ce_unbind",
     "op_cookie_set",
+    "op_scroll_mode",
+    "op_scroll_to",
     "op_storage_remove",
     "op_storage_set",
     "parse_dom_error",

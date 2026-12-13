@@ -48,10 +48,11 @@ from webcompy.ports._remote._host import RemoteHostPort
 from webcompy.ports._remote._media_query import RemoteMediaQueryPort
 from webcompy.ports._remote._protocol import PROTOCOL_VERSION, RemoteDOMError, parse_dom_error
 from webcompy.ports._remote._storage import RemoteStoragePort
-from webcompy.ports._remote._stubs import RemoteTransitionPort
+from webcompy.ports._remote._transition import RemoteTransitionPort
 from webcompy.ports._remote._transport import MessagePortRemoteTransport, RemoteTransport
 from webcompy.ports._remote._worker import BrokeredWorkerPort
 from webcompy.ports._storage import StorageArea
+from webcompy.router._scroll import RemoteScrollManager
 from webcompy.utils._environment import IS_EMSCRIPTEN, IS_WORKER, _live_client_cv
 
 if TYPE_CHECKING:
@@ -108,6 +109,9 @@ class WorkerAppRenderContext(RenderContext):
         self._dom_port: RemoteDOMPort | None = None
         self._history_port: RemoteHistoryPort | None = None
         self._host_port: RemoteHostPort | None = None
+        self._custom_element_port: RemoteCustomElementPort | None = None
+        self._transition_port: RemoteTransitionPort | None = None
+        self._scroll_manager: RemoteScrollManager | None = None
         self._storage_port: RemoteStoragePort | None = None
         self._cookie_port: RemoteCookiePort | None = None
         self._media_query_port: RemoteMediaQueryPort | None = None
@@ -133,6 +137,16 @@ class WorkerAppRenderContext(RenderContext):
             }
             if isinstance(raw_media, Mapping)
             else {"prefers_dark": False, "prefers_reduced_motion": False}
+        )
+        raw_defined_ce = self._boot_payload.get("defined_custom_elements")
+        self._boot_defined_ce: Mapping[str, Any] | list[str] | None = (
+            raw_defined_ce if isinstance(raw_defined_ce, Mapping | list) else None
+        )
+        raw_scroll = self._boot_payload.get("scroll")
+        self._boot_scroll: tuple[int, int] = (
+            (int(raw_scroll[0]), int(raw_scroll[1]))
+            if isinstance(raw_scroll, list | tuple) and len(raw_scroll) >= 2
+            else (0, 0)
         )
 
         raw_cookie = (
@@ -225,6 +239,14 @@ class WorkerAppRenderContext(RenderContext):
             location=location,
         )
         self._history_port = history_port
+        if self._config.scroll_restoration:
+            scroll_manager = RemoteScrollManager(
+                dom_port,
+                router=self._router,
+                initial_scroll=self._boot_scroll,
+            )
+            self._scroll_manager = scroll_manager
+            history_port.set_scroll_manager(scroll_manager)
         host_port = RemoteHostPort(dom_port, self._transport)
         self._host_port = host_port
 
@@ -251,7 +273,12 @@ class WorkerAppRenderContext(RenderContext):
             return self._cookie_port
 
         def _make_custom_element_port() -> RemoteCustomElementPort:
-            return RemoteCustomElementPort(dom_port)
+            if self._custom_element_port is None:
+                self._custom_element_port = RemoteCustomElementPort(
+                    dom_port,
+                    predefined=self._boot_defined_ce,
+                )
+            return self._custom_element_port
 
         def _make_worker_port() -> BrokeredWorkerPort:
             return BrokeredWorkerPort(self._transport)
@@ -289,7 +316,9 @@ class WorkerAppRenderContext(RenderContext):
             return self._media_query_port
 
         def _make_transition_port() -> RemoteTransitionPort:
-            return RemoteTransitionPort()
+            if self._transition_port is None:
+                self._transition_port = RemoteTransitionPort(dom_port, self._transport)
+            return self._transition_port
 
         def _make_resource_port() -> Any:
             from webcompy.ports._browser._resource import BrowserResourcePort
@@ -347,7 +376,8 @@ class WorkerAppRenderContext(RenderContext):
         except Exception as exc:
             _wc_logging.warning(f"Failed to load hydration payload: {exc}")
         finally:
-            data_el.remove()
+            if not getattr(data_el, "_inert", False):
+                data_el.remove()
 
     @property
     def dom_port(self) -> RemoteDOMPort:
@@ -381,6 +411,11 @@ class WorkerAppRenderContext(RenderContext):
                 self._hydrated_sent = True
                 self._transport.send_control({"type": "hydrated", "mismatches": len(self.hydration_report)})
 
+    def _apply_inbound_scroll(self, msg: Mapping[str, Any]) -> None:
+        raw_scroll = msg.get("scroll")
+        if self._scroll_manager is not None and isinstance(raw_scroll, list | tuple) and len(raw_scroll) >= 2:
+            self._scroll_manager.update_scroll(raw_scroll[0], raw_scroll[1])
+
     def _on_control(self, msg: dict[str, Any], _transferred: Any) -> None:
         if self._disposed:
             return
@@ -389,6 +424,7 @@ class WorkerAppRenderContext(RenderContext):
             dom_port = self._dom_port
             if dom_port is None:
                 return
+            self._apply_inbound_scroll(msg)
             hid = str(msg.get("hid", ""))
             raw_nid = msg.get("nid")
             nid = str(raw_nid) if isinstance(raw_nid, str) and raw_nid else None
@@ -409,6 +445,7 @@ class WorkerAppRenderContext(RenderContext):
             dom_port = self._dom_port
             if history_port is None or dom_port is None:
                 return
+            self._apply_inbound_scroll(msg)
             raw_state = msg.get("state")
             with self._activate():
                 history_port.apply_popstate(
@@ -472,7 +509,7 @@ class WorkerAppRenderContext(RenderContext):
         if msg_type == "clipboard_ack":
             if self._host_port is not None:
                 raw_req = msg.get("req_id", 0)
-                req_id = int(raw_req) if isinstance(raw_req, (int, float)) and not isinstance(raw_req, bool) else 0
+                req_id = int(raw_req) if isinstance(raw_req, int | float) and not isinstance(raw_req, bool) else 0
                 ok = bool(msg.get("ok", False))
                 raw_err = msg.get("error")
                 self._host_port.resolve_clipboard_ack(
@@ -480,6 +517,58 @@ class WorkerAppRenderContext(RenderContext):
                     ok,
                     str(raw_err) if raw_err is not None else None,
                 )
+            return
+
+        if msg_type == "raf2_done":
+            if self._transition_port is not None:
+                raw_req = msg.get("req_id", 0)
+                req_id = int(raw_req) if isinstance(raw_req, int | float) and not isinstance(raw_req, bool) else 0
+                with self._activate():
+                    self._transition_port.handle_raf2_done(req_id)
+                    if self._dom_port is not None:
+                        self._dom_port.flush()
+            return
+
+        if msg_type == "q_style_res":
+            if self._transition_port is not None:
+                raw_req = msg.get("req_id", 0)
+                req_id = int(raw_req) if isinstance(raw_req, int | float) and not isinstance(raw_req, bool) else 0
+                raw_style = msg.get("style")
+                with self._activate():
+                    self._transition_port.handle_q_style_res(
+                        req_id,
+                        raw_style if isinstance(raw_style, Mapping) else None,
+                    )
+            return
+
+        if msg_type == "q_rect_res":
+            if self._dom_port is not None:
+                raw_req = msg.get("req_id", 0)
+                req_id = int(raw_req) if isinstance(raw_req, int | float) and not isinstance(raw_req, bool) else 0
+                raw_rect = msg.get("rect")
+                with self._activate():
+                    self._dom_port.resolve_rect_query(
+                        req_id,
+                        raw_rect if isinstance(raw_rect, Mapping) else None,
+                    )
+            return
+
+        if msg_type == "ce_ev":
+            if self._custom_element_port is not None:
+                raw_bid = msg.get("bid", 0)
+                bid = int(raw_bid) if isinstance(raw_bid, int | float) and not isinstance(raw_bid, bool) else 0
+                kind = str(msg.get("kind", "") or "")
+                raw_name = msg.get("name")
+                raw_val = msg.get("value")
+                with self._activate():
+                    self._custom_element_port.dispatch_event(
+                        bid,
+                        kind,
+                        str(raw_name) if raw_name is not None else None,
+                        str(raw_val) if raw_val is not None else None,
+                    )
+                    if self._dom_port is not None:
+                        self._dom_port.flush()
             return
 
         if msg_type == "dom_err":
@@ -515,6 +604,8 @@ class WorkerAppRenderContext(RenderContext):
             return
         dom_port = self._dom_port
         host_port = self._host_port
+        transition_port = self._transition_port
+        custom_element_port = self._custom_element_port
         unsub = self._unsub_transport
         self._unsub_transport = None
         raw_worker_port = self._di_scope._providers.get(WORKER_PORT_KEY) if self._di_scope is not None else None
@@ -527,6 +618,12 @@ class WorkerAppRenderContext(RenderContext):
             if isinstance(raw_worker_port, BrokeredWorkerPort):
                 with contextlib.suppress(Exception):
                     raw_worker_port.close_sync()
+            if custom_element_port is not None:
+                with contextlib.suppress(Exception):
+                    custom_element_port.dispose()
+            if transition_port is not None:
+                with contextlib.suppress(Exception):
+                    transition_port.dispose()
             if host_port is not None:
                 with contextlib.suppress(Exception):
                     host_port.dispose()
@@ -536,6 +633,9 @@ class WorkerAppRenderContext(RenderContext):
             self._dom_port = None
             self._history_port = None
             self._host_port = None
+            self._custom_element_port = None
+            self._transition_port = None
+            self._scroll_manager = None
             self._storage_port = None
             self._cookie_port = None
             self._media_query_port = None

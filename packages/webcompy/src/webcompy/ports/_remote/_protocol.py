@@ -34,6 +34,9 @@ EVENT_FLAG_STOP_PROPAGATION: Final[int] = 2
 EVENT_FLAG_CAPTURE: Final[int] = 4
 """Listener bitflag requesting capture-phase DOM event registration."""
 
+EVENT_FLAG_AT_TARGET_ONLY: Final[int] = 8
+"""Listener bitflag ignoring bubbled events where ``event.target !== currentTarget``."""
+
 VALID_OPCODES: Final[frozenset[str]] = frozenset(
     {
         "cr",
@@ -54,6 +57,11 @@ VALID_OPCODES: Final[frozenset[str]] = frozenset(
         "ck",
         "st_set",
         "st_rm",
+        "scroll_mode",
+        "scroll_to",
+        "ce_def",
+        "ce_bind",
+        "ce_unbind",
     }
 )
 """Closed set of allowed UI IR JSONL opcodes (intentionally excluding ``innerHTML``)."""
@@ -431,6 +439,124 @@ def make_download_message(filename: str, mime_type: str, buffer: Any) -> dict[st
         "mime_type": mime_type,
         "buffer": buffer,
     }
+
+
+def op_scroll_mode(mode: str) -> list[Any]:
+    """Build a ``scroll_mode`` opcode setting ``history.scrollRestoration``.
+
+    Args:
+        mode: Scroll restoration mode (only ``"manual"`` is supported).
+
+    Returns:
+        Encoded ``scroll_mode`` opcode list.
+
+    Raises:
+        ValueError: If ``mode`` is not ``"manual"``.
+
+    """
+    if mode != "manual":
+        raise ValueError(f"Unsupported scroll mode: {mode!r}")
+    return ["scroll_mode", mode]
+
+
+def op_scroll_to(x: int, y: int, max_attempts: int, nav_seq: int) -> list[Any]:
+    """Build a ``scroll_to`` opcode scheduling bounded macro-task window scrolling.
+
+    Args:
+        x: Horizontal target scroll offset in pixels.
+        y: Vertical target scroll offset in pixels.
+        max_attempts: Maximum bounded retry attempts when document height is growing.
+        nav_seq: Monotonic navigation sequence counter superseding stale retries.
+
+    Returns:
+        Encoded ``scroll_to`` opcode list.
+
+    """
+    return ["scroll_to", int(x), int(y), int(max_attempts), int(nav_seq)]
+
+
+def op_ce_define(name: str, observed_attributes: Sequence[str] = ()) -> list[Any]:
+    """Build a ``ce_def`` opcode defining a Light DOM custom element without ``eval()``.
+
+    Args:
+        name: Hyphenated custom element tag name.
+        observed_attributes: Attribute names observed on instances.
+
+    Returns:
+        Encoded ``ce_def`` opcode list.
+
+    """
+    return ["ce_def", name, list(observed_attributes)]
+
+
+def op_ce_bind(node_id: str, binding_id: int, observed_attributes: Sequence[str] = ()) -> list[Any]:
+    """Build a ``ce_bind`` opcode attaching lifecycle/attribute observers to a host element.
+
+    Args:
+        node_id: Target shadow element identifier.
+        binding_id: Worker-allocated integer binding correlation identifier.
+        observed_attributes: Observed HTML attribute names for ``ce_ev`` filtering.
+
+    Returns:
+        Encoded ``ce_bind`` opcode list.
+
+    """
+    return ["ce_bind", node_id, int(binding_id), list(observed_attributes)]
+
+
+def op_ce_unbind(node_id: str, binding_id: int) -> list[Any]:
+    """Build a ``ce_unbind`` opcode detaching lifecycle observers for ``binding_id``.
+
+    Args:
+        node_id: Target shadow element identifier.
+        binding_id: Binding correlation identifier passed to :func:`op_ce_bind`.
+
+    Returns:
+        Encoded ``ce_unbind`` opcode list.
+
+    """
+    return ["ce_unbind", node_id, int(binding_id)]
+
+
+def make_raf2_message(req_id: int) -> dict[str, Any]:
+    """Build a ``raf2`` control message requesting a main-thread double-rAF tick.
+
+    Args:
+        req_id: Worker-allocated integer request identifier echoed in ``raf2_done``.
+
+    Returns:
+        Dictionary representing the outbound ``raf2`` envelope.
+
+    """
+    return {"type": "raf2", "req_id": int(req_id)}
+
+
+def make_q_style_message(req_id: int, nid: str) -> dict[str, Any]:
+    """Build a ``q_style`` control message inspecting host computed transition styles.
+
+    Args:
+        req_id: Worker-allocated integer request identifier echoed in ``q_style_res``.
+        nid: Target DOM node identifier on the host renderer.
+
+    Returns:
+        Dictionary representing the outbound ``q_style`` envelope.
+
+    """
+    return {"type": "q_style", "req_id": int(req_id), "nid": nid}
+
+
+def make_q_rect_message(req_id: int, nid: str) -> dict[str, Any]:
+    """Build a ``q_rect`` control message querying host ``getBoundingClientRect()``.
+
+    Args:
+        req_id: Worker-allocated integer request identifier echoed in ``q_rect_res``.
+        nid: Target DOM node identifier on the host renderer.
+
+    Returns:
+        Dictionary representing the outbound ``q_rect`` envelope.
+
+    """
+    return {"type": "q_rect", "req_id": int(req_id), "nid": nid}
 
 
 def encode_patch_jsonl(ops: Sequence[Sequence[Any]]) -> str:

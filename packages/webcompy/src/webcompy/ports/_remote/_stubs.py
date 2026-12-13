@@ -5,19 +5,17 @@ from __future__ import annotations
 import asyncio
 import base64
 import urllib.parse
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from logging import getLogger
-from typing import Any
 
 from webcompy.di import inject
 from webcompy.di._keys import RESOURCE_DATA_KEY
-from webcompy.ports._dom import DOMNode
 from webcompy.ports._keys import FETCH_PORT_KEY
 from webcompy.ports._remote._cookie import RemoteCookiePort, _parse_cookie_header
 from webcompy.ports._remote._media_query import RemoteMediaQueryPort
+from webcompy.ports._remote._transition import RemoteTransitionPort
 from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
-from webcompy.ports._transition import TransitionPort, TransitionStyle
 
 _logger = getLogger(__name__)
 
@@ -28,61 +26,6 @@ __all__ = [
     "RemoteTransitionPort",
     "_parse_cookie_header",
 ]
-
-
-class _RemoteEmptyTransitionStyle:
-    def get_property_value(self, name: str) -> str:
-        return ""
-
-
-class RemoteTransitionPort(TransitionPort):
-    """Baseline disabled ``TransitionPort`` degrading transitions cleanly in workers."""
-
-    @property
-    def enabled(self) -> bool:
-        """Return ``False`` so transitions degrade to immediate mount/removal."""
-        return False
-
-    def schedule_next_frame(self, callback: Callable[[], Any]) -> Callable[[], None]:
-        """Return a no-op cancel handle without scheduling an animation frame.
-
-        Args:
-            callback: Deferred callback (not invoked in baseline mode).
-
-        Returns:
-            No-op cancellation callable.
-
-        """
-        return lambda: None
-
-    def schedule_timeout(
-        self,
-        callback: Callable[[], Any],
-        delay_ms: float,
-    ) -> Callable[[], None]:
-        """Return a no-op cancel handle without scheduling a transition timeout.
-
-        Args:
-            callback: Deferred callback.
-            delay_ms: Requested delay in milliseconds.
-
-        Returns:
-            No-op cancellation callable.
-
-        """
-        return lambda: None
-
-    def get_computed_style(self, node: DOMNode) -> TransitionStyle:
-        """Return an empty read-only transition style view for ``node``.
-
-        Args:
-            node: Target DOM node.
-
-        Returns:
-            Empty :class:`TransitionStyle`.
-
-        """
-        return _RemoteEmptyTransitionStyle()
 
 
 @dataclass

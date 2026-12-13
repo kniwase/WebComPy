@@ -11,6 +11,7 @@ import pytest
 from webcompy.exception import WebComPyException
 from webcompy.ports._dom import DOMNodeList
 from webcompy.ports._remote._protocol import (
+    EVENT_FLAG_AT_TARGET_ONLY,
     EVENT_FLAG_CAPTURE,
     EVENT_FLAG_PREVENT_DEFAULT,
     EVENT_FLAG_STOP_PROPAGATION,
@@ -29,9 +30,15 @@ from webcompy.ports._remote._protocol import (
     make_clipboard_write_message,
     make_download_message,
     make_patch_message,
+    make_q_rect_message,
+    make_q_style_message,
+    make_raf2_message,
     make_storage_listen_message,
     op_add_listener,
     op_call,
+    op_ce_bind,
+    op_ce_define,
+    op_ce_unbind,
     op_clear,
     op_cookie_set,
     op_create_comment,
@@ -41,6 +48,8 @@ from webcompy.ports._remote._protocol import (
     op_nav,
     op_remove,
     op_remove_listener,
+    op_scroll_mode,
+    op_scroll_to,
     op_set_attr,
     op_set_prop,
     op_set_text,
@@ -102,6 +111,7 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
     assert EVENT_FLAG_PREVENT_DEFAULT == 1
     assert EVENT_FLAG_STOP_PROPAGATION == 2
     assert EVENT_FLAG_CAPTURE == 4
+    assert EVENT_FLAG_AT_TARGET_ONLY == 8
     assert "innerHTML" not in VALID_OPCODES
     assert {"value", "checked", "disabled", "selected", "indeterminate", "selectedIndex"} == REFLECTED_PROPS
     assert {"focus", "blur", "click", "scrollIntoView"} == IMPERATIVE_METHODS
@@ -129,6 +139,11 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
         op_cookie_set("theme=dark; path=/"),
         op_storage_set("local", "k", '"v"'),
         op_storage_remove("session", "draft"),
+        op_scroll_mode("manual"),
+        op_scroll_to(10, 250, 3, 2),
+        op_ce_define("my-card", ["tone", "label"]),
+        op_ce_bind("w1", 5, ["tone", "label"]),
+        op_ce_unbind("w1", 5),
     ]
     assert {op[0] for op in ops} == VALID_OPCODES
     msg = make_patch_message(7, ops)
@@ -139,6 +154,9 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
 
     assert make_storage_listen_message(True) == {"type": "storage_listen", "enabled": True}
     assert make_clipboard_write_message(42, "hello") == {"type": "clipboard_write", "req_id": 42, "text": "hello"}
+    assert make_raf2_message(3) == {"type": "raf2", "req_id": 3}
+    assert make_q_style_message(4, "w1") == {"type": "q_style", "req_id": 4, "nid": "w1"}
+    assert make_q_rect_message(5, "w1") == {"type": "q_rect", "req_id": 5, "nid": "w1"}
     buf_sentinel = object()
     assert make_download_message("out.bin", "application/octet-stream", buf_sentinel) == {
         "type": "download",
@@ -150,6 +168,8 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
         op_storage_set("indexeddb", "k", "v")
     with pytest.raises(ValueError, match="Unsupported storage area"):
         op_storage_remove("indexeddb", "k")
+    with pytest.raises(ValueError, match="Unsupported scroll mode"):
+        op_scroll_mode("auto")
 
 
 def test_protocol_rejects_disallowed_opcodes_props_methods_and_malformed_jsonl() -> None:

@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
 from webcompy.ports._custom_element import CustomElementBinding, CustomElementPort
-from webcompy.ports._dom import DOMNode
+from webcompy.ports._dom import BoundingClientRect, DOMNode
 from webcompy.ports._event_source import EventSourcePort
 from webcompy.ports._fetch import FetchPort, FetchStream, Response
 from webcompy.ports._ffi import FFIPort
@@ -177,6 +177,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
         self._html.appendChild(self._head)
         self._html.appendChild(self._body)
         self._document_listeners: dict[str, list[Any]] = {}
+        self._bounding_rects: dict[int, BoundingClientRect] = {}
 
     @property
     def body(self) -> FakeDOMNode:
@@ -338,6 +339,40 @@ class FakeBrowserDOMPort(ServerDOMPort):
         for handler in list(self._document_listeners.get(event_type, ())):
             if handler in self._document_listeners.get(event_type, ()):
                 handler(event)
+
+    def set_bounding_client_rect(self, node: DOMNode, rect: BoundingClientRect) -> None:
+        """Configure a synthetic bounding rectangle for ``node`` in tests.
+
+        Args:
+            node: Target DOM node.
+            rect: Bounding rectangle coordinates returned by queries.
+
+        """
+        self._bounding_rects[id(node)] = rect
+
+    async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect:
+        """Return configured or zeroed bounding rectangle metrics for ``node``.
+
+        Args:
+            node: Target DOM node.
+
+        Returns:
+            Registered :class:`BoundingClientRect` or zeroed rectangle defaults.
+
+        """
+        rect = self._bounding_rects.get(id(node))
+        if rect is not None:
+            return dict(rect)  # type: ignore[return-value]
+        return {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 0.0,
+            "height": 0.0,
+            "top": 0.0,
+            "right": 0.0,
+            "bottom": 0.0,
+            "left": 0.0,
+        }
 
 
 def _find_by_tag(node: FakeDOMNode, tag: str) -> FakeDOMNode | None:

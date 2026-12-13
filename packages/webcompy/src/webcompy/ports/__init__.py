@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from webcompy.ports._async_scheduler import AsyncSchedulerPort
     from webcompy.ports._cookie import CookiePort
     from webcompy.ports._custom_element import CustomElementPort
-    from webcompy.ports._dom import DOMNode, DOMNodeList, DOMPort
+    from webcompy.ports._dom import BoundingClientRect, DOMNode, DOMNodeList, DOMPort
     from webcompy.ports._event_source import EventSourcePort
     from webcompy.ports._fetch import FetchPort, FetchStream, Response
     from webcompy.ports._ffi import FFIPort
@@ -69,6 +69,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "WEBSOCKET_PORT_KEY": ("._keys", "WEBSOCKET_PORT_KEY"),
     "WORKER_PORT_KEY": ("._keys", "WORKER_PORT_KEY"),
     "AsyncSchedulerPort": ("._async_scheduler", "AsyncSchedulerPort"),
+    "BoundingClientRect": ("._dom", "BoundingClientRect"),
     "CookiePort": ("._cookie", "CookiePort"),
     "CustomElementPort": ("._custom_element", "CustomElementPort"),
     "DOMNode": ("._dom", "DOMNode"),
@@ -138,6 +139,7 @@ __all__ = [
     "WEBSOCKET_PORT_KEY",
     "WORKER_PORT_KEY",
     "AsyncSchedulerPort",
+    "BoundingClientRect",
     "CookiePort",
     "CustomElementPort",
     "DOMNode",
