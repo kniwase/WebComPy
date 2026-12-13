@@ -13,7 +13,7 @@ _HYBRID_DEMO_WORKER_BOOTSTRAP = (
     "if '.' not in sys.path:\n"
     "    sys.path.insert(0, '.')\n"
     "from hybrid_runtime_app import app\n"
-    "from webcompy.app import run_app_worker\n"
+    "from webcompy.ports._remote._boot import run_app_worker\n"
     "run_app_worker(app)\n"
 )
 

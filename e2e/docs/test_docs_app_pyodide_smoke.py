@@ -13,10 +13,10 @@ def test_docs_app_pyodide_override_smoke(docs_app_page, docs_page_on, assert_no_
     expect(page.locator('script[type="py"][config]')).to_have_count(1)
     expect(page.locator('script[type="mpy"][config]')).to_have_count(0)
 
-    docs_link = page.locator('a[href="/documents"], a[href="/documents/"]').first
-    expect(docs_link).to_be_visible()
-    docs_link.click()
-    expect(page).to_have_url(re.compile(r"/documents/?$"))
+    get_started = page.get_by_role("link", name="Get Started")
+    expect(get_started).to_be_visible()
+    get_started.click()
+    expect(page).to_have_url(re.compile(r"/documents/getting-started/what-is-webcompy/?$"))
     expect(page.locator(".docs-sidebar")).to_be_visible()
 
     docs_page_on("/documents/examples/hello-world")

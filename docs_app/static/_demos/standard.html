@@ -571,9 +571,11 @@
           v: 1,
           selector: "#webcompy-app",
           states: { inspector: false },
-          bindings: [{ nid: "p1-panel", state: "inspector", kind: "show" }],
-          locals: [{ nid: "p1-toggle", event: "click", target: "inspector", op: "toggle" }],
-          replays: [{ nid: "p1-replay", events: ["click"] }],
+          bindings: [{ node_id: "p1-panel", state: "inspector", kind: "show" }],
+          listeners: [
+            { node_id: "p1-toggle", event: "click", kind: "local", action: { op: "toggle", state: "inspector" } },
+            { node_id: "p1-replay", event: "click", kind: "replay" },
+          ],
           loading: { mode: "content", interaction: "allow", selector: "#webcompy-app" },
           app_worker: {
             script: "/_demos/hybrid_runtime/_wc_app_worker.py",
@@ -598,7 +600,15 @@
         mpyScript.type = "mpy";
         mpyScript.setAttribute("config", JSON.stringify(mpyConfig));
         mpyScript.textContent =
-          "import asyncio\nfrom webcompy._mpy_renderer.boot import boot_hybrid_main\nasyncio.create_task(boot_hybrid_main())\n";
+          "import asyncio\n" +
+          "import js\n" +
+          "from webcompy._mpy_renderer.boot import boot_hybrid_main\n" +
+          "async def _run():\n" +
+          "    try:\n" +
+          "        await boot_hybrid_main()\n" +
+          "    except Exception as exc:\n" +
+          "        js.console.error('Hybrid demo boot error:', str(exc))\n" +
+          "asyncio.create_task(_run())\n";
         document.body.appendChild(mpyScript);
 
         const coreScript = document.createElement("script");

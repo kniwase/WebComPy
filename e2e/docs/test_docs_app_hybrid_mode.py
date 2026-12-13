@@ -16,10 +16,10 @@ def test_docs_app_runs_in_production_micropython_worker_mode(
     expect(page.locator('script#wc-manifest[type="application/json"]')).to_have_count(1)
     expect(page.locator('script[type="py"][config]')).to_have_count(0)
 
-    docs_link = page.locator('a[href="/documents"], a[href="/documents/"]').first
-    expect(docs_link).to_be_visible()
-    docs_link.click()
-    expect(page).to_have_url(re.compile(r"/documents/?$"))
+    get_started = page.get_by_role("link", name="Get Started")
+    expect(get_started).to_be_visible()
+    get_started.click()
+    expect(page).to_have_url(re.compile(r"/documents/getting-started/what-is-webcompy/?$"))
     expect(page.locator(".docs-sidebar")).to_be_visible()
 
     toggle = page.locator("button.theme-toggle")
@@ -37,21 +37,20 @@ def test_docs_app_runs_in_production_micropython_worker_mode(
     mismatch_warnings = [m.text for m in docs_console_messages if "hydration mismatch" in m.text.lower()]
     assert not mismatch_warnings, f"Unexpected hydration mismatch warnings: {mismatch_warnings}"
 
-    search_btn = page.locator("button.docs-search-trigger, input[type='search']").first
-    if search_btn.count() > 0 and search_btn.is_visible():
-        search_btn.click()
-        search_input = page.locator("input.docs-search-input, input[type='search']").first
-        if search_input.count() > 0 and search_input.is_visible():
-            search_input.fill("Hybrid Runtime")
-            expect(page.locator("a[href*='/documents/advanced/hybrid-runtime']").first).to_be_visible()
-            page.keyboard.press("Escape")
-
-    hybrid_link = page.locator('.docs-sidebar a[href$="/documents/advanced/hybrid-runtime"]').first
-    expect(hybrid_link).to_be_visible()
-    hybrid_link.click()
+    search_btn = page.get_by_role("button", name="Search documentation")
+    expect(search_btn).to_be_visible()
+    search_btn.click()
+    search_dialog = page.get_by_role("dialog", name="Search documentation")
+    expect(search_dialog).to_be_visible()
+    search_input = search_dialog.locator("input[type='search'], input[placeholder*='Search']").first
+    expect(search_input).to_be_visible()
+    search_input.fill("Hybrid Runtime")
+    search_result = search_dialog.locator("a[href*='/documents/advanced/hybrid-runtime']").first
+    expect(search_result).to_be_visible()
+    search_result.click()
     expect(page).to_have_url(re.compile(r"/documents/advanced/hybrid-runtime/?$"))
 
-    copy_btn = page.locator("article.prose button.wc-code-copy").first
+    copy_btn = page.locator("article.prose button[aria-label*='Copy'], article.prose button.wc-code-copy").first
     expect(copy_btn).to_be_visible()
     copy_btn.click()
 
