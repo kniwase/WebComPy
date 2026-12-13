@@ -29,6 +29,8 @@ class TransitionPort(ABC):
 
     """
 
+    requires_async_computed_style: bool = False
+
     @property
     @abstractmethod
     def enabled(self) -> bool:
@@ -83,3 +85,19 @@ class TransitionPort(ABC):
 
         """
         ...
+
+    async def resolve_computed_style(self, node: DOMNode) -> TransitionStyle:
+        """Asynchronously resolve ``node``'s computed style when required.
+
+        Synchronous ports delegate directly to :meth:`get_computed_style`. Remote
+        ports with ``requires_async_computed_style = True`` flush pending DOM
+        patches and inspect host styles asynchronously.
+
+        Args:
+            node: The DOM node whose computed style is requested.
+
+        Returns:
+            A style view exposing ``get_property_value(name)``.
+
+        """
+        return self.get_computed_style(node)

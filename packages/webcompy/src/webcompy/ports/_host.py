@@ -121,3 +121,18 @@ class HostPort(ABC):
 
         """
         ...
+
+    def trigger_download(  # noqa: B027
+        self,
+        data: bytes | memoryview,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+    ) -> None:
+        """Trigger a browser file download for binary data.
+
+        Args:
+            data: Raw binary file payload.
+            filename: Suggested download filename passed to ``<a download>``.
+            mime_type: MIME type for the constructed download ``Blob``.
+
+        """

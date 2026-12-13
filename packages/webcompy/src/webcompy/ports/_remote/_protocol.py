@@ -34,6 +34,9 @@ EVENT_FLAG_STOP_PROPAGATION: Final[int] = 2
 EVENT_FLAG_CAPTURE: Final[int] = 4
 """Listener bitflag requesting capture-phase DOM event registration."""
 
+EVENT_FLAG_AT_TARGET_ONLY: Final[int] = 8
+"""Listener bitflag ignoring bubbled events where ``event.target !== currentTarget``."""
+
 VALID_OPCODES: Final[frozenset[str]] = frozenset(
     {
         "cr",
@@ -51,6 +54,14 @@ VALID_OPCODES: Final[frozenset[str]] = frozenset(
         "call",
         "title",
         "nav",
+        "ck",
+        "st_set",
+        "st_rm",
+        "scroll_mode",
+        "scroll_to",
+        "ce_def",
+        "ce_bind",
+        "ce_unbind",
     }
 )
 """Closed set of allowed UI IR JSONL opcodes (intentionally excluding ``innerHTML``)."""
@@ -91,17 +102,21 @@ class RemoteDOMError:
     message: str
 
 
-def op_create_element(node_id: str, tag: str) -> list[Any]:
+def op_create_element(node_id: str, tag: str, namespace: str | None = None) -> list[Any]:
     """Build a ``cr`` opcode creating a DOM element.
 
     Args:
         node_id: Worker-allocated node identifier.
-        tag: HTML element tag name.
+        tag: HTML, SVG, or MathML element tag name.
+        namespace: Optional foreign element namespace key (``"svg"`` or
+            ``"math"``), or ``None`` for standard HTML elements.
 
     Returns:
         Encoded ``cr`` opcode list.
 
     """
+    if namespace is not None:
+        return ["cr", node_id, tag, namespace]
     return ["cr", node_id, tag]
 
 
@@ -328,6 +343,224 @@ def op_nav(action: str, url: str, state: dict[str, Any] | None = None) -> list[A
     if action not in ("push", "replace"):
         raise ValueError(f"Unsupported navigation action: {action!r}")
     return ["nav", action, url, state]
+
+
+def op_cookie_set(cookie_string: str) -> list[Any]:
+    """Build a ``ck`` opcode assigning a serialized cookie string on ``document.cookie``.
+
+    Args:
+        cookie_string: Formatted ``name=value; ...`` cookie assignment string.
+
+    Returns:
+        Encoded ``ck`` opcode list.
+
+    """
+    return ["ck", cookie_string]
+
+
+def op_storage_set(area: str, key: str, value: str) -> list[Any]:
+    """Build an ``st_set`` opcode persisting a key/value pair in Web Storage.
+
+    Args:
+        area: Storage area (``"local"`` or ``"session"``).
+        key: Storage key name.
+        value: Serialized string value.
+
+    Returns:
+        Encoded ``st_set`` opcode list.
+
+    Raises:
+        ValueError: If ``area`` is neither ``"local"`` nor ``"session"``.
+
+    """
+    if area not in ("local", "session"):
+        raise ValueError(f"Unsupported storage area: {area!r}")
+    return ["st_set", area, key, value]
+
+
+def op_storage_remove(area: str, key: str) -> list[Any]:
+    """Build an ``st_rm`` opcode deleting a key from Web Storage.
+
+    Args:
+        area: Storage area (``"local"`` or ``"session"``).
+        key: Storage key name.
+
+    Returns:
+        Encoded ``st_rm`` opcode list.
+
+    Raises:
+        ValueError: If ``area`` is neither ``"local"`` nor ``"session"``.
+
+    """
+    if area not in ("local", "session"):
+        raise ValueError(f"Unsupported storage area: {area!r}")
+    return ["st_rm", area, key]
+
+
+def make_storage_listen_message(enabled: bool) -> dict[str, Any]:
+    """Build a ``storage_listen`` control message toggling cross-tab storage forwarding.
+
+    Args:
+        enabled: ``True`` to attach the host ``storage`` listener, ``False``
+            to detach it when no worker subscribers remain.
+
+    Returns:
+        Dictionary representing the outbound ``storage_listen`` envelope.
+
+    """
+    return {"type": "storage_listen", "enabled": bool(enabled)}
+
+
+def make_clipboard_write_message(req_id: int, text: str) -> dict[str, Any]:
+    """Build a ``clipboard_write`` control message requesting ``navigator.clipboard.writeText``.
+
+    Args:
+        req_id: Worker-allocated integer correlation identifier matched in ``clipboard_ack``.
+        text: Text string to copy to the system clipboard.
+
+    Returns:
+        Dictionary representing the outbound ``clipboard_write`` envelope.
+
+    """
+    return {"type": "clipboard_write", "req_id": int(req_id), "text": text}
+
+
+def make_download_message(filename: str, mime_type: str, buffer: Any) -> dict[str, Any]:
+    """Build a ``download`` control message triggering a file download on the host.
+
+    Args:
+        filename: Suggested download filename passed to ``<a download>``.
+        mime_type: MIME type for the constructed ``Blob``.
+        buffer: Binary payload or transferable ``ArrayBuffer`` backing the download.
+
+    Returns:
+        Dictionary representing the outbound ``download`` envelope.
+
+    """
+    return {
+        "type": "download",
+        "filename": filename,
+        "mime_type": mime_type,
+        "buffer": buffer,
+    }
+
+
+def op_scroll_mode(mode: str) -> list[Any]:
+    """Build a ``scroll_mode`` opcode setting ``history.scrollRestoration``.
+
+    Args:
+        mode: Scroll restoration mode (only ``"manual"`` is supported).
+
+    Returns:
+        Encoded ``scroll_mode`` opcode list.
+
+    Raises:
+        ValueError: If ``mode`` is not ``"manual"``.
+
+    """
+    if mode != "manual":
+        raise ValueError(f"Unsupported scroll mode: {mode!r}")
+    return ["scroll_mode", mode]
+
+
+def op_scroll_to(x: int, y: int, max_attempts: int, nav_seq: int) -> list[Any]:
+    """Build a ``scroll_to`` opcode scheduling bounded macro-task window scrolling.
+
+    Args:
+        x: Horizontal target scroll offset in pixels.
+        y: Vertical target scroll offset in pixels.
+        max_attempts: Maximum bounded retry attempts when document height is growing.
+        nav_seq: Monotonic navigation sequence counter superseding stale retries.
+
+    Returns:
+        Encoded ``scroll_to`` opcode list.
+
+    """
+    return ["scroll_to", int(x), int(y), int(max_attempts), int(nav_seq)]
+
+
+def op_ce_define(name: str, observed_attributes: Sequence[str] = ()) -> list[Any]:
+    """Build a ``ce_def`` opcode defining a Light DOM custom element without ``eval()``.
+
+    Args:
+        name: Hyphenated custom element tag name.
+        observed_attributes: Attribute names observed on instances.
+
+    Returns:
+        Encoded ``ce_def`` opcode list.
+
+    """
+    return ["ce_def", name, list(observed_attributes)]
+
+
+def op_ce_bind(node_id: str, binding_id: int, observed_attributes: Sequence[str] = ()) -> list[Any]:
+    """Build a ``ce_bind`` opcode attaching lifecycle/attribute observers to a host element.
+
+    Args:
+        node_id: Target shadow element identifier.
+        binding_id: Worker-allocated integer binding correlation identifier.
+        observed_attributes: Observed HTML attribute names for ``ce_ev`` filtering.
+
+    Returns:
+        Encoded ``ce_bind`` opcode list.
+
+    """
+    return ["ce_bind", node_id, int(binding_id), list(observed_attributes)]
+
+
+def op_ce_unbind(node_id: str, binding_id: int) -> list[Any]:
+    """Build a ``ce_unbind`` opcode detaching lifecycle observers for ``binding_id``.
+
+    Args:
+        node_id: Target shadow element identifier.
+        binding_id: Binding correlation identifier passed to :func:`op_ce_bind`.
+
+    Returns:
+        Encoded ``ce_unbind`` opcode list.
+
+    """
+    return ["ce_unbind", node_id, int(binding_id)]
+
+
+def make_raf2_message(req_id: int) -> dict[str, Any]:
+    """Build a ``raf2`` control message requesting a main-thread double-rAF tick.
+
+    Args:
+        req_id: Worker-allocated integer request identifier echoed in ``raf2_done``.
+
+    Returns:
+        Dictionary representing the outbound ``raf2`` envelope.
+
+    """
+    return {"type": "raf2", "req_id": int(req_id)}
+
+
+def make_q_style_message(req_id: int, nid: str) -> dict[str, Any]:
+    """Build a ``q_style`` control message inspecting host computed transition styles.
+
+    Args:
+        req_id: Worker-allocated integer request identifier echoed in ``q_style_res``.
+        nid: Target DOM node identifier on the host renderer.
+
+    Returns:
+        Dictionary representing the outbound ``q_style`` envelope.
+
+    """
+    return {"type": "q_style", "req_id": int(req_id), "nid": nid}
+
+
+def make_q_rect_message(req_id: int, nid: str) -> dict[str, Any]:
+    """Build a ``q_rect`` control message querying host ``getBoundingClientRect()``.
+
+    Args:
+        req_id: Worker-allocated integer request identifier echoed in ``q_rect_res``.
+        nid: Target DOM node identifier on the host renderer.
+
+    Returns:
+        Dictionary representing the outbound ``q_rect`` envelope.
+
+    """
+    return {"type": "q_rect", "req_id": int(req_id), "nid": nid}
 
 
 def encode_patch_jsonl(ops: Sequence[Sequence[Any]]) -> str:

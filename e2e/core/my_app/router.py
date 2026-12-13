@@ -17,6 +17,7 @@ from .pages.form_fields import FormFieldsPage
 from .pages.home import HomePage
 from .pages.html_parser_parity import HtmlParserParityPage
 from .pages.hybrid import HybridPage
+from .pages.hybrid_advanced import HybridAdvancedPage
 from .pages.keyed_repeat import KeyedRepeatPage
 from .pages.lifecycle import LifecyclePage
 from .pages.markdown_for import MarkdownForPage
@@ -36,7 +37,7 @@ from .pages.rpc_mock import RpcMockPage
 from .pages.rpc_stream import RpcStreamPage
 from .pages.rpc_ws import RpcWsPage
 from .pages.scoped_style import ScopedStylePage
-from .pages.scroll_restoration import ScrollLongPage, ScrollTargetPage
+from .pages.scroll_restoration import ScrollAsyncTargetPage, ScrollLongPage, ScrollTargetPage
 from .pages.signal import ReactivePage
 from .pages.storage import StoragePage
 from .pages.storage_tab_sync import StorageTabSyncPage
@@ -76,6 +77,7 @@ router = Router(
     {"path": "/scoped-style", "component": ScopedStylePage},
     {"path": "/scroll-long", "component": ScrollLongPage},
     {"path": "/scroll-target", "component": ScrollTargetPage},
+    {"path": "/scroll-async", "component": ScrollAsyncTargetPage},
     {"path": "/async-nav", "component": AsyncNavPage},
     {"path": "/suspense", "component": SuspensePage},
     {"path": "/client-only", "component": ClientOnlyPage},
@@ -113,6 +115,7 @@ router = Router(
     {"path": "/login", "component": GuardLoginPage},
     {"path": "/admin", "component": GuardAdminPage},
     {"path": "/hybrid", "component": HybridPage},
+    {"path": "/hybrid-advanced", "component": HybridAdvancedPage},
     default=NotFound,
     mode="history",
 )

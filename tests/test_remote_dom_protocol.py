@@ -11,6 +11,7 @@ import pytest
 from webcompy.exception import WebComPyException
 from webcompy.ports._dom import DOMNodeList
 from webcompy.ports._remote._protocol import (
+    EVENT_FLAG_AT_TARGET_ONLY,
     EVENT_FLAG_CAPTURE,
     EVENT_FLAG_PREVENT_DEFAULT,
     EVENT_FLAG_STOP_PROPAGATION,
@@ -26,10 +27,20 @@ from webcompy.ports._remote._protocol import (
     RemoteDOMError,
     decode_patch_jsonl,
     encode_patch_jsonl,
+    make_clipboard_write_message,
+    make_download_message,
     make_patch_message,
+    make_q_rect_message,
+    make_q_style_message,
+    make_raf2_message,
+    make_storage_listen_message,
     op_add_listener,
     op_call,
+    op_ce_bind,
+    op_ce_define,
+    op_ce_unbind,
     op_clear,
+    op_cookie_set,
     op_create_comment,
     op_create_element,
     op_create_text,
@@ -37,10 +48,14 @@ from webcompy.ports._remote._protocol import (
     op_nav,
     op_remove,
     op_remove_listener,
+    op_scroll_mode,
+    op_scroll_to,
     op_set_attr,
     op_set_prop,
     op_set_text,
     op_split_text,
+    op_storage_remove,
+    op_storage_set,
     op_title,
     parse_dom_error,
 )
@@ -96,6 +111,7 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
     assert EVENT_FLAG_PREVENT_DEFAULT == 1
     assert EVENT_FLAG_STOP_PROPAGATION == 2
     assert EVENT_FLAG_CAPTURE == 4
+    assert EVENT_FLAG_AT_TARGET_ONLY == 8
     assert "innerHTML" not in VALID_OPCODES
     assert {"value", "checked", "disabled", "selected", "indeterminate", "selectedIndex"} == REFLECTED_PROPS
     assert {"focus", "blur", "click", "scrollIntoView"} == IMPERATIVE_METHODS
@@ -120,6 +136,14 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
         op_title("My Page"),
         op_nav("push", "/docs/", {"step": 1}),
         op_nav("replace", "/next/", None),
+        op_cookie_set("theme=dark; path=/"),
+        op_storage_set("local", "k", '"v"'),
+        op_storage_remove("session", "draft"),
+        op_scroll_mode("manual"),
+        op_scroll_to(10, 250, 3, 2),
+        op_ce_define("my-card", ["tone", "label"]),
+        op_ce_bind("w1", 5, ["tone", "label"]),
+        op_ce_unbind("w1", 5),
     ]
     assert {op[0] for op in ops} == VALID_OPCODES
     msg = make_patch_message(7, ops)
@@ -127,6 +151,25 @@ def test_protocol_constants_and_opcode_builders_roundtrip() -> None:
     assert msg["batch_id"] == 7
     decoded = decode_patch_jsonl(msg["jsonl"])
     assert decoded == ops
+
+    assert make_storage_listen_message(True) == {"type": "storage_listen", "enabled": True}
+    assert make_clipboard_write_message(42, "hello") == {"type": "clipboard_write", "req_id": 42, "text": "hello"}
+    assert make_raf2_message(3) == {"type": "raf2", "req_id": 3}
+    assert make_q_style_message(4, "w1") == {"type": "q_style", "req_id": 4, "nid": "w1"}
+    assert make_q_rect_message(5, "w1") == {"type": "q_rect", "req_id": 5, "nid": "w1"}
+    buf_sentinel = object()
+    assert make_download_message("out.bin", "application/octet-stream", buf_sentinel) == {
+        "type": "download",
+        "filename": "out.bin",
+        "mime_type": "application/octet-stream",
+        "buffer": buf_sentinel,
+    }
+    with pytest.raises(ValueError, match="Unsupported storage area"):
+        op_storage_set("indexeddb", "k", "v")
+    with pytest.raises(ValueError, match="Unsupported storage area"):
+        op_storage_remove("indexeddb", "k")
+    with pytest.raises(ValueError, match="Unsupported scroll mode"):
+        op_scroll_mode("auto")
 
 
 def test_protocol_rejects_disallowed_opcodes_props_methods_and_malformed_jsonl() -> None:
@@ -202,6 +245,7 @@ def test_in_memory_and_message_port_remote_transports() -> None:
             self.started = False
             self.closed = False
             self.posted: list[Any] = []
+            self.posted_transfers: list[Any] = []
 
         def start(self) -> None:
             self.started = True
@@ -209,8 +253,10 @@ def test_in_memory_and_message_port_remote_transports() -> None:
         def close(self) -> None:
             self.closed = True
 
-        def postMessage(self, data: Any) -> None:
+        def postMessage(self, data: Any, transfer: Any = None) -> None:
             self.posted.append(data)
+            if transfer is not None:
+                self.posted_transfers.append(transfer)
 
     class _FakePyVal:
         def __init__(self, value: Any) -> None:
@@ -237,9 +283,31 @@ def test_in_memory_and_message_port_remote_transports() -> None:
     mp_unsub = mp_transport.on_control(lambda m, tr: received.append((m, tr)))
     port.onmessage(types.SimpleNamespace(data=_FakePyVal({"type": "wc_peer_ready", "req_id": 1}), ports=["peer-port"]))
     assert received == [({"type": "wc_peer_ready", "req_id": 1}, "peer-port")]
+
+    raw_file = types.SimpleNamespace(name="report.csv", size=12)
+    port.onmessage(
+        types.SimpleNamespace(
+            data=types.SimpleNamespace(
+                ev=types.SimpleNamespace(files=[raw_file]),
+                to_py=lambda: {"type": "ev", "hid": "h9", "ev": {"files": [{"broken": True}], "has_files": True}},
+            ),
+            ports=[],
+        )
+    )
+    assert received[-1][0]["ev"]["files"] == (raw_file,)
+    assert received[-1][0]["ev"]["files"][0] is raw_file
+    assert received[-1][0]["ev"]["has_files"] is True
     mp_unsub()
     mp_transport.send_control({"type": "hydrated", "mismatches": 0})
     assert port.posted == [{"type": "hydrated", "mismatches": 0}]
+
+    ab_sentinel = object()
+    mp_transport.send_control(
+        make_download_message("out.bin", "application/octet-stream", ab_sentinel), transfer=[ab_sentinel]
+    )
+    assert port.posted[-1]["buffer"] is ab_sentinel
+    assert port.posted_transfers == [[ab_sentinel]]
+
     mp_transport.close()
     assert port.closed is True
     assert proxies[0].destroyed is True

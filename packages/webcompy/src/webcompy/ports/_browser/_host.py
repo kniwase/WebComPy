@@ -69,3 +69,47 @@ class BrowserHostPort(HostPort):
             return value
 
         return _getter
+
+    def trigger_download(
+        self,
+        data: bytes | memoryview,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+    ) -> None:
+        """Trigger a browser download via ``Blob``, ``URL.createObjectURL``, and ``<a>``.
+
+        Args:
+            data: Raw binary file payload.
+            filename: Suggested download filename passed to ``<a download>``.
+            mime_type: MIME type for the constructed ``Blob``.
+
+        """
+        raw_bytes = bytes(data) if isinstance(data, memoryview) else data
+        ffi = self._browser.pyscript.ffi
+        js_bytes = ffi.to_js(raw_bytes)
+        opts = ffi.to_js({"type": mime_type}, dict_converter=self._browser.window.Object.fromEntries)
+        blob = self._browser.window.Blob.new([js_bytes], opts)
+        url = self._browser.window.URL.createObjectURL(blob)
+        anchor = self._browser.document.createElement("a")
+        anchor.href = url
+        anchor.download = filename
+        body = getattr(self._browser.document, "body", None)
+        if body is not None:
+            body.appendChild(anchor)
+        anchor.click()
+        if body is not None:
+            body.removeChild(anchor)
+        revoke_proxy: Any = None
+
+        def _revoke(*_args: Any) -> None:
+            nonlocal revoke_proxy
+            try:
+                self._browser.window.URL.revokeObjectURL(url)
+            finally:
+                current = revoke_proxy
+                revoke_proxy = None
+                if current is not None and hasattr(current, "destroy"):
+                    current.destroy()
+
+        revoke_proxy = ffi.create_proxy(_revoke)
+        self._browser.window.setTimeout(revoke_proxy, 60000)

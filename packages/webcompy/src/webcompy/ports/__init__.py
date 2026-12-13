@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from webcompy.ports._async_scheduler import AsyncSchedulerPort
     from webcompy.ports._cookie import CookiePort
     from webcompy.ports._custom_element import CustomElementPort
-    from webcompy.ports._dom import DOMNode, DOMNodeList, DOMPort
+    from webcompy.ports._dom import BoundingClientRect, DOMNode, DOMNodeList, DOMPort
     from webcompy.ports._event_source import EventSourcePort
     from webcompy.ports._fetch import FetchPort, FetchStream, Response
     from webcompy.ports._ffi import FFIPort
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         MARKDOWN_PORT_KEY,
         MEDIA_QUERY_PORT_KEY,
         RESOURCE_PORT_KEY,
+        STORAGE_PORT_KEY,
         TRANSITION_PORT_KEY,
         WEBSOCKET_PORT_KEY,
         WORKER_PORT_KEY,
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     )
     from webcompy.ports._remote import InMemoryRemoteTransport, RemoteDOMError, RemoteTransport
     from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
+    from webcompy.ports._storage import StorageArea, StoragePort
     from webcompy.ports._transition import TransitionPort
     from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
     from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
@@ -62,10 +64,12 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "MARKDOWN_PORT_KEY": ("._keys", "MARKDOWN_PORT_KEY"),
     "MEDIA_QUERY_PORT_KEY": ("._keys", "MEDIA_QUERY_PORT_KEY"),
     "RESOURCE_PORT_KEY": ("._keys", "RESOURCE_PORT_KEY"),
+    "STORAGE_PORT_KEY": ("._keys", "STORAGE_PORT_KEY"),
     "TRANSITION_PORT_KEY": ("._keys", "TRANSITION_PORT_KEY"),
     "WEBSOCKET_PORT_KEY": ("._keys", "WEBSOCKET_PORT_KEY"),
     "WORKER_PORT_KEY": ("._keys", "WORKER_PORT_KEY"),
     "AsyncSchedulerPort": ("._async_scheduler", "AsyncSchedulerPort"),
+    "BoundingClientRect": ("._dom", "BoundingClientRect"),
     "CookiePort": ("._cookie", "CookiePort"),
     "CustomElementPort": ("._custom_element", "CustomElementPort"),
     "DOMNode": ("._dom", "DOMNode"),
@@ -90,6 +94,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ResourceNotFoundError": ("._resource", "ResourceNotFoundError"),
     "ResourcePort": ("._resource", "ResourcePort"),
     "Response": ("._fetch", "Response"),
+    "StorageArea": ("._storage", "StorageArea"),
+    "StoragePort": ("._storage", "StoragePort"),
     "TransitionPort": ("._transition", "TransitionPort"),
     "WebSocketConnection": ("._websocket", "WebSocketConnection"),
     "WebSocketPort": ("._websocket", "WebSocketPort"),
@@ -128,10 +134,12 @@ __all__ = [
     "MARKDOWN_PORT_KEY",
     "MEDIA_QUERY_PORT_KEY",
     "RESOURCE_PORT_KEY",
+    "STORAGE_PORT_KEY",
     "TRANSITION_PORT_KEY",
     "WEBSOCKET_PORT_KEY",
     "WORKER_PORT_KEY",
     "AsyncSchedulerPort",
+    "BoundingClientRect",
     "CookiePort",
     "CustomElementPort",
     "DOMNode",
@@ -156,6 +164,8 @@ __all__ = [
     "ResourceNotFoundError",
     "ResourcePort",
     "Response",
+    "StorageArea",
+    "StoragePort",
     "TransitionPort",
     "WebSocketConnection",
     "WebSocketPort",

@@ -1162,11 +1162,9 @@ Key: `webcompy.storage._composable:use_local_storage` · Exports: `from webcompy
 
 Create a `Signal` persisted to `localStorage`.
 
-In the browser the current stored value for `key` is read at creation time (JSON-decoded) and used as the initial value; when the key is absent, `default` is used. Every subsequent update of the returned signal is written back to `localStorage` (JSON-encoded).
+Resolves the active `webcompy.ports.StoragePort` via DI when running inside a `RenderContext` or test harness, falling back to direct browser `localStorage` when invoked outside a context in main-thread PyScript. In server/no-op contexts (`StoragePort.noop`) or non-browser environments without an active port, no storage API is accessed and `Signal(default)` is returned.
 
-In any non-PyScript environment (SSR, SSG, server-side tests) no storage API is accessed and `Signal(default)` is returned.
-
-When `sync_tabs=True` (browser only) the signal additionally reacts to `storage` events fired by other tabs of the same origin: a write of `key` updates the signal to the incoming JSON-decoded value, and a removal (`removeItem` or `clear()` covering it) resets it to `default`. Concurrent writes follow last-writer-wins; applying a remote value never re-broadcasts to other tabs. `sync_tabs=True` is a no-op outside PyScript (no listener is created).
+When `sync_tabs=True` and an active writable `StoragePort` (or browser app scope) is present, the signal additionally reacts to `storage` events fired by other tabs of the same origin: a write of `key` updates the signal to the incoming JSON-decoded value, and a removal (`removeItem` or `clear()`) resets it to `default`. Concurrent writes follow last-writer-wins; applying a remote value never re-broadcasts.
 
 The value type is inferred from `default`. To declare a wider type (for example an optional value), annotate the variable:
 
@@ -1178,9 +1176,9 @@ theme: Signal[str | None] = use_local_storage("theme", None)
 
 - `key`: Storage key read at creation time and written back on every subsequent signal update.
 - `default`: Initial value used when `key` is absent, or a zero-argument factory producing it.
-- `sync_tabs`: When `True` (browser only), the signal also reacts to `storage` events fired by other tabs of the same origin.
+- `sync_tabs`: When `True`, the signal also reacts to cross-tab `storage` events fired for `key`.
 
-**Returns:** A `Signal[T]` persisted to `localStorage` in the browser; a plain signal seeded with `default` in any non-PyScript environment.
+**Returns:** A `Signal[T]` backed by `localStorage` when available; otherwise a plain signal seeded with `default`.
 
 ### use_session_storage
 
@@ -1199,7 +1197,7 @@ Same semantics as `use_local_storage` but backed by `sessionStorage` (per-tab li
 - `key`: Storage key read at creation time and written back on every subsequent signal update.
 - `default`: Initial value used when `key` is absent, or a zero-argument factory producing it.
 
-**Returns:** A `Signal[T]` persisted to `sessionStorage` in the browser; a plain signal seeded with `default` in any non-PyScript environment.
+**Returns:** A `Signal[T]` backed by `sessionStorage` when available; otherwise a plain signal seeded with `default`.
 
 ### use_window_event
 

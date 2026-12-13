@@ -8,7 +8,7 @@ from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
-from webcompy.ports._dom import DOMEvent, DOMNode, DOMPort
+from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode, DOMPort
 from webcompy.utils._environment import ENVIRONMENT
 
 _STATIC_TEMPLATE_CACHE_MAX_SIZE = 2048
@@ -113,3 +113,26 @@ class BrowserDOMPort(DOMPort):
         cancelable: bool = False,
     ) -> DOMEvent:
         return self._browser.window.Event.new(event_type, {"bubbles": bubbles, "cancelable": cancelable})
+
+    async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect:
+        """Query the live viewport-relative bounding rectangle of ``node``.
+
+        Args:
+            node: Mounted browser DOM element.
+
+        Returns:
+            :class:`BoundingClientRect` dictionary containing float pixel metrics.
+
+        """
+        raw = getattr(node, "_raw", node)
+        rect = raw.getBoundingClientRect()
+        return {
+            "x": float(rect.x),
+            "y": float(rect.y),
+            "width": float(rect.width),
+            "height": float(rect.height),
+            "top": float(rect.top),
+            "right": float(rect.right),
+            "bottom": float(rect.bottom),
+            "left": float(rect.left),
+        }

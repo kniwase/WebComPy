@@ -13,7 +13,11 @@ from webcompy.exception import WebComPyException
 from webcompy.ports._browser import _event_source as es_mod
 from webcompy.ports._browser import _fetch as fetch_mod
 from webcompy.ports._browser import _websocket as ws_mod
-from webcompy.ports._browser._globals import _resolve_web_globals
+from webcompy.ports._browser._globals import (
+    _normalize_worker_base,
+    _resolve_web_globals,
+    _resolve_worker_url,
+)
 
 
 class _FakeUint8Array:
@@ -395,3 +399,104 @@ def test_browser_network_ports_still_reject_non_worker_and_worker_missing_ctor(
             on_close=lambda: None,
         )
     assert inspect.iscoroutinefunction(fetch_mod.BrowserFetchPort.fetch)
+
+
+def test_resolve_worker_url_handles_blob_location_fallbacks_and_schemes() -> None:
+    assert _normalize_worker_base("") is None
+    assert _normalize_worker_base("blob:https://example.test/uuid-123") == "https://example.test/uuid-123"
+    assert _normalize_worker_base("file:///tmp/index.html") is None
+
+    blob_browser = SimpleNamespace(
+        location=SimpleNamespace(href="blob:http://127.0.0.1:8080/worker-uuid", origin="null"),
+    )
+    assert _resolve_worker_url(blob_browser, "https://cdn.example.test/app.json") == "https://cdn.example.test/app.json"
+    assert (
+        _resolve_worker_url(
+            blob_browser,
+            "/_webcompy-resource/documents/intro.md",
+            base_href="https://app.example.test/docs/getting-started/",
+        )
+        == "https://app.example.test/_webcompy-resource/documents/intro.md"
+    )
+    assert (
+        _resolve_worker_url(
+            blob_browser,
+            "assets/data.json",
+            base_href="https://app.example.test/docs/getting-started/",
+        )
+        == "https://app.example.test/docs/getting-started/assets/data.json"
+    )
+    assert (
+        _resolve_worker_url(
+            blob_browser,
+            "//cdn.example.test/lib.json",
+            base_href="https://app.example.test/docs/",
+        )
+        == "https://cdn.example.test/lib.json"
+    )
+    assert (
+        _resolve_worker_url(blob_browser, "/_webcompy-resource/x.md") == "http://127.0.0.1:8080/_webcompy-resource/x.md"
+    )
+
+    origin_only_browser = SimpleNamespace(
+        location=SimpleNamespace(href="about:blank", origin="https://origin-only.test"),
+    )
+    assert _resolve_worker_url(origin_only_browser, "/ws/chat", websocket=True) == "wss://origin-only.test/ws/chat"
+    assert (
+        _resolve_worker_url(
+            origin_only_browser,
+            "/ws/chat",
+            base_href="http://127.0.0.1:8080/app/",
+            websocket=True,
+        )
+        == "ws://127.0.0.1:8080/ws/chat"
+    )
+    assert _resolve_worker_url(SimpleNamespace(location=None), "/relative") == "/relative"
+
+
+@pytest.mark.asyncio
+async def test_browser_network_ports_resolve_relative_urls_with_base_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _FakeWebSocket.instances.clear()
+    _FakeEventSource.instances.clear()
+    js_mod, fetch_calls = _install_fake_worker_runtime(monkeypatch)
+    monkeypatch.setattr(js_mod, "location", SimpleNamespace(href="blob:http://127.0.0.1:9000/worker-id"), raising=False)
+
+    for mod in (fetch_mod, ws_mod, es_mod):
+        monkeypatch.setattr(mod, "ENVIRONMENT", "other")
+        monkeypatch.setattr(mod, "IS_EMSCRIPTEN", True)
+        monkeypatch.setattr(mod, "IS_WORKER", True)
+        monkeypatch.setattr(mod, "_raw_browser", None)
+
+    base = "https://docs.example.test/app/"
+    fetch_port = fetch_mod.BrowserFetchPort(base_url=base)
+    await fetch_port.fetch("/_webcompy-resource/guide.md")
+    stream = await fetch_port.stream("relative/stream")
+    stream.close()
+    assert fetch_calls[0][0] == "https://docs.example.test/_webcompy-resource/guide.md"
+    assert fetch_calls[1][0] == "https://docs.example.test/app/relative/stream"
+
+    ws_port = ws_mod.BrowserWebSocketPort(base_url=base)
+    conn = ws_port.open(
+        "/api/ws",
+        on_open=lambda: None,
+        on_message=lambda _m: None,
+        on_binary=lambda: None,
+        on_error=lambda: None,
+        on_close=lambda _c, _r, _w: None,
+    )
+    conn.close()
+    assert _FakeWebSocket.instances[-1].url == "wss://docs.example.test/api/ws"
+
+    es_port = es_mod.BrowserEventSourcePort(base_url=base)
+    cleanup = es_port.open(
+        "/api/sse",
+        events=("ping",),
+        on_open=lambda: None,
+        on_message=lambda _e, _d, _i: None,
+        on_error=lambda: None,
+        on_close=lambda: None,
+    )
+    cleanup()
+    assert _FakeEventSource.instances[-1].url == "https://docs.example.test/api/sse"

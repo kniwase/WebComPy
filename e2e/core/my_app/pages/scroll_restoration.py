@@ -15,6 +15,11 @@ def ScrollLongPage(context: ComponentContext[RouterContext]):
             text=["Go to target"],
             attrs={"data-testid": "scroll-nav-target"},
         ),
+        RouterLink(
+            to="/scroll-async",
+            text=["Go to async target"],
+            attrs={"data-testid": "scroll-nav-async-target"},
+        ),
     )
 
 
@@ -24,4 +29,17 @@ def ScrollTargetPage(context: ComponentContext[RouterContext]):
     return html.DIV(
         {"data-testid": "scroll-target-page"},
         html.H2({}, "Scroll Restoration Target Page"),
+    )
+
+
+@define_component()
+async def ScrollAsyncTargetPage(context: ComponentContext[RouterContext]):
+    import asyncio
+
+    context.set_title("Scroll Async Target - E2E")
+    await asyncio.sleep(0.05)
+    return html.DIV(
+        {"data-testid": "scroll-async-target-page"},
+        html.H2({}, "Scroll Restoration Async Target Page"),
+        html.P({"data-testid": "scroll-async-ready"}, "async-loaded"),
     )

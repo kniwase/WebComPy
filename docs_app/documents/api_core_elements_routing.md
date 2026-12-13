@@ -138,6 +138,20 @@ Return the captured DOM node.
 
 **Returns:** The captured DOM node.
 
+**`get_bounding_client_rect`** (async_method)
+
+```python
+async def get_bounding_client_rect(self) -> BoundingClientRect
+```
+
+Measure the live bounding rectangle of the referenced element asynchronously.
+
+**Raises:**
+
+- `WebComPyException`: When the referenced element is not mounted yet.
+
+**Returns:** Viewport-relative `BoundingClientRect` coordinates in pixels.
+
 ### Element
 
 ```python

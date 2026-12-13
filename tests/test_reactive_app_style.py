@@ -694,16 +694,27 @@ class TestPrePaintStyleRuntime:
         assert "--a: blue;" in html_fallback
         assert "Ocean" in html_fallback
 
-    def test_local_and_session_storage_json_unwrap_write_and_invalid_variant_guard(self, monkeypatch):
+    def test_local_and_session_storage_json_unwrap_write_and_invalid_variant_guard(self):
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
         from webcompy.elements import html
-        from webcompy_testing import create_test_app
+        from webcompy.ports._keys import DOM_PORT_KEY, STORAGE_PORT_KEY
+        from webcompy_server import ServerRenderContext
+        from webcompy_testing import FakeBrowserDOMPort, FakeStoragePort, create_test_app
 
-        local_store = _FakeStorage({"accent": '"amber"'})
-        session_store = _FakeStorage({"density": "compact"})
-        monkeypatch.setattr("webcompy.app.styles._local_storage", lambda: local_store)
-        monkeypatch.setattr("webcompy.app.styles._session_storage", lambda: session_store)
+        storage_port = FakeStoragePort(
+            local_initial={"accent": '"amber"'},
+            session_initial={"density": "compact"},
+        )
+
+        class _LiveStorageCtx(ServerRenderContext):
+            _is_live_client = True
+
+            def _register_ports(self) -> None:
+                super()._register_ports()
+                assert self._di_scope is not None
+                self._di_scope.provide(DOM_PORT_KEY, FakeBrowserDOMPort())
+                self._di_scope.provide(STORAGE_PORT_KEY, storage_port)
 
         local_spec = pre_paint_vars(
             key="accent",
@@ -723,6 +734,7 @@ class TestPrePaintStyleRuntime:
             return html.DIV({}, "ok")
 
         app = create_test_app(root_component=PrePaintRoot)
+        app._render_context_class = _LiveStorageCtx
         app.append_style(local_spec)
         app.append_style(session_spec)
 
@@ -733,33 +745,39 @@ class TestPrePaintStyleRuntime:
 
             assert local_sig.value == "amber"
             assert session_sig.value == "compact"
-            assert local_store.writes == []
-            assert session_store.writes == []
+            assert storage_port.set_calls == []
 
             local_sig.set_value("crimson")
-            assert local_store.writes == [("accent", '"crimson"')]
+            assert storage_port.set_calls == [("local", "accent", '"crimson"')]
 
             local_sig.set_value("unknown-variant")
-            assert len(local_store.writes) == 1
+            assert len(storage_port.set_calls) == 1
             assert ctx._root is not None
             head_html = ctx._root._head_element.get_head_content_html()
             assert "--a: blue;" in head_html
         finally:
             ctx.dispose()
 
-    def test_storage_getter_security_error_degrades_to_default_and_skips_write(self, monkeypatch, caplog):
+    def test_storage_getter_security_error_degrades_to_default_and_skips_write(self, caplog):
         import logging
 
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
         from webcompy.elements import html
-        from webcompy_testing import create_test_app
+        from webcompy.ports._keys import DOM_PORT_KEY, STORAGE_PORT_KEY
+        from webcompy_server import ServerRenderContext
+        from webcompy_testing import FakeBrowserDOMPort, FakeStoragePort, create_test_app
 
-        def _deny_storage():
-            raise RuntimeError("SecurityError: storage disabled")
+        storage_port = FakeStoragePort(fail_on_read=True, fail_on_write=True)
 
-        monkeypatch.setattr("webcompy.app.styles._local_storage", _deny_storage)
-        monkeypatch.setattr("webcompy.app.styles._session_storage", _deny_storage)
+        class _DeniedStorageCtx(ServerRenderContext):
+            _is_live_client = True
+
+            def _register_ports(self) -> None:
+                super()._register_ports()
+                assert self._di_scope is not None
+                self._di_scope.provide(DOM_PORT_KEY, FakeBrowserDOMPort())
+                self._di_scope.provide(STORAGE_PORT_KEY, storage_port)
 
         spec = pre_paint_vars(
             key="restricted",
@@ -773,6 +791,7 @@ class TestPrePaintStyleRuntime:
             return html.DIV({}, "ok")
 
         app = create_test_app(root_component=RestrictedStorageRoot)
+        app._render_context_class = _DeniedStorageCtx
         app.append_style(spec)
 
         ctx = app.create_render_context("/")
@@ -832,23 +851,26 @@ class TestPrePaintStyleRuntime:
         finally:
             ctx1.dispose()
 
-    def test_hydration_deferral_no_revert_and_cleanup(self, monkeypatch):
+    def test_hydration_deferral_no_revert_and_cleanup(self):
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
         from webcompy.elements import html
-        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy.ports._keys import DOM_PORT_KEY, STORAGE_PORT_KEY
         from webcompy_server import ServerRenderContext
-        from webcompy_testing import create_test_app
+        from webcompy_testing import FakeStoragePort, create_test_app
         from webcompy_testing._ports import FakeBrowserDOMPort
 
         fake_dom = FakeBrowserDOMPort()
+        storage_port = FakeStoragePort(local_initial={"accent": '"dark"'})
 
         class _LiveClientCtx(ServerRenderContext):
             _is_live_client = True
 
             def _register_ports(self) -> None:
                 super()._register_ports()
+                assert self._di_scope is not None
                 self._di_scope.provide(DOM_PORT_KEY, fake_dom)
+                self._di_scope.provide(STORAGE_PORT_KEY, storage_port)
 
         spec = pre_paint_vars(
             key="accent",
@@ -856,8 +878,6 @@ class TestPrePaintStyleRuntime:
             default="light",
             storage="local_storage",
         )
-        local_store = _FakeStorage({"accent": '"dark"'})
-        monkeypatch.setattr("webcompy.app.styles._local_storage", lambda: local_store)
 
         head_node = fake_dom.query_selector("head")
         assert head_node is not None
@@ -885,7 +905,7 @@ class TestPrePaintStyleRuntime:
             assert sig.value == "light"
             assert pre_painted_style.textContent == spec.variants["dark"]
             assert pre_painted_style.textContent_write_count == writes_after_pre_paint
-            assert local_store.writes == []
+            assert storage_port.set_calls == []
             assert len(ctx._post_hydration_callbacks) == 1
 
             ctx._hydration_in_progress = False
@@ -895,14 +915,14 @@ class TestPrePaintStyleRuntime:
             assert sig.value == "dark"
             assert pre_painted_style.textContent == spec.variants["dark"]
             assert pre_painted_style.textContent_write_count == writes_after_pre_paint
-            assert local_store.writes == []
+            assert storage_port.set_calls == []
             assert _count_consumers(sig) >= 2
         finally:
             ctx.dispose()
 
         assert _count_consumers(sig) == 0
         sig.set_value("light")
-        assert local_store.writes == []
+        assert storage_port.set_calls == []
 
 
 def _find_child_by_tag_attr(node, tag, attr_name, attr_value):

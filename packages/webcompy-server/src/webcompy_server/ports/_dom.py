@@ -6,7 +6,7 @@ import html as html_module
 from collections.abc import Callable
 from typing import Any
 
-from webcompy.ports._dom import DOMEvent, DOMNode, DOMPort
+from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode, DOMPort
 from webcompy_server.ports._selector import parse_selector, resolve_parsed
 from webcompy_server.ports._virtual_dom import VirtualDOMEvent, VirtualDOMNode
 
@@ -224,6 +224,27 @@ class ServerDOMPort(DOMPort):
 
         """
         return _serialize_node(node)
+
+    async def query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect:
+        """Return a zeroed bounding rectangle on the server virtual DOM.
+
+        Args:
+            node: Virtual DOM node.
+
+        Returns:
+            :class:`BoundingClientRect` with all coordinate fields set to ``0.0``.
+
+        """
+        return {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 0.0,
+            "height": 0.0,
+            "top": 0.0,
+            "right": 0.0,
+            "bottom": 0.0,
+            "left": 0.0,
+        }
 
 
 def _collect_all(selector: str, scope: DOMNode) -> list[DOMNode]:

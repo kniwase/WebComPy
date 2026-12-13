@@ -1,192 +1,31 @@
-"""Baseline remote Cookie, MediaQuery, Transition, and Resource port implementations."""
+"""Baseline remote Transition and Resource port stubs plus compatibility re-exports."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
 import urllib.parse
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
 from logging import getLogger
-from typing import Any
 
 from webcompy.di import inject
 from webcompy.di._keys import RESOURCE_DATA_KEY
-from webcompy.ports._cookie import CookiePort
-from webcompy.ports._dom import DOMNode
 from webcompy.ports._keys import FETCH_PORT_KEY
-from webcompy.ports._media_query import MediaQueryPort
+from webcompy.ports._remote._cookie import RemoteCookiePort, _parse_cookie_header
+from webcompy.ports._remote._media_query import RemoteMediaQueryPort
+from webcompy.ports._remote._transition import RemoteTransitionPort
 from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
-from webcompy.ports._transition import TransitionPort, TransitionStyle
 
 _logger = getLogger(__name__)
 
-
-def _parse_cookie_header(header: str) -> dict[str, str]:
-    cookies: dict[str, str] = {}
-    if not header:
-        return cookies
-    for item in header.split(";"):
-        stripped = item.strip()
-        if "=" in stripped:
-            name, _, val = stripped.partition("=")
-            key = urllib.parse.unquote(name.strip())
-            if key:
-                cookies[key] = urllib.parse.unquote(val.strip())
-    return cookies
-
-
-class RemoteCookiePort(CookiePort):
-    """Snapshot-backed in-memory ``CookiePort`` for worker-hosted app contexts.
-
-    Args:
-        cookie_header: Initial raw ``Cookie`` header string supplied during boot.
-
-    """
-
-    def __init__(self, cookie_header: str = "") -> None:
-        self._store: dict[str, str] = _parse_cookie_header(cookie_header)
-
-    def get(self, name: str) -> str | None:
-        """Read a single cookie value by ``name``.
-
-        Args:
-            name: Cookie name.
-
-        Returns:
-            Stored cookie value, or ``None`` if absent.
-
-        """
-        return self._store.get(name)
-
-    def set(
-        self,
-        name: str,
-        value: str,
-        *,
-        max_age: int | None = None,
-        expires: datetime | None = None,
-        path: str = "/",
-        domain: str | None = None,
-        secure: bool = False,
-        httponly: bool = False,
-        samesite: str | None = None,
-    ) -> None:
-        """Store or delete a cookie value in the worker-local snapshot store.
-
-        Args:
-            name: Cookie name.
-            value: Cookie value.
-            max_age: Optional lifetime in seconds (``<= 0`` deletes the entry).
-            expires: Optional expiration timestamp.
-            path: Cookie path scope.
-            domain: Optional domain scope.
-            secure: Whether HTTPS is required.
-            httponly: Whether cookie is HTTP-only.
-            samesite: SameSite policy string.
-
-        """
-        if max_age is not None and max_age <= 0:
-            self._store.pop(name, None)
-            return
-        self._store[name] = value
-
-    def delete(self, name: str, path: str = "/") -> None:
-        """Delete a cookie entry by ``name``.
-
-        Args:
-            name: Cookie name.
-            path: Cookie path scope.
-
-        """
-        self._store.pop(name, None)
-
-    def get_all(self) -> dict[str, str]:
-        """Return a shallow copy of all stored cookies.
-
-        Returns:
-            Dictionary mapping cookie names to values.
-
-        """
-        return dict(self._store)
-
-
-class RemoteMediaQueryPort(MediaQueryPort):
-    """Snapshot-backed ``MediaQueryPort`` for worker-hosted app contexts.
-
-    Args:
-        dark: Initial ``prefers-color-scheme: dark`` flag from host boot state.
-        reduced_motion: Initial ``prefers-reduced-motion: reduce`` flag.
-
-    """
-
-    def __init__(self, *, dark: bool = False, reduced_motion: bool = False) -> None:
-        self._dark = bool(dark)
-        self._reduced_motion = bool(reduced_motion)
-
-    def prefers_dark(self) -> bool:
-        """Return whether dark color scheme preference is set."""
-        return self._dark
-
-    def prefers_reduced_motion(self) -> bool:
-        """Return whether reduced-motion preference is set."""
-        return self._reduced_motion
-
-
-class _RemoteEmptyTransitionStyle:
-    def get_property_value(self, name: str) -> str:
-        return ""
-
-
-class RemoteTransitionPort(TransitionPort):
-    """Baseline disabled ``TransitionPort`` degrading transitions cleanly in workers."""
-
-    @property
-    def enabled(self) -> bool:
-        """Return ``False`` so transitions degrade to immediate mount/removal."""
-        return False
-
-    def schedule_next_frame(self, callback: Callable[[], Any]) -> Callable[[], None]:
-        """Return a no-op cancel handle without scheduling an animation frame.
-
-        Args:
-            callback: Deferred callback (not invoked in baseline mode).
-
-        Returns:
-            No-op cancellation callable.
-
-        """
-        return lambda: None
-
-    def schedule_timeout(
-        self,
-        callback: Callable[[], Any],
-        delay_ms: float,
-    ) -> Callable[[], None]:
-        """Return a no-op cancel handle without scheduling a transition timeout.
-
-        Args:
-            callback: Deferred callback.
-            delay_ms: Requested delay in milliseconds.
-
-        Returns:
-            No-op cancellation callable.
-
-        """
-        return lambda: None
-
-    def get_computed_style(self, node: DOMNode) -> TransitionStyle:
-        """Return an empty read-only transition style view for ``node``.
-
-        Args:
-            node: Target DOM node.
-
-        Returns:
-            Empty :class:`TransitionStyle`.
-
-        """
-        return _RemoteEmptyTransitionStyle()
+__all__ = [
+    "RemoteCookiePort",
+    "RemoteMediaQueryPort",
+    "RemoteResourcePort",
+    "RemoteTransitionPort",
+    "_parse_cookie_header",
+]
 
 
 @dataclass

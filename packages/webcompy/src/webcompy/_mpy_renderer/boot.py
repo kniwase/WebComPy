@@ -25,16 +25,24 @@ def _read_location_info(gate: JsGate, win: object, js_mod: object) -> dict:
     pathname = "/"
     search = ""
     hash_str = ""
+    origin = ""
+    href = ""
     if not is_js_nullish(loc, js_mod):
         raw_path = gate.safe_get(loc, "pathname")
         raw_search = gate.safe_get(loc, "search")
         raw_hash = gate.safe_get(loc, "hash")
+        raw_origin = gate.safe_get(loc, "origin")
+        raw_href = gate.safe_get(loc, "href")
         if not is_js_nullish(raw_path, js_mod) and str(raw_path):
             pathname = str(raw_path)
         if not is_js_nullish(raw_search, js_mod):
             search = str(raw_search)
         if not is_js_nullish(raw_hash, js_mod):
             hash_str = str(raw_hash)
+        if not is_js_nullish(raw_origin, js_mod):
+            origin = str(raw_origin)
+        if not is_js_nullish(raw_href, js_mod):
+            href = str(raw_href)
 
     state = None
     hist = gate.safe_get(win, "history")
@@ -48,6 +56,8 @@ def _read_location_info(gate: JsGate, win: object, js_mod: object) -> dict:
         "pathname": pathname,
         "search": search,
         "hash": hash_str,
+        "origin": origin,
+        "href": href,
         "state": state,
     }
 
@@ -71,6 +81,88 @@ def _close_handle(gate: JsGate, handle: object, is_worker: bool = False) -> None
             gate.safe_call(handle, "close", ())
     except Exception:
         return
+
+
+def _read_storage_area(gate: JsGate, win: object, js_m: object, prop_name: str) -> tuple:
+    data = {}
+    try:
+        store = gate.safe_get(win, prop_name)
+        if is_js_nullish(store, js_m):
+            return data, True
+        length = gate.js_length(store)
+        for idx in range(length):
+            raw_k = gate.safe_call(store, "key", (idx,))
+            if is_js_nullish(raw_k, js_m):
+                continue
+            key = str(raw_k)
+            raw_v = gate.safe_call(store, "getItem", (key,))
+            if not is_js_nullish(raw_v, js_m):
+                data[key] = str(raw_v)
+        return data, False
+    except Exception:
+        return {}, True
+
+
+def _read_mql(gate: JsGate, win: object, js_m: object, query: str) -> tuple:
+    try:
+        mql = gate.safe_call(win, "matchMedia", (query,))
+        if is_js_nullish(mql, js_m):
+            return False, None
+        matches = bool(gate.safe_get(mql, "matches"))
+        return matches, mql
+    except Exception:
+        return False, None
+
+
+def _read_scroll_pair(gate: JsGate, win: object, js_m: object) -> list:
+    try:
+        raw_x = gate.safe_get(win, "scrollX")
+        raw_y = gate.safe_get(win, "scrollY")
+        x = 0 if is_js_nullish(raw_x, js_m) else int(raw_x)  # type: ignore[arg-type]
+        y = 0 if is_js_nullish(raw_y, js_m) else int(raw_y)  # type: ignore[arg-type]
+        return [x, y]
+    except Exception:
+        return [0, 0]
+
+
+def _query_computed_style(gate: JsGate, win: object, js_m: object, node: object) -> dict:
+    props = (
+        "display",
+        "transition-duration",
+        "transition-delay",
+        "animation-duration",
+        "animation-delay",
+        "animation-iteration-count",
+    )
+    out = {}
+    try:
+        cs = gate.safe_call(win, "getComputedStyle", (node,))
+        if is_js_nullish(cs, js_m):
+            return out
+        for name in props:
+            try:
+                raw = gate.safe_call(cs, "getPropertyValue", (name,))
+                if not is_js_nullish(raw, js_m):
+                    out[name] = str(raw)
+            except Exception:
+                out[name] = ""
+        return out
+    except Exception:
+        return out
+
+
+def _query_bounding_rect(gate: JsGate, js_m: object, node: object) -> object:
+    try:
+        rect = gate.safe_call(node, "getBoundingClientRect", ())
+        if is_js_nullish(rect, js_m):
+            return None
+        out = {}
+        for field in ("x", "y", "width", "height", "top", "right", "bottom", "left"):
+            raw = gate.safe_get(rect, field)
+            out[field] = 0.0 if is_js_nullish(raw, js_m) else float(raw)  # type: ignore[arg-type]
+        return out
+    except Exception:
+        return None
 
 
 class HybridMainRuntime:
@@ -108,6 +200,9 @@ class HybridMainRuntime:
         self._err_cleanup: object = None
         self._complete_task: object = None
         self._peer_tasks = []
+        self._storage_proxy: object = None
+        self._oneshot_proxies = []
+        self._cleanups = []
         self._disposed = False
 
     def dispose(self) -> None:
@@ -128,6 +223,18 @@ class HybridMainRuntime:
         if self._popstate_proxy is not None:
             self._detach_popstate(self._popstate_proxy)
             self._popstate_proxy = None
+        if self._storage_proxy is not None:
+            self._detach_target_listener(self.gate.window, "storage", self._storage_proxy)
+            self._storage_proxy = None
+        for cleanup_fn in self._cleanups:
+            try:
+                cleanup_fn()
+            except Exception:
+                continue
+        self._cleanups.clear()
+        for proxy in list(self._oneshot_proxies):
+            self.gate.destroy_proxy(proxy)
+        self._oneshot_proxies.clear()
         _close_handle(self.gate, self._app_port, is_worker=False)
         _close_handle(self.gate, self._app_worker, is_worker=True)
         self._app_port = None
@@ -139,13 +246,16 @@ class HybridMainRuntime:
             self._err_cleanup()
             self._err_cleanup = None
 
-    def _detach_popstate(self, proxy: object) -> None:
+    def _detach_target_listener(self, target: object, ev_name: str, proxy: object) -> None:
         try:
-            self.gate.safe_call(self.gate.window, "removeEventListener", ("popstate", proxy))
+            self.gate.safe_call(target, "removeEventListener", (ev_name, proxy))
         except Exception:
             self.gate.destroy_proxy(proxy)
             return
         self.gate.destroy_proxy(proxy)
+
+    def _detach_popstate(self, proxy: object) -> None:
+        self._detach_target_listener(self.gate.window, "popstate", proxy)
 
 
 async def _connect_app_worker(
@@ -305,6 +415,21 @@ async def boot_hybrid_main(
         if port is not None:
             gate.post_message(port, payload, transfer)
 
+    local_data, local_unavail = _read_storage_area(gate, win, js_m, "localStorage")
+    session_data, session_unavail = _read_storage_area(gate, win, js_m, "sessionStorage")
+    dark_match, dark_mql = _read_mql(gate, win, js_m, "(prefers-color-scheme: dark)")
+    reduced_match, reduced_mql = _read_mql(gate, win, js_m, "(prefers-reduced-motion: reduce)")
+    media_state = {"prefers_dark": dark_match, "prefers_reduced_motion": reduced_match}
+    defined_ce = gate.get_defined_custom_elements(doc)
+
+    def _get_scroll() -> list:
+        return _read_scroll_pair(gate, win, js_m)
+
+    def _post_with_files(msg: dict, raw_files: object) -> None:
+        port = app_port_holder[0]
+        if port is not None:
+            gate.post_message_with_files(port, msg, raw_files)
+
     applier = PatchApplier(
         snap_info["nodes"],
         doc,
@@ -313,6 +438,9 @@ async def boot_hybrid_main(
         _send_to_app,
         children_ids=snap_info["children_ids"],
         parent_of=snap_info["parent_of"],
+        inert_ids=snap_info["inert_ids"],
+        scroll_getter=_get_scroll,
+        post_with_files=_post_with_files,
     )
     runtime = HybridMainRuntime(gate, loading, manifest_rt, applier, broker)
     runtime._err_cleanup = gate.install_global_error_hooks(
@@ -322,10 +450,121 @@ async def boot_hybrid_main(
     ready_event = asyncio.Event()
     err_holder: list = [None]
 
+    def _on_storage_event(ev: object) -> None:
+        if runtime._disposed:
+            return
+        try:
+            area_obj = gate.safe_get(ev, "storageArea")
+            if not is_js_nullish(area_obj, js_m):
+                local_store = gate.safe_get(win, "localStorage")
+                if not is_js_nullish(local_store, js_m) and not gate.same_js(area_obj, local_store):
+                    return
+            raw_key = gate.safe_get(ev, "key")
+            raw_val = gate.safe_get(ev, "newValue")
+            key_out = None if is_js_nullish(raw_key, js_m) else str(raw_key)
+            val_out = None if is_js_nullish(raw_val, js_m) else str(raw_val)
+            _send_to_app(
+                {
+                    "type": "storage_ev",
+                    "area": "local",
+                    "key": key_out,
+                    "new_value": val_out,
+                }
+            )
+        except Exception:
+            return
+
+    def _schedule_raf2(req_id: int) -> None:
+        try:
+            raf_fn = gate.safe_get(win, "requestAnimationFrame")
+        except Exception:
+            raf_fn = None
+        if is_js_nullish(raf_fn, js_m):
+            _send_to_app({"type": "raf2_done", "req_id": req_id})
+            return
+
+        p1_holder: list = [None]
+        p2_holder: list = [None]
+
+        def _frame2(_ts: object = None) -> None:
+            p2 = p2_holder[0]
+            if p2 is not None and p2 in runtime._oneshot_proxies:
+                runtime._oneshot_proxies.remove(p2)
+            if p2 is not None:
+                gate.destroy_proxy(p2)
+                p2_holder[0] = None
+            if not runtime._disposed:
+                _send_to_app({"type": "raf2_done", "req_id": req_id})
+
+        def _frame1(_ts: object = None) -> None:
+            p1 = p1_holder[0]
+            if p1 is not None and p1 in runtime._oneshot_proxies:
+                runtime._oneshot_proxies.remove(p1)
+            if p1 is not None:
+                gate.destroy_proxy(p1)
+                p1_holder[0] = None
+            if runtime._disposed:
+                return
+            p2 = gate.create_proxy(_frame2)
+            p2_holder[0] = p2
+            runtime._oneshot_proxies.append(p2)
+            gate.safe_call(win, "requestAnimationFrame", (p2,))
+
+        p1 = gate.create_proxy(_frame1)
+        p1_holder[0] = p1
+        runtime._oneshot_proxies.append(p1)
+        gate.safe_call(win, "requestAnimationFrame", (p1,))
+
+    def _handle_clipboard_write(req_id: int, text: str) -> None:
+        clip_holder: list = [None]
+
+        def _on_clip(ok: object, err: object = None) -> None:
+            p = clip_holder[0]
+            if p is not None and p in runtime._oneshot_proxies:
+                runtime._oneshot_proxies.remove(p)
+            if p is not None:
+                gate.destroy_proxy(p)
+                clip_holder[0] = None
+            if runtime._disposed:
+                return
+            _send_to_app(
+                {
+                    "type": "clipboard_ack",
+                    "req_id": req_id,
+                    "ok": bool(ok),
+                    "error": None if is_js_nullish(err, js_m) else str(err),
+                }
+            )
+
+        clip_proxy = gate.create_proxy(_on_clip)
+        clip_holder[0] = clip_proxy
+        runtime._oneshot_proxies.append(clip_proxy)
+        try:
+            gate.write_clipboard(text, clip_proxy)
+        except Exception as exc:
+            _on_clip(False, str(exc))
+
     def _on_app_msg(event: object) -> None:
         if runtime._disposed:
             return
         raw_data = gate.safe_get(event, "data")
+        if is_js_nullish(raw_data, js_m):
+            return
+        if isinstance(raw_data, dict):
+            raw_type = raw_data.get("type")
+        else:
+            try:
+                raw_type = gate.safe_get(raw_data, "type")
+            except Exception:
+                raw_type = None
+        if not is_js_nullish(raw_type, js_m) and str(raw_type) == "download":
+            raw_buf = raw_data.get("buffer") if isinstance(raw_data, dict) else gate.safe_get(raw_data, "buffer")
+            raw_fn = raw_data.get("filename") if isinstance(raw_data, dict) else gate.safe_get(raw_data, "filename")
+            raw_mt = raw_data.get("mime_type") if isinstance(raw_data, dict) else gate.safe_get(raw_data, "mime_type")
+            fn_str = "download" if is_js_nullish(raw_fn, js_m) else str(raw_fn)
+            mt_str = "application/octet-stream" if is_js_nullish(raw_mt, js_m) else str(raw_mt)
+            gate.trigger_download(raw_buf, fn_str, mt_str)
+            return
         data = gate.to_py_json(raw_data)
         if not isinstance(data, dict):
             return
@@ -346,10 +585,46 @@ async def boot_hybrid_main(
             runtime.hydrated_event.set()
             runtime._complete_task = asyncio.create_task(loading.complete())
             return
+        if msg_type == "storage_listen":
+            enabled = bool(data.get("enabled", False))
+            if enabled and runtime._storage_proxy is None:
+                st_proxy = gate.create_proxy(_on_storage_event)
+                runtime._storage_proxy = st_proxy
+                gate.safe_call(win, "addEventListener", ("storage", st_proxy))
+            elif not enabled and runtime._storage_proxy is not None:
+                runtime._detach_target_listener(win, "storage", runtime._storage_proxy)
+                runtime._storage_proxy = None
+            return
+        if msg_type == "raf2":
+            _schedule_raf2(int(data.get("req_id", 0)))
+            return
+        if msg_type == "q_style":
+            req_id = int(data.get("req_id", 0))
+            nid = str(data.get("nid", ""))
+            node = snap_info["nodes"].get(nid)
+            style_dict = _query_computed_style(gate, win, js_m, node) if node is not None else {}
+            _send_to_app({"type": "q_style_res", "req_id": req_id, "style": style_dict})
+            return
+        if msg_type == "q_rect":
+            req_id = int(data.get("req_id", 0))
+            nid = str(data.get("nid", ""))
+            node = snap_info["nodes"].get(nid)
+            rect_dict = _query_bounding_rect(gate, js_m, node) if node is not None else None
+            _send_to_app({"type": "q_rect_res", "req_id": req_id, "rect": rect_dict})
+            return
+        if msg_type == "clipboard_write":
+            _handle_clipboard_write(int(data.get("req_id", 0)), str(data.get("text", "") or ""))
+            return
         if msg_type == "worker_error":
             err_text = str(data.get("error", "App worker error"))
             runtime.worker_errors.append(err_text)
             err_holder[0] = err_text
+            try:
+                console = getattr(js_m, "console", None)
+                if not is_js_nullish(console, js_m):
+                    gate.safe_call(console, "error", (err_text,))
+            except Exception:
+                console = None
             ready_event.set()
             return
         if msg_type == "wc_peer_request":
@@ -419,6 +694,7 @@ async def boot_hybrid_main(
                 "search": loc["search"],
                 "hash": loc["hash"],
                 "state": loc["state"],
+                "scroll": _get_scroll(),
             }
         )
 
@@ -426,13 +702,85 @@ async def boot_hybrid_main(
     runtime._popstate_proxy = pop_proxy
     gate.safe_call(win, "addEventListener", ("popstate", pop_proxy))
 
+    def _attach_media_listener(mql: object, field: str) -> None:
+        if mql is None:
+            return
+
+        def _on_mql(_ev: object = None) -> None:
+            if runtime._disposed:
+                return
+            try:
+                matched = bool(gate.safe_get(mql, "matches"))
+            except Exception:
+                return
+            media_state[field] = matched
+            _send_to_app(
+                {
+                    "type": "media_ev",
+                    "prefers_dark": media_state["prefers_dark"],
+                    "prefers_reduced_motion": media_state["prefers_reduced_motion"],
+                }
+            )
+
+        m_proxy = gate.create_proxy(_on_mql)
+        try:
+            gate.safe_call(mql, "addEventListener", ("change", m_proxy))
+            runtime._cleanups.append(lambda: runtime._detach_target_listener(mql, "change", m_proxy))
+        except Exception:
+            gate.destroy_proxy(m_proxy)
+
+    _attach_media_listener(dark_mql, "prefers_dark")
+    _attach_media_listener(reduced_mql, "prefers_reduced_motion")
+
+    def _emit_cookie_sync(_ev: object = None) -> None:
+        if runtime._disposed:
+            return
+        _send_to_app({"type": "cookie_sync", "cookie": _safe_str_attr(gate, doc, "cookie", "")})
+
+    def _on_visibility(_ev: object = None) -> None:
+        if runtime._disposed:
+            return
+        try:
+            vis = gate.safe_get(doc, "visibilityState")
+            if not is_js_nullish(vis, js_m) and str(vis) == "hidden":
+                return
+        except Exception:
+            vis = None
+        _emit_cookie_sync()
+
+    vis_proxy = gate.create_proxy(_on_visibility)
+    try:
+        gate.safe_call(doc, "addEventListener", ("visibilitychange", vis_proxy))
+        runtime._cleanups.append(lambda: runtime._detach_target_listener(doc, "visibilitychange", vis_proxy))
+    except Exception:
+        gate.destroy_proxy(vis_proxy)
+
+    focus_proxy = gate.create_proxy(_emit_cookie_sync)
+    try:
+        gate.safe_call(win, "addEventListener", ("focus", focus_proxy))
+        runtime._cleanups.append(lambda: runtime._detach_target_listener(win, "focus", focus_proxy))
+    except Exception:
+        gate.destroy_proxy(focus_proxy)
+
+    cookie_str = _safe_str_attr(gate, doc, "cookie", "")
     boot_msg = {
         "type": "boot_app",
         "v": 1,
         "snapshot": snap_info["snapshot"],
+        "body": snap_info["body"],
         "head_snapshot": snap_info["head_snapshot"],
         "hydration_data": snap_info["hydration_data"],
-        "cookie_header": _safe_str_attr(gate, doc, "cookie", ""),
+        "cookie": cookie_str,
+        "cookie_header": cookie_str,
+        "local_storage": local_data,
+        "session_storage": session_data,
+        "storage_unavailable": {"local": local_unavail, "session": session_unavail},
+        "media": {
+            "prefers_dark": media_state["prefers_dark"],
+            "prefers_reduced_motion": media_state["prefers_reduced_motion"],
+        },
+        "defined_custom_elements": defined_ce,
+        "scroll": _get_scroll(),
         "location": _read_location_info(gate, win, js_m),
         "local_states": manifest_rt.get_local_states(),
     }

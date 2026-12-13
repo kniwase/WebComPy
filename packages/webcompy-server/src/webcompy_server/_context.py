@@ -18,6 +18,7 @@ from webcompy.ports._keys import (
     MARKDOWN_PORT_KEY,
     MEDIA_QUERY_PORT_KEY,
     RESOURCE_PORT_KEY,
+    STORAGE_PORT_KEY,
     TRANSITION_PORT_KEY,
     WEBSOCKET_PORT_KEY,
     WORKER_PORT_KEY,
@@ -91,6 +92,11 @@ class ServerRenderContext(RenderContext):
 
             return ServerMediaQueryPort()
 
+        def _make_storage_port():
+            from webcompy_server.ports._storage import ServerStoragePort
+
+            return ServerStoragePort()
+
         def _make_transition_port():
             from webcompy_server.ports._transition import ServerTransitionPort
 
@@ -122,6 +128,7 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(EVENT_SOURCE_PORT_KEY, _make_event_source_port)
         self._di_scope.provide(MARKDOWN_PORT_KEY, _make_markdown_port)
         self._di_scope.provide(MEDIA_QUERY_PORT_KEY, _make_media_query_port)
+        self._di_scope.provide(STORAGE_PORT_KEY, _make_storage_port)
         self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
         self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
         self._di_scope.provide(WORKER_PORT_KEY, _make_worker_port)

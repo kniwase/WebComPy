@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from webcompy.exception import WebComPyException
-from webcompy.ports._browser._globals import _resolve_web_globals
+from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
@@ -31,7 +31,15 @@ class BrowserWebSocketConnection(WebSocketConnection):
 
 
 class BrowserWebSocketPort(WebSocketPort):
-    def __init__(self) -> None:
+    """Browser ``WebSocketPort`` backed by the browser ``WebSocket`` API.
+
+    Args:
+        base_url: Optional document base URL used to resolve relative ``ws://`` /
+            ``wss://`` URLs inside worker ``blob:`` script origins.
+
+    """
+
+    def __init__(self, *, base_url: str | None = None) -> None:
         self._browser = _resolve_web_globals(
             "BrowserWebSocketPort",
             environment=ENVIRONMENT,
@@ -39,6 +47,7 @@ class BrowserWebSocketPort(WebSocketPort):
             is_worker=IS_WORKER,
             raw_browser=_raw_browser,
         )
+        self._base_url = base_url
 
     def open(
         self,
@@ -58,7 +67,13 @@ class BrowserWebSocketPort(WebSocketPort):
             ws_ctor = getattr(window_obj, "WebSocket", None) if window_obj is not None else None
         if ws_ctor is None:
             raise WebComPyException("WebSocket is not available in this environment")
-        ws = ws_ctor.new(url, ffi.to_js(list(protocols))) if protocols else ws_ctor.new(url)
+        base_url = getattr(self, "_base_url", None)
+        target_url = (
+            _resolve_worker_url(self._browser, url, base_href=base_url, websocket=True)
+            if IS_WORKER or base_url is not None
+            else url
+        )
+        ws = ws_ctor.new(target_url, ffi.to_js(list(protocols))) if protocols else ws_ctor.new(target_url)
 
         def _open_handler(_event: Any) -> None:
             on_open()

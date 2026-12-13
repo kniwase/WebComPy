@@ -37,7 +37,8 @@ from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
 from webcompy.components._component import _active_app_context
 from webcompy.di import inject
 from webcompy.di._keys import _PRE_PAINT_SIGNALS_KEY
-from webcompy.ports._keys import COOKIE_PORT_KEY, DOM_PORT_KEY
+from webcompy.ports._keys import COOKIE_PORT_KEY, DOM_PORT_KEY, STORAGE_PORT_KEY
+from webcompy.ports._storage import StorageArea
 from webcompy.signal import Computed, Signal, SignalBase
 from webcompy.utils import ENVIRONMENT
 
@@ -240,16 +241,30 @@ def _read_pre_paint_storage_value(spec: PrePaintStyle) -> str | None:
         raw = cookie_port.get(spec.key) if cookie_port is not None else None
         return _match_pre_paint_variant(spec, raw)
 
-    try:
-        storage_obj = _local_storage() if spec.storage == "local_storage" else _session_storage()
-        if storage_obj is None:
+    area: StorageArea = "local" if spec.storage == "local_storage" else "session"
+    storage_port = inject(STORAGE_PORT_KEY, default=None)
+    raw_str: str | None = None
+    if storage_port is not None:
+        if storage_port.noop:
             return None
-        raw_val = storage_obj.getItem(spec.key)
-    except Exception:
+        try:
+            raw_str = storage_port.get_item(area, spec.key)
+        except Exception:
+            return None
+    else:
+        try:
+            storage_obj = _local_storage() if spec.storage == "local_storage" else _session_storage()
+            if storage_obj is None:
+                return None
+            raw_val = storage_obj.getItem(spec.key)
+        except Exception:
+            return None
+        if _is_storage_missing(raw_val):
+            return None
+        raw_str = str(raw_val)
+
+    if raw_str is None:
         return None
-    if _is_storage_missing(raw_val):
-        return None
-    raw_str = str(raw_val)
     matched = _match_pre_paint_variant(spec, raw_str)
     if matched is not None:
         return matched
@@ -267,7 +282,12 @@ def _resolve_pre_paint_initial_variant(spec: PrePaintStyle) -> str:
     return matched if matched is not None else spec.default
 
 
-def _write_pre_paint_storage_value(spec: PrePaintStyle, value: str, cookie_port: Any = None) -> None:
+def _write_pre_paint_storage_value(
+    spec: PrePaintStyle,
+    value: str,
+    cookie_port: Any = None,
+    storage_port: Any = None,
+) -> None:
     if spec.storage == "cookie":
         port = cookie_port if cookie_port is not None else inject(COOKIE_PORT_KEY, default=None)
         if port is not None:
@@ -278,6 +298,17 @@ def _write_pre_paint_storage_value(spec: PrePaintStyle, value: str, cookie_port:
                 path="/",
                 samesite=spec.cookie_samesite,
             )
+        return
+
+    area: StorageArea = "local" if spec.storage == "local_storage" else "session"
+    s_port = storage_port if storage_port is not None else inject(STORAGE_PORT_KEY, default=None)
+    if s_port is not None:
+        if s_port.noop:
+            return
+        try:
+            s_port.set_item(area, spec.key, json.dumps(value))
+        except Exception:
+            logging.warning(f"webcompy pre-paint style: failed to write key {spec.key!r}")
         return
 
     try:
@@ -301,6 +332,7 @@ def _register_pre_paint_style(
     ctx = _active_app_context.get()
     registry = inject(_PRE_PAINT_SIGNALS_KEY, default=None)
     cookie_port = inject(COOKIE_PORT_KEY, default=None)
+    storage_port = inject(STORAGE_PORT_KEY, default=None)
     stored_variant = _resolve_pre_paint_initial_variant(spec)
 
     hydrating = bool(
@@ -358,7 +390,12 @@ def _register_pre_paint_style(
                 f"webcompy pre-paint style: unknown variant {new_value!r} for key {spec.key!r}; ignoring storage write"
             )
             return
-        _write_pre_paint_storage_value(spec, matched, cookie_port=cookie_port)
+        _write_pre_paint_storage_value(
+            spec,
+            matched,
+            cookie_port=cookie_port,
+            storage_port=storage_port,
+        )
 
     write_consumer = variant_signal.on_after_updating(_on_variant_change)
     computed_css = Computed(lambda: _resolve_pre_paint_css(spec, variant_signal.value))
