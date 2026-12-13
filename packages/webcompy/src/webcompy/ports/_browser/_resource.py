@@ -14,7 +14,7 @@ from webcompy.di._keys import RESOURCE_DATA_KEY
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import FETCH_PORT_KEY
 from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import is_live_client
 
 _logger = getLogger(__name__)
 
@@ -41,7 +41,7 @@ class BrowserResourcePort(ResourcePort):
     """
 
     def __init__(self, base_url: str, *, resource_version: str | None = None) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not is_live_client():
             raise WebComPyException("BrowserResourcePort is only available in browser environment")
         self._base_url = base_url.rstrip("/")
         normalized_version = resource_version.strip() if resource_version else ""

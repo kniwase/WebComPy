@@ -445,6 +445,7 @@ class FakeBrowserHostPort(HostPort):
     def __init__(self, dom_port: FakeBrowserDOMPort | None = None) -> None:
         self._window_listeners: dict[str, list[Any]] = {}
         self._dom_port = dom_port
+        self.downloads: list[tuple[bytes, str, str]] = []
 
     def schedule_macro_task(self, callback: Any) -> None:
         """Execute a macro task immediately.
@@ -522,6 +523,22 @@ class FakeBrowserHostPort(HostPort):
             return default
 
         return _getter
+
+    def trigger_download(
+        self,
+        data: bytes | memoryview,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+    ) -> None:
+        """Record a synthetic browser download for test assertions.
+
+        Args:
+            data: Raw binary file payload.
+            filename: Suggested download filename.
+            mime_type: MIME type for the download.
+
+        """
+        self.downloads.append((bytes(data), filename, mime_type))
 
 
 class FakeBrowserFFIPort(FFIPort):

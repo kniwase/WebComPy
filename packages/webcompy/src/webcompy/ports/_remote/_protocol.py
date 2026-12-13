@@ -51,6 +51,9 @@ VALID_OPCODES: Final[frozenset[str]] = frozenset(
         "call",
         "title",
         "nav",
+        "ck",
+        "st_set",
+        "st_rm",
     }
 )
 """Closed set of allowed UI IR JSONL opcodes (intentionally excluding ``innerHTML``)."""
@@ -328,6 +331,106 @@ def op_nav(action: str, url: str, state: dict[str, Any] | None = None) -> list[A
     if action not in ("push", "replace"):
         raise ValueError(f"Unsupported navigation action: {action!r}")
     return ["nav", action, url, state]
+
+
+def op_cookie_set(cookie_string: str) -> list[Any]:
+    """Build a ``ck`` opcode assigning a serialized cookie string on ``document.cookie``.
+
+    Args:
+        cookie_string: Formatted ``name=value; ...`` cookie assignment string.
+
+    Returns:
+        Encoded ``ck`` opcode list.
+
+    """
+    return ["ck", cookie_string]
+
+
+def op_storage_set(area: str, key: str, value: str) -> list[Any]:
+    """Build an ``st_set`` opcode persisting a key/value pair in Web Storage.
+
+    Args:
+        area: Storage area (``"local"`` or ``"session"``).
+        key: Storage key name.
+        value: Serialized string value.
+
+    Returns:
+        Encoded ``st_set`` opcode list.
+
+    Raises:
+        ValueError: If ``area`` is neither ``"local"`` nor ``"session"``.
+
+    """
+    if area not in ("local", "session"):
+        raise ValueError(f"Unsupported storage area: {area!r}")
+    return ["st_set", area, key, value]
+
+
+def op_storage_remove(area: str, key: str) -> list[Any]:
+    """Build an ``st_rm`` opcode deleting a key from Web Storage.
+
+    Args:
+        area: Storage area (``"local"`` or ``"session"``).
+        key: Storage key name.
+
+    Returns:
+        Encoded ``st_rm`` opcode list.
+
+    Raises:
+        ValueError: If ``area`` is neither ``"local"`` nor ``"session"``.
+
+    """
+    if area not in ("local", "session"):
+        raise ValueError(f"Unsupported storage area: {area!r}")
+    return ["st_rm", area, key]
+
+
+def make_storage_listen_message(enabled: bool) -> dict[str, Any]:
+    """Build a ``storage_listen`` control message toggling cross-tab storage forwarding.
+
+    Args:
+        enabled: ``True`` to attach the host ``storage`` listener, ``False``
+            to detach it when no worker subscribers remain.
+
+    Returns:
+        Dictionary representing the outbound ``storage_listen`` envelope.
+
+    """
+    return {"type": "storage_listen", "enabled": bool(enabled)}
+
+
+def make_clipboard_write_message(req_id: int, text: str) -> dict[str, Any]:
+    """Build a ``clipboard_write`` control message requesting ``navigator.clipboard.writeText``.
+
+    Args:
+        req_id: Worker-allocated integer correlation identifier matched in ``clipboard_ack``.
+        text: Text string to copy to the system clipboard.
+
+    Returns:
+        Dictionary representing the outbound ``clipboard_write`` envelope.
+
+    """
+    return {"type": "clipboard_write", "req_id": int(req_id), "text": text}
+
+
+def make_download_message(filename: str, mime_type: str, buffer: Any) -> dict[str, Any]:
+    """Build a ``download`` control message triggering a file download on the host.
+
+    Args:
+        filename: Suggested download filename passed to ``<a download>``.
+        mime_type: MIME type for the constructed ``Blob``.
+        buffer: Binary payload or transferable ``ArrayBuffer`` backing the download.
+
+    Returns:
+        Dictionary representing the outbound ``download`` envelope.
+
+    """
+    return {
+        "type": "download",
+        "filename": filename,
+        "mime_type": mime_type,
+        "buffer": buffer,
+    }
 
 
 def encode_patch_jsonl(ops: Sequence[Sequence[Any]]) -> str:

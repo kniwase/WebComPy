@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from webcompy.ports._remote._async_scheduler import WorkerAsyncSchedulerPort
 from webcompy.ports._remote._boot import run_app_worker
+from webcompy.ports._remote._cookie import RemoteCookiePort
 from webcompy.ports._remote._custom_element import RemoteCustomElementPort
 from webcompy.ports._remote._dom import RemoteDOMEvent, RemoteDOMNode, RemoteDOMPort
 from webcompy.ports._remote._ffi import WorkerFFIPort
 from webcompy.ports._remote._history import RemoteHistoryPort
-from webcompy.ports._remote._host import WorkerHostPort
+from webcompy.ports._remote._host import RemoteHostPort, WorkerHostPort
+from webcompy.ports._remote._media_query import RemoteMediaQueryPort
 from webcompy.ports._remote._protocol import (
     EVENT_FLAG_CAPTURE,
     EVENT_FLAG_PREVENT_DEFAULT,
@@ -25,13 +27,18 @@ from webcompy.ports._remote._protocol import (
     RemoteDOMError,
     decode_patch_jsonl,
     encode_patch_jsonl,
+    make_clipboard_write_message,
+    make_download_message,
     make_patch_message,
+    make_storage_listen_message,
+    op_cookie_set,
+    op_storage_remove,
+    op_storage_set,
     parse_dom_error,
 )
 from webcompy.ports._remote._selector import parse_selector, resolve_all, resolve_first
+from webcompy.ports._remote._storage import RemoteStoragePort
 from webcompy.ports._remote._stubs import (
-    RemoteCookiePort,
-    RemoteMediaQueryPort,
     RemoteResourcePort,
     RemoteTransitionPort,
 )
@@ -66,8 +73,10 @@ __all__ = [
     "RemoteDOMNode",
     "RemoteDOMPort",
     "RemoteHistoryPort",
+    "RemoteHostPort",
     "RemoteMediaQueryPort",
     "RemoteResourcePort",
+    "RemoteStoragePort",
     "RemoteTransitionPort",
     "RemoteTransport",
     "WorkerAsyncSchedulerPort",
@@ -75,7 +84,13 @@ __all__ = [
     "WorkerHostPort",
     "decode_patch_jsonl",
     "encode_patch_jsonl",
+    "make_clipboard_write_message",
+    "make_download_message",
     "make_patch_message",
+    "make_storage_listen_message",
+    "op_cookie_set",
+    "op_storage_remove",
+    "op_storage_set",
     "parse_dom_error",
     "parse_selector",
     "resolve_all",
