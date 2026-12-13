@@ -29,6 +29,7 @@ PREBUILD_MANIFEST_FILENAME: Final[str] = "prebuild.json"
 _VALID_WHEEL_MODES: Final[tuple[str, ...]] = ("bundled", "split")
 _VALID_SERVING_MODES: Final[tuple[str, ...]] = ("cdn", "local")
 _VALID_PRERENDER_MODES: Final[tuple[str, ...]] = ("none", "static", "all")
+_VALID_RUNTIME_MODES: Final[tuple[str, ...]] = ("pyodide", "micropython-worker")
 
 
 def _require_str(data: Mapping[str, Any], key: str) -> str:
@@ -253,6 +254,12 @@ class PrebuildManifest:
         worker_dep_archives: Optional mapping from registered worker name to
             worker dependency archive filename under
             ``public/_webcompy-app-package/``.
+        runtime_mode: Client runtime topology (``"pyodide"`` or
+            ``"micropython-worker"``).
+        mpy_wheel_filename: Filename of the MicroPython main-thread renderer
+            archive under ``public/_webcompy-app-package/``, else ``""``.
+        app_worker_script: Filename of the generated App Worker bootstrap script
+            under ``public/_webcompy-worker/``, else ``""``.
         prebuilt_dir: Optional directory on disk containing ``prebuild.json`` and ``public/``.
         embedded_resources: Optional in-memory resource bytes for zero-FS deployments.
 
@@ -289,6 +296,12 @@ class PrebuildManifest:
         worker_packages: Immutable mapping from worker name to worker package names.
         worker_dep_archives: Immutable mapping from worker name to dependency archive
             filename under ``public/_webcompy-app-package/``.
+        runtime_mode: Client runtime topology (``"pyodide"`` or
+            ``"micropython-worker"``).
+        mpy_wheel_filename: MicroPython renderer archive filename under
+            ``public/_webcompy-app-package/``, else empty string.
+        app_worker_script: App Worker bootstrap script filename under
+            ``public/_webcompy-worker/``, else empty string.
         prebuilt_dir: Resolved root prebuild directory when loaded from disk, or ``None``.
         embedded_resources: Immutable mapping of embedded resource bytes, or ``None``.
 
@@ -324,6 +337,9 @@ class PrebuildManifest:
     worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     worker_packages: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
     worker_dep_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    runtime_mode: Literal["pyodide", "micropython-worker"] = "pyodide"
+    mpy_wheel_filename: str = ""
+    app_worker_script: str = ""
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 
@@ -355,9 +371,9 @@ class PrebuildManifest:
         """Serialize the manifest to a JSON-compatible dictionary.
 
         Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields
-        and omits ``worker_scripts``, ``worker_packages``, and
-        ``worker_dep_archives`` when empty to preserve compact
-        ``schema_version == 1`` compatibility.
+        and omits ``worker_scripts``, ``worker_packages``,
+        ``worker_dep_archives``, and default ``pyodide`` hybrid fields when empty
+        to preserve compact ``schema_version == 1`` compatibility.
 
         Returns:
             JSON-serializable representation conforming to ``schema_version == 1``.
@@ -400,6 +416,10 @@ class PrebuildManifest:
             result["worker_packages"] = {k: list(v) for k, v in self.worker_packages.items()}
         if self.worker_dep_archives:
             result["worker_dep_archives"] = dict(self.worker_dep_archives)
+        if self.runtime_mode != "pyodide" or self.mpy_wheel_filename or self.app_worker_script:
+            result["runtime_mode"] = self.runtime_mode
+            result["mpy_wheel_filename"] = self.mpy_wheel_filename
+            result["app_worker_script"] = self.app_worker_script
         return result
 
     @classmethod
@@ -458,6 +478,35 @@ class PrebuildManifest:
             raise WebComPyException("Invalid prebuild manifest: 'static_routes' must be a list")
         static_routes = tuple(PrebuildStaticRouteMeta.from_dict(item) for item in raw_static_routes)
 
+        runtime_mode = data.get("runtime_mode", "pyodide")
+        if not isinstance(runtime_mode, str) or runtime_mode not in _VALID_RUNTIME_MODES:
+            raise WebComPyException(f"Invalid prebuild manifest: unsupported runtime_mode={runtime_mode!r}")
+
+        mpy_wheel_filename = data.get("mpy_wheel_filename", "")
+        if not isinstance(mpy_wheel_filename, str):
+            raise WebComPyException("Invalid prebuild manifest: 'mpy_wheel_filename' must be a string")
+        app_worker_script = data.get("app_worker_script", "")
+        if not isinstance(app_worker_script, str):
+            raise WebComPyException("Invalid prebuild manifest: 'app_worker_script' must be a string")
+
+        if mpy_wheel_filename and not _is_safe_worker_archive_filename(mpy_wheel_filename):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: mpy_wheel_filename {mpy_wheel_filename!r} must be a safe '.zip' filename"
+            )
+        if app_worker_script and not _is_safe_worker_filename(app_worker_script):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: app_worker_script {app_worker_script!r} must be a safe '.py' filename"
+            )
+        if runtime_mode == "micropython-worker":
+            if not _is_safe_worker_archive_filename(mpy_wheel_filename):
+                raise WebComPyException(
+                    "Invalid prebuild manifest: 'runtime_mode=micropython-worker' requires a safe non-empty 'mpy_wheel_filename'"
+                )
+            if not _is_safe_worker_filename(app_worker_script):
+                raise WebComPyException(
+                    "Invalid prebuild manifest: 'runtime_mode=micropython-worker' requires a safe non-empty 'app_worker_script'"
+                )
+
         return cls(
             schema_version=schema_version,
             webcompy_version=_require_str(data, "webcompy_version"),
@@ -489,6 +538,9 @@ class PrebuildManifest:
             worker_scripts=_optional_worker_scripts(data),
             worker_packages=_optional_worker_packages(data),
             worker_dep_archives=_optional_worker_dep_archives(data),
+            runtime_mode=cast('Literal["pyodide", "micropython-worker"]', runtime_mode),
+            mpy_wheel_filename=mpy_wheel_filename,
+            app_worker_script=app_worker_script,
             prebuilt_dir=prebuilt_dir,
             embedded_resources=embedded_resources,
         )
@@ -547,8 +599,8 @@ def validate_prebuild_manifest(
     Raises:
         WebComPyException: On unsupported schema version, ``pyscript_version``
             mismatch, ``base_url`` mismatch, invalid pre-resolved loading
-            template, or missing required files under ``public/`` when
-            ``serve_assets`` is ``True``.
+            template, invalid hybrid runtime metadata, or missing required files
+            under ``public/`` when ``serve_assets`` is ``True``.
 
     """
     if manifest.schema_version != PREBUILD_SCHEMA_VERSION:
@@ -568,6 +620,21 @@ def validate_prebuild_manifest(
             f"app.config.base_url={app.config.base_url!r}. "
             "Rebuild prebuild artifacts for the target base_url."
         )
+    if manifest.runtime_mode not in _VALID_RUNTIME_MODES:
+        raise WebComPyException(f"Invalid prebuild manifest: unsupported runtime_mode={manifest.runtime_mode!r}")
+    if manifest.mpy_wheel_filename and not _is_safe_worker_archive_filename(manifest.mpy_wheel_filename):
+        raise WebComPyException(f"Invalid prebuild manifest: unsafe mpy_wheel_filename {manifest.mpy_wheel_filename!r}")
+    if manifest.app_worker_script and not _is_safe_worker_filename(manifest.app_worker_script):
+        raise WebComPyException(f"Invalid prebuild manifest: unsafe app_worker_script {manifest.app_worker_script!r}")
+    if manifest.runtime_mode == "micropython-worker":
+        if not _is_safe_worker_archive_filename(manifest.mpy_wheel_filename):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: unsafe or missing mpy_wheel_filename {manifest.mpy_wheel_filename!r}"
+            )
+        if not _is_safe_worker_filename(manifest.app_worker_script):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: unsafe or missing app_worker_script {manifest.app_worker_script!r}"
+            )
     try:
         installed_version = importlib.metadata.version("webcompy")
     except importlib.metadata.PackageNotFoundError:
@@ -611,6 +678,13 @@ def validate_prebuild_manifest(
             archive_path = public_dir / "_webcompy-app-package" / archive_file
             if not archive_path.is_file():
                 raise WebComPyException(f"Prebuilt worker dependency archive not found: {archive_path}")
+        if manifest.runtime_mode == "micropython-worker":
+            mpy_path = public_dir / "_webcompy-app-package" / manifest.mpy_wheel_filename
+            if not mpy_path.is_file():
+                raise WebComPyException(f"Prebuilt MicroPython renderer archive not found: {mpy_path}")
+            app_worker_path = public_dir / "_webcompy-worker" / manifest.app_worker_script
+            if not app_worker_path.is_file():
+                raise WebComPyException(f"Prebuilt App Worker script not found: {app_worker_path}")
 
     if manifest.loading_template_html is not None:
         _validate_loading_template(manifest.loading_template_html)
