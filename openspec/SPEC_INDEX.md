@@ -64,6 +64,7 @@ the per-area reference.
 - **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`
 - **External Worker Package Isolation & Static AST Validation** — `config-separation/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`
 - **Remote DOM Protocol, Hybrid Worker Ports & Worker App Isolation** — `remote-dom-protocol/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `render-context-abc/spec.md`, `custom-element-components/spec.md`, `web-workers/spec.md`
+- **MicroPython Main-Thread Subset, Approach 1A Gate & DOM Security Gatekeeper** — `micropython-renderer/spec.md`, `remote-dom-protocol/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `browser-probes/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 ## File → Spec Mapping
@@ -118,6 +119,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/worker/` | `web-workers/spec.md`, `di-scope/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `rpc-contracts/spec.md`, `browser-api/spec.md`, `async-scheduler/spec.md`, `transfer-codec/spec.md` |
 | `webcompy/ports/_browser/` | `browser-api/spec.md`, `custom-element-components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
 | `webcompy/ports/_remote/` | `remote-dom-protocol/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `custom-element-components/spec.md`, `web-workers/spec.md` |
+| `webcompy/_mpy_renderer/` | `micropython-renderer/spec.md`, `remote-dom-protocol/spec.md`, `loading-screen/spec.md`, `error-handling/spec.md` |
 | `webcompy/ports/_event_source.py`, `webcompy/ports/_browser/_event_source.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `sse-composable/spec.md` |
 | `webcompy/ports/_websocket.py`, `webcompy/ports/_browser/_websocket.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `websocket-composable/spec.md` |
 | `webcompy/ports/_worker.py`, `webcompy/ports/_browser/_worker.py`, `webcompy_server/ports/_worker.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `web-workers/spec.md`, `browser-probes/spec.md` |
@@ -154,7 +156,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_browser_probes.py`, `webcompy_cli/_dualrun_pytest_plugin.py`, `tests/.dualrun/` | `browser-dualrun/spec.md`, `browser-probes/spec.md` |
 | `webcompy_cli/_version_sweep.py`, `scripts/run-browser-version-sweep.sh` | `browser-probes/spec.md` |
 | `webcompy_cli/_inspect_pyexec.py`, `webcompy_testing/browser_runner/` (evaluate) | `inspect-pyexec/spec.md`, `browser-test-harness/spec.md` |
-| `tests/browser/probes/` | `browser-probes/spec.md`, `browser-test-harness/spec.md` |
+| `tests/browser/probes/` | `browser-probes/spec.md`, `browser-test-harness/spec.md`, `micropython-renderer/spec.md` |
 | `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process/spec.md` |
 | `docs_app/static/_demos/` | `demo-iframe-isolation/spec.md`, `docs-site-documents/spec.md`, `theme-system/spec.md`, `design-tokens/spec.md`, `web-workers/spec.md` |
 | `e2e/docs/` | `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `test-execution-paths/spec.md` |
@@ -204,6 +206,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser`, including internal static-subtree bulk element creation hooks, worker peer-brokering hooks (`PeerChannelRequest`, `bridge_peer`), worker-global network ports (`BrowserFetchPort`/`BrowserWebSocketPort`/`BrowserEventSourcePort`), and remote/worker ports (`webcompy.ports._remote`) |
 | `port-provisioning` | Subclass-polymorphic `_register_ports()` provisioning across `BrowserRenderContext`, `ServerRenderContext`, and `WorkerAppRenderContext` with lazy `DIScope` callable factories for optional ports |
 | `remote-dom-protocol` | Versioned UI IR / JSONL v1 opcode and control-envelope protocol between App Workers (`WorkerAppRenderContext`) and main-thread DOM renderers (`RemoteDOMPort`, Plan Beta snapshots, UTF-16 `splitText`, reflected form properties, listener bitflags, `popstate`, `dom_err`, `RemoteTransport`, `InMemoryRemoteTransport`) |
+| `micropython-renderer` | MicroPython (`v1.28+`) main-thread hybrid renderer (`webcompy._mpy_renderer`): language/FFI subset enforcement, Approach 1A explicit `try/catch` JS gate (`JsError`), pure-Python DOM Security Gatekeeper (`SecurityPolicyError` / `dom_err`), Plan Beta DOM snapshot & `wc-manifest` Phase 1 local UI / Event Replay, Python `LoadingController` parity, JSONL v1 `PatchApplier`, and zero-relay `wc_peer_*` `MessageChannel` worker broker |
 | `fetch-middleware` | Stackable `FetchMiddleware` chains around `FetchPort.fetch/stream`: registries on DI, plugin hooks, `next(response=...)` interception with hydration/blocked-path delegation, header-commit-time streaming resolution |
 | `resource-port` | Async `ResourcePort` ABC + `ServerResourcePort`/`BrowserResourcePort` for app-package resource files, singleflight in-flight deduplication, and versioned `?v=<hash>` fetches (replaces legacy `load_asset`) |
 | `virtual-dom` | Server-side virtual DOM tree for SSG and testing, CSS selector resolution over the virtual tree, and lazy static inner-HTML serialization/expansion |

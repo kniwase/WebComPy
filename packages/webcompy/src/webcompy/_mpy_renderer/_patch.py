@@ -1,0 +1,495 @@
+"""Phase 2 UI IR / JSONL v1 DOM patch applier and synchronous event dispatcher."""
+
+import json
+
+from webcompy._mpy_renderer._gate import JsError, JsGate, is_js_nullish
+from webcompy._mpy_renderer._security import SecurityPolicyError, validate_patch_op
+
+EVENT_FLAG_PREVENT_DEFAULT = 1
+"""Listener bitflag triggering synchronous ``event.preventDefault()``."""
+
+EVENT_FLAG_STOP_PROPAGATION = 2
+"""Listener bitflag triggering synchronous ``event.stopPropagation()``."""
+
+EVENT_FLAG_CAPTURE = 4
+"""Listener bitflag registering capture-phase event handling."""
+
+_STANDARD_EVENT_PROPS = (
+    "type",
+    "bubbles",
+    "cancelable",
+    "key",
+    "code",
+    "button",
+    "clientX",
+    "clientY",
+    "altKey",
+    "ctrlKey",
+    "metaKey",
+    "shiftKey",
+    "timeStamp",
+)
+
+
+def _try_get(gate: JsGate, obj: object, prop: str, default: object) -> object:
+    try:
+        return gate.safe_get(obj, prop)
+    except Exception:
+        return default
+
+
+def _try_call(gate: JsGate, obj: object, method: str, args: object = None) -> object:
+    try:
+        return gate.safe_call(obj, method, args)
+    except Exception:
+        return None
+
+
+class PatchApplier:
+    """Apply validated UI IR JSONL v1 mutation batches onto the live DOM.
+
+    Routes all mutations through :func:`validate_patch_op` and :class:`JsGate`,
+    maintains shadow parent/child tracking for subtree listener cleanup on ``rm``
+    and ``clr``, isolates per-op failures into ``dom_err`` reports, and delivers
+    both live DOM events and Phase 1 Event Replay interactions to the worker.
+
+    Args:
+        nodes: Mutable mapping from node ID strings to live DOM nodes, seeded
+            with snapshot IDs and ``"__head__"``, ``"__body__"``, ``"__doc__"``,
+            and ``"__win__"``.
+        doc: Browser ``document`` object.
+        win: Browser ``window`` object.
+        gate: Active :class:`JsGate` boundary instance.
+        send_msg: Callback accepting a control dictionary posted back to the App Worker.
+        children_ids: Optional initial ``parent_id -> list[child_id]`` map from
+            Phase 1 snapshot traversal.
+        parent_of: Optional initial ``child_id -> parent_id`` map from Phase 1.
+
+    """
+
+    def __init__(
+        self,
+        nodes: dict,
+        doc: object,
+        win: object,
+        gate: JsGate,
+        send_msg: object,
+        children_ids: object = None,
+        parent_of: object = None,
+    ) -> None:
+        self._nodes = nodes
+        self._doc = doc
+        self._win = win
+        self._gate = gate
+        self._js = gate.js_mod
+        self._send_msg = send_msg
+        self._children_ids = dict(children_ids) if isinstance(children_ids, dict) else {}
+        self._parent_of = dict(parent_of) if isinstance(parent_of, dict) else {}
+        self._listeners_by_hid = {}
+        self._hids_by_node = {}
+        self._hids_by_node_event = {}
+        self._errors = []
+        self._disposed = False
+
+        if "__head__" not in self._children_ids:
+            self._children_ids["__head__"] = []
+        if "__body__" not in self._children_ids:
+            self._children_ids["__body__"] = []
+
+    @property
+    def errors(self) -> list:
+        """Recorded per-op error dictionaries emitted as ``dom_err``."""
+        return self._errors
+
+    def _emit_msg(self, payload: dict) -> None:
+        if callable(self._send_msg):
+            self._send_msg(payload)
+
+    def _emit_dom_err(self, batch_id: int, op_index: int, op_name: str, name: str, message: str) -> None:
+        report = {
+            "type": "dom_err",
+            "batch_id": batch_id,
+            "op_index": op_index,
+            "op": op_name,
+            "name": name,
+            "message": message,
+        }
+        self._errors.append(report)
+        self._emit_msg(report)
+
+    def _require_node(self, node_id: str) -> object:
+        if node_id not in self._nodes:
+            raise JsError("NotFoundError", f"Unknown node identifier: {node_id}")
+        return self._nodes[node_id]
+
+    def _detach_child_from_parent(self, node_id: str) -> None:
+        old_parent = self._parent_of.pop(node_id, None)
+        if old_parent is None:
+            return
+        siblings = self._children_ids.get(old_parent)
+        if isinstance(siblings, list) and node_id in siblings:
+            siblings.remove(node_id)
+
+    def _collect_subtree_ids(self, root_id: str, include_root: bool) -> list:
+        out = []
+        stack = [root_id]
+        visited = {}
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited[cur] = True
+            if include_root or cur != root_id:
+                out.append(cur)
+            children = self._children_ids.get(cur)
+            if isinstance(children, list):
+                for child_id in children:
+                    stack.append(child_id)
+        return out
+
+    def _remove_listener_by_hid(self, hid: str) -> None:
+        entry = self._listeners_by_hid.pop(hid, None)
+        if entry is None:
+            return
+        target_id, event_type, capture, proxy = entry
+        node_hids = self._hids_by_node.get(target_id)
+        if isinstance(node_hids, list) and hid in node_hids:
+            node_hids.remove(hid)
+            if not node_hids:
+                self._hids_by_node.pop(target_id, None)
+        ev_key = (target_id, event_type)
+        ev_hids = self._hids_by_node_event.get(ev_key)
+        if isinstance(ev_hids, list) and hid in ev_hids:
+            ev_hids.remove(hid)
+            if not ev_hids:
+                self._hids_by_node_event.pop(ev_key, None)
+
+        target = self._nodes.get(target_id)
+        if target is not None:
+            _try_call(self._gate, target, "removeEventListener", (event_type, proxy, capture))
+        self._gate.destroy_proxy(proxy)
+
+    def _detach_node_listeners(self, node_id: str) -> None:
+        hids = self._hids_by_node.get(node_id)
+        if not isinstance(hids, list):
+            return
+        for hid in list(hids):
+            self._remove_listener_by_hid(hid)
+
+    def _cleanup_subtree(self, root_id: str, include_root: bool) -> None:
+        ids = self._collect_subtree_ids(root_id, include_root)
+        for nid in ids:
+            self._detach_node_listeners(nid)
+            self._children_ids.pop(nid, None)
+            self._parent_of.pop(nid, None)
+            if nid not in ("__head__", "__body__", "__doc__", "__win__"):
+                self._nodes.pop(nid, None)
+        if not include_root:
+            self._children_ids[root_id] = []
+
+    def _resolve_event_target_id(self, event: object, fallback_target_id: str) -> object:
+        ev_target = _try_get(self._gate, event, "target", None)
+        if is_js_nullish(ev_target, self._js):
+            return None if fallback_target_id in ("__doc__", "__win__") else fallback_target_id
+        wcp_id = _try_get(self._gate, ev_target, "__wcp_id", None)
+        if not is_js_nullish(wcp_id, self._js) and str(wcp_id):
+            return str(wcp_id)
+        attr_id = _try_call(self._gate, ev_target, "getAttribute", ("data-wc-id",))
+        if not is_js_nullish(attr_id, self._js) and str(attr_id):
+            return str(attr_id)
+        return None if fallback_target_id in ("__doc__", "__win__") else fallback_target_id
+
+    def _capture_event_payload(
+        self,
+        event: object,
+        fallback_target: object,
+        capture_props: list,
+    ) -> dict:
+        payload = {}
+        for prop in _STANDARD_EVENT_PROPS:
+            val = _try_get(self._gate, event, prop, None)
+            safe_val = self._gate.to_json_safe(val)
+            if safe_val is not None:
+                payload[prop] = safe_val
+        ev_target = _try_get(self._gate, event, "target", None)
+        prop_source = ev_target if not is_js_nullish(ev_target, self._js) else fallback_target
+        if not is_js_nullish(prop_source, self._js):
+            for prop in capture_props:
+                prop_name = str(prop)
+                val = _try_get(self._gate, prop_source, prop_name, None)
+                safe_val = self._gate.to_json_safe(val)
+                if safe_val is not None:
+                    payload[prop_name] = safe_val
+        return payload
+
+    def _apply_one(self, op: list, kind: str) -> None:
+        if kind == "cr":
+            nid = str(op[1])
+            tag = str(op[2]).strip().lower()
+            el = self._gate.safe_call(self._doc, "createElement", (tag,))
+            self._gate.safe_set(el, "__wcp_id", nid)
+            self._nodes[nid] = el
+            self._children_ids[nid] = []
+            return
+
+        if kind == "ct":
+            nid = str(op[1])
+            text = "" if op[2] is None else str(op[2])
+            tn = self._gate.safe_call(self._doc, "createTextNode", (text,))
+            self._gate.safe_set(tn, "__wcp_id", nid)
+            self._nodes[nid] = tn
+            return
+
+        if kind == "cc":
+            nid = str(op[1])
+            data = "" if op[2] is None else str(op[2])
+            cn = self._gate.safe_call(self._doc, "createComment", (data,))
+            self._gate.safe_set(cn, "__wcp_id", nid)
+            self._nodes[nid] = cn
+            return
+
+        if kind == "sp":
+            nid = str(op[1])
+            new_nid = str(op[2])
+            utf16_offset = int(op[3])
+            node = self._require_node(nid)
+            new_tn = self._gate.safe_call(node, "splitText", (utf16_offset,))
+            self._gate.safe_set(new_tn, "__wcp_id", new_nid)
+            self._nodes[new_nid] = new_tn
+            parent_id = self._parent_of.get(nid)
+            if isinstance(parent_id, str):
+                self._parent_of[new_nid] = parent_id
+                siblings = self._children_ids.get(parent_id)
+                if isinstance(siblings, list):
+                    if nid in siblings:
+                        pos = siblings.index(nid)
+                        siblings.insert(pos + 1, new_nid)
+                    else:
+                        siblings.append(new_nid)
+            return
+
+        if kind == "ins":
+            parent_id = str(op[1])
+            nid = str(op[2])
+            before_raw = op[3] if len(op) >= 4 else None
+            before_id = None if before_raw is None else str(before_raw)
+            parent = self._require_node(parent_id)
+            child = self._require_node(nid)
+            if before_id is None:
+                self._gate.safe_call(parent, "appendChild", (child,))
+            else:
+                ref = self._require_node(before_id)
+                self._gate.safe_call(parent, "insertBefore", (child, ref))
+            self._detach_child_from_parent(nid)
+            self._parent_of[nid] = parent_id
+            if parent_id not in self._children_ids:
+                self._children_ids[parent_id] = []
+            dest_list = self._children_ids[parent_id]
+            if before_id is not None and before_id in dest_list:
+                dest_list.insert(dest_list.index(before_id), nid)
+            else:
+                dest_list.append(nid)
+            return
+
+        if kind == "rm":
+            nid = str(op[1])
+            node = self._require_node(nid)
+            self._detach_child_from_parent(nid)
+            self._cleanup_subtree(nid, True)
+            self._gate.safe_call(node, "remove", ())
+            return
+
+        if kind == "clr":
+            nid = str(op[1])
+            node = self._require_node(nid)
+            self._cleanup_subtree(nid, False)
+            self._gate.safe_set(node, "textContent", "")
+            return
+
+        if kind == "at":
+            nid = str(op[1])
+            name = str(op[2])
+            val = op[3]
+            node = self._require_node(nid)
+            if val is None:
+                self._gate.safe_call(node, "removeAttribute", (name,))
+            else:
+                self._gate.safe_call(node, "setAttribute", (name, str(val)))
+            return
+
+        if kind == "pr":
+            nid = str(op[1])
+            prop = str(op[2])
+            val = op[3]
+            node = self._require_node(nid)
+            self._gate.safe_set(node, prop, val)
+            return
+
+        if kind == "tx":
+            nid = str(op[1])
+            text = "" if op[2] is None else str(op[2])
+            node = self._require_node(nid)
+            raw_nt = _try_get(self._gate, node, "nodeType", 1)
+            nt = 1 if is_js_nullish(raw_nt, self._js) else int(raw_nt)  # type: ignore[arg-type]
+            if nt == 3 or nt == 8:
+                self._gate.safe_set(node, "data", text)
+            else:
+                self._cleanup_subtree(nid, False)
+                self._gate.safe_set(node, "textContent", text)
+            return
+
+        if kind == "on":
+            target_id = str(op[1])
+            event_type = str(op[2])
+            flags = int(op[3])
+            hid = str(op[4])
+            raw_capture_props = op[5] if len(op) >= 6 and op[5] is not None else ()
+            capture_props = list(raw_capture_props)
+            target = self._require_node(target_id)
+            capture = bool(flags & EVENT_FLAG_CAPTURE)
+            prevent = bool(flags & EVENT_FLAG_PREVENT_DEFAULT)
+            stop = bool(flags & EVENT_FLAG_STOP_PROPAGATION)
+
+            if hid in self._listeners_by_hid:
+                self._remove_listener_by_hid(hid)
+
+            def _on_dom_event(event: object) -> None:
+                if self._disposed:
+                    return
+                if prevent:
+                    _try_call(self._gate, event, "preventDefault", ())
+                if stop:
+                    _try_call(self._gate, event, "stopPropagation", ())
+                resolved_tid = self._resolve_event_target_id(event, target_id)
+                payload = self._capture_event_payload(event, target, capture_props)
+                msg = {
+                    "type": "ev",
+                    "hid": hid,
+                    "nid": target_id,
+                    "ev": payload,
+                }
+                if resolved_tid is not None:
+                    msg["target_id"] = resolved_tid
+                self._emit_msg(msg)
+
+            proxy = self._gate.create_proxy(_on_dom_event)
+            self._gate.safe_call(target, "addEventListener", (event_type, proxy, capture))
+            self._listeners_by_hid[hid] = (target_id, event_type, capture, proxy)
+            if target_id not in self._hids_by_node:
+                self._hids_by_node[target_id] = []
+            self._hids_by_node[target_id].append(hid)
+            ev_key = (target_id, event_type)
+            if ev_key not in self._hids_by_node_event:
+                self._hids_by_node_event[ev_key] = []
+            self._hids_by_node_event[ev_key].append(hid)
+            return
+
+        if kind == "off":
+            hid = str(op[3])
+            self._remove_listener_by_hid(hid)
+            return
+
+        if kind == "call":
+            nid = str(op[1])
+            method = str(op[2])
+            raw_args = op[3] if len(op) >= 4 and op[3] is not None else ()
+            js_args = [self._gate.to_js_json(arg) if isinstance(arg, (dict, list)) else arg for arg in raw_args]
+            node = self._require_node(nid)
+            self._gate.safe_call(node, method, js_args)
+            return
+
+        if kind == "title":
+            title_text = "" if op[1] is None else str(op[1])
+            self._gate.safe_set(self._doc, "title", title_text)
+            return
+
+        if kind == "nav":
+            mode = str(op[1])
+            url = str(op[2])
+            state = op[3] if len(op) >= 4 else None
+            hist = self._gate.safe_get(self._win, "history")
+            js_state = None if state is None else self._gate.to_js_json(state)
+            hist_method = "pushState" if mode == "push" else "replaceState"
+            self._gate.safe_call(hist, hist_method, (js_state, "", url))
+
+    def apply_batch(self, batch_id: int, jsonl: str) -> int:
+        """Decode and apply one JSONL patch batch with per-operation error isolation.
+
+        Args:
+            batch_id: Monotonically increasing batch identifier from the worker.
+            jsonl: Newline-delimited JSON array operations.
+
+        Returns:
+            Number of instructions applied cleanly without error.
+
+        """
+        if self._disposed or not jsonl:
+            return 0
+        applied = 0
+        op_index = 0
+        for raw_line in jsonl.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            op_name = ""
+            try:
+                op = json.loads(line)
+                if isinstance(op, list) and op:
+                    op_name = str(op[0])
+                kind = validate_patch_op(op)
+                self._apply_one(op, kind)
+                applied += 1
+            except SecurityPolicyError as exc:
+                self._emit_dom_err(batch_id, op_index, op_name, exc.name, exc.message)
+            except JsError as exc:
+                self._emit_dom_err(batch_id, op_index, op_name, exc.name, exc.message)
+            except Exception as exc:
+                self._emit_dom_err(batch_id, op_index, op_name, type(exc).__name__, str(exc))
+            op_index += 1
+        return applied
+
+    def replay_events(self, queued_events: list) -> int:
+        """Replay queued Phase 1 events onto hydrated Phase 2 listeners in order.
+
+        Args:
+            queued_events: Ordered ``[node_id, event_type, payload]`` records.
+
+        Returns:
+            Total number of ``ev`` messages forwarded to the App Worker.
+
+        """
+        if self._disposed or not queued_events:
+            return 0
+        dispatched = 0
+        for record in queued_events:
+            if not isinstance(record, (list, tuple)) or len(record) < 3:
+                continue
+            node_id = str(record[0])
+            event_type = str(record[1])
+            payload = record[2] if isinstance(record[2], dict) else {}
+            hids = self._hids_by_node_event.get((node_id, event_type))
+            if not isinstance(hids, list):
+                continue
+            for hid in list(hids):
+                self._emit_msg(
+                    {
+                        "type": "ev",
+                        "hid": hid,
+                        "nid": node_id,
+                        "target_id": node_id,
+                        "ev": payload,
+                    }
+                )
+                dispatched += 1
+        return dispatched
+
+    def dispose(self) -> None:
+        """Detach all registered DOM event listeners and release FFI proxies."""
+        if self._disposed:
+            return
+        self._disposed = True
+        for hid in list(self._listeners_by_hid):
+            self._remove_listener_by_hid(hid)
+        self._listeners_by_hid.clear()
+        self._hids_by_node.clear()
+        self._hids_by_node_event.clear()
