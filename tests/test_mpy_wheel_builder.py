@@ -319,7 +319,11 @@ def test_resolve_build_artifacts_hybrid_isolation_and_pyodide_parity(
     assert py_art.app_worker_script is None
     assert py_art.app_package_files is not None
     assert not any(k.startswith("webcompy_mpy-") for k in py_art.app_package_files)
-    assert py_art.worker_script_files is None
+    assert py_art.worker_script_files is not None
+    assert py_art.worker_script_map is not None
+    assert list(py_art.worker_script_map.keys()) == ["__webcompy_executor__"]
+    assert py_art.worker_script_map["__webcompy_executor__"].startswith("_wc_executor-")
+    assert py_art.worker_script_map["__webcompy_executor__"] in py_art.worker_script_files
 
     hyb_cfg = WebComPyBuildConfig(
         app_module=app_mod,
@@ -340,7 +344,10 @@ def test_resolve_build_artifacts_hybrid_isolation_and_pyodide_parity(
     assert hyb_art.app_worker_script.startswith("_wc_app_worker-")
     assert hyb_art.worker_script_files is not None
     assert hyb_art.app_worker_script in hyb_art.worker_script_files
-    assert hyb_art.worker_script_map is None
+    assert hyb_art.worker_script_map is not None
+    assert list(hyb_art.worker_script_map.keys()) == ["__webcompy_executor__"]
+    assert hyb_art.worker_script_map["__webcompy_executor__"].startswith("_wc_executor-")
+    assert hyb_art.worker_script_map["__webcompy_executor__"] in hyb_art.worker_script_files
 
     script_text = hyb_art.worker_script_files[hyb_art.app_worker_script][0].decode("utf-8")
     assert "run_app_worker" in script_text

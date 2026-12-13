@@ -182,7 +182,7 @@ class TestWorkerBootstrapCodegen:
 
         artifacts = resolve_build_artifacts(app, config)
         assert artifacts.worker_script_map is not None
-        assert set(artifacts.worker_script_map.keys()) == {"bundled"}
+        assert set(artifacts.worker_script_map.keys()) == {"__webcompy_executor__", "bundled"}
         assert "explicit" not in artifacts.worker_script_map
 
         app_only_explicit = WebComPyApp(
@@ -195,8 +195,9 @@ class TestWorkerBootstrapCodegen:
             app_package_path=pkg_dir,
             use_files_zip=True,
         )
-        assert files is None
-        assert script_map is None
+        assert set(script_map.keys()) == {"__webcompy_executor__"}
+        assert "explicit" not in script_map
+        assert script_map["__webcompy_executor__"] in files
 
     def test_missing_script_and_entrypoint_raises(self, tmp_path: Path) -> None:
         bad_worker = WebWorker("broken")
@@ -252,8 +253,13 @@ class TestWorkerBootstrapCodegen:
 
         artifacts = resolve_build_artifacts(app, config)
         assert app._worker_registry is None
-        assert artifacts.worker_script_files is None
-        assert artifacts.worker_script_map is None
+        assert artifacts.worker_script_files is not None
+        assert artifacts.worker_script_map is not None
+        assert list(artifacts.worker_script_map.keys()) == ["__webcompy_executor__"]
+        exec_file = artifacts.worker_script_map["__webcompy_executor__"]
+        assert exec_file.startswith("_wc_executor-")
+        assert exec_file in artifacts.worker_script_files
+        assert "webcompy.worker._executor_worker" in artifacts.worker_script_files[exec_file][0].decode("utf-8")
 
         code = (
             "import sys, importlib.util\n"
@@ -275,7 +281,8 @@ class TestWorkerBootstrapCodegen:
             "cfg = WebComPyBuildConfig(mod, dependencies=[])\n"
             "artifacts = resolve_build_artifacts(mod.app, cfg)\n"
             "assert mod.app._worker_registry is None\n"
-            "assert artifacts.worker_script_files is None\n"
+            "assert artifacts.worker_script_map is not None\n"
+            "assert list(artifacts.worker_script_map.keys()) == ['__webcompy_executor__']\n"
             "assert 'webcompy.worker' not in sys.modules\n"
         )
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
@@ -387,7 +394,20 @@ class TestWorkerServingAndSSG:
 
         dist_dir = pkg_dir / "dist"
         assert dist_dir.is_dir()
-        assert not (dist_dir / "_webcompy-worker").exists()
+        worker_dir = dist_dir / "_webcompy-worker"
+        assert worker_dir.is_dir()
+        worker_files = sorted(p.name for p in worker_dir.glob("*.py"))
+        assert len(worker_files) == 1
+        assert worker_files[0].startswith("_wc_executor-")
+        index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
+        from bs4 import BeautifulSoup
+
+        soup = BeautifulSoup(index_html, "html.parser")
+        meta = soup.find("meta", attrs={"name": "webcompy-workers"})
+        assert meta is not None
+        assert json.loads(str(meta.get("content", ""))) == {
+            "__webcompy_executor__": f"/_webcompy-worker/{worker_files[0]}",
+        }
 
 
 class TestWorkerHtmlMetadata:
@@ -453,6 +473,7 @@ class TestWorkerHtmlMetadata:
         serving = create_asgi_app(app, config, mode="prod")
         assert serving.artifacts is not None and serving.artifacts.worker_script_map is not None
         expected_filename = serving.artifacts.worker_script_map["math"]
+        exec_filename = serving.artifacts.worker_script_map["__webcompy_executor__"]
 
         client = TestClient(serving.asgi)
         resp = client.get("/sub/")
@@ -461,6 +482,7 @@ class TestWorkerHtmlMetadata:
         meta = soup.find("meta", attrs={"name": "webcompy-workers"})
         assert meta is not None
         assert json.loads(str(meta.get("content", ""))) == {
+            "__webcompy_executor__": f"/sub/_webcompy-worker/{exec_filename}",
             "math": f"/sub/_webcompy-worker/{expected_filename}",
         }
 
@@ -980,3 +1002,133 @@ class TestExternalWorkerPackageBundlingAndAst:
         assert captured["reload"] is True
         assert captured["reload_dirs"] == dirs
         assert len(captured["reload_dirs"]) == 3
+
+
+class TestBuiltinExecutorEmission:
+    def test_reserved_executor_name_and_prefix_collision_rejected(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        pkg_dir, app_prefix, _cfg = _make_worker_project(
+            tmp_path / "prefix_collision",
+            worker_source="worker = object()\n",
+            workers=[WebWorker("custom", entrypoint="worker_pkg.workers:worker")],
+        )
+        with monkeypatch.context() as mp:
+            mp.setattr("webcompy_cli._workers._worker_slug", lambda _n: "_wc_executor")
+            with pytest.raises(WebComPyException, match="_wc_executor-"):
+                resolve_worker_scripts(app_prefix, app_package_path=pkg_dir, use_files_zip=True)
+
+        @define_component()
+        def DummyRoot(_ctx: Any):
+            return html.DIV({}, "ok")
+
+        app_name = WebComPyApp(root_component=DummyRoot, config=WebComPyAppConfig())
+        fake_worker = types.SimpleNamespace(
+            name="__webcompy_executor__",
+            script="",
+            entrypoint="worker_pkg.workers:worker",
+        )
+        app_name._worker_registry = [fake_worker]  # type: ignore[assignment]
+        with pytest.raises(WebComPyException, match="__webcompy_executor__"):
+            resolve_worker_scripts(app_name, app_package_path=pkg_dir, use_files_zip=True)
+
+    @pytest.mark.parametrize("runtime_mode", ["pyodide", "micropython-worker"])
+    def test_executor_emission_split_prebuild_standalone_and_pwa_across_modes(
+        self,
+        tmp_path: Path,
+        runtime_mode: Any,
+    ) -> None:
+        from webcompy_cli import prebuild_app
+        from webcompy_cli._workers import EXECUTOR_WORKER_SCRIPT_PREFIX
+        from webcompy_server import load_prebuild_manifest
+
+        pkg_dir, app, _ = _make_worker_project(
+            tmp_path / runtime_mode,
+            base_url="/app/",
+            wheel_mode="split",
+            workers=None,
+            pwa=PWAConfig(precache="auto"),
+        )
+        mod = sys.modules.get("worker_pkg")
+        del mod
+
+        cache_assets = tmp_path / f"rt_{runtime_mode}"
+        (cache_assets / "pyodide").mkdir(parents=True)
+        (cache_assets / "micropython").mkdir(parents=True)
+        core_js = cache_assets / "core.js"
+        core_css = cache_assets / "core.css"
+        py_mjs = cache_assets / "pyodide" / "pyodide.mjs"
+        mpy_mjs = cache_assets / "micropython" / "micropython.mjs"
+        mpy_wasm = cache_assets / "micropython" / "micropython.wasm"
+        for f in (core_js, core_css, py_mjs, mpy_mjs):
+            f.write_text("export default {}", encoding="utf-8")
+        mpy_wasm.write_bytes(b"\x00asm")
+
+        def _fake_download(_pv: str, _psv: str, _cd: Path, **kwargs: Any):
+            out: dict[str, tuple[Path, str]] = {
+                "core.js": (core_js, "0" * 64),
+                "core.css": (core_css, "1" * 64),
+                "pyodide/pyodide.mjs": (py_mjs, "2" * 64),
+            }
+            if kwargs.get("include_micropython"):
+                out["micropython/micropython.mjs"] = (mpy_mjs, "3" * 64)
+                out["micropython/micropython.wasm"] = (mpy_wasm, "4" * 64)
+            return out
+
+        mod_path = pkg_dir / "app.py"
+        spec = importlib.util.spec_from_file_location(f"split_standalone_{runtime_mode}", mod_path)
+        assert spec is not None and spec.loader is not None
+        app_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(app_mod)
+        app_mod.app = app  # type: ignore[attr-defined]
+
+        cfg = WebComPyBuildConfig(
+            app_mod,
+            dependencies=[],
+            standalone=True,
+            wheel_mode="split",
+            prerender="static",
+            pwa=PWAConfig(
+                enabled=True,
+                precache="auto",
+                manifest=ManifestConfig(name="ExecutorApp", short_name="Exec"),
+            ),
+            runtime_mode=runtime_mode,
+        )
+        prebuilt_out = tmp_path / f"out_{runtime_mode}"
+        emit_py = tmp_path / f"emitted_{runtime_mode}.py"
+
+        with (
+            patch("webcompy_cli._build.resolve_lockfile", return_value=(None, [], [])),
+            patch("webcompy_cli._build.download_runtime_assets", side_effect=_fake_download),
+        ):
+            artifacts = resolve_build_artifacts(app, cfg)
+            assert artifacts.worker_script_map is not None and artifacts.worker_script_files is not None
+            exec_filename = artifacts.worker_script_map["__webcompy_executor__"]
+            assert exec_filename.startswith(EXECUTOR_WORKER_SCRIPT_PREFIX)
+            exec_source = artifacts.worker_script_files[exec_filename][0].decode("utf-8")
+            assert "./_wc_app" in exec_source and "./_wc_fw" in exec_source
+
+            prebuild_app(app, cfg, output_dir=prebuilt_out, emit_python_path=emit_py, embed_resources=False)
+
+        manifest = load_prebuild_manifest(prebuilt_out)
+        assert list(manifest.worker_scripts.keys()) == ["__webcompy_executor__"]
+        exec_file_out = prebuilt_out / "public" / "_webcompy-worker" / manifest.worker_scripts["__webcompy_executor__"]
+        assert exec_file_out.is_file()
+        assert manifest.runtime_mode == runtime_mode
+        if runtime_mode == "micropython-worker":
+            assert manifest.app_worker_script.startswith("_wc_app_worker-")
+            assert (prebuilt_out / "public" / "_webcompy-worker" / manifest.app_worker_script).is_file()
+
+        emitted_spec = importlib.util.spec_from_file_location(f"emitted_split_{runtime_mode}", emit_py)
+        assert emitted_spec is not None and emitted_spec.loader is not None
+        emitted_mod = importlib.util.module_from_spec(emitted_spec)
+        emitted_spec.loader.exec_module(emitted_mod)
+        assert dict(emitted_mod.PREBUILD.worker_scripts) == dict(manifest.worker_scripts)
+
+        sw_text = (prebuilt_out / "public" / "sw.js").read_text(encoding="utf-8")
+        cfg_line = next(line for line in sw_text.splitlines() if line.startswith("const CONFIG = "))
+        sw_cfg = json.loads(cfg_line.removeprefix("const CONFIG = ").rstrip(";"))
+        assert f"_webcompy-worker/{manifest.worker_scripts['__webcompy_executor__']}" in sw_cfg["precache"]

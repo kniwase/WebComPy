@@ -19,7 +19,11 @@ def test_examples_web_workers_runs_live_pyodide_worker(page, docs_page_on, asser
     assert page.title() == "Web Worker Showcase - WebComPy Docs"
     expect(page.locator("article.prose h1")).to_have_text("Web Worker Showcase")
     expect(page.get_by_role("heading", name="Production CLI entrypoint wiring")).to_be_visible()
-    expect(page.locator('meta[name="webcompy-workers"]')).to_have_count(0)
+    workers_meta = page.locator('meta[name="webcompy-workers"]')
+    expect(workers_meta).to_have_count(1)
+    assert list(__import__("json").loads(workers_meta.get_attribute("content") or "{}").keys()) == [
+        "__webcompy_executor__",
+    ]
     expect(page.locator('script[src*="/_webcompy-worker/"]')).to_have_count(0)
 
     anchor_link = page.locator(
