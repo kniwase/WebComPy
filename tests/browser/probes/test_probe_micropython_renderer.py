@@ -535,7 +535,7 @@ async def test_probe_micropython_renderer_non_coi_end_to_end(app: Any) -> None:
         if leftover_loading is not None and not ffi.is_none(leftover_loading):
             with contextlib.suppress(Exception):
                 leftover_loading.remove()
-        for cls_name in ("wc-booting", "wc-dormant", "wc-ready"):
+        for cls_name in ("wc-booting", "wc-waking", "wc-dormant", "wc-ready"):
             with contextlib.suppress(Exception):
                 js.document.body.classList.remove(cls_name)
         for url in (app_worker_url, cmp_worker_url, stub_init_url):

@@ -189,7 +189,14 @@ def _read_base_worker_config(doc: object, gate: JsGate) -> dict:
     attr = _read_attr_str(gate, py_script, "config").strip()
     if not attr:
         return {}
-    parsed = json.loads(attr)
+    parsed = None
+    parse_err = None
+    try:
+        parsed = json.loads(attr)
+    except (ValueError, TypeError) as exc:
+        parse_err = str(exc) or type(exc).__name__
+    if parse_err is not None:
+        raise WorkerBrokerError(f'Invalid page <script type="py" config> JSON: {parse_err}')
     if not isinstance(parsed, dict):
         raise WorkerBrokerError('Page <script type="py" config> payload must be a JSON object.')
     return dict(parsed)
@@ -202,9 +209,22 @@ def _read_worker_config_meta(doc: object, gate: JsGate, worker_name: str) -> obj
     raw_content = _read_attr_str(gate, meta, "content").strip()
     if not raw_content:
         return None
-    mapping = json.loads(raw_content)
+    mapping = None
+    parse_err = None
+    try:
+        mapping = json.loads(raw_content)
+    except (ValueError, TypeError) as exc:
+        parse_err = str(exc) or type(exc).__name__
+    if parse_err is not None:
+        raise WorkerBrokerError(
+            f"WebWorker {worker_name!r} cannot resolve config: "
+            f'invalid <meta name="webcompy-worker-configs"> JSON ({parse_err}).'
+        )
     if not isinstance(mapping, dict):
-        raise WorkerBrokerError('<meta name="webcompy-worker-configs"> payload must be a JSON object.')
+        raise WorkerBrokerError(
+            f"WebWorker {worker_name!r} cannot resolve config: "
+            '<meta name="webcompy-worker-configs"> payload must be a JSON object.'
+        )
     if worker_name not in mapping:
         return None
     entry = mapping[worker_name]
@@ -242,9 +262,22 @@ def resolve_worker_script_url(doc: object, gate: JsGate, worker_name: str, expli
     raw_content = _read_attr_str(gate, meta, "content").strip()
     if not raw_content:
         raise WorkerBrokerError(f"WebWorker {worker_name!r} cannot resolve empty <meta name='webcompy-workers'>.")
-    mapping = json.loads(raw_content)
+    mapping = None
+    parse_err = None
+    try:
+        mapping = json.loads(raw_content)
+    except (ValueError, TypeError) as exc:
+        parse_err = str(exc) or type(exc).__name__
+    if parse_err is not None:
+        raise WorkerBrokerError(
+            f"WebWorker {worker_name!r} cannot resolve script URL: "
+            f"invalid <meta name='webcompy-workers'> JSON ({parse_err})."
+        )
     if not isinstance(mapping, dict):
-        raise WorkerBrokerError('<meta name="webcompy-workers"> payload must be a JSON object.')
+        raise WorkerBrokerError(
+            f"WebWorker {worker_name!r} cannot resolve script URL: "
+            "<meta name='webcompy-workers'> payload must be a JSON object."
+        )
     resolved = mapping.get(worker_name)
     if not isinstance(resolved, str) or not resolved.strip():
         raise WorkerBrokerError(f"WebWorker {worker_name!r} not found in <meta name='webcompy-workers'>.")
@@ -637,7 +670,11 @@ class MainThreadWorkerBroker:
             await done_ev.wait()
             if inflight["error"] is not None:
                 raise WorkerBrokerError(str(inflight["error"]))
-            entry = self._shared_workers[worker_name]
+            if self._disposed:
+                raise WorkerBrokerError("Worker broker disposed")
+            entry = self._shared_workers.get(worker_name)
+            if entry is None:
+                raise WorkerBrokerError(f"Shared worker {worker_name!r} is no longer available")
             added_ref = caller_id not in entry["refs"]
             if added_ref:
                 entry["refs"].append(caller_id)
@@ -653,8 +690,8 @@ class MainThreadWorkerBroker:
             entry["refs"].append(caller_id)
             self._shared_workers[worker_name] = entry
             return entry, True
-        except Exception as exc:
-            holder["error"] = exc
+        except BaseException as exc:
+            holder["error"] = str(exc) or type(exc).__name__
             raise
         finally:
             self._shared_spawning.pop(worker_name, None)

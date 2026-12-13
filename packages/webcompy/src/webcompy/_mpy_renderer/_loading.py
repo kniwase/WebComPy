@@ -336,8 +336,8 @@ class LoadingController:
         while not self._completed:
             seq = self._activity_seq
             remaining = self._timeout_seconds - (self._now_seconds() - self._last_activity_at)
-            wait_for = remaining if remaining > 0.0 else self._timeout_seconds
-            await asyncio.sleep(wait_for)
+            if remaining > 0.0:
+                await asyncio.sleep(remaining)
             if self._completed:
                 return
             if self._activity_seq != seq or (self._now_seconds() - self._last_activity_at) < self._timeout_seconds:

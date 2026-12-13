@@ -413,6 +413,22 @@ class Phase1ManifestRuntime:
         else:
             self._gate.safe_call(el, "setAttribute", (target_name, str(value)))
 
+    def _set_element_text_preserving_node(self, el: object, out_text: str) -> None:
+        js_mod = self._gate.js_mod
+        child_nodes = self._gate.safe_get(el, "childNodes")
+        if not is_js_nullish(child_nodes, js_mod):
+            n_children = self._gate.js_length(child_nodes)
+            if n_children == 1:
+                only_child = self._gate.safe_get(child_nodes, 0)
+                if not is_js_nullish(only_child, js_mod) and _node_type_int(self._gate, only_child) == 3:
+                    cur_data = _safe_str(self._gate.safe_get(only_child, "data"), js_mod, "")
+                    if cur_data != out_text:
+                        self._gate.safe_set(only_child, "data", out_text)
+                    return
+            elif n_children == 0 and out_text == "":
+                return
+        self._gate.safe_set(el, "textContent", out_text)
+
     def _apply_bindings(self, changed_key: object) -> None:
         for binding in self._bindings:
             if not isinstance(binding, dict):
@@ -466,7 +482,7 @@ class Phase1ManifestRuntime:
                     out_text = str(binding["false_val"])
                 else:
                     out_text = "" if val is None else str(val)
-                self._gate.safe_set(el, "textContent", out_text)
+                self._set_element_text_preserving_node(el, out_text)
             elif kind == "prop" and target_name in ALLOWED_PROPS:
                 self._gate.safe_set(el, target_name, val)
 

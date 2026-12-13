@@ -257,13 +257,16 @@ class _FakeDOMNode:
             return inner.strip() in self._attrs
         if "[" in s and s.endswith("]"):
             tag, _, rest = s.partition("[")
-            attr_expr = rest[:-1]
             if tag and self.tagName.lower() != tag.lower():
                 return False
-            if "=" in attr_expr:
-                k, _, v = attr_expr.partition("=")
-                return self._attrs.get(k.strip()) == v.strip().strip("'\"")
-            return attr_expr.strip() in self._attrs
+            for clause in rest[:-1].split("]["):
+                if "=" in clause:
+                    k, _, v = clause.partition("=")
+                    if self._attrs.get(k.strip()) != v.strip().strip("'\""):
+                        return False
+                elif clause.strip() not in self._attrs:
+                    return False
+            return True
         return self.tagName.lower() == s.lower()
 
     def querySelector(self, selector: str) -> Any:
@@ -1598,3 +1601,345 @@ def test_event_payload_coerces_non_json_and_nonfinite_properties() -> None:
     assert "timeStamp" not in sent[0]["ev"]
     assert sent[0]["ev"]["custom_prop"] == "<weird>"
     applier.dispose()
+
+
+def test_phase1_text_binding_preserves_snapshot_text_node_for_phase2_tx() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    gate = JsGate(js_mod=fake_js)
+    mount = doc.createElement("div")
+    mount.setAttribute("id", "webcompy-app")
+    span = doc.createElement("span")
+    span.setAttribute("data-wc-id", "s1")
+    text_node = doc.createTextNode("Initial")
+    span.appendChild(text_node)
+    btn = doc.createElement("button")
+    btn.setAttribute("data-wc-id", "btn1")
+    mount.appendChild(span)
+    mount.appendChild(btn)
+    doc.body.appendChild(mount)
+
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate)
+    text_nid = next(nid for nid, node in snap["nodes"].items() if node is text_node)
+
+    manifest = {
+        "v": 1,
+        "states": [["active", False]],
+        "bindings": [
+            {
+                "node_id": "s1",
+                "state": "active",
+                "kind": "text",
+                "target": "",
+                "true_val": "Active",
+                "false_val": "Initial",
+            }
+        ],
+        "listeners": [
+            {"node_id": "btn1", "event": "click", "mode": "local", "action": ["toggle", "active"]},
+        ],
+    }
+    p1 = Phase1ManifestRuntime(doc, gate, snap["nodes"], manifest=manifest)
+    p1.start()
+    assert span._children == [text_node]
+    assert text_node.data == "Initial"
+
+    btn.dispatch(_FakeEvent("click"))
+    assert span._children == [text_node]
+    assert text_node.data == "Active"
+    p1.detach_all()
+
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(snap["nodes"], doc, fake_js.window, gate, sent.append)
+    applied = applier.apply_batch(1, encode_patch_jsonl([["tx", text_nid, "Hydrated"]]))
+    assert applied == 1
+    assert span._children == [text_node]
+    assert text_node.data == "Hydrated"
+    assert span.textContent == "Hydrated"
+    applier.dispose()
+
+
+def test_patch_applier_tx_on_element_cleans_up_descendant_nodes_and_listeners() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    gate = JsGate(js_mod=fake_js)
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate)
+    parent = doc.createElement("div")
+    parent.setAttribute("data-wc-id", "p1")
+    doc.body.appendChild(parent)
+    snap["nodes"]["p1"] = parent
+
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(snap["nodes"], doc, fake_js.window, gate, sent.append)
+    assert (
+        applier.apply_batch(
+            1,
+            encode_patch_jsonl(
+                [
+                    ["cr", "c1", "button"],
+                    ["ins", "p1", "c1", None],
+                    ["on", "c1", "click", 0, "h_c1", []],
+                ]
+            ),
+        )
+        == 3
+    )
+    child_proxy = applier._listeners_by_hid["h_c1"][3]
+
+    assert applier.apply_batch(2, encode_patch_jsonl([["tx", "p1", "Replaced Text"]])) == 1
+    assert parent.textContent == "Replaced Text"
+    assert child_proxy.destroyed is True
+    assert "h_c1" not in applier._listeners_by_hid
+    assert "c1" not in snap["nodes"]
+    assert "c1" not in applier._parent_of
+    applier.dispose()
+
+
+def test_patch_applier_call_converts_container_args_via_to_js_json() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    gate = JsGate(js_mod=fake_js)
+    converted_inputs: list[Any] = []
+    orig_to_js_json = gate.to_js_json
+
+    def _spy_to_js_json(obj: Any) -> Any:
+        converted_inputs.append(obj)
+        return {"__js_converted__": obj}
+
+    gate.to_js_json = _spy_to_js_json  # type: ignore[method-assign]
+    btn = doc.createElement("button")
+    btn.setAttribute("data-wc-id", "b1")
+    doc.body.appendChild(btn)
+
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        {"__doc__": doc, "__win__": fake_js.window, "b1": btn}, doc, fake_js.window, gate, sent.append
+    )
+    opts = {"behavior": "smooth", "block": "nearest"}
+    assert applier.apply_batch(1, encode_patch_jsonl([["call", "b1", "scrollIntoView", [opts, "ignored"]]])) == 1
+    assert converted_inputs == [opts]
+    assert btn.calls == [("scrollIntoView", ({"__js_converted__": opts}, "ignored"))]
+    gate.to_js_json = orig_to_js_json  # type: ignore[method-assign]
+    applier.dispose()
+
+
+def test_patch_applier_ins_failure_preserves_shadow_parent_child_maps() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    gate = JsGate(js_mod=fake_js)
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier({"__doc__": doc, "__win__": fake_js.window}, doc, fake_js.window, gate, sent.append)
+    applier.apply_batch(
+        1,
+        encode_patch_jsonl(
+            [
+                ["cr", "pa", "div"],
+                ["cr", "pb", "div"],
+                ["cr", "ch", "span"],
+                ["ins", "pa", "ch", None],
+                ["on", "ch", "click", 0, "h_ch", []],
+            ]
+        ),
+    )
+    child_proxy = applier._listeners_by_hid["h_ch"][3]
+
+    assert applier.apply_batch(2, encode_patch_jsonl([["ins", "pb", "ch", "missing_ref"]])) == 0
+    assert sent[-1]["type"] == "dom_err"
+    assert applier._parent_of["ch"] == "pa"
+    assert "ch" in applier._children_ids["pa"]
+    assert "ch" not in applier._children_ids.get("pb", [])
+
+    assert applier.apply_batch(3, encode_patch_jsonl([["rm", "pa"]])) == 1
+    assert child_proxy.destroyed is True
+    assert "ch" not in applier._nodes
+    applier.dispose()
+
+
+def test_broker_acquire_shared_waiter_handles_cancellation_and_rollback() -> None:
+    async def _run_cancel() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        doc = fake_js.document
+        win = fake_js.window
+        gate = JsGate(js_mod=fake_js)
+
+        meta = doc.createElement("meta")
+        meta.setAttribute("name", "webcompy-workers")
+        meta.setAttribute("content", json.dumps({"db": "/db.py"}))
+        doc.head.appendChild(meta)
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        def _spawn(script_url: str, cfg: dict[str, Any]) -> Any:
+            return _FakePyWorkerHandle(script_url, cfg, lambda _ev: None)
+
+        broker = MainThreadWorkerBroker(doc, win, gate, worker_factory=_spawn)
+
+        async def _slow_boot(_worker_name: str, _key: str, _req: dict[str, Any]) -> dict[str, Any]:
+            started.set()
+            await release.wait()
+            raise AssertionError("unreachable")
+
+        broker._boot_pyworker = _slow_boot  # type: ignore[method-assign]
+        t1 = asyncio.create_task(broker._acquire_shared("db", "c1", {}))
+        await started.wait()
+
+        replies2: list[tuple[dict[str, Any], Any]] = []
+        t2 = asyncio.create_task(
+            broker.handle_peer_request(
+                "__app__",
+                "__app__",
+                lambda msg, tr: replies2.append((msg, tr)),
+                {"req_id": 11, "target": "db", "shared": True},
+            )
+        )
+        await asyncio.sleep(0)
+        t1.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await t1
+        await t2
+        assert replies2[-1][0]["type"] == "wc_peer_error"
+        assert "CancelledError" in replies2[-1][0]["error"]
+        broker.dispose()
+
+    async def _run_rollback() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        doc = fake_js.document
+        win = fake_js.window
+        gate = JsGate(js_mod=fake_js)
+
+        meta = doc.createElement("meta")
+        meta.setAttribute("name", "webcompy-workers")
+        meta.setAttribute("content", json.dumps({"db": "/db.py"}))
+        doc.head.appendChild(meta)
+
+        started = asyncio.Event()
+        gate_boot = asyncio.Event()
+        handles: list[Any] = []
+
+        def _spawn(script_url: str, cfg: dict[str, Any]) -> Any:
+            def _on_init(event: Any) -> None:
+                if event.data.get("type") == "wc_init":
+                    ctrl = event.ports[0]
+                    ctrl.onmessage = lambda _ev: None
+                    ctrl.start()
+                    ctrl.postMessage({"type": "__webcompy_ready__"})
+
+            h = _FakePyWorkerHandle(script_url, cfg, _on_init)
+            handles.append(h)
+            return h
+
+        broker = MainThreadWorkerBroker(doc, win, gate, worker_factory=_spawn)
+        orig_boot = broker._boot_pyworker
+
+        async def _gated_boot(worker_name: str, key: str, req: dict[str, Any]) -> dict[str, Any]:
+            started.set()
+            await gate_boot.wait()
+            return await orig_boot(worker_name, key, req)
+
+        broker._boot_pyworker = _gated_boot  # type: ignore[method-assign]
+        orig_bridge = broker._bridge_channel
+
+        def _fail_first_bridge(entry: dict[str, Any], reply_fn: Any, req_id: int, lease_id: Any) -> None:
+            raise RuntimeError("bridge failed for first caller")
+
+        broker._bridge_channel = _fail_first_bridge  # type: ignore[method-assign]
+
+        replies1: list[tuple[dict[str, Any], Any]] = []
+        replies2: list[tuple[dict[str, Any], Any]] = []
+        t1 = asyncio.create_task(
+            broker.handle_peer_request(
+                "caller1",
+                "caller1",
+                lambda msg, tr: replies1.append((msg, tr)),
+                {"req_id": 1, "target": "db", "shared": True},
+            )
+        )
+        await started.wait()
+        t2 = asyncio.create_task(
+            broker.handle_peer_request(
+                "caller2",
+                "caller2",
+                lambda msg, tr: replies2.append((msg, tr)),
+                {"req_id": 2, "target": "db", "shared": True},
+            )
+        )
+        await asyncio.sleep(0)
+        gate_boot.set()
+        await asyncio.gather(t1, t2)
+        broker._bridge_channel = orig_bridge  # type: ignore[method-assign]
+        assert replies1[-1][0]["type"] == "wc_peer_error"
+        assert replies2[-1][0]["type"] == "wc_peer_error"
+        assert "no longer available" in replies2[-1][0]["error"]
+        broker.dispose()
+
+    asyncio.run(_run_cancel())
+    asyncio.run(_run_rollback())
+
+
+def test_broker_malformed_meta_json_includes_worker_name() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+    gate = JsGate(js_mod=fake_js)
+
+    py_script = doc.createElement("script")
+    py_script.setAttribute("type", "py")
+    py_script.setAttribute("config", "{bad json")
+    doc.head.appendChild(py_script)
+    with pytest.raises(WorkerBrokerError, match='Invalid page <script type="py" config> JSON'):
+        resolve_worker_config(doc, win, gate, "db", None, inherit_config=True)
+    py_script.setAttribute("config", "{}")
+
+    meta_cfg = doc.createElement("meta")
+    meta_cfg.setAttribute("name", "webcompy-worker-configs")
+    meta_cfg.setAttribute("content", "{bad json")
+    doc.head.appendChild(meta_cfg)
+    with pytest.raises(WorkerBrokerError, match="'db'"):
+        resolve_worker_config(doc, win, gate, "db", None, inherit_config=True)
+
+    meta_cfg.setAttribute("content", "[]")
+    with pytest.raises(WorkerBrokerError, match="'db'"):
+        resolve_worker_config(doc, win, gate, "db", None, inherit_config=True)
+
+    meta_workers = doc.createElement("meta")
+    meta_workers.setAttribute("name", "webcompy-workers")
+    meta_workers.setAttribute("content", "{bad json")
+    doc.head.appendChild(meta_workers)
+    with pytest.raises(WorkerBrokerError, match="'db'"):
+        resolve_worker_script_url(doc, gate, "db", None)
+
+    meta_workers.setAttribute("content", "[]")
+    with pytest.raises(WorkerBrokerError, match="'db'"):
+        resolve_worker_script_url(doc, gate, "db", None)
+
+
+def test_loading_controller_watchdog_reveals_immediately_when_remaining_nonpositive() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        doc = fake_js.document
+        root = doc.createElement("div")
+        root.setAttribute("id", "webcompy-loading")
+        timeout_el = doc.createElement("div")
+        timeout_el.setAttribute("data-wc-timeout", "")
+        timeout_el.hidden = True
+        root.appendChild(timeout_el)
+        doc.body.appendChild(root)
+
+        now = [0.0]
+        gate = JsGate(js_mod=fake_js)
+        ctrl = LoadingController(
+            doc,
+            gate,
+            {"stages": False, "timeout_seconds": 5.0},
+            clock_fn=lambda: now[0],
+        )
+        ctrl._root = root
+        ctrl._timeout_el = timeout_el
+        now[0] = 6.0
+        await asyncio.wait_for(ctrl._watchdog_loop(), timeout=0.2)
+        assert timeout_el.hidden is False
+
+    asyncio.run(_run())

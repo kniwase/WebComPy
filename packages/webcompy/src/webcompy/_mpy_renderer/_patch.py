@@ -275,12 +275,12 @@ class PatchApplier:
             before_id = None if before_raw is None else str(before_raw)
             parent = self._require_node(parent_id)
             child = self._require_node(nid)
-            self._detach_child_from_parent(nid)
             if before_id is None:
                 self._gate.safe_call(parent, "appendChild", (child,))
             else:
                 ref = self._require_node(before_id)
                 self._gate.safe_call(parent, "insertBefore", (child, ref))
+            self._detach_child_from_parent(nid)
             self._parent_of[nid] = parent_id
             if parent_id not in self._children_ids:
                 self._children_ids[parent_id] = []
@@ -334,6 +334,7 @@ class PatchApplier:
             if nt == 3 or nt == 8:
                 self._gate.safe_set(node, "data", text)
             else:
+                self._cleanup_subtree(nid, False)
                 self._gate.safe_set(node, "textContent", text)
             return
 
@@ -391,9 +392,10 @@ class PatchApplier:
         if kind == "call":
             nid = str(op[1])
             method = str(op[2])
-            args = op[3] if len(op) >= 4 and op[3] is not None else ()
+            raw_args = op[3] if len(op) >= 4 and op[3] is not None else ()
+            js_args = [self._gate.to_js_json(arg) if isinstance(arg, (dict, list)) else arg for arg in raw_args]
             node = self._require_node(nid)
-            self._gate.safe_call(node, method, args)
+            self._gate.safe_call(node, method, js_args)
             return
 
         if kind == "title":
