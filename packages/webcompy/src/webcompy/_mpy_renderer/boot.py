@@ -276,8 +276,9 @@ async def boot_hybrid_main(
     loading_cfg: dict = raw_loading_cfg if isinstance(raw_loading_cfg, dict) else {}
     effective_selector = str(app_spec.get("selector", "") or loading_cfg.get("selector", "") or mount_selector)
 
-    merged_loading_cfg = {"selector": effective_selector}
+    merged_loading_cfg = {}
     merged_loading_cfg.update(loading_cfg)
+    merged_loading_cfg["selector"] = effective_selector
     loading = LoadingController(
         doc,
         gate,

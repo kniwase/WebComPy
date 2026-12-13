@@ -42,6 +42,9 @@ ALLOWED_CALL_METHODS = ("focus", "blur", "click", "scrollIntoView")
 ALLOWED_NAV_MODES = ("push", "replace")
 """Supported history navigation modes enforced on ``nav`` instructions."""
 
+RESERVED_NODE_IDS = ("__head__", "__body__", "__doc__", "__win__")
+"""Reserved global node identifiers rejected as newly created node IDs."""
+
 
 class SecurityPolicyError(JsError):
     """Exception raised when a UI IR patch operation violates the DOM security policy.
@@ -107,11 +110,27 @@ def validate_patch_op(op: object) -> str:
     if kind == "cr":
         if len(op) < 3:
             raise SecurityPolicyError("Malformed cr instruction")
+        if str(op[1]) in RESERVED_NODE_IDS:
+            raise SecurityPolicyError(f"Reserved node ID cannot be created: {op[1]!r}")
         tag_lower = str(op[2]).strip().lower()
         if not _is_valid_tag_name(tag_lower):
             raise SecurityPolicyError(f"Invalid element tag name: {tag_lower!r}")
         if tag_lower in BLOCKED_TAGS:
             raise SecurityPolicyError(f"Blocked element tag: {tag_lower}")
+        return kind
+
+    if kind == "ct" or kind == "cc":
+        if len(op) < 3:
+            raise SecurityPolicyError(f"Malformed {kind} instruction")
+        if str(op[1]) in RESERVED_NODE_IDS:
+            raise SecurityPolicyError(f"Reserved node ID cannot be created: {op[1]!r}")
+        return kind
+
+    if kind == "sp":
+        if len(op) < 4:
+            raise SecurityPolicyError("Malformed sp instruction")
+        if str(op[2]) in RESERVED_NODE_IDS:
+            raise SecurityPolicyError(f"Reserved node ID cannot be created: {op[2]!r}")
         return kind
 
     if kind == "at":

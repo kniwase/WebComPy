@@ -302,8 +302,9 @@ def resolve_worker_config(
         worker_name: Logical target worker name.
         raw_config: Optional request-level worker configuration dictionary.
         inherit_config: Whether to inherit base and ``webcompy-worker-configs`` layers.
-        base_override: Optional base config dict used when page ``script[type="py"]``
-            is absent (such as manifest-configured App Worker base config).
+        base_override: Optional base config dict; when provided as a ``dict``,
+            replaces page ``<script type="py" config>`` discovery as the base
+            layer (such as manifest-configured App Worker base config).
 
     Returns:
         Merged and normalized configuration dictionary.
@@ -431,6 +432,15 @@ def _safe_close_port(gate: JsGate, port: object) -> None:
         gate.safe_set(port, "onmessage", None)
         gate.safe_set(port, "onmessageerror", None)
         gate.safe_call(port, "close", ())
+    except Exception:
+        return
+
+
+def _safe_post_peer_close(gate: JsGate, port: object) -> None:
+    if is_js_nullish(port, gate.js_mod):
+        return
+    try:
+        gate.post_message(port, {"type": "wc_peer_close"})
     except Exception:
         return
 
@@ -722,6 +732,7 @@ class MainThreadWorkerBroker:
                     (p_caller,),
                 )
         except Exception:
+            _safe_post_peer_close(self._gate, p_caller)
             _safe_close_port(self._gate, p_caller)
             raise
 

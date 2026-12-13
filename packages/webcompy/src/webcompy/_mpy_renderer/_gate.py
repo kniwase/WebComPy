@@ -141,7 +141,7 @@ class JsGate:
 
     def _init_wrappers(self) -> None:
         preinstalled = getattr(self._win, "__wcp_js_gate", None)
-        if not is_js_nullish(preinstalled, self._js):
+        if not is_js_nullish(preinstalled, self._js, self._pyscript):
             self._call_fn = preinstalled.call  # type: ignore[union-attr]
             self._set_fn = preinstalled.set  # type: ignore[union-attr]
             self._get_fn = preinstalled.get  # type: ignore[union-attr]
@@ -223,7 +223,7 @@ class JsGate:
             Decoded Python value, or ``None`` if JS ``undefined`` / ``null``.
 
         """
-        if is_js_nullish(val, self._js):
+        if is_js_nullish(val, self._js, self._pyscript):
             return None
         if isinstance(val, (dict, list, str, int, float, bool)):
             return val
@@ -231,7 +231,7 @@ class JsGate:
         if json_ns is not None:
             try:
                 raw = self.safe_call(json_ns, "stringify", (val,))
-                if is_js_nullish(raw, self._js):
+                if is_js_nullish(raw, self._js, self._pyscript):
                     return None
                 return json.loads(str(raw))
             except Exception:
@@ -249,7 +249,7 @@ class JsGate:
             or non-finite float.
 
         """
-        if is_js_nullish(val, self._js):
+        if is_js_nullish(val, self._js, self._pyscript):
             return None
         if isinstance(val, (bool, int, str)):
             return val
@@ -401,10 +401,10 @@ class JsGate:
             Integer length of the JS collection.
 
         """
-        if is_js_nullish(collection, self._js):
+        if is_js_nullish(collection, self._js, self._pyscript):
             return 0
         raw = self.safe_get(collection, "length")
-        if is_js_nullish(raw, self._js):
+        if is_js_nullish(raw, self._js, self._pyscript):
             return 0
         return int(raw)  # type: ignore[arg-type]
 
@@ -422,13 +422,13 @@ class JsGate:
 
         def _on_window_error(event: object) -> None:
             msg = self.safe_get(event, "message")
-            text = "Uncaught window error" if is_js_nullish(msg, self._js) else str(msg)
+            text = "Uncaught window error" if is_js_nullish(msg, self._js, self._pyscript) else str(msg)
             if callable(on_error):
                 on_error("error", text)
 
         def _on_unhandled_rejection(event: object) -> None:
             reason = self.safe_get(event, "reason")
-            text = "Unhandled promise rejection" if is_js_nullish(reason, self._js) else str(reason)
+            text = "Unhandled promise rejection" if is_js_nullish(reason, self._js, self._pyscript) else str(reason)
             if callable(on_error):
                 on_error("unhandledrejection", text)
 

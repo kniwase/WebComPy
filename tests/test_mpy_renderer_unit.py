@@ -24,6 +24,7 @@ from webcompy._mpy_renderer._security import (
     ALLOWED_PROPS,
     BLOCKED_ATTRS,
     BLOCKED_TAGS,
+    RESERVED_NODE_IDS,
     SecurityPolicyError,
     validate_patch_op,
 )
@@ -1943,3 +1944,189 @@ def test_loading_controller_watchdog_reveals_immediately_when_remaining_nonposit
         assert timeout_el.hidden is False
 
     asyncio.run(_run())
+
+
+def test_broker_bridge_channel_posts_wc_peer_close_on_reply_failure() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        doc = fake_js.document
+        win = fake_js.window
+        gate = JsGate(js_mod=fake_js)
+
+        meta = doc.createElement("meta")
+        meta.setAttribute("name", "webcompy-workers")
+        meta.setAttribute("content", json.dumps({"db": "/db.py"}))
+        doc.head.appendChild(meta)
+
+        target_peer_msgs: list[dict[str, Any]] = []
+
+        def _spawn(script_url: str, cfg: dict[str, Any]) -> Any:
+            def _on_init(event: Any) -> None:
+                if event.data.get("type") == "wc_init":
+                    ctrl = event.ports[0]
+
+                    def _on_ctrl(ev: Any) -> None:
+                        if ev.data.get("type") == "wc_peer_attach":
+                            peer_port = ev.ports[0]
+                            peer_port.onmessage = lambda pev: target_peer_msgs.append(pev.data)
+                            peer_port.start()
+
+                    ctrl.onmessage = _on_ctrl
+                    ctrl.start()
+                    ctrl.postMessage({"type": "__webcompy_ready__"})
+
+            return _FakePyWorkerHandle(script_url, cfg, _on_init)
+
+        broker = MainThreadWorkerBroker(doc, win, gate, worker_factory=_spawn)
+
+        def _reply_with_fail_ready(msg: dict[str, Any], tr: Any) -> None:
+            if msg.get("type") == "wc_peer_ready":
+                raise RuntimeError("caller port transfer failed")
+            target_peer_msgs.append(msg)
+
+        await broker.handle_peer_request(
+            "caller1",
+            "caller1",
+            _reply_with_fail_ready,
+            {"req_id": 9, "target": "db", "shared": True},
+        )
+        await asyncio.sleep(0.01)
+        assert {"type": "wc_peer_close"} in target_peer_msgs
+        assert any(m.get("type") == "wc_peer_error" for m in target_peer_msgs)
+        broker.dispose()
+
+    asyncio.run(_run())
+
+
+def test_boot_hybrid_main_preserves_selector_when_loading_selector_empty() -> None:
+    async def _run() -> None:
+        fake_js = _make_fake_js()
+        _enable_channels_and_urls(fake_js)
+        doc = fake_js.document
+
+        custom_mount = doc.createElement("div")
+        custom_mount.setAttribute("id", "custom-app")
+        doc.body.appendChild(custom_mount)
+
+        loading = doc.createElement("div")
+        loading.setAttribute("id", "webcompy-loading")
+        loading.setAttribute("data-wc-fade", "0")
+        doc.body.appendChild(loading)
+
+        manifest = doc.createElement("script")
+        manifest.setAttribute("id", "wc-manifest")
+        manifest.setAttribute("type", "application/json")
+        manifest.appendChild(
+            doc.createTextNode(
+                json.dumps(
+                    {
+                        "v": 1,
+                        "app_worker": {
+                            "script": "/app_worker.py",
+                            "selector": "#custom-app",
+                            "config": {"version": "2026.7.3"},
+                        },
+                        "loading": {"selector": "", "stages": False, "timeout_seconds": 0},
+                        "states": [],
+                        "bindings": [],
+                        "listeners": [],
+                    }
+                )
+            )
+        )
+        doc.body.appendChild(manifest)
+
+        observed_busy_during_boot: list[Any] = []
+
+        def _spawn_app(script_url: str, cfg: dict[str, Any]) -> _FakePyWorkerHandle:
+            def _on_init(event: Any) -> None:
+                if event.data.get("type") == "wc_init":
+                    ctrl = event.ports[0]
+
+                    def _on_msg(ev: Any) -> None:
+                        if ev.data.get("type") == "boot_app":
+                            observed_busy_during_boot.append(custom_mount.getAttribute("aria-busy"))
+                            ctrl.postMessage({"type": "hydrated", "mismatches": 0})
+
+                    ctrl.onmessage = _on_msg
+                    ctrl.start()
+                    ctrl.postMessage({"type": "__webcompy_ready__"})
+
+            return _FakePyWorkerHandle(script_url, cfg, _on_init)
+
+        runtime = await boot_hybrid_main(js_mod=fake_js, worker_factory=_spawn_app)
+        await runtime.hydrated_event.wait()
+        await asyncio.sleep(0.01)
+
+        assert runtime.loading._selector == "#custom-app"
+        assert observed_busy_during_boot == ["true"]
+        assert custom_mount.getAttribute("aria-busy") is None
+        runtime.dispose()
+
+    asyncio.run(_run())
+
+
+def test_gate_forwards_standalone_pyscript_mod_to_nullish_checks() -> None:
+    class _JsNullToken:
+        def __bool__(self) -> bool:
+            return True
+
+    null_tok = _JsNullToken()
+    fake_js = _make_fake_js()
+    del fake_js.pyscript
+    fake_js.window.__dict__["__wcp_js_gate"] = null_tok
+
+    standalone_pyscript = types.SimpleNamespace(
+        ffi=types.SimpleNamespace(
+            jsnull=null_tok,
+            is_none=lambda v: v is null_tok,
+            create_proxy=lambda fn: _FakeProxy(fn),
+        )
+    )
+    gate = JsGate(js_mod=fake_js, pyscript_mod=standalone_pyscript)
+    assert gate._using_preinstalled is False
+    assert gate.to_py_json(null_tok) is None
+    assert gate.to_json_safe(null_tok) is None
+    assert gate.js_length(null_tok) == 0
+
+
+def test_security_rejects_reserved_node_ids_and_applier_preserves_globals() -> None:
+    for rid in RESERVED_NODE_IDS:
+        with pytest.raises(SecurityPolicyError, match="Reserved node ID"):
+            validate_patch_op(["cr", rid, "div"])
+        with pytest.raises(SecurityPolicyError, match="Reserved node ID"):
+            validate_patch_op(["ct", rid, "text"])
+        with pytest.raises(SecurityPolicyError, match="Reserved node ID"):
+            validate_patch_op(["cc", rid, "comment"])
+        with pytest.raises(SecurityPolicyError, match="Reserved node ID"):
+            validate_patch_op(["sp", "t1", rid, 1])
+
+    for malformed in (["ct", "x"], ["cc", "x"], ["sp", "t1", "t2"]):
+        with pytest.raises(SecurityPolicyError, match="Malformed"):
+            validate_patch_op(malformed)
+
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+    gate = JsGate(js_mod=fake_js)
+    nodes: dict[str, Any] = {"__doc__": doc, "__win__": win, "__head__": doc.head, "__body__": doc.body}
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(nodes, doc, win, gate, sent.append)
+    applied = applier.apply_batch(
+        1,
+        encode_patch_jsonl(
+            [
+                ["cr", "__doc__", "div"],
+                ["ct", "__win__", "fake"],
+                ["cc", "__head__", "fake"],
+            ]
+        ),
+    )
+    assert applied == 0
+    assert len(sent) == 3
+    assert all(msg["name"] == "SecurityError" for msg in sent)
+    assert nodes["__doc__"] is doc
+    assert nodes["__win__"] is win
+    assert nodes["__head__"] is doc.head
+    applier.dispose()
