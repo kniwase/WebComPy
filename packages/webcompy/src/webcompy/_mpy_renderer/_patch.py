@@ -361,7 +361,7 @@ class PatchApplier:
             return len(raw_files) == 0
         return self._gate.js_length(raw_files) == 0
 
-    def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int) -> None:
+    def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int, delay_ms: int = 0) -> None:
         if self._disposed or nav_seq != self._latest_scroll_seq:
             return
 
@@ -387,7 +387,7 @@ class PatchApplier:
             if y > max_y and attempts_left > 0:
                 set_to = _try_get(self._gate, self._win, "setTimeout", None)
                 if not is_js_nullish(set_to, self._js):
-                    self._schedule_scroll_to(x, y, attempts_left - 1, nav_seq)
+                    self._schedule_scroll_to(x, y, attempts_left - 1, nav_seq, 16)
                     return
             clamped_y = 0 if y < 0 else (y if y <= max_y else max_y)
             self._gate.safe_call(self._win, "scrollTo", (x, clamped_y))
@@ -407,7 +407,7 @@ class PatchApplier:
 
             proxy = self._gate.create_proxy(_cb)
             holder[1] = proxy
-            timer_id = self._gate.safe_call(self._win, "setTimeout", (proxy, 0))
+            timer_id = self._gate.safe_call(self._win, "setTimeout", (proxy, delay_ms))
             entry = (timer_id, proxy)
             holder[0] = entry
             self._scroll_timers.append(entry)
