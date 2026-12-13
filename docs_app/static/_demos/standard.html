@@ -566,11 +566,12 @@
                 }
               }
             };
-            const ids = [];
-            const refs = [];
-            const pOf = {};
-            const cIds = { __head__: [], __body__: [] };
-            const inIds = {};
+            const nMap = Object.create(null);
+            const pOf = Object.create(null);
+            const cIds = Object.create(null);
+            cIds.__head__ = [];
+            cIds.__body__ = [];
+            const inIds = Object.create(null);
             let hyd = null;
             let mSpec = null;
             const hd = d.head;
@@ -589,8 +590,7 @@
               const nt = n.nodeType;
               if (nt === 3 || nt === 8) {
                 const id = aId(n, "");
-                ids.push(id);
-                refs.push(n);
+                nMap[id] = n;
                 pOf[id] = pid;
                 return { t: nt, id: id, text: n.data == null ? "" : String(n.data) };
               }
@@ -614,8 +614,7 @@
                 }
               }
               const id = aId(n, rWc);
-              ids.push(id);
-              refs.push(n);
+              nMap[id] = n;
               pOf[id] = pid;
               if (tag === "script" || tag === "template") {
                 cIds[id] = [];
@@ -699,11 +698,10 @@
                 head_snapshot: hSnap,
                 hydration_data: hyd,
                 mount_id: mSpec ? mSpec.id : null,
-                ids_json: JSON.stringify(ids),
-                refs: refs,
-                parent_of_json: JSON.stringify(pOf),
-                children_ids_json: JSON.stringify(cIds),
-                inert_ids_json: JSON.stringify(inIds),
+                node_map: nMap,
+                parent_of: pOf,
+                children_ids: cIds,
+                inert_ids: inIds,
               },
               "",
               "",

@@ -184,6 +184,92 @@ def _walk_snapshot_node(
     return el_spec
 
 
+class _LazyJsMap:
+    def __init__(
+        self,
+        js_obj: object,
+        gate: JsGate,
+        initial: object = None,
+        convert_list: bool = False,
+    ) -> None:
+        self._js_obj = js_obj
+        self._gate = gate
+        self._js = gate.js_mod
+        self._overlay = dict(initial) if isinstance(initial, dict) else {}
+        self._deleted = {}
+        self._convert_list = convert_list
+
+    def _read_backing(self, key: str) -> object:
+        if self._js_obj is None:
+            return None
+        if isinstance(self._js_obj, dict):
+            val = self._js_obj.get(key)
+            if val is None:
+                return None
+            if self._convert_list:
+                converted = list(val)
+                self._overlay[key] = converted
+                return converted
+            return val
+        raw = self._gate.safe_get(self._js_obj, key)
+        if is_js_nullish(raw, self._js):
+            return None
+        if self._convert_list:
+            if isinstance(raw, list):
+                converted = list(raw)
+            else:
+                count = self._gate.js_length(raw)
+                converted = [str(self._gate.safe_get(raw, idx)) for idx in range(count)]
+            self._overlay[key] = converted
+            return converted
+        return raw
+
+    def __contains__(self, key: object) -> bool:
+        k = str(key)
+        if k in self._overlay:
+            return True
+        if k in self._deleted:
+            return False
+        return self._read_backing(k) is not None
+
+    def get(self, key: object, default: object = None) -> object:
+        k = str(key)
+        if k in self._overlay:
+            return self._overlay[k]
+        if k in self._deleted:
+            return default
+        val = self._read_backing(k)
+        return default if val is None else val
+
+    def __getitem__(self, key: object) -> object:
+        k = str(key)
+        if k in self._overlay:
+            return self._overlay[k]
+        if k in self._deleted:
+            raise KeyError(k)
+        val = self._read_backing(k)
+        if val is None:
+            raise KeyError(k)
+        return val
+
+    def __setitem__(self, key: object, value: object) -> None:
+        k = str(key)
+        self._deleted.pop(k, None)
+        self._overlay[k] = value
+
+    def pop(self, key: object, default: object = None) -> object:
+        k = str(key)
+        if k in self._overlay:
+            val = self._overlay.pop(k)
+            self._deleted[k] = True
+            return val
+        if k in self._deleted:
+            return default
+        val = self._read_backing(k)
+        self._deleted[k] = True
+        return default if val is None else val
+
+
 def build_plan_beta_snapshot(
     doc: object,
     mount_selector: str = "#webcompy-app",
@@ -229,31 +315,46 @@ def build_plan_beta_snapshot(
         raw_res = fast_gate.snapshotDom(doc, mount_selector)
         if bool(raw_res[0]):
             js_snap = raw_res[1]
-            nodes = {"__doc__": doc, "__win__": win_obj}
+            base_nodes = {"__doc__": doc, "__win__": win_obj}
             head_el = active_gate.safe_get(doc, "head")
             if not is_js_nullish(head_el, active_js):
-                nodes["__head__"] = head_el
+                base_nodes["__head__"] = head_el
             body_el = active_gate.safe_get(doc, "body")
             if not is_js_nullish(body_el, active_js):
-                nodes["__body__"] = body_el
-            id_list = json.loads(str(js_snap.ids_json))
-            refs_arr = js_snap.refs
-            for idx in range(len(id_list)):
-                nodes[id_list[idx]] = refs_arr[idx]
+                base_nodes["__body__"] = body_el
             hyd_val = js_snap.hydration_data
             hydration_data = None if is_js_nullish(hyd_val, active_js) else str(hyd_val)
             mid_val = js_snap.mount_id
             mount_id = None if is_js_nullish(mid_val, active_js) else str(mid_val)
+            js_node_map = getattr(js_snap, "node_map", None)
+            if js_node_map is not None and not is_js_nullish(js_node_map, active_js):
+                nodes = _LazyJsMap(js_node_map, active_gate, initial=base_nodes)
+                children_ids = _LazyJsMap(
+                    getattr(js_snap, "children_ids", None),
+                    active_gate,
+                    convert_list=True,
+                )
+                parent_of = _LazyJsMap(getattr(js_snap, "parent_of", None), active_gate)
+                inert_ids = _LazyJsMap(getattr(js_snap, "inert_ids", None), active_gate)
+            else:
+                nodes = base_nodes
+                id_list = json.loads(str(js_snap.ids_json))
+                refs_arr = js_snap.refs
+                for idx in range(len(id_list)):
+                    nodes[id_list[idx]] = refs_arr[idx]
+                children_ids = json.loads(str(js_snap.children_ids_json))
+                parent_of = json.loads(str(js_snap.parent_of_json))
+                inert_ids = json.loads(str(js_snap.inert_ids_json))
             return {
                 "nodes": nodes,
                 "snapshot": js_snap.snapshot,
                 "body": js_snap.body,
                 "head_snapshot": js_snap.head_snapshot,
                 "hydration_data": hydration_data,
-                "children_ids": json.loads(str(js_snap.children_ids_json)),
-                "parent_of": json.loads(str(js_snap.parent_of_json)),
+                "children_ids": children_ids,
+                "parent_of": parent_of,
                 "mount_id": mount_id,
-                "inert_ids": json.loads(str(js_snap.inert_ids_json)),
+                "inert_ids": inert_ids,
                 "_js_snap": js_snap,
             }
 
