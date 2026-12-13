@@ -708,11 +708,17 @@ class InProcessWorkerPort(WorkerPort):
             raise pending_err
 
     def _resolve_target(self, worker: WorkerDescriptor) -> WebWorker:
+        from webcompy.worker._definition import EXECUTOR_WORKER_NAME
+
         target = self._workers.get(worker.name)
         if target is not None:
             return target
         if self.noop:
             return worker if isinstance(worker, WebWorker) else WebWorker(worker.name)
+        if worker.name == EXECUTOR_WORKER_NAME:
+            from webcompy.worker._executor_worker import executor_worker
+
+            return executor_worker
         if isinstance(worker, WebWorker) and bool(worker.rpc._procedures or worker.rpc._subscriptions):
             return worker
         existing = self._shared_entries.get(worker.name)

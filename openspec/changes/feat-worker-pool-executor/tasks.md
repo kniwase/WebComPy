@@ -22,8 +22,8 @@
 
 ## 4. Browserless Testing Support (`webcompy-testing`)
 
-- [ ] 4.1 Update `InProcessWorkerPort` in `packages/webcompy-testing/src/webcompy_testing/_worker.py` to auto-resolve `"__webcompy_executor__"` to `webcompy.worker._executor_worker:executor_worker` when no explicit override is registered, even when `resolve_entrypoints=False`.
-- [ ] 4.2 Add component and unit tests with `TestRenderer.render()` verifying `use_worker_executor()` in components, SSR no-op handling, `map(ordered=True/False)`, `as_completed()`, `pickle` vs `codec` modes, `cancel(force=True)`, `inject_worker_peer()` from inside an executor task, and automatic pool disposal on component unmount / `RenderContext.dispose()`.
+- [x] 4.1 Update `InProcessWorkerPort` in `packages/webcompy-testing/src/webcompy_testing/_worker.py` to auto-resolve `"__webcompy_executor__"` to `webcompy.worker._executor_worker:executor_worker` when no explicit override is registered, even when `resolve_entrypoints=False`.
+- [x] 4.2 Add component and unit tests with `TestRenderer.render()` verifying `use_worker_executor()` in components, SSR no-op handling, `map(ordered=True/False)`, `as_completed()`, `pickle` vs `codec` modes, `cancel(force=True)`, `inject_worker_peer()` from inside an executor task, and automatic pool disposal on component unmount / `RenderContext.dispose()`.
 
 ## 5. CLI Auto-Emission & Dual-Mode (`pyodide` + `micropython-worker`) E2E
 
