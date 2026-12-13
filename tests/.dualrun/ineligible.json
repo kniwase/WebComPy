@@ -113,7 +113,7 @@
   "tests/test_readonly_event_sources.py": "top-level import of 'webcompy_testing.FakeBrowserHostPort' at line 20",
   "tests/test_release_scripts.py": "pragma 'browser-dualrun: skip'",
   "tests/test_remote_advanced_ports.py": "module-scope side-effecting call at line 66",
-  "tests/test_remote_phase3_ports.py": "top-level import of 'webcompy_testing.FakeBrowserDOMPort' at line 39",
+  "tests/test_remote_phase3_ports.py": "top-level import of 'webcompy_testing.FakeBrowserDOMPort' at line 41",
   "tests/test_remote_ports.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 43",
   "tests/test_remote_raw_html.py": "top-level import of unmounted module 'tests.test_remote_advanced_ports' at line 10",
   "tests/test_render_context_dispose.py": "top-level import of 'webcompy_testing.FakeBrowserDOMPort' at line 13",

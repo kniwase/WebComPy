@@ -185,7 +185,12 @@ class RemoteHostPort(HostPort):
             return _noop_async()
         fut: asyncio.Future[None] = loop.create_future()
         self._pending_clipboard[req_id] = fut
-        self._transport.send_control(make_clipboard_write_message(req_id, str(text)))
+        fut.add_done_callback(lambda _f, _id=req_id: self._pending_clipboard.pop(_id, None))
+        try:
+            self._transport.send_control(make_clipboard_write_message(req_id, str(text)))
+        except BaseException:
+            self._pending_clipboard.pop(req_id, None)
+            raise
         return fut
 
     def resolve_clipboard_ack(self, req_id: int, ok: bool, error: str | None = None) -> None:

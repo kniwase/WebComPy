@@ -172,8 +172,11 @@ class RemoteTransitionPort(TransitionPort):
         req_id = next(self._req_seq)
         fut: asyncio.Future[TransitionStyle] = loop.create_future()
         self._style_queries[req_id] = fut
-        self._transport.send_control(make_q_style_message(req_id, node_id))
-        return await fut
+        try:
+            self._transport.send_control(make_q_style_message(req_id, node_id))
+            return await fut
+        finally:
+            self._style_queries.pop(req_id, None)
 
     def handle_q_style_res(self, req_id: int, style: Mapping[str, Any] | None) -> None:
         """Complete an in-flight computed-style query upon receiving ``q_style_res``.

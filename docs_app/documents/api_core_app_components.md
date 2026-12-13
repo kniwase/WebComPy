@@ -1035,7 +1035,7 @@ Provisions the in-worker shadow DOM, history, scheduler, FFI, host, custom eleme
 
 - `app`: Application instance to render and hydrate.
 - `transport`: Control/patch transport connected to the host renderer.
-- `boot_payload`: Optional initial `boot_app` payload carrying DOM snapshots, optional `hydration_data`, `cookie` / `cookie_header`, `local_storage`, `session_storage`, `storage_unavailable`, `media`, and initial `location`.
+- `boot_payload`: Optional initial `boot_app` payload carrying DOM snapshots (`body` / `snapshot`, `head_snapshot`), optional `hydration_data`, `cookie` / `cookie_header`, `local_storage`, `session_storage`, `storage_unavailable`, `media`, `defined_custom_elements`, `scroll`, and initial `location`.
 - `path`: Optional explicit route path overriding `boot_payload["location"]`.
 - `initial_theme`: Optional explicit theme override.
 - `cookie_header`: Optional `Cookie` header overriding `boot_payload`.

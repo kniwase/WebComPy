@@ -70,10 +70,11 @@ class WorkerAppRenderContext(RenderContext):
     Args:
         app: Application instance to render and hydrate.
         transport: Control/patch transport connected to the host renderer.
-        boot_payload: Optional initial ``boot_app`` payload carrying DOM snapshots,
-            optional ``hydration_data``, ``cookie`` / ``cookie_header``,
-            ``local_storage``, ``session_storage``, ``storage_unavailable``,
-            ``media``, and initial ``location``.
+        boot_payload: Optional initial ``boot_app`` payload carrying DOM snapshots
+            (``body`` / ``snapshot``, ``head_snapshot``), optional ``hydration_data``,
+            ``cookie`` / ``cookie_header``, ``local_storage``, ``session_storage``,
+            ``storage_unavailable``, ``media``, ``defined_custom_elements``,
+            ``scroll``, and initial ``location``.
         path: Optional explicit route path overriding ``boot_payload["location"]``.
         initial_theme: Optional explicit theme override.
         cookie_header: Optional ``Cookie`` header overriding ``boot_payload``.
@@ -615,6 +616,7 @@ class WorkerAppRenderContext(RenderContext):
         host_port = self._host_port
         transition_port = self._transition_port
         custom_element_port = self._custom_element_port
+        storage_port = self._storage_port
         unsub = self._unsub_transport
         self._unsub_transport = None
         raw_worker_port = self._di_scope._providers.get(WORKER_PORT_KEY) if self._di_scope is not None else None
@@ -633,6 +635,9 @@ class WorkerAppRenderContext(RenderContext):
             if transition_port is not None:
                 with contextlib.suppress(Exception):
                     transition_port.dispose()
+            if storage_port is not None:
+                with contextlib.suppress(Exception):
+                    storage_port.dispose()
             if host_port is not None:
                 with contextlib.suppress(Exception):
                     host_port.dispose()

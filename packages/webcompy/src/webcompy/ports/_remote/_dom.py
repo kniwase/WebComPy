@@ -1504,8 +1504,11 @@ class RemoteDOMPort(DOMPort):
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[BoundingClientRect] = loop.create_future()
         self._rect_queries[req_id] = fut
-        self._transport.send_control(make_q_rect_message(req_id, node._id))
-        return await fut
+        try:
+            self._transport.send_control(make_q_rect_message(req_id, node._id))
+            return await fut
+        finally:
+            self._rect_queries.pop(req_id, None)
 
     def resolve_rect_query(self, req_id: int, rect: Mapping[str, Any] | None) -> None:
         """Resolve an in-flight bounding-client-rect query from ``q_rect_res``.

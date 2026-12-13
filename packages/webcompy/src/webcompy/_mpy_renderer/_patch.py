@@ -605,6 +605,7 @@ class PatchApplier:
 
         if kind == "on":
             target_id = str(op[1])
+            self._require_not_inert(target_id)
             event_type = str(op[2])
             flags = int(op[3])
             hid = str(op[4])
@@ -677,6 +678,7 @@ class PatchApplier:
 
         if kind == "call":
             nid = str(op[1])
+            self._require_not_inert(nid)
             method = str(op[2])
             raw_args = op[3] if len(op) >= 4 and op[3] is not None else ()
             js_args = [self._gate.to_js_json(arg) if isinstance(arg, (dict, list)) else arg for arg in raw_args]

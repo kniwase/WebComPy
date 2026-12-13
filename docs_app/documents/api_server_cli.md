@@ -4671,7 +4671,7 @@ Key: `webcompy.ports._remote._cookie:RemoteCookiePort` · Exports: `from webcomp
 
 Remote `CookiePort` seeded from `boot_app` and synced via `ck` ops.
 
-Reads operate synchronously against an in-worker cookie map parsed from the initial `boot_app["cookie"]` snapshot (and refreshed on inbound `cookie_sync` messages). Mutations validate attributes like `BrowserCookiePort`, update the readable local mirror, and emit `ck` instructions through the paired `RemoteDOMPort`.
+Reads operate synchronously against an in-worker cookie map parsed from the initial `boot_app["cookie"]` snapshot (and refreshed on inbound `cookie_sync` messages). Mutations serialize RFC 6265 cookie strings identically to `BrowserCookiePort`, update the readable local mirror, and emit `ck` instructions through the paired `RemoteDOMPort`.
 
 **Args:**
 

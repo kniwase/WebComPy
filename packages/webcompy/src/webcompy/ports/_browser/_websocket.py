@@ -31,6 +31,14 @@ class BrowserWebSocketConnection(WebSocketConnection):
 
 
 class BrowserWebSocketPort(WebSocketPort):
+    """Browser ``WebSocketPort`` backed by the browser ``WebSocket`` API.
+
+    Args:
+        base_url: Optional document base URL used to resolve relative ``ws://`` /
+            ``wss://`` URLs inside worker ``blob:`` script origins.
+
+    """
+
     def __init__(self, *, base_url: str | None = None) -> None:
         self._browser = _resolve_web_globals(
             "BrowserWebSocketPort",
@@ -59,9 +67,10 @@ class BrowserWebSocketPort(WebSocketPort):
             ws_ctor = getattr(window_obj, "WebSocket", None) if window_obj is not None else None
         if ws_ctor is None:
             raise WebComPyException("WebSocket is not available in this environment")
+        base_url = getattr(self, "_base_url", None)
         target_url = (
-            _resolve_worker_url(self._browser, url, base_href=self._base_url, websocket=True)
-            if IS_WORKER or self._base_url is not None
+            _resolve_worker_url(self._browser, url, base_href=base_url, websocket=True)
+            if IS_WORKER or base_url is not None
             else url
         )
         ws = ws_ctor.new(target_url, ffi.to_js(list(protocols))) if protocols else ws_ctor.new(target_url)

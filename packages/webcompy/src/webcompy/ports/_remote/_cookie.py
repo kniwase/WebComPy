@@ -33,9 +33,10 @@ class RemoteCookiePort(CookiePort):
 
     Reads operate synchronously against an in-worker cookie map parsed from the
     initial ``boot_app["cookie"]`` snapshot (and refreshed on inbound
-    ``cookie_sync`` messages). Mutations validate attributes like
-    :class:`BrowserCookiePort`, update the readable local mirror, and emit
-    ``ck`` instructions through the paired :class:`RemoteDOMPort`.
+    ``cookie_sync`` messages). Mutations serialize RFC 6265 cookie strings
+    identically to :class:`BrowserCookiePort`, update the readable local
+    mirror, and emit ``ck`` instructions through the paired
+    :class:`RemoteDOMPort`.
 
     Args:
         cookie_header: Initial ``document.cookie`` / ``Cookie`` header string.

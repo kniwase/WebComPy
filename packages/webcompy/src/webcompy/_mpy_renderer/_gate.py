@@ -497,6 +497,9 @@ class JsGate:
         Returns:
             Dictionary mapping lowercase tag names to attribute lists or ``None``.
 
+        Raises:
+            JsError: If invoking the host custom-element inspection gate fails.
+
         """
         if self._get_dce_fn is not None:
             res = self._get_dce_fn(doc)
@@ -540,6 +543,9 @@ class JsGate:
             filename: Suggested download filename for ``<a download>``.
             mime_type: MIME type for the constructed ``Blob``.
 
+        Raises:
+            JsError: If triggering the host download gate fails.
+
         """
         if self._dl_fn is not None:
             res = self._dl_fn(buf, filename, mime_type)
@@ -559,6 +565,9 @@ class JsGate:
         Args:
             text: Plain-text payload to copy.
             on_done: Callback proxy receiving ``(ok: bool, err: object)``.
+
+        Raises:
+            JsError: If invoking the host clipboard gate fails.
 
         """
         if self._clip_fn is not None:
@@ -580,9 +589,28 @@ class JsGate:
             except Exception:
                 then_fn = None
             if callable(then_fn):
-                ok_cb = self.create_proxy(lambda _v=None: on_done(True, None) if callable(on_done) else None)
-                err_cb = self.create_proxy(lambda e=None: on_done(False, str(e)) if callable(on_done) else None)
-                self.safe_call(promise, "then", (ok_cb, err_cb))
+                cbs: list = [None, None]
+
+                def _cleanup_cbs() -> None:
+                    for proxy in cbs:
+                        if proxy is not None:
+                            self.destroy_proxy(proxy)
+                    cbs[0] = None
+                    cbs[1] = None
+
+                def _on_ok(_v: object = None) -> None:
+                    _cleanup_cbs()
+                    if callable(on_done):
+                        on_done(True, None)
+
+                def _on_err(err: object = None) -> None:
+                    _cleanup_cbs()
+                    if callable(on_done):
+                        on_done(False, str(err))
+
+                cbs[0] = self.create_proxy(_on_ok)
+                cbs[1] = self.create_proxy(_on_err)
+                self.safe_call(promise, "then", (cbs[0], cbs[1]))
             elif callable(on_done):
                 on_done(True, None)
         except Exception as exc:
@@ -596,6 +624,9 @@ class JsGate:
             port: Target ``MessagePort``.
             message: JSON-serializable event envelope containing an ``"ev"`` dict.
             raw_files: JS ``FileList``/array or Python file list attached onto ``ev.files``.
+
+        Raises:
+            JsError: If posting the message through the host file-forwarding gate fails.
 
         """
         js_msg = self.to_js_json(message)

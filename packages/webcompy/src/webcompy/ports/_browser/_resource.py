@@ -36,7 +36,7 @@ class BrowserResourcePort(ResourcePort):
             ``?v=<version>`` to resource endpoint requests.
 
     Raises:
-        WebComPyException: If instantiated outside the browser environment.
+        WebComPyException: If instantiated outside a live client context.
 
     """
 

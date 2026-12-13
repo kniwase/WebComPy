@@ -15,6 +15,14 @@ _CLOSED_READY_STATE = 2
 
 
 class BrowserEventSourcePort(EventSourcePort):
+    """Browser ``EventSourcePort`` backed by the browser ``EventSource`` API.
+
+    Args:
+        base_url: Optional document base URL used to resolve relative URLs inside
+            worker ``blob:`` script origins.
+
+    """
+
     def __init__(self, *, base_url: str | None = None) -> None:
         self._browser = _resolve_web_globals(
             "BrowserEventSourcePort",
@@ -42,10 +50,9 @@ class BrowserEventSourcePort(EventSourcePort):
             es_ctor = getattr(window_obj, "EventSource", None) if window_obj is not None else None
         if es_ctor is None:
             raise WebComPyException("EventSource is not available in this environment")
+        base_url = getattr(self, "_base_url", None)
         target_url = (
-            _resolve_worker_url(self._browser, url, base_href=self._base_url)
-            if IS_WORKER or self._base_url is not None
-            else url
+            _resolve_worker_url(self._browser, url, base_href=base_url) if IS_WORKER or base_url is not None else url
         )
         es = es_ctor.new(target_url)
 

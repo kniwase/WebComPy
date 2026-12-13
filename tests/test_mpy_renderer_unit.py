@@ -2684,3 +2684,48 @@ def test_boot_hybrid_main_logs_worker_error_to_console() -> None:
         runtime.dispose()
 
     asyncio.run(_run())
+
+
+def test_patch_applier_rejects_on_and_call_on_inert_nodes() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+    mount = doc.createElement("div")
+    mount.setAttribute("id", "webcompy-app")
+    doc.body.appendChild(mount)
+    inert_script = doc.createElement("script")
+    inert_script.setAttribute("id", "inert-sc")
+    doc.body.appendChild(inert_script)
+
+    gate = JsGate(js_mod=fake_js)
+    snap = build_plan_beta_snapshot(doc, mount_selector="#webcompy-app", gate=gate)
+    inert_id = inert_script.__wcp_id
+    assert inert_id in snap["inert_ids"]
+
+    sent: list[dict[str, Any]] = []
+    applier = PatchApplier(
+        snap["nodes"],
+        doc,
+        win,
+        gate,
+        sent.append,
+        children_ids=snap["children_ids"],
+        parent_of=snap["parent_of"],
+        inert_ids=snap["inert_ids"],
+    )
+    applied = applier.apply_batch(
+        1,
+        encode_patch_jsonl(
+            [
+                ["on", inert_id, "click", 0, "h_inert", []],
+                ["call", inert_id, "click", []],
+            ]
+        ),
+    )
+    assert applied == 0
+    dom_errs = [m for m in sent if m.get("type") == "dom_err"]
+    assert len(dom_errs) == 2
+    assert all(m.get("name") == "SecurityError" for m in dom_errs)
+    assert "h_inert" not in applier._listeners_by_hid
+    assert inert_script.calls == []
+    applier.dispose()

@@ -30,7 +30,9 @@ from webcompy.ports._browser._dom import BrowserDOMPort
 from webcompy.ports._keys import CUSTOM_ELEMENT_PORT_KEY, DOM_PORT_KEY
 from webcompy.ports._remote._custom_element import RemoteCustomElementPort
 from webcompy.ports._remote._dom import RemoteDOMNode, RemoteDOMPort
+from webcompy.ports._remote._host import RemoteHostPort
 from webcompy.ports._remote._protocol import EVENT_FLAG_AT_TARGET_ONLY
+from webcompy.ports._remote._transition import RemoteTransitionPort
 from webcompy.ports._remote._transport import InMemoryRemoteTransport
 from webcompy.router import Router, RouterContext, RouterView, use_router
 from webcompy.signal import Computed, Signal
@@ -727,3 +729,41 @@ async def test_bounding_client_rect_across_ports_and_dom_node_ref() -> None:
         "bottom": 0.0,
         "left": 0.0,
     }
+
+
+@pytest.mark.asyncio
+async def test_async_query_cancellation_cleans_up_pending_maps() -> None:
+    transport = InMemoryRemoteTransport()
+    dom_port = RemoteDOMPort(transport)
+    transition_port = RemoteTransitionPort(dom_port, transport)
+    host_port = RemoteHostPort(dom_port, transport)
+    div = dom_port.create_element("div")
+
+    style_task = asyncio.create_task(transition_port.resolve_computed_style(div))
+    await asyncio.sleep(0)
+    assert len(transition_port._style_queries) == 1
+    style_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await style_task
+    assert transition_port._style_queries == {}
+
+    rect_task = asyncio.create_task(dom_port.query_bounding_client_rect(div))
+    await asyncio.sleep(0)
+    assert len(dom_port._rect_queries) == 1
+    rect_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await rect_task
+    assert dom_port._rect_queries == {}
+
+    nav = host_port.create_js_global_getter("navigator")()
+    clip_fut = nav.clipboard.writeText("cancelled-copy")
+    assert len(host_port._pending_clipboard) == 1
+    clip_fut.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await clip_fut
+    await asyncio.sleep(0)
+    assert host_port._pending_clipboard == {}
+
+    transition_port.dispose()
+    host_port.dispose()
+    dom_port.dispose()

@@ -63,7 +63,14 @@ class BrowserScrollManager:
 
 
 class RemoteScrollManager:
-    """Worker-side scroll manager coordinating ``RouterView`` swaps and host ``scroll_to``."""
+    """Worker-side scroll manager coordinating ``RouterView`` swaps and host ``scroll_to``.
+
+    Args:
+        dom_port: Worker shadow DOM port emitting ``scroll_mode`` and ``scroll_to`` ops.
+        router: Optional router consulted for pending lazy view swaps before scrolling.
+        initial_scroll: Initial ``(x, y)`` scroll coordinates reported at worker boot.
+
+    """
 
     def __init__(
         self,
@@ -81,16 +88,34 @@ class RemoteScrollManager:
         self._dom_port.emit(op_scroll_mode("manual"))
 
     def update_scroll(self, x: int | float, y: int | float) -> None:
-        """Record latest main-thread scroll offsets delivered on ``ev`` or ``popstate``."""
+        """Record latest main-thread scroll offsets delivered on ``ev`` or ``popstate``.
+
+        Args:
+            x: Horizontal scroll offset in pixels.
+            y: Vertical scroll offset in pixels.
+
+        """
         self._current_scroll = (int(x), int(y))
 
     def on_push(self, from_path: str, to_path: str) -> None:
-        """Save outgoing scroll offset and emit a post-swap top scroll instruction."""
+        """Save outgoing scroll offset and emit a post-swap top scroll instruction.
+
+        Args:
+            from_path: Full path being navigated away from.
+            to_path: Destination full path.
+
+        """
         self._save(from_path)
         self._request_scroll(0, 0)
 
     def on_pop(self, from_path: str, to_path: str) -> None:
-        """Save outgoing scroll offset and restore saved destination coordinates."""
+        """Save outgoing scroll offset and restore saved destination coordinates.
+
+        Args:
+            from_path: Full path being navigated away from.
+            to_path: Destination full path resolved from history entry.
+
+        """
         self._save(from_path)
         x, y = self._positions.get(to_path, (0, 0))
         self._request_scroll(x, y)

@@ -4,7 +4,7 @@
 
 ### Requirement: Browser custom-element registration shall precede hydration
 
-In any live browser runtime mode (`pyscript` via `BrowserCustomElementPort` and `micropython-worker` via `RemoteCustomElementPort`), WebComPy SHALL register all currently known named component generators before beginning child hydration. Registration SHALL upgrade already-parsed matching SSR elements before those nodes are adopted (in `micropython-worker` mode, emitting `["ce_def", name, observed_attrs]` ahead of hydration adoption patches and constructing Light DOM `HTMLElement` subclasses without `eval()` so strict-CSP pages without `'unsafe-eval'` succeed). Incompatible pre-existing definitions reported in `boot_app["defined_custom_elements"]` or on `window.customElements` SHALL raise `WebComPyComponentException`. Components resolved after startup SHALL be registered before their first node is created or adopted. Server and SSG rendering SHALL skip browser registration entirely.
+In any live browser runtime mode (`pyscript` via `BrowserCustomElementPort` and `micropython-worker` via `RemoteCustomElementPort`), WebComPy SHALL register all currently known named component generators before beginning child hydration. Registration SHALL upgrade already-parsed matching SSR elements before those nodes are adopted (in `micropython-worker` mode, emitting `["ce_def", name, observed_attrs]` ahead of hydration adoption patches and constructing Light DOM `HTMLElement` subclasses through WebComPy's registration gate without `eval()` or `new Function()`). Incompatible pre-existing definitions reported in `boot_app["defined_custom_elements"]` or on `window.customElements` SHALL raise `WebComPyComponentException` (surfaced to `console.error` on `worker_error`). Components resolved after startup SHALL be registered before their first node is created or adopted. Server and SSG rendering SHALL skip browser registration entirely.
 
 #### Scenario: Hydrating a server-rendered named component
 - **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration
@@ -12,7 +12,7 @@ In any live browser runtime mode (`pyscript` via `BrowserCustomElementPort` and 
 - **AND** the existing `<my-card>` node SHALL be adopted rather than replaced
 
 #### Scenario: Hydrating a server-rendered named component in main-thread and hybrid worker modes
-- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration in either `pyscript` or `micropython-worker` mode (including under a strict CSP without `'unsafe-eval'`)
+- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration in either `pyscript` or `micropython-worker` mode without `eval()` or `new Function()` inside WebComPy's registration factory
 - **THEN** WebComPy SHALL define or reuse `my-card` before `_hydrate_node()` adopts the component node
 - **AND** the existing `<my-card>` node SHALL be adopted in place rather than replaced
 

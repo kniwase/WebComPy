@@ -59,6 +59,14 @@ class _BrowserFetchStream(FetchStream):
 
 
 class BrowserFetchPort(FetchPort):
+    """Browser ``FetchPort`` backed by the browser ``fetch()`` API.
+
+    Args:
+        base_url: Optional document base URL used to resolve relative URLs inside
+            worker ``blob:`` script origins.
+
+    """
+
     def __init__(self, *, base_url: str | None = None) -> None:
         self._browser = _resolve_web_globals(
             "BrowserFetchPort",
