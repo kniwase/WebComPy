@@ -109,9 +109,9 @@ class PatchApplier:
         self._gate = gate
         self._js = gate.js_mod
         self._send_msg = send_msg
-        self._children_ids = children_ids if children_ids is not None else {}
-        self._parent_of = parent_of if parent_of is not None else {}
-        self._inert_ids = inert_ids if inert_ids is not None else {}
+        self._children_ids: dict = children_ids if children_ids is not None else {}  # type: ignore[assignment]
+        self._parent_of: dict = parent_of if parent_of is not None else {}  # type: ignore[assignment]
+        self._inert_ids: dict = inert_ids if inert_ids is not None else {}  # type: ignore[assignment]
         self._scroll_getter = scroll_getter
         self._post_with_files = post_with_files
         self._listeners_by_hid = {}

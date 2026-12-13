@@ -584,4 +584,3 @@ def test_codeblock_copy_uses_current_target_fallback_and_flushes_dom_port(monkey
         assert btn.getAttribute("aria-label") == "Copy code"
         assert btn.getAttribute("data-copied") == "false"
         assert len(flush_calls) > before_revert
-

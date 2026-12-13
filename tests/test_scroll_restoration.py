@@ -538,4 +538,3 @@ class TestRemoteScrollAndHistory:
             if '"scroll_to"' in line
         ]
         assert scroll_ops == []
-

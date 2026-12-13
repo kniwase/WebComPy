@@ -3302,4 +3302,3 @@ def test_loading_controller_show_error_removes_substatus_aria_hidden() -> None:
     assert timeout.hidden is False
     assert substatus.textContent == "App Worker failed to boot"
     assert substatus.getAttribute("aria-hidden") is None
-

@@ -306,4 +306,3 @@ def test_docs_app_i18n_scroll_reset_popstate_toc_and_codeblock_copy(browser, doc
         assert not console_errors, f"Unexpected console errors: {console_errors}"
     finally:
         ctx.close()
-
