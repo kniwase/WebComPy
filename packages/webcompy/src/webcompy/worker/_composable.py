@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
 _SSR_WORKER_MSG = "webcompy worker: use_worker called during SSR; returning a closed no-op client"
 _NO_PORT_WORKER_MSG = "webcompy worker: use_worker called with no WorkerPort; returning a closed client"
+_SSR_EXECUTOR_MSG = "webcompy worker: use_worker_executor called during SSR; returning a closed no-op executor"
+_NO_PORT_EXECUTOR_MSG = "webcompy worker: use_worker_executor called with no WorkerPort; returning a closed executor"
 
 
 class _WorkerClientPool:
@@ -47,6 +49,10 @@ class _WorkerClientPool:
         self._caller_shared_releases: dict[int, list[Callable[[], None]]] = {}
         self._caller_lease_ids: dict[int, set[str]] = {}
         self._broker_tasks: set[asyncio.Task[Any]] = set()
+        self._shared_executor_pool: Any = None
+        self._shared_executor_serializer: str | None = None
+        self._shared_executor_refs: int = 0
+        self._dedicated_executors: set[Any] | None = None
 
     def _on_connection_ready(self, conn: WorkerConnection, caller_name: str, port: WorkerPort) -> None:
         conn.on_peer_request(lambda req, _c=conn, _n=caller_name, _p=port: self._handle_peer_request(_c, _n, _p, req))
@@ -243,11 +249,6 @@ class _WorkerClientPool:
             release_async=_release_async,
         )
 
-    _shared_executor_pool: Any = None
-    _shared_executor_serializer: str | None = None
-    _shared_executor_refs: int = 0
-    _dedicated_executors: set[Any] | None = None
-
     def acquire_shared_executor(
         self,
         port: WorkerPort,
@@ -259,10 +260,11 @@ class _WorkerClientPool:
     ) -> Any:
         from webcompy.worker._executor import WorkerPoolExecutor, _default_max_workers, _validate_serializer
         from webcompy.worker._executor_worker import executor_worker
-        from webcompy.worker._pool import _WorkerPool
+        from webcompy.worker._pool import _validate_pool_params, _WorkerPool
 
         validated_serializer = _validate_serializer(serializer)
         resolved_max = _default_max_workers() if max_workers is None else max_workers
+        _validate_pool_params(resolved_max, min_workers, idle_timeout)
 
         if self._shared_executor_pool is not None and not self._shared_executor_pool.closed:
             if validated_serializer != self._shared_executor_serializer:
@@ -453,6 +455,9 @@ def use_worker_executor(
     ``shared=False``, a dedicated pool is created for the caller and shut down
     synchronously on component destruction. Outside live-client contexts with a
     no-op port (such as SSR), warns and returns a closed non-spawning handle.
+    Invalid pool sizing or ``serializer`` parameters, as well as conflicting
+    ``serializer`` values for an existing ``shared=True`` handle in the same
+    ``RenderContext``, raise ``ValueError``.
 
     Args:
         max_workers: Maximum concurrent dedicated worker slots. Defaults to
@@ -469,18 +474,13 @@ def use_worker_executor(
     Returns:
         A :class:`WorkerPoolExecutor` handle bound to the component lifecycle.
 
-    Raises:
-        ValueError: If pool sizing or ``serializer`` parameters are invalid, or
-            if another active ``shared=True`` handle in this ``RenderContext``
-            uses a different ``serializer``.
-
     """
     from webcompy.worker._executor import WorkerPoolExecutor, _validate_serializer
 
     validated_serializer = _validate_serializer(serializer)
     port = inject(WORKER_PORT_KEY, default=None)
     if port is None:
-        warnings.warn(_NO_PORT_WORKER_MSG, UserWarning, stacklevel=2)
+        warnings.warn(_NO_PORT_EXECUTOR_MSG, UserWarning, stacklevel=2)
         return WorkerPoolExecutor._ssr_handle(
             max_workers=max_workers,
             min_workers=min_workers,
@@ -488,7 +488,7 @@ def use_worker_executor(
             serializer=validated_serializer,
         )
     if not is_live_client() and getattr(port, "noop", False):
-        warnings.warn(_SSR_WORKER_MSG, UserWarning, stacklevel=2)
+        warnings.warn(_SSR_EXECUTOR_MSG, UserWarning, stacklevel=2)
         return WorkerPoolExecutor._ssr_handle(
             max_workers=max_workers,
             min_workers=min_workers,
@@ -498,26 +498,23 @@ def use_worker_executor(
 
     pool = inject(_WORKER_CLIENT_POOL_KEY, default=None)
     if isinstance(pool, _WorkerClientPool):
-        try:
-            executor = (
-                pool.acquire_shared_executor(
-                    port,
-                    max_workers=max_workers,
-                    min_workers=min_workers,
-                    idle_timeout=idle_timeout,
-                    serializer=validated_serializer,
-                )
-                if shared
-                else pool.acquire_dedicated_executor(
-                    port,
-                    max_workers=max_workers,
-                    min_workers=min_workers,
-                    idle_timeout=idle_timeout,
-                    serializer=validated_serializer,
-                )
+        executor = (
+            pool.acquire_shared_executor(
+                port,
+                max_workers=max_workers,
+                min_workers=min_workers,
+                idle_timeout=idle_timeout,
+                serializer=validated_serializer,
             )
-        except ValueError:
-            raise
+            if shared
+            else pool.acquire_dedicated_executor(
+                port,
+                max_workers=max_workers,
+                min_workers=min_workers,
+                idle_timeout=idle_timeout,
+                serializer=validated_serializer,
+            )
+        )
     else:
         executor = WorkerPoolExecutor(
             max_workers=max_workers,

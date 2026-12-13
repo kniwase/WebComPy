@@ -1763,7 +1763,7 @@ Key: `webcompy.worker._composable:use_worker_executor` · Exports: `from webcomp
 
 Acquire a `WorkerPoolExecutor` bound to the active component lifecycle.
 
-Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle.
+Inside a live-client context (or under an in-process test port), resolves `WORKER_PORT_KEY` from the active `RenderContext`. When `shared=True` (default), sibling components in the same `RenderContext` share a reference-counted pool whose lease releases on unmount and closes once every caller unmounts or when `RenderContext.dispose()` runs. When `shared=False`, a dedicated pool is created for the caller and shut down synchronously on component destruction. Outside live-client contexts with a no-op port (such as SSR), warns and returns a closed non-spawning handle. Invalid pool sizing or `serializer` parameters, as well as conflicting `serializer` values for an existing `shared=True` handle in the same `RenderContext`, raise `ValueError`.
 
 **Args:**
 
@@ -1774,10 +1774,6 @@ Inside a live-client context (or under an in-process test port), resolves `WORKE
 - `shared`: Whether to share a ref-counted pool across components in the same `RenderContext` (default `True`).
 
 **Returns:** A `WorkerPoolExecutor` handle bound to the component lifecycle.
-
-**Raises:**
-
-- `ValueError`: If pool sizing or `serializer` parameters are invalid, or if another active `shared=True` handle in this `RenderContext` uses a different `serializer`.
 
 ### WebWorker
 

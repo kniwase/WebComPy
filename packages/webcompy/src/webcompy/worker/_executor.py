@@ -25,7 +25,7 @@ from webcompy.worker._executor_worker import (
     executor_worker,
 )
 from webcompy.worker._peer import _PeerClientPool
-from webcompy.worker._pool import _PoolTask, _WorkerPool
+from webcompy.worker._pool import _PoolTask, _validate_pool_params, _WorkerPool
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -462,19 +462,12 @@ class WorkerPoolExecutor:
     ) -> WorkerPoolExecutor:
         validated_serializer = _validate_serializer(serializer)
         resolved_max = _default_max_workers() if max_workers is None else max_workers
-        if isinstance(resolved_max, bool) or not isinstance(resolved_max, int) or resolved_max < 1:
-            raise ValueError(f"max_workers must be a positive integer, got {resolved_max!r}")
-        if isinstance(min_workers, bool) or not isinstance(min_workers, int) or min_workers < 0:
-            raise ValueError(f"min_workers must be >= 0, got {min_workers!r}")
-        if min_workers > resolved_max:
-            raise ValueError(f"min_workers ({min_workers}) cannot exceed max_workers ({resolved_max})")
-        if idle_timeout is not None and (isinstance(idle_timeout, bool) or idle_timeout < 0):
-            raise ValueError(f"idle_timeout must be >= 0 or None, got {idle_timeout!r}")
+        resolved_idle = _validate_pool_params(resolved_max, min_workers, idle_timeout)
         handle = object.__new__(cls)
         handle._init_handle_state(
             max_workers=resolved_max,
             min_workers=min_workers,
-            idle_timeout=idle_timeout,
+            idle_timeout=resolved_idle,
             serializer=validated_serializer,
             pool=None,
             closed=True,
@@ -672,7 +665,7 @@ class WorkerPoolExecutor:
             try:
                 _fill()
                 while window:
-                    fut = window.popleft()
+                    fut = window[0]
                     remaining: float | None = None
                     if deadline is not None:
                         remaining = deadline - asyncio.get_running_loop().time()
@@ -683,6 +676,7 @@ class WorkerPoolExecutor:
                         value = await fut.result(timeout=remaining)
                     except TimeoutError:
                         raise TimeoutError(f"Executor map() did not complete within {timeout}s timeout") from None
+                    window.popleft()
                     _fill()
                     yield value
             finally:

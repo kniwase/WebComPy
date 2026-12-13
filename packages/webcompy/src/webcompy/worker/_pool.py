@@ -49,6 +49,22 @@ class _PoolTask:
     slot: _PoolSlot | None = field(default=None, repr=False)
 
 
+def _validate_pool_params(
+    max_workers: int,
+    min_workers: int,
+    idle_timeout: float | None,
+) -> float | None:
+    if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+        raise ValueError(f"max_workers must be a positive integer, got {max_workers!r}")
+    if isinstance(min_workers, bool) or not isinstance(min_workers, int) or min_workers < 0:
+        raise ValueError(f"min_workers must be >= 0, got {min_workers!r}")
+    if min_workers > max_workers:
+        raise ValueError(f"min_workers ({min_workers}) cannot exceed max_workers ({max_workers})")
+    if idle_timeout is not None and (isinstance(idle_timeout, bool) or idle_timeout < 0):
+        raise ValueError(f"idle_timeout must be >= 0 or None, got {idle_timeout!r}")
+    return float(idle_timeout) if idle_timeout is not None else None
+
+
 class _WorkerPool:
     """Exclusive per-slot dedicated worker pool with lazy scale-up and idle reclamation."""
 
@@ -63,19 +79,12 @@ class _WorkerPool:
         client_pool: Any = None,
         peer_pool: Any = None,
     ) -> None:
-        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
-            raise ValueError(f"max_workers must be a positive integer, got {max_workers!r}")
-        if isinstance(min_workers, bool) or not isinstance(min_workers, int) or min_workers < 0:
-            raise ValueError(f"min_workers must be >= 0, got {min_workers!r}")
-        if min_workers > max_workers:
-            raise ValueError(f"min_workers ({min_workers}) cannot exceed max_workers ({max_workers})")
-        if idle_timeout is not None and (isinstance(idle_timeout, bool) or idle_timeout < 0):
-            raise ValueError(f"idle_timeout must be >= 0 or None, got {idle_timeout!r}")
+        resolved_idle_timeout = _validate_pool_params(max_workers, min_workers, idle_timeout)
 
         self._worker = worker
         self._max_workers = max_workers
         self._min_workers = min_workers
-        self._idle_timeout = float(idle_timeout) if idle_timeout is not None else None
+        self._idle_timeout = resolved_idle_timeout
         self._port = port
         self._client_pool = client_pool
         self._peer_pool = peer_pool

@@ -364,6 +364,27 @@ class TestWorkerPoolExecutorCore:
             with pytest.raises(TimeoutError):
                 _ = [v async for v in ex.map(_sleep_and_return, ["late"], [0.2], timeout=0.02)]
 
+            blockers = [ex.submit(_sleep_and_return, f"b{i}", 0.12) for i in range(ex.max_workers)]
+            await asyncio.sleep(0.01)
+            orig_submit = ex.submit
+            mapped_futures = []
+
+            def _recording_submit(fn, *args, **kwargs):
+                fut = orig_submit(fn, *args, **kwargs)
+                mapped_futures.append(fut)
+                return fut
+
+            ex.__dict__["submit"] = _recording_submit
+            try:
+                with pytest.raises(TimeoutError):
+                    _ = [v async for v in ex.map(_square, [5], ordered=True, timeout=0.0)]
+            finally:
+                ex.__dict__.pop("submit", None)
+            assert len(mapped_futures) == 1
+            with pytest.raises(asyncio.CancelledError):
+                await mapped_futures[0].result()
+            await asyncio.gather(*(b.result() for b in blockers))
+
 
 class TestWorkerExecutorCompositionAndPeers:
     @pytest.mark.asyncio
@@ -444,6 +465,10 @@ class TestWorkerExecutorCompositionAndPeers:
                 client_pool = captured["pool"]
                 assert isinstance(client_pool, _WorkerClientPool)
                 client_pool.acquire_shared_executor(port, serializer="pickle")
+            with pytest.raises(ValueError, match="max_workers"):
+                client_pool.acquire_shared_executor(port, max_workers=0)
+            with pytest.raises(ValueError, match="idle_timeout"):
+                client_pool.acquire_shared_executor(port, idle_timeout=-1)
 
             assert show_ded is not None
             show_ded.value = False
@@ -498,7 +523,9 @@ class TestWorkerExecutorCompositionAndPeers:
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     ex = use_worker_executor(max_workers=2)
-                assert any(issubclass(w.category, UserWarning) for w in caught)
+                assert any(
+                    issubclass(w.category, UserWarning) and "use_worker_executor" in str(w.message) for w in caught
+                )
                 assert ex.closed is True
                 with pytest.raises(RpcError, match="shut down"):
                     ex.submit(_square, 2)
