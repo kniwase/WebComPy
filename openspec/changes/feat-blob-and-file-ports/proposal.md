@@ -24,7 +24,7 @@ WebComPy's Local-First scientific computing and data tooling workflows transfer 
 - **Absorb synchronous `dragover` / `drop` `preventDefault` in `RemoteDOMNode` (`ports/_remote/_dom.py`)**:
   - Automatically set `EVENT_FLAG_PREVENT_DEFAULT` when registering `dragover` or `drop` listeners on `RemoteDOMNode` so the MicroPython main-thread renderer suppresses default browser file navigation synchronously without modifying Track 1 Change 6 internals.
 - **Create `webcompy.files` public package with PEP 562 lazy top-level re-exports**:
-  - Export `BufferLike`, `LocalFile` (including `LocalFile.from_bytes` and `LocalFile.from_text` test factories), `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, and `download_text` from `webcompy.files` and lazily from `webcompy`.
+  - Export `BufferLike`, `LocalFile` (including `LocalFile.from_bytes` and `LocalFile.from_text` test factories), `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, and `download_text` from `webcompy.files`, and lazily re-export the 6 runtime symbols (`LocalFile`, `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, `download_text`) from `webcompy`.
 - **Dogfood in `worker_matplotlib` demo and browser probes**:
   - Replace Base64 Data URL encoding in `docs_app/static/_demos/worker_matplotlib/app.py` with `use_blob_url` and add a PNG download action via `download_bytes`, backed by PyScript browser probes and Playwright E2E coverage.
 

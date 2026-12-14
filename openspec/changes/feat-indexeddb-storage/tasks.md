@@ -17,7 +17,7 @@
 
 - [ ] 3.1 Create `packages/webcompy/src/webcompy/storage/_indexed_db.py` implementing `get_indexed_db_port()`, `IndexedDBState[T]` (`value`, `ready`, `saving`, `error`, `save()`, `remove()`, `reload()`), and `use_indexed_db()` with `transfer-codec` default serialization, custom `encode`/`decode` validation, generation-guarded initial load protection, serialized latest-value write coalescing, and `AsyncSchedulerPort.schedule(..., render=False)` scheduling.
 - [ ] 3.2 Export `IndexedDBState`, `StorageQuotaError`, `get_indexed_db_port`, and `use_indexed_db` from `webcompy/storage/__init__.py` and lazily via PEP 562 in `packages/webcompy/src/webcompy/__init__.py`.
-- [ ] 3.3 Add CPython unit tests for `use_indexed_db` covering initial load hydration, early user write winning over delayed initial `get()`, 10-burst mutation coalescing into minimal `put()` calls, `auto_save=False` manual `save()`, `remove()` resetting to `default` without echo write-back, `reload()`, corrupted payload recovery, `StorageQuotaError` surfacing on `state.error`, SSR no-op behavior, and non-blocking `await_pending(only_render=True)`.
+- [ ] 3.3 Add CPython unit tests for `use_indexed_db` covering initial load hydration, early user write winning over delayed initial `get()`, 10-burst mutation coalescing into minimal `put()` calls, pre-unmount `dirty_pending` final flush and post-unmount listener detachment, `auto_save=False` manual `save()`, `remove()` resetting to `default` without echo write-back, `reload()`, corrupted payload recovery, `StorageQuotaError` surfacing on `state.error`, SSR no-op behavior, and non-blocking `await_pending(only_render=True)`.
 
 ## 4. Browser Probes, Documentation, and CI Guardrails
 
