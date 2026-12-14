@@ -4,9 +4,11 @@ from tempfile import TemporaryDirectory
 
 import docs_app.app as app_module
 from docs_app._llms import build_llms_static_routes
+from webcompy_cli._runtime_downloader import download_pyscript_bundle
 from webcompy_cli._utils import get_webcompy_packge_dir
 from webcompy_cli._wheel_builder import make_mpy_renderer_zip
 from webcompy_cli.config import LockfileSyncConfig, StaticRoute, WebComPyBuildConfig, WebComPyServerConfig
+from webcompy_server._html import PYSCRIPT_VERSION
 
 _HYBRID_DEMO_WORKER_BOOTSTRAP = (
     "import sys\n"
@@ -25,6 +27,17 @@ def _build_hybrid_demo_mpy_zip_bytes() -> bytes:
         return zip_path.read_bytes()
 
 
+@lru_cache(maxsize=2)
+def _load_hybrid_demo_micropython_asset(rel_path: str) -> bytes:
+    bundle = download_pyscript_bundle(
+        PYSCRIPT_VERSION,
+        Path(__file__).parent / ".webcompy_modules",
+        include_micropython=True,
+    )
+    asset_path, _ = bundle[rel_path]
+    return asset_path.read_bytes()
+
+
 def _build_docs_static_routes() -> list[StaticRoute]:
     return [
         *build_llms_static_routes(),
@@ -32,6 +45,18 @@ def _build_docs_static_routes() -> list[StaticRoute]:
             path="/_demos/hybrid_runtime/webcompy_mpy.zip",
             handler=_build_hybrid_demo_mpy_zip_bytes,
             media_type="application/zip",
+            cache_control="public, max-age=300, must-revalidate",
+        ),
+        StaticRoute(
+            path="/_demos/hybrid_runtime/micropython/micropython.mjs",
+            handler=lambda: _load_hybrid_demo_micropython_asset("micropython/micropython.mjs"),
+            media_type="application/javascript; charset=utf-8",
+            cache_control="public, max-age=300, must-revalidate",
+        ),
+        StaticRoute(
+            path="/_demos/hybrid_runtime/micropython/micropython.wasm",
+            handler=lambda: _load_hybrid_demo_micropython_asset("micropython/micropython.wasm"),
+            media_type="application/wasm",
             cache_control="public, max-age=300, must-revalidate",
         ),
         StaticRoute(

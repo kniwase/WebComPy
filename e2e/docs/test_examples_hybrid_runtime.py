@@ -10,7 +10,17 @@ _WORKER_TIMEOUT = 90_000
 
 def test_examples_hybrid_runtime_boots_mpy_and_p2p_workers(page, docs_page_on, assert_no_console_errors):
     failed_requests: list[str] = []
+    external_requests: list[str] = []
     page.on("requestfailed", lambda req: failed_requests.append(req.url))
+    page.on(
+        "request",
+        lambda req: (
+            external_requests.append(req.url)
+            if req.url.startswith(("http://", "https://"))
+            and not req.url.startswith(("http://localhost:", "http://127.0.0.1:"))
+            else None
+        ),
+    )
 
     docs_page_on("/documents/examples/hybrid-runtime")
     assert page.title() == "Hybrid Runtime Showcase - WebComPy Docs"
@@ -35,6 +45,7 @@ def test_examples_hybrid_runtime_boots_mpy_and_p2p_workers(page, docs_page_on, a
     expect(frame.locator("#hybrid-inspector-status")).to_contain_text("Notes length:")
 
     assert not [url for url in failed_requests if "/_demos/hybrid_runtime/" in url or "/_webcompy-" in url]
+    assert not external_requests, f"Unexpected external CDN requests: {external_requests}"
     expect(frame.get_by_text("Traceback")).to_have_count(0)
 
 

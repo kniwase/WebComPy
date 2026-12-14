@@ -1163,4 +1163,6 @@ def test_docs_app_defaults_to_pyodide_with_hybrid_demo_routes():
     routes = config.static_routes() if callable(config.static_routes) else []
     route_paths = {r.path for r in routes}
     assert "/_demos/hybrid_runtime/webcompy_mpy.zip" in route_paths
+    assert "/_demos/hybrid_runtime/micropython/micropython.mjs" in route_paths
+    assert "/_demos/hybrid_runtime/micropython/micropython.wasm" in route_paths
     assert "/_demos/hybrid_runtime/_wc_app_worker.py" in route_paths

@@ -183,13 +183,13 @@ All primary `e2e/docs/` test groups (`docs-home`, `docs-documents`, `docs-demos`
 
 ### Requirement: Docs E2E regression tests shall isolate direct flows, verify visible state transitions, and enforce performance and zero-404 gates
 
-Production hybrid-runtime docs E2E tests in `e2e/docs/test_docs_app_hybrid_mode.py` SHALL:
+Experimental hybrid-runtime docs E2E tests in `e2e/docs/test_docs_app_hybrid_mode.py` (`docs-hybrid` group) SHALL:
 1. Verify direct push navigation scroll resets (`window.scrollY === 0`) from both bottom pager links and mid-page sidebar links, as well as `popstate` scroll restoration on Back, in isolated flows that do not depend on prior TOC anchor clicks.
 2. Assert visible UI state transitions and reversion for interactive controls (e.g. `CodeBlock` copy button transitioning `"Copy"` -> `"Copied"` with `data-copied="true"` and `aria-label="Copied to clipboard"`, then reverting to `"Copy"`), rather than merely asserting click dispatch.
 3. Enforce zero HTTP `>= 400` responses (including `/favicon.ico`) and zero console errors on normal navigation flows, plus an explicit worker-failure test asserting visible `[data-wc-timeout]` / `[data-wc-reload]` UI and accessible `[data-wc-substatus]` (`aria-hidden` removed).
 4. Enforce a large-DOM main-thread Long Task performance gate (`maxLongTaskMs < 1000`) on `/documents/api/server-and-cli/` via `PerformanceObserver({type: "longtask", buffered: true})`.
 
-#### Scenario: Isolated direct push navigation, large-DOM Long Task budget, and zero-404 checks pass in prod and static modes
-- **WHEN** `e2e/docs/test_docs_app_hybrid_mode.py` executes against both `prod` and `static` serving modes
+#### Scenario: Isolated direct push navigation, large-DOM Long Task budget, and zero-404 checks pass in docs-hybrid static mode
+- **WHEN** `e2e/docs/test_docs_app_hybrid_mode.py` executes in the `docs-hybrid` group (`WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`, `static` serving mode)
 - **THEN** direct pager and sidebar navigations from `/documents/advanced/i18n/` SHALL reset `window.scrollY` to `0`, `go_back()` SHALL restore the prior scroll offset, `/documents/api/server-and-cli/` SHALL stay under the `1000ms` max Long Task gate, and zero HTTP `>= 400` responses (including `/favicon.ico`) SHALL occur
 

@@ -1,6 +1,6 @@
 ---
 title: Hybrid Runtime Mode
-description: Opt into MicroPython main-thread rendering paired with a Dedicated Pyodide App Worker for sub-300 ms interactive startup, strict-CSP compliance, and COOP/COEP-free deployment.
+description: Experimental opt-in MicroPython main-thread rendering paired with a Dedicated Pyodide App Worker, strict-CSP compliance, and COOP/COEP-free deployment.
 ---
 
 # Hybrid Runtime Mode (Experimental)

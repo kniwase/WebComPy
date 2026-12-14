@@ -8,7 +8,7 @@ from e2e.docs.conftest import _wait_for_demo_iframe
 pytestmark = pytest.mark.e2e
 
 
-def test_docs_app_pyodide_override_smoke(docs_app_page, docs_page_on, assert_no_console_errors):
+def test_docs_app_pyodide_default_smoke(docs_app_page, docs_page_on, assert_no_console_errors):
     page = docs_app_page
     expect(page.locator('script[type="py"][config]')).to_have_count(1)
     expect(page.locator('script[type="mpy"][config]')).to_have_count(0)

@@ -879,12 +879,13 @@
         document.body.appendChild(manifestScript);
 
         const mpyZipUrl = parentMpyZip || "/_demos/hybrid_runtime/webcompy_mpy.zip";
+        const mpyInterpreterUrl = isSafeLocalRuntimeUrl(parentMpyInterpreter)
+          ? parentMpyInterpreter
+          : "/_demos/hybrid_runtime/micropython/micropython.mjs";
         const mpyConfig = {
           files: { [mpyZipUrl]: "./*" },
+          interpreter: mpyInterpreterUrl,
         };
-        if (isSafeLocalRuntimeUrl(parentMpyInterpreter)) {
-          mpyConfig.interpreter = parentMpyInterpreter;
-        }
         const mpyScript = document.createElement("script");
         mpyScript.type = "mpy";
         mpyScript.setAttribute("config", JSON.stringify(mpyConfig));
