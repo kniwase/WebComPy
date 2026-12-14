@@ -7,23 +7,29 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from webcompy.ports._async_scheduler import AsyncSchedulerPort
+    from webcompy.ports._blob_url import BlobUrlPort
     from webcompy.ports._cookie import CookiePort
     from webcompy.ports._custom_element import CustomElementPort
     from webcompy.ports._dom import BoundingClientRect, DOMNode, DOMNodeList, DOMPort
+    from webcompy.ports._download import DownloadPort
     from webcompy.ports._event_source import EventSourcePort
     from webcompy.ports._fetch import FetchPort, FetchStream, Response
     from webcompy.ports._ffi import FFIPort
+    from webcompy.ports._file import FilePort
     from webcompy.ports._history import HistoryPort
     from webcompy.ports._host import HostPort
     from webcompy.ports._keys import (
         ASYNC_SCHEDULER_PORT_KEY,
+        BLOB_URL_PORT_KEY,
         COOKIE_PORT_KEY,
         CUSTOM_ELEMENT_PORT_KEY,
         DOM_PORT_KEY,
+        DOWNLOAD_PORT_KEY,
         EVENT_SOURCE_PORT_KEY,
         FETCH_MIDDLEWARE_KEY,
         FETCH_PORT_KEY,
         FFI_PORT_KEY,
+        FILE_PORT_KEY,
         HISTORY_PORT_KEY,
         HOST_PORT_KEY,
         MARKDOWN_PORT_KEY,
@@ -52,13 +58,16 @@ if TYPE_CHECKING:
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ASYNC_SCHEDULER_PORT_KEY": ("._keys", "ASYNC_SCHEDULER_PORT_KEY"),
+    "BLOB_URL_PORT_KEY": ("._keys", "BLOB_URL_PORT_KEY"),
     "COOKIE_PORT_KEY": ("._keys", "COOKIE_PORT_KEY"),
     "CUSTOM_ELEMENT_PORT_KEY": ("._keys", "CUSTOM_ELEMENT_PORT_KEY"),
     "DOM_PORT_KEY": ("._keys", "DOM_PORT_KEY"),
+    "DOWNLOAD_PORT_KEY": ("._keys", "DOWNLOAD_PORT_KEY"),
     "EVENT_SOURCE_PORT_KEY": ("._keys", "EVENT_SOURCE_PORT_KEY"),
     "FETCH_MIDDLEWARE_KEY": ("._keys", "FETCH_MIDDLEWARE_KEY"),
     "FETCH_PORT_KEY": ("._keys", "FETCH_PORT_KEY"),
     "FFI_PORT_KEY": ("._keys", "FFI_PORT_KEY"),
+    "FILE_PORT_KEY": ("._keys", "FILE_PORT_KEY"),
     "HISTORY_PORT_KEY": ("._keys", "HISTORY_PORT_KEY"),
     "HOST_PORT_KEY": ("._keys", "HOST_PORT_KEY"),
     "MARKDOWN_PORT_KEY": ("._keys", "MARKDOWN_PORT_KEY"),
@@ -69,12 +78,14 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "WEBSOCKET_PORT_KEY": ("._keys", "WEBSOCKET_PORT_KEY"),
     "WORKER_PORT_KEY": ("._keys", "WORKER_PORT_KEY"),
     "AsyncSchedulerPort": ("._async_scheduler", "AsyncSchedulerPort"),
+    "BlobUrlPort": ("._blob_url", "BlobUrlPort"),
     "BoundingClientRect": ("._dom", "BoundingClientRect"),
     "CookiePort": ("._cookie", "CookiePort"),
     "CustomElementPort": ("._custom_element", "CustomElementPort"),
     "DOMNode": ("._dom", "DOMNode"),
     "DOMNodeList": ("._dom", "DOMNodeList"),
     "DOMPort": ("._dom", "DOMPort"),
+    "DownloadPort": ("._download", "DownloadPort"),
     "EventSourcePort": ("._event_source", "EventSourcePort"),
     "FFIPort": ("._ffi", "FFIPort"),
     "FetchMiddleware": ("._middleware", "FetchMiddleware"),
@@ -83,6 +94,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "FetchPort": ("._fetch", "FetchPort"),
     "FetchRequest": ("._middleware", "FetchRequest"),
     "FetchStream": ("._fetch", "FetchStream"),
+    "FilePort": ("._file", "FilePort"),
     "HistoryPort": ("._history", "HistoryPort"),
     "HostPort": ("._host", "HostPort"),
     "InMemoryRemoteTransport": ("._remote", "InMemoryRemoteTransport"),
@@ -122,13 +134,16 @@ def __dir__() -> list[str]:
 
 __all__ = [
     "ASYNC_SCHEDULER_PORT_KEY",
+    "BLOB_URL_PORT_KEY",
     "COOKIE_PORT_KEY",
     "CUSTOM_ELEMENT_PORT_KEY",
     "DOM_PORT_KEY",
+    "DOWNLOAD_PORT_KEY",
     "EVENT_SOURCE_PORT_KEY",
     "FETCH_MIDDLEWARE_KEY",
     "FETCH_PORT_KEY",
     "FFI_PORT_KEY",
+    "FILE_PORT_KEY",
     "HISTORY_PORT_KEY",
     "HOST_PORT_KEY",
     "MARKDOWN_PORT_KEY",
@@ -139,12 +154,14 @@ __all__ = [
     "WEBSOCKET_PORT_KEY",
     "WORKER_PORT_KEY",
     "AsyncSchedulerPort",
+    "BlobUrlPort",
     "BoundingClientRect",
     "CookiePort",
     "CustomElementPort",
     "DOMNode",
     "DOMNodeList",
     "DOMPort",
+    "DownloadPort",
     "EventSourcePort",
     "FFIPort",
     "FetchMiddleware",
@@ -153,6 +170,7 @@ __all__ = [
     "FetchPort",
     "FetchRequest",
     "FetchStream",
+    "FilePort",
     "HistoryPort",
     "HostPort",
     "InMemoryRemoteTransport",

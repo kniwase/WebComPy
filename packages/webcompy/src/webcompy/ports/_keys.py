@@ -8,12 +8,15 @@ from webcompy.di import InjectKey
 
 if TYPE_CHECKING:
     from webcompy.ports._async_scheduler import AsyncSchedulerPort
+    from webcompy.ports._blob_url import BlobUrlPort
     from webcompy.ports._cookie import CookiePort
     from webcompy.ports._custom_element import CustomElementPort
     from webcompy.ports._dom import DOMPort
+    from webcompy.ports._download import DownloadPort
     from webcompy.ports._event_source import EventSourcePort
     from webcompy.ports._fetch import FetchPort
     from webcompy.ports._ffi import FFIPort
+    from webcompy.ports._file import FilePort
     from webcompy.ports._history import HistoryPort
     from webcompy.ports._host import HostPort
     from webcompy.ports._markdown import MarkdownPort
@@ -59,3 +62,9 @@ WORKER_PORT_KEY: InjectKey[WorkerPort] = InjectKey("webcompy-port-worker")
 """Injection key for the ``WorkerPort`` implementation."""
 FETCH_MIDDLEWARE_KEY: InjectKey[FetchMiddlewareRegistry] = InjectKey("webcompy-fetch-middleware")
 """Injection key for the per-context ``FetchMiddlewareRegistry``."""
+BLOB_URL_PORT_KEY: InjectKey[BlobUrlPort] = InjectKey("webcompy-port-blob-url")
+"""Injection key for the ``BlobUrlPort`` implementation."""
+FILE_PORT_KEY: InjectKey[FilePort] = InjectKey("webcompy-port-file")
+"""Injection key for the ``FilePort`` implementation."""
+DOWNLOAD_PORT_KEY: InjectKey[DownloadPort] = InjectKey("webcompy-port-download")
+"""Injection key for the ``DownloadPort`` implementation."""
