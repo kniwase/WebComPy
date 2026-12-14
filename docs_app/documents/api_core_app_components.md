@@ -6,7 +6,7 @@ description: API reference for webcompy.app, webcompy.components, webcompy.plugi
 # App & Components API
 
 <!-- author:start:intro -->
-API reference for application lifecycle (`webcompy.app`), component definitions and hooks (`webcompy.components`), plugin registration (`webcompy.plugin`), exceptions (`webcompy.exception`), and helpers (`webcompy.utils`).
+API reference for application lifecycle (`webcompy.app`, including `WorkerAppRenderContext` for [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)), component definitions and hooks (`webcompy.components`), plugin registration (`webcompy.plugin`), exceptions (`webcompy.exception`), and helpers (`webcompy.utils`, including `is_live_client()`).
 <!-- author:end:intro -->
 
 <!-- generated:start -->

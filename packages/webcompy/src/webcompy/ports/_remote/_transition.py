@@ -103,7 +103,11 @@ class RemoteTransitionPort(TransitionPort):
         """
         cb = self._raf_callbacks.pop(req_id, None)
         if cb is not None and not self._disposed:
-            cb()
+            try:
+                cb()
+            finally:
+                if self._dom_port is not None:
+                    self._dom_port.flush()
 
     def schedule_timeout(
         self,

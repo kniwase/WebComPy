@@ -62,10 +62,11 @@ declare -A E2E_GROUPS=(
 # Docs groups are static-only in CI, except docs-documents (prod + static)
 declare -A DOCS_GROUPS=(
   ["docs-home"]="e2e/docs/test_home.py e2e/docs/test_examples_hello_world.py"
-  ["docs-documents"]="e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py"
+  ["docs-documents"]="e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_hybrid_runtime.py e2e/docs/test_docs_app_hybrid_mode.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py"
   ["docs-demos"]="e2e/docs/test_examples_todo.py e2e/docs/test_examples_forms.py e2e/docs/test_examples_routing.py e2e/docs/test_examples_storage_sync.py e2e/docs/test_examples_transition.py e2e/docs/test_examples_teleport.py e2e/docs/test_examples_i18n_playground.py e2e/docs/test_demo_navigation.py"
   ["docs-matplotlib"]="e2e/docs/test_examples_matplotlib.py e2e/docs/test_examples_worker_matplotlib.py"
-  ["docs-fetch"]="e2e/docs/test_examples_http_fetch.py e2e/docs/test_examples_fetch_middleware.py e2e/docs/test_examples_rpc_middleware.py e2e/docs/test_examples_web_workers.py"
+  ["docs-fetch"]="e2e/docs/test_examples_http_fetch.py e2e/docs/test_examples_fetch_middleware.py e2e/docs/test_examples_rpc_middleware.py e2e/docs/test_examples_web_workers.py e2e/docs/test_examples_hybrid_runtime.py"
+  ["docs-pyodide"]="e2e/docs/test_docs_app_pyodide_smoke.py"
 )
 
 SERVING_MODES=("prod" "static")
@@ -407,6 +408,9 @@ _run_single_bg() {
   if [[ "$group_name" == docs-* ]]; then
     env_args+=("DOCS_E2E_TMP_DIR=$task_tmp_dir")
     env_args+=("DOCS_E2E_SERVER_LOG=$task_tmp_dir/server.log")
+    if [[ "$group_name" == "docs-pyodide" ]]; then
+      env_args+=("WEBCOMPY_DOCS_RUNTIME_MODE=pyodide")
+    fi
   elif [[ "$group_name" == runtime-local ]]; then
     env_args+=("RUNTIME_LOCAL_TMP_DIR=$task_tmp_dir")
   elif [[ "$group_name" == standalone ]]; then
@@ -551,6 +555,9 @@ else
     if [[ "$group_name" == docs-* ]]; then
       env_args+=("DOCS_E2E_TMP_DIR=$task_tmp_dir")
       env_args+=("DOCS_E2E_SERVER_LOG=$task_tmp_dir/server.log")
+      if [[ "$group_name" == "docs-pyodide" ]]; then
+        env_args+=("WEBCOMPY_DOCS_RUNTIME_MODE=pyodide")
+      fi
     elif [[ "$group_name" == runtime-local ]]; then
       env_args+=("RUNTIME_LOCAL_TMP_DIR=$task_tmp_dir")
     elif [[ "$group_name" == standalone ]]; then

@@ -330,6 +330,60 @@ def test_basic_and_advanced_split_policy_pairs_are_reciprocal() -> None:
             "web_workers.md",
             "/documents/advanced/web-workers",
         ),
+        (
+            "web_workers.md",
+            "/documents/advanced/web-workers",
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+        ),
+        (
+            "loading_screen.md",
+            "/documents/advanced/loading-screen",
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+        ),
+        (
+            "hydration_and_transfer.md",
+            "/documents/advanced/hydration-and-transfer",
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+        ),
+        (
+            "server_project_configuration.md",
+            "/documents/server/project-configuration",
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+        ),
+        (
+            "server_serving_modes.md",
+            "/documents/server/serving-modes",
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+        ),
+        (
+            "server_testing.md",
+            "/documents/server/testing",
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+        ),
+        (
+            "hybrid_runtime.md",
+            "/documents/advanced/hybrid-runtime",
+            "example_hybrid_runtime.md",
+            "/documents/examples/hybrid-runtime",
+        ),
+        (
+            "example_web_workers.md",
+            "/documents/examples/web-workers",
+            "example_hybrid_runtime.md",
+            "/documents/examples/hybrid-runtime",
+        ),
+        (
+            "example_worker_matplotlib.md",
+            "/documents/examples/worker-matplotlib",
+            "example_hybrid_runtime.md",
+            "/documents/examples/hybrid-runtime",
+        ),
     ]
     by_file: dict[str, set[str]] = {}
     for name, _lineno, target in _body_link_targets():

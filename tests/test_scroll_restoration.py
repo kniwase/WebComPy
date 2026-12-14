@@ -452,3 +452,113 @@ class TestScrollWithAsyncRouterView:
 
             assert result.find_by_attribute("data-testid", "page-a") is not None
             assert window.scroll_calls == [(0, 1200)]
+
+
+class TestRemoteScrollAndHistory:
+    def test_remote_scroll_push_resets_to_top_and_popstate_restores_across_trailing_slash(self):
+        import json
+
+        from webcompy.ports._remote._dom import RemoteDOMPort
+        from webcompy.ports._remote._history import RemoteHistoryPort
+        from webcompy.router._scroll import RemoteScrollManager
+
+        sent: list[dict[str, object]] = []
+
+        class _FakeTransport:
+            def send_control(self, msg: dict[str, object]) -> None:
+                sent.append(msg)
+
+        dom = RemoteDOMPort(_FakeTransport())
+        history = RemoteHistoryPort(
+            dom,
+            mode="history",
+            base_url="",
+            location={"pathname": "/documents/advanced/i18n/", "search": "", "hash": ""},
+        )
+        manager = RemoteScrollManager(dom, initial_scroll=(0, 3200))
+        history.set_scroll_manager(manager)
+
+        history.navigate("/documents/server/cli-reference", None)
+        dom.flush()
+        scroll_ops = [
+            json.loads(line)
+            for m in sent
+            if m.get("type") == "patch"
+            for line in str(m.get("jsonl", "")).splitlines()
+            if '"scroll_to"' in line
+        ]
+        assert any(op[0] == "scroll_to" and op[1] == 0 and op[2] == 0 for op in scroll_ops)
+
+        sent.clear()
+        manager.update_scroll(0, 0)
+        history.apply_popstate(pathname="/documents/advanced/i18n/", search="", hash_str="", state=None)
+        dom.flush()
+        pop_ops = [
+            json.loads(line)
+            for m in sent
+            if m.get("type") == "patch"
+            for line in str(m.get("jsonl", "")).splitlines()
+            if '"scroll_to"' in line
+        ]
+        assert any(op[0] == "scroll_to" and op[1] == 0 and op[2] == 3200 for op in pop_ops)
+
+    def test_remote_history_same_path_hash_popstate_does_not_overwrite_scroll(self):
+        import json
+
+        from webcompy.ports._remote._dom import RemoteDOMPort
+        from webcompy.ports._remote._history import RemoteHistoryPort
+        from webcompy.router._scroll import RemoteScrollManager
+
+        sent: list[dict[str, object]] = []
+
+        class _FakeTransport:
+            def send_control(self, msg: dict[str, object]) -> None:
+                sent.append(msg)
+
+        dom = RemoteDOMPort(_FakeTransport())
+        history = RemoteHistoryPort(
+            dom,
+            mode="history",
+            base_url="",
+            location={"pathname": "/documents/advanced/i18n/", "search": "", "hash": ""},
+        )
+        manager = RemoteScrollManager(dom, initial_scroll=(0, 0))
+        history.set_scroll_manager(manager)
+        dom.flush()
+        sent.clear()
+
+        manager.update_scroll(0, 631)
+        history.apply_popstate(pathname="/documents/advanced/i18n/", search="", hash_str="#setup", state=None)
+        dom.flush()
+        scroll_ops = [
+            json.loads(line)
+            for m in sent
+            if m.get("type") == "patch"
+            for line in str(m.get("jsonl", "")).splitlines()
+            if '"scroll_to"' in line
+        ]
+        assert scroll_ops == []
+
+    def test_remote_scroll_push_coalesces_scroll_to_into_dom_swap_batch(self):
+        import json
+
+        from webcompy.ports._remote._dom import RemoteDOMPort
+        from webcompy.router._scroll import RemoteScrollManager
+
+        sent: list[dict[str, object]] = []
+
+        class _FakeTransport:
+            def send_control(self, msg: dict[str, object]) -> None:
+                sent.append(msg)
+
+        dom = RemoteDOMPort(_FakeTransport())
+        manager = RemoteScrollManager(dom, initial_scroll=(0, 7976))
+        dom.flush()
+        sent.clear()
+
+        dom.emit(["tx", "s1", "CLI Reference"])
+        manager.on_push("/documents/advanced/i18n/", "/documents/server/cli-reference/")
+        patch_msgs = [m for m in sent if m.get("type") == "patch"]
+        assert len(patch_msgs) == 1
+        ops = [json.loads(line) for line in str(patch_msgs[0].get("jsonl", "")).splitlines()]
+        assert ops == [["tx", "s1", "CLI Reference"], ["scroll_to", 0, 0, 10, 1]]

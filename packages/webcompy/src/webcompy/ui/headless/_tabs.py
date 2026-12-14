@@ -215,6 +215,13 @@ def Tabs(context: ComponentContext[TabsProps]) -> Any:
         if hasattr(evt, "preventDefault"):
             evt.preventDefault()
 
+    _on_tablist_keydown.__webcompy_prevent_keys__ = (  # type: ignore[attr-defined]
+        {"key": "ArrowLeft"},
+        {"key": "ArrowRight"},
+        {"key": "Home"},
+        {"key": "End"},
+    )
+
     def _is_active(key: str) -> bool:
         return _current_key() == key
 

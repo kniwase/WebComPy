@@ -36,7 +36,9 @@ _NON_HEADING_SKIP_TAGS = frozenset(
 
 
 def _toc_href(current_path: str, heading_id: str) -> str:
-    path = current_path if current_path.startswith("/") else "/" + current_path
+    path = "/" + current_path.lstrip("/")
+    if path != "/" and not path.endswith("/"):
+        path += "/"
     return f"{path}#{heading_id}"
 
 

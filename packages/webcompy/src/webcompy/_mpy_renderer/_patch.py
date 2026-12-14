@@ -20,6 +20,13 @@ EVENT_FLAG_AT_TARGET_ONLY = 8
 _FILE_EVENT_TYPES = ("change", "drop")
 _HAS_FILES_EVENT_TYPES = ("dragenter", "dragover", "drop")
 _SCROLL_EVENT_TYPES = ("click", "submit")
+_KEYBOARD_EVENT_TYPES = ("keydown", "keyup", "keypress")
+_EDITABLE_TAGS = ("INPUT", "TEXTAREA", "SELECT")
+_FOCUSABLE_SELECTOR = (
+    "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),"
+    "textarea:not([disabled]),audio[controls],video[controls],"
+    "[contenteditable='true'],[tabindex]:not([tabindex='-1'])"
+)
 _NAMESPACE_URIS = {
     "svg": "http://www.w3.org/2000/svg",
     "math": "http://www.w3.org/1998/Math/MathML",
@@ -102,9 +109,9 @@ class PatchApplier:
         self._gate = gate
         self._js = gate.js_mod
         self._send_msg = send_msg
-        self._children_ids = dict(children_ids) if isinstance(children_ids, dict) else {}
-        self._parent_of = dict(parent_of) if isinstance(parent_of, dict) else {}
-        self._inert_ids = dict(inert_ids) if isinstance(inert_ids, dict) else {}
+        self._children_ids: dict = children_ids if children_ids is not None else {}  # type: ignore[assignment]
+        self._parent_of: dict = parent_of if parent_of is not None else {}  # type: ignore[assignment]
+        self._inert_ids: dict = inert_ids if inert_ids is not None else {}  # type: ignore[assignment]
         self._scroll_getter = scroll_getter
         self._post_with_files = post_with_files
         self._listeners_by_hid = {}
@@ -121,6 +128,9 @@ class PatchApplier:
         self._ce_microtask_proxies = []
         self._ce_cb_proxy = None
         self._applying_attr_nid = None
+        self._composing_nodes = {}
+        self._input_seq = {}
+        self._doc_comp_listeners = []
 
         if "__head__" not in self._children_ids:
             self._children_ids["__head__"] = []
@@ -130,6 +140,42 @@ class PatchApplier:
             body_el = _try_get(self._gate, doc, "body", None)
             if not is_js_nullish(body_el, self._js):
                 self._nodes["__body__"] = body_el
+        if not is_js_nullish(doc, self._js):
+            self._attach_composition_listeners()
+
+    def _attach_composition_listeners(self) -> None:
+        def _on_comp_start(event: object) -> None:
+            if self._disposed:
+                return
+            nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
+            if nid is not None:
+                self._composing_nodes[str(nid)] = True
+
+        def _on_comp_end(event: object) -> None:
+            if self._disposed:
+                return
+            nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
+            if nid is not None:
+                self._composing_nodes.pop(str(nid), None)
+
+        def _on_blur(event: object) -> None:
+            if self._disposed:
+                return
+            nid = self._resolve_node_id(_try_get(self._gate, event, "target", None))
+            if nid is not None:
+                self._composing_nodes.pop(str(nid), None)
+
+        for ev_name, fn in (
+            ("compositionstart", _on_comp_start),
+            ("compositionend", _on_comp_end),
+            ("blur", _on_blur),
+        ):
+            proxy = self._gate.create_proxy(fn)
+            try:
+                self._gate.safe_call(self._doc, "addEventListener", (ev_name, proxy, True))
+                self._doc_comp_listeners.append((ev_name, proxy))
+            except Exception:
+                self._gate.destroy_proxy(proxy)
 
     @property
     def errors(self) -> list:
@@ -228,13 +274,27 @@ class PatchApplier:
 
     def _cleanup_subtree(self, root_id: str, include_root: bool) -> None:
         ids = self._collect_subtree_ids(root_id, include_root)
+        discard_children = getattr(self._children_ids, "discard", None)
+        discard_parent = getattr(self._parent_of, "discard", None)
+        discard_nodes = getattr(self._nodes, "discard", None)
         for nid in ids:
             self._detach_node_listeners(nid)
             self._detach_ce_binding_for_node(nid)
-            self._children_ids.pop(nid, None)
-            self._parent_of.pop(nid, None)
+            self._composing_nodes.pop(nid, None)
+            self._input_seq.pop(nid, None)
+            if callable(discard_children):
+                discard_children(nid)
+            else:
+                self._children_ids.pop(nid, None)
+            if callable(discard_parent):
+                discard_parent(nid)
+            else:
+                self._parent_of.pop(nid, None)
             if nid not in ("__head__", "__body__", "__doc__", "__win__"):
-                self._nodes.pop(nid, None)
+                if callable(discard_nodes):
+                    discard_nodes(nid)
+                else:
+                    self._nodes.pop(nid, None)
         if not include_root:
             self._children_ids[root_id] = []
 
@@ -313,12 +373,20 @@ class PatchApplier:
             return len(raw_files) == 0
         return self._gate.js_length(raw_files) == 0
 
-    def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int) -> None:
+    def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int, delay_ms: int = 0) -> None:
         if self._disposed or nav_seq != self._latest_scroll_seq:
             return
+        if y <= 0 and delay_ms == 0:
+            self._gate.safe_call(self._win, "scrollTo", (x, 0))
 
         def _try_scroll(_arg: object = None) -> None:
             if self._disposed or nav_seq != self._latest_scroll_seq:
+                return
+            if y <= 0:
+                cur_y_raw = _try_get(self._gate, self._win, "scrollY", 0)
+                cur_y = 0 if is_js_nullish(cur_y_raw, self._js) else int(cur_y_raw)  # type: ignore[arg-type]
+                if cur_y != 0:
+                    self._gate.safe_call(self._win, "scrollTo", (x, 0))
                 return
             doc_el = _try_get(self._gate, self._doc, "documentElement", None)
             body_el = _try_get(self._gate, self._doc, "body", None)
@@ -339,7 +407,7 @@ class PatchApplier:
             if y > max_y and attempts_left > 0:
                 set_to = _try_get(self._gate, self._win, "setTimeout", None)
                 if not is_js_nullish(set_to, self._js):
-                    self._schedule_scroll_to(x, y, attempts_left - 1, nav_seq)
+                    self._schedule_scroll_to(x, y, attempts_left - 1, nav_seq, 16)
                     return
             clamped_y = 0 if y < 0 else (y if y <= max_y else max_y)
             self._gate.safe_call(self._win, "scrollTo", (x, clamped_y))
@@ -359,7 +427,7 @@ class PatchApplier:
 
             proxy = self._gate.create_proxy(_cb)
             holder[1] = proxy
-            timer_id = self._gate.safe_call(self._win, "setTimeout", (proxy, 0))
+            timer_id = self._gate.safe_call(self._win, "setTimeout", (proxy, delay_ms))
             entry = (timer_id, proxy)
             holder[0] = entry
             self._scroll_timers.append(entry)
@@ -444,16 +512,87 @@ class PatchApplier:
             return
         _flush_conn()
 
-    def _resolve_event_target_id(self, event: object, fallback_target_id: str) -> object:
-        ev_target = _try_get(self._gate, event, "target", None)
-        if is_js_nullish(ev_target, self._js):
-            return None if fallback_target_id in ("__doc__", "__win__") else fallback_target_id
-        wcp_id = _try_get(self._gate, ev_target, "__wcp_id", None)
+    def _resolve_node_id(self, node: object) -> object:
+        if is_js_nullish(node, self._js):
+            return None
+        wcp_id = _try_get(self._gate, node, "__wcp_id", None)
         if not is_js_nullish(wcp_id, self._js) and str(wcp_id):
             return str(wcp_id)
-        attr_id = _try_call(self._gate, ev_target, "getAttribute", ("data-wc-id",))
+        attr_id = _try_call(self._gate, node, "getAttribute", ("data-wc-id",))
         if not is_js_nullish(attr_id, self._js) and str(attr_id):
             return str(attr_id)
+        return None
+
+    def _is_editable_node(self, node: object) -> bool:
+        if is_js_nullish(node, self._js):
+            return False
+        tag_raw = _try_get(self._gate, node, "tagName", None)
+        if is_js_nullish(tag_raw, self._js):
+            tag_raw = _try_get(self._gate, node, "nodeName", None)
+        if not is_js_nullish(tag_raw, self._js) and str(tag_raw).upper() in _EDITABLE_TAGS:
+            return True
+        editable_raw = _try_get(self._gate, node, "isContentEditable", False)
+        return not is_js_nullish(editable_raw, self._js) and bool(editable_raw)
+
+    def _is_at_trap_boundary(self, container: object, shift: bool) -> bool:
+        if is_js_nullish(container, self._js):
+            return False
+        raw_nodes = _try_call(self._gate, container, "querySelectorAll", (_FOCUSABLE_SELECTOR,))
+        if is_js_nullish(raw_nodes, self._js):
+            return False
+        if isinstance(raw_nodes, (list, tuple)):
+            focusable = list(raw_nodes)
+        else:
+            count = self._gate.js_length(raw_nodes)
+            focusable = [self._gate.safe_get(raw_nodes, idx) for idx in range(count)]
+        if not focusable:
+            return False
+        active_el = _try_get(self._gate, self._doc, "activeElement", None)
+        if is_js_nullish(active_el, self._js):
+            return True
+        if self._gate.same_js(active_el, container):
+            return True
+        if shift:
+            return self._gate.same_js(active_el, focusable[0])
+        return self._gate.same_js(active_el, focusable[-1])
+
+    def _should_prevent_key(self, event: object, target: object, rules: list) -> bool:
+        raw_key = _try_get(self._gate, event, "key", None)
+        if is_js_nullish(raw_key, self._js):
+            return False
+        key_str = str(raw_key)
+        key_lower = key_str.lower()
+        ctrl_raw = _try_get(self._gate, event, "ctrlKey", False)
+        meta_raw = _try_get(self._gate, event, "metaKey", False)
+        shift_raw = _try_get(self._gate, event, "shiftKey", False)
+        ctrl_or_meta = (not is_js_nullish(ctrl_raw, self._js) and bool(ctrl_raw)) or (
+            not is_js_nullish(meta_raw, self._js) and bool(meta_raw)
+        )
+        shift = not is_js_nullish(shift_raw, self._js) and bool(shift_raw)
+        for rule in rules:
+            r_key = str(rule.get("key", ""))
+            if not r_key:
+                continue
+            if rule.get("ctrl_or_meta"):
+                if not ctrl_or_meta or key_lower != r_key.lower():
+                    continue
+            elif key_str != r_key:
+                continue
+            if rule.get("ignore_editable"):
+                ev_target = _try_get(self._gate, event, "target", None)
+                active_el = _try_get(self._gate, self._doc, "activeElement", None)
+                if self._is_editable_node(ev_target) or self._is_editable_node(active_el):
+                    continue
+            if rule.get("trap_container") and not self._is_at_trap_boundary(target, shift):
+                continue
+            return True
+        return False
+
+    def _resolve_event_target_id(self, event: object, fallback_target_id: str) -> object:
+        ev_target = _try_get(self._gate, event, "target", None)
+        resolved = self._resolve_node_id(ev_target)
+        if resolved is not None:
+            return resolved
         return None if fallback_target_id in ("__doc__", "__win__") else fallback_target_id
 
     def _capture_event_payload(
@@ -597,6 +736,20 @@ class PatchApplier:
             prop = str(op[2])
             val = op[3]
             node = self._require_node(nid)
+            if prop == "value":
+                if nid in self._composing_nodes:
+                    return
+                if len(op) >= 5 and op[4] is not None:
+                    op_seq = int(op[4])
+                    latest_seq = self._input_seq.get(nid, 0)
+                    if op_seq < latest_seq:
+                        return
+                active_el = _try_get(self._gate, self._doc, "activeElement", None)
+                if not is_js_nullish(active_el, self._js) and self._gate.same_js(active_el, node):
+                    val_str = "" if val is None else str(val)
+                    cur_val = _try_get(self._gate, node, "value", None)
+                    if not is_js_nullish(cur_val, self._js) and str(cur_val) == val_str:
+                        return
             self._gate.safe_set(node, prop, val)
             return
 
@@ -623,6 +776,8 @@ class PatchApplier:
             hid = str(op[4])
             raw_capture_props = op[5] if len(op) >= 6 and op[5] is not None else ()
             capture_props = list(raw_capture_props)
+            raw_prevent_rules = op[6] if len(op) >= 7 and isinstance(op[6], list) else ()
+            prevent_rules = list(raw_prevent_rules)
             target = self._require_node(target_id)
             capture = bool(flags & EVENT_FLAG_CAPTURE)
             prevent = bool(flags & EVENT_FLAG_PREVENT_DEFAULT)
@@ -641,12 +796,25 @@ class PatchApplier:
                     expected = target if is_js_nullish(cur_target, self._js) else cur_target
                     if is_js_nullish(ev_target, self._js) or not self._gate.same_js(ev_target, expected):
                         return
-                if prevent:
+                if prevent or (prevent_rules and self._should_prevent_key(event, target, prevent_rules)):
                     _try_call(self._gate, event, "preventDefault", ())
                 if stop:
                     _try_call(self._gate, event, "stopPropagation", ())
                 resolved_tid = self._resolve_event_target_id(event, target_id)
                 payload = self._capture_event_payload(event, target, capture_props)
+                if event_type == "input" and "value" in payload:
+                    rec_nid = str(resolved_tid) if resolved_tid is not None else target_id
+                    next_seq = self._input_seq.get(rec_nid, 0) + 1
+                    self._input_seq[rec_nid] = next_seq
+                    payload["input_seq"] = next_seq
+                active_el = _try_get(self._gate, self._doc, "activeElement", None)
+                active_id = self._resolve_node_id(active_el)
+                if active_id is not None:
+                    payload["active_element_id"] = active_id
+                if event_type in _KEYBOARD_EVENT_TYPES:
+                    ev_t = _try_get(self._gate, event, "target", None)
+                    payload["target_editable"] = self._is_editable_node(ev_t)
+                    payload["active_editable"] = self._is_editable_node(active_el)
                 if event_type in _HAS_FILES_EVENT_TYPES:
                     payload["has_files"] = self._read_has_files(event)
                 msg = {
@@ -901,3 +1069,9 @@ class PatchApplier:
         if self._ce_cb_proxy is not None:
             self._gate.destroy_proxy(self._ce_cb_proxy)
             self._ce_cb_proxy = None
+        for ev_name, proxy in self._doc_comp_listeners:
+            _try_call(self._gate, self._doc, "removeEventListener", (ev_name, proxy, True))
+            self._gate.destroy_proxy(proxy)
+        self._doc_comp_listeners.clear()
+        self._composing_nodes.clear()
+        self._input_seq.clear()

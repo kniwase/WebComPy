@@ -13,6 +13,13 @@ if TYPE_CHECKING:
     from webcompy.router._router import Router
 
 
+def _normalize_scroll_key(path: str) -> str:
+    base = path.split("#", 1)[0]
+    pathname, sep, query = base.partition("?")
+    stripped = pathname.rstrip("/") or "/"
+    return f"{stripped}?{query}" if sep else stripped
+
+
 class BrowserScrollManager:
     def __init__(self, host: HostPort, window: Any, *, router: Router | None = None) -> None:
         self._host = host
@@ -28,11 +35,11 @@ class BrowserScrollManager:
 
     def on_pop(self, from_path: str, to_path: str) -> None:
         self._save(from_path)
-        x, y = self._positions.get(to_path, (0, 0))
+        x, y = self._positions.get(_normalize_scroll_key(to_path), (0, 0))
         self._request_scroll(x, y)
 
     def _save(self, path: str) -> None:
-        self._positions[path] = (int(self._window.scrollX), int(self._window.scrollY))
+        self._positions[_normalize_scroll_key(path)] = (int(self._window.scrollX), int(self._window.scrollY))
 
     def _request_scroll(self, x: int, y: int) -> None:
         self._scroll_token += 1
@@ -117,11 +124,11 @@ class RemoteScrollManager:
 
         """
         self._save(from_path)
-        x, y = self._positions.get(to_path, (0, 0))
+        x, y = self._positions.get(_normalize_scroll_key(to_path), (0, 0))
         self._request_scroll(x, y)
 
     def _save(self, path: str) -> None:
-        self._positions[path] = self._current_scroll
+        self._positions[_normalize_scroll_key(path)] = self._current_scroll
 
     def _request_scroll(self, x: int, y: int) -> None:
         seq = next(self._nav_seq)
@@ -138,6 +145,5 @@ class RemoteScrollManager:
 
     def _emit_scroll_to(self, x: int, y: int, seq: int) -> None:
         self._current_scroll = (int(x), int(y))
-        self._dom_port.flush()
-        self._dom_port.emit(op_scroll_to(x, y, 3, seq))
+        self._dom_port.emit(op_scroll_to(x, y, 10, seq))
         self._dom_port.flush()

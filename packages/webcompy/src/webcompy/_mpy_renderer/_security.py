@@ -171,6 +171,18 @@ def validate_patch_op(op: object) -> str:
             raise SecurityPolicyError(f"Blocked DOM property assignment: {prop}")
         return kind
 
+    if kind == "on":
+        if len(op) < 5:
+            raise SecurityPolicyError("Malformed on instruction")
+        if len(op) >= 7 and op[6] is not None:
+            rules = op[6]
+            if not isinstance(rules, list):
+                raise SecurityPolicyError("Malformed prevent_keys in on instruction")
+            for rule in rules:
+                if not isinstance(rule, dict) or not isinstance(rule.get("key"), str) or not rule.get("key"):
+                    raise SecurityPolicyError("Malformed prevent_keys rule in on instruction")
+        return kind
+
     if kind == "call":
         if len(op) < 4:
             raise SecurityPolicyError("Malformed call instruction")

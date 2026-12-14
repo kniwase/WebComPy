@@ -52,7 +52,7 @@ Key behavior:
 
 ## Server-side rendering behavior
 
-WebComPy runs storage through an injected storage port. On the server during SSR or `webcompy generate`, browser storage does not exist, so `use_local_storage` and `use_session_storage` fall back to the provided `default` cleanly without raising errors. Once the app initializes in the browser, the stored value is read from the browser's storage if present.
+WebComPy runs storage through an injected `StoragePort` (`STORAGE_PORT_KEY`). On the server during SSR or `webcompy generate`, `ServerStoragePort` falls back to the provided `default` cleanly without raising errors; in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime), `RemoteStoragePort` bridges reads, writes, and cross-tab `storage` events transparently from the App Worker; and in unit tests, `FakeStoragePort` (`webcompy_testing`) lets you assert storage and tab-sync behavior without a browser.
 
 ## Notes & caveats
 

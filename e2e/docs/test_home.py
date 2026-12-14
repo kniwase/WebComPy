@@ -1,4 +1,5 @@
 import itertools
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -73,7 +74,7 @@ def test_home_hero_get_started_link(docs_app_page, assert_no_console_errors):
 def test_home_hero_navigates_to_getting_started(docs_app_page, assert_no_console_errors):
     docs_app_page.evaluate("window.__home_spa_marker = 1")
     docs_app_page.get_by_role("link", name="Get Started").click()
-    assert "/documents/getting-started/what-is-webcompy" in docs_app_page.url
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/getting-started/what-is-webcompy/?$"))
     expect(docs_app_page.locator("article.prose h1#what-is-webcompy")).to_be_visible()
     assert docs_app_page.evaluate("window.__home_spa_marker") == 1
 
@@ -114,7 +115,7 @@ def test_home_spa_navigation_to_helloworld(docs_app_page, assert_no_console_erro
     helloworld_link = docs_app_page.get_by_role("menuitem", name="Hello World")
     helloworld_link.scroll_into_view_if_needed()
     helloworld_link.click()
-    assert "/documents/examples/hello-world" in docs_app_page.url
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/examples/hello-world/?$"))
     expect(docs_app_page.locator("article.prose h1")).to_have_text("Hello World")
     frame = _wait_for_demo_iframe(docs_app_page, "helloworld")
     heading = frame.get_by_role("heading", name="Hello WebComPy!")
@@ -126,7 +127,7 @@ def test_home_spa_navigation_back_from_helloworld(docs_page_on, assert_no_consol
     page = docs_page_on("/documents/examples/hello-world")
     home_link = page.locator("nav .navbar-list a[href='/']")
     home_link.click()
-    assert page.url.endswith("/") or page.url == page.url.rstrip("/") + "/"
+    expect(page).to_have_url(re.compile(r"^https?://[^/]+/$"))
     heading = page.get_by_role("heading", name="Build Frontend in Python", level=1)
     expect(heading).to_be_visible()
 

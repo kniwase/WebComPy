@@ -10,11 +10,11 @@ class TestTocHref:
 
     def test_without_trailing_slash(self) -> None:
         href = _toc_href("/documents/getting-started/installation", "install-with-uv-recommended")
-        assert href == "/documents/getting-started/installation#install-with-uv-recommended"
+        assert href == "/documents/getting-started/installation/#install-with-uv-recommended"
 
     def test_relative_current_path_normalized(self) -> None:
         href = _toc_href("documents/getting-started/installation", "intro")
-        assert href == "/documents/getting-started/installation#intro"
+        assert href == "/documents/getting-started/installation/#intro"
 
     def test_root_path(self) -> None:
         assert _toc_href("/", "intro") == "/#intro"
@@ -60,7 +60,7 @@ class TestExamplesPageTemplate:
             assert "What this demonstrates" in rendered
             assert rendered.index("Short lead sentence.") < rendered.index("demo-display")
             assert rendered.index("demo-display") < rendered.index("What this demonstrates")
-            assert '/documents/examples/hello-world#what-this-demonstrates"' in rendered
+            assert '/documents/examples/hello-world/#what-this-demonstrates"' in rendered
             iframe = result.query_selector("iframe")
             assert iframe is not None
             assert "demo-iframe" in (iframe.getAttribute("class") or "").split()

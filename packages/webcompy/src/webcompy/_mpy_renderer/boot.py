@@ -1,6 +1,7 @@
 """MicroPython hybrid main-thread bootstrap orchestrating Phase 1, App Worker, and Phase 2."""
 
 import asyncio
+import json
 
 from webcompy._mpy_renderer._broker import (
     MainThreadWorkerBroker,
@@ -10,7 +11,7 @@ from webcompy._mpy_renderer._broker import (
     await_js_promise,
     resolve_worker_config,
 )
-from webcompy._mpy_renderer._gate import JsGate, is_js_nullish
+from webcompy._mpy_renderer._gate import JsError, JsGate, is_js_nullish
 from webcompy._mpy_renderer._loading import LoadingController
 from webcompy._mpy_renderer._patch import PatchApplier
 from webcompy._mpy_renderer._phase1 import (
@@ -312,6 +313,15 @@ async def _connect_app_worker(
         runtime._proxies.append(app_err_proxy)
 
         loading.set_stage("runtime_download")
+        fetch_fn = getattr(win, "fetch", None)
+        if callable(fetch_fn):
+            resp_promise = gate.safe_call(win, "fetch", (resolved_url,))
+            resp = await await_js_promise(gate, resp_promise)
+            raw_ok = gate.safe_get(resp, "ok")
+            if not is_js_nullish(raw_ok, js_m) and not bool(raw_ok):
+                raw_status = gate.safe_get(resp, "status")
+                status_str = "" if is_js_nullish(raw_status, js_m) else str(raw_status)
+                raise RuntimeError(f"Failed to load App Worker script (HTTP {status_str})")
         app_worker = broker.spawn_raw_worker(resolved_url, merged_cfg)
         runtime._app_worker = app_worker
         gate.safe_set(app_worker, "onerror", app_err_proxy)
@@ -327,9 +337,10 @@ async def _connect_app_worker(
         await ready_event.wait()
         if err_holder[0] is not None:
             raise RuntimeError(str(err_holder[0]))
-    except Exception:
+    except Exception as exc:
         if not port2_transferred[0]:
             _safe_close_port(gate, port2)
+        loading.show_error(str(exc))
         runtime.dispose()
         raise
 
@@ -367,6 +378,7 @@ async def boot_hybrid_main(
         Active :class:`HybridMainRuntime` managing Phase 1, Phase 2, and workers.
 
     Raises:
+        JsError: If posting the initial ``boot_app`` snapshot via the JS gate fails.
         RuntimeError: If neither ``app_port`` nor an App Worker script URL is
             configured in arguments or ``#wc-manifest``.
 
@@ -625,6 +637,8 @@ async def boot_hybrid_main(
                     gate.safe_call(console, "error", (err_text,))
             except Exception:
                 console = None
+            if not runtime.hydrated_event.is_set():
+                loading.show_error(err_text)
             ready_event.set()
             return
         if msg_type == "wc_peer_request":
@@ -647,6 +661,7 @@ async def boot_hybrid_main(
             app_worker_script if isinstance(app_worker_script, str) and app_worker_script else app_spec.get("script")
         )
         if not isinstance(script_val, str) or not script_val.strip():
+            loading.show_error("App Worker script URL is missing")
             runtime.dispose()
             raise RuntimeError("App Worker script URL is required in manifest or arguments")
         req_cfg = app_worker_config if isinstance(app_worker_config, dict) else app_spec.get("config")
@@ -762,14 +777,40 @@ async def boot_hybrid_main(
     except Exception:
         gate.destroy_proxy(focus_proxy)
 
+    def _on_pagehide(ev: object = None) -> None:
+        if runtime._disposed:
+            return
+        persisted = False
+        if ev is not None:
+            try:
+                raw_p = gate.safe_get(ev, "persisted")
+                persisted = not is_js_nullish(raw_p, js_m) and bool(raw_p)
+            except Exception:
+                persisted = False
+        if not persisted:
+            runtime.dispose()
+
+    pagehide_proxy = gate.create_proxy(_on_pagehide)
+    try:
+        gate.safe_call(win, "addEventListener", ("pagehide", pagehide_proxy))
+        runtime._cleanups.append(lambda: runtime._detach_target_listener(win, "pagehide", pagehide_proxy))
+    except Exception:
+        gate.destroy_proxy(pagehide_proxy)
+
     cookie_str = _safe_str_attr(gate, doc, "cookie", "")
+    js_snap = snap_info.get("_js_snap")
+    fast_post = None
+    if js_snap is not None:
+        raw_gate = getattr(win, "__wcp_js_gate", None)
+        if (
+            raw_gate is not None
+            and not is_js_nullish(raw_gate, js_m)
+            and callable(getattr(raw_gate, "postBootWithSnap", None))
+        ):
+            fast_post = raw_gate.postBootWithSnap
     boot_msg = {
         "type": "boot_app",
         "v": 1,
-        "snapshot": snap_info["snapshot"],
-        "body": snap_info["body"],
-        "head_snapshot": snap_info["head_snapshot"],
-        "hydration_data": snap_info["hydration_data"],
         "cookie": cookie_str,
         "cookie_header": cookie_str,
         "local_storage": local_data,
@@ -784,5 +825,14 @@ async def boot_hybrid_main(
         "location": _read_location_info(gate, win, js_m),
         "local_states": manifest_rt.get_local_states(),
     }
-    _send_to_app(boot_msg)
+    if fast_post is not None and js_snap is not None and app_port_holder[0] is not None:
+        post_res = fast_post(app_port_holder[0], json.dumps(boot_msg), js_snap)
+        if not bool(post_res[0]):
+            raise JsError(str(post_res[2]), str(post_res[3]))
+    else:
+        boot_msg["snapshot"] = snap_info["snapshot"]
+        boot_msg["body"] = snap_info["body"]
+        boot_msg["head_snapshot"] = snap_info["head_snapshot"]
+        boot_msg["hydration_data"] = snap_info["hydration_data"]
+        _send_to_app(boot_msg)
     return runtime

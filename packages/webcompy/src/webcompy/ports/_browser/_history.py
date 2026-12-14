@@ -109,7 +109,10 @@ class BrowserHistoryPort(HistoryPort):
             self._is_pop_dispatch = False
         manager = self._scroll_manager
         if manager is not None:
-            manager.on_pop(old_value, path)
+            old_key = old_value.split("#", 1)[0].rstrip("/") or "/"
+            new_key = path.split("#", 1)[0].rstrip("/") or "/"
+            if old_key != new_key:
+                manager.on_pop(old_value, path)
 
     def __del__(self) -> None:
         with contextlib.suppress(Exception):

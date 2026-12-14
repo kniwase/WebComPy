@@ -266,9 +266,11 @@ def test_remote_history_custom_element_host_ffi_and_stubs() -> None:
     ran: list[str] = []
     host.schedule_macro_task(lambda: ran.append("macro"))
     assert ran == ["macro"]
-    getter_default = host.create_js_global_getter("document", default="fallback")
+    getter_default = host.create_js_global_getter("unknown_global", default="fallback")
+    getter_doc = host.create_js_global_getter("document")
     getter_wrapped = host.create_js_global_getter("window", wrapper=lambda v: v is None)
     assert getter_default() == "fallback"
+    assert getter_doc().activeElement is None
     assert getter_wrapped() is True
     unsub_win = host.add_window_event_listener("resize", lambda ev: ran.append(ev.type))
     dom.flush()
@@ -826,3 +828,64 @@ async def test_dynamic_element_remove_propagates_remove_node_flag() -> None:
     assert len(rm_ops) == 1
     assert all(op[1] not in li_ids for op in rm_ops)
     ctx.dispose()
+
+
+def test_remote_dom_add_event_listener_honors_handler_stop_propagation_attribute() -> None:
+    transport = InMemoryRemoteTransport()
+    dom = RemoteDOMPort(transport)
+    body = dom.query_selector("body")
+    assert body is not None
+
+    button = dom.create_element("button")
+
+    def on_click(_event: Any) -> None:
+        pass
+
+    on_click.__webcompy_stop_propagation__ = True  # type: ignore[attr-defined]
+    button.addEventListener("click", on_click)
+    body.appendChild(button)
+    dom.flush()
+
+    on_ops = [op for op in transport.applied_ops if op and op[0] == "on"]
+    assert len(on_ops) == 1
+    assert on_ops[0][3] & EVENT_FLAG_STOP_PROPAGATION
+
+    from webcompy.elements import html
+    from webcompy.elements.types._element import _generate_event_handler
+    from webcompy.ports import FFI_PORT_KEY
+    from webcompy.ports._remote._ffi import WorkerFFIPort
+
+    with DIScope() as scope:
+        scope.provide(FFI_PORT_KEY, WorkerFFIPort())
+        wrapped = _generate_event_handler(on_click, html.BUTTON({}))
+    assert getattr(wrapped, "__webcompy_stop_propagation__", False) is True
+
+
+def test_remote_dom_skips_redundant_reflected_prop_echo_on_input() -> None:
+    transport = InMemoryRemoteTransport()
+    dom = RemoteDOMPort(transport)
+    body = dom.query_selector("body")
+    assert body is not None
+
+    inp = dom.create_element("input")
+    seen: list[str] = []
+
+    def on_input(ev: Any) -> None:
+        val = ev.target.value
+        seen.append(val)
+        inp.value = val
+
+    inp.addEventListener("input", on_input)
+    body.appendChild(inp)
+    dom.flush()
+    hid = [op for op in transport.applied_ops if op and op[0] == "on"][-1][4]
+    transport.applied_ops.clear()
+
+    dom.dispatch_event(hid, inp._id, {"type": "input", "value": "worker"})
+    assert seen == ["worker"]
+    assert [op for op in transport.applied_ops if op and op[0] == "pr"] == []
+
+    inp.value = ""
+    dom.flush()
+    prop_ops = [op for op in transport.applied_ops if op and op[0] == "pr"]
+    assert prop_ops == [["pr", inp._id, "value", ""]]

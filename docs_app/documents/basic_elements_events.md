@@ -131,7 +131,7 @@ def AutoFocusSearch(context: ComponentContext[None]):
     return html.INPUT({noderef: input_ref, "type": "search", "placeholder": "Search..."})
 ```
 
-`DomNodeRef` proxies attribute access and method calls directly to the mounted DOM node (`input_ref.focus()`), or exposes the underlying `DOMNode` via `input_ref.element` (raising `WebComPyException` if accessed before mount).
+`DomNodeRef` proxies attribute access and method calls directly to the mounted DOM node (`input_ref.focus()`), or exposes the underlying `DOMNode` via `input_ref.element` (raising `WebComPyException` if accessed before mount). For portable layout measurement across both main-thread Pyodide and [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime), call `await input_ref.get_bounding_client_rect()` to receive a `BoundingClientRect` `TypedDict` (`x`, `y`, `width`, `height`, `top`, `right`, `bottom`, `left`).
 
 ## Notes & caveats
 

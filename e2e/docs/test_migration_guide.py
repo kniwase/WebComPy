@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -19,7 +21,7 @@ def test_migration_from_jinja2_fastapi_page_and_demo(page, docs_page_on, assert_
     expect(page.get_by_role("heading", name="Phased strangler checklist", level=2)).to_be_visible()
     expect(page.get_by_role("heading", name="Next steps", level=2)).to_be_visible()
     expect(page.locator(".docs-toc")).to_be_visible()
-    expect(page.locator(".docs-pager-prev a")).to_have_text("Matplotlib in Worker")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Hybrid Runtime Showcase")
     expect(page.locator(".docs-pager-next a")).to_have_text("Compatibility Notes")
 
     toc_link = page.locator(".docs-toc a", has_text="Phased strangler checklist").first
@@ -76,6 +78,6 @@ def test_home_migration_card_navigates_to_guide(docs_app_page, assert_no_console
     expect(docs_app_page.get_by_text("Coming from Jinja2 + FastAPI?")).to_be_visible()
     docs_app_page.evaluate("window.__home_spa_marker = 1")
     docs_app_page.get_by_role("link", name="Read the Migration Guide →").click()
-    assert "/documents/migration/from-jinja2-fastapi" in docs_app_page.url
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/migration/from-jinja2-fastapi"))
     expect(docs_app_page.get_by_role("heading", name="Migrating from Jinja2 + FastAPI", level=1)).to_be_visible()
     assert docs_app_page.evaluate("window.__home_spa_marker") == 1

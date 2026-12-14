@@ -32,6 +32,15 @@ class _RemoteNavigatorProxy:
         self.clipboard = _RemoteClipboardProxy(host)
 
 
+class _RemoteDocumentProxy:
+    def __init__(self, dom_port: RemoteDOMPort) -> None:
+        self._dom_port = dom_port
+
+    @property
+    def activeElement(self) -> Any:
+        return self._dom_port.active_element
+
+
 async def _noop_async() -> None:
     return None
 
@@ -63,6 +72,7 @@ class RemoteHostPort(HostPort):
         self._clipboard_seq = itertools.count(1)
         self._pending_clipboard: dict[int, asyncio.Future[None]] = {}
         self._navigator_proxy: _RemoteNavigatorProxy | None = None
+        self._document_proxy: _RemoteDocumentProxy | None = None
         self._disposed = False
 
     def schedule_macro_task(self, callback: Callable[..., Any]) -> None:
@@ -223,11 +233,12 @@ class RemoteHostPort(HostPort):
         wrapper: Callable[[Any | None], Any] | None = None,
         default: Any = None,
     ) -> Callable[[], Any]:
-        """Return a proxy getter for supported worker globals such as ``navigator``.
+        """Return a proxy getter for supported worker globals such as ``navigator`` and ``document``.
 
         For ``"navigator"``, returns a proxy exposing ``clipboard.writeText``
-        bridged across the control channel; other unsupported globals return
-        ``wrapper(None)`` or ``default``.
+        bridged across the control channel; for ``"document"``, returns a proxy
+        exposing ``activeElement`` tracked by :class:`RemoteDOMPort`; other
+        unsupported globals return ``wrapper(None)`` or ``default``.
 
         Args:
             name: Global property name.
@@ -243,6 +254,11 @@ class RemoteHostPort(HostPort):
                 self._navigator_proxy = _RemoteNavigatorProxy(self)
             nav = self._navigator_proxy
             return lambda: wrapper(nav) if wrapper is not None else nav
+        if name == "document":
+            if self._document_proxy is None:
+                self._document_proxy = _RemoteDocumentProxy(self._dom_port)
+            doc_proxy = self._document_proxy
+            return lambda: wrapper(doc_proxy) if wrapper is not None else doc_proxy
 
         def _getter() -> Any:
             if wrapper is not None:

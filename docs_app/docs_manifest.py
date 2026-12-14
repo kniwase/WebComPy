@@ -302,6 +302,12 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "group": "Rendering & Performance",
             },
             {
+                "label": "Hybrid Runtime Mode",
+                "path": "/documents/advanced/hybrid-runtime",
+                "source": "documents/hybrid_runtime.md",
+                "group": "Rendering & Performance",
+            },
+            {
                 "label": "Dependency Injection Deep Dive",
                 "path": "/documents/advanced/dependency-injection-deep-dive",
                 "source": "documents/dependency_injection_deep_dive.md",
@@ -459,6 +465,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "label": "Matplotlib in Worker",
                 "path": "/documents/examples/worker-matplotlib",
                 "source": "documents/example_worker_matplotlib.md",
+            },
+            {
+                "label": "Hybrid Runtime Showcase",
+                "path": "/documents/examples/hybrid-runtime",
+                "source": "documents/example_hybrid_runtime.md",
             },
         ],
     },

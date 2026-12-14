@@ -96,7 +96,8 @@ Because Signal bindings mutate the `VirtualDOMNode` tree directly inside the fak
 | `FakeWebSocketPort` | `WEBSOCKET_PORT_KEY` | Instance-local connection map recording sent text frames (`sent_frames(url)`) plus `emit_*` helpers |
 | `FakeTransitionPort` | `TRANSITION_PORT_KEY` | Logical frame queue and virtual clock (`flush_frame`, `advance_time`, `flush_all`, `set_style`, `set_enabled`) |
 | `FakeMediaQueryPort` | `MEDIA_QUERY_PORT_KEY` | Controllable `prefers_dark` and `prefers_reduced_motion` flags |
-| `InProcessWorkerPort` + `InProcessWorkerConnection` | `WORKER_PORT_KEY` | Runs `WebWorker` handlers in the test process through the real frame codec (binary fields included); `register(worker)` overrides a declaration by name, `spawn_calls` and `active_connections` record usage, `fail_worker(name, error)` simulates a crash, and `noop=True` mimics the SSR no-op port. Installed by `TestRenderer` unless the parent scope already provides `WORKER_PORT_KEY` |
+| `FakeStoragePort` | `STORAGE_PORT_KEY` | In-memory `local` and `session` storage backends with `dispatch_storage_event()` for testing `use_local_storage` / `use_session_storage` and cross-tab `sync_tabs=True` without a browser |
+| `InProcessWorkerPort` + `InProcessWorkerConnection` | `WORKER_PORT_KEY` | Runs `WebWorker` handlers in the test process through the real frame codec (binary fields included); supports `parent_scope` DI inheritance, `shared=True` Single-Writer peer routing (`inject_worker_peer`), `register(worker)`, `spawn_calls`, `active_connections`, `fail_worker(name, error)`, and `noop=True`. Installed by `TestRenderer` unless the parent scope already provides `WORKER_PORT_KEY` |
 
 ## App, SSR, and ASGI test helpers
 
@@ -197,6 +198,14 @@ If the contracts and the implementation live in separate modules (see [split con
 
 When the main thread only has a declaration without handlers (for example `WebWorker("compute", script="/workers/compute.py")`), call `rendered.worker_port.register(handler_worker)` with the `WebWorker` that has the bound handlers before triggering the first call. Use `fail_worker("compute")` to check how your UI reacts when the worker crashes.
 
+## Recipe: testing Hybrid Runtime apps (`micropython-worker`)
+
+To test applications targeting [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime) without a browser:
+
+- Inject `FakeStoragePort` via `DIScope({STORAGE_PORT_KEY: FakeStoragePort()})` (or inspect `rendered.scope` under `TestRenderer`) to verify `use_local_storage` / `use_session_storage` and cross-tab `dispatch_storage_event()` behavior.
+- Pair `WorkerAppRenderContext(app, InMemoryRemoteTransport(), boot_payload=...)` (`webcompy.app`, `webcompy.ports`) to assert emitted UI IR patch ops (`transport.applied_ops`) and inbound event delivery (`transport.deliver(...)`) in pure CPython.
+- For real-browser Playwright verification, pass `--runtime-mode micropython-worker` to `webcompy start` / `webcompy generate` or `scripts/run-e2e-tests.sh --runtime-mode micropython-worker`.
+
 ## Behavior notes and pitfalls
 
 - **`on_mounted` vs fake DOM connection**: `FakeCustomElementPort.is_document_connected()` returns `False` by default and synthetic appends to `FakeDOMNode` do not fire browser `connectedCallback` hooks automatically unless driving adoption; validate real browser DOM connection lifecycles in Playwright E2E tests (see [Custom Elements](/documents/advanced/custom-elements)).
@@ -207,6 +216,7 @@ When the main thread only has a declaration without handlers (for example `WebWo
 
 - Learn how `DIScope` child scoping and port injection work internally in [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).
 - Declare and call background workers that `InProcessWorkerPort` runs in tests in [Web Workers](/documents/advanced/web-workers).
+- Run applications off the main thread with MicroPython rendering and verify them via `InMemoryRemoteTransport` in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
 - Test HTTP status codes and error states alongside typed responses in [HTTP & Async](/documents/basic/http-and-async).
 - Embed or mount full ASGI applications under test in [ASGI Integration](/documents/server/asgi-integration).
 - Run browser assertions and headless PyScript checks with `webcompy inspect` in [CLI Reference](/documents/server/cli-reference).

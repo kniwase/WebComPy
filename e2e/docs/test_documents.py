@@ -1,4 +1,5 @@
 import itertools
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -253,7 +254,7 @@ def test_codeblock_copy_and_heading_anchors(docs_page_on, context, assert_no_con
     assert href is not None and "/documents/basic/components" in href and "#" in href
     page.locator("article.prose h2").first.hover()
     anchor.click()
-    assert "/documents/basic/components" in page.url
+    expect(page).to_have_url(re.compile(r"/documents/basic/components"))
 
 
 @pytest.mark.e2e
@@ -322,8 +323,13 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     assert layout["metaW"] > 0
     modal_link.click()
     expect(search_input).not_to_be_visible()
-    assert "/documents/basic/overlay" in docs_app_page.url
-    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/basic/overlay"))
+    assert (
+        docs_app_page.evaluate(
+            '() => document.querySelectorAll(\'script[type="mpy"][config], script[type="py"][config]\').length'
+        )
+        == 1
+    )
 
     docs_app_page.keyboard.press("/")
     expect(search_input).to_be_visible()
@@ -346,9 +352,14 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     expect(match_link).to_be_visible()
     docs_app_page.keyboard.press("Enter")
     expect(search_input).not_to_be_visible()
-    assert "/documents/advanced/hydration-and-transfer" in docs_app_page.url
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/advanced/hydration-and-transfer"))
     expect(docs_app_page.locator("article.prose h1")).to_have_text("Hydration & Data Transfer")
-    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert (
+        docs_app_page.evaluate(
+            '() => document.querySelectorAll(\'script[type="mpy"][config], script[type="py"][config]\').length'
+        )
+        == 1
+    )
     assert docs_app_page.evaluate("() => document.querySelector('#webcompy-loading') === null")
 
 

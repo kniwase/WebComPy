@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import Callable
 from typing import Any, TypedDict
 
+from webcompy.aio._aio import resolve_async
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
 from webcompy.elements import Teleport, Transition, create_element
@@ -89,12 +91,24 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
     trigger_ref: list[Any] = [None]
     menu_ref: list[Any] = [None]
     destroyed: list[bool] = [False]
+    measure_seq: list[int] = [0]
 
     def _clear() -> None:
         while cleanups:
             fn = cleanups.pop()
             with contextlib.suppress(Exception):
                 fn()
+
+    def _apply_anchor_rect(dom: Any, bottom: float, left: float, right: float) -> None:
+        if align == "end":
+            style = f"top: {bottom}px; right: calc(100vw - {right}px); left: auto;"
+        else:
+            style = f"top: {bottom}px; left: {left}px; right: auto;"
+        menu_el = dom.get_element_by_id(menu_id)
+        if menu_el is None:
+            menu_el = menu_ref[0]
+        if menu_el is not None and hasattr(menu_el, "setAttribute"):
+            menu_el.setAttribute("style", style)
 
     def _measure_anchor() -> None:
         if destroyed[0] or positioning != "anchor" or not is_open():
@@ -106,21 +120,31 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             trigger_el = dom.get_element_by_id(trigger_id)
             if trigger_el is None:
                 trigger_el = trigger_ref[0]
-            if trigger_el is None or not hasattr(trigger_el, "getBoundingClientRect"):
+            if trigger_el is None:
                 return
-            rect = trigger_el.getBoundingClientRect()
-            bottom = float(rect.bottom)
-            if align == "end":
-                right = float(rect.right)
-                style = f"top: {bottom}px; right: calc(100vw - {right}px); left: auto;"
-            else:
-                left = float(rect.left)
-                style = f"top: {bottom}px; left: {left}px; right: auto;"
-            menu_el = dom.get_element_by_id(menu_id)
-            if menu_el is None:
-                menu_el = menu_ref[0]
-            if menu_el is not None and hasattr(menu_el, "setAttribute"):
-                menu_el.setAttribute("style", style)
+            if hasattr(trigger_el, "getBoundingClientRect"):
+                rect = trigger_el.getBoundingClientRect()
+                _apply_anchor_rect(dom, float(rect.bottom), float(rect.left), float(rect.right))
+                return
+            if hasattr(dom, "query_bounding_client_rect"):
+                try:
+                    asyncio.get_running_loop()
+                except RuntimeError:
+                    return
+                measure_seq[0] += 1
+                seq = measure_seq[0]
+
+                def _on_rect(rect: Any) -> None:
+                    if seq != measure_seq[0] or destroyed[0] or not is_open() or rect is None:
+                        return
+                    try:
+                        _apply_anchor_rect(dom, float(rect["bottom"]), float(rect["left"]), float(rect["right"]))
+                        if hasattr(dom, "flush"):
+                            dom.flush()
+                    except Exception:
+                        pass
+
+                resolve_async(dom.query_bounding_client_rect(trigger_el), on_done=_on_rect, on_error=lambda _e: None)
         except Exception:
             pass
 
@@ -311,6 +335,8 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         if is_open() and on_close is not None:
             on_close()
 
+    _on_trigger_click.__webcompy_stop_propagation__ = True  # type: ignore[attr-defined]
+
     from webcompy.elements import event
 
     trigger_attrs: dict[str, Any] = {
@@ -421,6 +447,16 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
                     event.preventDefault()
         except Exception:
             pass
+
+    _on_menu_keydown.__webcompy_prevent_keys__ = (  # type: ignore[attr-defined]
+        {"key": "ArrowDown"},
+        {"key": "ArrowUp"},
+        {"key": "Home"},
+        {"key": "End"},
+        {"key": "Enter"},
+        {"key": " "},
+        {"key": "Escape"},
+    )
 
     menu_attrs: dict[str, Any] = {
         "id": menu_id,

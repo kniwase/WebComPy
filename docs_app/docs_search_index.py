@@ -556,6 +556,21 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Test split contract and implementation modules",
             "Test components using use_worker_executor()",
             "Pitfalls",
+            "Worker DI scopes and P2P channels (inject_worker_peer)",
+        ),
+    },
+    "/documents/advanced/hybrid-runtime": {
+        "description": "Opt into MicroPython main-thread rendering paired with a "
+        "Dedicated Pyodide App Worker for sub-300 ms interactive "
+        "startup, strict-CSP compliance, and COOP/COEP-free "
+        "deployment.",
+        "headings": (
+            'Choosing between "pyodide" and "micropython-worker"',
+            "Opt-in configuration and CLI overrides",
+            "Two-Phase Boot and lossless Event Replay",
+            "Security Gatekeeper, strict-CSP, and static hosting",
+            "Hybrid-compatible coding patterns",
+            "Testing hybrid applications",
         ),
     },
     "/documents/advanced/dependency-injection-deep-dive": {
@@ -781,6 +796,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Package delivery: zero-micropip .zip files mode vs .whl wheels",
             "Web Worker bootstrap scripts",
             "Per-worker dependency archives",
+            'Hybrid Runtime artifacts (runtime_mode="micropython-worker")',
             "Prebuilt deployment & edge asset offload",
             "Cache integrity and .webcompy_modules/",
             "Offline and firewall deployment checklist",
@@ -798,6 +814,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "App, SSR, and ASGI test helpers",
             "Recipe: testing a component that fetches data",
             "Recipe: testing Web Worker handlers and components",
+            "Recipe: testing Hybrid Runtime apps (micropython-worker)",
             "Behavior notes and pitfalls",
         ),
     },
@@ -898,6 +915,16 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "External worker package in a uv workspace",
         ),
     },
+    "/documents/examples/hybrid-runtime": {
+        "description": "Live interactive showcase running MicroPython on the main "
+        "thread paired with a Dedicated Pyodide App Worker, P2P "
+        "Compute Worker, StoragePort, and async layout measurement.",
+        "headings": (
+            "What this demo demonstrates",
+            "Compute worker (worker.py)",
+            "Enabling Hybrid Runtime in your app",
+        ),
+    },
     "/documents/migration/from-jinja2-fastapi": {
         "description": "Architecture guide, ASGI strangler integration, live "
         "before/after comparison, and phase-by-phase "
@@ -943,6 +970,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Disallowed Python AST syntax inside {{ ... }}",
             "Unsupported loop.* methods",
             "HTML container, tag, and binding restrictions",
+            "Runtime environment detection (is_live_client())",
         ),
     },
     "/documents/api/app-and-components": {
