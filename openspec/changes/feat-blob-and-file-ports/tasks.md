@@ -15,8 +15,8 @@
 
 ## 3. Testing Fakes & `FakeDOMNode.click()` (`webcompy-testing`)
 
-- [ ] 3.1 Implement `FakeBlobUrlPort` (`active_urls`, `revoked_urls`, `blobs`), `FakeFilePort` (`input_node.files` / `create_drop_event` extraction, `stage_files()` queue, `extracted_events` log), and `FakeDownloadPort` (`DownloadRecord` list) in `packages/webcompy-testing/src/webcompy_testing/_ports.py`, and add `FakeDOMNode.click()` + `click_count` in `webcompy_testing/_dom.py`.
-- [ ] 3.2 Provision `FakeBlobUrlPort`, `FakeFilePort`, and `FakeDownloadPort` in `TestRenderer` (`webcompy_testing/_renderer.py`), expose `.blob_url_port`, `.file_port`, and `.download_port` on `TestRendererResult`, re-export fake classes from `webcompy_testing`, and add unit tests covering all fake port contracts and `RemoteDOMNode` `dragover`/`drop` flags.
+- [x] 3.1 Implement `FakeBlobUrlPort` (`active_urls`, `revoked_urls`, `blobs`), `FakeFilePort` (`input_node.files` / `create_drop_event` extraction, `stage_files()` queue, `extracted_events` log), and `FakeDownloadPort` (`DownloadRecord` list) in `packages/webcompy-testing/src/webcompy_testing/_ports.py`, and add `FakeDOMNode.click()` + `click_count` in `webcompy_testing/_dom.py`.
+- [x] 3.2 Provision `FakeBlobUrlPort`, `FakeFilePort`, and `FakeDownloadPort` in `TestRenderer` (`webcompy_testing/_renderer.py`), expose `.blob_url_port`, `.file_port`, and `.download_port` on `TestRendererResult`, re-export fake classes from `webcompy_testing`, and add unit tests covering all fake port contracts and `RemoteDOMNode` `dragover`/`drop` flags.
 
 ## 4. `webcompy.files` Public Helpers, `use_blob_url`, and PEP 562 Exports
 

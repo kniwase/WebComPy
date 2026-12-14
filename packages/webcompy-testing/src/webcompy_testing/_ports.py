@@ -6,17 +6,22 @@ import asyncio
 import contextlib
 import logging
 import re
-from collections.abc import Callable, Coroutine
+from collections import deque
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 from unittest.mock import MagicMock
 
+from webcompy.files._local_file import LocalFile
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
+from webcompy.ports._blob_url import BlobUrlPort
 from webcompy.ports._custom_element import CustomElementBinding, CustomElementPort
-from webcompy.ports._dom import BoundingClientRect, DOMNode
+from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode
+from webcompy.ports._download import DownloadPort
 from webcompy.ports._event_source import EventSourcePort
 from webcompy.ports._fetch import FetchPort, FetchStream, Response
 from webcompy.ports._ffi import FFIPort
+from webcompy.ports._file import FilePort
 from webcompy.ports._history import HistoryPort
 from webcompy.ports._host import HostPort
 from webcompy.ports._media_query import MediaQueryPort
@@ -24,6 +29,7 @@ from webcompy.ports._storage import StorageArea, StoragePort
 from webcompy.ports._transition import TransitionPort, TransitionStyle
 from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
 from webcompy_server.ports._dom import ServerDOMPort
+from webcompy_server.ports._virtual_dom import VirtualDOMEvent
 from webcompy_testing._dom import FakeDOMNode
 
 _logger = logging.getLogger(__name__)
@@ -1598,3 +1604,221 @@ class FakeStoragePort(StoragePort):
     def dispose(self) -> None:
         """Clear all recorded storage subscribers."""
         self._subscribers.clear()
+
+
+class FakeBlobUrlPort(BlobUrlPort):
+    """In-memory ``BlobUrlPort`` tracking minted and revoked Object URLs for tests.
+
+    Attributes:
+        active_urls: Set of currently live ``blob:fake://<n>`` URLs.
+        revoked_urls: Ordered list of URLs passed to :meth:`revoke_object_url`.
+        blobs: Mapping of URL to ``(raw_bytes, mime_type)`` payloads.
+
+    """
+
+    def __init__(self) -> None:
+        self._counter: int = 0
+        self.active_urls: set[str] = set()
+        self.revoked_urls: list[str] = []
+        self.blobs: dict[str, tuple[bytes, str]] = {}
+
+    def create_object_url(
+        self,
+        data: bytes | bytearray | memoryview,
+        mime_type: str = "application/octet-stream",
+    ) -> str:
+        """Mint a deterministic ``blob:fake://<n>`` URL and record its payload.
+
+        Args:
+            data: Raw binary payload to store.
+            mime_type: MIME type recorded alongside the payload.
+
+        Returns:
+            Deterministic fake Object URL string.
+
+        """
+        self._counter += 1
+        url = f"blob:fake://{self._counter}"
+        self.blobs[url] = (bytes(data), mime_type)
+        self.active_urls.add(url)
+        return url
+
+    def revoke_object_url(self, url: str) -> None:
+        """Mark ``url`` as revoked and remove it from :attr:`active_urls`.
+
+        Args:
+            url: Object URL string to revoke.
+
+        """
+        if not url:
+            return
+        self.active_urls.discard(url)
+        self.revoked_urls.append(url)
+
+
+class _FakeDataTransfer:
+    def __init__(self, files: tuple[LocalFile, ...]) -> None:
+        self.files = files
+        self.types: tuple[str, ...] = ("Files",) if files else ()
+
+
+class FakeFilePort(FilePort):
+    """In-memory ``FilePort`` for testing file inputs and drag-and-drop flows.
+
+    Attributes:
+        extracted_events: Ordered list of DOM events passed to :meth:`extract_files`.
+
+    """
+
+    def __init__(self) -> None:
+        self.extracted_events: list[Any] = []
+        self._staged_queue: deque[list[LocalFile]] = deque()
+
+    def stage_files(self, files: Sequence[LocalFile]) -> None:
+        """Queue a batch of files to be returned by the next fallback extraction.
+
+        Args:
+            files: Sequence of :class:`LocalFile` instances to enqueue.
+
+        """
+        self._staged_queue.append(list(files))
+
+    @staticmethod
+    def create_drop_event(
+        files: Sequence[LocalFile],
+        *,
+        event_type: str = "drop",
+    ) -> VirtualDOMEvent:
+        """Construct a ``VirtualDOMEvent`` carrying ``files`` and ``dataTransfer``.
+
+        Args:
+            files: Sequence of :class:`LocalFile` objects to attach.
+            event_type: Event type name (defaults to ``"drop"``).
+
+        Returns:
+            A ``VirtualDOMEvent`` populated with ``files``, ``has_files``, and
+            ``dataTransfer``.
+
+        """
+        ev = VirtualDOMEvent(event_type, bubbles=True, cancelable=True)
+        file_tuple = tuple(files)
+        ev.files = file_tuple  # type: ignore[attr-defined]
+        ev.has_files = bool(file_tuple)  # type: ignore[attr-defined]
+        ev.dataTransfer = _FakeDataTransfer(file_tuple)  # type: ignore[attr-defined]
+        return ev
+
+    @staticmethod
+    def _coerce_files(raw: Any) -> list[LocalFile]:
+        if raw is None or isinstance(raw, (str, bytes)):
+            return []
+        try:
+            return [item for item in raw if isinstance(item, LocalFile)]
+        except TypeError:
+            return []
+
+    def extract_files(self, event: DOMEvent) -> list[LocalFile]:
+        """Extract files from ``event``, its target, or the staged queue.
+
+        Args:
+            event: DOM ``change`` or ``drop`` event.
+
+        Returns:
+            List of extracted :class:`LocalFile` instances.
+
+        """
+        self.extracted_events.append(event)
+
+        direct = self._coerce_files(getattr(event, "files", None))
+        if direct:
+            return direct
+
+        dt = getattr(event, "dataTransfer", None)
+        if dt is not None:
+            dt_files = self._coerce_files(getattr(dt, "files", None))
+            if dt_files:
+                return dt_files
+
+        for attr in ("target", "currentTarget"):
+            node = getattr(event, attr, None)
+            if node is not None:
+                node_files = self._coerce_files(getattr(node, "files", None))
+                if node_files:
+                    return node_files
+
+        if self._staged_queue:
+            return self._staged_queue.popleft()
+
+        return []
+
+    def has_file_payload(self, event: DOMEvent) -> bool:
+        """Return whether ``event`` advertises or carries files.
+
+        Args:
+            event: DOM drag or input event.
+
+        Returns:
+            ``True`` when files are attached, advertised, or queued.
+
+        """
+        explicit = getattr(event, "has_files", None)
+        if isinstance(explicit, bool):
+            return explicit
+        if self._coerce_files(getattr(event, "files", None)):
+            return True
+        dt = getattr(event, "dataTransfer", None)
+        if dt is not None:
+            raw_types = getattr(dt, "types", None)
+            if raw_types is not None and not isinstance(raw_types, (str, bytes)) and "Files" in raw_types:
+                return True
+            if self._coerce_files(getattr(dt, "files", None)):
+                return True
+        for attr in ("target", "currentTarget"):
+            node = getattr(event, attr, None)
+            if node is not None and self._coerce_files(getattr(node, "files", None)):
+                return True
+        return bool(self._staged_queue)
+
+
+@dataclass(frozen=True)
+class DownloadRecord:
+    """Recorded client download captured by :class:`FakeDownloadPort`.
+
+    Attributes:
+        filename: Suggested filename passed to ``trigger_download``.
+        data: Downloaded payload bytes (UTF-8 encoded when originally ``str``).
+        mime_type: MIME media type passed to ``trigger_download``.
+
+    """
+
+    filename: str
+    data: bytes
+    mime_type: str
+
+
+class FakeDownloadPort(DownloadPort):
+    """In-memory ``DownloadPort`` recording triggered downloads for assertions.
+
+    Attributes:
+        downloads: Ordered list of :class:`DownloadRecord` entries.
+
+    """
+
+    def __init__(self) -> None:
+        self.downloads: list[DownloadRecord] = []
+
+    def trigger_download(
+        self,
+        data: bytes | bytearray | memoryview | str,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+    ) -> None:
+        """Record a download invocation in :attr:`downloads`.
+
+        Args:
+            data: Binary buffer or text payload (UTF-8 encoded when ``str``).
+            filename: Suggested download filename.
+            mime_type: MIME media type for the download.
+
+        """
+        raw_bytes = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+        self.downloads.append(DownloadRecord(filename=filename, data=raw_bytes, mime_type=mime_type))

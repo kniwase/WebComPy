@@ -12,10 +12,13 @@ from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.ports._keys import (
     ASYNC_SCHEDULER_PORT_KEY,
+    BLOB_URL_PORT_KEY,
     CUSTOM_ELEMENT_PORT_KEY,
     DOM_PORT_KEY,
+    DOWNLOAD_PORT_KEY,
     EVENT_SOURCE_PORT_KEY,
     FFI_PORT_KEY,
+    FILE_PORT_KEY,
     HOST_PORT_KEY,
     MEDIA_QUERY_PORT_KEY,
     STORAGE_PORT_KEY,
@@ -28,11 +31,14 @@ from webcompy_server.ports import VirtualDOMNode
 from webcompy_testing._asgi import format_html
 from webcompy_testing._ports import (
     FakeAsyncSchedulerPort,
+    FakeBlobUrlPort,
     FakeBrowserDOMPort,
     FakeBrowserFFIPort,
     FakeBrowserHostPort,
     FakeCustomElementPort,
+    FakeDownloadPort,
     FakeEventSourcePort,
+    FakeFilePort,
     FakeMediaQueryPort,
     FakeStoragePort,
     FakeTransitionPort,
@@ -90,6 +96,12 @@ class TestRendererResult:
         websocket_port: ``FakeWebSocketPort`` installed for the render,
             or ``None``.
         worker_port: ``InProcessWorkerPort`` installed for the render,
+            or ``None``.
+        blob_url_port: ``FakeBlobUrlPort`` installed for the render,
+            or ``None``.
+        file_port: ``FakeFilePort`` installed for the render,
+            or ``None``.
+        download_port: ``FakeDownloadPort`` installed for the render,
             or ``None``.
 
     """
@@ -265,6 +277,21 @@ class TestRendererResult:
         """Return the ``InProcessWorkerPort`` installed for the render."""
         return self._scope.inject(WORKER_PORT_KEY, default=None)
 
+    @property
+    def blob_url_port(self) -> FakeBlobUrlPort | None:
+        """Return the ``FakeBlobUrlPort`` installed for the render."""
+        return self._scope.inject(BLOB_URL_PORT_KEY, default=None)
+
+    @property
+    def file_port(self) -> FakeFilePort | None:
+        """Return the ``FakeFilePort`` installed for the render."""
+        return self._scope.inject(FILE_PORT_KEY, default=None)
+
+    @property
+    def download_port(self) -> FakeDownloadPort | None:
+        """Return the ``FakeDownloadPort`` installed for the render."""
+        return self._scope.inject(DOWNLOAD_PORT_KEY, default=None)
+
 
 class TestRenderer:
     """Mount WebComPy components into a fake DOM for assertions.
@@ -315,6 +342,12 @@ class TestRenderer:
             scope.provide(EVENT_SOURCE_PORT_KEY, FakeEventSourcePort())
             if not _has_provider(parent_scope, STORAGE_PORT_KEY):
                 scope.provide(STORAGE_PORT_KEY, FakeStoragePort())
+            if not _has_provider(parent_scope, BLOB_URL_PORT_KEY):
+                scope.provide(BLOB_URL_PORT_KEY, FakeBlobUrlPort())
+            if not _has_provider(parent_scope, FILE_PORT_KEY):
+                scope.provide(FILE_PORT_KEY, FakeFilePort())
+            if not _has_provider(parent_scope, DOWNLOAD_PORT_KEY):
+                scope.provide(DOWNLOAD_PORT_KEY, FakeDownloadPort())
             scope.provide(TRANSITION_PORT_KEY, FakeTransitionPort())
             scope.provide(MEDIA_QUERY_PORT_KEY, FakeMediaQueryPort())
             scope.provide(WEBSOCKET_PORT_KEY, FakeWebSocketPort())
