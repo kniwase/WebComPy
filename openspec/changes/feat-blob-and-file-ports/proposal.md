@@ -58,7 +58,7 @@ WebComPy's Local-First scientific computing and data tooling workflows transfer 
 
 ## Impact
 
-- **Prerequisite**: Track 1 Changes 1–5 (`#352`–`#356`, merged) plus Track 1 Change 6 (`feat-hybrid-runtime-advanced-ports` providing `RemoteDOMEvent.files` / `.has_files` and `RemoteHostPort.trigger_download`).
+- **Prerequisite**: Built on `v0.0.18` (Track 1 Changes 1–6 `#352`–`#358`, including archived `2026-12-13-feat-hybrid-runtime-advanced-ports` providing `RemoteDOMEvent.files` / `.has_files` and `RemoteHostPort.trigger_download`, are already merged into `main`).
 - `packages/webcompy`: New `ports/_blob_url.py`, `ports/_file.py`, `ports/_download.py`, `ports/_browser/_blob_url.py`, `ports/_browser/_file.py`, `ports/_browser/_download.py`, `ports/_remote/_download.py`, and `files/{__init__.py, _blob_url.py, _local_file.py, _helpers.py}`; updates to `ports/_keys.py`, `ports/__init__.py`, `ports/_remote/_dom.py`, `app/_render_context.py`, `app/_worker_context.py`, and `__init__.py`.
 - `packages/webcompy-server`: New `ports/_blob_url.py`, `ports/_file.py`, `ports/_download.py`; updates to `ports/__init__.py` and `_context.py`.
 - `packages/webcompy-testing`: Updates to `_ports.py`, `_dom.py`, `_renderer.py`, and `__init__.py`.

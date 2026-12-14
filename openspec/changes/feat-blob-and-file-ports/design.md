@@ -2,7 +2,7 @@
 
 ## Context
 
-WebComPy `v0.0.17` and the hybrid runtime foundation (`#352`–`#356` plus Track 1 Change 6) run user application components either on the Pyodide main thread (`runtime_mode="pyodide"`, `BrowserRenderContext`) or inside a Dedicated Pyodide App Worker (`runtime_mode="micropython-worker"`, `WorkerAppRenderContext`) communicating with a lightweight MicroPython DOM renderer on the main thread. Compute workers (`webcompy.worker`) already exchange `bytes` / `bytearray` / `memoryview` zero-copy over `MessageChannel` `Transferable` `ArrayBuffer`s without requiring COOP/COEP headers.
+WebComPy `v0.0.18` (including the merged hybrid runtime foundation `#352`–`#362` and archived `2026-12-13-feat-hybrid-runtime-advanced-ports`) runs user application components either on the Pyodide main thread (`runtime_mode="pyodide"`, `BrowserRenderContext`) or inside a Dedicated Pyodide App Worker (`runtime_mode="micropython-worker"`, `WorkerAppRenderContext`) communicating with a lightweight MicroPython DOM renderer on the main thread. Compute workers (`webcompy.worker`) already exchange `bytes` / `bytearray` / `memoryview` zero-copy over `MessageChannel` `Transferable` `ArrayBuffer`s without requiring COOP/COEP headers.
 
 To turn zero-copy worker outputs and user-selected local files into a complete Local-First I/O pipeline while keeping `webcompy` 100% stdlib-only and lazy-loaded, we need clean port boundaries for:
 1. Turning in-memory binary buffers into revocable `blob:` Object URLs (`BlobUrlPort` + `use_blob_url`).

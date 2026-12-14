@@ -11,12 +11,12 @@
 
 ### Requirement: SQLConnection SHALL support SQLAlchemy 2.x AsyncEngine Writer-Reader routing, IAM do_connect tokens, RLS, and streaming
 
-`SQLConnection` (`type = "sql"`) SHALL manage primary `url` and optional `read_url` `AsyncEngine` pools (routing queries to `read_url` unless `use_writer=True` and mutations to `url`), refresh dynamic tokens via `token_provider` on `do_connect` with `pool_pre_ping`/`pool_recycle`/`isolation_level`, run `rls_setup` per request on `AsyncExitStack`, stream cursors, and expose `.engine`, `.read_engine`, and `.session()`.
+`SQLConnection` (`type = "sql"`) SHALL manage primary `url` and optional `read_url` `AsyncEngine` pools (routing queries to `read_url` unless `use_writer=True` and mutations to `url`), refresh dynamic tokens via `token_provider` on `do_connect` with `pool_pre_ping`/`pool_recycle`/`isolation_level`, run `rls_setup` per request on `AsyncExitStack`, reject `cache_scope="global"` on both connection configuration and `bind_query(..., cache_scope="global")` with `ConnectionConfigError` whenever `rls_setup` is configured, stream cursors, and expose `.engine`, `.read_engine`, and `.session()`.
 
 #### Scenario: Routing queries to Aurora Reader, mutations to Writer, refreshing IAM tokens, and enforcing RLS
 
 - **WHEN** `SQLConnection` is configured with `url`, `read_url`, `token_provider`, and `rls_setup` setting tenant context from `inject(RpcRequestContext)`
-- **THEN** `bind_query` SHALL execute on `read_url`, `bind_mutation` SHALL execute inside a transaction on `url`, new physical connections SHALL invoke `token_provider` via `do_connect`, and every statement SHALL run after `rls_setup` within the request's `AsyncExitStack` transaction
+- **THEN** `bind_query` SHALL execute on `read_url`, `bind_mutation` SHALL execute inside a transaction on `url`, new physical connections SHALL invoke `token_provider` via `do_connect`, every statement SHALL run after `rls_setup` within the request's `AsyncExitStack` transaction, and configuring `cache_scope="global"` on either the connection or `bind_query` SHALL raise `ConnectionConfigError`
 
 ### Requirement: D1Connection SHALL support Cloudflare D1 REST API and Worker Proxy modes with mandatory prepared parameters
 

@@ -33,5 +33,5 @@
 
 ## 6. Documentation, Spec Index Sync & Quality Verification
 
-- [ ] 6.1 Update `scripts/generate_api_reference.py` and `scripts/check_llms_docs.py` to cover `webcompy_data_server`, regenerate API reference skeletons, review and update `docs_app/llms_preamble.md`, and verify `python3 scripts/check_llms_docs.py` and `python3 scripts/check-docstrings.py` pass.
+- [ ] 6.1 Update `scripts/generate_api_reference.py` and `scripts/check_llms_docs.py` to cover `webcompy_data_server`, add `webcompy_data_server` topic clusters to the `docs_app/documents/api_data_packages.md` skeleton introduced in Change 3, review and update `docs_app/llms_preamble.md`, and verify `python3 scripts/generate_api_reference.py --check`, `python3 scripts/check_llms_docs.py`, and `python3 scripts/check-docstrings.py` pass.
 - [ ] 6.2 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to register `webcompy-data-server-core` and `webcompy-data-connectors` and update `package-topology`, `meta-package-extras`, `dependency-resolver`, and `release-process` mappings, and run `pytest`, `pyright`, `ruff`, and built-distribution smoke verification.

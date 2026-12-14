@@ -25,7 +25,7 @@
 
 ### Requirement: BaseConnection and ConnectorRegistry SHALL support open entry_points plugin discovery and uniform contract binding
 
-`ConnectorRegistry` SHALL register built-in connectors lazily and discover third-party connectors via `register_connector(type_name, cls)` and `importlib.metadata.entry_points(group="webcompy_data.connectors")`. `BaseConnection[TClient]` SHALL support `scope="singleton" | "request"` (rejecting `scope="request"` with `cache_scope="global"`), `bind_query`, `bind_mutation`, `bind_streaming_query`, per-call timeout enforcement, `healthcheck()`, and `close()`.
+`ConnectorRegistry` SHALL register built-in connectors lazily and discover third-party connectors via `register_connector(type_name, cls)` and `importlib.metadata.entry_points(group="webcompy_data.connectors")`. `BaseConnection[TClient]` SHALL support `scope="singleton" | "request"` (rejecting `cache_scope="global"` on both connection configuration and `bind_query(..., cache_scope="global")` whenever `scope="request"` or per-request row-level security such as `SQLConnection.rls_setup` is configured), `bind_query`, `bind_mutation`, `bind_streaming_query`, per-call timeout enforcement, `healthcheck()`, and `close()`.
 
 #### Scenario: Discovering a custom third-party connector via entry_points and binding contracts
 
@@ -34,7 +34,7 @@
 
 ### Requirement: ServerCacheStore SHALL isolate per-user cached queries and fail closed when principal resolution is unavailable
 
-`ServerCacheStore` SHALL key cached `bind_query` results by `(conn.name, contract.name, principal_key, params_hash)` with singleflight deduplication, TTL expiration, and post-mutation tag invalidation. When `cache_scope == "user"` (mandatory for `scope == "request"`), `ServerCacheStore` SHALL resolve `principal_key` via `principal_resolver(inject(RpcRequestContext))` and SHALL bypass caching altogether whenever `principal_key` is `None` or empty.
+`ServerCacheStore` SHALL key cached `bind_query` results by `(conn.name, contract.name, principal_key, params_hash)` with singleflight deduplication, TTL expiration, and post-mutation tag invalidation. When `cache_scope == "user"` (mandatory for `scope == "request"` and for connections with per-request RLS such as `SQLConnection.rls_setup`), `ServerCacheStore` SHALL resolve `principal_key` via `principal_resolver(inject(RpcRequestContext))` and SHALL bypass caching altogether whenever `principal_key` is `None` or empty.
 
 #### Scenario: User-scoped cache isolates principals and fails closed without an authenticated principal
 

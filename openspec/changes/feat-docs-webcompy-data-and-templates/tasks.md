@@ -16,7 +16,7 @@
 
 ## 3. API Reference, `llms.txt` Suite & Repository Entry-Point Discovery
 
-- [ ] 3.1 Add `docs_app/documents/api_data_packages.md` and `docs_app/pages/document/api_data_packages.py` (`/documents/api/data-packages`), configure topic clusters for `webcompy_data` and `webcompy_data_server` in `scripts/generate_api_reference.py`, run `python3 scripts/generate_api_reference.py` and `--check`, and verify every public symbol across all six workspace packages appears on exactly one API Reference page.
+- [ ] 3.1 Finalize `docs_app/documents/api_data_packages.md` (extending the `webcompy_data` and `webcompy_data_server` clusters introduced in Changes 3 and 4 with author prose and cross-links to the new conceptual guides) and ensure `docs_app/pages/document/api_data_packages.py` (`/documents/api/data-packages`) is wired into docs navigation, run `python3 scripts/generate_api_reference.py` and `--check`, and verify every public symbol across all six workspace packages appears on exactly one API Reference page.
 - [ ] 3.2 Update `docs_app/llms_preamble.md`, `packages/webcompy-data/src/webcompy_data/__init__.py` (and primary entry points `QueryContract`, `SqliteWorkerConnection`), `packages/webcompy-data-server/src/webcompy_data_server/__init__.py` (and `DataServerPlugin`), `README.md`, `README.ja.md`, and `AGENTS.md` with data-layer idioms, guardrails, cheat-sheet symbols, and `https://webcompy.net/llms.txt` links, verifying `python3 scripts/check-docstrings.py` and `python3 scripts/check_llms_docs.py` pass.
 
 ## 4. Multi-Environment Reference Deployment Templates (`templates/`)

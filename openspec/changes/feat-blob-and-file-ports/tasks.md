@@ -1,6 +1,6 @@
 # Tasks: Local-First Blob Object URL, Local File Reading, and Client Download Ports
 
-> **Prerequisite**: Execute after Track 1 Change 6 (`feat-hybrid-runtime-advanced-ports`) is merged into `main` (Track 1 Changes 1–5 `#352`–`#356` are already merged).
+> **Prerequisite**: Builds on `v0.0.18` (`main` already includes Track 1 Changes 1–6 `#352`–`#358`, including archived `2026-12-13-feat-hybrid-runtime-advanced-ports`).
 
 ## 1. Port ABCs, `LocalFile`, and DI Keys (`webcompy.ports` & `webcompy.files`)
 
