@@ -39,6 +39,7 @@ With Server RPC request context/security (`feat-server-rpc-context-and-security`
 - `package-topology`: Add `packages/webcompy-data` (`webcompy_data`) as a pure-Python uv workspace member depending exclusively on `webcompy` and the Python standard library.
 - `meta-package-extras`: Add `webcompy[data]` extra installing `webcompy-data` and include `webcompy-data` in `webcompy[full]`.
 - `release-process`: Register `webcompy-data` in lockstep version validation (`scripts/bump_version.py`), distribution verification (`scripts/verify_built_distributions.py`), CI checks, and OIDC PyPI/TestPyPI publishing jobs.
+- `web-workers`: Add a generic `leaf_worker_guard()` `ContextVar` guard in `webcompy.worker` checked by `WorkerPoolExecutor` and `use_worker_executor` so leaf Single-Writer workers (such as `SqliteWorkerConnection`) prevent cyclic worker-pool deadlocks deterministically.
 
 ## Known Issues Addressed
 
@@ -57,6 +58,6 @@ With Server RPC request context/security (`feat-server-rpc-context-and-security`
 
 - **Prerequisite**: Change 2 (`feat-rpc-binary-transport-and-streaming`) and Local-First Track 2 (`feat-blob-and-file-ports` and `feat-indexeddb-storage` for `webcompy.files` and `INDEXED_DB_PORT_KEY`).
 - `packages/webcompy-data` (new): `pyproject.toml`, `README.md`, `LICENSE`, `src/webcompy_data/{__init__.py, py.typed, contracts.py, types.py, tickets.py, datasource.py, cache.py, cache_persistence.py, hooks.py, sqlite_worker.py, sync.py, testing.py}`.
-- `packages/webcompy`: Update `pyproject.toml` (`[project.optional-dependencies]` `data` and `full`).
+- `packages/webcompy`: Update `pyproject.toml` (`[project.optional-dependencies]` `data` and `full`) and add generic `leaf_worker_guard()` `ContextVar` check in `src/webcompy/worker/_executor.py` / `src/webcompy/worker/__init__.py`.
 - Workspace, CI & Scripts: Update root `pyproject.toml`, `uv.lock`, `scripts/bump_version.py`, `scripts/verify_built_distributions.py`, `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `scripts/generate_api_reference.py`, `.github/workflows/ci.yml`, and `.github/workflows/release.yml`.
 - `tests/` & `openspec/`: Unit tests, `TestRenderer` + `InProcessWorkerPort` + `WorkerPoolExecutor` integration tests, dual-mode browser tests for `SqliteWorkerConnection`, and `SPEC_INDEX.md` / review skill updates.

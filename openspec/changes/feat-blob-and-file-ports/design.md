@@ -65,10 +65,10 @@ To turn zero-copy worker outputs and user-selected local files into a complete L
 ### Decision 4: 60-Second Delayed Revocation in `BrowserDownloadPort` and Transferable `RemoteDownloadPort`
 
 **Choice**:
-- `BrowserDownloadPort.trigger_download(data, filename, mime_type)` converts `str` to UTF-8 `bytes` (defaulting `mime_type` when supplied by `download_text`), creates a `Blob` and Object URL, creates an off-DOM `<a href={url} download={filename} style="display:none">`, appends to `document.body`, calls `.click()`, removes the anchor immediately, and schedules `window.setTimeout(proxy, 60_000)` to call `URL.revokeObjectURL(url)` and `proxy.destroy()`.
-- `RemoteDownloadPort` (provisioned in `WorkerAppRenderContext`) encodes `str` inputs as UTF-8 `bytes` and delegates to `RemoteHostPort.trigger_download(raw_bytes, filename, mime_type)` from Track 1 Change 6, transferring the underlying `ArrayBuffer` zero-copy to the main thread.
+- `BrowserDownloadPort.trigger_download(data, filename, mime_type)` normalizes `str` inputs to UTF-8 `bytes` (and `bytearray` to `bytes`) and delegates to `BrowserHostPort.trigger_download(raw_bytes, filename, mime_type)` (or a shared internal browser download helper used by both `BrowserHostPort` and `BrowserDownloadPort`), reusing the existing `<a download>` + 60,000 ms `window.setTimeout` `URL.revokeObjectURL` + FFI proxy cleanup implementation in `ports/_browser/_host.py` so the two ports cannot drift.
+- `RemoteDownloadPort` (provisioned in `WorkerAppRenderContext`) encodes `str` inputs as UTF-8 `bytes` and delegates to `RemoteHostPort.trigger_download(raw_bytes, filename, mime_type)` (already merged in `v0.0.18`), transferring the underlying `ArrayBuffer` zero-copy to the main thread.
 
-**Rationale**: Safari and Firefox start download stream consumption asynchronously after `anchor.click()` returns; revoking immediately truncates or aborts the download. A 60-second timer matches standard browser practice and matches `_mpy_renderer`'s download handler.
+**Rationale**: Safari and Firefox start download stream consumption asynchronously after `anchor.click()` returns; revoking immediately truncates or aborts the download. Delegating to `BrowserHostPort.trigger_download` / a shared helper avoids code duplication while preserving the 60-second timer and matching `_mpy_renderer`'s download handler.
 
 ### Decision 5: Synchronous `dragover` / `drop` `EVENT_FLAG_PREVENT_DEFAULT` in `RemoteDOMNode` and `FakeDOMNode.click()`
 

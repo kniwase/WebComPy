@@ -63,7 +63,7 @@ Consolidating these four cohesive server-RPC and build-security foundations into
 ## Impact
 
 - **Prerequisite**: Builds directly on current `main` (`v0.0.18`, with PRs `#352`–`#362` merged). 100% independent of Local-First Track 2 browser port changes and executable immediately in parallel.
-- `packages/webcompy`: New `rpc/_context.py`; updates to `rpc/_contracts.py`, `rpc/_registry.py`, and `rpc/__init__.py`.
+- `packages/webcompy`: New `rpc/_context.py`; updates to `app/_app.py`, `rpc/_contracts.py`, `rpc/_dispatch.py`, `rpc/_registry.py`, and `rpc/__init__.py`.
 - `packages/webcompy-server`: New `_plugin.py`; updates to `__init__.py`, `_asgi.py`, `_context.py`, `ports/_fetch.py`, `contrib/fastapi.py`, `rpc/__init__.py`, `rpc/_dispatcher.py`, `rpc/_ws_endpoint.py`, `rpc/_streams.py`, and `rpc/_subscriptions.py`.
 - `packages/webcompy-cli`: New `_secret_guard.py`; updates to `config/_build_config.py`, `config/_server_config.py`, `_wheel_builder.py`, `_static_files.py`, `_build.py`, `_output.py`, `_generate.py`, `_prebuild.py`, and `_server.py`.
 - `packages/webcompy-testing`: New `_rpc.py`; updates to `__init__.py`.

@@ -34,7 +34,7 @@ The server SHALL retain only the newest N events per active stream key `(method,
 
 ### Requirement: SubscriptionHub SHALL isolate subscription streams by scope and fail-closed partition_key
 
-`SubscriptionHub` SHALL key streams by `(method, params_key, partition_token)`, using a per-socket token for `scope="connection"` and `"__shared__"` when `partition_key` is `None`. When `partition_key` is set, the hub SHALL run `ServerRpcMiddleware` (`"subscribe"`) and `partition_key()` inside the subscribe `DIScope`, propagating `RpcError`, rejecting `None`/empty/non-`str` fail-closed with `-32000`, and isolating `"part:<key>"` streams and replay buffers.
+`SubscriptionHub` SHALL key streams by `(method, params_key, partition_token)`, using a per-socket token for `scope="connection"` and `"__shared__"` when `scope="shared"` and `partition_key` is `None`. On every `_webcompy.subscribe` handshake (across `scope="connection"`, unpartitioned `scope="shared"`, and partitioned `scope="shared"`), the hub SHALL run `ServerRpcMiddleware` (`kind="subscribe"`) inside the subscribe `DIScope`, propagating any raised `RpcError`; when `partition_key` is configured, it SHALL then evaluate `partition_key()` inside that same `DIScope`, rejecting `None`/empty/non-`str` fail-closed with `-32000` and isolating `"part:<key>"` streams and replay buffers.
 
 #### Scenario: Multi-tenant subscribers with identical params are isolated by partition_key
 
