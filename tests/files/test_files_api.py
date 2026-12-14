@@ -54,7 +54,6 @@ class _QueuedHostPort(HostPort):
 def test_use_blob_url_lifecycle_deferred_revocation_and_no_leaks() -> None:
     data_sig: Signal[bytes | None] = Signal(None)
     captured_url: list[Any] = []
-    queued_host = _QueuedHostPort()
     fake_blob = FakeBlobUrlPort()
 
     @define_component()
@@ -65,10 +64,8 @@ def test_use_blob_url_lifecycle_deferred_revocation_and_no_leaks() -> None:
 
     parent_scope = DIScope()
     parent_scope.provide(BLOB_URL_PORT_KEY, fake_blob)
-    parent_scope.provide(HOST_PORT_KEY, queued_host)
 
     with TestRenderer.render(BlobPreviewPanel, parent_scope=parent_scope) as result:
-        # Override HOST_PORT_KEY in test scope isn't needed if we test deferred macro-task directly:
         url_sig = captured_url[0]
         assert url_sig.value is None
         assert fake_blob.active_urls == set()
@@ -105,16 +102,25 @@ def test_use_blob_url_lifecycle_deferred_revocation_and_no_leaks() -> None:
 
 
 def test_use_blob_url_deferred_macrotask_ordering_and_destroy_flushes_pending() -> None:
+    from webcompy.di import provide
+
     data_sig: Signal[bytes | None] = Signal(b"first")
     queued_host = _QueuedHostPort()
     fake_blob = FakeBlobUrlPort()
+    captured: list[Any] = []
 
-    scope = DIScope()
-    scope.provide(BLOB_URL_PORT_KEY, fake_blob)
-    scope.provide(HOST_PORT_KEY, queued_host)
+    @define_component()
+    def DeferredBlobPanel(_: ComponentContext[None]):
+        provide(HOST_PORT_KEY, queued_host)
+        url = use_blob_url(data_sig, "image/png")
+        captured.append(url)
+        return html.DIV({}, url)
 
-    with scope:
-        url_sig = use_blob_url(data_sig, "image/png")
+    parent_scope = DIScope()
+    parent_scope.provide(BLOB_URL_PORT_KEY, fake_blob)
+
+    with TestRenderer.render(DeferredBlobPanel, parent_scope=parent_scope) as result:
+        url_sig = captured[0]
         url1 = url_sig.value
         assert url1 is not None
         assert fake_blob.active_urls == {url1}
@@ -131,9 +137,16 @@ def test_use_blob_url_deferred_macrotask_ordering_and_destroy_flushes_pending() 
         assert url3 is not None and url3 != url2
         assert len(queued_host.tasks) == 2
 
+        # Destroying the component synchronously flushes active AND pending revokes
+        result._instance._remove_element()  # type: ignore[attr-defined]
+        assert fake_blob.active_urls == set()
+        assert set(fake_blob.revoked_urls) == {url1, url2, url3}
+        revoked_count_after_destroy = len(fake_blob.revoked_urls)
+
+        # Late macro-tasks draining after destroy are idempotent no-ops
         queued_host.drain()
-        assert fake_blob.active_urls == {url3}
-        assert fake_blob.revoked_urls == [url1, url2]
+        assert len(fake_blob.revoked_urls) == revoked_count_after_destroy
+        assert fake_blob.active_urls == set()
 
 
 def test_use_blob_url_and_helpers_ssr_noop() -> None:

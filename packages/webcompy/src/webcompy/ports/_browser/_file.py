@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import AsyncIterator
 from importlib import import_module
 from typing import Any
@@ -24,20 +25,16 @@ def _array_buffer_to_bytes(buf: Any) -> bytes:
 def _is_js_nullish(value: Any) -> bool:
     if value is None:
         return True
-    try:
-        pyodide_ffi = import_module("pyodide.ffi")
+    pyodide_ffi = sys.modules.get("pyodide.ffi")
+    if pyodide_ffi is not None:
         jsnull = getattr(pyodide_ffi, "jsnull", None)
         if jsnull is not None and value is jsnull:
             return True
-    except Exception:
-        pass
-    try:
-        js_mod = import_module("js")
+    js_mod = sys.modules.get("js")
+    if js_mod is not None:
         undef = getattr(js_mod, "undefined", None)
         if undef is not None and value is undef:
             return True
-    except Exception:
-        pass
     return False
 
 

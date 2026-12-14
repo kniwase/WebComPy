@@ -164,3 +164,64 @@ def test_remote_dom_event_files_and_has_files_exposure() -> None:
     assert ev.dataTransfer.types == ("Files",)
     with pytest.raises(AttributeError):
         _ = ev.nonexistent_field
+
+
+def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    import webcompy.ports._browser._file as browser_file_mod
+    from webcompy.ports._browser._file import BrowserFilePort, _BrowserLocalFile
+
+    monkeypatch.setattr(browser_file_mod, "IS_EMSCRIPTEN", True)
+    monkeypatch.setattr(browser_file_mod, "is_live_client", lambda: True)
+
+    port = BrowserFilePort()
+
+    fake_js_1 = SimpleNamespace(name="remote.csv", size=12, type="text/csv", lastModified=100)
+    fake_js_2 = SimpleNamespace(name="drop.png", size=34, type="image/png", lastModified=200)
+    fake_js_3 = SimpleNamespace(name="input.txt", size=5, type="text/plain", lastModified=300)
+
+    # 1. RemoteDOMEvent.files / .has_files takes top priority
+    remote_ev = RemoteDOMEvent("drop", payload={"files": (fake_js_1,), "has_files": True})
+    assert port.has_file_payload(remote_ev) is True
+    remote_files = port.extract_files(remote_ev)
+    assert len(remote_files) == 1
+    assert isinstance(remote_files[0], _BrowserLocalFile)
+    assert remote_files[0].name == "remote.csv"
+    assert remote_files[0].size == 12
+
+    remote_empty = RemoteDOMEvent("dragover", payload={"files": (), "has_files": False})
+    assert port.has_file_payload(remote_empty) is False
+    assert port.extract_files(remote_empty) == []
+
+    # 2. Native dataTransfer.files and dataTransfer.types
+    dt_ev = SimpleNamespace(
+        dataTransfer=SimpleNamespace(files=[fake_js_2], types=["text/plain", "Files"]),
+        target=SimpleNamespace(files=[fake_js_3]),
+    )
+    assert port.has_file_payload(dt_ev) is True  # type: ignore[arg-type]
+    dt_files = port.extract_files(dt_ev)  # type: ignore[arg-type]
+    assert [f.name for f in dt_files] == ["drop.png"]
+
+    text_drag_ev = SimpleNamespace(
+        dataTransfer=SimpleNamespace(files=[], types=["text/plain"]),
+        target=None,
+    )
+    assert port.has_file_payload(text_drag_ev) is False  # type: ignore[arg-type]
+
+    # 3. Native target.files / currentTarget.files fallback
+    input_ev = SimpleNamespace(
+        dataTransfer=None,
+        target=SimpleNamespace(files=[fake_js_3]),
+        currentTarget=None,
+    )
+    assert port.has_file_payload(input_ev) is True  # type: ignore[arg-type]
+    assert [f.name for f in port.extract_files(input_ev)] == ["input.txt"]  # type: ignore[arg-type]
+
+    ct_ev = SimpleNamespace(
+        dataTransfer=None,
+        target=SimpleNamespace(files=[]),
+        currentTarget=SimpleNamespace(files=[fake_js_3]),
+    )
+    assert port.has_file_payload(ct_ev) is True  # type: ignore[arg-type]
+    assert [f.name for f in port.extract_files(ct_ev)] == ["input.txt"]  # type: ignore[arg-type]

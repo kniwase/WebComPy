@@ -72,8 +72,10 @@ def use_blob_url[B: BufferLike | None](
         old_url = current_url
         new_url = None if data is None else blob_port.create_object_url(data, mime_type)
         current_url = new_url
-        set_url(new_url)
         if old_url is not None:
+            pending_revokes.add(old_url)
+        set_url(new_url)
+        if old_url is not None and not destroyed:
             _schedule_revoke(old_url)
 
     _apply(source.value)
