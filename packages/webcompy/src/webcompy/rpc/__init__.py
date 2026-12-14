@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from webcompy.di._keys import RPC_MIDDLEWARE_KEY
+from webcompy.rpc._context import (
+    RpcRequestContext,
+    RpcResponseMeta,
+    RpcResponseMetaError,
+    RpcTransportKind,
+)
 from webcompy.rpc._contracts import (
     Procedure,
     RpcCall,
@@ -36,11 +42,15 @@ __all__ = [
     "RpcHttpClient",
     "RpcMiddleware",
     "RpcMiddlewareRegistry",
+    "RpcRequestContext",
+    "RpcResponseMeta",
+    "RpcResponseMetaError",
     "RpcStream",
     "RpcStreamState",
     "RpcSubscription",
     "RpcSubscriptionState",
     "RpcTransport",
+    "RpcTransportKind",
     "RpcWsClient",
     "StreamingProcedure",
     "Subscription",

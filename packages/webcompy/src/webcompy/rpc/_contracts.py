@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal, Protocol, overload
 
 from webcompy.rpc._errors import SERVER_ERROR, RpcError
@@ -259,9 +260,16 @@ class Subscription[P, E]:
         event_type: Dataclass type of each event.
         replay_size: Suggested number of events the server replays to a
             rejoining client. Defaults to 256.
+        scope: Stream sharing scope (``"shared"`` or ``"connection"``).
+            Defaults to ``"shared"``.
+        partition_key: Optional zero-argument callable resolving a tenant or
+            user partition token inside the subscribe DI scope. Cannot be
+            combined with ``scope="connection"``.
 
     Raises:
-        ValueError: If ``replay_size`` is less than 1.
+        TypeError: If ``partition_key`` is neither ``None`` nor callable.
+        ValueError: If ``replay_size`` is less than 1, ``scope`` is invalid,
+            or ``scope="connection"`` is combined with ``partition_key``.
 
     Attributes:
         name: Name this declaration was created with.
@@ -269,20 +277,39 @@ class Subscription[P, E]:
         event_type: Dataclass type of each event.
         replay_size: Suggested number of events the server replays to a
             rejoining client.
+        scope: Configured stream sharing scope.
+        partition_key: Optional zero-argument partition key resolver.
 
     """
 
-    def __init__(self, name: str, params_type: type[P], event_type: type[E], replay_size: int = 256) -> None:
+    def __init__(
+        self,
+        name: str,
+        params_type: type[P],
+        event_type: type[E],
+        replay_size: int = 256,
+        *,
+        scope: Literal["shared", "connection"] = "shared",
+        partition_key: Callable[[], str | None] | None = None,
+    ) -> None:
         _validate_name(name)
         _validate_type_arg(params_type, "params_type")
         _validate_type_arg(event_type, "event_type")
         _validate_params_type(params_type)
         if isinstance(replay_size, bool) or not isinstance(replay_size, int) or replay_size < 1:
             raise ValueError("replay_size must be an int greater than or equal to 1")
+        if scope not in ("shared", "connection"):
+            raise ValueError(f"scope must be 'shared' or 'connection', got {scope!r}")
+        if partition_key is not None and not callable(partition_key):
+            raise TypeError("partition_key must be None or a callable")
+        if scope == "connection" and partition_key is not None:
+            raise ValueError("partition_key cannot be combined with scope='connection'")
         self._name = name
         self._params_type: type[P] = params_type
         self._event_type: type[E] = event_type
         self._replay_size = replay_size
+        self._scope: Literal["shared", "connection"] = scope
+        self._partition_key: Callable[[], str | None] | None = partition_key
 
     @property
     def name(self) -> str:
@@ -323,6 +350,26 @@ class Subscription[P, E]:
 
         """
         return self._replay_size
+
+    @property
+    def scope(self) -> Literal["shared", "connection"]:
+        """The stream sharing scope.
+
+        Returns:
+            Either ``"shared"`` or ``"connection"``.
+
+        """
+        return self._scope
+
+    @property
+    def partition_key(self) -> Callable[[], str | None] | None:
+        """The optional zero-argument partition key resolver.
+
+        Returns:
+            The configured partition key callable, or ``None``.
+
+        """
+        return self._partition_key
 
     def __call__(self, transport: RpcTransport, params: P) -> RpcSubscription[E]:
         return transport.subscribe(self._name, params, event_type=self._event_type)
