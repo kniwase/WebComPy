@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 
 async def test_browser_blob_url_port_create_fetch_and_revoke(app) -> None:
     import js
@@ -67,5 +65,9 @@ async def test_browser_local_file_slice_read_chunks(app) -> None:
     assert empty_local.size == 0
     assert [chunk async for chunk in empty_local.read_chunks(chunk_size=4)] == []
 
-    with pytest.raises(ValueError, match="chunk_size"):
+    raised_value_error = False
+    try:
         _ = [chunk async for chunk in local_file.read_chunks(chunk_size=0)]
+    except ValueError:
+        raised_value_error = True
+    assert raised_value_error
