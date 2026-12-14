@@ -76,16 +76,23 @@ async def generate_static_site(app: WebComPyApp | None = None):
         shutil.rmtree(dist_dir)
     os.mkdir(dist_dir)
 
+    from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
     static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
+    static_allow = adapt_allow_patterns_for_subdir(
+        build_config.allow_secret_like_files,
+        build_config.app_package_path,
+        static_files_dir,
+    )
     copy_static_files(
         static_files_dir,
         dist_dir,
         relative_paths=get_static_files(
             static_files_dir,
-            allow_secret_like_files=build_config.allow_secret_like_files,
+            allow_secret_like_files=static_allow,
         ),
         verbose=True,
-        allow_secret_like_files=build_config.allow_secret_like_files,
+        allow_secret_like_files=static_allow,
     )
 
     serving = create_asgi_app(app, build_config, mode="prod")

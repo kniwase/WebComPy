@@ -233,11 +233,18 @@ def create_asgi_app(
                 Route(f"{static_url_prefix}/{runtime_prefix}/{{filename:path}}", send_runtime_asset)
             )
 
+    from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
     static_file_routes: list[Route] = []
     static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
+    static_allow = adapt_allow_patterns_for_subdir(
+        build_config.allow_secret_like_files,
+        build_config.app_package_path,
+        static_files_dir,
+    )
     static_relative_paths = get_static_files(
         static_files_dir,
-        allow_secret_like_files=build_config.allow_secret_like_files,
+        allow_secret_like_files=static_allow,
     )
     for relative_path in static_relative_paths:
         static_file = static_files_dir / relative_path

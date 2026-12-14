@@ -100,6 +100,10 @@ def test_rpc_response_meta_headers_cookies_and_guards() -> None:
         meta.set_header("X-Bad\r\nInject", "1")
     with pytest.raises(ValueError, match="CR or LF"):
         meta.set_header("X-Good", "val\nnext")
+    with pytest.raises(ValueError, match="whitespace"):
+        meta.set_header(" content-type ", "text/plain")
+    with pytest.raises(ValueError, match="whitespace"):
+        meta.append_header("X Bad", "1")
 
 
 @pytest.mark.parametrize("transport", ["ws", "sse"])

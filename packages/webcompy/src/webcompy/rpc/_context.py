@@ -29,6 +29,8 @@ def _validate_header_name_value(name: str, value: str) -> None:
         raise ValueError("Header value must be a string")
     if "\r" in name or "\n" in name:
         raise ValueError(f"Header name {name!r} must not contain CR or LF characters")
+    if any(ch.isspace() for ch in name):
+        raise ValueError(f"Header name {name!r} must not contain whitespace")
     if "\r" in value or "\n" in value:
         raise ValueError(f"Header value for {name!r} must not contain CR or LF characters")
     if name.lower() in _PROTECTED_RESPONSE_HEADERS:

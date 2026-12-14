@@ -67,21 +67,52 @@ class _Stream:
         self.idle_task: asyncio.Task | None = None
         self._stream_scope = stream_scope
         self._stream_stack = stream_stack
+        self._run_entered = False
+        self._unstarted_cleanup_task: asyncio.Task[None] | None = None
+
+    async def _close_unstarted_scope(self) -> None:
+        scope = self._stream_scope
+        stack = self._stream_stack
+        self._stream_scope = None
+        self._stream_stack = None
+        if scope is None:
+            return
+        try:
+            if stack is not None:
+                with scope:
+                    await stack.aclose()
+        finally:
+            scope.dispose()
+
+    def cleanup_if_unstarted(self) -> asyncio.Task[None] | None:
+        if self._run_entered or self._stream_scope is None:
+            return self._unstarted_cleanup_task
+        if self._stream_stack is None or not getattr(self._stream_stack, "_exit_callbacks", None):
+            scope = self._stream_scope
+            self._stream_scope = None
+            self._stream_stack = None
+            scope.dispose()
+            return None
+        if self._unstarted_cleanup_task is None:
+            self._unstarted_cleanup_task = asyncio.create_task(self._close_unstarted_scope())
+        return self._unstarted_cleanup_task
 
     def start_source(self) -> None:
         encoders = self.hub.registry.meta_encoders
-        if self._stream_scope is not None:
-            stream_scope = self._stream_scope
-            stack = self._stream_stack if self._stream_stack is not None else contextlib.AsyncExitStack()
-            if self._stream_stack is None:
-                stream_scope.provide(contextlib.AsyncExitStack, stack)
-        else:
-            parent = self.hub._parent_scope
-            stream_scope = parent.create_child() if parent is not None else DIScope()
-            stack = contextlib.AsyncExitStack()
-            stream_scope.provide(contextlib.AsyncExitStack, stack)
 
         async def _run() -> None:
+            self._run_entered = True
+            if self._stream_scope is not None:
+                stream_scope = self._stream_scope
+                stack = self._stream_stack if self._stream_stack is not None else contextlib.AsyncExitStack()
+                if self._stream_stack is None:
+                    stream_scope.provide(contextlib.AsyncExitStack, stack)
+            else:
+                parent = self.hub._parent_scope
+                stream_scope = parent.create_child() if parent is not None else DIScope()
+                stack = contextlib.AsyncExitStack()
+                stream_scope.provide(contextlib.AsyncExitStack, stack)
+
             agen: Any = None
             try:
                 with stream_scope:
@@ -97,6 +128,8 @@ class _Stream:
             except Exception:
                 _logger.exception("RPC subscription %r failed", self.info.name)
             finally:
+                self._stream_scope = None
+                self._stream_stack = None
                 try:
                     with stream_scope:
                         if agen is not None and hasattr(agen, "aclose"):
@@ -278,6 +311,15 @@ class SubscriptionHub:
                 self.reap(stream)
                 stream = None
             if stream is None:
+                if last_cursor is not None and last_cursor != 0:
+                    conn.send(
+                        {
+                            "jsonrpc": "2.0",
+                            "result": {"subscription_id": None, "resync_required": True},
+                            "id": req_id,
+                        }
+                    )
+                    return
                 if info.scope == "connection":
                     stream = _Stream(
                         self,
@@ -350,6 +392,7 @@ class SubscriptionHub:
             stream.source_task.cancel()
         if stream.idle_task is not None:
             stream.idle_task.cancel()
+        stream.cleanup_if_unstarted()
 
 
 class _Connection:
@@ -405,8 +448,12 @@ class _Connection:
                 is_conn_scoped = stream.info.scope == "connection"
                 source_task = stream.source_task
                 stream.detach(sub_id)
-                if is_conn_scoped and source_task is not None:
-                    connection_source_tasks.append(source_task)
+                if is_conn_scoped:
+                    if source_task is not None:
+                        connection_source_tasks.append(source_task)
+                    cleanup_task = stream.cleanup_if_unstarted()
+                    if cleanup_task is not None:
+                        connection_source_tasks.append(cleanup_task)
         if connection_source_tasks:
             await asyncio.gather(*connection_source_tasks, return_exceptions=True)
         if self.sender_task is not None:

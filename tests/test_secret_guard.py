@@ -201,3 +201,22 @@ def test_resolve_build_artifacts_fails_closed_for_app_and_external_worker(
     (pkg / ".webcompy" / "connections.toml").write_text("[db]\n", encoding="utf-8")
     with pytest.raises(WebComPyCliException, match=r"app_package_path: \.webcompy/connections\.toml"):
         resolve_build_artifacts(app, cfg)
+
+
+def test_allow_secret_like_files_is_anchored_and_adapts_static_subdir(tmp_path: Path) -> None:
+    from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
+    assert is_forbidden_secret_path(".env.example", allow_patterns=(".env.example",)) is False
+    assert is_forbidden_secret_path("prod/sub/.env.example", allow_patterns=(".env.example",)) is True
+    assert is_forbidden_secret_path("prod/sub/.env.example", allow_patterns=("**/.env.example",)) is False
+
+    app_dir = tmp_path / "my_app"
+    static_dir = app_dir / "static"
+    static_dir.mkdir(parents=True)
+    adapted = adapt_allow_patterns_for_subdir(
+        ("static/fixtures/mock_credentials.json",),
+        app_dir,
+        static_dir,
+    )
+    assert is_forbidden_secret_path("fixtures/mock_credentials.json", allow_patterns=adapted) is False
+    assert is_forbidden_secret_path("nested/fixtures/mock_credentials.json", allow_patterns=adapted) is True

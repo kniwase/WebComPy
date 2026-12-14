@@ -663,10 +663,17 @@ def resolve_build_artifacts(
             cdn_temp_dir_obj = None
 
     if not dev_mode:
+        from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
         static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
+        static_allow = adapt_allow_patterns_for_subdir(
+            allow_secret_like_files,
+            build_config.app_package_path,
+            static_files_dir,
+        )
         asset_hashes, framework_ui_index_css = _compute_asset_hashes(
             static_files_dir,
-            allow_secret_like_files=tuple(allow_secret_like_files),
+            allow_secret_like_files=static_allow,
         )
         resource_version = _compute_resource_version(build_config.app_package_path, resource_allow_list)
     else:

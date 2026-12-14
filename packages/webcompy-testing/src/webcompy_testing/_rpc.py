@@ -109,9 +109,11 @@ class _RpcTestContextManager:
             sync_exit = exit_stack.pop_all()
             sync_callbacks = getattr(sync_exit, "_exit_callbacks", None)
             if sync_callbacks:
-                while sync_callbacks:
-                    _, cb = sync_callbacks.pop()
-                    cb(exc_type, exc, tb)
+                temp_sync_stack = contextlib.ExitStack()
+                for _, cb in sync_callbacks:
+                    temp_sync_stack.push(cb)
+                sync_callbacks.clear()
+                temp_sync_stack.__exit__(exc_type, exc, tb)
         finally:
             try:
                 scope.__exit__(exc_type, exc, tb)

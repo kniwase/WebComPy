@@ -50,9 +50,52 @@ def _matches_allow_pattern(rel_posix: str, pattern: str) -> bool:
         suffix = norm_pat[3:]
         if fnmatch.fnmatchcase(norm_rel, suffix) or fnmatch.fnmatchcase(norm_rel.rsplit("/", 1)[-1], suffix):
             return True
-    if fnmatch.fnmatchcase(norm_rel, norm_pat):
-        return True
-    return Path(norm_rel).match(norm_pat)
+        if "/" in suffix:
+            parts = norm_rel.split("/")
+            for i in range(1, len(parts)):
+                if fnmatch.fnmatchcase("/".join(parts[i:]), suffix):
+                    return True
+    return fnmatch.fnmatchcase(norm_rel, norm_pat)
+
+
+def adapt_allow_patterns_for_subdir(
+    allow_patterns: Sequence[str],
+    app_package_path: Path,
+    subdir: Path,
+) -> tuple[str, ...]:
+    """Adapt ``allow_secret_like_files`` patterns for a subdirectory inside ``app_package_path``.
+
+    Preserves all original patterns and, when ``subdir`` resides beneath
+    ``app_package_path``, also strips the leading ``<subdir_rel>/`` prefix from
+    matching patterns so an allow-list entry like
+    ``"static/fixtures/mock_credentials.json"`` applies consistently when
+    scanning ``static_files_dir`` directly.
+
+    Args:
+        allow_patterns: Original ``WebComPyBuildConfig.allow_secret_like_files``.
+        app_package_path: Application package root directory.
+        subdir: Target subdirectory (e.g. ``static_files_dir``).
+
+    Returns:
+        Deduplicated tuple of patterns suitable for scanning ``subdir``.
+
+    """
+    if not allow_patterns:
+        return ()
+    adapted: list[str] = list(allow_patterns)
+    try:
+        rel_prefix = subdir.resolve().relative_to(app_package_path.resolve()).as_posix().strip("/")
+    except ValueError:
+        return tuple(dict.fromkeys(adapted))
+    if rel_prefix and rel_prefix != ".":
+        prefix_slash = rel_prefix + "/"
+        for pat in allow_patterns:
+            norm_pat = _normalize_rel(pat)
+            if norm_pat.startswith(prefix_slash):
+                stripped = norm_pat[len(prefix_slash) :]
+                if stripped:
+                    adapted.append(stripped)
+    return tuple(dict.fromkeys(adapted))
 
 
 def is_forbidden_secret_path(

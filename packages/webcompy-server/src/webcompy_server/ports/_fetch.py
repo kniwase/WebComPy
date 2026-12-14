@@ -19,6 +19,13 @@ if TYPE_CHECKING:
 _FORWARDED_SSR_HEADER_ALLOWLIST: frozenset[str] = frozenset({"cookie", "authorization"})
 
 
+class _NoOpCookies(httpx.Cookies):
+    """Cookie jar that never persists ``Set-Cookie`` headers across SSR requests."""
+
+    def extract_cookies(self, response: httpx.Response) -> None:
+        return None
+
+
 class ServerFetchPort(FetchPort):
     """Server-side ``FetchPort``.
 
@@ -90,9 +97,12 @@ class ServerFetchPort(FetchPort):
         if base_url is not None:
             self._base_url = base_url
         self._embedded = embedded
-        self._self_site_client = httpx.AsyncClient(
+        client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=asgi_app),
         )
+        if hasattr(client, "_cookies"):
+            client._cookies = _NoOpCookies()
+        self._self_site_client = client
 
     def _is_mount_path(self, path: str) -> bool:
         clean_path = path.split("?", 1)[0].split("#", 1)[0]

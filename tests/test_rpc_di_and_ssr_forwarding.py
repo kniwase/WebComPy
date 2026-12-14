@@ -323,3 +323,49 @@ async def test_ssr_self_site_header_forwarding_and_external_isolation() -> None:
     assert "cookie" not in {k.lower() for k in captured_external_headers}
     assert "authorization" not in {k.lower() for k in captured_external_headers}
     await ext_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_ssr_rpc_set_cookie_does_not_leak_across_requests() -> None:
+    from functools import partial
+
+    from webcompy.components import use_async_result
+    from webcompy.signal import Computed
+    from webcompy_server import generate_html
+
+    issue_or_read = Procedure("issue_or_read", _Empty, _Val)
+    client_rpc = RpcHttpClient()
+
+    @define_component()
+    def TestCookieRoot(_ctx):
+        res = use_async_result(lambda: issue_or_read(client_rpc, _Empty()))
+        label = Computed(lambda: res.data.value.v if res.data.value is not None else "loading")
+        return html.DIV({"id": "cookie-check"}, label)
+
+    app = WebComPyApp(root_component=TestCookieRoot, config=WebComPyAppConfig())
+    configure_server_context(app)
+
+    @app.rpc.bind(issue_or_read)
+    async def _issue_or_read(_p: _Empty) -> _Val:
+        ctx = inject(RpcRequestContext)
+        meta = inject(RpcResponseMeta)
+        if ctx.header("authorization") == "Bearer user-a":
+            meta.set_cookie("session", "secret-a", path="/")
+            return _Val("issued-a")
+        return _Val(f"seen:{ctx.cookies.get('session', 'none')}")
+
+    html_gen = partial(
+        generate_html,
+        app_package_name="test_cookie_app",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_cookie_app-0.0.1-py3-none-any.whl",
+    )
+    asgi = _assemble_ssr_asgi(app, html_generator=html_gen, hash_cache=[])
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=asgi), base_url="http://test") as http_client:
+        r_a = await http_client.get("/", headers={"Authorization": "Bearer user-a"})
+        assert "issued-a" in r_a.text
+        r_b = await http_client.get("/")
+        assert "seen:none" in r_b.text
+        assert "secret-a" not in r_b.text

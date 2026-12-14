@@ -561,11 +561,18 @@ def prebuild_app(
         artifacts = serving.artifacts
         assert artifacts is not None
 
+        from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
         static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
+        static_allow = adapt_allow_patterns_for_subdir(
+            build_config.allow_secret_like_files,
+            build_config.app_package_path,
+            static_files_dir,
+        )
         static_files = copy_static_files(
             static_files_dir,
             public_dir,
-            allow_secret_like_files=build_config.allow_secret_like_files,
+            allow_secret_like_files=static_allow,
         )
         materialize_build_assets(artifacts, build_config.app_package_path, public_dir)
 

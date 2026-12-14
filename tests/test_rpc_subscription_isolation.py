@@ -220,3 +220,40 @@ def test_connection_scoped_subscription_inherits_middleware_di_and_tears_down_im
     assert len(hub._streams) == 0
     assert cleaned_count == 1
     assert len(server_scope._children) == 0
+
+
+def test_resync_required_on_missing_stream_leaks_zero_scopes() -> None:
+    reg = ProcedureRegistry()
+    server_scope = DIScope()
+    shared_sub = Subscription("shared_feed", _RegionParams, _MetricEvent)
+    conn_sub = Subscription("conn_feed", _RegionParams, _MetricEvent, scope="connection")
+
+    @reg.bind(shared_sub)
+    async def _shared(_p: _RegionParams) -> AsyncIterator[_MetricEvent]:
+        yield _MetricEvent("s", 1)
+
+    @reg.bind(conn_sub)
+    async def _conn(_p: _RegionParams) -> AsyncIterator[_MetricEvent]:
+        yield _MetricEvent("c", 1)
+
+    endpoint = create_rpc_ws_endpoint(reg, parent_scope=server_scope)
+    hub = _extract_hub(endpoint)
+    asgi = Starlette(routes=[WebSocketRoute("/_webcompy-rpc", endpoint)])
+
+    with TestClient(asgi) as client, client.websocket_connect("/_webcompy-rpc") as ws:
+        for req_id, method in ((1, "shared_feed"), (2, "conn_feed")):
+            ws.send_text(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": "_webcompy.subscribe",
+                        "params": {"method": method, "params": {"region": "jp"}, "last_cursor": 5},
+                        "id": req_id,
+                    }
+                )
+            )
+            resp = json.loads(ws.receive_text())
+            assert resp["result"] == {"subscription_id": None, "resync_required": True}
+
+    assert len(hub._streams) == 0
+    assert len(server_scope._children) == 0
