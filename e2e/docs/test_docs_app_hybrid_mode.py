@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-def test_docs_app_runs_in_production_micropython_worker_mode(
+def test_docs_app_runs_in_experimental_micropython_worker_mode(
     docs_app_page, docs_console_messages, assert_no_console_errors
 ):
     page = docs_app_page

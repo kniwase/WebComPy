@@ -3,9 +3,9 @@ title: Hybrid Runtime Showcase
 description: Live interactive showcase running MicroPython on the main thread paired with a Dedicated Pyodide App Worker, P2P Compute Worker, StoragePort, and async layout measurement.
 ---
 
-# Hybrid Runtime Showcase
+# Hybrid Runtime Showcase (Experimental)
 
-This live demo boots inside an isolated iframe using `runtime_mode="micropython-worker"`: a lightweight MicroPython `v1.28+` renderer (`<script type="mpy">`) owns the iframe main thread while the full WebComPy application runs inside a Dedicated Pyodide App Worker (`WorkerAppRenderContext`), communicating with a peer Pyodide Compute Worker over a direct `MessageChannel`.
+This live demo boots inside an isolated iframe using the experimental `runtime_mode="micropython-worker"` topology: a lightweight MicroPython `v1.28+` renderer (`<script type="mpy">`) owns the iframe main thread while the full WebComPy application runs inside a Dedicated Pyodide App Worker (`WorkerAppRenderContext`), communicating with a peer Pyodide Compute Worker over a direct `MessageChannel`.
 
 ## What this demo demonstrates
 

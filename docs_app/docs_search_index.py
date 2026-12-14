@@ -560,10 +560,9 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/advanced/hybrid-runtime": {
-        "description": "Opt into MicroPython main-thread rendering paired with a "
-        "Dedicated Pyodide App Worker for sub-300 ms interactive "
-        "startup, strict-CSP compliance, and COOP/COEP-free "
-        "deployment.",
+        "description": "Experimental opt-in MicroPython main-thread rendering "
+        "paired with a Dedicated Pyodide App Worker, strict-CSP "
+        "compliance, and COOP/COEP-free deployment.",
         "headings": (
             'Choosing between "pyodide" and "micropython-worker"',
             "Opt-in configuration and CLI overrides",
@@ -796,7 +795,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Package delivery: zero-micropip .zip files mode vs .whl wheels",
             "Web Worker bootstrap scripts",
             "Per-worker dependency archives",
-            'Hybrid Runtime artifacts (runtime_mode="micropython-worker")',
+            'Hybrid Runtime artifacts (runtime_mode="micropython-worker", experimental)',
             "Prebuilt deployment & edge asset offload",
             "Cache integrity and .webcompy_modules/",
             "Offline and firewall deployment checklist",

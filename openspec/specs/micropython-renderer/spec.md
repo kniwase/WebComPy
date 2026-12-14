@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The MicroPython main-thread renderer (`webcompy._mpy_renderer`) drives the browser DOM, Phase 1 pre-hydration interactivity, loading-screen lifecycle, and worker `MessageChannel` brokering on a lightweight `<script type="mpy">` (`MicroPython v1.28+`) main thread while keeping all user components, routing, reactive signals, and application state isolated inside a Pyodide App Worker. Every boundary call executes inside an explicit JavaScript `try/catch` gate so DOM errors raise clean Python exceptions without corrupting the MicroPython WASM stack, and every inbound JSONL patch passes through a pure-Python DOM security gatekeeper.
+The MicroPython main-thread renderer (`webcompy._mpy_renderer`) drives the experimental `runtime_mode="micropython-worker"` topology: it manages the browser DOM, Phase 1 pre-hydration interactivity, loading-screen lifecycle, and worker `MessageChannel` brokering on a lightweight `<script type="mpy">` (`MicroPython v1.28+`) main thread while keeping all user components, routing, reactive signals, and application state isolated inside a Pyodide App Worker. Every boundary call executes inside an explicit JavaScript `try/catch` gate so DOM errors raise clean Python exceptions without corrupting the MicroPython WASM stack, and every inbound JSONL patch passes through a pure-Python DOM security gatekeeper.
 
 ## Requirements
 

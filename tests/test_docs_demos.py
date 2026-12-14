@@ -1154,3 +1154,15 @@ def test_docs_delivery_assets_and_cache_rules():
     headers_text = (repo_root / "docs_app" / "static" / "_headers").read_text(encoding="utf-8")
     assert "/_webcompy-ui/*" in headers_text, "docs_app/static/_headers must define a cache rule for /_webcompy-ui/*"
     assert "/_demos/*" in headers_text, "docs_app/static/_headers must define a cache rule for /_demos/*"
+
+
+def test_docs_app_defaults_to_pyodide_with_hybrid_demo_routes():
+    from docs_app.webcompy_config import config
+
+    assert config.runtime_mode == "pyodide"
+    routes = config.static_routes() if callable(config.static_routes) else []
+    route_paths = {r.path for r in routes}
+    assert "/_demos/hybrid_runtime/webcompy_mpy.zip" in route_paths
+    assert "/_demos/hybrid_runtime/micropython/micropython.mjs" in route_paths
+    assert "/_demos/hybrid_runtime/micropython/micropython.wasm" in route_paths
+    assert "/_demos/hybrid_runtime/_wc_app_worker.py" in route_paths

@@ -38,7 +38,7 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 | `--standalone` | flag | Enable standalone local asset serving (`serve_all_deps=True` plus local defaults) |
 | `--no-standalone` | flag | Disable standalone mode (CDN defaults) |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
-| `--runtime-mode` | `pyodide` or `micropython-worker` | Override `WebComPyBuildConfig.runtime_mode` (`pyodide` main thread default or hybrid MicroPython main thread + Pyodide App Worker) |
+| `--runtime-mode` | `pyodide` or `micropython-worker` | Override `WebComPyBuildConfig.runtime_mode` (`pyodide` main thread default or experimental hybrid MicroPython main thread + Pyodide App Worker) |
 | `--prebuilt [DIR]` | Build dir / `WEBCOMPY_PREBUILT_DIR` / config `prebuild_dir` | Serve prebuilt artifacts with O(1) manifest validation (`mode="prod"` only) |
 | `--no-serve-assets` | flag | Skip serving static/framework assets and pre-rendered HTML from Python (for CDN / edge offload with `--prebuilt`) |
 
