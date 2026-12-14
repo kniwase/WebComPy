@@ -16,6 +16,18 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.18] - 2026-12-14
+
+### Added
+
+- Added `WorkerPoolExecutor`, `WorkerFuture`, `as_completed`, and `use_worker_executor()` backed by the built-in `"__webcompy_executor__"` worker for parallel CPU tasks in Web Workers (#357).
+- Added hierarchical `WorkerServer` DI scopes, multi-channel multiplexing, and `inject_worker_peer()` P2P `MessageChannel` worker-to-worker transport (#353).
+- Added experimental opt-in `runtime_mode="micropython-worker"` pairing a MicroPython main-thread renderer (`webcompy._mpy_renderer`) with a Dedicated Pyodide App Worker (`WorkerAppRenderContext`), UI IR / JSONL v1 DOM protocol, advanced browser port parity (storage, cookies, media queries, scroll restoration, transitions, custom elements, async `DomNodeRef.get_bounding_client_rect()`, clipboard, and `File`/download bridges), CLI/server/`prebuild` integration, Hybrid Runtime guide, and `/documents/examples/hybrid-runtime` showcase (#354, #355, #356, #358, #359, #360, #361).
+
+### Changed
+
+- Separated `ContextVar`-scoped live-client detection (`webcompy.utils.is_live_client()` / `RenderContext.is_live_client`) from main-thread PyScript FFI detection (`ENVIRONMENT == "pyscript"`) and worker runtime detection (`IS_WORKER`) (#352).
+
 ## [0.0.17] - 2026-12-10
 
 ### Added
