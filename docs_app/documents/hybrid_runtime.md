@@ -3,27 +3,29 @@ title: Hybrid Runtime Mode
 description: Opt into MicroPython main-thread rendering paired with a Dedicated Pyodide App Worker for sub-300 ms interactive startup, strict-CSP compliance, and COOP/COEP-free deployment.
 ---
 
-# Hybrid Runtime Mode
+# Hybrid Runtime Mode (Experimental)
+
+> **Experimental**: `runtime_mode="micropython-worker"` is an experimental opt-in client topology. While it shrinks the initial main-thread runtime payload (`~0.5 MB` MicroPython WASM), every interactive SPA route transition and reactive DOM mutation must cross the Worker-to-main-thread `MessageChannel` / UI IR bridge, which can feel less snappy than single-thread Pyodide during frequent SPA navigation. Most applications—including the WebComPy documentation site itself—should use the default `runtime_mode="pyodide"`.
 
 WebComPy supports two client runtime modes from the same Python codebase:
 
-- **`runtime_mode="pyodide"` (framework default)**: Single-thread Pyodide running directly on the browser main thread. Recommended when your app relies on direct synchronous main-thread JS/DOM interop (`js.document`, `js.window`) or third-party JS widget bindings.
-- **`runtime_mode="micropython-worker"` (opt-in)**: A lightweight MicroPython `v1.28+` renderer (`<script type="mpy">`, `< 20 KB` `webcompy_mpy-*.zip`, `~0.5 MB` WASM) owns the browser main thread while your full WebComPy application runs off the main thread inside a Dedicated Pyodide Web Worker (`WorkerAppRenderContext`).
+- **`runtime_mode="pyodide"` (framework default, recommended)**: Single-thread Pyodide running directly on the browser main thread. Provides synchronous main-thread DOM updates, direct JS/DOM interop (`js.document`, `js.window`), and snappy SPA route transitions once hydrated.
+- **`runtime_mode="micropython-worker"` (experimental opt-in)**: A lightweight MicroPython `v1.28+` renderer (`<script type="mpy">`, `< 20 KB` `webcompy_mpy-*.zip`, `~0.5 MB` WASM) owns the browser main thread while your full WebComPy application runs off the main thread inside a Dedicated Pyodide Web Worker (`WorkerAppRenderContext`).
 
-Use this guide to decide when to opt into `micropython-worker`, how Two-Phase Boot and Event Replay work, and which hybrid-compatible coding and testing idioms apply.
+Use this guide to understand the trade-offs of `micropython-worker`, how Two-Phase Boot and Event Replay work, and which hybrid-compatible coding and testing idioms apply.
 
 ## Choosing between `"pyodide"` and `"micropython-worker"`
 
-| Dimension | `"pyodide"` (default) | `"micropython-worker"` (opt-in) |
+| Dimension | `"pyodide"` (default, recommended) | `"micropython-worker"` (experimental opt-in) |
 |---|---|---|
 | Main-thread engine | Pyodide (`~10 MB` WASM) | MicroPython `v1.28+` (`~0.5 MB` WASM + `< 20 KB` `webcompy_mpy-*.zip`) |
 | App Python execution | Browser main thread | Dedicated Pyodide Web Worker (`WorkerAppRenderContext`) |
-| Main-thread UI responsiveness | Heavy Python work can block painting | App Python runs off the main thread; main thread only applies UI IR patches |
+| Main-thread UI & SPA responsiveness | Direct synchronous DOM updates and snappy SPA navigation after boot | Off-main-thread execution, but Worker ⇄ main-thread IPC adds latency on interactive SPA transitions |
 | Phase 1 instant interactivity | After Pyodide boots | Immediate via `wc-manifest` declarative `data-wc-*` attributes + lossless Event Replay |
 | Direct `js.document` / `js.window` access | Available on main thread | Not available in worker; use WebComPy ports (`StoragePort`, `DomNodeRef`, `use_worker`, etc.) |
 | CSP & static hosting | Standard PyScript | Strict-CSP (`window.__wcp_js_gate`, zero `'unsafe-eval'`) and `COOP`/`COEP`-free static hosting |
 
-Keep the default `"pyodide"` mode when existing code accesses `js.document` directly. Opt into `"micropython-worker"` when you want fast first-interaction startup, off-main-thread application execution, and strict-CSP static deployment without `SharedArrayBuffer` or `COOP`/`COEP` headers.
+Keep the default `"pyodide"` mode for production apps unless you specifically need to experiment with `wc-manifest` Phase 1 interactivity or off-main-thread app execution and accept the IPC overhead on SPA updates.
 
 ## Opt-in configuration and CLI overrides
 

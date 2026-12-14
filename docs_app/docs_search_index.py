@@ -796,7 +796,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Package delivery: zero-micropip .zip files mode vs .whl wheels",
             "Web Worker bootstrap scripts",
             "Per-worker dependency archives",
-            'Hybrid Runtime artifacts (runtime_mode="micropython-worker")',
+            'Hybrid Runtime artifacts (runtime_mode="micropython-worker", experimental)',
             "Prebuilt deployment & edge asset offload",
             "Cache integrity and .webcompy_modules/",
             "Offline and firewall deployment checklist",

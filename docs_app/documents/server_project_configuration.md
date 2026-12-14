@@ -72,7 +72,7 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `runtime_serving` | `None` | `"cdn"` or `"local"` for PyScript/Pyodide runtime files; defaults via `standalone` when `None` |
 | `standalone` | `False` | Serve runtime, WASM packages, and pure-Python dependencies locally without external CDNs |
 | `wheel_mode` | `"bundled"` | `"bundled"` (single combined wheel) or `"split"` (separate framework and app wheels) |
-| `runtime_mode` | `"pyodide"` | Client runtime mode: `"pyodide"` (default single-thread Pyodide on the main thread) or `"micropython-worker"` (opt-in MicroPython main-thread renderer + Dedicated Pyodide App Worker; see [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)) |
+| `runtime_mode` | `"pyodide"` | Client runtime mode: `"pyodide"` (default single-thread Pyodide on the main thread) or `"micropython-worker"` (experimental opt-in MicroPython main-thread renderer + Dedicated Pyodide App Worker; see [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)) |
 | `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during pre-rendering |
 | `prebuild_dir` | `".webcompy-build"` | Default output directory for `webcompy prebuild` and `webcompy start --prebuilt` |
 | `prerender` | `"none"` | Build-time prerender depth policy for `webcompy prebuild`: `"none"`, `"static"`, or `"all"` |

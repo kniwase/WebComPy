@@ -535,18 +535,18 @@ The `Advanced Usage` category SHALL include `web-workers` at `/documents/advance
 - **WHEN** the documentation site builds and `scripts/check_llms_docs.py` runs
 - **THEN** `web_workers.md`, the generated API reference, and `llms_preamble.md` SHALL document `WorkerPoolExecutor` and `use_worker_executor()` and pass all doc and link validation checks
 
-### Requirement: Official docs_app shall opt into micropython-worker mode in production while framework default remains pyodide
+### Requirement: Official docs_app shall use default pyodide runtime while keeping micropython-worker as an experimental opt-in
 
-`docs_app/webcompy_config.py` SHALL configure `WebComPyBuildConfig(..., runtime_mode="micropython-worker")` so the official WebComPy documentation site builds and runs with the MicroPython main-thread renderer and Dedicated Pyodide App Worker across dev, prod SSR, and SSG static deployments, while `WebComPyBuildConfig.runtime_mode`'s framework default remains `"pyodide"`. Overriding `docs_app` via `--runtime-mode pyodide` SHALL continue to produce a valid main-thread Pyodide build.
+`docs_app/webcompy_config.py` SHALL use the framework default `runtime_mode="pyodide"` across dev, prod SSR, and SSG static deployments (while preserving the isolated `/_demos/hybrid_runtime/` static routes so the `/documents/examples/hybrid-runtime` showcase iframe continues to run). Overriding `docs_app` via `--runtime-mode micropython-worker` SHALL continue to produce a valid experimental Hybrid Runtime build.
 
-#### Scenario: docs_app production configuration builds in micropython-worker mode by default
+#### Scenario: docs_app production configuration builds in default pyodide mode
 - **WHEN** `webcompy generate` or `webcompy start` runs for `docs_app` without `--runtime-mode`
-- **THEN** `docs_app` SHALL emit `<script type="mpy" config="...">`, `<script id="wc-manifest" type="application/json">`, `webcompy_mpy-*.zip`, `/_webcompy-worker/_wc_app_worker-*.py`, and local `micropython/{micropython.mjs,micropython.wasm}` assets while `WebComPyBuildConfig(app_module).runtime_mode` for user projects remains `"pyodide"`
+- **THEN** `docs_app` SHALL emit `<script type="py" config="...">` on the outer shell (without `<script type="mpy">` or `<script id="wc-manifest">`) while `docs_app`'s `/_demos/hybrid_runtime/` static routes remain available for the embedded showcase iframe
 
 ### Requirement: The Rendering & Performance block shall include a Hybrid Runtime Mode guide
 
 The `Advanced Usage` category SHALL include `hybrid-runtime` at `/documents/advanced/hybrid-runtime` (`docs_app/documents/hybrid_runtime.md` via `docs_app/pages/document/hybrid_runtime.py`) under `group: "Rendering & Performance"` immediately after `/documents/advanced/web-workers` and preceding `/documents/advanced/dependency-injection-deep-dive`. The guide SHALL document:
-1. The architectural trade-offs and selection criteria between `WebComPyBuildConfig.runtime_mode = "pyodide"` (default single-thread main-thread Pyodide) and `"micropython-worker"` (opt-in MicroPython `v1.28+` main-thread renderer + Dedicated Pyodide App Worker).
+1. The experimental status, architectural trade-offs (including Worker-to-main-thread IPC latency during SPA navigation), and selection criteria between `WebComPyBuildConfig.runtime_mode = "pyodide"` (default, recommended single-thread main-thread Pyodide) and `"micropython-worker"` (experimental opt-in MicroPython `v1.28+` main-thread renderer + Dedicated Pyodide App Worker).
 2. Opt-in activation in `webcompy_config.py` and CLI `--runtime-mode` overrides across `start`, `generate`, `prebuild`, and `inspect serve`.
 3. Two-Phase Boot (`<script type="mpy">`, `#webcompy-loading` Python takeover, `wc-manifest` declarative `data-wc-state`, `data-wc-bind-*`, `data-wc-local`, and lossless `data-wc-replay` Event Replay into Phase 2 hydration).
 4. UI IR / JSONL v1 DOM Security Gatekeeper invariants, strict-CSP compatibility via `window.__wcp_js_gate` without `'unsafe-eval'`, and `COOP`/`COEP`-free static hosting compatibility.

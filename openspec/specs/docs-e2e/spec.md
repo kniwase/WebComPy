@@ -103,12 +103,12 @@ Tests SHALL verify that client-side routing works by clicking navigation links a
 - **AND** the page's heading SHALL be visible
 
 ### Requirement: Docs E2E CI matrix shall cover all test groups
-The CI workflow SHALL include matrix entries for docs E2E tests split into parallel groups: `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-pyodide`. The `docs-documents` group SHALL run against both `prod` and `static` serving modes under `docs_app`'s production `micropython-worker` runtime mode; `docs-home`, `docs-demos`, `docs-matplotlib`, and `docs-fetch` SHALL run against `static` under `micropython-worker`; and `docs-pyodide` SHALL run against `static` with `WEBCOMPY_DOCS_RUNTIME_MODE=pyodide`.
+The CI workflow SHALL include matrix entries for docs E2E tests split into parallel groups: `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-hybrid`. The `docs-documents` group SHALL run against both `prod` and `static` serving modes under `docs_app`'s default `pyodide` runtime mode; `docs-home`, `docs-demos`, `docs-matplotlib`, and `docs-fetch` SHALL run against `static` under `pyodide`; and `docs-hybrid` SHALL run against `static` with `WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`.
 
-#### Scenario: CI matrix configuration for docs E2E on production micropython-worker plus docs-pyodide smoke
+#### Scenario: CI matrix configuration for docs E2E on default pyodide plus docs-hybrid experimental override
 - **WHEN** the CI workflow runs
-- **THEN** there SHALL be matrix entries for `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-pyodide`
-- **AND** `docs-documents` SHALL run with `serving_mode: [prod, static]` while `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-pyodide` (`WEBCOMPY_DOCS_RUNTIME_MODE=pyodide`) run against `static`
+- **THEN** there SHALL be matrix entries for `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-hybrid`
+- **AND** `docs-documents` SHALL run with `serving_mode: [prod, static]` while `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-hybrid` (`WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`) run against `static`
 
 ### Requirement: Docs E2E tests shall cover the documentation section pages
 
@@ -169,17 +169,17 @@ The docs E2E suite SHALL include tests for the documentation section (`/document
 - **AND** `<meta name="webcompy-workers">` on the docs shell SHALL contain only `"__webcompy_executor__"` with no user-registered workers
 - **AND** `docs-fetch` SHALL remain unchanged with no Matplotlib CDN wheel dependency
 
-### Requirement: Docs E2E suite shall verify production micropython-worker docs_app, Hybrid Runtime guide and showcase, and pyodide override smoke
+### Requirement: Docs E2E suite shall verify default pyodide docs_app, Hybrid Runtime guide and showcase, and docs-hybrid experimental override
 
-All primary `e2e/docs/` test groups (`docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, and `docs-fetch`) SHALL execute against `docs_app`'s production `runtime_mode="micropython-worker"` configuration. `e2e/docs/test_hybrid_runtime.py` and `e2e/docs/test_docs_app_hybrid_mode.py` (in `docs-documents`, running against `prod` and `static`) SHALL verify `/documents/advanced/hybrid-runtime` rendering, TOC navigation, Prev/Next links (`Web Workers` and `Dependency Injection Deep Dive`), outer-shell `<script type="mpy" config="...">` + `<script id="wc-manifest">` presence, Home -> `/documents` SPA navigation, `ThemeToggle` cookie persistence and static reload with zero hydration mismatches, `DocsSearch` client-side filtering, `CodeBlock(copyable=True)` copy button, TOC/scroll restoration, and zero console errors. `e2e/docs/test_examples_hybrid_runtime.py` (in `docs-fetch`, running against `static`) SHALL verify `/documents/examples/hybrid-runtime` live iframe boot on `<script type="mpy">`, Phase 1 `data-wc-local` / `data-wc-replay` handoff, App Worker + P2P Compute Worker execution, `get_bounding_client_rect()` layout measurement, and zero console errors. `e2e/docs/test_docs_app_pyodide_smoke.py` (in the `docs-pyodide` CI group, running with `WEBCOMPY_DOCS_RUNTIME_MODE=pyodide` against `static`) SHALL verify that overriding `docs_app` back to `--runtime-mode pyodide` renders `<script type="py" config="...">`, navigates across Home and `/documents`, and boots embedded `_demos/` iframes with zero console errors.
+All primary `e2e/docs/` test groups (`docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, and `docs-fetch`) SHALL execute against `docs_app`'s default `runtime_mode="pyodide"` configuration. `e2e/docs/test_hybrid_runtime.py` and `e2e/docs/test_docs_app_pyodide_smoke.py` (in `docs-documents`, running against `prod` and `static`) SHALL verify `/documents/advanced/hybrid-runtime` rendering, TOC navigation, Prev/Next links (`Web Workers` and `Dependency Injection Deep Dive`), outer-shell `<script type="py" config="...">` presence without `<script type="mpy">`, Home -> `/documents` SPA navigation, and zero console errors. `e2e/docs/test_examples_hybrid_runtime.py` (in `docs-fetch`, running against `static`) SHALL verify `/documents/examples/hybrid-runtime` live iframe boot on `<script type="mpy">`, Phase 1 `data-wc-local` / `data-wc-replay` handoff, App Worker + P2P Compute Worker execution, `get_bounding_client_rect()` layout measurement, and zero console errors. `e2e/docs/test_docs_app_hybrid_mode.py` (in the `docs-hybrid` CI group, running with `WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker` against `static`) SHALL verify overriding `docs_app` to `--runtime-mode micropython-worker` renders `<script type="mpy" config="...">` + `<script id="wc-manifest">`, navigates across Home and `/documents`, persists `ThemeToggle` cookies across static reload with zero hydration mismatches, filters `DocsSearch` via mouse and keyboard focus trap, updates `CodeBlock(copyable=True)` copy feedback, restores TOC/scroll positions, and produces zero console errors.
 
-#### Scenario: Primary docs E2E groups pass against production micropython-worker docs_app
+#### Scenario: Primary docs E2E groups pass against default pyodide docs_app
 - **WHEN** `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, and `docs-fetch` run in Playwright against `docs_app` without overriding `WEBCOMPY_DOCS_RUNTIME_MODE`
-- **THEN** `docs_app` SHALL boot via `<script type="mpy" config="...">` and `<script id="wc-manifest">` on the outer shell, render `/documents/advanced/hybrid-runtime` cleanly in `prod` and `static` modes, execute the live `/documents/examples/hybrid-runtime` showcase iframe and all existing 21 demos, and pass all navigation, theme, search, clipboard, and scroll-restoration assertions with zero hydration mismatches and zero console errors
+- **THEN** `docs_app` SHALL boot via `<script type="py" config="...">` on the outer shell, render `/documents/advanced/hybrid-runtime` cleanly in `prod` and `static` modes, execute the live `/documents/examples/hybrid-runtime` showcase iframe and all existing 21 demos, and pass all navigation and console-error assertions
 
-#### Scenario: docs-pyodide smoke group verifies --runtime-mode pyodide override parity
-- **WHEN** `scripts/run-e2e-tests.sh docs-pyodide` runs with `WEBCOMPY_DOCS_RUNTIME_MODE=pyodide`
-- **THEN** `docs_app` SHALL emit `<script type="py" config="...">`, navigate across Home and `/documents`, and boot embedded `_demos/` iframes cleanly with zero console errors
+#### Scenario: docs-hybrid group verifies experimental --runtime-mode micropython-worker parity
+- **WHEN** `scripts/run-e2e-tests.sh docs-hybrid` runs with `WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`
+- **THEN** `docs_app` SHALL emit `<script type="mpy" config="...">` and `<script id="wc-manifest">`, pass theme, search, focus-trap, clipboard, scroll-restoration, worker-failure, and large-DOM Long Task assertions cleanly with zero hydration mismatches and zero console errors
 
 ### Requirement: Docs E2E regression tests shall isolate direct flows, verify visible state transitions, and enforce performance and zero-404 gates
 

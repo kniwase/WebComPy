@@ -83,9 +83,9 @@ Workers listed in `WebComPyBuildConfig.workers` (see [`WorkerBuildConfig`](/docu
 
 Workers declared with an explicit `script=` URL are not generated; serve that file yourself. Apps without registered workers emit neither the metadata tag nor the `_webcompy-worker/` directory.
 
-## Hybrid Runtime artifacts (`runtime_mode="micropython-worker"`)
+## Hybrid Runtime artifacts (`runtime_mode="micropython-worker"`, experimental)
 
-When `WebComPyBuildConfig.runtime_mode="micropython-worker"` (or `--runtime-mode micropython-worker`) is active, WebComPy emits a small main-thread MicroPython payload alongside the Dedicated Pyodide App Worker (see [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)):
+When the experimental `WebComPyBuildConfig.runtime_mode="micropython-worker"` (or `--runtime-mode micropython-worker`) is active, WebComPy emits a small main-thread MicroPython payload alongside the Dedicated Pyodide App Worker (see [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)):
 
 | Artifact | Location | Purpose |
 |---|---|---|

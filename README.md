@@ -19,7 +19,7 @@
 - **Testing module** — `TestRenderer` and fake ports for browserless component testing — requires `webcompy-testing`
 - **Inspector CLI** — Screenshot, console log, DOM query, click, and navigation in headless browser
 - **CLI tools** — Project scaffolding (`init`), dev server (`start`), Static Site Generator (`generate`) — requires `webcompy-cli`
-- **Hybrid Runtime Mode (opt-in)** — `runtime_mode="micropython-worker"` pairs a lightweight MicroPython main-thread renderer with a Dedicated Pyodide App Worker and P2P worker channels (`COOP`/`COEP`-free, strict-CSP compatible)
+- **Hybrid Runtime Mode (experimental, opt-in)** — `runtime_mode="micropython-worker"` pairs a lightweight MicroPython main-thread renderer with a Dedicated Pyodide App Worker and P2P worker channels (`COOP`/`COEP`-free, strict-CSP compatible)
 - **Type annotations** — Full type hints with `.pyi` stubs
 
 ## Get started

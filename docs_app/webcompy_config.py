@@ -48,7 +48,6 @@ config = WebComPyBuildConfig(
     resource_exclude=["llms_preamble.md", "static/**", "dist/**"],
     standalone=True,
     wheel_mode="split",
-    runtime_mode="micropython-worker",
     resource_transfer="used",
     dist="dist",
     static_files_dir="static",
