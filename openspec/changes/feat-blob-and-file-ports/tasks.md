@@ -5,7 +5,7 @@
 ## 1. Port ABCs, `LocalFile`, and DI Keys (`webcompy.ports` & `webcompy.files`)
 
 - [ ] 1.1 Create `packages/webcompy/src/webcompy/files/_local_file.py` defining `BufferLike = bytes | bytearray | memoryview`, the `LocalFile` class/ABC (`name`, `size`, `mime_type`, `last_modified`, `async read_bytes()`, `async read_text()`, `read_chunks(chunk_size=1024 * 1024)`), and in-memory factories `LocalFile.from_bytes()` and `LocalFile.from_text()` with unit tests for chunk boundaries, `0`-byte files, invalid `chunk_size <= 0`, and multi-byte UTF-8 decoding.
-- [ ] 1.2 Create `packages/webcompy/src/webcompy/ports/_blob_url.py` (`BlobUrlPort` ABC), `ports/_file.py` (`FilePort` ABC with `extract_files` and `has_file_payload`), and `ports/_download.py` (`DownloadPort` ABC with `trigger_download`), add `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, and `DOWNLOAD_PORT_KEY` to `ports/_keys.py`, and re-export all three ABCs and keys from `webcompy.ports`.
+- [ ] 1.2 Create `packages/webcompy/src/webcompy/ports/_blob_url.py` (`BlobUrlPort` ABC), `ports/_file.py` (`FilePort` ABC with `extract_files` and `has_file_payload`, importing `LocalFile` strictly under `if TYPE_CHECKING:` with `from __future__ import annotations` so importing `webcompy.ports` does not eagerly load `webcompy.files`), and `ports/_download.py` (`DownloadPort` ABC with `trigger_download`), add `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, and `DOWNLOAD_PORT_KEY` to `ports/_keys.py`, and re-export all three ABCs and keys from `webcompy.ports`.
 
 ## 2. Browser, Hybrid Remote, and Server Port Implementations
 
