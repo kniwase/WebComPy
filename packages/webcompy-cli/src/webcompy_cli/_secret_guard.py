@@ -277,6 +277,7 @@ def assert_no_forbidden_archive_paths(
 
 __all__ = [
     "DEFAULT_FORBIDDEN_SECRET_PATTERNS",
+    "adapt_allow_patterns_for_subdir",
     "assert_no_forbidden_archive_paths",
     "assert_no_forbidden_secrets",
     "is_forbidden_secret_path",
