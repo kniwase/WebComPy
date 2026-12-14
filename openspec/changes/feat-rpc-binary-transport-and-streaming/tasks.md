@@ -5,7 +5,7 @@
 ## 1. Shared Sidecar Extraction & `WCPB` v1 Wire Codec (`webcompy`)
 
 - [ ] 1.1 Create `packages/webcompy/src/webcompy/rpc/_binary_codec.py` promoting `_FrameBuilder`, `pack_frame`, and `unpack_frame` from `worker/_codec.py` and implementing `WCPB_FRAME_MEDIA_TYPE`, `WCPB_STREAM_MEDIA_TYPE`, `WcpbDecodeError`, `encode_wcpb`, `decode_wcpb` (validating magic `b"WCPB"`, version `1`, `flags == 0`, `max_frame_bytes`, `max_json_bytes`, `max_buffers`, exact buffer bounds, and RFC 6901 pointers), `encode_wcpb_stream_chunk`, `WcpbStreamDecoder`, and `_schema_has_binary`.
-- [ ] 1.2 Refactor `packages/webcompy/src/webcompy/worker/_codec.py` to delegate `_FrameBuilder`, `pack_frame`, and `unpack_frame` to `webcompy.rpc._binary_codec`, and re-export public WCPB constants and `WcpbDecodeError` from `packages/webcompy/src/webcompy/rpc/__init__.py`.
+- [ ] 1.2 Refactor `packages/webcompy/src/webcompy/worker/_codec.py` to delegate `_FrameBuilder`, `pack_frame`, and `unpack_frame` to `webcompy.rpc._binary_codec`, and re-export public WCPB constants, `WcpbDecodeError`, `encode_wcpb`, and `decode_wcpb` from `packages/webcompy/src/webcompy/rpc/__init__.py`.
 - [ ] 1.3 Add CPython unit tests for `encode_wcpb`/`decode_wcpb`, nested `bytes`/`bytearray`/`memoryview` dataclass extraction, `WcpbStreamDecoder` arbitrary 1-byte/multi-frame chunk boundaries, `_schema_has_binary` (including recursive dataclasses and custom `register_type_handler` overrides), and fail-closed `WcpbDecodeError` cases (bad magic, unsupported version/flags, oversized lengths, truncated buffers, trailing bytes, out-of-range indices).
 
 ## 2. Network Port Binary Extensions (`FetchPort`, `WebSocketPort`, `FetchMiddleware`, `webcompy-testing`)
