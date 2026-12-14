@@ -62,7 +62,7 @@ Per-call headers contributed by client `RpcMiddleware` SHALL be merged onto the 
 
 ### Requirement: Core RPC package SHALL provide the WCPB v1 binary sidecar codec with strict bounds validation
 
-`webcompy.rpc._binary_codec` SHALL implement `encode_wcpb`, `decode_wcpb`, `encode_wcpb_stream_chunk`, `WcpbStreamDecoder`, and `WcpbDecodeError` over `[4B b"WCPB"][1B v=1][1B flags=0][4B json_len][JSON {"rpc","bin"}][4B buf_count][Repeated: 4B buf_len + bytes]`, failing closed with `WcpbDecodeError` on bad magic, version, non-zero flags, oversized fields, truncated/trailing bytes, or invalid pointers.
+`webcompy.rpc._binary_codec` SHALL implement `encode_wcpb`, `decode_wcpb`, `encode_wcpb_stream_chunk`, `WcpbStreamDecoder`, and `WcpbDecodeError` over `[4B b"WCPB"][1B v=1][1B flags=0][4B json_len][JSON {"rpc","bin"}][4B buf_count][Repeated: 4B buf_len + bytes]`, failing closed with `WcpbDecodeError` on bad magic, version, non-zero flags, oversized fields, truncated/trailing bytes, or invalid pointers. `webcompy.rpc` SHALL publicly re-export `WCPB_FRAME_MEDIA_TYPE`, `WCPB_STREAM_MEDIA_TYPE`, `WcpbDecodeError`, `encode_wcpb`, and `decode_wcpb`.
 
 #### Scenario: Nested binary leaves round-trip zero-Base64 while preserving bytes and bytearray types
 

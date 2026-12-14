@@ -22,7 +22,7 @@
 
 - [ ] 4.1 Implement `use_blob_url` in `packages/webcompy/src/webcompy/files/_blob_url.py` using `use_readonly_signal(None)`, macro-task deferred old-URL revocation via `HostPort.schedule_macro_task`, `pending_revokes` tracking, synchronous `on_before_destroy` revocation, and SSR `noop` degradation.
 - [ ] 4.2 Implement `extract_files`, `matches_accept`, `download_bytes`, and `download_text` in `packages/webcompy/src/webcompy/files/_helpers.py`, assemble `webcompy/files/__init__.py`, and register `"files"` plus lazy top-level re-exports (`LocalFile`, `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, `download_text`) in `packages/webcompy/src/webcompy/__init__.py`.
-- [ ] 4.3 Add comprehensive CPython unit tests for `use_blob_url` (initial `None`, `b""` empty blob, multi-step rapid updates, unmount leak assertions `active_urls == set()`, SSR no-op), `matches_accept` (`.ext`, `image/*`, `application/pdf`, MIME parameters, empty string), `extract_files`, and `download_bytes` / `download_text` across `BrowserRenderContext`, `WorkerAppRenderContext` (loopback transport), `ServerRenderContext`, and `TestRenderer`.
+- [ ] 4.3 Add comprehensive CPython unit tests for `use_blob_url` (initial `None`, `b""` empty blob, multi-step rapid updates, unmount leak assertions `active_urls == set()`, post-unmount `source` listener detachment verifying no new URLs are minted, SSR no-op), `matches_accept` (`.ext`, `image/*`, `application/pdf`, MIME parameters, empty string), `extract_files`, and `download_bytes` / `download_text` across `BrowserRenderContext`, `WorkerAppRenderContext` (loopback transport), `ServerRenderContext`, and `TestRenderer`.
 
 ## 5. Browser Probes, `worker_matplotlib` Demo Upgrade, and Documentation Sync
 

@@ -40,7 +40,7 @@
 
 **Rationale**: In `micropython-worker` mode, a native `<label for={control_id}>` click and native `<input>` keyboard activation open the OS file dialog synchronously on the browser main thread with zero Worker RPC latency—working even during Phase 1 before Pyodide finishes booting and never losing Safari/Firefox Transient User Activation.
 
-### Decision 3: `drag_depth` Counter + `has_file_payload` Guard + Client-Side `matches_accept` Filtering on Drop
+### Decision 3: `drag_depth` Counter + `has_file_payload` Guard + Consistent Client-Side `matches_accept` Filtering on `@change` and `@drop`
 
 **Choice**:
 - `FileDropzone` maintains an internal integer `drag_depth` signal/state:
@@ -48,12 +48,12 @@
   - `@dragover`: `RemoteDOMNode` (and direct browser handler `ev.preventDefault()`) cancels default navigation so dropping is permitted.
   - `@dragleave`: If `drag_depth > 0`, decrement `drag_depth = max(0, drag_depth - 1)`.
   - `@drop`: Reset `drag_depth = 0`. If `disabled` is truthy, return early. Extract raw files via `file_port.extract_files(ev)`.
-- When `accept` prop is non-empty on `@drop`, partition extracted files using `webcompy.files.matches_accept(f, accept)` into `(accepted, rejected)`:
+- When `accept` prop is non-empty on either `@change` (native `<input type="file">`) or `@drop` (`FileDropzone`), partition extracted files using `webcompy.files.matches_accept(f, accept)` into `(accepted, rejected)`:
   - If `rejected` is non-empty and `on_reject` callback is provided, invoke `on_reject(rejected)`.
-  - Apply `multiple=False` slicing (`accepted[:1]`) to `accepted`, and update the bound signal/field when `accepted` is non-empty (leaving any previously selected valid files intact if 100% of dropped files were rejected, while still firing `on_reject` and marking `field.touched.value = True`).
+  - Apply `multiple=False` slicing (`accepted[:1]`) to `accepted`, and update the bound signal/field when `accepted` is non-empty (leaving any previously selected valid files intact if 100% of selected/dropped files were rejected, while still firing `on_reject` and marking `field.touched.value = True`).
 - Reactive transition of `disabled` to `True` or component destruction resets `drag_depth = 0`.
 
-**Rationale**: Native `<input accept="...">` does not filter drag-and-drop `DataTransfer.files` in browsers. Filtering via `matches_accept` with an explicit `on_reject` hook prevents invalid file types from polluting bound state while letting apps display toast or inline feedback.
+**Rationale**: Browsers do not filter drag-and-drop `DataTransfer.files` against `accept`, and treat `<input accept="...">` only as a file-dialog hint that users can bypass via "All Files (*.*)". Applying `matches_accept` + `on_reject` uniformly on both `@change` and `@drop` guarantees consistent UX and prevents invalid file types from polluting bound state.
 
 ### Decision 4: Orthogonal State Data Attributes
 
