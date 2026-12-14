@@ -14,7 +14,7 @@ def test_examples_hybrid_runtime_boots_mpy_and_p2p_workers(page, docs_page_on, a
 
     docs_page_on("/documents/examples/hybrid-runtime")
     assert page.title() == "Hybrid Runtime Showcase - WebComPy Docs"
-    expect(page.locator("article.prose h1")).to_have_text("Hybrid Runtime Showcase")
+    expect(page.locator("article.prose h1")).to_have_text("Hybrid Runtime Showcase (Experimental)")
 
     frame = _wait_for_demo_iframe(page, "hybrid_runtime")
     expect(frame.locator('script[type="mpy"][config]')).to_have_count(1)
