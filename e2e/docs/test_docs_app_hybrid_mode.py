@@ -306,3 +306,63 @@ def test_docs_app_i18n_scroll_reset_popstate_toc_and_codeblock_copy(browser, doc
         assert not console_errors, f"Unexpected console errors: {console_errors}"
     finally:
         ctx.close()
+
+
+def test_docs_app_direct_push_scroll_reset_from_pager_and_sidebar(browser, docs_server_url):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    try:
+        page = ctx.new_page()
+        failed_requests: list[tuple[int, str]] = []
+        console_errors: list[str] = []
+        page.on(
+            "response",
+            lambda res: failed_requests.append((res.status, res.url)) if res.status >= 400 else None,
+        )
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+        )
+
+        base = docs_server_url.rstrip("/")
+        page.goto(f"{base}/documents/advanced/i18n/", wait_until="domcontentloaded", timeout=120_000)
+        page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
+        page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
+        expect(page.locator("article.prose h1")).to_contain_text("Internationalization")
+
+        # 1. Direct push from bottom pager link -> scrollY resets to 0 immediately upon swap
+        page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_timeout(150)
+        scroll_bottom = page.evaluate("() => Math.round(window.scrollY)")
+        assert scroll_bottom > 1000
+
+        page.locator(".docs-pager-next a").first.click()
+        expect(page).to_have_url(re.compile(r"/documents/server/cli-reference/?$"), timeout=15_000)
+        expect(page.locator("article.prose h1")).to_contain_text("CLI Reference", timeout=15_000)
+        page.wait_for_function("() => Math.round(window.scrollY) === 0", timeout=5_000)
+
+        # Back restores previous bottom scroll position
+        page.go_back()
+        expect(page).to_have_url(re.compile(r"/documents/advanced/i18n/?$"), timeout=15_000)
+        expect(page.locator("article.prose h1")).to_contain_text("Internationalization", timeout=15_000)
+        page.wait_for_function("() => window.scrollY > 1000", timeout=10_000)
+        restored_y = page.evaluate("() => Math.round(window.scrollY)")
+        assert abs(restored_y - scroll_bottom) < 400, f"Expected restore near {scroll_bottom}, got {restored_y}"
+
+        # 2. Direct push from mid-page sidebar link -> scrollY resets to 0
+        page.evaluate("() => window.scrollTo(0, 1500)")
+        page.wait_for_timeout(150)
+        assert page.evaluate("() => Math.round(window.scrollY)") == 1500
+
+        sidebar_link = page.locator(
+            '.docs-sidebar a[href="/documents/basic/routing/"], .docs-sidebar a[href="/documents/basic/routing"]'
+        ).first
+        expect(sidebar_link).to_be_visible()
+        sidebar_link.click()
+        expect(page).to_have_url(re.compile(r"/documents/basic/routing/?$"), timeout=15_000)
+        expect(page.locator("article.prose h1")).to_contain_text("Routing", timeout=15_000)
+        page.wait_for_function("() => Math.round(window.scrollY) === 0", timeout=5_000)
+
+        assert not failed_requests, f"Unexpected HTTP error responses: {failed_requests}"
+        assert not console_errors, f"Unexpected console errors: {console_errors}"
+    finally:
+        ctx.close()

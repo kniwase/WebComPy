@@ -38,7 +38,7 @@ A single static HTML file (`standard.html`) SHALL serve all demos by declaring `
 - **WHEN** `standard.html` loads
 - **THEN** JS SHALL access `window.parent.document.querySelector('script[type="py"][config]')`
 - **AND** SHALL parse the JSON config and extract the framework archive URL containing `"webcompy-"` from `config.files` keys or `config.packages`
-- **AND** if not found under `/_webcompy-app-package/`, display "Wheel URL not found."
+- **AND** if not found under `/_webcompy-app-package/`, hide `#webcompy-loading` and display a standalone guidance card linking back to the documentation examples page without initializing PyScript
 
 #### Scenario: Parent runtime URLs are validated before injection
 - **WHEN** `standard.html` loads with a valid app and wheel/framework archive URL

@@ -274,15 +274,27 @@ class PatchApplier:
 
     def _cleanup_subtree(self, root_id: str, include_root: bool) -> None:
         ids = self._collect_subtree_ids(root_id, include_root)
+        discard_children = getattr(self._children_ids, "discard", None)
+        discard_parent = getattr(self._parent_of, "discard", None)
+        discard_nodes = getattr(self._nodes, "discard", None)
         for nid in ids:
             self._detach_node_listeners(nid)
             self._detach_ce_binding_for_node(nid)
             self._composing_nodes.pop(nid, None)
             self._input_seq.pop(nid, None)
-            self._children_ids.pop(nid, None)
-            self._parent_of.pop(nid, None)
+            if callable(discard_children):
+                discard_children(nid)
+            else:
+                self._children_ids.pop(nid, None)
+            if callable(discard_parent):
+                discard_parent(nid)
+            else:
+                self._parent_of.pop(nid, None)
             if nid not in ("__head__", "__body__", "__doc__", "__win__"):
-                self._nodes.pop(nid, None)
+                if callable(discard_nodes):
+                    discard_nodes(nid)
+                else:
+                    self._nodes.pop(nid, None)
         if not include_root:
             self._children_ids[root_id] = []
 
@@ -364,9 +376,17 @@ class PatchApplier:
     def _schedule_scroll_to(self, x: int, y: int, attempts_left: int, nav_seq: int, delay_ms: int = 0) -> None:
         if self._disposed or nav_seq != self._latest_scroll_seq:
             return
+        if y <= 0 and delay_ms == 0:
+            self._gate.safe_call(self._win, "scrollTo", (x, 0))
 
         def _try_scroll(_arg: object = None) -> None:
             if self._disposed or nav_seq != self._latest_scroll_seq:
+                return
+            if y <= 0:
+                cur_y_raw = _try_get(self._gate, self._win, "scrollY", 0)
+                cur_y = 0 if is_js_nullish(cur_y_raw, self._js) else int(cur_y_raw)  # type: ignore[arg-type]
+                if cur_y != 0:
+                    self._gate.safe_call(self._win, "scrollTo", (x, 0))
                 return
             doc_el = _try_get(self._gate, self._doc, "documentElement", None)
             body_el = _try_get(self._gate, self._doc, "body", None)

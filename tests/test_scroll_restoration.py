@@ -538,3 +538,27 @@ class TestRemoteScrollAndHistory:
             if '"scroll_to"' in line
         ]
         assert scroll_ops == []
+
+    def test_remote_scroll_push_coalesces_scroll_to_into_dom_swap_batch(self):
+        import json
+
+        from webcompy.ports._remote._dom import RemoteDOMPort
+        from webcompy.router._scroll import RemoteScrollManager
+
+        sent: list[dict[str, object]] = []
+
+        class _FakeTransport:
+            def send_control(self, msg: dict[str, object]) -> None:
+                sent.append(msg)
+
+        dom = RemoteDOMPort(_FakeTransport())
+        manager = RemoteScrollManager(dom, initial_scroll=(0, 7976))
+        dom.flush()
+        sent.clear()
+
+        dom.emit(["tx", "s1", "CLI Reference"])
+        manager.on_push("/documents/advanced/i18n/", "/documents/server/cli-reference/")
+        patch_msgs = [m for m in sent if m.get("type") == "patch"]
+        assert len(patch_msgs) == 1
+        ops = [json.loads(line) for line in str(patch_msgs[0].get("jsonl", "")).splitlines()]
+        assert ops == [["tx", "s1", "CLI Reference"], ["scroll_to", 0, 0, 10, 1]]

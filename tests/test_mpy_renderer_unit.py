@@ -3302,3 +3302,85 @@ def test_loading_controller_show_error_removes_substatus_aria_hidden() -> None:
     assert timeout.hidden is False
     assert substatus.textContent == "App Worker failed to boot"
     assert substatus.getAttribute("aria-hidden") is None
+
+
+def test_lazy_js_map_discard_clears_backing_without_ffi_reads() -> None:
+    from webcompy._mpy_renderer._phase1 import _LazyJsMap
+
+    fake_js = _make_fake_js()
+    gate = JsGate(js_mod=fake_js)
+    backing: dict[str, Any] = {"s1": object(), "s2": object()}
+    reads: list[str] = []
+    writes: list[tuple[str, Any]] = []
+
+    class _TrackingJsObj:
+        def __getattr__(self, key: str) -> Any:
+            reads.append(key)
+            return backing.get(key)
+
+        def __setattr__(self, key: str, value: Any) -> None:
+            writes.append((key, value))
+            backing[key] = value
+
+    lazy = _LazyJsMap(_TrackingJsObj(), gate, fake_js)
+    lazy.discard("s1")
+    assert reads == []
+    assert writes == [("s1", None)]
+    assert backing["s1"] is None
+    assert "s1" not in lazy
+    assert lazy.get("s1") is None
+
+    popped = lazy.pop("s2")
+    assert popped is not None
+    assert backing["s2"] is None
+    assert "s2" not in lazy
+
+
+def test_patch_scroll_to_zero_executes_immediately_and_supersedes_with_pop() -> None:
+    fake_js = _make_fake_js()
+    doc = fake_js.document
+    win = fake_js.window
+    doc.documentElement = types.SimpleNamespace(scrollHeight=5000)
+    win.innerHeight = 900
+    win.scrollY = 4000
+
+    scroll_calls: list[tuple[int, int]] = []
+    timers: list[tuple[int, Any]] = []
+
+    def _scroll_to(x: int, y: int) -> None:
+        scroll_calls.append((x, y))
+        win.scrollY = y
+
+    def _set_timeout(cb: Any, delay: int = 0) -> int:
+        tid = len(timers) + 1
+        timers.append((delay, cb))
+        return tid
+
+    win.scrollTo = _scroll_to
+    win.setTimeout = _set_timeout
+    win.clearTimeout = lambda _tid: None
+
+    gate = JsGate(js_mod=fake_js)
+    nodes = {"__doc__": doc, "__body__": doc.body, "__head__": doc.head, "__win__": win}
+    applier = PatchApplier(nodes, doc, win, gate, lambda _msg: None)
+
+    assert applier.apply_batch(1, encode_patch_jsonl([["scroll_to", 0, 0, 10, 1]])) == 1
+    assert scroll_calls == [(0, 0)]
+    assert win.scrollY == 0
+
+    # Simulate browser scroll anchoring nudging scrollY before the 0ms guard fires
+    win.scrollY = 350
+    _, guard_cb = timers.pop(0)
+    guard_cb()
+    assert scroll_calls == [(0, 0), (0, 0)]
+    assert win.scrollY == 0
+
+    # Newer popstate scroll (seq=3) supersedes an older push guard (seq=2)
+    assert applier.apply_batch(2, encode_patch_jsonl([["scroll_to", 0, 0, 10, 2]])) == 1
+    assert applier.apply_batch(3, encode_patch_jsonl([["scroll_to", 0, 1500, 10, 3]])) == 1
+    while timers:
+        _, cb = timers.pop(0)
+        cb()
+    assert scroll_calls[-1] == (0, 1500)
+    assert win.scrollY == 1500
+    applier.dispose()

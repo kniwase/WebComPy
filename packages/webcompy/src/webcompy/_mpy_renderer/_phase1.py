@@ -257,16 +257,36 @@ class _LazyJsMap:
         self._deleted.pop(k, None)
         self._overlay[k] = value
 
+    def _clear_backing(self, key: str) -> None:
+        if self._js_obj is None:
+            return
+        if isinstance(self._js_obj, dict):
+            self._js_obj.pop(key, None)
+            return
+        try:
+            self._gate.safe_set(self._js_obj, key, None)
+        except Exception:
+            return
+
+    def discard(self, key: object) -> None:
+        k = str(key)
+        self._overlay.pop(k, None)
+        if k not in self._deleted:
+            self._deleted[k] = True
+            self._clear_backing(k)
+
     def pop(self, key: object, default: object = None) -> object:
         k = str(key)
         if k in self._overlay:
             val = self._overlay.pop(k)
             self._deleted[k] = True
+            self._clear_backing(k)
             return val
         if k in self._deleted:
             return default
         val = self._read_backing(k)
         self._deleted[k] = True
+        self._clear_backing(k)
         return default if val is None else val
 
 
