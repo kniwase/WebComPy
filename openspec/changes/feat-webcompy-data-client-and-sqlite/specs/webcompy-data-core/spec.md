@@ -31,7 +31,7 @@
 
 ### Requirement: ClientQueryCache and IndexedDBCachePersistence SHALL provide per-context singleflight SWR caching and L2 persistence
 
-`ClientQueryCache` SHALL be scoped per `DIScope` (zero module globals), deduplicating concurrent in-flight queries by `(source_name, contract.name, canonical_params_key)`, serving fresh entries within `stale_time`, revalidating stale or tag-invalidated entries in the background, and coordinating with SSR hydration. `IndexedDBCachePersistence` SHALL persist `persist=True` entries as raw `WCPB` bytes via `inject(INDEXED_DB_PORT_KEY)` and degrade safely to L1 on `StorageQuotaError`.
+`ClientQueryCache` SHALL be scoped per `DIScope` (zero module globals), deduplicating concurrent in-flight queries by `(source_name, contract.name, canonical_params_key)`, serving fresh entries within `stale_time`, revalidating stale or tag-invalidated entries in the background, and coordinating with SSR hydration. `IndexedDBCachePersistence` SHALL persist `persist=True` entries as raw `WCPB` bytes via `inject(INDEXED_DB_PORT_KEY)`, reconstruct cached values against `contract.result_type` via the schema-driven `from_json` / RPC type-allowlist decoder on L2 reads, and degrade safely to L1 on `StorageQuotaError`.
 
 #### Scenario: Singleflight deduplication, SWR stale revalidation, and tag invalidation
 
@@ -42,8 +42,8 @@
 
 #### Scenario: L2 IndexedDBCachePersistence hydrates offline/reload state and survives StorageQuotaError
 
-- **WHEN** `IndexedDBCachePersistence` is provided and a `QueryContract(..., persist=True)` resolves once and a fresh `RenderContext` mounts over the same `IndexedDBPort`
-- **THEN** `use_query` SHALL populate immediately from L2 `IndexedDBPort` bytes (`from_cache == True`) before background revalidation, and a `StorageQuotaError` on `put()` SHALL evict/degrade cleanly without crashing rendering
+- **WHEN** `IndexedDBCachePersistence` is provided and a `QueryContract(..., persist=True)` with a typed dataclass or `ArrowTableBytes` result resolves once and a fresh `RenderContext` mounts over the same `IndexedDBPort`
+- **THEN** `use_query` SHALL populate immediately from L2 `IndexedDBPort` bytes (`from_cache == True`) reconstructed as the declared `contract.result_type` before background revalidation, and a `StorageQuotaError` on `put()` SHALL evict/degrade cleanly without crashing rendering
 
 ### Requirement: Reactive hooks and FakeQueryClient SHALL support component lifecycle cleanup and zero-worker Layer 3 testing
 

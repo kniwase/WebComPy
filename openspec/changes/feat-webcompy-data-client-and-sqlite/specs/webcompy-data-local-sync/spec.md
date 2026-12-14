@@ -11,7 +11,7 @@
 
 ### Requirement: SqliteWorkerConnection SHALL serialize writes with 2-tier durability, flush barriers, and synchronous COMMIT-turn snapshots
 
-`SqliteWorkerConnection` SHALL serialize mutations under an `asyncio.Lock` inside `BEGIN IMMEDIATE ... COMMIT` (`ROLLBACK` on error) and capture `conn.serialize()` (or temp-file `backup()`) synchronously in the `COMMIT` turn before any `await`. `durability="immediate"` SHALL await coalesced `IndexedDBPort.put()`; `durability="debounced"` SHALL return after `COMMIT` + sync snapshot and persist on timer or explicit `await source.flush()`.
+`SqliteWorkerConnection` SHALL serialize SQLite connection execution (both `bind_query` and mutations/imports/resets) under an `asyncio.Lock` (`_conn_lock`) so connection-global `set_authorizer`/`PRAGMA query_only` toggles and `BEGIN IMMEDIATE ... COMMIT` (`ROLLBACK` on error) transactions cannot interleave across `await` boundaries, while capturing `conn.serialize()` (or temp-file `backup()`) synchronously in the `COMMIT` turn before releasing `_conn_lock`. `durability="immediate"` SHALL await coalesced `IndexedDBPort.put()` after releasing `_conn_lock`; `durability="debounced"` SHALL return after `COMMIT` + sync snapshot and persist on timer or explicit `await source.flush()`.
 
 #### Scenario: Synchronous COMMIT-turn snapshot prevents concurrent await interleaving and flush barrier guarantees IndexedDB durability
 

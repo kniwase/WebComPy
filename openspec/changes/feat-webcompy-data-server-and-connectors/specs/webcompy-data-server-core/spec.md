@@ -25,12 +25,12 @@
 
 ### Requirement: BaseConnection and ConnectorRegistry SHALL support open entry_points plugin discovery and uniform contract binding
 
-`ConnectorRegistry` SHALL register built-in connectors lazily and discover third-party connectors via `register_connector(type_name, cls)` and `importlib.metadata.entry_points(group="webcompy_data.connectors")`. `BaseConnection[TClient]` SHALL support `scope="singleton" | "request"` (rejecting `cache_scope="global"` on both connection configuration and `bind_query(..., cache_scope="global")` whenever `scope="request"` or per-request row-level security such as `SQLConnection.rls_setup` is configured), `bind_query`, `bind_mutation`, `bind_streaming_query`, per-call timeout enforcement, `healthcheck()`, and `close()`.
+`ConnectorRegistry` SHALL register built-in connectors lazily and discover third-party connectors via `register_connector(type_name, cls)` and `importlib.metadata.entry_points(group="webcompy_data.connectors")`. `BaseConnection[TClient]` SHALL support `scope="singleton" | "request"` (rejecting `cache_scope="global"` on both connection configuration and `bind_query(..., cache_scope="global")` whenever `scope="request"` or per-request row-level security such as `SQLConnection.rls_setup` is configured), `bind_query`, `bind_mutation`, `bind_streaming_query`, per-call timeout enforcement, `healthcheck()`, and `close()`. `webcompy_data_server` SHALL also expose declarative import-time helpers (`bind_query`, `bind_mutation`, `bind_streaming_query` accepting `connection: str = "default"`, plus `DataServerPlugin.bind_*`) that bind onto `ProcedureRegistry` synchronously before `on_startup`, resolve `inject_connection(connection)` at call time, and validate connection existence and `cache_scope` invariants during `DataServerPlugin.on_startup`.
 
 #### Scenario: Discovering a custom third-party connector via entry_points and binding contracts
 
 - **WHEN** an external package advertises `clickhouse = "pkg.ch:ClickHouseConnection"` under `entry_points(group="webcompy_data.connectors")` and `connections.toml` declares `type = "clickhouse"`
-- **THEN** `ConnectorRegistry` SHALL resolve and instantiate `ClickHouseConnection` and bind `QueryContract`, `MutationContract`, and `StreamingQueryContract` handlers onto `ProcedureRegistry`
+- **THEN** `ConnectorRegistry` SHALL resolve and instantiate `ClickHouseConnection` and bind `QueryContract`, `MutationContract`, and `StreamingQueryContract` handlers onto `ProcedureRegistry` (either directly on the connection or declaratively via `bind_query(..., connection=...)` resolved at call time after `DataServerPlugin.on_startup`)
 
 ### Requirement: ServerCacheStore SHALL isolate per-user cached queries and fail closed when principal resolution is unavailable
 
