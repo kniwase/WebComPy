@@ -2796,6 +2796,65 @@ Schedule a coroutine as an `asyncio.Task`.
 
 **Returns:** The `asyncio.Task` wrapping the scheduled coroutine.
 
+### BLOB_URL_PORT_KEY
+
+```python
+BLOB_URL_PORT_KEY: InjectKey[BlobUrlPort] = InjectKey('webcompy-port-blob-url')
+```
+
+Key: `webcompy.ports._keys:BLOB_URL_PORT_KEY` · Exports: `from webcompy.ports import BLOB_URL_PORT_KEY`
+
+Injection key for the `BlobUrlPort` implementation.
+
+### BlobUrlPort
+
+```python
+class BlobUrlPort(ABC)
+```
+
+Key: `webcompy.ports._blob_url:BlobUrlPort` · Exports: `from webcompy.ports import BlobUrlPort`
+
+Port abstracting browser `URL.createObjectURL` and `URL.revokeObjectURL`.
+
+Implementations mint revocable `blob:` Object URLs from in-memory binary buffers and release their underlying browser storage on demand. Server implementations set `noop = True` and perform no I/O.
+
+**Attributes:**
+
+- `noop`: `True` on server/no-op ports so callers degrade cleanly during SSR and SSG without minting URLs.
+
+#### Members
+
+**`create_object_url`** (method)
+
+```python
+def create_object_url(
+    self,
+    data: bytes | bytearray | memoryview,
+    mime_type: str = 'application/octet-stream',
+) -> str
+```
+
+Create a `blob:` Object URL backed by `data`.
+
+**Args:**
+
+- `data`: Raw binary payload to expose through the Object URL.
+- `mime_type`: MIME media type assigned to the underlying `Blob`.
+
+**Returns:** Newly minted `blob:` Object URL string (or `""` on no-op ports).
+
+**`revoke_object_url`** (method)
+
+```python
+def revoke_object_url(self, url: str) -> None
+```
+
+Release a previously created `blob:` Object URL.
+
+**Args:**
+
+- `url`: Object URL string previously returned by `create_object_url`.
+
 ### BoundingClientRect
 
 ```python
@@ -3709,6 +3768,53 @@ Set the document title (`document.title`).
 
 - `title`: New document title.
 
+### DOWNLOAD_PORT_KEY
+
+```python
+DOWNLOAD_PORT_KEY: InjectKey[DownloadPort] = InjectKey('webcompy-port-download')
+```
+
+Key: `webcompy.ports._keys:DOWNLOAD_PORT_KEY` · Exports: `from webcompy.ports import DOWNLOAD_PORT_KEY`
+
+Injection key for the `DownloadPort` implementation.
+
+### DownloadPort
+
+```python
+class DownloadPort(ABC)
+```
+
+Key: `webcompy.ports._download:DownloadPort` · Exports: `from webcompy.ports import DownloadPort`
+
+Port abstracting browser-safe client-side file downloads.
+
+Implementations trigger a user download for binary or text payloads while managing Object URL cleanup safely across browsers. Server implementations set `noop = True` and perform no I/O.
+
+**Attributes:**
+
+- `noop`: `True` on server/no-op ports so callers degrade cleanly during SSR and SSG.
+
+#### Members
+
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | bytearray | memoryview | str,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Trigger a client-side file download.
+
+**Args:**
+
+- `data`: Binary buffer or text payload (encoded as UTF-8 when `str`).
+- `filename`: Suggested filename presented to the user.
+- `mime_type`: MIME media type assigned to the downloaded file.
+
 ### encode_patch_jsonl
 
 ```python
@@ -4153,6 +4259,62 @@ Convert a Python dict to a plain JavaScript object.
 - `obj`: Python dictionary to convert.
 
 **Returns:** JavaScript object equivalent.
+
+### FILE_PORT_KEY
+
+```python
+FILE_PORT_KEY: InjectKey[FilePort] = InjectKey('webcompy-port-file')
+```
+
+Key: `webcompy.ports._keys:FILE_PORT_KEY` · Exports: `from webcompy.ports import FILE_PORT_KEY`
+
+Injection key for the `FilePort` implementation.
+
+### FilePort
+
+```python
+class FilePort(ABC)
+```
+
+Key: `webcompy.ports._file:FilePort` · Exports: `from webcompy.ports import FilePort`
+
+Port abstracting local file extraction from DOM `change` and `drop` events.
+
+Implementations wrap browser `File` handles into `LocalFile` instances and inspect drag-event payload metadata. Server implementations set `noop = True` and return empty results.
+
+**Attributes:**
+
+- `noop`: `True` on server/no-op ports so callers degrade cleanly during SSR and SSG.
+
+#### Members
+
+**`extract_files`** (method)
+
+```python
+def extract_files(self, event: DOMEvent) -> list[LocalFile]
+```
+
+Extract local files attached to a DOM `change` or `drop` event.
+
+**Args:**
+
+- `event`: DOM event received from an `<input type="file">` or drop target.
+
+**Returns:** List of wrapped `LocalFile` objects (empty if none are present).
+
+**`has_file_payload`** (method)
+
+```python
+def has_file_payload(self, event: DOMEvent) -> bool
+```
+
+Return whether a DOM drag or input event carries or advertises files.
+
+**Args:**
+
+- `event`: DOM event to inspect.
+
+**Returns:** `True` when the event carries or advertises files, otherwise `False`.
 
 ### HISTORY_PORT_KEY
 
@@ -7071,6 +7233,53 @@ Schedule a coroutine for execution.
 
 **Returns:** Created `asyncio.Task`.
 
+### ServerBlobUrlPort
+
+```python
+class ServerBlobUrlPort(BlobUrlPort)
+```
+
+Key: `webcompy_server.ports._blob_url:ServerBlobUrlPort` · Exports: `from webcompy_server.ports import ServerBlobUrlPort`
+
+Server-side `BlobUrlPort` that degrades to a marked no-op during SSR/SSG.
+
+**Attributes:**
+
+- `noop`: Always `True` so callers skip Object URL creation during SSR/SSG.
+
+#### Members
+
+**`create_object_url`** (method)
+
+```python
+def create_object_url(
+    self,
+    data: bytes | bytearray | memoryview,
+    mime_type: str = 'application/octet-stream',
+) -> str
+```
+
+Return an empty string without creating a Blob URL.
+
+**Args:**
+
+- `data`: Ignored binary payload.
+- `mime_type`: Ignored MIME type.
+
+**Returns:** Always `""`.
+
+**`revoke_object_url`** (method)
+
+```python
+def revoke_object_url(self, url: str) -> None
+```
+
+Ignore Object URL revocation on the server.
+
+**Args:**
+
+- `url`: Ignored Object URL string.
+
 ### ServerCookiePort
 
 ```python
@@ -7432,6 +7641,41 @@ Set the document title.
 
 **Returns:** `None`.
 
+### ServerDownloadPort
+
+```python
+class ServerDownloadPort(DownloadPort)
+```
+
+Key: `webcompy_server.ports._download:ServerDownloadPort` · Exports: `from webcompy_server.ports import ServerDownloadPort`
+
+Server-side `DownloadPort` that degrades to a marked no-op during SSR/SSG.
+
+**Attributes:**
+
+- `noop`: Always `True` so callers skip downloads during SSR/SSG.
+
+#### Members
+
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | bytearray | memoryview | str,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Perform no I/O during SSR/SSG.
+
+**Args:**
+
+- `data`: Ignored payload.
+- `filename`: Ignored filename.
+- `mime_type`: Ignored MIME type.
+
 ### ServerEventSourcePort
 
 ```python
@@ -7669,6 +7913,50 @@ Convert `obj` to a JavaScript value.
 - `obj`: Value to convert.
 
 **Returns:** `obj` unchanged on the server.
+
+### ServerFilePort
+
+```python
+class ServerFilePort(FilePort)
+```
+
+Key: `webcompy_server.ports._file:ServerFilePort` · Exports: `from webcompy_server.ports import ServerFilePort`
+
+Server-side `FilePort` that degrades to a marked no-op during SSR/SSG.
+
+**Attributes:**
+
+- `noop`: Always `True` so callers skip file extraction during SSR/SSG.
+
+#### Members
+
+**`extract_files`** (method)
+
+```python
+def extract_files(self, event: DOMEvent) -> list[LocalFile]
+```
+
+Return an empty list during SSR/SSG.
+
+**Args:**
+
+- `event`: Ignored DOM event.
+
+**Returns:** Always `[]`.
+
+**`has_file_payload`** (method)
+
+```python
+def has_file_payload(self, event: DOMEvent) -> bool
+```
+
+Return `False` during SSR/SSG.
+
+**Args:**
+
+- `event`: Ignored DOM event.
+
+**Returns:** Always `False`.
 
 ### ServerHistoryPort
 

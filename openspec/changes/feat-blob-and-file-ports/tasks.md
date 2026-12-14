@@ -26,6 +26,6 @@
 
 ## 5. Browser Probes, `worker_matplotlib` Demo Upgrade, and Documentation Sync
 
-- [ ] 5.1 Add PyScript browser probe tests under `tests/browser/probes/` verifying live `BrowserBlobUrlPort` `blob:` URL creation/fetch/revocation and `_BrowserLocalFile.read_chunks()` over `File.slice()`.
-- [ ] 5.2 Refactor `docs_app/static/_demos/worker_matplotlib/app.py` to render worker PNG `bytes` via `use_blob_url` (eliminating Base64 encoding) and add a "Download PNG" button powered by `download_bytes`, updating corresponding Playwright E2E tests.
-- [ ] 5.3 Add/update documentation in `docs_app/`, regenerate API reference skeletons (`python3 scripts/generate_api_reference.py`), update `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `docs_app/llms_preamble.md`, and verify `python3 scripts/check-docstrings.py`, `python3 scripts/check-doc-spec-refs.py`, `python3 scripts/check_llms_docs.py`, `uv run ruff check .`, `uv run pyright`, and unit/E2E suites pass.
+- [x] 5.1 Add PyScript browser probe tests under `tests/browser/probes/` verifying live `BrowserBlobUrlPort` `blob:` URL creation/fetch/revocation and `_BrowserLocalFile.read_chunks()` over `File.slice()`.
+- [x] 5.2 Refactor `docs_app/static/_demos/worker_matplotlib/app.py` to render worker PNG `bytes` via `use_blob_url` (eliminating Base64 encoding) and add a "Download PNG" button powered by `download_bytes`, updating corresponding Playwright E2E tests.
+- [x] 5.3 Add/update documentation in `docs_app/`, regenerate API reference skeletons (`python3 scripts/generate_api_reference.py`), update `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `docs_app/llms_preamble.md`, and verify `python3 scripts/check-docstrings.py`, `python3 scripts/check-doc-spec-refs.py`, `python3 scripts/check_llms_docs.py`, `uv run ruff check .`, `uv run pyright`, and unit/E2E suites pass.

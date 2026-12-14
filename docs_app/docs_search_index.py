@@ -214,6 +214,16 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "sessionStorage with use_local_storage() and use_session_storage().",
         "headings": ("use_local_storage() vs use_session_storage()", "Server-side rendering behavior"),
     },
+    "/documents/basic/files-and-blobs": {
+        "description": "Render binary bytes via leak-free blob: Object URLs with use_blob_url(), "
+        "read local files and chunks via LocalFile and extract_files(), and trigger browser-safe downloads.",
+        "headings": (
+            "Zero-Base64 Object URLs with use_blob_url()",
+            "Reading Local Files & Streaming Chunks",
+            "Client Downloads (download_bytes() & download_text())",
+            "Dual-Environment & Testing Ports",
+        ),
+    },
     "/documents/basic/error-handling": {
         "description": "Isolate subtree rendering and event errors with "
         "ErrorBoundary, render custom fallback UI, and allow users to "

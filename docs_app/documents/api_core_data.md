@@ -1120,6 +1120,277 @@ Key: `webcompy.forms._validators:Validator` · Exports: `from webcompy.forms imp
 
 Callable that validates a value and returns an error message, or `None` when the value is valid.
 
+## Files, Blobs & Downloads
+
+### BufferLike
+
+```python
+BufferLike: TypeAlias = bytes | bytearray | memoryview
+```
+
+Key: `webcompy.files._local_file:BufferLike` · Exports: `from webcompy.files import BufferLike`
+
+Binary buffer accepted by file, blob, and download APIs.
+
+### download_bytes
+
+```python
+def download_bytes(
+    data: BufferLike,
+    filename: str,
+    *,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Key: `webcompy.files._helpers:download_bytes` · Exports: `from webcompy import download_bytes`, `from webcompy.files import download_bytes`
+
+Trigger a client-side download for binary data.
+
+Delegates to the active `DownloadPort`. Acts as a safe no-op during SSR/SSG or when no non-noop `DownloadPort` is provisioned.
+
+**Args:**
+
+- `data`: Binary payload (`bytes`, `bytearray`, or `memoryview`).
+- `filename`: Suggested download filename.
+- `mime_type`: MIME media type assigned to the downloaded file.
+
+### download_text
+
+```python
+def download_text(
+    text: str,
+    filename: str,
+    *,
+    mime_type: str = 'text/plain;charset=utf-8',
+) -> None
+```
+
+Key: `webcompy.files._helpers:download_text` · Exports: `from webcompy import download_text`, `from webcompy.files import download_text`
+
+Trigger a client-side download for a text string.
+
+Delegates to the active `DownloadPort` (which encodes the string as UTF-8). Acts as a safe no-op during SSR/SSG or when no non-noop `DownloadPort` is provisioned.
+
+**Args:**
+
+- `text`: Text content to save.
+- `filename`: Suggested download filename.
+- `mime_type`: MIME media type assigned to the downloaded file.
+
+### extract_files
+
+```python
+def extract_files(event: DOMEvent) -> list[LocalFile]
+```
+
+Key: `webcompy.files._helpers:extract_files` · Exports: `from webcompy import extract_files`, `from webcompy.files import extract_files`
+
+Extract local files from a DOM `change` or `drop` event.
+
+Delegates to the active `FilePort`. Returns `[]` during SSR/SSG or when no non-noop `FilePort` is provisioned.
+
+**Args:**
+
+- `event`: DOM event received from an `<input type="file">` or drop target.
+
+**Returns:** List of wrapped `LocalFile` instances.
+
+### LocalFile
+
+```python
+class LocalFile(ABC)
+```
+
+Key: `webcompy.files._local_file:LocalFile` · Exports: `from webcompy import LocalFile`, `from webcompy.files import LocalFile`
+
+Abstract handle representing a user-selected or in-memory local file.
+
+Exposes synchronous metadata properties alongside asynchronous whole-file and chunked streaming readers so application code works identically across main-thread Pyodide, worker-hosted hybrid runtimes, and browserless unit tests.
+
+**Attributes:**
+
+- `name`: Base filename reported by the host (for example `"data.csv"`).
+- `size`: File length in bytes.
+- `mime_type`: MIME media type string (may be empty if unknown).
+- `last_modified`: Last modification timestamp in epoch milliseconds.
+
+#### Members
+
+**`from_bytes`** (method)
+
+```python
+@classmethod
+def from_bytes(
+    cls,
+    name: str,
+    data: BufferLike,
+    *,
+    mime_type: str = 'application/octet-stream',
+    last_modified: int = 0,
+) -> LocalFile
+```
+
+Construct an in-memory `LocalFile` backed by binary data.
+
+**Args:**
+
+- `name`: Filename exposed via `name`.
+- `data`: Binary payload copied into immutable `bytes`.
+- `mime_type`: MIME type exposed via `mime_type`.
+- `last_modified`: Last modification timestamp in epoch milliseconds.
+
+**Returns:** An in-memory `LocalFile` instance.
+
+**`from_text`** (method)
+
+```python
+@classmethod
+def from_text(
+    cls,
+    name: str,
+    text: str,
+    *,
+    mime_type: str = 'text/plain;charset=utf-8',
+    encoding: str = 'utf-8',
+    last_modified: int = 0,
+) -> LocalFile
+```
+
+Construct an in-memory `LocalFile` encoded from a string.
+
+**Args:**
+
+- `name`: Filename exposed via `name`.
+- `text`: Text content to encode into bytes.
+- `mime_type`: MIME type exposed via `mime_type`.
+- `encoding`: Encoding used to convert `text` into bytes.
+- `last_modified`: Last modification timestamp in epoch milliseconds.
+
+**Returns:** An in-memory `LocalFile` instance.
+
+**`last_modified`** (property)
+
+```python
+@property
+def last_modified(self) -> int
+```
+
+Return the last modification time in epoch milliseconds.
+
+**`mime_type`** (property)
+
+```python
+@property
+def mime_type(self) -> str
+```
+
+Return the MIME type string (empty string if unspecified).
+
+**`name`** (property)
+
+```python
+@property
+def name(self) -> str
+```
+
+Return the base filename.
+
+**`read_bytes`** (async_method)
+
+```python
+async def read_bytes(self) -> bytes
+```
+
+Read and return the complete file contents as `bytes`.
+
+**Returns:** Complete binary contents of the file.
+
+**`read_chunks`** (method)
+
+```python
+def read_chunks(self, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]
+```
+
+Stream the file contents in bounded chunks of at most `chunk_size` bytes.
+
+**Args:**
+
+- `chunk_size`: Maximum number of bytes yielded per chunk (must be `> 0`).
+
+**Returns:** An asynchronous iterator yielding consecutive `bytes` chunks.
+
+**Raises:**
+
+- `ValueError`: If `chunk_size` is less than or equal to `0`.
+
+**`read_text`** (async_method)
+
+```python
+async def read_text(self, encoding: str = 'utf-8', errors: str = 'strict') -> str
+```
+
+Read and decode the complete file contents as text.
+
+**Args:**
+
+- `encoding`: Character encoding used to decode the raw bytes.
+- `errors`: Error handling scheme passed to `bytes.decode`.
+
+**Returns:** Decoded string contents of the file.
+
+**`size`** (property)
+
+```python
+@property
+def size(self) -> int
+```
+
+Return the file size in bytes.
+
+### matches_accept
+
+```python
+def matches_accept(file: LocalFile, accept: str) -> bool
+```
+
+Key: `webcompy.files._helpers:matches_accept` · Exports: `from webcompy import matches_accept`, `from webcompy.files import matches_accept`
+
+Return whether `file` satisfies an HTML `accept` attribute specifier.
+
+Evaluates comma-separated file extensions (`.csv`), wildcard MIME types (`image/*`), and exact MIME types (`application/pdf`) case-insensitively, stripping MIME parameters such as `;charset=utf-8`. Empty or whitespace-only `accept` strings match all files per the HTML specification.
+
+**Args:**
+
+- `file`: Local file whose `name` and `mime_type` are checked.
+- `accept`: HTML `accept` attribute string.
+
+**Returns:** `True` if `file` matches at least one token (or `accept` is blank), otherwise `False`.
+
+### use_blob_url
+
+```python
+def use_blob_url(
+    source: SignalBase[B],
+    mime_type: str = 'application/octet-stream',
+) -> ReadonlySignal[str | None]
+```
+
+Key: `webcompy.files._blob_url:use_blob_url` · Exports: `from webcompy import use_blob_url`, `from webcompy.files import use_blob_url`
+
+Create a reactive `blob:` Object URL managed for the owning component lifecycle.
+
+Mints a fresh `blob:` URL whenever `source.value` changes to a binary buffer (including empty `b""`), updates the returned `ReadonlySignal` synchronously, and defers revocation of any superseded URL by one macro-task so in-flight DOM paints never flash broken images. On component teardown (`on_before_destroy`), the listener on `source` is detached and both the active URL and any pending unrevoked URLs are revoked synchronously.
+
+During SSR/SSG (when `BlobUrlPort.noop` is `True`) or when no `BlobUrlPort` is provisioned, the returned signal remains `None` and never participates in hydration state transfer.
+
+**Args:**
+
+- `source`: Reactive signal holding a binary buffer (`bytes`, `bytearray`, or `memoryview`) or `None`.
+- `mime_type`: MIME media type assigned to the created `Blob`.
+
+**Returns:** A `ReadonlySignal` holding the active `blob:` URL string, or `None` when `source.value` is `None` or during SSR/SSG.
+
 ## Storage & Browser Events
 
 ### use_document_event
