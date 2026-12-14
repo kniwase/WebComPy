@@ -46,6 +46,11 @@ A single static HTML file (`standard.html`) SHALL serve all demos by declaring `
 - **AND** validate both against allowed prefixes (`/_webcompy-assets/<version>/...` or `https://pyscript.net/releases/<version>/...`)
 - **AND** if a valid `core.js` URL is not found, display "Runtime URL not found." without loading PyScript
 
+#### Scenario: Inline hybrid demo manifest and JS gate stay synchronized with runtime contracts
+- **WHEN** `docs_app/static/_demos/standard.html` embeds an inline `wc-manifest` or `window.__wcp_js_gate` implementation
+- **THEN** automated unit contract tests SHALL validate the extracted manifest against `Phase1ManifestRuntime` (exercising both `local` state toggles and `replay` queuing)
+- **AND** SHALL assert that every method defined by `_WCP_JS_GATE_SCRIPT` is present in `standard.html`'s `installWcpJsGate()`
+
 #### Scenario: Extra packages come from a hardcoded whitelist
 - **WHEN** `?app=helloworld` is loaded under a `.whl` parent config
 - **THEN** packages SHALL be `[wheel_url]`

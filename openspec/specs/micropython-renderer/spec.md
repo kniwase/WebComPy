@@ -66,3 +66,22 @@ On startup, `webcompy._mpy_renderer` SHALL build the Plan Beta snapshot of the m
 - **WHEN** `_mpy_renderer` registers `<my-card>` through `window.__wcp_js_gate.defineCustomElement` without `eval()`/`new Function()` in WebComPy's gate script, forwards a 50 MB `File` from `<input type="file">`, and triggers a transferred `ArrayBuffer` download
 - **THEN** `<my-card>` SHALL upgrade without `eval()`/`new Function()`, the `File` handle SHALL reach the App Worker without allocating file bytes in MicroPython, and the browser download SHALL trigger cleanly via `Blob` URL with delayed revocation
 
+### Requirement: MicroPython snapshot initialization and subtree cleanup shall stay O(1) across large SSR DOMs
+
+When `window.__wcp_js_gate.snapshotDom` is available, `build_plan_beta_snapshot()` SHALL consume native JS-backed maps (`node_map`, `parent_of`, `children_ids`, `inert_ids`) lazily via O(1) on-demand lookup rather than eagerly running `json.loads()` or O(N) Python FFI loops over every DOM node on startup. When `PatchApplier` removes a subtree on SPA navigation, it SHALL discard removed node IDs without crossing the FFI boundary to read unused values and SHALL clear the backing JS property so detached SSR DOM nodes can be garbage-collected.
+
+#### Scenario: Large SSR page boots without full-DOM JSON parsing and releases detached nodes on navigation
+- **WHEN** `build_plan_beta_snapshot()` initializes on a 20,000+ node SSR page backed by `window.__wcp_js_gate.snapshotDom` and `PatchApplier` subsequently removes a subtree
+- **THEN** initialization SHALL execute zero `json.loads()` calls on snapshot maps and complete without a multi-second main-thread Long Task
+- **AND** subtree cleanup SHALL clear removed entries in the JS backing map without reading discarded values across FFI
+
+### Requirement: Pre-hydration worker startup failure shall surface an accessible reload UI immediately
+
+If connecting to the App Worker fails or `worker_error` arrives before initial hydration completes, `boot_hybrid_main()` SHALL immediately invoke `LoadingController.show_error(...)` instead of hanging indefinitely or waiting for `timeout_seconds`. `LoadingController.show_error()` SHALL cancel trickle/watchdog tasks, reveal `[data-wc-timeout]`, keep `[data-wc-reload]` clickable across `dispose()`, and remove `aria-hidden` from `[data-wc-substatus]` whenever an error message is displayed so assistive technologies announce the failure.
+
+#### Scenario: App Worker HTTP 500 surfaces visible reload button and accessible error text
+- **WHEN** the App Worker script fails to load (e.g. HTTP 500) before hydration completes
+- **THEN** `#webcompy-loading [data-wc-timeout]` and `[data-wc-reload]` SHALL become visible immediately
+- **AND** `[data-wc-substatus]` SHALL NOT retain `aria-hidden="true"` when error text is rendered
+
+

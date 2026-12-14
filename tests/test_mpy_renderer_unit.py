@@ -3322,7 +3322,7 @@ def test_lazy_js_map_discard_clears_backing_without_ffi_reads() -> None:
             writes.append((key, value))
             backing[key] = value
 
-    lazy = _LazyJsMap(_TrackingJsObj(), gate, fake_js)
+    lazy = _LazyJsMap(_TrackingJsObj(), gate)
     lazy.discard("s1")
     assert reads == []
     assert writes == [("s1", None)]
