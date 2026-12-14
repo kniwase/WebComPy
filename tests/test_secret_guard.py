@@ -136,11 +136,11 @@ def test_wheel_builder_direct_invocation_rejects_secret_entries(tmp_path: Path) 
     dest = tmp_path / "out"
     dest.mkdir()
 
-    with pytest.raises(WebComPyException, match="connections.toml"):
+    with pytest.raises(WebComPyException, match=r"connections\.toml"):
         make_wheel("sample_pkg", pkg, dest, "0.1.0", package_data={"sample_pkg": ["*.toml"]})
     assert list(dest.glob("*.whl")) == []
 
-    with pytest.raises(WebComPyException, match="private.p8"):
+    with pytest.raises(WebComPyException, match=r"private\.p8"):
         make_bundled_wheel(
             "sample_pkg",
             [("sample_pkg", pkg)],
@@ -192,7 +192,7 @@ def test_resolve_build_artifacts_fails_closed_for_app_and_external_worker(
         runtime_mode=runtime_mode,  # type: ignore[arg-type]
         workers={"calc": WorkerBuildConfig(package_path=ext_worker)},
     )
-    with pytest.raises(WebComPyCliException, match="worker:calc: gcp-credentials.json"):
+    with pytest.raises(WebComPyCliException, match=r"worker:calc: gcp-credentials\.json"):
         resolve_build_artifacts(app, cfg)
 
     # Also test secret directly inside app_package_path

@@ -6,7 +6,6 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
-import pytest
 from starlette.applications import Starlette
 from starlette.routing import WebSocketRoute
 from starlette.testclient import TestClient
@@ -14,8 +13,8 @@ from starlette.testclient import TestClient
 from webcompy.di import DIScope, InjectKey, inject, provide
 from webcompy.rpc import ProcedureRegistry, RpcError, RpcRequestContext, Subscription
 from webcompy_server._plugin import ServerRpcCall
-from webcompy_server.rpc import create_rpc_ws_endpoint
 from webcompy_server.rpc import _subscriptions as subs_mod
+from webcompy_server.rpc import create_rpc_ws_endpoint
 
 _TENANT_KEY: InjectKey[str | None] = InjectKey("tenant")
 
@@ -154,20 +153,19 @@ def test_partition_key_raising_rpc_error_propagates_code() -> None:
         yield _MetricEvent("x", 1)
 
     asgi = Starlette(routes=[WebSocketRoute("/_webcompy-rpc", create_rpc_ws_endpoint(reg))])
-    with TestClient(asgi) as client:
-        with client.websocket_connect("/_webcompy-rpc") as ws:
-            ws.send_text(
-                json.dumps(
-                    {
-                        "jsonrpc": "2.0",
-                        "method": "_webcompy.subscribe",
-                        "params": {"method": "secret_feed", "params": {"region": "us"}},
-                        "id": 1,
-                    }
-                )
+    with TestClient(asgi) as client, client.websocket_connect("/_webcompy-rpc") as ws:
+        ws.send_text(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "_webcompy.subscribe",
+                    "params": {"method": "secret_feed", "params": {"region": "us"}},
+                    "id": 1,
+                }
             )
-            resp = json.loads(ws.receive_text())
-            assert resp["error"] == {"code": -32003, "message": "Forbidden tenant"}
+        )
+        resp = json.loads(ws.receive_text())
+        assert resp["error"] == {"code": -32003, "message": "Forbidden tenant"}
 
 
 def test_connection_scoped_subscription_inherits_middleware_di_and_tears_down_immediately() -> None:
@@ -201,23 +199,22 @@ def test_connection_scoped_subscription_inherits_middleware_di_and_tears_down_im
     hub = _extract_hub(endpoint)
     asgi = Starlette(routes=[WebSocketRoute("/_webcompy-rpc", endpoint)])
 
-    with TestClient(asgi) as client:
-        with client.websocket_connect("/_webcompy-rpc", headers={"x-user": "alice"}) as ws:
-            ws.send_text(
-                json.dumps(
-                    {
-                        "jsonrpc": "2.0",
-                        "method": "_webcompy.subscribe",
-                        "params": {"method": "inbox", "params": {"region": "jp"}},
-                        "id": 1,
-                    }
-                )
+    with TestClient(asgi) as client, client.websocket_connect("/_webcompy-rpc", headers={"x-user": "alice"}) as ws:
+        ws.send_text(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "_webcompy.subscribe",
+                    "params": {"method": "inbox", "params": {"region": "jp"}},
+                    "id": 1,
+                }
             )
-            ack = json.loads(ws.receive_text())
-            assert ack["result"]["subscription_id"] is not None
-            ev = json.loads(ws.receive_text())
-            assert ev["params"]["data"] == {"tenant": "alice:ws", "seq": 1}
-            assert len(hub._streams) == 1
+        )
+        ack = json.loads(ws.receive_text())
+        assert ack["result"]["subscription_id"] is not None
+        ev = json.loads(ws.receive_text())
+        assert ev["params"]["data"] == {"tenant": "alice:ws", "seq": 1}
+        assert len(hub._streams) == 1
 
     # Immediately reaped and cleaned up on disconnect without waiting for 60s idle timeout
     assert len(hub._streams) == 0

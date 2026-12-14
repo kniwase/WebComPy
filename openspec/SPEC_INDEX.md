@@ -66,6 +66,9 @@ the per-area reference.
 - **Remote DOM Protocol, Hybrid Worker Ports & Worker App Isolation** — `remote-dom-protocol/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `render-context-abc/spec.md`, `custom-element-components/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `teleport/spec.md`, `composables/spec.md`, `app-styles/spec.md`, `theme-system/spec.md`, `resource-port/spec.md`, `web-workers/spec.md`
 - **MicroPython Main-Thread Subset, Approach 1A Gate & DOM Security Gatekeeper** — `micropython-renderer/spec.md`, `remote-dom-protocol/spec.md`, `custom-element-components/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `teleport/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `browser-probes/spec.md`
 - **Hybrid Runtime Packaging, Preload & `wc-manifest` Isolation** — `app-config/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `ssg-via-ssr/spec.md`, `browser-test-harness/spec.md`, `browser-dualrun/spec.md`, `e2e-testing/spec.md`
+- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `config-separation/spec.md`
+- **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-websocket/spec.md`, `json-rpc/spec.md`, `rpc-middleware/spec.md`
+- **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 ## File → Spec Mapping
@@ -112,6 +115,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/router/` | `router/spec.md`, `router-hooks/spec.md`, `error-handling/spec.md`, `prebuild/spec.md` |
 | `webcompy/router/_scroll.py` | `scroll-restoration/spec.md` |
 | `webcompy/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-contracts/spec.md`, `rpc-middleware/spec.md` |
+| `webcompy/rpc/_context.py` | `json-rpc/spec.md`, `di-injection/spec.md` |
 | `webcompy/rpc/_contracts.py` | `rpc-contracts/spec.md`, `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `web-workers/spec.md` |
 | `webcompy/rpc/_envelope.py` | `json-rpc/spec.md`, `rpc-contracts/spec.md`, `rpc-websocket/spec.md` |
 | `webcompy/rpc/_dispatch.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md` |
@@ -130,14 +134,15 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ports/_markdown.py` | `port-abstraction/spec.md` |
 | `webcompy/ports/_resource.py`, `webcompy/ports/_browser/_resource.py`, `webcompy_server/ports/_resource.py` | `resource-port/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md` |
 | `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md` |
-| `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md` |
-| `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md` |
-| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `pyscript-bundle/spec.md`, `web-workers/spec.md` |
-| `webcompy_server/contrib/` | `typed-response/spec.md` |
-| `webcompy_server/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md` |
-| `webcompy_server/rpc/_dispatcher.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md` |
-| `webcompy_server/rpc/_streams.py` | `rpc-streaming/spec.md` |
-| `webcompy_server/rpc/_ws_endpoint.py` | `rpc-websocket/spec.md`, `rpc-streaming/spec.md` |
+| `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `plugin-system/spec.md`, `rpc-middleware/spec.md` |
+| `webcompy_server/_plugin.py` | `plugin-system/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
+| `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md` |
+| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `pyscript-bundle/spec.md`, `web-workers/spec.md`, `server-fetch-asgi/spec.md` |
+| `webcompy_server/contrib/` | `typed-response/spec.md`, `plugin-system/spec.md` |
+| `webcompy_server/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
+| `webcompy_server/rpc/_dispatcher.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
+| `webcompy_server/rpc/_streams.py` | `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
+| `webcompy_server/rpc/_ws_endpoint.py`, `webcompy_server/rpc/_subscriptions.py` | `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
 | `webcompy/plugin/` | `plugin-system/spec.md`, `plugin-script/spec.md`, `fetch-middleware/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy/di/` | `di-scope/spec.md`, `di-injection/spec.md`, `dependency-resolver/spec.md` |
 | `webcompy/ajax/`, `webcompy/aio/` | `async/spec.md`, `async-rendering/spec.md`, `browser-api/spec.md`, `async-scheduler/spec.md`, `port-provisioning/spec.md`, `typed-api-client/spec.md`, `typed-response/spec.md`, `signal-stream/spec.md`, `fetch-middleware/spec.md` |
@@ -146,13 +151,14 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ajax/_serde.py` | `typed-api-client/spec.md`, `typed-response/spec.md` |
 | `webcompy/ajax/_sse.py` | `sse-parser/spec.md` |
 | `webcompy/ports/_fetch.py`, `webcompy/ports/_browser/_fetch.py` | `port-abstraction/spec.md` |
-| `webcompy_server/ports/_fetch.py` | `port-abstraction/spec.md` |
+| `webcompy_server/ports/_fetch.py` | `port-abstraction/spec.md`, `server-fetch-asgi/spec.md` |
 | `webcompy_cli/` | `cli/spec.md`, `app-config/spec.md`, `pyscript-bundle/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `project-config/spec.md`, `config-separation/spec.md`, `inspect-cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `json-rpc/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md` |
+| `webcompy_cli/_secret_guard.py` | `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md` |
 | `webcompy_cli/_wheel_builder.py` | `wheel-builder/spec.md` |
 | `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `config-separation/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md` |
 | `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `config-separation/spec.md` |
 | `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md` |
-| `webcompy_testing/`, `webcompy_testing/_worker.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md` |
+| `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
 | `tests/` (unit), `e2e/` (E2E) | `test-execution-paths/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
 | `tests/browser/`, `webcompy_testing/browser_runner/` | `browser-test-harness/spec.md`, `test-execution-paths/spec.md` |
 | `webcompy_cli/_browser_test_harness.py` | `browser-test-harness/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `web-workers/spec.md` |

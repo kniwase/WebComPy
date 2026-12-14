@@ -34,5 +34,5 @@
 
 ## 6. Documentation, Spec Index Sync & Quality Verification
 
-- [ ] 6.1 Regenerate API reference skeletons (`python3 scripts/generate_api_reference.py`), review and update `docs_app/llms_preamble.md` for `RpcRequestContext`, `RpcResponseMeta`, `ServerPlugin`, `ServerRpcMiddleware`, `Subscription` partitioning, `allow_secret_like_files`, and `test_rpc_context`, and verify `python3 scripts/check_llms_docs.py` and `python3 scripts/check-docstrings.py` pass.
-- [ ] 6.2 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to sync the File → Spec Mapping, Current Specs descriptions, and Critical Framework Invariants (Server RPC DI/Plugin Confinement, Subscription Partition Fail-Closed Isolation, and CLI Secret File Fail-Closed Guard), and run `pytest`, `pyright`, and `ruff`.
+- [x] 6.1 Regenerate API reference skeletons (`python3 scripts/generate_api_reference.py`), review and update `docs_app/llms_preamble.md` for `RpcRequestContext`, `RpcResponseMeta`, `ServerPlugin`, `ServerRpcMiddleware`, `Subscription` partitioning, `allow_secret_like_files`, and `test_rpc_context`, and verify `python3 scripts/check_llms_docs.py` and `python3 scripts/check-docstrings.py` pass.
+- [x] 6.2 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to sync the File → Spec Mapping, Current Specs descriptions, and Critical Framework Invariants (Server RPC DI/Plugin Confinement, Subscription Partition Fail-Closed Isolation, and CLI Secret File Fail-Closed Guard), and run `pytest`, `pyright`, and `ruff`.

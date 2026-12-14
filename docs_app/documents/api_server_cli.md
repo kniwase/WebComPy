@@ -13,6 +13,29 @@ API reference for server integration (`webcompy_server`), CLI build and server c
 
 ## Server & CLI Configuration
 
+### compose_server_lifespan
+
+```python
+def compose_server_lifespan(
+    plugins: Sequence[ServerPlugin],
+    *,
+    scope: DIScope | None = None,
+) -> _ServerLifespanCallable
+```
+
+Key: `webcompy_server._plugin:compose_server_lifespan` · Exports: `from webcompy_server import compose_server_lifespan`
+
+Create a Starlette-compatible ASGI lifespan managing `plugins`.
+
+The returned callable can be passed directly as `Starlette(..., lifespan=...)` and exposes `.server_scope` and `.runner` attributes for wiring RPC endpoints.
+
+**Args:**
+
+- `plugins`: Ordered sequence of `ServerPlugin` instances.
+- `scope`: Optional pre-created `DIScope` to use as `server_scope`.
+
+**Returns:** An async-context-manager lifespan factory for ASGI applications.
+
 ### configure_server_context
 
 ```python
@@ -84,6 +107,7 @@ def create_prebuilt_asgi_app(
     serve_assets: bool = True,
     resource_port: ResourcePort | None = None,
     resources_dir: str | Path | None = None,
+    server_plugins: Sequence[ServerPlugin] = (),
 ) -> ASGIApp
 ```
 
@@ -103,6 +127,7 @@ Loads and validates build metadata in O(1) without rewriting lockfiles, rebuildi
 - `serve_assets`: Whether this ASGI app serves files from `<prebuilt_dir>/public`. Set `False` when static assets and pre-rendered HTML are offloaded to a CDN or edge asset layer.
 - `resource_port`: Optional custom `ResourcePort` used during SSR.
 - `resources_dir`: Optional directory overriding where disk-backed resources are read from during SSR.
+- `server_plugins`: Optional sequence of server-only `ServerPlugin` instances wired into the ASGI lifespan and RPC endpoints.
 
 **Returns:** Configured Starlette `ASGIApp` ready for Uvicorn, Mangum, Cloudflare Workers ASGI, or mounting into a host application.
 
@@ -324,6 +349,16 @@ An icon entry in the Web App Manifest.
 - `sizes`: Space-separated icon sizes.
 - `type`: Optional MIME type of the icon resource.
 - `purpose`: Optional icon purpose.
+
+### NextServerRpcCall
+
+```python
+NextServerRpcCall: TypeAlias = Callable[[ServerRpcCall], Awaitable[Any]]
+```
+
+Key: `webcompy_server._plugin:NextServerRpcCall` · Exports: `from webcompy_server import NextServerRpcCall`
+
+Continuation callable invoking the next server RPC middleware or handler.
 
 ### prebuild_app
 
@@ -715,6 +750,58 @@ Key: `webcompy_cli.config._pwa_config:RuntimeCachingStrategy` · Exports: `from 
 
 Caching strategy applied to requests matching a runtime caching rule.
 
+### ServerPlugin
+
+```python
+class ServerPlugin
+```
+
+Key: `webcompy_server._plugin:ServerPlugin` · Exports: `from webcompy_server import ServerPlugin`
+
+Base class for server-only lifecycle plugins.
+
+Subclasses provision server-lifetime resources (such as database pools or caches) into the ASGI application's `server_scope` during `on_startup`, dispose them during `on_shutdown`, and optionally supply `ServerRpcMiddleware` instances.
+
+**Attributes:**
+
+- `name`: Human-readable plugin name used in diagnostics and logs.
+
+#### Members
+
+**`get_server_rpc_middlewares`** (method)
+
+```python
+def get_server_rpc_middlewares(self) -> Sequence[ServerRpcMiddleware]
+```
+
+Return server RPC middlewares contributed by this plugin.
+
+**Returns:** Sequence of `ServerRpcMiddleware` callables in outermost-first order.
+
+**`on_shutdown`** (async_method)
+
+```python
+async def on_shutdown(self, scope: DIScope) -> None
+```
+
+Release server-lifetime resources provisioned in `scope`.
+
+**Args:**
+
+- `scope`: Application-owned server `DIScope`.
+
+**`on_startup`** (async_method)
+
+```python
+async def on_startup(self, scope: DIScope) -> None
+```
+
+Initialize server-lifetime resources in `scope`.
+
+**Args:**
+
+- `scope`: Application-owned server `DIScope`.
+
 ### ServerRenderContext
 
 ```python
@@ -750,6 +837,59 @@ Render the application to an HTML string.
 - `**kwargs`: Forwarded to `generate_html`.
 
 **Returns:** Rendered HTML string.
+
+### ServerRpcCall
+
+```python
+class ServerRpcCall:
+    method: str
+    params: Any
+    kind: ServerRpcCallKind
+    request_context: RpcRequestContext
+    response_meta: RpcResponseMeta
+```
+
+Key: `webcompy_server._plugin:ServerRpcCall` · Exports: `from webcompy_server import ServerRpcCall`
+
+Immutable descriptor of a server-side RPC operation passed to middleware.
+
+**Args:**
+
+- `method`: Registered RPC method or subscription name.
+- `params`: Decoded parameters object for the RPC call.
+- `kind`: Operation kind (`"unary"`, `"notify"`, `"stream"`, or `"subscribe"`).
+- `request_context`: Transport-normalized request metadata for the call.
+- `response_meta`: Response header/cookie collector for the call.
+
+**Attributes:**
+
+- `method`: Registered RPC method or subscription name.
+- `params`: Decoded parameters object for the RPC call.
+- `kind`: Operation kind literal.
+- `request_context`: Transport-normalized request metadata for the call.
+- `response_meta`: Response header/cookie collector for the call.
+
+### ServerRpcCallKind
+
+```python
+ServerRpcCallKind: TypeAlias = Literal['unary', 'notify', 'stream', 'subscribe']
+```
+
+Key: `webcompy_server._plugin:ServerRpcCallKind` · Exports: `from webcompy_server import ServerRpcCallKind`
+
+Operation kinds intercepted by `ServerRpcMiddleware`.
+
+### ServerRpcMiddleware
+
+```python
+class ServerRpcMiddleware(Protocol)
+```
+
+Key: `webcompy_server._plugin:ServerRpcMiddleware` · Exports: `from webcompy_server import ServerRpcMiddleware`
+
+Protocol for server-side RPC middleware wrapping RPC operations.
+
+Middlewares execute outermost-first (`middlewares[0]` enters first) inside the active per-operation `DIScope`.
 
 ### StaticRoute
 
@@ -818,6 +958,7 @@ class WebComPyBuildConfig:
     pwa: PWAConfig = field(default_factory=PWAConfig)
     static_routes: Callable[[], Sequence[StaticRoute]] | None = None
     runtime_mode: Literal['pyodide', 'micropython-worker'] = 'pyodide'
+    allow_secret_like_files: Sequence[str] = ()
 ```
 
 Key: `webcompy_cli.config._build_config:WebComPyBuildConfig` · Exports: `from webcompy_cli.config import WebComPyBuildConfig`
@@ -851,6 +992,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `pwa`: Progressive Web App build configuration.
 - `static_routes`: Optional zero-argument callable returning virtual `StaticRoute` endpoints to serve and export during SSG.
 - `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
+- `allow_secret_like_files`: Pinpoint POSIX relative paths or glob patterns explicitly permitted by the CLI secret file guard. Must be a sequence of strings (bare `str` values are rejected).
 
 **Attributes:**
 
@@ -879,6 +1021,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `pwa`: Progressive Web App build configuration.
 - `static_routes`: Optional zero-argument callable returning virtual `StaticRoute` endpoints.
 - `runtime_mode`: Client runtime topology (`"pyodide"` or `"micropython-worker"`).
+- `allow_secret_like_files`: Normalized tuple of explicitly allowed secret-like relative paths or glob patterns.
 
 #### Members
 
@@ -897,23 +1040,26 @@ class WebComPyServerConfig:
     port: int = 8080
     dev: bool = False
     mounts: Callable[[], dict[str, ASGIApp]] | None = None
+    plugins: Sequence[ServerPlugin] | Callable[[], Sequence[ServerPlugin]] = ()
 ```
 
 Key: `webcompy_cli.config._server_config:WebComPyServerConfig` · Exports: `from webcompy_cli.config import WebComPyServerConfig`
 
-Configuration for the development server and ASGI mounts.
+Configuration for the development server, ASGI mounts, and server plugins.
 
 **Args:**
 
 - `port`: TCP port the server listens on.
 - `dev`: Whether to run in development mode with live reload.
 - `mounts`: Callable returning additional `{prefix: app}` ASGI mounts.
+- `plugins`: Sequence of server-only `ServerPlugin` instances, or a zero-argument factory returning them. Never bundled into browser wheels.
 
 **Attributes:**
 
 - `port`: TCP port the server listens on.
 - `dev`: Whether to run in development mode with live reload.
 - `mounts`: Callable returning additional `{prefix: app}` ASGI mounts.
+- `plugins`: Configured server-only plugins or factory callable.
 
 ### WorkerBuildConfig
 
@@ -994,7 +1140,13 @@ Await several RPC calls issued through the same transport and return their resul
 ### create_dispatcher_app
 
 ```python
-def create_dispatcher_app(registry: ProcedureRegistry)
+def create_dispatcher_app(
+    registry: ProcedureRegistry,
+    *,
+    parent_scope: DIScope | None = None,
+    middlewares: Sequence[ServerRpcMiddleware] = (),
+    plugin_runner: ServerPluginRunner | None = None,
+)
 ```
 
 Key: `webcompy_server.rpc._dispatcher:create_dispatcher_app` · Exports: `from webcompy_server.rpc import create_dispatcher_app`
@@ -1006,13 +1158,22 @@ The returned app is usable directly as an ASGI application or as the endpoint of
 **Args:**
 
 - `registry`: Procedure registry serving the dispatched calls.
+- `parent_scope`: Optional server-lifetime `DIScope` parent for per-request child scopes.
+- `middlewares`: Optional ordered sequence of `ServerRpcMiddleware` callables wrapping dispatched RPC calls.
+- `plugin_runner`: Optional `ServerPluginRunner` supplying `server_scope`, plugin middlewares, and lazy startup.
 
 **Returns:** The dispatcher ASGI app.
 
 ### create_rpc_ws_endpoint
 
 ```python
-def create_rpc_ws_endpoint(registry: ProcedureRegistry)
+def create_rpc_ws_endpoint(
+    registry: ProcedureRegistry,
+    *,
+    parent_scope: DIScope | None = None,
+    middlewares: Sequence[ServerRpcMiddleware] = (),
+    plugin_runner: ServerPluginRunner | None = None,
+)
 ```
 
 Key: `webcompy_server.rpc._ws_endpoint:create_rpc_ws_endpoint` · Exports: `from webcompy_server.rpc import create_rpc_ws_endpoint`
@@ -1024,6 +1185,9 @@ The endpoint accepts a WebSocket, feeds each incoming text frame through the sha
 **Args:**
 
 - `registry`: Procedure registry serving the dispatched calls and backing the subscription/stream hubs.
+- `parent_scope`: Optional server-lifetime `DIScope` parent for connection and per-operation child scopes.
+- `middlewares`: Optional ordered sequence of `ServerRpcMiddleware` callables wrapping dispatched RPC calls.
+- `plugin_runner`: Optional `ServerPluginRunner` supplying `server_scope`, plugin middlewares, and lazy startup.
 
 **Returns:** The async Starlette WebSocket endpoint handler for `registry`.
 
@@ -1033,6 +1197,8 @@ The endpoint accepts a WebSocket, feeds each incoming text frame through the sha
 async def dispatch_payload(
     payload: Any,
     registry: ProcedureRegistry,
+    *,
+    entry_executor: EntryExecutor | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]] | None
 ```
 
@@ -1046,6 +1212,7 @@ Dispatch a parsed JSON-RPC payload (transport-neutral).
 
 - `payload`: Parsed JSON-RPC request object, or a batch array of them.
 - `registry`: Procedure registry resolving method names to handlers.
+- `entry_executor`: Optional per-entry execution wrapper for DI scope and server RPC middleware integration.
 
 **Returns:** The JSON-RPC response object, list of responses, or None if no response.
 
@@ -1156,7 +1323,13 @@ Registry of RPC procedures and subscriptions for an application.
 **`bind`** (method)
 
 ```python
-def bind(self, contract: Any, impl: Callable[..., Any] | None = None) -> Any
+def bind(
+    self,
+    contract: Any,
+    impl: Callable[..., Any] | None = None,
+    *,
+    partition_key: Callable[[], str | None] | None = None,
+) -> Any
 ```
 
 Register an implementation for an RPC contract.
@@ -1165,13 +1338,14 @@ Register an implementation for an RPC contract.
 
 - `contract`: A `Procedure`, `StreamingProcedure`, or `Subscription` declaring the contract.
 - `impl`: The implementation function, or `None` to use as a decorator factory.
+- `partition_key`: Optional server-side zero-argument partition key resolver for a shared `Subscription` contract.
 
 **Returns:** `None` when binding directly, or a decorator that registers `impl` when called without one.
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a recognized RPC contract type.
-- `WebComPyException`: If the implementation does not satisfy the contract's requirements.
+- `TypeError`: If `contract` is not a recognized RPC contract type or `partition_key` is not callable.
+- `WebComPyException`: If the implementation does not satisfy the contract's requirements or `partition_key` is used with a non-subscription or connection-scoped subscription contract.
 
 **`endpoint_url`** (property)
 
@@ -1555,6 +1729,244 @@ Append *middleware* to the registry.
 
 - `middleware`: Async callable invoked with the operation context and a `next` callable.
 
+### RpcRequestContext
+
+```python
+class RpcRequestContext:
+    transport: RpcTransportKind
+    path: str = '/_webcompy-rpc'
+    headers: Mapping[str, str] = field(default_factory=dict)
+    cookies: Mapping[str, str] = field(default_factory=dict)
+    query_params: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    client: tuple[str, int] | None = None
+    asgi_state: Mapping[str, Any] = field(default_factory=dict)
+```
+
+Key: `webcompy.rpc._context:RpcRequestContext` · Exports: `from webcompy.rpc import RpcRequestContext`
+
+Immutable, transport-normalized request metadata for server RPC handlers.
+
+Resolved inside bound RPC procedures, middlewares, and subscription partition callbacks via `inject(RpcRequestContext)` without adding transport parameters to contract signatures.
+
+**Args:**
+
+- `transport`: Transport kind (`"http"`, `"ws"`, `"sse"`, or `"in_process"`).
+- `path`: Request URL path. Defaults to `"/_webcompy-rpc"`.
+- `headers`: Request headers; normalized to lowercase keys and exposed as an immutable mapping.
+- `cookies`: Parsed request cookies exposed as an immutable mapping.
+- `query_params`: Parsed query string parameters mapping names to tuples of string values.
+- `client`: Remote client `(host, port)` tuple when available.
+- `asgi_state`: Read-only view of upstream ASGI `scope["state"]` values.
+
+**Attributes:**
+
+- `transport`: Transport kind for the active RPC operation.
+- `path`: Request URL path.
+- `headers`: Immutable mapping of lowercase header names to values.
+- `cookies`: Immutable mapping of cookie names to values.
+- `query_params`: Immutable mapping of query parameter names to value tuples.
+- `client`: Remote client `(host, port)` tuple, or `None`.
+- `asgi_state`: Read-only mapping of ASGI scope state entries.
+
+#### Members
+
+**`header`** (method)
+
+```python
+def header(self, name: str, default: str | None = None) -> str | None
+```
+
+Look up a request header case-insensitively.
+
+**Args:**
+
+- `name`: Header name to look up.
+- `default`: Value returned when the header is absent.
+
+**Returns:** The header value if present, otherwise `default`.
+
+### RpcResponseMeta
+
+```python
+class RpcResponseMeta:
+    def __init__(self, transport: RpcTransportKind = 'http') -> None
+```
+
+Key: `webcompy.rpc._context:RpcResponseMeta` · Exports: `from webcompy.rpc import RpcResponseMeta`
+
+Mutable response header and cookie collector for server RPC handlers.
+
+Resolved via `inject(RpcResponseMeta)`. Mutations succeed on `"http"` and `"in_process"` transports and fail fast with `RpcResponseMetaError` on `"ws"` and `"sse"` transports where HTTP response headers cannot be emitted.
+
+**Args:**
+
+- `transport`: Transport kind for the active RPC operation.
+
+**Raises:**
+
+- `ValueError`: If `transport` is not a valid RPC transport kind.
+
+**Attributes:**
+
+- `transport`: Transport kind associated with this metadata handle.
+- `is_mutable`: `True` when response headers and cookies may be mutated.
+- `headers`: Immutable tuple of buffered `(name, value)` header pairs.
+- `cookies`: Immutable tuple of buffered `Set-Cookie` header values.
+
+#### Members
+
+**`append_header`** (method)
+
+```python
+def append_header(self, name: str, value: str) -> None
+```
+
+Append a response header without removing existing values for `name`.
+
+**Args:**
+
+- `name`: HTTP header name.
+- `value`: HTTP header value.
+
+**`cookies`** (property)
+
+```python
+@property
+def cookies(self) -> tuple[str, ...]
+```
+
+Buffered `Set-Cookie` header values.
+
+**Returns:** Tuple of serialized `Set-Cookie` header strings in insertion order.
+
+**`delete_cookie`** (method)
+
+```python
+def delete_cookie(
+    self,
+    key: str,
+    *,
+    path: str = '/',
+    domain: str | None = None,
+    secure: bool = False,
+    httponly: bool = False,
+    samesite: Literal['lax', 'strict', 'none'] | None = 'lax',
+) -> None
+```
+
+Append an expired `Set-Cookie` header to delete a cookie.
+
+**Args:**
+
+- `key`: Cookie name to delete.
+- `path`: Cookie path scope. Defaults to `"/"`.
+- `domain`: Optional cookie domain scope.
+- `secure`: Whether to add the `Secure` attribute.
+- `httponly`: Whether to add the `HttpOnly` attribute.
+- `samesite`: `SameSite` policy (`"lax"`, `"strict"`, `"none"`, or `None` to omit).
+
+**`headers`** (property)
+
+```python
+@property
+def headers(self) -> tuple[tuple[str, str], ...]
+```
+
+Buffered custom response headers.
+
+**Returns:** Tuple of `(name, value)` header pairs in insertion order.
+
+**`is_mutable`** (property)
+
+```python
+@property
+def is_mutable(self) -> bool
+```
+
+Whether this transport permits mutating HTTP response headers.
+
+**Returns:** `False` on `"ws"` and `"sse"` transports, otherwise `True`.
+
+**`set_cookie`** (method)
+
+```python
+def set_cookie(
+    self,
+    key: str,
+    value: str = '',
+    *,
+    max_age: int | None = None,
+    expires: str | int | None = None,
+    path: str = '/',
+    domain: str | None = None,
+    secure: bool = False,
+    httponly: bool = False,
+    samesite: Literal['lax', 'strict', 'none'] | None = 'lax',
+) -> None
+```
+
+Append a `Set-Cookie` header to the response.
+
+**Args:**
+
+- `key`: Cookie name.
+- `value`: Cookie value.
+- `max_age`: Optional lifetime in seconds.
+- `expires`: Optional expiration timestamp or HTTP-date string.
+- `path`: Cookie path scope. Defaults to `"/"`.
+- `domain`: Optional cookie domain scope.
+- `secure`: Whether to add the `Secure` attribute.
+- `httponly`: Whether to add the `HttpOnly` attribute.
+- `samesite`: `SameSite` policy (`"lax"`, `"strict"`, `"none"`, or `None` to omit).
+
+**Raises:**
+
+- `ValueError`: If `key` is empty or `samesite` is invalid.
+
+**`set_header`** (method)
+
+```python
+def set_header(self, name: str, value: str) -> None
+```
+
+Set a response header, replacing any previous values for `name`.
+
+**Args:**
+
+- `name`: HTTP header name.
+- `value`: HTTP header value.
+
+**`to_asgi_headers`** (method)
+
+```python
+def to_asgi_headers(self) -> list[tuple[bytes, bytes]]
+```
+
+Serialize buffered headers and cookies for ASGI `http.response.start`.
+
+**Returns:** List of `(name_bytes, value_bytes)` tuples encoded in `latin-1`.
+
+**`transport`** (property)
+
+```python
+@property
+def transport(self) -> RpcTransportKind
+```
+
+Transport kind associated with this response metadata handle.
+
+**Returns:** The transport kind literal.
+
+### RpcResponseMetaError
+
+```python
+class RpcResponseMetaError(WebComPyException)
+```
+
+Key: `webcompy.rpc._context:RpcResponseMetaError` · Exports: `from webcompy.rpc import RpcResponseMetaError`
+
+Raised when response headers or cookies are mutated on a locked transport.
+
 ### RpcStream
 
 ```python
@@ -1736,6 +2148,16 @@ Subscribe to a server-side event stream.
 - `event_type`: When given, deserialize each event as this type.
 
 **Returns:** A subscription yielding server events.
+
+### RpcTransportKind
+
+```python
+RpcTransportKind: TypeAlias = Literal['http', 'ws', 'sse', 'in_process']
+```
+
+Key: `webcompy.rpc._context:RpcTransportKind` · Exports: `from webcompy.rpc import RpcTransportKind`
+
+Supported transport kinds for server RPC request contexts.
 
 ### RpcWsClient
 
@@ -1964,6 +2386,9 @@ class Subscription:
         params_type: type[P],
         event_type: type[E],
         replay_size: int = 256,
+        *,
+        scope: Literal['shared', 'connection'] = 'shared',
+        partition_key: Callable[[], str | None] | None = None,
     ) -> None
 ```
 
@@ -1979,10 +2404,13 @@ Calling a subscription with a transport and parameters starts an `RpcSubscriptio
 - `params_type`: Dataclass type of the request parameters.
 - `event_type`: Dataclass type of each event.
 - `replay_size`: Suggested number of events the server replays to a rejoining client. Defaults to 256.
+- `scope`: Stream sharing scope (`"shared"` or `"connection"`). Defaults to `"shared"`.
+- `partition_key`: Optional zero-argument callable resolving a tenant or user partition token inside the subscribe DI scope. Cannot be combined with `scope="connection"`.
 
 **Raises:**
 
-- `ValueError`: If `replay_size` is less than 1.
+- `TypeError`: If `partition_key` is neither `None` nor callable.
+- `ValueError`: If `replay_size` is less than 1, `scope` is invalid, or `scope="connection"` is combined with `partition_key`.
 
 **Attributes:**
 
@@ -1990,6 +2418,8 @@ Calling a subscription with a transport and parameters starts an `RpcSubscriptio
 - `params_type`: Dataclass type of the request parameters.
 - `event_type`: Dataclass type of each event.
 - `replay_size`: Suggested number of events the server replays to a rejoining client.
+- `scope`: Configured stream sharing scope.
+- `partition_key`: Optional zero-argument partition key resolver.
 
 #### Members
 
@@ -2026,6 +2456,17 @@ The dataclass type of the request parameters.
 
 **Returns:** The parameters dataclass type.
 
+**`partition_key`** (property)
+
+```python
+@property
+def partition_key(self) -> Callable[[], str | None] | None
+```
+
+The optional zero-argument partition key resolver.
+
+**Returns:** The configured partition key callable, or `None`.
+
 **`replay_size`** (property)
 
 ```python
@@ -2036,6 +2477,17 @@ def replay_size(self) -> int
 The suggested event replay size for rejoin.
 
 **Returns:** The configured replay size.
+
+**`scope`** (property)
+
+```python
+@property
+def scope(self) -> Literal['shared', 'connection']
+```
+
+The stream sharing scope.
+
+**Returns:** Either `"shared"` or `"connection"`.
 
 ## Hydration & State Transfer
 

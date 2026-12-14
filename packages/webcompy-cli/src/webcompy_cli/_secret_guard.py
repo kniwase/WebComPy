@@ -96,9 +96,7 @@ def is_forbidden_secret_path(
         return True
     if lower_name.endswith(_FORBIDDEN_KEY_SUFFIXES):
         return True
-    if "credentials" in lower_name and lower_name.endswith(".json"):
-        return True
-    return False
+    return "credentials" in lower_name and lower_name.endswith(".json")
 
 
 def _is_pruned_dir(dir_name: str, rel_posix: str, extra_excluded_prefixes: tuple[str, ...]) -> bool:

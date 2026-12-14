@@ -15,7 +15,14 @@ from webcompy.di._scope import DIScope
 from webcompy.hydration._transfer_meta import encode_with_meta
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _decode_params, _error_body, _ParamError
-from webcompy.rpc._errors import INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, SERVER_ERROR, RpcError
+from webcompy.rpc._errors import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
+    INVALID_REQUEST,
+    METHOD_NOT_FOUND,
+    SERVER_ERROR,
+    RpcError,
+)
 from webcompy.rpc._registry import ProcedureRegistry, SubscriptionInfo
 from webcompy_server._plugin import ServerRpcCall, ServerRpcMiddleware, run_server_rpc_middlewares
 

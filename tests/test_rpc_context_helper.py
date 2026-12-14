@@ -67,13 +67,12 @@ def test_rpc_context_sync_with_sync_callback_and_async_callback_rejection() -> N
 
     assert cleaned == ["sync-done"]
 
-    with pytest.raises(RuntimeError, match="async with"):
-        with test_rpc_context() as ctx:
+    with pytest.raises(RuntimeError, match="async with"), test_rpc_context() as ctx:
 
-            async def _async_cb() -> None:
-                pass
+        async def _async_cb() -> None:
+            pass
 
-            ctx.exit_stack.push_async_callback(_async_cb)
+        ctx.exit_stack.push_async_callback(_async_cb)
 
 
 def test_rpc_context_ws_transport_locks_response_meta() -> None:

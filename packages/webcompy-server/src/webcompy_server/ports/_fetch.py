@@ -228,9 +228,7 @@ class ServerFetchPort(FetchPort):
         if self._forwarded_headers:
             explicit = dict(headers) if headers else {}
             explicit_lower = {k.lower() for k in explicit}
-            merged = {
-                k: v for k, v in self._forwarded_headers.items() if k.lower() not in explicit_lower
-            }
+            merged = {k: v for k, v in self._forwarded_headers.items() if k.lower() not in explicit_lower}
             merged.update(explicit)
             merged_headers = merged
         res = await self._self_site_client.request(

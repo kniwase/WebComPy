@@ -65,7 +65,7 @@ from webcompy_server._plugin import (
 def _parse_cookie_header(cookie_header: str) -> dict[str, str]:
     if not cookie_header:
         return {}
-    jar: SimpleCookie[str] = SimpleCookie()
+    jar = SimpleCookie()
     try:
         jar.load(cookie_header)
     except Exception:
@@ -298,7 +298,9 @@ async def _run_sse_stream(
         iterate: Callable[[dict[str, Any]], Awaitable[None]],
     ) -> None:
         param_name = stream_call.info.param_order[0] if stream_call.info.param_order else None
-        param_val = stream_call.kwargs[param_name] if param_name is not None and param_name in stream_call.kwargs else None
+        param_val = (
+            stream_call.kwargs[param_name] if param_name is not None and param_name in stream_call.kwargs else None
+        )
         rpc_call = ServerRpcCall(
             method=stream_call.info.name,
             params=param_val,

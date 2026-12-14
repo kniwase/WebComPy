@@ -82,9 +82,7 @@ class RpcRequestContext:
 
     def __post_init__(self) -> None:
         if self.transport not in _VALID_TRANSPORTS:
-            raise ValueError(
-                f"Invalid RPC transport {self.transport!r}; expected one of {sorted(_VALID_TRANSPORTS)}"
-            )
+            raise ValueError(f"Invalid RPC transport {self.transport!r}; expected one of {sorted(_VALID_TRANSPORTS)}")
         normalized_headers: dict[str, str] = {}
         for raw_key, raw_val in self.headers.items():
             key = str(raw_key).lower()
@@ -130,6 +128,9 @@ class RpcResponseMeta:
 
     Args:
         transport: Transport kind for the active RPC operation.
+
+    Raises:
+        ValueError: If ``transport`` is not a valid RPC transport kind.
 
     Attributes:
         transport: Transport kind associated with this metadata handle.
@@ -195,15 +196,13 @@ class RpcResponseMeta:
     def set_header(self, name: str, value: str) -> None:
         """Set a response header, replacing any previous values for ``name``.
 
+        Rejects protected framing headers (``Content-Type`` and
+        ``Content-Length``), CR/LF characters, and mutations on ``"ws"`` or
+        ``"sse"`` transports.
+
         Args:
             name: HTTP header name.
             value: HTTP header value.
-
-        Raises:
-            RpcResponseMetaError: If the active transport is ``"ws"`` or
-                ``"sse"``.
-            ValueError: If ``name`` is protected (``Content-Type`` or
-                ``Content-Length``) or contains CR/LF characters.
 
         """
         self._require_mutable()
@@ -215,15 +214,13 @@ class RpcResponseMeta:
     def append_header(self, name: str, value: str) -> None:
         """Append a response header without removing existing values for ``name``.
 
+        Rejects protected framing headers (``Content-Type`` and
+        ``Content-Length``), CR/LF characters, and mutations on ``"ws"`` or
+        ``"sse"`` transports.
+
         Args:
             name: HTTP header name.
             value: HTTP header value.
-
-        Raises:
-            RpcResponseMetaError: If the active transport is ``"ws"`` or
-                ``"sse"``.
-            ValueError: If ``name`` is protected (``Content-Type`` or
-                ``Content-Length``) or contains CR/LF characters.
 
         """
         self._require_mutable()
@@ -245,6 +242,9 @@ class RpcResponseMeta:
     ) -> None:
         """Append a ``Set-Cookie`` header to the response.
 
+        Rejects mutations on ``"ws"`` or ``"sse"`` transports with
+        :class:`RpcResponseMetaError`.
+
         Args:
             key: Cookie name.
             value: Cookie value.
@@ -258,10 +258,7 @@ class RpcResponseMeta:
                 ``"none"``, or ``None`` to omit).
 
         Raises:
-            RpcResponseMetaError: If the active transport is ``"ws"`` or
-                ``"sse"``.
-            ValueError: If any cookie field contains CR/LF characters or an
-                invalid ``samesite`` value.
+            ValueError: If ``key`` is empty or ``samesite`` is invalid.
 
         """
         self._require_mutable()
@@ -277,7 +274,7 @@ class RpcResponseMeta:
         if samesite is not None and samesite.lower() not in ("lax", "strict", "none"):
             raise ValueError(f"Invalid samesite value {samesite!r}; expected 'lax', 'strict', 'none', or None")
 
-        cookie: SimpleCookie[str] = SimpleCookie()
+        cookie = SimpleCookie()
         cookie[key] = value
         morsel = cookie[key]
         if max_age is not None:
@@ -309,6 +306,9 @@ class RpcResponseMeta:
     ) -> None:
         """Append an expired ``Set-Cookie`` header to delete a cookie.
 
+        Rejects mutations on ``"ws"`` or ``"sse"`` transports with
+        :class:`RpcResponseMetaError`.
+
         Args:
             key: Cookie name to delete.
             path: Cookie path scope. Defaults to ``"/"``.
@@ -317,12 +317,6 @@ class RpcResponseMeta:
             httponly: Whether to add the ``HttpOnly`` attribute.
             samesite: ``SameSite`` policy (``"lax"``, ``"strict"``,
                 ``"none"``, or ``None`` to omit).
-
-        Raises:
-            RpcResponseMetaError: If the active transport is ``"ws"`` or
-                ``"sse"``.
-            ValueError: If any cookie field contains CR/LF characters or an
-                invalid ``samesite`` value.
 
         """
         self.set_cookie(

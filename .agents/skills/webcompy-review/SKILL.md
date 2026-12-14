@@ -148,6 +148,9 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
 - **Hybrid Runtime Packaging, Preload & `wc-manifest` Isolation** — `app-config/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `ssg-via-ssr/spec.md`, `browser-test-harness/spec.md`, `browser-dualrun/spec.md`, `e2e-testing/spec.md`
+- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `config-separation/spec.md`
+- **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-websocket/spec.md`, `json-rpc/spec.md`, `rpc-middleware/spec.md`
+- **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 
 UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture/spec.md` and `theme-system/spec.md`.

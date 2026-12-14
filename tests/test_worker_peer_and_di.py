@@ -302,8 +302,8 @@ async def test_standalone_in_process_peer_di_validation_dedicated_and_failures(
     caplog.clear()
     with pytest.raises(RpcError) as missing_exc:
         await procs["compute_missing"](comp_client, _GetParams(key="k1"))
-    assert missing_exc.value.code == -32603
-    assert "No WebWorker registered for worker 'non-existent-worker'" in caplog.text
+    assert missing_exc.value.code == -32000
+    assert "No WebWorker registered for worker 'non-existent-worker'" in missing_exc.value.message
 
     caplog.clear()
 
@@ -315,8 +315,8 @@ async def test_standalone_in_process_peer_di_validation_dedicated_and_failures(
     port.fail_worker("local-db", WebComPyException("db crashed mid-flight"))
     with pytest.raises(RpcError) as crash_exc:
         await asyncio.wait_for(mid_flight, timeout=2.0)
-    assert crash_exc.value.code == -32603
-    assert "db crashed mid-flight" in caplog.text
+    assert crash_exc.value.code == -32000
+    assert "db crashed mid-flight" in crash_exc.value.message
 
     caplog.clear()
     port.fail_worker("local-db", WebComPyException("db startup fail"))
@@ -325,8 +325,8 @@ async def test_standalone_in_process_peer_di_validation_dedicated_and_failures(
             comp_client,
             _ComputeParams(key="k2", data=b"aa", buf=bytearray(b"bb"), shared=True),
         )
-    assert startup_exc.value.code == -32603
-    assert "db startup fail" in caplog.text
+    assert startup_exc.value.code == -32000
+    assert "db startup fail" in startup_exc.value.message
 
     recovered = await procs["compute_store"](
         comp_client,

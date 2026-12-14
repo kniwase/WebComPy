@@ -2,11 +2,10 @@
 
 import os
 import pathlib
+from collections.abc import Sequence
 from functools import partial
 from re import compile as re_compile
 from re import escape as re_escape
-
-from collections.abc import Sequence
 
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._secret_guard import assert_no_forbidden_secrets, scan_paths_for_secrets

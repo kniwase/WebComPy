@@ -82,7 +82,7 @@ class _ServingApp:
 def _resolve_server_plugins(plugins_input: Any) -> tuple[Any, ...]:
     if not plugins_input:
         return ()
-    resolved = plugins_input() if callable(plugins_input) else plugins_input
+    resolved: Any = plugins_input() if callable(plugins_input) else plugins_input
     if not resolved:
         return ()
     return tuple(resolved)

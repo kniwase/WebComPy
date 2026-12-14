@@ -16,7 +16,6 @@ from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
 from webcompy.di import DIScope, InjectKey, inject, provide
 from webcompy.elements import html
-from webcompy.ports._keys import FETCH_PORT_KEY
 from webcompy.rpc import (
     Procedure,
     ProcedureRegistry,
@@ -26,7 +25,7 @@ from webcompy.rpc import (
     RpcResponseMetaError,
     StreamingProcedure,
 )
-from webcompy_server import ServerPlugin, ServerRpcCall, configure_server_context
+from webcompy_server import ServerRpcCall, configure_server_context
 from webcompy_server._asgi import _assemble_ssr_asgi
 from webcompy_server.ports._fetch import ServerFetchPort
 from webcompy_server.rpc import create_dispatcher_app, create_rpc_ws_endpoint
@@ -246,20 +245,24 @@ def test_ws_rpc_handshake_cookies_locked_meta_and_stream_cancel_cleanup() -> Non
             WebSocketRoute("/_webcompy-rpc", create_rpc_ws_endpoint(reg, parent_scope=server_scope)),
         ]
     )
-    with TestClient(asgi) as client:
-        with client.websocket_connect("/_webcompy-rpc", headers={"cookie": "session=ws-tok"}) as ws:
-            ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "get_session", "params": {}, "id": 1}))
-            assert json.loads(ws.receive_text())["result"] == {"transport": "ws", "session": "ws-tok"}
+    with (
+        TestClient(asgi) as client,
+        client.websocket_connect("/_webcompy-rpc", headers={"cookie": "session=ws-tok"}) as ws,
+    ):
+        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "get_session", "params": {}, "id": 1}))
+        assert json.loads(ws.receive_text())["result"] == {"transport": "ws", "session": "ws-tok"}
 
-            ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "try_cookie", "params": {}, "id": 2}))
-            assert json.loads(ws.receive_text())["result"] == "locked"
+        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "try_cookie", "params": {}, "id": 2}))
+        assert json.loads(ws.receive_text())["result"] == "locked"
 
-            ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "slow_stream", "params": {}, "id": 3, "stream": True}))
-            ack = json.loads(ws.receive_text())
-            stream_id = ack["result"]["stream_id"]
-            item1 = json.loads(ws.receive_text())
-            assert item1["params"]["data"] == 1
-            ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"stream_id": stream_id}}))
+        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "slow_stream", "params": {}, "id": 3, "stream": True}))
+        ack = json.loads(ws.receive_text())
+        stream_id = ack["result"]["stream_id"]
+        item1 = json.loads(ws.receive_text())
+        assert item1["params"]["data"] == 1
+        ws.send_text(
+            json.dumps({"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"stream_id": stream_id}})
+        )
 
     assert cleaned_stream is True
     assert len(server_scope._children) == 0
