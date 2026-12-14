@@ -161,9 +161,9 @@ class RemoteHistoryPort(HistoryPort):
             self._is_pop_dispatch = False
         manager = self._scroll_manager
         if manager is not None:
-            old_key = old_value.split("#", 1)[0].rstrip("/") or "/"
-            new_key = norm_path.split("#", 1)[0].rstrip("/") or "/"
-            if old_key != new_key:
+            from webcompy.router._scroll import _normalize_scroll_key
+
+            if _normalize_scroll_key(old_value) != _normalize_scroll_key(norm_path):
                 manager.on_pop(old_value, norm_path)
 
     @SignalBase._change_event

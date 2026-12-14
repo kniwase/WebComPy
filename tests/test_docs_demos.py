@@ -1139,3 +1139,18 @@ def test_docs_immutable_cache_headers_only_target_hashed_paths():
             assert route_path.startswith(allowed_immutable_prefixes) or re.search(r"-[0-9a-f]{8,}\.", route_path), (
                 f"StaticRoute {route_path!r} must not use immutable caching without a content hash"
             )
+
+
+def test_docs_delivery_assets_and_cache_rules():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    favicon = repo_root / "docs_app" / "static" / "favicon.ico"
+    assert favicon.is_file() and favicon.stat().st_size > 0, "docs_app/static/favicon.ico must exist and be non-empty"
+
+    app_src = (repo_root / "docs_app" / "app.py").read_text(encoding="utf-8")
+    assert '"/favicon.ico"' in app_src or "'/favicon.ico'" in app_src, "docs_app/app.py must link /favicon.ico"
+
+    headers_text = (repo_root / "docs_app" / "static" / "_headers").read_text(encoding="utf-8")
+    assert "/_webcompy-ui/*" in headers_text, "docs_app/static/_headers must define a cache rule for /_webcompy-ui/*"
+    assert "/_demos/*" in headers_text, "docs_app/static/_headers must define a cache rule for /_demos/*"

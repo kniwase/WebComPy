@@ -39,6 +39,9 @@ Before modifying runtime code, read the relevant specs to ensure compliance:
 - `openspec/specs/di-scope/spec.md` — DI resolution boundary and lifecycle
 - `openspec/specs/di-injection/spec.md` — provide/inject pattern
 - `openspec/specs/app-lifecycle/spec.md` — App start/run/shutdown
+- `openspec/specs/micropython-renderer/spec.md` — MicroPython main-thread renderer, O(1) lazy snapshot maps, and pre-hydration error UI a11y
+- `openspec/specs/remote-dom-protocol/spec.md` — UI IR / JSONL v1 protocol (`input_seq`, `prevent_keys`, batch coalescing)
+- `openspec/specs/scroll-restoration/spec.md` — Push top-reset, popstate restore, and same-path hash preservation
 
 ## Patterns
 
@@ -47,6 +50,7 @@ Before modifying runtime code, read the relevant specs to ensure compliance:
 - Event handlers must be created via `create_proxy()` and `destroy()`ed on removal
 - Component destruction must dispose its DI child scope
 - `_hydrate_node()` adopts existing prerendered nodes, never creates new ones
+- In `micropython-worker` mode, keep snapshot initialization O(1) via JS-backed lazy maps, release detached DOM references on subtree cleanup (`discard()`), coalesce visual side effects (`scroll_to`) into the DOM-swap batch, and test worker boot failure paths (error UI + `aria-hidden` removal) alongside happy paths
 
 ## Related Skills
 

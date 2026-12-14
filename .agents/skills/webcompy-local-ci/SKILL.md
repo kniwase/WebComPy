@@ -103,6 +103,7 @@ After all checks complete, produce a summary:
 - Do NOT attempt to auto-fix — report only
 - If the user says "run ci", execute all checks
 - If the user says "quick check", run only lint + typecheck
+- Before pushing any fix that changes numeric limits, wire-protocol fields, or fallback UI text specified as `SHALL` in `openspec/specs/`, verify the owning spec file is updated in the same commit
 - Temporary output files go to `.workspace/ci-local/` or `.tmp/ci-local/`
 - Never use `/tmp` or system directories
 
