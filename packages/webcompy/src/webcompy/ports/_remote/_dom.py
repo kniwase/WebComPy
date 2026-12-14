@@ -697,6 +697,8 @@ class RemoteDOMNode:
         capture = bool(flags & EVENT_FLAG_CAPTURE)
         if event_type == "click" and self._tag == "a" and self.hasAttribute("webcompy-routerlink"):
             flags |= EVENT_FLAG_PREVENT_DEFAULT
+        if event_type in ("dragover", "drop"):
+            flags |= EVENT_FLAG_PREVENT_DEFAULT
         capture_props = _capture_props_for(self._tag, event_type)
         prevent_keys = getattr(handler, "__webcompy_prevent_keys__", None)
         entry = self._port._register_listener(

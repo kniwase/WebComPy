@@ -9,9 +9,9 @@
 
 ## 2. Browser, Hybrid Remote, and Server Port Implementations
 
-- [ ] 2.1 Implement `BrowserBlobUrlPort` (`ports/_browser/_blob_url.py`), `BrowserFilePort` (`ports/_browser/_file.py` prioritizing `RemoteDOMEvent.files` / `.has_files` before `dataTransfer` / `target.files`), and `BrowserDownloadPort` (`ports/_browser/_download.py` with 60,000 ms delayed `revokeObjectURL` and proxy cleanup), updating `ports/_browser/_raw.pyi` type stubs as needed.
-- [ ] 2.2 Implement `RemoteDownloadPort` in `packages/webcompy/src/webcompy/ports/_remote/_download.py` delegating UTF-8/binary buffers to `RemoteHostPort.trigger_download`, update `RemoteDOMNode.addEventListener` in `ports/_remote/_dom.py` to set `EVENT_FLAG_PREVENT_DEFAULT` automatically for `dragover` and `drop` events, and register lazy factories for `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, and `DOWNLOAD_PORT_KEY` in both `BrowserRenderContext._register_ports()` and `WorkerAppRenderContext._register_ports()`.
-- [ ] 2.3 Implement `ServerBlobUrlPort`, `ServerFilePort`, and `ServerDownloadPort` (all `noop = True`) under `packages/webcompy-server/src/webcompy_server/ports/`, export them from `webcompy_server.ports`, and register lazy factories in `ServerRenderContext._register_ports()`.
+- [x] 2.1 Implement `BrowserBlobUrlPort` (`ports/_browser/_blob_url.py`), `BrowserFilePort` (`ports/_browser/_file.py` prioritizing `RemoteDOMEvent.files` / `.has_files` before `dataTransfer` / `target.files`), and `BrowserDownloadPort` (`ports/_browser/_download.py` with 60,000 ms delayed `revokeObjectURL` and proxy cleanup), updating `ports/_browser/_raw.pyi` type stubs as needed.
+- [x] 2.2 Implement `RemoteDownloadPort` in `packages/webcompy/src/webcompy/ports/_remote/_download.py` delegating UTF-8/binary buffers to `RemoteHostPort.trigger_download`, update `RemoteDOMNode.addEventListener` in `ports/_remote/_dom.py` to set `EVENT_FLAG_PREVENT_DEFAULT` automatically for `dragover` and `drop` events, and register lazy factories for `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, and `DOWNLOAD_PORT_KEY` in both `BrowserRenderContext._register_ports()` and `WorkerAppRenderContext._register_ports()`.
+- [x] 2.3 Implement `ServerBlobUrlPort`, `ServerFilePort`, and `ServerDownloadPort` (all `noop = True`) under `packages/webcompy-server/src/webcompy_server/ports/`, export them from `webcompy_server.ports`, and register lazy factories in `ServerRenderContext._register_ports()`.
 
 ## 3. Testing Fakes & `FakeDOMNode.click()` (`webcompy-testing`)
 

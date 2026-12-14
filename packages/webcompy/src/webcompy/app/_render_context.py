@@ -766,13 +766,16 @@ class BrowserRenderContext(RenderContext):
         from webcompy.ports._browser._host import BrowserHostPort
         from webcompy.ports._keys import (
             ASYNC_SCHEDULER_PORT_KEY,
+            BLOB_URL_PORT_KEY,
             COOKIE_PORT_KEY,
             CUSTOM_ELEMENT_PORT_KEY,
             DOM_PORT_KEY,
+            DOWNLOAD_PORT_KEY,
             EVENT_SOURCE_PORT_KEY,
             FETCH_MIDDLEWARE_KEY,
             FETCH_PORT_KEY,
             FFI_PORT_KEY,
+            FILE_PORT_KEY,
             HISTORY_PORT_KEY,
             HOST_PORT_KEY,
             MARKDOWN_PORT_KEY,
@@ -859,6 +862,21 @@ class BrowserRenderContext(RenderContext):
 
             return BrowserWorkerPort()
 
+        def _make_blob_url_port():
+            from webcompy.ports._browser._blob_url import BrowserBlobUrlPort
+
+            return BrowserBlobUrlPort()
+
+        def _make_file_port():
+            from webcompy.ports._browser._file import BrowserFilePort
+
+            return BrowserFilePort()
+
+        def _make_download_port():
+            from webcompy.ports._browser._download import BrowserDownloadPort
+
+            return BrowserDownloadPort()
+
         def _make_fetch_middleware():
             from webcompy.ports._middleware import FetchMiddlewareRegistry
 
@@ -880,6 +898,9 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(TRANSITION_PORT_KEY, _make_transition_port)
         self._di_scope.provide(WEBSOCKET_PORT_KEY, _make_websocket_port)
         self._di_scope.provide(WORKER_PORT_KEY, _make_worker_port)
+        self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
+        self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
+        self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 
