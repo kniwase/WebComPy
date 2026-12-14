@@ -27,6 +27,7 @@ from webcompy.ports._resource import ResourcePort
 from webcompy.ui.theme._server import read_theme_from_cookie
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html, get_runtime_asset_prefix
+from webcompy_server._plugin import ServerPlugin, ServerPluginRunner, compose_server_lifespan
 from webcompy_server._prebuild import (
     PrebuildManifest,
     load_prebuild_manifest,
@@ -319,31 +320,45 @@ class _StaticMapRoute(BaseRoute):
         await resp(scope, receive, send)
 
 
-def _make_rpc_route(registry: ProcedureRegistry, path: str) -> Route:
+def _make_rpc_route(
+    registry: ProcedureRegistry,
+    path: str,
+    *,
+    plugin_runner: ServerPluginRunner | None = None,
+) -> Route:
     from webcompy_server.rpc import create_dispatcher_app
 
-    return Route(path, create_dispatcher_app(registry), methods=["POST"])
+    return Route(path, create_dispatcher_app(registry, plugin_runner=plugin_runner), methods=["POST"])
 
 
-def _make_rpc_ws_route(registry: ProcedureRegistry, path: str) -> WebSocketRoute:
+def _make_rpc_ws_route(
+    registry: ProcedureRegistry,
+    path: str,
+    *,
+    plugin_runner: ServerPluginRunner | None = None,
+) -> WebSocketRoute:
     from webcompy_server.rpc import create_rpc_ws_endpoint
 
-    return WebSocketRoute(path, create_rpc_ws_endpoint(registry))
+    return WebSocketRoute(path, create_rpc_ws_endpoint(registry, plugin_runner=plugin_runner))
 
 
-def _build_rpc_routes(app: WebComPyApp) -> tuple[list[BaseRoute], list[str]]:
+def _build_rpc_routes(
+    app: WebComPyApp,
+    *,
+    plugin_runner: ServerPluginRunner | None = None,
+) -> tuple[list[BaseRoute], list[str]]:
     if app._rpc_registry is None:
         return [], []
     rpc_routes: list[BaseRoute] = []
     rpc_mount_prefixes: list[str] = []
     rpc_registry = app.rpc
     if rpc_registry.has_procedures:
-        rpc_routes.append(_make_rpc_route(rpc_registry, rpc_registry.path))
-        rpc_routes.append(_make_rpc_ws_route(rpc_registry, rpc_registry.path))
+        rpc_routes.append(_make_rpc_route(rpc_registry, rpc_registry.path, plugin_runner=plugin_runner))
+        rpc_routes.append(_make_rpc_ws_route(rpc_registry, rpc_registry.path, plugin_runner=plugin_runner))
         prefixed_rpc_path = app.config.base_url.rstrip("/") + rpc_registry.path
         if prefixed_rpc_path != rpc_registry.path:
-            rpc_routes.append(_make_rpc_route(rpc_registry, prefixed_rpc_path))
-            rpc_routes.append(_make_rpc_ws_route(rpc_registry, prefixed_rpc_path))
+            rpc_routes.append(_make_rpc_route(rpc_registry, prefixed_rpc_path, plugin_runner=plugin_runner))
+            rpc_routes.append(_make_rpc_ws_route(rpc_registry, prefixed_rpc_path, plugin_runner=plugin_runner))
             rpc_mount_prefixes.append(prefixed_rpc_path)
     return rpc_routes, rpc_mount_prefixes
 
@@ -352,6 +367,17 @@ def _read_initial_theme(cookie_header: str) -> Any:
     if not cookie_header:
         return None
     return read_theme_from_cookie({"cookie": cookie_header})
+
+
+def _extract_ssr_forwarded_headers(request: Request) -> dict[str, str]:
+    forwarded: dict[str, str] = {}
+    cookie_header = request.headers.get("cookie", "")
+    if cookie_header:
+        forwarded["cookie"] = cookie_header
+    auth_header = request.headers.get("authorization", "")
+    if auth_header:
+        forwarded["authorization"] = auth_header
+    return forwarded
 
 
 def _extract_requested_path(request: Request, base_url_segment: str, base_url_stripper: Callable[[str], str]) -> str:
@@ -385,6 +411,7 @@ def _assemble_ssr_asgi(
     serve_prerendered: bool = True,
     include_html_catchall: bool = True,
     configure_fetch: bool = True,
+    server_plugins: Sequence[ServerPlugin] = (),
 ) -> Starlette:
     base_url = app.config.base_url
     base_url_segment = base_url.strip("/")
@@ -395,6 +422,9 @@ def _assemble_ssr_asgi(
     )
     prerender_map = dict(prerendered_html_files) if prerendered_html_files else {}
 
+    lifespan_callable = compose_server_lifespan(server_plugins)
+    plugin_runner = lifespan_callable.runner
+
     routes: list[BaseRoute] = [
         *dev_routes,
         *asset_routes,
@@ -402,7 +432,7 @@ def _assemble_ssr_asgi(
         *static_map_routes,
         *[Mount(path=prefix, app=mounted) for prefix, mounted in mount_entries],
     ]
-    rpc_routes, rpc_mount_prefixes = _build_rpc_routes(app)
+    rpc_routes, rpc_mount_prefixes = _build_rpc_routes(app, plugin_runner=plugin_runner)
     routes.extend(rpc_routes)
 
     if include_html_catchall:
@@ -423,10 +453,12 @@ def _assemble_ssr_asgi(
                     if is_matched or accepts_html:
                         cookie_header = request.headers.get("cookie", "")
                         initial_theme = _read_initial_theme(cookie_header)
+                        forwarded_headers = _extract_ssr_forwarded_headers(request)
                         ctx = app.create_render_context(
                             requested_path,
                             initial_theme=initial_theme,
                             cookie_header=cookie_header,
+                            request_headers=forwarded_headers or None,
                         )
                         assert isinstance(ctx, ServerRenderContext)
                         try:
@@ -457,14 +489,16 @@ def _assemble_ssr_asgi(
                     return _file_response(html_file, media_type="text/html; charset=utf-8")
                 if not ssr_enabled:
                     raise HTTPException(404)
-                if hash_cache:
-                    return HTMLResponse(hash_cache[0])
                 cookie_header = request.headers.get("cookie", "")
+                forwarded_headers = _extract_ssr_forwarded_headers(request)
+                if hash_cache and not forwarded_headers:
+                    return HTMLResponse(hash_cache[0])
                 initial_theme = _read_initial_theme(cookie_header)
                 ctx = app.create_render_context(
                     "/",
                     initial_theme=initial_theme,
                     cookie_header=cookie_header,
+                    request_headers=forwarded_headers or None,
                 )
                 try:
                     scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
@@ -479,7 +513,7 @@ def _assemble_ssr_asgi(
             if base_url_segment:
                 routes.append(Route(f"/{base_url_segment}/", send_hash_html))
 
-    asgi = Starlette(routes=routes)
+    asgi = Starlette(routes=routes, lifespan=lifespan_callable)
 
     if configure_fetch:
         fetch_port = app._server_fetch_port
@@ -719,6 +753,7 @@ def _build_prebuilt_serving_components(
     serve_assets: bool = True,
     resource_port: ResourcePort | None = None,
     resources_dir: str | Path | None = None,
+    server_plugins: Sequence[ServerPlugin] = (),
 ) -> tuple[Starlette, partial[Any], list[str], tuple[str, ...], bool]:
     from webcompy_server import configure_server_context
 
@@ -819,6 +854,7 @@ def _build_prebuilt_serving_components(
         serve_prerendered=serve_assets,
         include_html_catchall=serve_assets or manifest.ssr_enabled,
         configure_fetch=root_app is None,
+        server_plugins=server_plugins,
     )
     static_route_paths = tuple(
         dict.fromkeys([*(sr.path for sr in manifest.static_routes), *(rel for rel, _ in extra_static_entries)])
@@ -837,6 +873,7 @@ def create_prebuilt_asgi_app(
     serve_assets: bool = True,
     resource_port: ResourcePort | None = None,
     resources_dir: str | Path | None = None,
+    server_plugins: Sequence[ServerPlugin] = (),
 ) -> ASGIApp:
     """Create a production ASGI application from prebuilt artifacts.
 
@@ -863,6 +900,8 @@ def create_prebuilt_asgi_app(
         resource_port: Optional custom ``ResourcePort`` used during SSR.
         resources_dir: Optional directory overriding where disk-backed
             resources are read from during SSR.
+        server_plugins: Optional sequence of server-only :class:`ServerPlugin`
+            instances wired into the ASGI lifespan and RPC endpoints.
 
     Returns:
         Configured Starlette ``ASGIApp`` ready for Uvicorn, Mangum,
@@ -879,5 +918,6 @@ def create_prebuilt_asgi_app(
         serve_assets=serve_assets,
         resource_port=resource_port,
         resources_dir=resources_dir,
+        server_plugins=server_plugins,
     )
     return asgi

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 import httpx
@@ -13,6 +14,9 @@ from webcompy.ports._fetch import FetchPort, Response
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
+
+
+_FORWARDED_SSR_HEADER_ALLOWLIST: frozenset[str] = frozenset({"cookie", "authorization"})
 
 
 class ServerFetchPort(FetchPort):
@@ -37,6 +41,7 @@ class ServerFetchPort(FetchPort):
         self._base_url: str = "/"
         self._embedded: bool = False
         self._response_cache: dict[str, Response] = {}
+        self._forwarded_headers: dict[str, str] = {}
 
     def is_self_site_url(self, url: str) -> bool:
         """Return whether ``url`` targets the same site.
@@ -219,10 +224,19 @@ class ServerFetchPort(FetchPort):
 
         assert self._self_site_client is not None
         request_url = f"http://webcompy-internal{resolved_path}"
+        merged_headers: dict[str, str] | None = headers
+        if self._forwarded_headers:
+            explicit = dict(headers) if headers else {}
+            explicit_lower = {k.lower() for k in explicit}
+            merged = {
+                k: v for k, v in self._forwarded_headers.items() if k.lower() not in explicit_lower
+            }
+            merged.update(explicit)
+            merged_headers = merged
         res = await self._self_site_client.request(
             method,
             request_url,
-            headers=headers,
+            headers=merged_headers,
             content=body,
         )
         response = Response(
@@ -236,7 +250,11 @@ class ServerFetchPort(FetchPort):
         self._response_cache[cache_key] = response
         return response
 
-    def _clone_for_context(self) -> ServerFetchPort:
+    def _clone_for_context(
+        self,
+        *,
+        forwarded_headers: Mapping[str, str] | None = None,
+    ) -> ServerFetchPort:
         clone = ServerFetchPort(external_client=self._external_client)
         clone._prototype = self
         clone._asgi_app = self._asgi_app
@@ -245,6 +263,12 @@ class ServerFetchPort(FetchPort):
         clone._base_url = self._base_url
         clone._embedded = self._embedded
         clone._self_site_client = self._self_site_client
+        if forwarded_headers:
+            clone._forwarded_headers = {
+                k.lower(): str(v)
+                for k, v in forwarded_headers.items()
+                if k.lower() in _FORWARDED_SSR_HEADER_ALLOWLIST and v
+            }
         return clone
 
     def get_transfer_data(self) -> dict[str, TransferFetchEntry]:

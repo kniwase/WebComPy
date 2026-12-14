@@ -11,6 +11,14 @@ from typing import TYPE_CHECKING
 from webcompy_server._asgi import WEBCOMPY_PREBUILT_DIR_ENV, create_prebuilt_asgi_app
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html
+from webcompy_server._plugin import (
+    NextServerRpcCall,
+    ServerPlugin,
+    ServerRpcCall,
+    ServerRpcCallKind,
+    ServerRpcMiddleware,
+    compose_server_lifespan,
+)
 from webcompy_server._prebuild import (
     PREBUILD_MANIFEST_FILENAME,
     PREBUILD_SCHEMA_VERSION,
@@ -79,11 +87,17 @@ __all__ = [
     "PREBUILD_SCHEMA_VERSION",
     "WEBCOMPY_PREBUILT_DIR_ENV",
     "InMemoryServerResourcePort",
+    "NextServerRpcCall",
     "PrebuildManifest",
     "PrebuildStaticRouteMeta",
+    "ServerPlugin",
     "ServerRenderContext",
     "ServerResourcePort",
+    "ServerRpcCall",
+    "ServerRpcCallKind",
+    "ServerRpcMiddleware",
     "StaticRoute",
+    "compose_server_lifespan",
     "configure_server_context",
     "create_prebuilt_asgi_app",
     "generate_html",

@@ -5,9 +5,20 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from http.cookies import SimpleCookie
 from typing import Any
+from urllib.parse import parse_qs
 
 from webcompy.ajax._sse import _format_sse_event
+from webcompy.di._scope import DIScope
+from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta, RpcTransportKind
+from webcompy.rpc._dispatch import (
+    EntryExecutor as EntryExecutor,
+)
+from webcompy.rpc._dispatch import (
+    StreamExecutor as StreamExecutor,
+)
 from webcompy.rpc._dispatch import (
     _classify_stream_call as _classify_stream_call,
 )
@@ -42,7 +53,91 @@ from webcompy.rpc._dispatch import (
     run_stream_call as run_stream_call,
 )
 from webcompy.rpc._errors import PARSE_ERROR
-from webcompy.rpc._registry import ProcedureRegistry
+from webcompy.rpc._registry import ProcedureInfo, ProcedureRegistry
+from webcompy_server._plugin import (
+    ServerPluginRunner,
+    ServerRpcCall,
+    ServerRpcMiddleware,
+    run_server_rpc_middlewares,
+)
+
+
+def _parse_cookie_header(cookie_header: str) -> dict[str, str]:
+    if not cookie_header:
+        return {}
+    jar: SimpleCookie[str] = SimpleCookie()
+    try:
+        jar.load(cookie_header)
+    except Exception:
+        result: dict[str, str] = {}
+        for part in cookie_header.split(";"):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                k = k.strip()
+                if k:
+                    result[k] = v.strip()
+        return result
+    if jar:
+        return {k: morsel.value for k, morsel in jar.items()}
+    result = {}
+    for part in cookie_header.split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            k = k.strip()
+            if k:
+                result[k] = v.strip()
+    return result
+
+
+def build_rpc_request_context_from_scope(
+    scope: Mapping[str, Any],
+    *,
+    transport: RpcTransportKind,
+) -> RpcRequestContext:
+    """Build an immutable :class:`RpcRequestContext` from a raw ASGI scope.
+
+    Args:
+        scope: ASGI HTTP or WebSocket connection scope mapping.
+        transport: Transport kind literal for the active RPC operation.
+
+    Returns:
+        Normalized :class:`RpcRequestContext` populated from ``scope``.
+
+    """
+    headers: dict[str, str] = {}
+    for raw_name, raw_value in scope.get("headers") or ():
+        name = raw_name.decode("latin-1").lower() if isinstance(raw_name, (bytes, bytearray)) else str(raw_name).lower()
+        val = raw_value.decode("latin-1") if isinstance(raw_value, (bytes, bytearray)) else str(raw_value)
+        if name in headers:
+            sep = "; " if name == "cookie" else ", "
+            headers[name] = f"{headers[name]}{sep}{val}"
+        else:
+            headers[name] = val
+
+    cookies = _parse_cookie_header(headers.get("cookie", ""))
+
+    raw_qs = scope.get("query_string", b"")
+    qs_str = raw_qs.decode("latin-1") if isinstance(raw_qs, (bytes, bytearray)) else str(raw_qs)
+    parsed_qs = parse_qs(qs_str, keep_blank_values=True) if qs_str else {}
+    query_params: dict[str, tuple[str, ...]] = {k: tuple(v) for k, v in parsed_qs.items()}
+
+    raw_client = scope.get("client")
+    client: tuple[str, int] | None = None
+    if raw_client is not None and len(raw_client) >= 2:
+        client = (str(raw_client[0]), int(raw_client[1]))
+
+    raw_state = scope.get("state")
+    asgi_state: Mapping[str, Any] = raw_state if isinstance(raw_state, Mapping) else {}
+
+    return RpcRequestContext(
+        transport=transport,
+        path=str(scope.get("path", "/_webcompy-rpc")),
+        headers=headers,
+        cookies=cookies,
+        query_params=query_params,
+        client=client,
+        asgi_state=asgi_state,
+    )
 
 
 def _json_response_body(data: Any) -> tuple[int, bytes]:
@@ -52,6 +147,8 @@ def _json_response_body(data: Any) -> tuple[int, bytes]:
 async def dispatch_payload(
     payload: Any,
     registry: ProcedureRegistry,
+    *,
+    entry_executor: EntryExecutor | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]] | None:
     """Dispatch a parsed JSON-RPC payload (transport-neutral).
 
@@ -63,12 +160,56 @@ async def dispatch_payload(
     Args:
         payload: Parsed JSON-RPC request object, or a batch array of them.
         registry: Procedure registry resolving method names to handlers.
+        entry_executor: Optional per-entry execution wrapper for DI scope and
+            server RPC middleware integration.
 
     Returns:
         The JSON-RPC response object, list of responses, or None if no response.
 
     """
-    return await _core_dispatch_payload(payload, registry)
+    return await _core_dispatch_payload(payload, registry, entry_executor=entry_executor)
+
+
+def _make_entry_executor(
+    request_scope: DIScope,
+    request_context: RpcRequestContext,
+    response_meta: RpcResponseMeta,
+    middlewares: Sequence[ServerRpcMiddleware],
+) -> EntryExecutor:
+    async def _execute(
+        info: ProcedureInfo,
+        kwargs: dict[str, Any],
+        is_notify: bool,
+        invoke: Callable[[dict[str, Any]], Awaitable[Any]],
+    ) -> Any:
+        entry_scope = request_scope.create_child()
+        stack = contextlib.AsyncExitStack()
+        entry_scope.provide(contextlib.AsyncExitStack, stack)
+        param_name = info.param_order[0] if info.param_order else None
+        param_val = kwargs[param_name] if param_name is not None and param_name in kwargs else None
+        rpc_call = ServerRpcCall(
+            method=info.name,
+            params=param_val,
+            kind="notify" if is_notify else "unary",
+            request_context=request_context,
+            response_meta=response_meta,
+        )
+
+        async def _terminal(current_call: ServerRpcCall) -> Any:
+            call_kwargs = {param_name: current_call.params} if param_name is not None else {}
+            return await invoke(call_kwargs)
+
+        try:
+            with entry_scope:
+                return await run_server_rpc_middlewares(middlewares, rpc_call, _terminal)
+        finally:
+            try:
+                with entry_scope:
+                    await stack.aclose()
+            finally:
+                entry_scope.dispose()
+
+    return _execute
 
 
 async def _read_body(receive: Any) -> bytes:
@@ -104,8 +245,12 @@ async def _send_response(
 async def _run_sse_stream(
     call: _StreamCall,
     registry: ProcedureRegistry,
+    scope: Mapping[str, Any],
     receive: Any,
     send: Any,
+    *,
+    parent_scope: DIScope | None = None,
+    middlewares: Sequence[ServerRpcMiddleware] = (),
 ) -> None:
     """Stream a streaming procedure call as Server-Sent Events."""
     await send(
@@ -140,9 +285,53 @@ async def _run_sse_stream(
             if message["type"] == "http.disconnect":
                 return
 
-    pump_task = asyncio.create_task(
-        run_stream_call(call, registry, on_item=_on_item, on_done=_on_done, on_error=_on_error)
-    )
+    req_ctx = build_rpc_request_context_from_scope(scope, transport="sse")
+    res_meta = RpcResponseMeta("sse")
+    stream_scope = parent_scope.create_child() if parent_scope is not None else DIScope()
+    stack = contextlib.AsyncExitStack()
+    stream_scope.provide(RpcRequestContext, req_ctx)
+    stream_scope.provide(RpcResponseMeta, res_meta)
+    stream_scope.provide(contextlib.AsyncExitStack, stack)
+
+    async def _stream_executor(
+        stream_call: _StreamCall,
+        iterate: Callable[[dict[str, Any]], Awaitable[None]],
+    ) -> None:
+        param_name = stream_call.info.param_order[0] if stream_call.info.param_order else None
+        param_val = stream_call.kwargs[param_name] if param_name is not None and param_name in stream_call.kwargs else None
+        rpc_call = ServerRpcCall(
+            method=stream_call.info.name,
+            params=param_val,
+            kind="stream",
+            request_context=req_ctx,
+            response_meta=res_meta,
+        )
+
+        async def _terminal(current_call: ServerRpcCall) -> None:
+            call_kwargs = {param_name: current_call.params} if param_name is not None else {}
+            await iterate(call_kwargs)
+
+        await run_server_rpc_middlewares(middlewares, rpc_call, _terminal)
+
+    async def _run_pump() -> None:
+        try:
+            with stream_scope:
+                await run_stream_call(
+                    call,
+                    registry,
+                    on_item=_on_item,
+                    on_done=_on_done,
+                    on_error=_on_error,
+                    stream_executor=_stream_executor,
+                )
+        finally:
+            try:
+                with stream_scope:
+                    await stack.aclose()
+            finally:
+                stream_scope.dispose()
+
+    pump_task = asyncio.create_task(_run_pump())
     watch_task = asyncio.create_task(_watch_disconnect())
     try:
         await asyncio.wait({pump_task, watch_task}, return_when=asyncio.FIRST_COMPLETED)
@@ -155,8 +344,27 @@ async def _run_sse_stream(
 
 
 class _DispatcherASGIApp:
-    def __init__(self, registry: ProcedureRegistry) -> None:
+    def __init__(
+        self,
+        registry: ProcedureRegistry,
+        *,
+        parent_scope: DIScope | None = None,
+        middlewares: Sequence[ServerRpcMiddleware] = (),
+        plugin_runner: ServerPluginRunner | None = None,
+    ) -> None:
         self._registry = registry
+        self._parent_scope = parent_scope
+        self._middlewares = tuple(middlewares)
+        self._plugin_runner = plugin_runner
+
+    def _resolve_scope_and_middlewares(self) -> tuple[DIScope | None, tuple[ServerRpcMiddleware, ...]]:
+        parent_scope = self._parent_scope
+        plugin_mws: tuple[ServerRpcMiddleware, ...] = ()
+        if self._plugin_runner is not None:
+            if parent_scope is None:
+                parent_scope = self._plugin_runner.server_scope
+            plugin_mws = self._plugin_runner.collect_middlewares()
+        return parent_scope, (*plugin_mws, *self._middlewares)
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -171,6 +379,9 @@ class _DispatcherASGIApp:
                 extra_headers=[(b"allow", b"POST")],
             )
             return
+        if self._plugin_runner is not None:
+            await self._plugin_runner.ensure_started()
+        parent_scope, middlewares = self._resolve_scope_and_middlewares()
         body = await _read_body(receive)
         try:
             payload = json.loads(body)
@@ -187,16 +398,47 @@ class _DispatcherASGIApp:
             await _send_response(send, 200, json.dumps(classified).encode("utf-8"), media_type="application/json")
             return
         if classified is not None:
-            await _run_sse_stream(classified, self._registry, receive, send)
+            await _run_sse_stream(
+                classified,
+                self._registry,
+                scope,
+                receive,
+                send,
+                parent_scope=parent_scope,
+                middlewares=middlewares,
+            )
             return
-        response = await dispatch_payload(payload, self._registry)
+
+        req_ctx = build_rpc_request_context_from_scope(scope, transport="http")
+        res_meta = RpcResponseMeta("http")
+        request_scope = parent_scope.create_child() if parent_scope is not None else DIScope()
+        request_scope.provide(RpcRequestContext, req_ctx)
+        request_scope.provide(RpcResponseMeta, res_meta)
+        executor = _make_entry_executor(request_scope, req_ctx, res_meta, middlewares)
+        try:
+            response = await dispatch_payload(payload, self._registry, entry_executor=executor)
+        finally:
+            request_scope.dispose()
+        extra_headers = res_meta.to_asgi_headers() or None
         if response is None:
-            await _send_response(send, 204, b"", media_type="application/json")
+            await _send_response(send, 204, b"", media_type="application/json", extra_headers=extra_headers)
             return
-        await _send_response(send, 200, json.dumps(response).encode("utf-8"), media_type="application/json")
+        await _send_response(
+            send,
+            200,
+            json.dumps(response).encode("utf-8"),
+            media_type="application/json",
+            extra_headers=extra_headers,
+        )
 
 
-def create_dispatcher_app(registry: ProcedureRegistry):
+def create_dispatcher_app(
+    registry: ProcedureRegistry,
+    *,
+    parent_scope: DIScope | None = None,
+    middlewares: Sequence[ServerRpcMiddleware] = (),
+    plugin_runner: ServerPluginRunner | None = None,
+):
     """Return the JSON-RPC dispatcher as a class-based ASGI application.
 
     The returned app is usable directly as an ASGI application or as the
@@ -207,12 +449,27 @@ def create_dispatcher_app(registry: ProcedureRegistry):
 
     Args:
         registry: Procedure registry serving the dispatched calls.
+        parent_scope: Optional server-lifetime ``DIScope`` parent for per-request
+            child scopes.
+        middlewares: Optional ordered sequence of :class:`ServerRpcMiddleware`
+            callables wrapping dispatched RPC calls.
+        plugin_runner: Optional :class:`ServerPluginRunner` supplying
+            ``server_scope``, plugin middlewares, and lazy startup.
 
     Returns:
         The dispatcher ASGI app.
 
     """
-    return _DispatcherASGIApp(registry)
+    return _DispatcherASGIApp(
+        registry,
+        parent_scope=parent_scope,
+        middlewares=middlewares,
+        plugin_runner=plugin_runner,
+    )
 
 
-__all__ = ["create_dispatcher_app", "dispatch_payload"]
+__all__ = [
+    "build_rpc_request_context_from_scope",
+    "create_dispatcher_app",
+    "dispatch_payload",
+]

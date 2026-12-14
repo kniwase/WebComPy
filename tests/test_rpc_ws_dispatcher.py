@@ -584,7 +584,7 @@ class TestSubscriptions:
                 self.queue.put_nowait(frame)
 
         conn_a = _FakeConn()
-        hub.handle_subscribe(
+        await hub.handle_subscribe(
             conn_a,
             {
                 "jsonrpc": "2.0",
@@ -602,7 +602,7 @@ class TestSubscriptions:
         # a fresh subscribe replaces the finished stream while the old one is
         # still attached (reap early-returns because S1 has a subscriber)
         conn_b = _FakeConn()
-        hub.handle_subscribe(
+        await hub.handle_subscribe(
             conn_b,
             {
                 "jsonrpc": "2.0",
@@ -625,7 +625,7 @@ class TestSubscriptions:
             },
         )
         await asyncio.sleep(0.15)
-        assert hub._streams.get(("finite", "{}")) is stream_s2, (
+        assert hub._streams.get(("finite", "{}", "__shared__")) is stream_s2, (
             "reaping the finished stream must not evict its replacement"
         )
 

@@ -54,7 +54,10 @@ class ServerRenderContext(RenderContext):
             self._di_scope.provide(ASYNC_SCHEDULER_PORT_KEY, ServerAsyncSchedulerPort())
         self._di_scope.provide(DOM_PORT_KEY, ServerDOMPort())
         fetch_prototype = self._app._server_fetch_port or ServerFetchPort()
-        self._di_scope.provide(FETCH_PORT_KEY, fetch_prototype._clone_for_context())
+        self._di_scope.provide(
+            FETCH_PORT_KEY,
+            fetch_prototype._clone_for_context(forwarded_headers=self._request_headers or None),
+        )
         resource_prototype = getattr(self._app, "_server_resource_port", None)
         if resource_prototype is not None:
             if callable(getattr(resource_prototype, "fresh", None)) and callable(

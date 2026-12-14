@@ -79,6 +79,15 @@ class _ServingApp:
         self.needs_hash_prerender = needs_hash_prerender
 
 
+def _resolve_server_plugins(plugins_input: Any) -> tuple[Any, ...]:
+    if not plugins_input:
+        return ()
+    resolved = plugins_input() if callable(plugins_input) else plugins_input
+    if not resolved:
+        return ()
+    return tuple(resolved)
+
+
 def create_asgi_app(
     app: WebComPyApp,
     build_config: WebComPyBuildConfig,
@@ -118,6 +127,7 @@ def create_asgi_app(
             or if manifest/mount/route validation fails.
 
     """
+    server_plugins = _resolve_server_plugins(build_config.server.plugins)
     if prebuilt_dir is not None:
         if mode == "dev":
             raise WebComPyException("Cannot use mode='dev' with prebuilt_dir; prebuilt artifacts require mode='prod'.")
@@ -129,6 +139,7 @@ def create_asgi_app(
             mounts=build_config.server.mounts,
             static_routes=None,
             serve_assets=serve_assets,
+            server_plugins=server_plugins,
         )
         return _ServingApp(
             asgi=asgi,
@@ -423,6 +434,7 @@ def create_asgi_app(
         serve_prerendered=False,
         include_html_catchall=True,
         configure_fetch=True,
+        server_plugins=server_plugins,
     )
 
     return _ServingApp(
