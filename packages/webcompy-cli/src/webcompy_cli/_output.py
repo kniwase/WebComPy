@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,7 @@ from webcompy_cli._pwa import (
     precache_entries_for_artifacts,
     serialize_manifest,
 )
+from webcompy_cli._secret_guard import assert_no_forbidden_secrets, scan_paths_for_secrets
 from webcompy_cli._static_files import get_static_files
 from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
 
@@ -30,6 +32,7 @@ def copy_static_files(
     *,
     relative_paths: tuple[str, ...] | None = None,
     verbose: bool = False,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """Copy static files from ``static_files_dir`` into ``out_dir``.
 
@@ -38,12 +41,23 @@ def copy_static_files(
         out_dir: Target output directory (``dist`` or ``public``).
         relative_paths: Optional pre-enumerated POSIX-relative paths to copy.
         verbose: Whether to print written file paths to stdout.
+        allow_secret_like_files: Optional pinpoint allow-list patterns for the
+            CLI secret file guard.
 
     Returns:
         Sorted tuple of copied POSIX-relative file paths.
 
     """
-    resolved_paths = tuple(sorted(get_static_files(static_files_dir) if relative_paths is None else relative_paths))
+    resolved_paths = tuple(
+        sorted(
+            get_static_files(static_files_dir, allow_secret_like_files=allow_secret_like_files)
+            if relative_paths is None
+            else relative_paths
+        )
+    )
+    assert_no_forbidden_secrets(
+        scan_paths_for_secrets(resolved_paths, label="static_files_dir", allow_patterns=allow_secret_like_files)
+    )
     for relative_path in resolved_paths:
         src = static_files_dir / relative_path
         dst = out_dir / relative_path

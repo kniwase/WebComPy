@@ -235,7 +235,10 @@ def create_asgi_app(
 
     static_file_routes: list[Route] = []
     static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
-    static_relative_paths = get_static_files(static_files_dir)
+    static_relative_paths = get_static_files(
+        static_files_dir,
+        allow_secret_like_files=build_config.allow_secret_like_files,
+    )
     for relative_path in static_relative_paths:
         static_file = static_files_dir / relative_path
         if (media_type := mimetypes.guess_type(str(static_file))[0]) is None:

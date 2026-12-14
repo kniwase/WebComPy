@@ -33,6 +33,7 @@ from webcompy_testing._ports import (
 )
 from webcompy_testing._renderer import TestRenderer, TestRendererResult
 from webcompy_testing._restore import restore_signal_values
+from webcompy_testing._rpc import RpcTestContextHandle, test_rpc_context
 from webcompy_testing._scope import create_test_app
 from webcompy_testing._utils import run_sync
 from webcompy_testing._worker import InProcessWorkerConnection, InProcessWorkerPort
@@ -54,6 +55,7 @@ __all__ = [
     "InProcessWorkerConnection",
     "InProcessWorkerPort",
     "RecordedRequest",
+    "RpcTestContextHandle",
     "TestRenderer",
     "TestRendererResult",
     "VirtualDOMEvent",
@@ -64,4 +66,5 @@ __all__ = [
     "render_app_html",
     "restore_signal_values",
     "run_sync",
+    "test_rpc_context",
 ]

@@ -80,8 +80,12 @@ async def generate_static_site(app: WebComPyApp | None = None):
     copy_static_files(
         static_files_dir,
         dist_dir,
-        relative_paths=get_static_files(static_files_dir),
+        relative_paths=get_static_files(
+            static_files_dir,
+            allow_secret_like_files=build_config.allow_secret_like_files,
+        ),
         verbose=True,
+        allow_secret_like_files=build_config.allow_secret_like_files,
     )
 
     serving = create_asgi_app(app, build_config, mode="prod")

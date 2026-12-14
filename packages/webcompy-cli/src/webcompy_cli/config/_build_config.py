@@ -105,6 +105,9 @@ class WebComPyBuildConfig:
             ``StaticRoute`` endpoints to serve and export during SSG.
         runtime_mode: Client runtime topology (``"pyodide"`` or
             ``"micropython-worker"``).
+        allow_secret_like_files: Pinpoint POSIX relative paths or glob patterns
+            explicitly permitted by the CLI secret file guard. Must be a
+            sequence of strings (bare ``str`` values are rejected).
 
     Attributes:
         app_module: Python module containing the application instance.
@@ -141,6 +144,8 @@ class WebComPyBuildConfig:
             ``StaticRoute`` endpoints.
         runtime_mode: Client runtime topology (``"pyodide"`` or
             ``"micropython-worker"``).
+        allow_secret_like_files: Normalized tuple of explicitly allowed
+            secret-like relative paths or glob patterns.
 
     """
 
@@ -167,6 +172,7 @@ class WebComPyBuildConfig:
     pwa: PWAConfig = field(default_factory=PWAConfig)
     static_routes: Callable[[], Sequence[StaticRoute]] | None = None
     runtime_mode: Literal["pyodide", "micropython-worker"] = "pyodide"
+    allow_secret_like_files: Sequence[str] = ()
 
     def __post_init__(self):
         if self.runtime_mode not in ("pyodide", "micropython-worker"):
@@ -189,6 +195,23 @@ class WebComPyBuildConfig:
             from webcompy.exception import WebComPyException
 
             raise WebComPyException("Invalid prebuild_dir: must be a non-empty path string")
+        if isinstance(self.allow_secret_like_files, (str, bytes)) or not isinstance(
+            self.allow_secret_like_files, Sequence
+        ):
+            from webcompy.exception import WebComPyException
+
+            raise WebComPyException(
+                "Invalid allow_secret_like_files: expected a sequence of relative path strings or glob patterns, "
+                f"got {type(self.allow_secret_like_files).__name__}"
+            )
+        normalized_allow: list[str] = []
+        for item in self.allow_secret_like_files:
+            if not isinstance(item, str) or not item.strip():
+                from webcompy.exception import WebComPyException
+
+                raise WebComPyException("Invalid allow_secret_like_files entry: each pattern must be a non-empty str")
+            normalized_allow.append(item)
+        self.allow_secret_like_files = tuple(normalized_allow)
         self.app_package_path = Path(self.app_module.__file__).parent  # type: ignore[arg-type]
         self.app = getattr(self.app_module, self.app_var)
         self._explicit_wasm_serving: Literal["cdn", "local"] | _Sentinel = (
