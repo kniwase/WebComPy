@@ -31,8 +31,12 @@ async def test_browser_blob_url_port_create_fetch_and_revoke(app) -> None:
         port.revoke_object_url(url)
         port.revoke_object_url(empty_url)
 
-    with pytest.raises(Exception):
+    revoked_failed = False
+    try:
         await js.fetch(url)
+    except Exception:
+        revoked_failed = True
+    assert revoked_failed
 
 
 async def test_browser_local_file_slice_read_chunks(app) -> None:
