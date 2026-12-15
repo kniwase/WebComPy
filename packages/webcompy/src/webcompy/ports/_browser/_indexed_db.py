@@ -108,6 +108,7 @@ class BrowserIndexedDBPort(IndexedDBPort):
         idb_factory = getattr(self._js, "indexedDB", None)
         if self._is_none(idb_factory):
             raise WebComPyException("IndexedDB is unavailable in this browser context")
+        assert idb_factory is not None
 
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[Any] = loop.create_future()
@@ -163,7 +164,9 @@ class BrowserIndexedDBPort(IndexedDBPort):
         def _on_error(ev: Any) -> None:
             target = getattr(ev, "target", req)
             if not fut.done():
-                fut.set_exception(_to_storage_exception(target, self._is_none, f"IndexedDB open failed for {self._db_name!r}"))
+                fut.set_exception(
+                    _to_storage_exception(target, self._is_none, f"IndexedDB open failed for {self._db_name!r}")
+                )
             self._open_future = None
             _cleanup_open_proxies()
 

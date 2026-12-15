@@ -1882,9 +1882,7 @@ class FakeIndexedDBPort(IndexedDBPort):
             existing_len = len(self.store.get(key, b""))
             projected = sum(len(v) for v in self.store.values()) - existing_len + len(raw)
             if projected > self.quota_bytes:
-                raise StorageQuotaError(
-                    f"FakeIndexedDBPort quota exceeded ({projected} > {self.quota_bytes} bytes)"
-                )
+                raise StorageQuotaError(f"FakeIndexedDBPort quota exceeded ({projected} > {self.quota_bytes} bytes)")
         self.store[key] = raw
 
     async def delete(self, key: str) -> None:
