@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import re
 from collections import deque
@@ -19,7 +20,7 @@ from webcompy.ports._custom_element import CustomElementBinding, CustomElementPo
 from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode
 from webcompy.ports._download import DownloadPort
 from webcompy.ports._event_source import EventSourcePort
-from webcompy.ports._fetch import FetchPort, FetchStream, Response
+from webcompy.ports._fetch import ByteFetchStream, FetchPort, FetchStream, Response
 from webcompy.ports._ffi import FFIPort
 from webcompy.ports._file import FilePort
 from webcompy.ports._history import HistoryPort
@@ -677,6 +678,38 @@ class _FakeFetchStream(FetchStream):
         self._port.aborted_streams.append(self._key)
 
 
+class _FakeByteFetchStream(ByteFetchStream):
+    def __init__(
+        self,
+        chunks: list[bytes],
+        status_code: int,
+        headers: dict[str, str],
+        ok: bool,
+        port: FakeFetchPort,
+        key: tuple[str, str],
+    ) -> None:
+        super().__init__(status_code, headers, ok)
+        self._chunks = iter(chunks)
+        self._port = port
+        self._key = key
+        self.aborted = False
+
+    async def __anext__(self) -> bytes:
+        if self._closed:
+            raise StopAsyncIteration
+        try:
+            return next(self._chunks)
+        except StopIteration:
+            raise StopAsyncIteration from None
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        super().close()
+        self.aborted = True
+        self._port.aborted_streams.append(self._key)
+
+
 @dataclass
 class RecordedRequest:
     """A fetch request observed by a fake fetch port.
@@ -700,7 +733,8 @@ class FakeFetchPort(FetchPort):
 
     Args:
         responses: Mapping from ``(method, url)`` to canned ``Response``.
-        streams: Mapping from ``(method, url)`` to scripted chunk lists.
+        streams: Mapping from ``(method, url)`` to scripted text chunk lists.
+        byte_streams: Mapping from ``(method, url)`` to scripted binary chunk lists.
 
     Attributes:
         aborted_streams: Recorded ``(method, url)`` pairs of streams
@@ -713,9 +747,11 @@ class FakeFetchPort(FetchPort):
         self,
         responses: dict[tuple[str, str], Response] | None = None,
         streams: dict[tuple[str, str], list[str]] | None = None,
+        byte_streams: dict[tuple[str, str], list[bytes]] | None = None,
     ) -> None:
         self._responses = responses or {}
         self._streams = streams or {}
+        self._byte_streams = byte_streams or {}
         self.aborted_streams: list[tuple[str, str]] = []
         self.requests: list[RecordedRequest] = []
 
@@ -793,6 +829,57 @@ class FakeFetchPort(FetchPort):
         raise KeyError(
             f"No scripted stream or canned response registered for {method} {url}. "
             f"Registered stream keys: {list(self._streams.keys())}; response keys: {list(self._responses.keys())}"
+        )
+
+    async def stream_bytes(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: dict[str, str] | None = None,
+        body: str | bytes | None = None,
+    ) -> ByteFetchStream:
+        """Return a scripted binary stream for the requested URL.
+
+        Args:
+            url: Target URL.
+            method: HTTP method.
+            headers: Optional request headers.
+            body: Optional request body as text or bytes.
+
+        Returns:
+            A ``ByteFetchStream`` yielding the scripted binary chunks.
+
+        Raises:
+            KeyError: If no binary stream or response is registered for the key.
+
+        """
+        self.requests.append(
+            RecordedRequest(method=method, url=url, headers=dict(headers) if headers else {}, body=body)
+        )
+        key = (method, url)
+        response = self._responses.get(key)
+        if key in self._byte_streams:
+            if response is not None:
+                return _FakeByteFetchStream(
+                    list(self._byte_streams[key]), response.status_code, response.headers, response.ok, self, key
+                )
+            return _FakeByteFetchStream(
+                list(self._byte_streams[key]),
+                200,
+                {"content-type": "application/vnd.webcompy.rpc-stream+bin"},
+                True,
+                self,
+                key,
+            )
+        if response is not None:
+            payload = response.content if response.content else response.text.encode("utf-8")
+            chunks = [payload] if payload else []
+            return _FakeByteFetchStream(chunks, response.status_code, response.headers, response.ok, self, key)
+        raise KeyError(
+            f"No scripted binary stream or canned response registered for {method} {url}. "
+            f"Registered byte stream keys: {list(self._byte_streams.keys())}; "
+            f"response keys: {list(self._responses.keys())}"
         )
 
 
@@ -1291,7 +1378,20 @@ class _FakeWebSocketRegistration:
         self.on_binary = on_binary
         self.on_error = on_error
         self.on_close = on_close
-        self.sent: list[str] = []
+        self.sent: list[str | bytes] = []
+
+
+def _fake_accepts_binary_arg(callback: Any) -> bool:
+    try:
+        sig = inspect.signature(callback)
+    except (TypeError, ValueError):
+        return True
+    for param in sig.parameters.values():
+        if param.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.POSITIONAL_ONLY):
+            return True
+        if param.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD:
+            return True
+    return False
 
 
 class FakeWebSocketConnection(WebSocketConnection):
@@ -1300,7 +1400,7 @@ class FakeWebSocketConnection(WebSocketConnection):
         self._reg = reg
         self._closed = False
 
-    def send(self, data: str) -> None:
+    def send(self, data: str | bytes) -> None:
         self._reg.sent.append(data)
 
     def close(self) -> None:
@@ -1391,16 +1491,21 @@ class FakeWebSocketPort(WebSocketPort):
         for reg in list(self._matching(url, protocols)):
             reg.on_message(text)
 
-    def emit_binary(self, url: str, protocols: tuple[str, ...] | None = None) -> None:
-        """Trigger ``on_binary`` for matching registrations.
+    def emit_binary(self, url: str, data: bytes = b"", protocols: tuple[str, ...] | None = None) -> None:
+        """Deliver a binary message to matching registrations.
 
         Args:
             url: WebSocket URL.
+            data: Binary payload bytes.
             protocols: Protocols to match or ``None`` for any.
 
         """
         for reg in list(self._matching(url, protocols)):
-            reg.on_binary()
+            if reg.on_binary is not None:
+                if _fake_accepts_binary_arg(reg.on_binary):
+                    reg.on_binary(data)
+                else:
+                    reg.on_binary()
 
     def emit_error(self, url: str, protocols: tuple[str, ...] | None = None) -> None:
         """Trigger ``on_error`` for matching registrations.
@@ -1436,7 +1541,7 @@ class FakeWebSocketPort(WebSocketPort):
             with contextlib.suppress(ValueError):
                 self._registrations.remove(reg)
 
-    def sent_frames(self, url: str, protocols: tuple[str, ...] | None = None) -> list[str]:
+    def sent_frames(self, url: str, protocols: tuple[str, ...] | None = None) -> list[str | bytes]:
         """Return payloads sent via matching WebSocket registrations.
 
         Args:
@@ -1444,10 +1549,10 @@ class FakeWebSocketPort(WebSocketPort):
             protocols: Protocols to match or ``None`` for any.
 
         Returns:
-            Concatenated list of sent text frames.
+            Concatenated list of sent text and binary frames.
 
         """
-        frames: list[str] = []
+        frames: list[str | bytes] = []
         for reg in self._matching(url, protocols):
             frames.extend(reg.sent)
         return frames

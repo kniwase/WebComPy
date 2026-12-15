@@ -148,6 +148,31 @@ class WebSocketHandle:
         self._queue.put_nowait(_STOP)
 
 
+class _BinaryWebSocketHandle(WebSocketHandle):
+    def __init__(
+        self,
+        state: Signal[ConnectionState],
+        last_close: Signal[CloseInfo | None],
+        queue: _StreamQueue[Any],
+        detach: Callable[[], None],
+        send: Callable[[str | bytes], None],
+        force_close: Callable[[int, str], None] | None = None,
+    ) -> None:
+        super().__init__(state, last_close, queue, detach, send, force_close)  # type: ignore[arg-type]
+
+    def send(self, data: str | bytes) -> None:  # type: ignore[override]
+        if self._closed:
+            warnings.warn(_CLOSED_SEND_MSG, UserWarning, stacklevel=2)
+            return
+        self._send(data)
+
+    def __aiter__(self) -> AsyncIterator[Any]:
+        return self
+
+    async def __anext__(self) -> Any:
+        return await super().__anext__()
+
+
 def _get_or_create_registry() -> _RealtimeRegistry | None:
     scope = _get_app_di_scope()
     if scope is None:
@@ -177,6 +202,7 @@ def _open_shared(
     max_delay: float,
     max_attempts: int | None,
     buffer_while_disconnected: bool,
+    accept_binary: bool = False,
 ) -> WebSocketHandle:
     state: Signal[ConnectionState] = Signal(ConnectionState.CONNECTING)
     last_close: Signal[CloseInfo | None] = Signal(None)
@@ -203,12 +229,14 @@ def _open_shared(
         max_delay=max_delay,
         max_attempts=max_attempts,
         buffer_while_disconnected=buffer_while_disconnected,
+        accept_binary=accept_binary,
     )
 
     def _detach() -> None:
         registry.unsubscribe_ws("ws", key_component, sub)
 
-    handle = WebSocketHandle(
+    handle_cls = _BinaryWebSocketHandle if accept_binary else WebSocketHandle
+    handle = handle_cls(
         state,
         last_close,
         sub.queue,
@@ -218,6 +246,48 @@ def _open_shared(
     )
     _register_destroy_detach(handle.close)
     return handle
+
+
+def _use_websocket_binary(
+    url: str,
+    *,
+    protocols: tuple[str, ...] | None = None,
+    max_queue: int | None = None,
+    reconnect: bool = True,
+    reconnect_base_delay: float = 1.0,
+    reconnect_max_delay: float = 30.0,
+    reconnect_max_attempts: int | None = None,
+    buffer_while_disconnected: bool = False,
+) -> _BinaryWebSocketHandle:
+    from webcompy.di import inject
+
+    protocol_tuple = tuple(protocols or ())
+    port = inject(WEBSOCKET_PORT_KEY, default=None)
+    if port is None or (not is_live_client() and getattr(port, "noop", False)):
+        return _BinaryWebSocketHandle(
+            Signal(ConnectionState.CLOSED),
+            Signal(None),
+            _StreamQueue(None),
+            lambda: None,
+            lambda _data: None,
+            None,
+        )
+    registry = _get_or_create_registry()
+    if registry is None:
+        registry = _RealtimeRegistry()
+    return _open_shared(  # type: ignore[return-value]
+        registry,
+        url,
+        protocol_tuple,
+        max_queue=max_queue,
+        port=port,
+        reconnect=reconnect,
+        base_delay=reconnect_base_delay,
+        max_delay=reconnect_max_delay,
+        max_attempts=reconnect_max_attempts,
+        buffer_while_disconnected=buffer_while_disconnected,
+        accept_binary=True,
+    )
 
 
 def _build_ssr_handle() -> WebSocketHandle:

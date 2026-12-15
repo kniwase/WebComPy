@@ -9,8 +9,56 @@ from typing import Any
 from webcompy.hydration._payload import TransferFetchEntry
 from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
 from webcompy.ports._browser._raw import browser as _raw_browser
-from webcompy.ports._fetch import FetchPort, FetchStream, Response, _BufferedFetchStream
+from webcompy.ports._fetch import (
+    ByteFetchStream,
+    FetchPort,
+    FetchStream,
+    Response,
+    _BufferedByteFetchStream,
+    _BufferedFetchStream,
+    _is_textual_media_type,
+)
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
+
+
+def _js_buffer_to_bytes(browser_obj: Any, buf: Any) -> bytes:
+    if isinstance(buf, bytes):
+        return buf
+    if isinstance(buf, (bytearray, memoryview)):
+        return bytes(buf)
+    uint8_ctor = getattr(browser_obj, "Uint8Array", None)
+    target = uint8_ctor.new(buf) if uint8_ctor is not None else buf
+    to_bytes = getattr(target, "to_bytes", None)
+    if callable(to_bytes):
+        return bytes(to_bytes())
+    return bytes(target)
+
+
+def _bytes_to_js_uint8array(browser_obj: Any, data: bytes) -> Any:
+    ffi = browser_obj.pyscript.ffi
+    js_val = ffi.to_js(data)
+    uint8_ctor = getattr(browser_obj, "Uint8Array", None)
+    if uint8_ctor is not None:
+        return uint8_ctor.new(js_val)
+    return js_val
+
+
+def _headers_to_dict(headers_obj: Any) -> dict[str, str]:
+    return dict(
+        zip(
+            list(headers_obj.keys()),
+            list(headers_obj.values()),
+            strict=True,
+        )
+    )
+
+
+def _header_value(headers: dict[str, str], name: str) -> str:
+    target = name.lower()
+    for key, value in headers.items():
+        if key.lower() == target:
+            return value
+    return ""
 
 
 class _BrowserFetchStream(FetchStream):
@@ -56,6 +104,48 @@ class _BrowserFetchStream(FetchStream):
             text = self._decoder.decode(bytes(result.value), stream=True)
             if text:
                 return text
+
+
+class _BrowserByteFetchStream(ByteFetchStream):
+    def __init__(
+        self,
+        status_code: int,
+        headers: dict[str, str],
+        ok: bool,
+        reader: Any,
+        controller: Any,
+        browser_obj: Any,
+    ) -> None:
+        super().__init__(status_code, headers, ok)
+        self._reader = reader
+        self._controller = controller
+        self._browser = browser_obj
+        self._done = False
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        super().close()
+        with contextlib.suppress(Exception):
+            self._reader.cancel()
+        self._controller.abort()
+
+    async def __anext__(self) -> bytes:
+        while True:
+            if self._closed or self._done:
+                raise StopAsyncIteration
+            try:
+                result = await self._reader.read()
+            except Exception:
+                if self._closed:
+                    raise StopAsyncIteration from None
+                raise
+            if result.done:
+                self._done = True
+                raise StopAsyncIteration
+            chunk = _js_buffer_to_bytes(self._browser, result.value)
+            if chunk:
+                return chunk
 
 
 class BrowserFetchPort(FetchPort):
@@ -105,6 +195,22 @@ class BrowserFetchPort(FetchPort):
                 ok=entry.status_code < 400,
             )
 
+    def _prepare_request(
+        self,
+        url: str,
+        headers: dict[str, str] | None,
+        body: str | bytes | None,
+    ) -> tuple[str, Any, Any]:
+        req_headers: Any = None
+        if headers:
+            req_headers = self._browser.Headers.new()
+            for key, value in headers.items():
+                req_headers.set(key, value)
+        js_body: Any = (
+            _bytes_to_js_uint8array(self._browser, bytes(body)) if isinstance(body, (bytes, bytearray)) else body
+        )
+        return self._resolve_request_url(url), req_headers, js_body
+
     async def fetch(
         self,
         url: str,
@@ -117,37 +223,38 @@ class BrowserFetchPort(FetchPort):
         if cache_key in self._response_cache:
             return self._response_cache[cache_key]
 
-        req_headers: Any = None
-        if headers:
-            req_headers = self._browser.Headers.new()
-            for key, value in headers.items():
-                req_headers.set(key, value)
-        target_url = self._resolve_request_url(url)
-        res = await self._browser.fetch(target_url, method=method, headers=req_headers, body=body)
+        target_url, req_headers, js_body = self._prepare_request(url, headers, body)
+        res = await self._browser.fetch(target_url, method=method, headers=req_headers, body=js_body)
 
-        headers_obj = res.headers
+        headers_dict = _headers_to_dict(res.headers)
+        content_type = _header_value(headers_dict, "content-type")
+        if not _is_textual_media_type(content_type):
+            array_buf = await res.arrayBuffer()
+            content = _js_buffer_to_bytes(self._browser, array_buf)
+            return Response(
+                text="",
+                content=content,
+                headers=headers_dict,
+                status_code=res.status,
+                status_text=res.statusText,
+                ok=res.ok,
+            )
+
         cloned = res.clone()
         text = await res.text()
         try:
             array_buf = await cloned.arrayBuffer()
-            content = bytes(array_buf)
+            content = _js_buffer_to_bytes(self._browser, array_buf)
         except Exception:
             content = text.encode("utf-8")
-        response = Response(
+        return Response(
             text=text,
             content=content,
-            headers=dict(
-                zip(
-                    list(headers_obj.keys()),
-                    list(headers_obj.values()),
-                    strict=True,
-                )
-            ),
+            headers=headers_dict,
             status_code=res.status,
             status_text=res.statusText,
             ok=res.ok,
         )
-        return response
 
     async def stream(
         self,
@@ -158,18 +265,13 @@ class BrowserFetchPort(FetchPort):
         body: str | bytes | None = None,
     ) -> FetchStream:
         controller = self._browser.AbortController.new()
-        req_headers: Any = None
-        if headers:
-            req_headers = self._browser.Headers.new()
-            for key, value in headers.items():
-                req_headers.set(key, value)
-        target_url = self._resolve_request_url(url)
+        target_url, req_headers, js_body = self._prepare_request(url, headers, body)
         try:
             res = await self._browser.fetch(
                 target_url,
                 method=method,
                 headers=req_headers,
-                body=body,
+                body=js_body,
                 signal=controller.signal,
             )
         except BaseException:
@@ -177,16 +279,38 @@ class BrowserFetchPort(FetchPort):
                 controller.abort()
             raise
 
-        headers_obj = res.headers
-        headers_dict = dict(
-            zip(
-                list(headers_obj.keys()),
-                list(headers_obj.values()),
-                strict=True,
-            )
-        )
+        headers_dict = _headers_to_dict(res.headers)
         if res.body is None:
             return _BufferedFetchStream(res.status, headers_dict, res.ok, "")
         reader = res.body.getReader()
         decoder = self._browser.TextDecoder.new("utf-8")
         return _BrowserFetchStream(res.status, headers_dict, res.ok, reader, decoder, controller)
+
+    async def stream_bytes(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: dict[str, str] | None = None,
+        body: str | bytes | None = None,
+    ) -> ByteFetchStream:
+        controller = self._browser.AbortController.new()
+        target_url, req_headers, js_body = self._prepare_request(url, headers, body)
+        try:
+            res = await self._browser.fetch(
+                target_url,
+                method=method,
+                headers=req_headers,
+                body=js_body,
+                signal=controller.signal,
+            )
+        except BaseException:
+            with contextlib.suppress(Exception):
+                controller.abort()
+            raise
+
+        headers_dict = _headers_to_dict(res.headers)
+        if res.body is None:
+            return _BufferedByteFetchStream(res.status, headers_dict, res.ok, b"")
+        reader = res.body.getReader()
+        return _BrowserByteFetchStream(res.status, headers_dict, res.ok, reader, controller, self._browser)

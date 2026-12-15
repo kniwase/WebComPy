@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
-from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from collections.abc import AsyncIterator, Mapping
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from webcompy.exception import WebComPyException
 from webcompy.hydration._payload import TransferFetchEntry
-from webcompy.ports._fetch import FetchPort, Response
+from webcompy.ports._fetch import (
+    ByteFetchStream,
+    FetchPort,
+    Response,
+    _BufferedByteFetchStream,
+    _is_textual_media_type,
+)
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
@@ -24,6 +31,62 @@ class _NoOpCookies(httpx.Cookies):
 
     def extract_cookies(self, response: httpx.Response) -> None:
         return None
+
+
+def _response_content_type(headers: Mapping[str, str]) -> str:
+    for key, value in headers.items():
+        if key.lower() == "content-type":
+            return value
+    return ""
+
+
+class _ServerByteFetchStream(ByteFetchStream):
+    def __init__(
+        self,
+        status_code: int,
+        headers: dict[str, str],
+        ok: bool,
+        stream_cm: Any,
+        response: httpx.Response,
+    ) -> None:
+        super().__init__(status_code, headers, ok)
+        self._stream_cm = stream_cm
+        self._response = response
+        self._iter: AsyncIterator[bytes] | None = response.aiter_bytes()
+
+    async def _release(self) -> None:
+        cm = self._stream_cm
+        self._stream_cm = None
+        self._iter = None
+        if cm is not None:
+            with contextlib.suppress(Exception):
+                await cm.__aexit__(None, None, None)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        super().close()
+        self._iter = None
+
+    async def aclose(self) -> None:
+        self.close()
+        await self._release()
+
+    async def __anext__(self) -> bytes:
+        if self._closed or self._iter is None:
+            await self._release()
+            raise StopAsyncIteration
+        try:
+            chunk = await self._iter.__anext__()
+        except StopAsyncIteration:
+            await self._release()
+            raise
+        except Exception:
+            await self._release()
+            if self._closed:
+                raise StopAsyncIteration from None
+            raise
+        return chunk
 
 
 class ServerFetchPort(FetchPort):
@@ -169,6 +232,29 @@ class ServerFetchPort(FetchPort):
             self._external_client = httpx.AsyncClient()
         return self._external_client
 
+    def _merge_forwarded_headers(self, headers: dict[str, str] | None) -> dict[str, str] | None:
+        if not self._forwarded_headers:
+            return headers
+        explicit = dict(headers) if headers else {}
+        explicit_lower = {k.lower() for k in explicit}
+        merged = {k: v for k, v in self._forwarded_headers.items() if k.lower() not in explicit_lower}
+        merged.update(explicit)
+        return merged
+
+    @staticmethod
+    def _build_response(res: httpx.Response) -> Response:
+        res_headers = dict(res.headers)
+        content_type = _response_content_type(res_headers)
+        text = res.text if _is_textual_media_type(content_type) else ""
+        return Response(
+            text=text,
+            content=res.content,
+            headers=res_headers,
+            status_code=res.status_code,
+            status_text=res.reason_phrase,
+            ok=res.is_success,
+        )
+
     async def fetch(
         self,
         url: str,
@@ -196,14 +282,7 @@ class ServerFetchPort(FetchPort):
                 else self._ensure_external_client()
             )
             res = await client.request(method, url, headers=headers, content=body)
-            return Response(
-                text=res.text,
-                content=res.content,
-                headers=dict(res.headers),
-                status_code=res.status_code,
-                status_text=res.reason_phrase,
-                ok=res.is_success,
-            )
+            return self._build_response(res)
 
         if self._asgi_app is None:
             return Response(
@@ -234,29 +313,74 @@ class ServerFetchPort(FetchPort):
 
         assert self._self_site_client is not None
         request_url = f"http://webcompy-internal{resolved_path}"
-        merged_headers: dict[str, str] | None = headers
-        if self._forwarded_headers:
-            explicit = dict(headers) if headers else {}
-            explicit_lower = {k.lower() for k in explicit}
-            merged = {k: v for k, v in self._forwarded_headers.items() if k.lower() not in explicit_lower}
-            merged.update(explicit)
-            merged_headers = merged
+        merged_headers = self._merge_forwarded_headers(headers)
         res = await self._self_site_client.request(
             method,
             request_url,
             headers=merged_headers,
             content=body,
         )
-        response = Response(
-            text=res.text,
-            content=res.content,
-            headers=dict(res.headers),
-            status_code=res.status_code,
-            status_text=res.reason_phrase,
-            ok=res.is_success,
-        )
+        response = self._build_response(res)
         self._response_cache[cache_key] = response
         return response
+
+    async def stream_bytes(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: dict[str, str] | None = None,
+        body: str | bytes | None = None,
+    ) -> ByteFetchStream:
+        """Open an incremental binary streaming request via ``httpx``.
+
+        Args:
+            url: Target URL.
+            method: HTTP method.
+            headers: Optional request headers.
+            body: Optional request body as text or bytes.
+
+        Returns:
+            A :class:`ByteFetchStream` yielding raw ``bytes`` chunks.
+
+        """
+        if not self.is_self_site_url(url):
+            client = (
+                self._prototype._ensure_external_client()
+                if self._prototype is not None
+                else self._ensure_external_client()
+            )
+            stream_cm = client.stream(method, url, headers=headers, content=body)
+            res = await stream_cm.__aenter__()
+            return _ServerByteFetchStream(res.status_code, dict(res.headers), res.is_success, stream_cm, res)
+
+        if self._asgi_app is None:
+            return _BufferedByteFetchStream(
+                500,
+                {},
+                False,
+                b"ServerFetchPort is not configured. Call configure() before fetching self-site URLs.",
+            )
+
+        resolved_path = self._resolve_self_site_path(url)
+        if not self._is_mount_path(resolved_path) and self._is_blocked(resolved_path):
+            return _BufferedByteFetchStream(
+                500,
+                {},
+                False,
+                (
+                    f"Path '{resolved_path}' is blocked during server-side rendering "
+                    f"because it matches a page route. Fetching a page URL during SSR "
+                    f"would cause infinite recursion."
+                ).encode(),
+            )
+
+        assert self._self_site_client is not None
+        request_url = f"http://webcompy-internal{resolved_path}"
+        merged_headers = self._merge_forwarded_headers(headers)
+        stream_cm = self._self_site_client.stream(method, request_url, headers=merged_headers, content=body)
+        res = await stream_cm.__aenter__()
+        return _ServerByteFetchStream(res.status_code, dict(res.headers), res.is_success, stream_cm, res)
 
     def _clone_for_context(
         self,
@@ -282,6 +406,9 @@ class ServerFetchPort(FetchPort):
     def get_transfer_data(self) -> dict[str, TransferFetchEntry]:
         """Collect cache entries eligible for hydration transfer.
 
+        Excludes external URLs, ``204`` or empty responses, ``WCPB`` binary
+        RPC responses, and any non-textual binary ``Content-Type`` response.
+
         Returns:
             Mapping of cache keys to transfer entries for self-site responses.
 
@@ -290,6 +417,9 @@ class ServerFetchPort(FetchPort):
         for key, response in self._response_cache.items():
             url = self._extract_url_from_cache_key(key)
             if not self.is_self_site_url(url):
+                continue
+            content_type = _response_content_type(response.headers)
+            if not _is_textual_media_type(content_type):
                 continue
             if response.status_code == 204 or not response.text:
                 continue

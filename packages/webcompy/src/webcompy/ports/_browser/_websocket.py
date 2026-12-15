@@ -2,24 +2,48 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable
 from typing import Any
 
 from webcompy.exception import WebComPyException
+from webcompy.ports._browser._fetch import _bytes_to_js_uint8array, _js_buffer_to_bytes
 from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
 
+def _accepts_binary_arg(callback: Any) -> bool:
+    try:
+        sig = inspect.signature(callback)
+    except (TypeError, ValueError):
+        return True
+    for param in sig.parameters.values():
+        if param.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.POSITIONAL_ONLY):
+            return True
+        if param.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD:
+            return True
+    return False
+
+
 class BrowserWebSocketConnection(WebSocketConnection):
-    def __init__(self, ws: Any, cleanup: Callable[[], None]) -> None:
+    def __init__(self, ws: Any, cleanup: Callable[[], None], browser_obj: Any = None) -> None:
         self._ws = ws
         self._cleanup = cleanup
+        self._browser = browser_obj
         self._closed = False
 
-    def send(self, data: str) -> None:
+    def send(self, data: str | bytes) -> None:
         if self._closed:
+            return
+        if isinstance(data, (bytes, bytearray)):
+            payload = (
+                _bytes_to_js_uint8array(self._browser, bytes(data))
+                if self._browser is not None
+                else bytes(data)
+            )
+            self._ws.send(payload)
             return
         self._ws.send(data)
 
@@ -56,7 +80,7 @@ class BrowserWebSocketPort(WebSocketPort):
         protocols: tuple[str, ...] = (),
         on_open: Callable[[], None],
         on_message: Callable[[str], None],
-        on_binary: Callable[[], None],
+        on_binary: Callable[[bytes], None] | Callable[[], None],
         on_error: Callable[[], None],
         on_close: Callable[[int, str, bool], None],
     ) -> WebSocketConnection:
@@ -74,6 +98,8 @@ class BrowserWebSocketPort(WebSocketPort):
             else url
         )
         ws = ws_ctor.new(target_url, ffi.to_js(list(protocols))) if protocols else ws_ctor.new(target_url)
+        ws.binaryType = "arraybuffer"
+        binary_takes_arg = _accepts_binary_arg(on_binary)
 
         def _open_handler(_event: Any) -> None:
             on_open()
@@ -86,7 +112,10 @@ class BrowserWebSocketPort(WebSocketPort):
             if isinstance(data, str):
                 on_message(data)
             else:
-                on_binary()
+                if binary_takes_arg:
+                    on_binary(_js_buffer_to_bytes(self._browser, data))  # type: ignore[call-arg]
+                else:
+                    on_binary()  # type: ignore[call-arg]
 
         def _close_handler(event: Any) -> None:
             on_close(int(event.code), str(event.reason), bool(event.wasClean))
@@ -122,4 +151,4 @@ class BrowserWebSocketPort(WebSocketPort):
                     proxy.destroy()
             ws.close()
 
-        return BrowserWebSocketConnection(ws, _cleanup)
+        return BrowserWebSocketConnection(ws, _cleanup, self._browser)
