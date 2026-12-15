@@ -1153,7 +1153,7 @@ Key: `webcompy_server.rpc._dispatcher:create_dispatcher_app` · Exports: `from w
 
 Return the JSON-RPC dispatcher as a class-based ASGI application.
 
-The returned app is usable directly as an ASGI application or as the endpoint of a Starlette `Route` (which dispatches to class-based ASGI apps verbatim). It serves ordinary JSON-RPC responses as `application/json` and single `"stream": true` calls to streaming procedures as `text/event-stream`.
+The returned app is usable directly as an ASGI application or as the endpoint of a Starlette `Route` (which dispatches to class-based ASGI apps verbatim). It serves ordinary JSON-RPC responses as `application/json` or content-negotiated `application/vnd.webcompy.rpc-frame+bin` when binary buffers are present, and single `"stream": true` calls to streaming procedures as `text/event-stream` or `application/vnd.webcompy.rpc-stream+bin`.
 
 **Args:**
 
@@ -1652,7 +1652,7 @@ Key: `webcompy.rpc._contracts:RpcHttpClient` · Exports: `from webcompy.rpc impo
 
 JSON-RPC transport dispatching calls over HTTP.
 
-Streams are delivered over SSE; subscriptions are not supported and always raise `RpcError`.
+Uses content-negotiated `application/json` or `WCPB` v1 binary sidecar frames (`application/vnd.webcompy.rpc-frame+bin`) for calls, notifications, and batches. Streams are delivered over SSE (`text/event-stream`) or length-prefixed `WCPB` v1 binary chunks (`application/vnd.webcompy.rpc-stream+bin`); subscriptions are not supported and always raise `RpcError`.
 
 #### Members
 

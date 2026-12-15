@@ -381,3 +381,195 @@ async def test_rpc_ws_client_adaptive_send_and_receive_with_fake_port() -> None:
         client.close()
         _active_di_scope.reset(token)
         scope.dispose()
+
+
+@dataclass(frozen=True)
+class WsSubBinParams:
+    label: str
+    token: bytes | bytearray
+
+
+@pytest.mark.asyncio
+async def test_ws_binary_subscription_params_rejoin_and_type_separation() -> None:
+    from starlette.applications import Starlette
+    from starlette.routing import WebSocketRoute
+
+    ws_sub_bin_params = Subscription("ws_sub_bin_params", WsSubBinParams, WsBinEvent)
+    reg = ProcedureRegistry()
+    seen_starts: list[tuple[str, bytes | bytearray]] = []
+    emit_more = asyncio.Event()
+    produced_three = asyncio.Event()
+
+    @reg.bind(ws_sub_bin_params)
+    async def _sub_params(req: WsSubBinParams) -> AsyncIterator[WsBinEvent]:
+        seen_starts.append((type(req.token).__name__, bytes(req.token)))
+        yield WsBinEvent(seq=0, chunk=bytes(req.token))
+        if len(seen_starts) == 1:
+            await emit_more.wait()
+            yield WsBinEvent(seq=1, chunk=b"\xaa\x01")
+            yield WsBinEvent(seq=2, chunk=b"\xaa\x02")
+            produced_three.set()
+            await asyncio.sleep(5)
+        else:
+            await asyncio.sleep(5)
+
+    app = Starlette(routes=[WebSocketRoute(reg.endpoint_url, create_rpc_ws_endpoint(reg))])
+
+    async def _run_session(frames: list[str | bytes]) -> list[Any]:
+        inbound: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        accepted = asyncio.Event()
+        outbound: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+
+        async def receive() -> dict[str, Any]:
+            return await inbound.get()
+
+        async def send(event: dict[str, Any]) -> None:
+            if event["type"] == "websocket.accept":
+                accepted.set()
+            elif event["type"] == "websocket.send":
+                outbound.put_nowait(event)
+
+        scope: dict[str, Any] = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "scheme": "ws",
+            "path": reg.endpoint_url,
+            "raw_path": reg.endpoint_url.encode(),
+            "query_string": b"",
+            "headers": [],
+            "client": ("127.0.0.1", 12345),
+            "server": ("testserver", 80),
+            "subprotocols": [],
+        }
+        task = asyncio.create_task(app(scope, receive, send))
+        decoded_msgs: list[Any] = []
+        try:
+            inbound.put_nowait({"type": "websocket.connect"})
+            await asyncio.wait_for(accepted.wait(), timeout=2.0)
+            for item in frames:
+                if isinstance(item, bytes):
+                    inbound.put_nowait({"type": "websocket.receive", "bytes": item})
+                else:
+                    inbound.put_nowait({"type": "websocket.receive", "text": item})
+                first = await asyncio.wait_for(outbound.get(), timeout=2.0)
+                decoded_msgs.append(
+                    decode_wcpb(first["bytes"]) if first.get("bytes") is not None else json.loads(first["text"])
+                )
+            for _ in range(10):
+                await asyncio.sleep(0)
+            while not outbound.empty():
+                ev = outbound.get_nowait()
+                decoded_msgs.append(decode_wcpb(ev["bytes"]) if ev.get("bytes") is not None else json.loads(ev["text"]))
+            return decoded_msgs
+        finally:
+            if not task.done():
+                inbound.put_nowait({"type": "websocket.disconnect", "code": 1000})
+            await asyncio.wait_for(task, timeout=2.0)
+
+    b1 = _FrameBuilder()
+    p1, m1 = b1.encode_value(WsSubBinParams(label="a", token=b"\x01\x02"), {})
+    sub1_wire = encode_wcpb(
+        {
+            "jsonrpc": "2.0",
+            "method": "_webcompy.subscribe",
+            "params": {"method": "ws_sub_bin_params", "params": p1, "meta": m1},
+            "id": 1,
+        },
+        b1,
+    )
+    msgs1 = await _run_session([sub1_wire])
+    assert msgs1[0]["result"]["resync_required"] is False
+    assert msgs1[1]["params"]["cursor"] == 1
+    assert msgs1[1]["params"]["data"] == {"seq": 0, "chunk": b"\x01\x02"}
+
+    emit_more.set()
+    await asyncio.wait_for(produced_three.wait(), timeout=2.0)
+
+    b2 = _FrameBuilder()
+    p2, m2 = b2.encode_value(WsSubBinParams(label="a", token=b"\x01\x02"), {})
+    sub2_wire = encode_wcpb(
+        {
+            "jsonrpc": "2.0",
+            "method": "_webcompy.subscribe",
+            "params": {"method": "ws_sub_bin_params", "params": p2, "meta": m2, "last_cursor": 1},
+            "id": 2,
+        },
+        b2,
+    )
+    msgs2 = await _run_session([sub2_wire])
+    assert msgs2[0]["result"]["resync_required"] is False
+    replayed_seqs = [m["params"]["data"]["seq"] for m in msgs2[1:]]
+    assert replayed_seqs == [1, 2]
+    assert len(seen_starts) == 1
+
+    b3 = _FrameBuilder()
+    p3, m3 = b3.encode_value(WsSubBinParams(label="a", token=bytearray(b"\x01\x02")), {})
+    sub3_wire = encode_wcpb(
+        {
+            "jsonrpc": "2.0",
+            "method": "_webcompy.subscribe",
+            "params": {"method": "ws_sub_bin_params", "params": p3, "meta": m3},
+            "id": 3,
+        },
+        b3,
+    )
+    msgs3 = await _run_session([sub3_wire])
+    assert msgs3[0]["result"]["resync_required"] is False
+    assert msgs3[1]["params"]["cursor"] == 1
+    assert len(seen_starts) == 2
+    assert seen_starts[0] == ("bytes", b"\x01\x02")
+    assert seen_starts[1] == ("bytearray", b"\x01\x02")
+
+
+def test_ws_mixed_batch_binary_notify_and_validation() -> None:
+    reg, app, _ = _build_ws_app()
+    client = TestClient(app)
+    with client.websocket_connect(reg.endpoint_url) as ws:
+        b1 = _FrameBuilder()
+        p1, _ = b1.encode_value(WsBinReq(tag="n", payload=b"\x01\x02"), {})
+        ws.send_bytes(
+            encode_wcpb(
+                [
+                    {"jsonrpc": "2.0", "method": "ws_echo_bin", "params": p1},
+                    {"jsonrpc": "2.0", "method": "ws_add_one", "params": {"n": 7}, "id": 1},
+                ],
+                b1,
+            )
+        )
+        assert json.loads(ws.receive_text()) == [{"jsonrpc": "2.0", "result": {"n": 8}, "id": 1}]
+
+        b2 = _FrameBuilder()
+        p2a, _ = b2.encode_value(WsBinReq(tag="n2", payload=b"\x03"), {})
+        p2b, _ = b2.encode_value(WsBinReq(tag="c2", payload=b"\x04\x05"), {})
+        ws.send_bytes(
+            encode_wcpb(
+                [
+                    {"jsonrpc": "2.0", "method": "ws_echo_bin", "params": p2a},
+                    {"jsonrpc": "2.0", "method": "ws_echo_bin", "params": p2b, "id": 2},
+                ],
+                b2,
+            )
+        )
+        decoded = decode_wcpb(ws.receive_bytes())
+        assert len(decoded) == 1
+        assert decoded[0]["id"] == 2
+        assert decoded[0]["result"]["data"] == b"\x04\x05!"
+
+    ws_port = FakeWebSocketPort()
+    scope = DIScope()
+    scope.provide(RPC_REGISTRY_KEY, reg)
+    scope.provide(WEBSOCKET_PORT_KEY, ws_port)
+    token = _active_di_scope.set(scope)
+    try:
+        with pytest.raises(ValueError, match="max_queue"):
+            RpcWsClient(heartbeat_interval=None, max_queue=0)
+        with pytest.raises(ValueError, match="reconnect_base_delay"):
+            RpcWsClient(heartbeat_interval=None, reconnect_base_delay=0)
+        with pytest.raises(ValueError, match="reconnect_max_delay"):
+            RpcWsClient(heartbeat_interval=None, reconnect_max_delay=-1.0)
+        with pytest.raises(ValueError, match="reconnect_max_attempts"):
+            RpcWsClient(heartbeat_interval=None, reconnect_max_attempts=0)
+    finally:
+        _active_di_scope.reset(token)
+        scope.dispose()

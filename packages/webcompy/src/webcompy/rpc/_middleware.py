@@ -63,13 +63,14 @@ class RpcContext:
 class RpcNext(Protocol):
     """Invokes the next middleware layer or the terminal dispatch.
 
-    Calling with only ``ctx`` proceeds normally. Supplying ``response``
-    short-circuits the network round trip: the fragment (a ``dict`` with
-    ``result``/``meta`` members for calls, a ``list`` of such dicts for
-    batches, or a ``FetchStream`` for streaming calls) is normalized and
-    routed through the standard validation path, so schema guarantees hold.
-    Returning from a middleware without calling ``next`` is not supported
-    and raises ``RuntimeError`` instead of bypassing validation.
+    Calling with only ``ctx`` proceeds normally. Supplying ``response`` (or
+    ``stream``) short-circuits the network round trip: the fragment (a
+    ``dict`` with ``result``/``meta`` members for calls, a ``list`` of such
+    dicts for batches, or a ``FetchStream`` or ``ByteFetchStream`` for
+    streaming calls) is normalized and routed through the standard validation
+    path, so schema guarantees hold. Returning from a middleware without calling
+    ``next`` is not supported and raises ``RuntimeError`` instead of bypassing
+    validation.
     """
 
     def __call__(

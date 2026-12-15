@@ -378,8 +378,12 @@ class Subscription[P, E]:
 class RpcHttpClient:
     """JSON-RPC transport dispatching calls over HTTP.
 
-    Streams are delivered over SSE; subscriptions are not supported and
-    always raise :class:`RpcError`.
+    Uses content-negotiated ``application/json`` or ``WCPB`` v1 binary sidecar
+    frames (``application/vnd.webcompy.rpc-frame+bin``) for calls,
+    notifications, and batches. Streams are delivered over SSE
+    (``text/event-stream``) or length-prefixed ``WCPB`` v1 binary chunks
+    (``application/vnd.webcompy.rpc-stream+bin``); subscriptions are not
+    supported and always raise :class:`RpcError`.
     """
 
     def __init__(self) -> None:

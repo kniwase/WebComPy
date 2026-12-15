@@ -140,6 +140,8 @@ class _BrowserByteFetchStream(ByteFetchStream):
                 if self._closed:
                     raise StopAsyncIteration from None
                 raise
+            if self._closed:
+                raise StopAsyncIteration
             if result.done:
                 self._done = True
                 raise StopAsyncIteration

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 from collections.abc import AsyncIterator, Mapping
@@ -53,6 +54,8 @@ class _ServerByteFetchStream(ByteFetchStream):
         self._stream_cm = stream_cm
         self._response = response
         self._iter: AsyncIterator[bytes] | None = response.aiter_bytes()
+        self._release_task: asyncio.Task[None] | None = None
+        self._pending_next: asyncio.Task[bytes] | None = None
 
     async def _release(self) -> None:
         cm = self._stream_cm
@@ -62,22 +65,58 @@ class _ServerByteFetchStream(ByteFetchStream):
             with contextlib.suppress(Exception):
                 await cm.__aexit__(None, None, None)
 
+    def _ensure_release_task(self) -> asyncio.Task[None] | None:
+        if self._release_task is None and self._stream_cm is not None:
+            with contextlib.suppress(RuntimeError):
+                self._release_task = asyncio.get_running_loop().create_task(self._release())
+        return self._release_task
+
     def close(self) -> None:
         if self._closed:
             return
         super().close()
         self._iter = None
+        pending = self._pending_next
+        if pending is not None:
+            self._pending_next = None
+            if not pending.done():
+                pending.cancel()
+        self._ensure_release_task()
 
     async def aclose(self) -> None:
         self.close()
-        await self._release()
+        task = self._release_task
+        if task is not None:
+            try:
+                await task
+            finally:
+                if task.done() and self._release_task is task:
+                    self._release_task = None
+        else:
+            await self._release()
 
     async def __anext__(self) -> bytes:
         if self._closed or self._iter is None:
-            await self._release()
+            await self.aclose()
             raise StopAsyncIteration
+        it = self._iter
+
+        async def _pull() -> bytes:
+            return await it.__anext__()
+
+        next_task: asyncio.Task[bytes] = asyncio.create_task(_pull())
+        self._pending_next = next_task
         try:
-            chunk = await self._iter.__anext__()
+            chunk = await next_task
+        except asyncio.CancelledError:
+            if self._closed:
+                await self.aclose()
+                raise StopAsyncIteration from None
+            if not next_task.done():
+                next_task.cancel()
+                with contextlib.suppress(BaseException):
+                    await next_task
+            raise
         except StopAsyncIteration:
             await self._release()
             raise
@@ -86,6 +125,12 @@ class _ServerByteFetchStream(ByteFetchStream):
             if self._closed:
                 raise StopAsyncIteration from None
             raise
+        finally:
+            if self._pending_next is next_task:
+                self._pending_next = None
+        if self._closed:
+            await self.aclose()
+            raise StopAsyncIteration
         return chunk
 
 

@@ -240,6 +240,8 @@ async def _process_entry(
             result = await entry_executor(info, kwargs, not has_id, _invoke)
         else:
             result = await _invoke(kwargs)
+        if not has_id:
+            return None
         json_result, result_meta = encode_fn(result, registry.meta_encoders)
     except RpcError as err:
         if not has_id:
@@ -250,8 +252,6 @@ async def _process_entry(
         if not has_id:
             return None
         return _error_body(req_id, INTERNAL_ERROR, "Internal error")
-    if not has_id:
-        return None
     body: dict[str, Any] = {"jsonrpc": "2.0", "result": json_result, "id": req_id}
     if result_meta:
         body["meta"] = result_meta

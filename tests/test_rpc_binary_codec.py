@@ -223,3 +223,18 @@ def test_schema_has_binary_detection() -> None:
         lambda s: CustomBlob(bytes.fromhex(str(s))),
     )
     assert not _schema_has_binary(WrapperWithCustom, reg)
+
+
+def test_frame_builder_defers_nonce_for_scalar_values() -> None:
+    builder = _FrameBuilder()
+    assert builder._nonce is None
+    scalar_val, scalar_meta = builder.encode_value({"x": 1, "tags": ["a"]}, {})
+    assert scalar_val == {"x": 1, "tags": ["a"]}
+    assert scalar_meta is None
+    assert builder._nonce is None
+    assert builder.buffers == ()
+
+    bin_val, _ = builder.encode_value({"raw": b"\x01"}, {})
+    assert builder._nonce is not None
+    assert builder.buffers == (b"\x01",)
+    assert isinstance(bin_val["raw"], str)

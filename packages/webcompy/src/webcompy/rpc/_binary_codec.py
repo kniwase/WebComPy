@@ -59,8 +59,8 @@ class _FrameBuilder:
     """Accumulator extracting binary leaves and finalizing outer JSON-RPC frames."""
 
     def __init__(self) -> None:
-        self._nonce = secrets.token_hex(16)
-        self._marker_prefix = f"\x00__wcp_bin_{self._nonce}_"
+        self._nonce: str | None = None
+        self._marker_prefix = ""
         self._buffers: list[bytes] = []
         self._markers: dict[str, tuple[int, str]] = {}
 
@@ -70,6 +70,9 @@ class _FrameBuilder:
         return tuple(self._buffers)
 
     def _next_marker(self, data: bytes, kind: str) -> str:
+        if self._nonce is None:
+            self._nonce = secrets.token_hex(16)
+            self._marker_prefix = f"\x00__wcp_bin_{self._nonce}_"
         idx = len(self._buffers)
         self._buffers.append(data)
         marker = f"{self._marker_prefix}{idx}__"

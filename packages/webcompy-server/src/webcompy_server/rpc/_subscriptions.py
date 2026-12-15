@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import hashlib
 import itertools
 import json
 import logging
@@ -12,6 +14,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from webcompy.di._scope import DIScope
+from webcompy.hydration._transfer_meta import _escape_token, encode_with_meta
 from webcompy.rpc._binary_codec import _FrameBuilder, encode_wcpb
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _decode_params, _error_body, _ParamError
@@ -34,6 +37,37 @@ _STREAM_IDLE_TIMEOUT = 60.0
 
 _sub_counter = itertools.count(1)
 _conn_counter = itertools.count(1)
+
+
+def _normalize_binary_params(value: Any, path: str, bin_meta: dict[str, str]) -> Any:
+    if isinstance(value, bytes):
+        bin_meta[path] = "bytes"
+        return base64.b64encode(value).decode("ascii")
+    if isinstance(value, bytearray):
+        bin_meta[path] = "bytearray"
+        return base64.b64encode(bytes(value)).decode("ascii")
+    if isinstance(value, dict):
+        return {k: _normalize_binary_params(v, f"{path}/{_escape_token(str(k))}", bin_meta) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_binary_params(v, f"{path}/{i}", bin_meta) for i, v in enumerate(value)]
+    return value
+
+
+def _canonical_params_key(raw_params: Any, meta: dict[str, Any] | None) -> str:
+    binary_meta: dict[str, str] = {}
+    normalized_params = _normalize_binary_params(raw_params, "", binary_meta)
+    canonical_params, extra_meta = encode_with_meta(normalized_params)
+    merged_meta: dict[str, Any] = {}
+    if meta:
+        merged_meta.update(meta)
+    if extra_meta:
+        merged_meta.update(extra_meta)
+    if binary_meta:
+        merged_meta.update(binary_meta)
+    if not merged_meta:
+        return json.dumps(canonical_params, sort_keys=True)
+    encoded = json.dumps([canonical_params, merged_meta], sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"meta:{hashlib.sha256(encoded).hexdigest()}"
 
 
 def _event_frame(sub_id: str, cursor: int, data: Any, meta: dict[str, str] | None) -> dict[str, Any]:
@@ -316,7 +350,7 @@ class SubscriptionHub:
                     conn.send(_error_body(req_id, INTERNAL_ERROR, "Internal error"))
                     return
 
-            params_key = json.dumps(raw_params, sort_keys=True)
+            params_key = _canonical_params_key(raw_params, meta)
             stream_key = (method, params_key, partition_token)
             stream = self._streams.get(stream_key)
             if stream is not None and stream.source_task is not None and stream.source_task.done():

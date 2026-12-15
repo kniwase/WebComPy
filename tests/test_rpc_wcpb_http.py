@@ -321,3 +321,79 @@ async def test_http_binary_stream_prestream_json_error_raises_rpc_error() -> Non
                 await stream.__anext__()
     finally:
         await fetch_port.close()
+
+
+@pytest.mark.asyncio
+async def test_http_wcpb_request_with_json_accept_returns_json_base64() -> None:
+    from webcompy.rpc import encode_wcpb
+
+    reg, app, _ = _build_registry_and_app()
+    builder = _FrameBuilder()
+    params_val, params_meta = builder.encode_value(BinaryReq(name="w", payload=b"\x01\x02\x03"), {})
+    wire_req = encode_wcpb(
+        {"jsonrpc": "2.0", "method": "echo_bytes", "params": params_val, "meta": params_meta, "id": 11},
+        builder,
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        res = await http_client.post(
+            reg.endpoint_url,
+            content=wire_req,
+            headers={"Content-Type": WCPB_FRAME_MEDIA_TYPE, "Accept": "application/json"},
+        )
+        assert res.status_code == 200
+        assert res.headers["content-type"].startswith("application/json")
+        body = res.json()
+        assert body["id"] == 11
+        assert body["result"]["name"] == "w"
+        assert body["meta"]["/data"] == "bytes"
+
+
+@pytest.mark.asyncio
+async def test_http_mixed_batch_with_binary_returning_notification() -> None:
+    from webcompy.rpc import encode_wcpb
+
+    reg, app, _ = _build_registry_and_app()
+    b1 = _FrameBuilder()
+    p1, _ = b1.encode_value(BinaryReq(name="n", payload=b"\x01\x02"), {})
+    notify_scalar_wire = encode_wcpb(
+        [
+            {"jsonrpc": "2.0", "method": "echo_bytes", "params": p1},
+            {"jsonrpc": "2.0", "method": "add_one", "params": {"x": 10}, "id": 1},
+        ],
+        b1,
+    )
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        res_scalar = await http_client.post(
+            reg.endpoint_url,
+            content=notify_scalar_wire,
+            headers={"Content-Type": WCPB_FRAME_MEDIA_TYPE, "Accept": f"{WCPB_FRAME_MEDIA_TYPE}, application/json"},
+        )
+        assert res_scalar.status_code == 200
+        assert res_scalar.headers["content-type"].startswith("application/json")
+        assert res_scalar.json() == [{"jsonrpc": "2.0", "result": {"y": 11}, "id": 1}]
+
+        b2 = _FrameBuilder()
+        p2a, _ = b2.encode_value(BinaryReq(name="n2", payload=b"\x03"), {})
+        p2b, _ = b2.encode_value(BinaryReq(name="c2", payload=b"\x04\x05"), {})
+        notify_bin_wire = encode_wcpb(
+            [
+                {"jsonrpc": "2.0", "method": "echo_bytes", "params": p2a},
+                {"jsonrpc": "2.0", "method": "echo_bytes", "params": p2b, "id": 2},
+            ],
+            b2,
+        )
+        res_bin = await http_client.post(
+            reg.endpoint_url,
+            content=notify_bin_wire,
+            headers={"Content-Type": WCPB_FRAME_MEDIA_TYPE, "Accept": f"{WCPB_FRAME_MEDIA_TYPE}, application/json"},
+        )
+        assert res_bin.status_code == 200
+        assert res_bin.headers["content-type"] == WCPB_FRAME_MEDIA_TYPE
+        decoded = decode_wcpb(res_bin.content)
+        assert len(decoded) == 1
+        assert decoded[0]["id"] == 2
+        assert decoded[0]["result"]["name"] == "c2"
+        assert decoded[0]["result"]["data"] == b"\x04\x05!"

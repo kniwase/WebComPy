@@ -323,3 +323,57 @@ async def test_fetch_middleware_wraps_stream_bytes_and_fake_ports() -> None:
     conn.send("hi")
     conn.send(b"\x01\x02")
     assert ws_port.sent_frames("/ws") == ["hi", b"\x01\x02"]
+
+
+@pytest.mark.asyncio
+async def test_server_byte_fetch_stream_sync_close_releases_and_stops_pending_anext() -> None:
+    import asyncio
+    from collections.abc import AsyncIterator
+
+    from webcompy_server.ports._fetch import _ServerByteFetchStream
+
+    released = asyncio.Event()
+    gate = asyncio.Event()
+
+    class _FakeCM:
+        async def __aexit__(self, *_args: Any) -> None:
+            released.set()
+
+    class _FakeResponse:
+        async def aiter_bytes(self) -> AsyncIterator[bytes]:
+            yield b"first"
+            await gate.wait()
+            yield b"never"
+
+    stream = _ServerByteFetchStream(200, {}, True, _FakeCM(), _FakeResponse())  # type: ignore[arg-type]
+    assert await stream.__anext__() == b"first"
+
+    pending = asyncio.create_task(stream.__anext__())
+    await asyncio.sleep(0)
+    stream.close()
+
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(pending, timeout=1.0)
+    await asyncio.sleep(0)
+    assert released.is_set()
+
+    async def blocking_asgi(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", WCPB_STREAM_MEDIA_TYPE.encode("ascii"))],
+            }
+        )
+        await send({"type": "http.response.body", "body": b"\x01\x02", "more_body": True})
+        await send({"type": "http.response.body", "body": b"\x03\x04", "more_body": False})
+
+    port = ServerFetchPort()
+    port.configure(blocking_asgi)
+    try:
+        byte_stream = await port.stream_bytes("/s", method="POST", body=b"req")
+        byte_stream.close()
+        with pytest.raises(StopAsyncIteration):
+            await byte_stream.__anext__()
+    finally:
+        await port.close()

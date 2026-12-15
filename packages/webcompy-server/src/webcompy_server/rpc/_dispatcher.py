@@ -484,7 +484,7 @@ class _DispatcherASGIApp:
         request_scope.provide(RpcRequestContext, req_ctx)
         request_scope.provide(RpcResponseMeta, res_meta)
         executor = _make_entry_executor(request_scope, req_ctx, res_meta, middlewares)
-        wants_wcpb_frame = WCPB_FRAME_MEDIA_TYPE in accept_types or req_media_type == WCPB_FRAME_MEDIA_TYPE
+        wants_wcpb_frame = WCPB_FRAME_MEDIA_TYPE in accept_types
         res_builder = _FrameBuilder() if wants_wcpb_frame else None
         try:
             response = await dispatch_payload(
@@ -529,8 +529,10 @@ def create_dispatcher_app(
     The returned app is usable directly as an ASGI application or as the
     endpoint of a Starlette ``Route`` (which dispatches to class-based ASGI
     apps verbatim). It serves ordinary JSON-RPC responses as ``application/json``
-    and single ``"stream": true`` calls to streaming procedures as
-    ``text/event-stream``.
+    or content-negotiated ``application/vnd.webcompy.rpc-frame+bin`` when
+    binary buffers are present, and single ``"stream": true`` calls to
+    streaming procedures as ``text/event-stream`` or
+    ``application/vnd.webcompy.rpc-stream+bin``.
 
     Args:
         registry: Procedure registry serving the dispatched calls.
