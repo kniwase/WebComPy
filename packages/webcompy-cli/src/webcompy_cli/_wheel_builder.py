@@ -109,7 +109,10 @@ def _collect_package_files(
     packages: list[str],
     package_data: dict[str, list[str]] | None = None,
     exclude_rel_prefixes: Iterable[str] | None = None,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> list[tuple[pathlib.Path, str]]:
+    from webcompy_cli._secret_guard import assert_no_forbidden_archive_paths
+
     files: list[tuple[pathlib.Path, str]] = []
     parent = package_dir.parent
     seen: set[str] = set()
@@ -156,7 +159,12 @@ def _collect_package_files(
                         if arc_path not in seen:
                             seen.add(arc_path)
                             files.append((filepath, arc_path))
-    return sorted(files, key=lambda item: item[1])
+    sorted_files = sorted(files, key=lambda item: item[1])
+    assert_no_forbidden_archive_paths(
+        (arc_path for _, arc_path in sorted_files),
+        allow_patterns=allow_secret_like_files,
+    )
+    return sorted_files
 
 
 def _sha256_b64(data: bytes) -> str:
@@ -394,6 +402,7 @@ def _collect_multi_package_payload(
     extra_files: Sequence[tuple[str, bytes]] | None = None,
     exclude_target_name: str | None = None,
     exclude_rel_prefixes: Iterable[str] | None = None,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> tuple[list[tuple[str, bytes]], set[str]]:
     """Collect deduplicated payload bytes and top-level names across multiple packages.
 
@@ -411,6 +420,8 @@ def _collect_multi_package_payload(
             scoped; when ``None``, no prefix exclusion is applied.
         exclude_rel_prefixes: Optional package-relative directory prefixes to
             exclude when traversing ``exclude_target_name``.
+        allow_secret_like_files: Optional pinpoint opt-out patterns permitting
+            non-secret files matching default secret patterns.
 
     Returns:
         Tuple of ``(payload_entries, top_levels)`` where ``payload_entries`` is
@@ -418,6 +429,8 @@ def _collect_multi_package_payload(
         the set of discovered top-level package names.
 
     """
+    from webcompy_cli._secret_guard import assert_no_forbidden_archive_paths
+
     top_levels: set[str] = set()
     payload_entries: list[tuple[str, bytes]] = []
     seen: set[str] = set()
@@ -449,7 +462,13 @@ def _collect_multi_package_payload(
             exclude_rel_prefixes if exclude_target_name is not None and pkg_name == exclude_target_name else None
         )
         packages = _discover_packages(pkg_dir, exclude_rel_prefixes=rel_excludes)
-        files = _collect_package_files(pkg_dir, packages, package_data, exclude_rel_prefixes=rel_excludes)
+        files = _collect_package_files(
+            pkg_dir,
+            packages,
+            package_data,
+            exclude_rel_prefixes=rel_excludes,
+            allow_secret_like_files=allow_secret_like_files,
+        )
         for filepath, arc_path in files:
             if arc_path not in seen:
                 seen.add(arc_path)
@@ -464,6 +483,10 @@ def _collect_multi_package_payload(
                 payload_entries.append((arc_path, content))
 
     payload_entries.sort(key=lambda item: item[0])
+    assert_no_forbidden_archive_paths(
+        (arc_path for arc_path, _ in payload_entries),
+        allow_patterns=allow_secret_like_files,
+    )
     return payload_entries, top_levels
 
 
@@ -509,6 +532,7 @@ def make_wheel(
     dest: pathlib.Path,
     version: str,
     package_data: dict[str, list[str]] | None = None,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> pathlib.Path:
     """Build a PEP 427 wheel for a single package with an explicit version.
 
@@ -519,13 +543,20 @@ def make_wheel(
         version: Distribution version string embedded in metadata and filename.
         package_data: Optional mapping of dotted package names to glob patterns
             of additional data files to include.
+        allow_secret_like_files: Optional pinpoint opt-out patterns permitting
+            non-secret files matching default secret patterns.
 
     Returns:
         Path to the created ``.whl`` file.
 
     """
     packages = _discover_packages(package_dir)
-    files = _collect_package_files(package_dir, packages, package_data)
+    files = _collect_package_files(
+        package_dir,
+        packages,
+        package_data,
+        allow_secret_like_files=allow_secret_like_files,
+    )
     payload_entries = [(arc_path, filepath.read_bytes()) for filepath, arc_path in files]
     top_levels = {pkg.split(".")[0] for pkg in packages}
     wheel_path = dest / get_wheel_filename(name, version)
@@ -539,6 +570,7 @@ def make_bundled_wheel(
     version: str,
     package_data: dict[str, list[str]] | None = None,
     extra_files: list[tuple[str, bytes]] | None = None,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> pathlib.Path:
     """Build a PEP 427 wheel bundling multiple packages and extra files.
 
@@ -549,6 +581,8 @@ def make_bundled_wheel(
         version: Distribution version string embedded in metadata and filename.
         package_data: Optional mapping of dotted package names to data globs.
         extra_files: Optional ``(archive_path, raw_bytes)`` entries to bundle.
+        allow_secret_like_files: Optional pinpoint opt-out patterns permitting
+            non-secret files matching default secret patterns.
 
     Returns:
         Path to the created ``.whl`` file.
@@ -558,6 +592,7 @@ def make_bundled_wheel(
         package_dirs,
         package_data=package_data,
         extra_files=extra_files,
+        allow_secret_like_files=allow_secret_like_files,
     )
     wheel_path = dest / get_wheel_filename(name, version)
     return _write_wheel_archive(wheel_path, name, version, payload_entries, top_levels)
@@ -571,6 +606,7 @@ def make_webcompy_app_package(
     bundled_deps: list[tuple[str, pathlib.Path]] | None = None,
     skip_webcompy: bool = False,
     exclude_rel_prefixes: Iterable[str] | None = None,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> pathlib.Path:
     """Build a content-hashed application wheel for browser deployment.
 
@@ -585,6 +621,8 @@ def make_webcompy_app_package(
         skip_webcompy: When ``True``, omit the core ``webcompy`` package (split mode).
         exclude_rel_prefixes: Optional app-package-relative directory prefixes to
             exclude from package discovery and file collection.
+        allow_secret_like_files: Optional pinpoint opt-out patterns permitting
+            non-secret files matching default secret patterns.
 
     Returns:
         Path to the created ``{app}-0+sha.<hash8>-py3-none-any.whl`` file.
@@ -604,6 +642,7 @@ def make_webcompy_app_package(
         package_dirs,
         exclude_target_name=app_name,
         exclude_rel_prefixes=exclude_rel_prefixes,
+        allow_secret_like_files=allow_secret_like_files,
     )
     digest = _compute_canonical_wheel_hash(
         _normalize_name(app_name),
@@ -656,6 +695,7 @@ def make_webcompy_app_zip(
     bundled_deps: list[tuple[str, pathlib.Path]] | None = None,
     skip_webcompy: bool = False,
     exclude_rel_prefixes: Iterable[str] | None = None,
+    allow_secret_like_files: Sequence[str] = (),
 ) -> pathlib.Path:
     """Build a deterministic content-hashed ``.zip`` archive for browser ``files`` boot.
 
@@ -671,6 +711,8 @@ def make_webcompy_app_zip(
         skip_webcompy: When ``True``, omit the core ``webcompy`` package (split mode).
         exclude_rel_prefixes: Optional app-package-relative directory prefixes to
             exclude from package discovery and file collection.
+        allow_secret_like_files: Optional pinpoint opt-out patterns permitting
+            non-secret files matching default secret patterns.
 
     Returns:
         Path to the created ``{app}-0+sha.<hash8>.zip`` file.
@@ -690,6 +732,7 @@ def make_webcompy_app_zip(
         package_dirs,
         exclude_target_name=app_name,
         exclude_rel_prefixes=exclude_rel_prefixes,
+        allow_secret_like_files=allow_secret_like_files,
     )
     digest = _compute_canonical_zip_hash(_normalize_name(app_name), payload_entries)
     hash_version = f"0+sha.{digest}"
@@ -701,6 +744,7 @@ def make_worker_deps_zip(
     dest: pathlib.Path,
     worker_slug: str,
     bundled_deps: Sequence[tuple[str, pathlib.Path]],
+    allow_secret_like_files: Sequence[str] = (),
 ) -> pathlib.Path | None:
     """Build a deterministic content-hashed ``.zip`` archive for worker dependencies.
 
@@ -709,6 +753,8 @@ def make_worker_deps_zip(
         worker_slug: Sanitized worker identifier used in the archive name prefix.
         bundled_deps: Pure-Python dependency directories as ``(name, path)``
             pairs scoped strictly to the worker.
+        allow_secret_like_files: Optional pinpoint opt-out patterns permitting
+            non-secret files matching default secret patterns.
 
     Returns:
         Path to the created ``worker_{slug}_deps-0+sha.<hash8>.zip`` file, or
@@ -717,7 +763,10 @@ def make_worker_deps_zip(
     """
     if not bundled_deps:
         return None
-    payload_entries, _ = _collect_multi_package_payload(bundled_deps)
+    payload_entries, _ = _collect_multi_package_payload(
+        bundled_deps,
+        allow_secret_like_files=allow_secret_like_files,
+    )
     if not payload_entries:
         return None
     dist_name = f"worker_{_normalize_name(worker_slug)}_deps"

@@ -1711,6 +1711,34 @@ Callers that construct signals_data by hand should run `decode()` on each value 
 - `component`: Component instance exposing `__signal_members__`; values are assigned to the signals found there.
 - `signals_data`: Mapping of signal attribute names to already-decoded values. `None` or empty skips restoration entirely.
 
+### RpcTestContextHandle
+
+```python
+class RpcTestContextHandle:
+    request: RpcRequestContext
+    response: RpcResponseMeta
+    scope: DIScope
+    exit_stack: contextlib.AsyncExitStack
+```
+
+Key: `webcompy_testing._rpc:RpcTestContextHandle` · Exports: `from webcompy_testing import RpcTestContextHandle`
+
+Inspection handle yielded by `test_rpc_context`.
+
+**Args:**
+
+- `request`: Active `RpcRequestContext` provided in `scope`.
+- `response`: Active `RpcResponseMeta` provided in `scope`.
+- `scope`: Active child `DIScope` for the test call.
+- `exit_stack`: Active `contextlib.AsyncExitStack` provided in `scope`.
+
+**Attributes:**
+
+- `request`: Active `RpcRequestContext`.
+- `response`: Active `RpcResponseMeta`.
+- `scope`: Active child `DIScope`.
+- `exit_stack`: Active `contextlib.AsyncExitStack`.
+
 ### run_sync
 
 ```python
@@ -1726,6 +1754,43 @@ Run a coroutine, handling nested event loops from pytest-asyncio.
 - `coro`: Coroutine to execute.
 
 **Returns:** The coroutine's result.
+
+### test_rpc_context
+
+```python
+def test_rpc_context(
+    *,
+    transport: RpcTransportKind = 'in_process',
+    path: str = '/_webcompy-rpc',
+    headers: Mapping[str, str] | None = None,
+    cookies: Mapping[str, str] | None = None,
+    query_params: Mapping[str, Sequence[str] | str] | None = None,
+    client: tuple[str, int] | None = None,
+    asgi_state: Mapping[str, Any] | None = None,
+    providers: Mapping[object, Any] | None = None,
+    parent_scope: DIScope | None = None,
+) -> _RpcTestContextManager
+```
+
+Key: `webcompy_testing._rpc:test_rpc_context` · Exports: `from webcompy_testing import test_rpc_context`
+
+Create a sync/async context manager for browserless server RPC unit tests.
+
+Enters an isolated child `DIScope` providing `RpcRequestContext`, `RpcResponseMeta`, `contextlib.AsyncExitStack`, and optional `providers`. Exiting via `async with` awaits `exit_stack.aclose()` while the scope is active before calling `scope.dispose()`.
+
+**Args:**
+
+- `transport`: Transport kind literal. Defaults to `"in_process"`.
+- `path`: Request URL path. Defaults to `"/_webcompy-rpc"`.
+- `headers`: Optional request headers mapping.
+- `cookies`: Optional request cookies mapping.
+- `query_params`: Optional query parameters mapping (single strings or sequences of strings).
+- `client`: Optional remote `(host, port)` tuple.
+- `asgi_state`: Optional upstream ASGI `scope["state"]` mapping.
+- `providers`: Optional extra DI providers registered in the child scope.
+- `parent_scope`: Optional parent `DIScope` (e.g. a server scope).
+
+**Returns:** A dual sync/async context manager yielding `RpcTestContextHandle`.
 
 ### TestRenderer
 

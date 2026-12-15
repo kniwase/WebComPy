@@ -15,6 +15,8 @@ from webcompy.router import Router
 from webcompy.utils import ENVIRONMENT, is_live_client
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from webcompy.app._render_context import RenderContext
     from webcompy.app.styles import PrePaintStyle
     from webcompy.rpc._registry import ProcedureRegistry
@@ -201,6 +203,7 @@ class WebComPyApp:
         *,
         initial_theme: Any = None,
         cookie_header: str | None = None,
+        request_headers: Mapping[str, str] | None = None,
     ) -> RenderContext:
         """Create a render context and make it the active one for this application.
 
@@ -209,6 +212,8 @@ class WebComPyApp:
             initial_theme: Initial theme override for the created context.
             cookie_header: Raw ``Cookie`` header value used to resolve the
                 initial theme.
+            request_headers: Optional incoming HTTP request headers to forward
+                on self-site SSR fetches.
 
         Returns:
             The newly created render context.
@@ -222,6 +227,7 @@ class WebComPyApp:
             path,
             initial_theme=initial_theme,
             cookie_header=cookie_header,
+            request_headers=request_headers,
         )
         self._render_context_cv.set(ctx)
         return ctx

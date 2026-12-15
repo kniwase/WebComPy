@@ -38,7 +38,7 @@ from webcompy.utils import ENVIRONMENT, is_live_client
 from webcompy.utils._environment import _live_client_cv, _set_live_client_fallback
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from webcompy.app._app import WebComPyApp
     from webcompy.app._root_component import AppDocumentRoot
@@ -73,6 +73,8 @@ class RenderContext(ABC):
         initial_theme: Initial theme override.
         cookie_header: Raw ``Cookie`` header used to resolve the initial
             theme.
+        request_headers: Optional incoming HTTP request headers to forward
+            on self-site SSR fetches.
 
     Attributes:
         hydration_report: Hydration mismatch records collected during
@@ -117,6 +119,7 @@ class RenderContext(ABC):
         *,
         initial_theme: Any = None,
         cookie_header: str | None = None,
+        request_headers: Mapping[str, str] | None = None,
     ) -> None:
         self._app = app
         self._config = app._config
@@ -141,6 +144,7 @@ class RenderContext(ABC):
         self._live_client_token: Any = None
         self._initial_theme = initial_theme
         self._cookie_header = cookie_header or ""
+        self._request_headers: dict[str, str] = dict(request_headers) if request_headers else {}
 
         app._record_phase("init_start")
 

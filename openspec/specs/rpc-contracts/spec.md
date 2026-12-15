@@ -49,18 +49,25 @@ The framework SHALL provide a `StreamingProcedure` contract class declaring a st
 
 ### Requirement: Subscription contracts shall declare a shared infinite event stream
 
-The framework SHALL provide a `Subscription` contract class declaring a subscription procedure (per the `rpc-websocket` capability) and its parameter and event types. `Subscription(name, params_type, event_type, replay_size=256)` SHALL store `replay_size` (default 256, `int` greater than or equal to 1, `bool` rejected) and `bind` SHALL flow it to the subscription's replay buffer. `params_type` SHALL be a dataclass type, as for `Procedure`. `subscription_contract(transport, params)` SHALL invoke `transport.subscribe(name, params, event_type=event_type)` and SHALL return an `RpcSubscription[E]` where `E` is the declared event type. The returned handle SHALL retain the cursor/rejoin/resync semantics of `rpc-websocket`.
+`Subscription(name, params_type, event_type, replay_size=256, *, scope="shared", partition_key=None)` SHALL validate dataclass `params_type`, `replay_size >= 1` (`bool` rejected), `scope` in `("shared", "connection")`, and `partition_key` as `None` or callable, raising `ValueError` when `scope="connection"` is combined with `partition_key`. Calling `subscription(transport, params)` SHALL invoke `transport.subscribe(name, params, event_type=event_type)` and return `RpcSubscription[E]`.
 
 #### Scenario: replay_size declared on the contract
 
 - **WHEN** `ticker = Subscription("ticker", TickerParams, Tick, replay_size=10)` is constructed
-- **THEN** the contract SHALL store `replay_size=10`
+- **THEN** the contract SHALL store `replay_size=10`, `scope="shared"`, and `partition_key=None`
 - **AND** binding it SHALL create a subscription buffer of size 10
 
 #### Scenario: Subscription through a contract
 
 - **WHEN** `ticker = Subscription("ticker", TickerParams, Tick)` and `sub = ticker(client, TickerParams("a"))` is evaluated with a conforming transport
 - **THEN** `sub` SHALL be an `RpcSubscription[Tick]` produced by `client.subscribe("ticker", TickerParams("a"), event_type=Tick)`
+
+#### Scenario: Declaring connection-scoped or partitioned Subscription contracts
+
+- **WHEN** `priv = Subscription("inbox", InboxParams, Msg, scope="connection")` and `part = Subscription("feed", FeedParams, Item, partition_key=get_tenant)` are constructed
+- **THEN** `priv.scope` SHALL be `"connection"` and `part.partition_key` SHALL be `get_tenant`
+- **WHEN** `Subscription("bad", InboxParams, Msg, scope="connection", partition_key=get_tenant)` is constructed
+- **THEN** `ValueError` SHALL be raised rejecting the contradictory combination
 
 ### Requirement: notify shall send RpcCalls as fire-and-forget notifications
 
@@ -197,13 +204,7 @@ The framework SHALL provide an `RpcCall[P, R]` class (importable from `webcompy.
 
 ### Requirement: bind shall register contract implementations with signature validation
 
-`ProcedureRegistry` SHALL provide a single `bind(contract, impl)` method that registers the implementation for a `Procedure`, `StreamingProcedure`, or `Subscription` contract, auto-dispatching on the contract kind. Calling `bind(contract)` without an implementation SHALL return a decorator that registers the decorated function. At registration, the implementation's signature SHALL be validated against the contract and any mismatch SHALL raise an error identifying the offending declaration:
-
-- A `Procedure` implementation SHALL NOT be a generator function, SHALL take exactly one parameter whose annotation equals the contract's `params_type`, and SHALL have a return annotation equal to the contract's `result_type`. Non-generator functions with iterable return annotations SHALL be rejected.
-- A `StreamingProcedure` implementation SHALL be a generator function with a subscripted iterable return annotation (per `rpc-streaming` detection) whose element type equals the contract's `result_type`.
-- A `Subscription` implementation SHALL be an async generator function whose return annotation is a subscripted `AsyncIterator[T]` (or `AsyncGenerator[T, None]`) with `T` equal to the contract's `event_type`. Unannotated, unsubscripted, and mismatched element types SHALL be rejected.
-
-For `Subscription`, the registry SHALL use `replay_size` from the contract (default 256) for the replay buffer. Name collisions and reserved `_webcompy.*` names SHALL be rejected as before. The registry SHALL continue to derive procedure metadata from the implementation's own annotations, which validation guarantees agree with the contract.
+`ProcedureRegistry.bind(contract, impl=None, *, partition_key=None)` SHALL register (or return a decorator for) `Procedure`, `StreamingProcedure`, or `Subscription` implementations, requiring a single parameter matching `params_type`, non-generator return `result_type` for `Procedure`, generator element `result_type` for `StreamingProcedure`, and async-generator `AsyncIterator[T]`/`AsyncGenerator[T, None]` matching `event_type` for `Subscription`, flowing `replay_size`, `scope`, and `partition_key` to `SubscriptionInfo`.
 
 #### Scenario: bind registers a matching implementation
 
@@ -244,6 +245,13 @@ For `Subscription`, the registry SHALL use `replay_size` from the contract (defa
 
 - **WHEN** `@app.rpc.bind(produce)` decorates an async generator function matching the contract
 - **THEN** the function SHALL be registered exactly as with the two-argument form
+
+#### Scenario: Server-side partition_key supplied at bind time keeps shared contract module pure
+
+- **WHEN** a shared schema module declares `feed = Subscription("feed", FeedParams, FeedEvent)` without importing server auth logic and the server binds `@app.rpc.bind(feed, partition_key=resolve_tenant)`
+- **THEN** `app.rpc.get_subscription("feed").partition_key` SHALL be `resolve_tenant`
+- **WHEN** `app.rpc.bind(add, _add, partition_key=resolve_tenant)` or `app.rpc.bind(conn_sub, _sub, partition_key=resolve_tenant)` (where `conn_sub.scope == "connection"`) is called
+- **THEN** `WebComPyException` SHALL be raised
 
 ### Requirement: Contract schema modules shall import only client-safe core
 

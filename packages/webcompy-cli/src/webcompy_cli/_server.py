@@ -79,6 +79,15 @@ class _ServingApp:
         self.needs_hash_prerender = needs_hash_prerender
 
 
+def _resolve_server_plugins(plugins_input: Any) -> tuple[Any, ...]:
+    if not plugins_input:
+        return ()
+    resolved: Any = plugins_input() if callable(plugins_input) else plugins_input
+    if not resolved:
+        return ()
+    return tuple(resolved)
+
+
 def create_asgi_app(
     app: WebComPyApp,
     build_config: WebComPyBuildConfig,
@@ -118,6 +127,7 @@ def create_asgi_app(
             or if manifest/mount/route validation fails.
 
     """
+    server_plugins = _resolve_server_plugins(build_config.server.plugins)
     if prebuilt_dir is not None:
         if mode == "dev":
             raise WebComPyException("Cannot use mode='dev' with prebuilt_dir; prebuilt artifacts require mode='prod'.")
@@ -129,6 +139,7 @@ def create_asgi_app(
             mounts=build_config.server.mounts,
             static_routes=None,
             serve_assets=serve_assets,
+            server_plugins=server_plugins,
         )
         return _ServingApp(
             asgi=asgi,
@@ -222,9 +233,19 @@ def create_asgi_app(
                 Route(f"{static_url_prefix}/{runtime_prefix}/{{filename:path}}", send_runtime_asset)
             )
 
+    from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
     static_file_routes: list[Route] = []
     static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
-    static_relative_paths = get_static_files(static_files_dir)
+    static_allow = adapt_allow_patterns_for_subdir(
+        build_config.allow_secret_like_files,
+        build_config.app_package_path,
+        static_files_dir,
+    )
+    static_relative_paths = get_static_files(
+        static_files_dir,
+        allow_secret_like_files=static_allow,
+    )
     for relative_path in static_relative_paths:
         static_file = static_files_dir / relative_path
         if (media_type := mimetypes.guess_type(str(static_file))[0]) is None:
@@ -423,6 +444,7 @@ def create_asgi_app(
         serve_prerendered=False,
         include_html_catchall=True,
         configure_fetch=True,
+        server_plugins=server_plugins,
     )
 
     return _ServingApp(

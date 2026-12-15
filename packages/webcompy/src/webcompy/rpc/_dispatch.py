@@ -161,12 +161,23 @@ def _ensure_async_iter(generator: Any) -> AsyncGenerator[Any, None]:
     return _wrap()
 
 
+EntryExecutor: TypeAlias = Callable[
+    [ProcedureInfo, dict[str, Any], bool, Callable[[dict[str, Any]], Awaitable[Any]]],
+    Awaitable[Any],
+]
+StreamExecutor: TypeAlias = Callable[
+    [_StreamCall, Callable[[dict[str, Any]], Awaitable[None]]],
+    Awaitable[None],
+]
+
+
 async def _process_entry(
     entry: Any,
     registry: ProcedureRegistry,
     *,
     in_batch: bool = False,
     result_encoder: ResultEncoder | None = None,
+    entry_executor: EntryExecutor | None = None,
 ) -> dict[str, Any] | None:
     if not isinstance(entry, dict):
         return _error_body(None, INVALID_REQUEST, "Invalid Request")
@@ -217,11 +228,23 @@ async def _process_entry(
             return None
         return _error_body(req_id, INVALID_PARAMS, "Invalid params", str(err))
     encode_fn = result_encoder or _default_result_encoder
-    try:
-        result = info.func(**kwargs)
+
+    async def _invoke(call_kwargs: dict[str, Any]) -> Any:
+        res = info.func(**call_kwargs)
         if info.is_async:
-            result = await result
+            res = await res
+        return res
+
+    try:
+        if entry_executor is not None:
+            result = await entry_executor(info, kwargs, not has_id, _invoke)
+        else:
+            result = await _invoke(kwargs)
         json_result, result_meta = encode_fn(result, registry.meta_encoders)
+    except RpcError as err:
+        if not has_id:
+            return None
+        return _error_body(req_id, err.code, err.message, err.data)
     except Exception:
         _logger.exception("RPC procedure %r failed", method)
         if not has_id:
@@ -240,6 +263,7 @@ async def dispatch_payload(
     registry: ProcedureRegistry,
     *,
     result_encoder: ResultEncoder | None = None,
+    entry_executor: EntryExecutor | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]] | None:
     """Dispatch a parsed JSON-RPC payload without transport coupling.
 
@@ -248,6 +272,8 @@ async def dispatch_payload(
         registry: Procedure registry resolving method names to handlers.
         result_encoder: Optional encoder replacing ``encode_with_meta`` for
             outgoing procedure results.
+        entry_executor: Optional wrapper invoked around each validated
+            procedure call for DI scope or middleware integration.
 
     Returns:
         The JSON-RPC response object, list of responses, or ``None`` if no
@@ -260,12 +286,24 @@ async def dispatch_payload(
         responses = [
             response
             for response in [
-                await _process_entry(entry, registry, in_batch=True, result_encoder=result_encoder) for entry in payload
+                await _process_entry(
+                    entry,
+                    registry,
+                    in_batch=True,
+                    result_encoder=result_encoder,
+                    entry_executor=entry_executor,
+                )
+                for entry in payload
             ]
             if response is not None
         ]
         return responses or None
-    return await _process_entry(payload, registry, result_encoder=result_encoder)
+    return await _process_entry(
+        payload,
+        registry,
+        result_encoder=result_encoder,
+        entry_executor=entry_executor,
+    )
 
 
 async def _maybe_await(value: Any) -> Any:
@@ -282,6 +320,7 @@ async def run_stream_call(
     on_done: Callable[[], Awaitable[None] | None],
     on_error: Callable[[int, str, Any, bool], Awaitable[None] | None],
     item_encoder: ResultEncoder | None = None,
+    stream_executor: StreamExecutor | None = None,
 ) -> None:
     """Execute a validated streaming call and drive transport lifecycle callbacks.
 
@@ -294,6 +333,8 @@ async def run_stream_call(
             when the generator raises ``RpcError`` or an unexpected exception.
         item_encoder: Optional encoder replacing ``encode_with_meta`` for
             outgoing stream items.
+        stream_executor: Optional wrapper invoked around the stream iteration
+            lifecycle for DI scope or middleware integration.
 
     Raises:
         asyncio.CancelledError: Re-raised when the active stream task is
@@ -301,12 +342,23 @@ async def run_stream_call(
 
     """
     encode_fn = item_encoder or _default_result_encoder
-    agen: AsyncGenerator[Any, None] | None = None
+
+    async def _iterate(call_kwargs: dict[str, Any]) -> None:
+        agen: AsyncGenerator[Any, None] | None = None
+        try:
+            agen = _ensure_async_iter(call.info.func(**call_kwargs))
+            async for item in agen:
+                json_data, meta = encode_fn(item, registry.meta_encoders)
+                await _maybe_await(on_item(json_data, meta or None))
+        finally:
+            if agen is not None:
+                await agen.aclose()
+
     try:
-        agen = _ensure_async_iter(call.info.func(**call.kwargs))
-        async for item in agen:
-            json_data, meta = encode_fn(item, registry.meta_encoders)
-            await _maybe_await(on_item(json_data, meta or None))
+        if stream_executor is not None:
+            await stream_executor(call, _iterate)
+        else:
+            await _iterate(call.kwargs)
     except asyncio.CancelledError:
         raise
     except RpcError as err:
@@ -328,6 +380,3 @@ async def run_stream_call(
             raise
         except Exception:
             _logger.exception("RPC streaming procedure %r: failed to send done event", call.info.name)
-    finally:
-        if agen is not None:
-            await agen.aclose()

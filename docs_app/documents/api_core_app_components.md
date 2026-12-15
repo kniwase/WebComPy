@@ -214,6 +214,7 @@ class RenderContext(ABC):
         *,
         initial_theme: Any = None,
         cookie_header: str | None = None,
+        request_headers: Mapping[str, str] | None = None,
     ) -> None
 ```
 
@@ -229,6 +230,7 @@ Owns the DI scope, component store, router clone, and document root used for a s
 - `path`: Initial route path to open.
 - `initial_theme`: Initial theme override.
 - `cookie_header`: Raw `Cookie` header used to resolve the initial theme.
+- `request_headers`: Optional incoming HTTP request headers to forward on self-site SSR fetches.
 
 **Attributes:**
 
@@ -688,6 +690,7 @@ def create_render_context(
     *,
     initial_theme: Any = None,
     cookie_header: str | None = None,
+    request_headers: Mapping[str, str] | None = None,
 ) -> RenderContext
 ```
 
@@ -698,6 +701,7 @@ Create a render context and make it the active one for this application.
 - `path`: Initial route path to open in the created context.
 - `initial_theme`: Initial theme override for the created context.
 - `cookie_header`: Raw `Cookie` header value used to resolve the initial theme.
+- `request_headers`: Optional incoming HTTP request headers to forward on self-site SSR fetches.
 
 **Returns:** The newly created render context.
 

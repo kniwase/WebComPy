@@ -157,7 +157,11 @@ def _detect_resources(
 _CSS_IMPORT_RE = re.compile(r'(@import\s+url\(\s*)(["\'])\./([^"\'?#)]+)(\2\s*\)\s*;)')
 
 
-def _compute_asset_hashes(static_files_dir: pathlib.Path | None) -> tuple[dict[str, str], bytes]:
+def _compute_asset_hashes(
+    static_files_dir: pathlib.Path | None,
+    *,
+    allow_secret_like_files: tuple[str, ...] = (),
+) -> tuple[dict[str, str], bytes]:
     from webcompy.ui._styles import get_styles_files
     from webcompy_cli._static_files import get_static_files
 
@@ -182,7 +186,7 @@ def _compute_asset_hashes(static_files_dir: pathlib.Path | None) -> tuple[dict[s
         hashes["_webcompy-ui/index.css"] = hashlib.sha256(rewritten_index_bytes).hexdigest()[:8]
 
     if static_files_dir is not None and static_files_dir.is_dir():
-        for rel_path in get_static_files(static_files_dir):
+        for rel_path in get_static_files(static_files_dir, allow_secret_like_files=allow_secret_like_files):
             file_bytes = (static_files_dir / rel_path).read_bytes()
             hashes[rel_path.lstrip("/")] = hashlib.sha256(file_bytes).hexdigest()[:8]
 
@@ -244,17 +248,66 @@ def resolve_build_artifacts(
     dev_mode: bool = False,
     dist_dir: pathlib.Path | None = None,
 ) -> BuildArtifacts:
+    from webcompy_cli._secret_guard import (
+        assert_no_forbidden_secrets,
+        scan_directory_for_secrets,
+        scan_paths_for_secrets,
+    )
+
     build_config.pwa.validate(
         app_package_path=build_config.app_package_path,
         static_files_dir=build_config.static_files_dir,
     )
     extra_excluded_prefixes = _build_output_exclude_prefixes(build_config)
+    allow_secret_like_files = build_config.allow_secret_like_files
+    violations: list[str] = []
+    violations.extend(
+        scan_directory_for_secrets(
+            build_config.app_package_path,
+            label="app_package_path",
+            allow_patterns=allow_secret_like_files,
+            extra_excluded_prefixes=extra_excluded_prefixes,
+        )
+    )
+    static_dir_candidate = (build_config.app_package_path / build_config.static_files_dir).resolve()
+    if static_dir_candidate.is_dir():
+        try:
+            static_dir_candidate.relative_to(build_config.app_package_path.resolve())
+            is_inside_app_pkg = True
+        except ValueError:
+            is_inside_app_pkg = False
+        if not is_inside_app_pkg:
+            violations.extend(
+                scan_directory_for_secrets(
+                    static_dir_candidate,
+                    label="static_files_dir",
+                    allow_patterns=allow_secret_like_files,
+                )
+            )
     resource_allow_list = _detect_resources(
         build_config.app_package_path,
         build_config.resources,
         build_config.resource_exclude,
         extra_excluded_prefixes=extra_excluded_prefixes,
     )
+    violations.extend(
+        scan_paths_for_secrets(
+            resource_allow_list,
+            label="resource_allow_list",
+            allow_patterns=allow_secret_like_files,
+        )
+    )
+    worker_layouts = resolve_worker_package_layouts(build_config, app=app)
+    for worker_name, layout in sorted(worker_layouts.items()):
+        violations.extend(
+            scan_directory_for_secrets(
+                layout.pkg_dir,
+                label=f"worker:{worker_name}",
+                allow_patterns=allow_secret_like_files,
+            )
+        )
+    assert_no_forbidden_secrets(violations)
+
     resource_port = ServerResourcePort(
         app_package_path=build_config.app_package_path,
         allow_list=resource_allow_list,
@@ -270,7 +323,6 @@ def resolve_build_artifacts(
     ensure_webcompy_modules_dir(modules_dir)
     resolve_dependencies(build_config)
     assert build_config.dependencies is not None
-    worker_layouts = resolve_worker_package_layouts(build_config, app=app)
     worker_dependencies = resolve_worker_dependencies(build_config, app=app)
 
     resolved_wasm_serving = build_config.wasm_serving or "cdn"
@@ -442,6 +494,7 @@ def resolve_build_artifacts(
                         bundled_deps=all_bundled_deps or None,
                         skip_webcompy=True,
                         exclude_rel_prefixes=extra_excluded_prefixes,
+                        allow_secret_like_files=allow_secret_like_files,
                     )
                 else:
                     fw_wheel = make_browser_webcompy_wheel(
@@ -457,6 +510,7 @@ def resolve_build_artifacts(
                         bundled_deps=all_bundled_deps or None,
                         skip_webcompy=True,
                         exclude_rel_prefixes=extra_excluded_prefixes,
+                        allow_secret_like_files=allow_secret_like_files,
                     )
                 app_wheel_filename = app_wheel_path.name
                 fw_wheel_filename = fw_wheel.name
@@ -469,6 +523,7 @@ def resolve_build_artifacts(
                         app_version,
                         bundled_deps=all_bundled_deps or None,
                         exclude_rel_prefixes=extra_excluded_prefixes,
+                        allow_secret_like_files=allow_secret_like_files,
                     )
                 else:
                     app_wheel_path = make_webcompy_app_package(
@@ -478,6 +533,7 @@ def resolve_build_artifacts(
                         app_version,
                         bundled_deps=all_bundled_deps or None,
                         exclude_rel_prefixes=extra_excluded_prefixes,
+                        allow_secret_like_files=allow_secret_like_files,
                     )
                 app_wheel_filename = app_wheel_path.name
                 fw_wheel_filename = ""
@@ -583,6 +639,7 @@ def resolve_build_artifacts(
                             worker_zips_dir,
                             _worker_slug(worker_name),
                             combined_worker_deps,
+                            allow_secret_like_files=allow_secret_like_files,
                         )
                         if w_zip_path is not None:
                             w_bytes = w_zip_path.read_bytes()
@@ -606,8 +663,18 @@ def resolve_build_artifacts(
             cdn_temp_dir_obj = None
 
     if not dev_mode:
+        from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
         static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
-        asset_hashes, framework_ui_index_css = _compute_asset_hashes(static_files_dir)
+        static_allow = adapt_allow_patterns_for_subdir(
+            allow_secret_like_files,
+            build_config.app_package_path,
+            static_files_dir,
+        )
+        asset_hashes, framework_ui_index_css = _compute_asset_hashes(
+            static_files_dir,
+            allow_secret_like_files=static_allow,
+        )
         resource_version = _compute_resource_version(build_config.app_package_path, resource_allow_list)
     else:
         asset_hashes = None

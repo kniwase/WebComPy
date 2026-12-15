@@ -8,7 +8,7 @@ import itertools
 import typing
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from webcompy.exception import WebComPyException
 from webcompy.hydration._transfer_meta import BUILTIN_META_TAGS, _qualified_type_name
@@ -36,6 +36,8 @@ class SubscriptionInfo:
     param_order: list[str]
     required: frozenset[str]
     replay_size: int
+    scope: Literal["shared", "connection"] = "shared"
+    partition_key: Callable[[], str | None] | None = None
 
 
 def _extract_signature(name: str, func: Callable[..., Any]) -> tuple[dict[str, Any], list[str], frozenset[str], Any]:
@@ -229,7 +231,13 @@ class ProcedureRegistry:
         if name.startswith("_webcompy."):
             raise WebComPyException(f"RPC method name {name!r} is reserved for the framework")
 
-    def bind(self, contract: Any, impl: Callable[..., Any] | None = None) -> Any:
+    def bind(
+        self,
+        contract: Any,
+        impl: Callable[..., Any] | None = None,
+        *,
+        partition_key: Callable[[], str | None] | None = None,
+    ) -> Any:
         """Register an implementation for an RPC contract.
 
         With ``impl`` given the procedure is registered immediately. When
@@ -241,27 +249,36 @@ class ProcedureRegistry:
                 :class:`Subscription` declaring the contract.
             impl: The implementation function, or ``None`` to use as a
                 decorator factory.
+            partition_key: Optional server-side zero-argument partition key
+                resolver for a shared :class:`Subscription` contract.
 
         Returns:
             ``None`` when binding directly, or a decorator that registers
             ``impl`` when called without one.
 
         Raises:
-            TypeError: If ``contract`` is not a recognized RPC contract type.
+            TypeError: If ``contract`` is not a recognized RPC contract type
+                or ``partition_key`` is not callable.
             WebComPyException: If the implementation does not satisfy the
-                contract's requirements.
+                contract's requirements or ``partition_key`` is used with a
+                non-subscription or connection-scoped subscription contract.
 
         """
         from webcompy.rpc._contracts import Procedure, StreamingProcedure, Subscription
 
+        if partition_key is not None and not callable(partition_key):
+            raise TypeError("partition_key must be None or a callable")
+
         if impl is None:
 
             def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-                self.bind(contract, fn)
+                self.bind(contract, fn, partition_key=partition_key)
                 return fn
 
             return decorator
         if isinstance(contract, Procedure):
+            if partition_key is not None:
+                raise WebComPyException("partition_key is only supported for Subscription contracts")
             name = contract.name
             self._validate_name(name)
             if name in self._procedures or name in self._subscriptions:
@@ -305,6 +322,8 @@ class ProcedureRegistry:
             )
             return None
         if isinstance(contract, StreamingProcedure):
+            if partition_key is not None:
+                raise WebComPyException("partition_key is only supported for Subscription contracts")
             name = contract.name
             self._validate_name(name)
             if name in self._procedures or name in self._subscriptions:
@@ -344,6 +363,10 @@ class ProcedureRegistry:
         if isinstance(contract, Subscription):
             name = contract.name
             self._validate_name(name)
+            if partition_key is not None and contract.scope == "connection":
+                raise WebComPyException(
+                    f"RPC subscription {name!r}: partition_key cannot be combined with scope='connection'"
+                )
             if name in self._procedures or name in self._subscriptions:
                 raise WebComPyException(f"RPC subscription {name!r} is already registered")
             if not inspect.isasyncgenfunction(impl):
@@ -379,6 +402,7 @@ class ProcedureRegistry:
                 )
             if origin is collections.abc.AsyncGenerator and len(args) == 2 and args[1] is not type(None):
                 raise WebComPyException(f"RPC subscription {name!r}: AsyncGenerator second arg must be None")
+            resolved_partition_key = partition_key if partition_key is not None else contract.partition_key
             self._subscriptions[name] = SubscriptionInfo(
                 name=name,
                 func=impl,
@@ -386,6 +410,8 @@ class ProcedureRegistry:
                 param_order=param_order,
                 required=required,
                 replay_size=contract.replay_size,
+                scope=contract.scope,
+                partition_key=resolved_partition_key,
             )
             return None
         raise TypeError(f"bind expects Procedure, StreamingProcedure or Subscription, got {type(contract)!r}")
