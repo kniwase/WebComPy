@@ -149,6 +149,22 @@ def test_use_blob_url_deferred_macrotask_ordering_and_destroy_flushes_pending() 
         assert fake_blob.active_urls == set()
 
 
+def test_use_blob_url_outside_component_setup_warns_and_does_not_leak() -> None:
+    data_sig: Signal[bytes | None] = Signal(b"outside")
+    fake_blob = FakeBlobUrlPort()
+    scope = DIScope()
+    scope.provide(BLOB_URL_PORT_KEY, fake_blob)
+
+    with scope, pytest.warns(UserWarning, match="outside component setup"):
+        url_sig = use_blob_url(data_sig, "image/png")
+
+    assert url_sig.value is None
+    assert fake_blob.active_urls == set()
+    data_sig.value = b"updated"
+    assert url_sig.value is None
+    assert fake_blob.active_urls == set()
+
+
 def test_use_blob_url_and_helpers_ssr_noop() -> None:
     observed: dict[str, Any] = {}
 

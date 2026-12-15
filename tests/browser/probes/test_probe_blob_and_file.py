@@ -71,3 +71,55 @@ async def test_browser_local_file_slice_read_chunks(app) -> None:
     except ValueError:
         raised_value_error = True
     assert raised_value_error
+
+
+async def test_browser_file_port_change_and_drop_events(app, dom_root) -> None:
+    import js
+    from pyodide.ffi import to_js
+
+    from webcompy.ports._browser._file import BrowserFilePort
+
+    port = BrowserFilePort()
+
+    payload = b"csv,col\n1,2\n"
+    opts = to_js({"type": "text/csv", "lastModified": 1700000000123}, dict_converter=js.Object.fromEntries)
+    js_file = js.File.new([to_js(payload)], "table.csv", opts)
+    dt = js.DataTransfer.new()
+    dt.items.add(js_file)
+
+    # 1. Real <input type="file"> change event (event.dataTransfer is JS null)
+    input_el = js.document.createElement("input")
+    input_el.type = "file"
+    input_el.files = dt.files
+    dom_root.appendChild(input_el)
+
+    captured_change: list = []
+
+    def _on_change(ev) -> None:
+        captured_change.append((port.has_file_payload(ev), port.extract_files(ev)))
+
+    from pyodide.ffi import create_proxy
+
+    change_proxy = create_proxy(_on_change)
+    input_el.addEventListener("change", change_proxy)
+    try:
+        input_el.dispatchEvent(js.Event.new("change"))
+    finally:
+        input_el.removeEventListener("change", change_proxy)
+        change_proxy.destroy()
+
+    assert len(captured_change) == 1
+    has_files, extracted = captured_change[0]
+    assert has_files is True
+    assert len(extracted) == 1
+    assert extracted[0].name == "table.csv"
+    assert await extracted[0].read_bytes() == payload
+
+    # 2. Real DragEvent("drop") carrying DataTransfer
+    drop_init = to_js({"dataTransfer": dt, "bubbles": True, "cancelable": True}, dict_converter=js.Object.fromEntries)
+    drop_ev = js.DragEvent.new("drop", drop_init)
+    assert port.has_file_payload(drop_ev) is True
+    dropped = port.extract_files(drop_ev)
+    assert len(dropped) == 1
+    assert dropped[0].name == "table.csv"
+    assert await dropped[0].read_bytes() == payload

@@ -172,8 +172,21 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
     import webcompy.ports._browser._file as browser_file_mod
     from webcompy.ports._browser._file import BrowserFilePort, _BrowserLocalFile
 
-    monkeypatch.setattr(browser_file_mod, "IS_EMSCRIPTEN", True)
-    monkeypatch.setattr(browser_file_mod, "is_live_client", lambda: True)
+    class _FakeJsNull:
+        def __bool__(self) -> bool:
+            return False
+
+        def __getattr__(self, name: str) -> object:
+            raise TypeError(f"Cannot read properties of null (reading '{name}')")
+
+    js_null = _FakeJsNull()
+    monkeypatch.setattr(
+        browser_file_mod,
+        "_resolve_web_globals",
+        lambda *_a, **_kw: SimpleNamespace(
+            pyscript=SimpleNamespace(ffi=SimpleNamespace(is_none=lambda v: v is None or v is js_null))
+        ),
+    )
 
     port = BrowserFilePort()
 
@@ -209,11 +222,11 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
     )
     assert port.has_file_payload(text_drag_ev) is False  # type: ignore[arg-type]
 
-    # 3. Native target.files / currentTarget.files fallback
+    # 3. Native target.files / currentTarget.files fallback (with JS null dataTransfer)
     input_ev = SimpleNamespace(
-        dataTransfer=None,
+        dataTransfer=js_null,
         target=SimpleNamespace(files=[fake_js_3]),
-        currentTarget=None,
+        currentTarget=js_null,
     )
     assert port.has_file_payload(input_ev) is True  # type: ignore[arg-type]
     assert [f.name for f in port.extract_files(input_ev)] == ["input.txt"]  # type: ignore[arg-type]

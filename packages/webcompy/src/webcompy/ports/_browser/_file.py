@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from importlib import import_module
 from typing import Any
 
-from webcompy.exception import WebComPyException
 from webcompy.files._local_file import LocalFile
+from webcompy.ports._browser._globals import _resolve_web_globals
+from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._dom import DOMEvent
 from webcompy.ports._file import FilePort
 from webcompy.ports._remote._dom import RemoteDOMEvent
-from webcompy.utils._environment import IS_EMSCRIPTEN, IS_WORKER, is_live_client
+from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
 
 def _array_buffer_to_bytes(buf: Any) -> bytes:
@@ -22,9 +23,15 @@ def _array_buffer_to_bytes(buf: Any) -> bytes:
     return bytes(js_mod.Uint8Array.new(buf).to_bytes())
 
 
-def _is_js_nullish(value: Any) -> bool:
+def _default_is_nullish(value: Any) -> bool:
     if value is None:
         return True
+    pyscript_mod = sys.modules.get("pyscript")
+    if pyscript_mod is not None:
+        ps_ffi = getattr(pyscript_mod, "ffi", None)
+        is_none_fn = getattr(ps_ffi, "is_none", None)
+        if callable(is_none_fn):
+            return bool(is_none_fn(value))
     pyodide_ffi = sys.modules.get("pyodide.ffi")
     if pyodide_ffi is not None:
         jsnull = getattr(pyodide_ffi, "jsnull", None)
@@ -38,29 +45,45 @@ def _is_js_nullish(value: Any) -> bool:
     return False
 
 
+def _coerce_js_length(collection: Any, is_none: Callable[[Any], bool]) -> int | None:
+    raw_len = getattr(collection, "length", None)
+    if raw_len is None or is_none(raw_len) or isinstance(raw_len, bool):
+        return None
+    try:
+        return int(raw_len)
+    except (TypeError, ValueError):
+        return None
+
+
 class _BrowserLocalFile(LocalFile):
-    def __init__(self, js_file: Any) -> None:
+    def __init__(
+        self,
+        js_file: Any,
+        *,
+        is_none: Callable[[Any], bool] | None = None,
+    ) -> None:
         self._js_file = js_file
+        self._is_none = is_none or _default_is_nullish
 
     @property
     def name(self) -> str:
         raw = getattr(self._js_file, "name", "")
-        return "" if _is_js_nullish(raw) else str(raw)
+        return "" if self._is_none(raw) else str(raw)
 
     @property
     def size(self) -> int:
         raw = getattr(self._js_file, "size", 0)
-        return 0 if _is_js_nullish(raw) else int(raw)
+        return 0 if self._is_none(raw) else int(raw)
 
     @property
     def mime_type(self) -> str:
         raw = getattr(self._js_file, "type", "")
-        return "" if _is_js_nullish(raw) else str(raw)
+        return "" if self._is_none(raw) else str(raw)
 
     @property
     def last_modified(self) -> int:
         raw = getattr(self._js_file, "lastModified", 0)
-        return 0 if _is_js_nullish(raw) else int(raw)
+        return 0 if self._is_none(raw) else int(raw)
 
     async def read_bytes(self) -> bytes:
         buf = await self._js_file.arrayBuffer()
@@ -82,32 +105,32 @@ class _BrowserLocalFile(LocalFile):
         return _iter()
 
 
-def _wrap_file_collection(raw_files: Any) -> list[LocalFile]:
-    if _is_js_nullish(raw_files) or isinstance(raw_files, (str, bytes)):
+def _wrap_file_collection(raw_files: Any, is_none: Callable[[Any], bool]) -> list[LocalFile]:
+    if is_none(raw_files) or isinstance(raw_files, (str, bytes)):
         return []
     result: list[LocalFile] = []
-    length = getattr(raw_files, "length", None)
-    if isinstance(length, int):
+    length = _coerce_js_length(raw_files, is_none)
+    if length is not None:
         item_fn = getattr(raw_files, "item", None)
         for idx in range(length):
             entry = item_fn(idx) if callable(item_fn) else raw_files[idx]
-            if not _is_js_nullish(entry):
-                result.append(entry if isinstance(entry, LocalFile) else _BrowserLocalFile(entry))
+            if not is_none(entry):
+                result.append(entry if isinstance(entry, LocalFile) else _BrowserLocalFile(entry, is_none=is_none))
         return result
     try:
         for entry in raw_files:
-            if not _is_js_nullish(entry):
-                result.append(entry if isinstance(entry, LocalFile) else _BrowserLocalFile(entry))
+            if not is_none(entry):
+                result.append(entry if isinstance(entry, LocalFile) else _BrowserLocalFile(entry, is_none=is_none))
     except TypeError:
         return []
     return result
 
 
-def _collection_has_files(raw_files: Any) -> bool:
-    if _is_js_nullish(raw_files) or isinstance(raw_files, (str, bytes)):
+def _collection_has_files(raw_files: Any, is_none: Callable[[Any], bool]) -> bool:
+    if is_none(raw_files) or isinstance(raw_files, (str, bytes)):
         return False
-    length = getattr(raw_files, "length", None)
-    if isinstance(length, int):
+    length = _coerce_js_length(raw_files, is_none)
+    if length is not None:
         return length > 0
     try:
         return len(raw_files) > 0
@@ -115,11 +138,11 @@ def _collection_has_files(raw_files: Any) -> bool:
         return False
 
 
-def _types_contains_files(raw_types: Any) -> bool:
-    if _is_js_nullish(raw_types) or isinstance(raw_types, (str, bytes)):
+def _types_contains_files(raw_types: Any, is_none: Callable[[Any], bool]) -> bool:
+    if is_none(raw_types) or isinstance(raw_types, (str, bytes)):
         return False
-    length = getattr(raw_types, "length", None)
-    if isinstance(length, int):
+    length = _coerce_js_length(raw_types, is_none)
+    if length is not None:
         return any(str(raw_types[idx]) == "Files" for idx in range(length))
     try:
         return any(str(item) == "Files" for item in raw_types)
@@ -131,8 +154,18 @@ class BrowserFilePort(FilePort):
     """Browser ``FilePort`` supporting both main-thread DOM events and ``RemoteDOMEvent``."""
 
     def __init__(self) -> None:
-        if not (IS_EMSCRIPTEN and (is_live_client() or IS_WORKER)):
-            raise WebComPyException("BrowserFilePort is only available in browser or worker environment")
+        self._browser = _resolve_web_globals(
+            "BrowserFilePort",
+            environment=ENVIRONMENT,
+            is_emscripten=IS_EMSCRIPTEN,
+            is_worker=IS_WORKER,
+            raw_browser=_raw_browser,
+        )
+        raw_is_none = getattr(getattr(self._browser, "pyscript", None), "ffi", None)
+        is_none_fn = getattr(raw_is_none, "is_none", None)
+        self._is_none: Callable[[Any], bool] = (
+            (lambda v: bool(is_none_fn(v))) if callable(is_none_fn) else _default_is_nullish
+        )
 
     def extract_files(self, event: DOMEvent) -> list[LocalFile]:
         """Extract ``LocalFile`` handles from ``RemoteDOMEvent`` or native DOM events.
@@ -145,20 +178,20 @@ class BrowserFilePort(FilePort):
 
         """
         if isinstance(event, RemoteDOMEvent):
-            remote_files = _wrap_file_collection(event.files)
+            remote_files = _wrap_file_collection(event.files, self._is_none)
             if remote_files:
                 return remote_files
 
         dt = getattr(event, "dataTransfer", None)
-        if not _is_js_nullish(dt):
-            dt_files = _wrap_file_collection(getattr(dt, "files", None))
+        if not self._is_none(dt):
+            dt_files = _wrap_file_collection(getattr(dt, "files", None), self._is_none)
             if dt_files:
                 return dt_files
 
         for attr in ("target", "currentTarget"):
             node = getattr(event, attr, None)
-            if not _is_js_nullish(node):
-                node_files = _wrap_file_collection(getattr(node, "files", None))
+            if not self._is_none(node):
+                node_files = _wrap_file_collection(getattr(node, "files", None), self._is_none)
                 if node_files:
                     return node_files
 
@@ -178,15 +211,15 @@ class BrowserFilePort(FilePort):
             return True
 
         dt = getattr(event, "dataTransfer", None)
-        if not _is_js_nullish(dt):
-            if _types_contains_files(getattr(dt, "types", None)):
+        if not self._is_none(dt):
+            if _types_contains_files(getattr(dt, "types", None), self._is_none):
                 return True
-            if _collection_has_files(getattr(dt, "files", None)):
+            if _collection_has_files(getattr(dt, "files", None), self._is_none):
                 return True
 
         for attr in ("target", "currentTarget"):
             node = getattr(event, attr, None)
-            if not _is_js_nullish(node) and _collection_has_files(getattr(node, "files", None)):
+            if not self._is_none(node) and _collection_has_files(getattr(node, "files", None), self._is_none):
                 return True
 
         return False

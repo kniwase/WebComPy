@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, cast
 
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
 from webcompy.files._local_file import BufferLike
 from webcompy.ports._keys import BLOB_URL_PORT_KEY, HOST_PORT_KEY
+from webcompy.signal import ReadonlySignal, use_readonly_signal
+from webcompy.signal._composable import _get_active_component_context
 from webcompy.signal._graph import consumer_destroy
-from webcompy.signal._readonly import ReadonlySignal, use_readonly_signal
 
 if TYPE_CHECKING:
-    from webcompy.signal._base import SignalBase
+    from webcompy.signal import SignalBase
 
 
 def use_blob_url[B: BufferLike | None](
@@ -28,8 +30,9 @@ def use_blob_url[B: BufferLike | None](
     (``on_before_destroy``), the listener on ``source`` is detached and both the
     active URL and any pending unrevoked URLs are revoked synchronously.
 
-    During SSR/SSG (when ``BlobUrlPort.noop`` is ``True``) or when no
-    ``BlobUrlPort`` is provisioned, the returned signal remains ``None`` and
+    During SSR/SSG (when ``BlobUrlPort.noop`` is ``True``), when no
+    ``BlobUrlPort`` is provisioned, or when called outside component setup
+    (which emits a ``UserWarning``), the returned signal remains ``None`` and
     never participates in hydration state transfer.
 
     Args:
@@ -43,6 +46,13 @@ def use_blob_url[B: BufferLike | None](
 
     """
     url_signal, set_url = use_readonly_signal(cast("str | None", None))
+    if _get_active_component_context() is None:
+        warnings.warn(
+            "webcompy files: use_blob_url() called outside component setup; no Object URL minted",
+            UserWarning,
+            stacklevel=2,
+        )
+        return url_signal
     blob_port = inject(BLOB_URL_PORT_KEY, default=None)
     if blob_port is None or blob_port.noop:
         return url_signal

@@ -1382,7 +1382,7 @@ Create a reactive `blob:` Object URL managed for the owning component lifecycle.
 
 Mints a fresh `blob:` URL whenever `source.value` changes to a binary buffer (including empty `b""`), updates the returned `ReadonlySignal` synchronously, and defers revocation of any superseded URL by one macro-task so in-flight DOM paints never flash broken images. On component teardown (`on_before_destroy`), the listener on `source` is detached and both the active URL and any pending unrevoked URLs are revoked synchronously.
 
-During SSR/SSG (when `BlobUrlPort.noop` is `True`) or when no `BlobUrlPort` is provisioned, the returned signal remains `None` and never participates in hydration state transfer.
+During SSR/SSG (when `BlobUrlPort.noop` is `True`), when no `BlobUrlPort` is provisioned, or when called outside component setup (which emits a `UserWarning`), the returned signal remains `None` and never participates in hydration state transfer.
 
 **Args:**
 

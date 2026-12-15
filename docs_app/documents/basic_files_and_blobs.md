@@ -94,6 +94,8 @@ def CsvLoader(_: ComponentContext[None]):
     )
 ```
 
+> **Note**: In `micropython-worker` mode, registering `@dragover` or `@drop` automatically requests synchronous `preventDefault()` on the host thread. In default main-thread `pyodide` mode, browser drag-and-drop requires an explicit `@dragover` handler calling `ev.preventDefault()` so `@drop` fires instead of navigating to the dropped file.
+
 ## Client Downloads (`download_bytes()` & `download_text()`)
 
 - `download_bytes(data, filename, *, mime_type="application/octet-stream")` saves binary buffers (`bytes`, `bytearray`, `memoryview`).
