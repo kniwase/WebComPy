@@ -149,6 +149,12 @@ class BrowserIndexedDBPort(IndexedDBPort):
             try:
                 target = getattr(ev, "target", req)
                 db = target.result
+                if self._open_future is not fut:
+                    with contextlib.suppress(Exception):
+                        db.close()
+                    if not fut.done():
+                        fut.set_exception(WebComPyException(f"IndexedDB port closed while opening {self._db_name!r}"))
+                    return
                 vc_proxy = self._create_proxy(_on_versionchange)
                 self._versionchange_proxy = vc_proxy
                 db.onversionchange = vc_proxy
