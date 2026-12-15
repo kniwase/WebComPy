@@ -17,13 +17,17 @@ from webcompy_testing._asgi import (
 )
 from webcompy_testing._dom import FakeDOMNode
 from webcompy_testing._ports import (
+    DownloadRecord,
     FakeAsyncSchedulerPort,
+    FakeBlobUrlPort,
     FakeBrowserDOMPort,
     FakeBrowserFFIPort,
     FakeBrowserHostPort,
     FakeCustomElementPort,
+    FakeDownloadPort,
     FakeEventSourcePort,
     FakeFetchPort,
+    FakeFilePort,
     FakeHistoryPort,
     FakeMediaQueryPort,
     FakeStoragePort,
@@ -39,14 +43,18 @@ from webcompy_testing._utils import run_sync
 from webcompy_testing._worker import InProcessWorkerConnection, InProcessWorkerPort
 
 __all__ = [
+    "DownloadRecord",
     "FakeAsyncSchedulerPort",
+    "FakeBlobUrlPort",
     "FakeBrowserDOMPort",
     "FakeBrowserFFIPort",
     "FakeBrowserHostPort",
     "FakeCustomElementPort",
     "FakeDOMNode",
+    "FakeDownloadPort",
     "FakeEventSourcePort",
     "FakeFetchPort",
+    "FakeFilePort",
     "FakeHistoryPort",
     "FakeMediaQueryPort",
     "FakeStoragePort",

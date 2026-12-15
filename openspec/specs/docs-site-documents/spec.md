@@ -207,7 +207,7 @@ Markdown docs examples that define components SHALL use the current `@define_com
 
 ### Requirement: The Basic Usage category shall cover first-day concerns
 
-The `Basic Usage` section SHALL include, in manifest order, pages covering: components (definition forms and name derivation, props, slots, lifecycle, static scoped styles), HTML template syntax (interpolation, safe expressions, filters, conditionals, loops with `loop` metadata, comments, raw blocks, event/`ref`/bind attributes, component tags), reactive state (`Signal`/`Computed`/`ReactiveList`/`ReactiveDict` and the transfer-capable `use_*` family), elements and events, Markdown documents (both rendering APIs, frontmatter, prose preset), routing (flat routes, parameters, link active state, history vs hash), forms (field/form/validators plus the UI form controls), HTTP and async results (basics), styling and themes (basics), storage (basics), and error boundaries (basics) — in addition to the existing UI primitives, overlay, and disclosure pages.
+The `Basic Usage` section SHALL include, in manifest order, pages covering: components (definition forms and name derivation, props, slots, lifecycle, static scoped styles), HTML template syntax (interpolation, safe expressions, filters, conditionals, loops with `loop` metadata, comments, raw blocks, event/`ref`/bind attributes, component tags), reactive state (`Signal`/`Computed`/`ReactiveList`/`ReactiveDict` and the transfer-capable `use_*` family), elements and events, Markdown documents (both rendering APIs, frontmatter, prose preset), routing (flat routes, parameters, link active state, history vs hash), forms (field/form/validators plus the UI form controls), HTTP and async results (basics), styling and themes (basics), storage (basics), files and blobs (Object URLs, local file reading, downloads), and error boundaries (basics) — in addition to the existing UI primitives, overlay, and disclosure pages.
 
 #### Scenario: Required page set
 
@@ -519,12 +519,12 @@ The `Advanced Usage` category SHALL include `web-workers` at `/documents/advance
 
 ### Requirement: Examples section shall include a Matplotlib in Worker showcase page
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/worker-matplotlib` (`example_worker_matplotlib.md` via `example_worker_matplotlib.py`) in `Examples` immediately after `/documents/examples/web-workers` and immediately before `/documents/examples/hybrid-runtime` (84 manifest pages, 22 demo-backed pages total across `DOCS_SECTIONS`). The page SHALL embed `worker.py` source, cover in-app split and external `package_path` CLI wiring, and cross-link `web_workers.md`, `example_matplotlib.md`, `example_web_workers.md`, and `example_hybrid_runtime.md`.
+`docs_app/docs_manifest.py` SHALL register `/documents/examples/worker-matplotlib` (`example_worker_matplotlib.md` via `example_worker_matplotlib.py`) in `Examples` immediately after `/documents/examples/web-workers` and immediately before `/documents/examples/hybrid-runtime` (85 manifest pages, 22 demo-backed pages total across `DOCS_SECTIONS`). The page SHALL embed `worker.py` source, cover in-app split and external `package_path` CLI wiring, and cross-link `web_workers.md`, `example_matplotlib.md`, `example_web_workers.md`, and `example_hybrid_runtime.md`.
 
 #### Scenario: Manifest order, Prev/Next paging, and LLM counts reflect worker-matplotlib and hybrid-runtime
 - **WHEN** `tests/test_docs_manifest.py`, `tests/test_docs_links.py`, `tests/test_docs_llms.py`, and `scripts/check_llms_docs.py` run
 - **THEN** `/documents/examples/worker-matplotlib` SHALL follow `/documents/examples/web-workers` and precede `/documents/examples/hybrid-runtime`, which in turn precedes `/documents/migration/from-jinja2-fastapi`
-- **AND** `collect_llms_pages()` SHALL report 84 manifest pages and 22 demo-backed pages with valid reciprocal links and zero broken `.md` targets
+- **AND** `collect_llms_pages()` SHALL report 85 manifest pages and 22 demo-backed pages with valid reciprocal links and zero broken `.md` targets
 
 ### Requirement: Documentation SHALL cover WorkerPoolExecutor usage, constraints, and differentiation from contract-based WebWorker
 
@@ -563,8 +563,16 @@ The `Advanced Usage` category SHALL include `hybrid-runtime` at `/documents/adva
 
 ### Requirement: Examples section shall include a Hybrid Runtime Mode showcase page
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/hybrid-runtime` (`docs_app/documents/example_hybrid_runtime.md` via `docs_app/pages/document/example_hybrid_runtime.py` backed by `docs_app/static/_demos/hybrid_runtime/{app.py,worker.py}`) in `Examples` immediately after `/documents/examples/worker-matplotlib` and preceding `/documents/migration/from-jinja2-fastapi` (bringing the manifest to 84 pages and 22 demo-backed pages). `docs_app/static/_demos/standard.html` SHALL resolve parent Pyodide configuration from either `script[type="py"][config]` or `script#wc-manifest` (`app_worker.config`) and SHALL boot `app=hybrid_runtime` using `<script type="mpy">` (`webcompy._mpy_renderer`) on the iframe main thread paired with a live Pyodide App Worker and P2P Compute Worker served entirely from local runtime assets without external CDN fetches.
+`docs_app/docs_manifest.py` SHALL register `/documents/examples/hybrid-runtime` (`docs_app/documents/example_hybrid_runtime.md` via `docs_app/pages/document/example_hybrid_runtime.py` backed by `docs_app/static/_demos/hybrid_runtime/{app.py,worker.py}`) in `Examples` immediately after `/documents/examples/worker-matplotlib` and preceding `/documents/migration/from-jinja2-fastapi` (bringing the manifest to 85 pages and 22 demo-backed pages). `docs_app/static/_demos/standard.html` SHALL resolve parent Pyodide configuration from either `script[type="py"][config]` or `script#wc-manifest` (`app_worker.config`) and SHALL boot `app=hybrid_runtime` using `<script type="mpy">` (`webcompy._mpy_renderer`) on the iframe main thread paired with a live Pyodide App Worker and P2P Compute Worker served entirely from local runtime assets without external CDN fetches.
 
 #### Scenario: Live Hybrid Runtime showcase page renders narrative, live hybrid iframe, and sources
 - **WHEN** `/documents/examples/hybrid-runtime` is opened on the dev/prod server or statically generated site
 - **THEN** the page SHALL render its Markdown narrative, embedded live `hybrid_runtime` iframe executing MicroPython on the iframe main thread alongside a Pyodide App Worker and P2P Compute Worker, and complete `app.py` / `worker.py` code listings
+
+### Requirement: Documentation and worker_matplotlib demo shall showcase zero-Base64 use_blob_url and download_bytes
+
+`docs_app/static/_demos/worker_matplotlib/app.py` SHALL render the worker-produced PNG `bytes` via `use_blob_url` without Base64 encoding and SHALL expose a PNG download button using `download_bytes`. `docs_app/` SHALL document `webcompy.files` (`LocalFile`, `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, `download_text`) with valid absolute internal cross-links and synchronized API reference / `llms.txt` entries.
+
+#### Scenario: worker_matplotlib renders a blob: image URL and triggers PNG download
+- **WHEN** the `/documents/examples/worker-matplotlib` demo renders a chart in the browser
+- **THEN** the chart `<img>` `src` attribute SHALL start with `"blob:"` rather than `"data:image/png;base64,"` and clicking the download action SHALL invoke `download_bytes` with a `.png` filename

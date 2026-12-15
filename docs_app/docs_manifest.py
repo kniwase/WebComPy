@@ -166,6 +166,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "source": "documents/basic_storage.md",
             },
             {
+                "label": "Files & Blobs",
+                "path": "/documents/basic/files-and-blobs",
+                "source": "documents/basic_files_and_blobs.md",
+            },
+            {
                 "label": "Error Handling",
                 "path": "/documents/basic/error-handling",
                 "source": "documents/basic_error_handling.md",

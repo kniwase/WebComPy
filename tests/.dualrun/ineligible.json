@@ -2,6 +2,8 @@
   "tests/conformance/test_gfm_spec.py": "pragma 'browser-dualrun: skip'",
   "tests/conformance/test_html_parity.py": "pragma 'browser-dualrun: skip'",
   "tests/conformance/test_spec_examples.py": "pragma 'browser-dualrun: skip'",
+  "tests/files/test_file_ports_and_fakes.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 22",
+  "tests/files/test_files_api.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 32",
   "tests/test_ajax.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 15",
   "tests/test_app_di_scope_server_error.py": "module-scope side-effecting call at line 9",
   "tests/test_app_instance.py": "module-scope side-effecting call at line 13",

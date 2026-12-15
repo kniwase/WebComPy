@@ -1,4 +1,3 @@
-import base64
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -7,6 +6,7 @@ from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_after_rendering
 from webcompy.elements import DOMEvent, DomNodeRef, html, switch
+from webcompy.files import download_bytes, use_blob_url
 from webcompy.rpc import Procedure
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import WebWorker, use_worker
@@ -50,7 +50,8 @@ def ChartPanel(context: ComponentContext[dict]):
 
     status = use_state(lambda: "Starting the worker...")
     metrics = use_state(lambda: "")
-    image = use_state(lambda: "")
+    png_bytes = use_state(lambda: None)
+    image_url = use_blob_url(png_bytes, mime_type="image/png")
     busy = use_state(lambda: False)
 
     @AsyncWrapper()
@@ -64,7 +65,7 @@ def ChartPanel(context: ComponentContext[dict]):
                 client,
                 ChartParams(harmonics=int(props["harmonics"].value), damping=float(props["damping"].value)),
             )
-            image.value = f"data:image/png;base64,{base64.b64encode(result.png).decode()}"
+            png_bytes.value = result.png
             status.value = "Chart rendered in the worker."
             metrics.value = (
                 f"{len(result.png):,} PNG bytes · {result.render_ms} ms in worker · "
@@ -77,6 +78,16 @@ def ChartPanel(context: ComponentContext[dict]):
         finally:
             busy.value = False
 
+    def _on_download(_ev: Any) -> None:
+        data = png_bytes.value
+        if data is None:
+            return
+        download_bytes(
+            data,
+            filename=f"square-wave-h{int(props['harmonics'].value)}.png",
+            mime_type="image/png",
+        )
+
     props["bridge"]["render"] = _render
     on_after_rendering(lambda: _render(None))
 
@@ -87,9 +98,19 @@ def ChartPanel(context: ComponentContext[dict]):
             {
                 "class": "wm-chart",
                 "alt": "Square wave chart rendered by Matplotlib in a Web Worker",
-                "src": image,
-                "style": use_computed(lambda: "" if image.value else "display: none;"),
+                "src": use_computed(lambda: image_url.value or ""),
+                "style": use_computed(lambda: "" if image_url.value else "display: none;"),
             }
+        ),
+        html.DIV(
+            {
+                "class": "wm-row wm-actions",
+                "style": use_computed(lambda: "" if image_url.value else "display: none;"),
+            },
+            html.BUTTON(
+                {"type": "button", "class": "download-btn", "@click": _on_download},
+                "Download PNG",
+            ),
         ),
         html.P({"class": "wm-metrics"}, metrics),
     )

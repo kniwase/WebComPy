@@ -50,6 +50,25 @@ Create a Starlette ASGI app that renders the WebComPy app.
 
 **Returns:** An `ASGIApp` that renders the WebComPy app for incoming requests.
 
+### DownloadRecord
+
+```python
+class DownloadRecord:
+    filename: str
+    data: bytes
+    mime_type: str
+```
+
+Key: `webcompy_testing._ports:DownloadRecord` · Exports: `from webcompy_testing import DownloadRecord`
+
+Recorded client download captured by `FakeDownloadPort`.
+
+**Attributes:**
+
+- `filename`: Suggested filename passed to `trigger_download`.
+- `data`: Downloaded payload bytes (UTF-8 encoded when originally `str`).
+- `mime_type`: MIME media type passed to `trigger_download`.
+
 ### FakeAsyncSchedulerPort
 
 ```python
@@ -102,6 +121,56 @@ Schedule a coroutine without running it.
 - `render`: Whether the coroutine is part of the render phase.
 
 **Returns:** A pending-task stand-in resembling `asyncio.Task`.
+
+### FakeBlobUrlPort
+
+```python
+class FakeBlobUrlPort(BlobUrlPort):
+    def __init__(self) -> None
+```
+
+Key: `webcompy_testing._ports:FakeBlobUrlPort` · Exports: `from webcompy_testing import FakeBlobUrlPort`
+
+In-memory `BlobUrlPort` tracking minted and revoked Object URLs for tests.
+
+**Attributes:**
+
+- `active_urls`: Set of currently live `blob:fake://<n>` URLs.
+- `revoked_urls`: Ordered list of URLs passed to `revoke_object_url`.
+- `blobs`: Mapping of URL to `(raw_bytes, mime_type)` payloads.
+
+#### Members
+
+**`create_object_url`** (method)
+
+```python
+def create_object_url(
+    self,
+    data: bytes | bytearray | memoryview,
+    mime_type: str = 'application/octet-stream',
+) -> str
+```
+
+Mint a deterministic `blob:fake://<n>` URL and record its payload.
+
+**Args:**
+
+- `data`: Raw binary payload to store.
+- `mime_type`: MIME type recorded alongside the payload.
+
+**Returns:** Deterministic fake Object URL string.
+
+**`revoke_object_url`** (method)
+
+```python
+def revoke_object_url(self, url: str) -> None
+```
+
+Mark `url` as revoked and remove it from `active_urls`.
+
+**Args:**
+
+- `url`: Object URL string to revoke.
 
 ### FakeBrowserDOMPort
 
@@ -556,8 +625,17 @@ Provide a test double for `VirtualDOMNode` with write tracking.
 
 - `textContent_write_count`: Number of times `textContent` was written on this node.
 - `setAttribute_count`: Number of times `setAttribute` was called on this node.
+- `click_count`: Number of times `click` was called on this node.
 
 #### Members
+
+**`click`** (method)
+
+```python
+def click(self) -> None
+```
+
+Simulate a programmatic DOM click on this node.
 
 **`focus`** (method)
 
@@ -598,6 +676,42 @@ Split a text node at a UTF-16 offset and insert the remainder.
 
 - `TypeError`: If the node is not a text node.
 - `IndexError`: If `offset` is out of range.
+
+### FakeDownloadPort
+
+```python
+class FakeDownloadPort(DownloadPort):
+    def __init__(self) -> None
+```
+
+Key: `webcompy_testing._ports:FakeDownloadPort` · Exports: `from webcompy_testing import FakeDownloadPort`
+
+In-memory `DownloadPort` recording triggered downloads for assertions.
+
+**Attributes:**
+
+- `downloads`: Ordered list of `DownloadRecord` entries.
+
+#### Members
+
+**`trigger_download`** (method)
+
+```python
+def trigger_download(
+    self,
+    data: bytes | bytearray | memoryview | str,
+    filename: str,
+    mime_type: str = 'application/octet-stream',
+) -> None
+```
+
+Record a download invocation in `downloads`.
+
+**Args:**
+
+- `data`: Binary buffer or text payload (UTF-8 encoded when `str`).
+- `filename`: Suggested download filename.
+- `mime_type`: MIME media type for the download.
 
 ### FakeEventSourcePort
 
@@ -787,6 +901,83 @@ Return a scripted stream for the requested URL.
 **Raises:**
 
 - `KeyError`: If no stream or response is registered for the key.
+
+### FakeFilePort
+
+```python
+class FakeFilePort(FilePort):
+    def __init__(self) -> None
+```
+
+Key: `webcompy_testing._ports:FakeFilePort` · Exports: `from webcompy_testing import FakeFilePort`
+
+In-memory `FilePort` for testing file inputs and drag-and-drop flows.
+
+**Attributes:**
+
+- `extracted_events`: Ordered list of DOM events passed to `extract_files`.
+
+#### Members
+
+**`create_drop_event`** (method)
+
+```python
+@staticmethod
+def create_drop_event(
+    files: Sequence[LocalFile],
+    *,
+    event_type: str = 'drop',
+) -> VirtualDOMEvent
+```
+
+Construct a `VirtualDOMEvent` carrying `files` and `dataTransfer`.
+
+**Args:**
+
+- `files`: Sequence of `LocalFile` objects to attach.
+- `event_type`: Event type name (defaults to `"drop"`).
+
+**Returns:** A `VirtualDOMEvent` populated with `files`, `has_files`, and `dataTransfer`.
+
+**`extract_files`** (method)
+
+```python
+def extract_files(self, event: DOMEvent) -> list[LocalFile]
+```
+
+Extract files from `event`, its target, or the staged queue.
+
+**Args:**
+
+- `event`: DOM `change` or `drop` event.
+
+**Returns:** List of extracted `LocalFile` instances.
+
+**`has_file_payload`** (method)
+
+```python
+def has_file_payload(self, event: DOMEvent) -> bool
+```
+
+Return whether `event` advertises or carries files.
+
+**Args:**
+
+- `event`: DOM drag or input event.
+
+**Returns:** `True` when files are attached, advertised, or queued.
+
+**`stage_files`** (method)
+
+```python
+def stage_files(self, files: Sequence[LocalFile]) -> None
+```
+
+Queue a batch of files to be returned by the next fallback extraction.
+
+**Args:**
+
+- `files`: Sequence of `LocalFile` instances to enqueue.
 
 ### FakeHistoryPort
 
@@ -1863,6 +2054,9 @@ Provides query helpers and accessors for fake ports installed during rendering.
 - `event_source_port`: `FakeEventSourcePort` installed for the render, or `None`.
 - `websocket_port`: `FakeWebSocketPort` installed for the render, or `None`.
 - `worker_port`: `InProcessWorkerPort` installed for the render, or `None`.
+- `blob_url_port`: `FakeBlobUrlPort` installed for the render, or `None`.
+- `file_port`: `FakeFilePort` installed for the render, or `None`.
+- `download_port`: `FakeDownloadPort` installed for the render, or `None`.
 
 #### Members
 
@@ -1891,6 +2085,15 @@ Assert that the root element contains a CSS class.
 
 - `cls`: Class name expected on the root element.
 
+**`blob_url_port`** (property)
+
+```python
+@property
+def blob_url_port(self) -> FakeBlobUrlPort | None
+```
+
+Return the `FakeBlobUrlPort` installed for the render.
+
 **`body_node`** (property)
 
 ```python
@@ -1908,6 +2111,15 @@ def close(self) -> None
 
 Dispose the DI scope and reset the active scope token.
 
+**`download_port`** (property)
+
+```python
+@property
+def download_port(self) -> FakeDownloadPort | None
+```
+
+Return the `FakeDownloadPort` installed for the render.
+
 **`event_source_port`** (property)
 
 ```python
@@ -1916,6 +2128,15 @@ def event_source_port(self) -> FakeEventSourcePort | None
 ```
 
 Return the `FakeEventSourcePort` installed for the render.
+
+**`file_port`** (property)
+
+```python
+@property
+def file_port(self) -> FakeFilePort | None
+```
+
+Return the `FakeFilePort` installed for the render.
 
 **`find_by_attribute`** (method)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from webcompy.elements.types._base import _utf16_length
-from webcompy_server.ports import VirtualDOMNode
+from webcompy_server.ports import VirtualDOMEvent, VirtualDOMNode
 
 
 class FakeDOMNode(VirtualDOMNode):
@@ -19,6 +19,7 @@ class FakeDOMNode(VirtualDOMNode):
             written on this node.
         setAttribute_count: Number of times ``setAttribute`` was called
             on this node.
+        click_count: Number of times :meth:`click` was called on this node.
 
     """
 
@@ -29,6 +30,7 @@ class FakeDOMNode(VirtualDOMNode):
         self.__webcompy_prerendered_node__: bool = False
         self.textContent_write_count: int = 0
         self.setAttribute_count: int = 0
+        self.click_count: int = 0
 
     def setAttribute(self, name: str, value: str | None) -> None:
         """Assign an attribute and increment the write counter.
@@ -92,7 +94,7 @@ class FakeDOMNode(VirtualDOMNode):
         if (
             name.startswith("_VirtualDOMNode__")
             or name in ("__webcompy_node__", "__webcompy_prerendered_node__")
-            or name in ("textContent_write_count", "setAttribute_count")
+            or name in ("textContent_write_count", "setAttribute_count", "click_count")
             or name
             in {
                 "nodeName",
@@ -137,6 +139,15 @@ class FakeDOMNode(VirtualDOMNode):
                 node = parent
             else:
                 break
+
+    def click(self) -> None:
+        """Simulate a programmatic DOM click on this node.
+
+        Increments :attr:`click_count` and dispatches a bubbling, cancelable
+        ``VirtualDOMEvent("click")`` on this node.
+        """
+        self.click_count += 1
+        self.dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
 
     def __getattr__(self, name: str) -> object:
         if name.startswith("_VirtualDOMNode__"):

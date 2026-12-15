@@ -46,11 +46,17 @@ def test_examples_worker_matplotlib_renders_chart_in_worker(page, docs_page_on, 
 
     chart = frame.locator("img.wm-chart")
     expect(chart).to_be_visible(timeout=_WORKER_TIMEOUT)
-    assert (chart.get_attribute("src") or "").startswith("data:image/png;base64,iVBOR")
+    assert (chart.get_attribute("src") or "").startswith("blob:")
     expect(frame.locator(".wm-status")).to_have_text("Chart rendered in the worker.")
     expect(frame.locator(".wm-metrics")).to_contain_text("PNG bytes")
     expect(frame.locator(".wm-metrics")).to_contain_text("NumPy")
     assert chart.evaluate("img => img.naturalWidth") > 0
+
+    download_btn = frame.get_by_role("button", name="Download PNG")
+    expect(download_btn).to_be_visible()
+    with page.expect_download() as download_info:
+        download_btn.click()
+    assert download_info.value.suggested_filename.endswith(".png")
 
     expect(frame.locator(".wm-after-micropip")).to_have_text("Main micropip after worker RPC: False")
     expect(frame.locator(".wm-after-heavy")).to_have_text("numpy/matplotlib on main after worker RPC: False")
@@ -63,7 +69,7 @@ def test_examples_worker_matplotlib_renders_chart_in_worker(page, docs_page_on, 
     page.wait_for_function(
         "(prev) => { const f = document.querySelector('iframe.demo-iframe'); "
         "const img = f && f.contentDocument.querySelector('img.wm-chart'); "
-        "return img && img.src !== prev; }",
+        "return img && img.src !== prev && img.src.startsWith('blob:'); }",
         arg=first_src,
         timeout=_WORKER_TIMEOUT,
     )

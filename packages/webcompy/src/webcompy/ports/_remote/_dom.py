@@ -682,6 +682,10 @@ class RemoteDOMNode:
     ) -> None:
         """Register an event listener on this node and emit ``on``.
 
+        Automatically sets ``EVENT_FLAG_PREVENT_DEFAULT`` for ``"dragover"``
+        and ``"drop"`` listeners so the host renderer calls
+        ``event.preventDefault()`` synchronously during native DOM dispatch.
+
         Args:
             event_type: DOM event type name.
             handler: Listener callback.
@@ -696,6 +700,8 @@ class RemoteDOMNode:
             flags |= EVENT_FLAG_STOP_PROPAGATION
         capture = bool(flags & EVENT_FLAG_CAPTURE)
         if event_type == "click" and self._tag == "a" and self.hasAttribute("webcompy-routerlink"):
+            flags |= EVENT_FLAG_PREVENT_DEFAULT
+        if event_type in ("dragover", "drop"):
             flags |= EVENT_FLAG_PREVENT_DEFAULT
         capture_props = _capture_props_for(self._tag, event_type)
         prevent_keys = getattr(handler, "__webcompy_prevent_keys__", None)

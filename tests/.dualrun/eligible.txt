@@ -1,3 +1,4 @@
+tests/files/test_local_file.py
 tests/test_aio_run_delegation.py
 tests/test_async_component_context.py
 tests/test_async_result.py
