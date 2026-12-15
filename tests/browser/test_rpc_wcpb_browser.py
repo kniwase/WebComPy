@@ -197,9 +197,6 @@ async def test_wcpb_http_unary_batch_stream_and_cancel_in_browser(app: Any) -> N
     assert WCPB_FRAME_MEDIA_TYPE in seen_content_types
 
     # Zero-copy Transferable relay of WCPB bytes to a WorkerPoolExecutor worker
-    pool = WorkerPoolExecutor(max_workers=1)
-    try:
-        relayed = await pool.run(_process_binary_in_worker, res.data)
+    async with WorkerPoolExecutor(max_workers=1) as pool:
+        relayed = await pool.submit(_process_binary_in_worker, res.data)
         assert relayed == bytes(reversed(b"\x00\x01\xff!"))
-    finally:
-        pool.shutdown()
