@@ -573,3 +573,51 @@ def test_ws_mixed_batch_binary_notify_and_validation() -> None:
     finally:
         _active_di_scope.reset(token)
         scope.dispose()
+
+
+def test_ws_stream_error_data_encoding_and_sanitize_fallback() -> None:
+    from starlette.applications import Starlette
+    from starlette.routing import WebSocketRoute
+
+    from webcompy.rpc import RpcError
+
+    ws_err_bin = StreamingProcedure("ws_err_bin", WsScalarReq, WsBinEvent)
+    ws_err_obj = StreamingProcedure("ws_err_obj", WsScalarReq, WsBinEvent)
+    reg = ProcedureRegistry()
+
+    @reg.bind(ws_err_bin)
+    async def _err_bin(req: WsScalarReq) -> AsyncIterator[WsBinEvent]:
+        if req.n < 0:
+            yield WsBinEvent(seq=0, chunk=b"")
+        raise RpcError(-32010, "ws binary err", {"blob": b"\xbe\xef"})
+
+    @reg.bind(ws_err_obj)
+    async def _err_obj(req: WsScalarReq) -> AsyncIterator[WsBinEvent]:
+        if req.n < 0:
+            yield WsBinEvent(seq=0, chunk=b"")
+        raise RpcError(-32011, "ws unserializable", object())
+
+    app = Starlette(routes=[WebSocketRoute(reg.endpoint_url, create_rpc_ws_endpoint(reg))])
+    client = TestClient(app)
+    with client.websocket_connect(reg.endpoint_url) as ws:
+        ws.send_text(
+            json.dumps({"jsonrpc": "2.0", "method": "ws_err_bin", "params": {"n": 1}, "id": 1, "stream": True})
+        )
+        ack1 = json.loads(ws.receive_text())
+        assert "stream_id" in ack1["result"]
+        err_frame_1 = decode_wcpb(ws.receive_bytes())
+        assert err_frame_1["method"] == "_webcompy.stream_error"
+        assert err_frame_1["params"]["code"] == -32010
+        assert err_frame_1["params"]["message"] == "ws binary err"
+        assert err_frame_1["params"]["data"] == {"blob": b"\xbe\xef"}
+
+        ws.send_text(
+            json.dumps({"jsonrpc": "2.0", "method": "ws_err_obj", "params": {"n": 1}, "id": 2, "stream": True})
+        )
+        ack2 = json.loads(ws.receive_text())
+        assert "stream_id" in ack2["result"]
+        err_frame_2 = json.loads(ws.receive_text())
+        assert err_frame_2["method"] == "_webcompy.stream_error"
+        assert err_frame_2["params"]["code"] == -32011
+        assert err_frame_2["params"]["message"] == "ws unserializable"
+        assert err_frame_2["params"]["data"] is None

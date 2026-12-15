@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import warnings
 from collections.abc import Mapping
 from json import JSONDecodeError
@@ -159,40 +160,63 @@ def _is_wcpb_stream(headers: Mapping[str, str]) -> bool:
     return _response_media_type(headers) == WCPB_STREAM_MEDIA_TYPE
 
 
-async def _pump_sse(fetch_stream: FetchStream, rpc_stream: RpcStream[Any]) -> None:
+def _dispatch_sse_event(event: Any, rpc_stream: RpcStream[Any]) -> bool:
+    if event.event_type == "item":
+        try:
+            payload = json_loads(event.data)
+        except ValueError:
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream item frame"))
+            return True
+        if not isinstance(payload, dict) or "data" not in payload:
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream item frame"))
+            return True
+        rpc_stream._deliver_raw(payload.get("data"), payload.get("meta"))
+        return False
+    if event.event_type == "done":
+        rpc_stream._finish()
+        return True
+    if event.event_type == "error":
+        try:
+            payload = json_loads(event.data)
+        except ValueError:
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
+            return True
+        if not isinstance(payload, dict):
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
+            return True
+        code = payload.get("code")
+        message = payload.get("message")
+        if not isinstance(code, int) or not isinstance(message, str):
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
+            return True
+        rpc_stream._fail(RpcError(code, message, payload.get("data")))
+        return True
+    return False
+
+
+async def _pump_sse(fetch_stream: FetchStream | ByteFetchStream, rpc_stream: RpcStream[Any]) -> None:
     parser = _SSEParser()
+    utf8_decoder = (
+        codecs.getincrementaldecoder("utf-8")(errors="replace") if isinstance(fetch_stream, ByteFetchStream) else None
+    )
     try:
-        async for chunk in fetch_stream:
-            for event in parser.feed(chunk):
-                if event.event_type == "item":
-                    try:
-                        payload = json_loads(event.data)
-                    except ValueError:
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream item frame"))
-                        return
-                    if not isinstance(payload, dict) or "data" not in payload:
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream item frame"))
-                        return
-                    rpc_stream._deliver_raw(payload.get("data"), payload.get("meta"))
-                elif event.event_type == "done":
-                    rpc_stream._finish()
+        async for raw_chunk in fetch_stream:
+            text_chunk = (
+                utf8_decoder.decode(cast("bytes", raw_chunk), final=False)
+                if utf8_decoder is not None
+                else cast("str", raw_chunk)
+            )
+            if not text_chunk:
+                continue
+            for event in parser.feed(text_chunk):
+                if _dispatch_sse_event(event, rpc_stream):
                     return
-                elif event.event_type == "error":
-                    try:
-                        payload = json_loads(event.data)
-                    except ValueError:
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
+        if utf8_decoder is not None:
+            tail = utf8_decoder.decode(b"", final=True)
+            if tail:
+                for event in parser.feed(tail):
+                    if _dispatch_sse_event(event, rpc_stream):
                         return
-                    if not isinstance(payload, dict):
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
-                        return
-                    code = payload.get("code")
-                    message = payload.get("message")
-                    if not isinstance(code, int) or not isinstance(message, str):
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
-                        return
-                    rpc_stream._fail(RpcError(code, message, payload.get("data")))
-                    return
         rpc_stream._fail(RpcError(SERVER_ERROR, "RPC stream ended unexpectedly"))
     except asyncio.CancelledError:
         raise
@@ -326,6 +350,9 @@ def _stream_impl(
             if isinstance(fetch_stream, ByteFetchStream):
                 if _is_wcpb_stream(fetch_stream.headers):
                     await _pump_wcpb_stream(fetch_stream, rpc_stream)
+                    return
+                if _is_event_stream(fetch_stream.headers):
+                    await _pump_sse(fetch_stream, rpc_stream)
                     return
                 byte_chunks = [chunk async for chunk in fetch_stream]
                 await fetch_stream.aclose()

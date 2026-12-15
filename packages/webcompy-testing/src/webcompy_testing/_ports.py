@@ -1500,6 +1500,10 @@ class FakeWebSocketPort(WebSocketPort):
             protocols: Protocols to match or ``None`` for any.
 
         """
+        raw_data: Any = data
+        if isinstance(raw_data, tuple) and protocols is None:
+            protocols = raw_data
+            data = b""
         for reg in list(self._matching(url, protocols)):
             if reg.on_binary is not None:
                 if _fake_accepts_binary_arg(reg.on_binary):

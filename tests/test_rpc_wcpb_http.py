@@ -397,3 +397,121 @@ async def test_http_mixed_batch_with_binary_returning_notification() -> None:
         assert decoded[0]["id"] == 2
         assert decoded[0]["result"]["name"] == "c2"
         assert decoded[0]["result"]["data"] == b"\x04\x05!"
+
+
+@pytest.mark.asyncio
+async def test_http_byte_fetch_stream_sse_fallback_and_split_utf8() -> None:
+    import base64
+
+    from webcompy.ports._fetch import ByteFetchStream
+    from webcompy.rpc import RpcError
+    from webcompy.rpc._registry import ProcedureRegistry
+    from webcompy_server.rpc._dispatcher import create_dispatcher_app
+
+    reg, app, _ = _build_registry_and_app()
+    fetch_port = ServerFetchPort()
+    fetch_port.noop = False  # type: ignore[misc]
+    fetch_port.configure(app)
+    mw_reg = RpcMiddlewareRegistry()
+
+    async def force_sse_mw(ctx: RpcContext, nxt: RpcNext) -> Any:
+        ctx.headers["Accept"] = "text/event-stream, application/json"
+        return await nxt(ctx)
+
+    mw_reg.use(force_sse_mw)
+    client = RpcHttpClient()
+    try:
+        with _rpc_scope(reg, fetch_port, mw_reg):
+            items = [item async for item in stream_bin(client, ScalarReq(x=2))]
+            assert items == [
+                StreamBinaryChunk(seq=0, raw=b"\x00\xff\x00"),
+                StreamBinaryChunk(seq=1, raw=b"\x01\xff\x00"),
+            ]
+    finally:
+        await fetch_port.close()
+
+    sse_payload = (
+        "event: item\n"
+        + f'data: {{"data": {{"seq": 0, "raw": "{base64.b64encode(b"ok").decode("ascii")}", "tag": "あいう"}}, "meta": {{"/raw": "bytes"}}}}\n\n'
+        + "event: done\ndata: null\n\n"
+    ).encode()
+    split_pos = sse_payload.index("あ".encode()) + 2
+
+    class _SplitSseByteStream(ByteFetchStream):
+        def __init__(self, chunks: list[bytes]) -> None:
+            super().__init__(200, {"content-type": "text/event-stream; charset=utf-8"}, True)
+            self._chunks = chunks
+
+        async def __anext__(self) -> bytes:
+            if self._closed or not self._chunks:
+                raise StopAsyncIteration
+            return self._chunks.pop(0)
+
+    class _SplitSseFetchPort(FakeFetchPort):
+        async def stream_bytes(
+            self,
+            url: str,
+            *,
+            method: str = "GET",
+            headers: dict[str, str] | None = None,
+            body: str | bytes | None = None,
+        ) -> ByteFetchStream:
+            self.requests.append(
+                type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})()
+            )
+            return _SplitSseByteStream([sse_payload[:split_pos], sse_payload[split_pos:]])
+
+    @dataclass(frozen=True)
+    class _Utf8Chunk:
+        seq: int
+        raw: bytes
+        tag: str
+
+    utf8_proc = StreamingProcedure("utf8_bin", ScalarReq, _Utf8Chunk)
+    utf8_reg = ProcedureRegistry()
+    split_port = _SplitSseFetchPort()
+    with _rpc_scope(utf8_reg, split_port):
+        got = [item async for item in utf8_proc(client, ScalarReq(x=1))]
+        assert got == [_Utf8Chunk(seq=0, raw=b"ok", tag="あいう")]
+
+    err_bin_proc = StreamingProcedure("err_bin", ScalarReq, StreamBinaryChunk)
+    err_obj_proc = StreamingProcedure("err_obj", ScalarReq, StreamBinaryChunk)
+    err_reg = ProcedureRegistry()
+
+    @err_reg.bind(err_bin_proc)
+    async def _err_bin(req: ScalarReq) -> AsyncIterator[StreamBinaryChunk]:
+        if req.x < 0:
+            yield StreamBinaryChunk(seq=0, raw=b"")
+        raise RpcError(-32010, "binary err", {"blob": b"\xde\xad"})
+
+    @err_reg.bind(err_obj_proc)
+    async def _err_obj(req: ScalarReq) -> AsyncIterator[StreamBinaryChunk]:
+        if req.x < 0:
+            yield StreamBinaryChunk(seq=0, raw=b"")
+        raise RpcError(-32011, "unserializable", object())
+
+    err_app = create_dispatcher_app(err_reg)
+    err_fetch = ServerFetchPort()
+    err_fetch.noop = False  # type: ignore[misc]
+    err_fetch.configure(err_app)
+    try:
+        with _rpc_scope(err_reg, err_fetch):
+            with pytest.raises(RpcError) as exc_bin:
+                await err_bin_proc(client, ScalarReq(x=1)).__anext__()
+            assert exc_bin.value.code == -32010
+            assert exc_bin.value.message == "binary err"
+            assert exc_bin.value.data == {"blob": b"\xde\xad"}
+
+            with pytest.raises(RpcError) as exc_obj:
+                await err_obj_proc(client, ScalarReq(x=1)).__anext__()
+            assert exc_obj.value.code == -32011
+            assert exc_obj.value.message == "unserializable"
+            assert exc_obj.value.data is None
+
+        with _rpc_scope(err_reg, err_fetch, mw_reg):
+            with pytest.raises(RpcError) as exc_sse_obj:
+                await err_obj_proc(client, ScalarReq(x=1)).__anext__()
+            assert exc_sse_obj.value.code == -32011
+            assert exc_sse_obj.value.data is None
+    finally:
+        await err_fetch.close()

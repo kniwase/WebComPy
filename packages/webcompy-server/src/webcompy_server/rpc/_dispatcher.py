@@ -13,6 +13,7 @@ from starlette.requests import cookie_parser
 
 from webcompy.ajax._sse import _format_sse_event
 from webcompy.di._scope import DIScope
+from webcompy.hydration._transfer_meta import encode_with_meta
 from webcompy.rpc._binary_codec import (
     WCPB_FRAME_MEDIA_TYPE,
     WCPB_STREAM_MEDIA_TYPE,
@@ -322,18 +323,34 @@ async def _run_http_stream(
 
     async def _on_error(code: int, message: str, data: Any, _is_rpc_error: bool) -> None:
         if binary_wcpb:
-            await send(
-                {
-                    "type": "http.response.body",
-                    "body": encode_wcpb_stream_chunk({"type": "error", "code": code, "message": message, "data": data}),
-                    "more_body": True,
-                }
-            )
+            err_builder: _FrameBuilder | None = None
+            enc_data: Any = None
+            if data is not None:
+                try:
+                    err_builder = _FrameBuilder()
+                    enc_data, _ = err_builder.encode_value(data, registry.meta_encoders)
+                except Exception:
+                    err_builder = None
+                    enc_data = None
+            try:
+                chunk = encode_wcpb_stream_chunk(
+                    {"type": "error", "code": code, "message": message, "data": enc_data},
+                    err_builder,
+                )
+            except Exception:
+                chunk = encode_wcpb_stream_chunk({"type": "error", "code": code, "message": message, "data": None})
+            await send({"type": "http.response.body", "body": chunk, "more_body": True})
             return
-        frame = _format_sse_event(
-            "error",
-            json.dumps({"code": code, "message": message, "data": data}),
-        )
+        sse_data: Any = None
+        if data is not None:
+            try:
+                sse_data, _ = encode_with_meta(data, type_handlers=registry.meta_encoders)
+                encoded_body = json.dumps({"code": code, "message": message, "data": sse_data})
+            except Exception:
+                encoded_body = json.dumps({"code": code, "message": message, "data": None})
+        else:
+            encoded_body = json.dumps({"code": code, "message": message, "data": None})
+        frame = _format_sse_event("error", encoded_body)
         await send({"type": "http.response.body", "body": frame.encode("utf-8"), "more_body": True})
 
     async def _watch_disconnect() -> None:

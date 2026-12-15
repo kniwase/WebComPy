@@ -377,3 +377,36 @@ async def test_server_byte_fetch_stream_sync_close_releases_and_stops_pending_an
             await byte_stream.__anext__()
     finally:
         await port.close()
+
+
+def test_fake_websocket_port_emit_binary_legacy_positional_protocols() -> None:
+    from webcompy_testing import FakeWebSocketPort
+
+    ws_port = FakeWebSocketPort()
+    got_v1: list[bytes] = []
+    got_v2: list[bytes] = []
+    ws_port.open(
+        "/ws",
+        protocols=("v1",),
+        on_open=lambda: None,
+        on_message=lambda _t: None,
+        on_binary=got_v1.append,
+        on_error=lambda: None,
+        on_close=lambda _c, _r, _w: None,
+    )
+    ws_port.open(
+        "/ws",
+        protocols=("v2",),
+        on_open=lambda: None,
+        on_message=lambda _t: None,
+        on_binary=got_v2.append,
+        on_error=lambda: None,
+        on_close=lambda _c, _r, _w: None,
+    )
+
+    ws_port.emit_binary("/ws", ("v1",))  # type: ignore[arg-type]
+    assert got_v1 == [b""]
+    assert got_v2 == []
+
+    ws_port.emit_binary("/ws", b"\x01\x02", protocols=("v2",))
+    assert got_v2 == [b"\x01\x02"]

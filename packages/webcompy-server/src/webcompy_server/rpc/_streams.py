@@ -106,9 +106,23 @@ class StreamCallHub:
 
         def _on_error(code: int, message: str, data: Any, is_rpc_error: bool) -> None:
             params: dict[str, Any] = {"stream_id": stream_id, "code": code, "message": message}
+            err_builder: _FrameBuilder | None = None
             if is_rpc_error:
-                params["data"] = data
-            conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params})
+                if data is not None:
+                    try:
+                        err_builder = _FrameBuilder()
+                        enc_data, _ = err_builder.encode_value(data, self.registry.meta_encoders)
+                        params["data"] = enc_data
+                    except Exception:
+                        err_builder = None
+                        params["data"] = None
+                else:
+                    params["data"] = None
+            try:
+                conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params}, builder=err_builder)
+            except Exception:
+                params["data"] = None
+                conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params})
 
         req_ctx = conn.request_context or RpcRequestContext(transport="ws")
         res_meta = conn.response_meta or RpcResponseMeta("ws")
