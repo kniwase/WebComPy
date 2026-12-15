@@ -13,9 +13,22 @@ from starlette.requests import cookie_parser
 
 from webcompy.ajax._sse import _format_sse_event
 from webcompy.di._scope import DIScope
+from webcompy.rpc._binary_codec import (
+    WCPB_FRAME_MEDIA_TYPE,
+    WCPB_STREAM_MEDIA_TYPE,
+    WcpbDecodeError,
+    _FrameBuilder,
+    _schema_has_binary,
+    decode_wcpb,
+    encode_wcpb,
+    encode_wcpb_stream_chunk,
+)
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta, RpcTransportKind
 from webcompy.rpc._dispatch import (
     EntryExecutor as EntryExecutor,
+)
+from webcompy.rpc._dispatch import (
+    ResultEncoder as ResultEncoder,
 )
 from webcompy.rpc._dispatch import (
     StreamExecutor as StreamExecutor,
@@ -128,6 +141,7 @@ async def dispatch_payload(
     payload: Any,
     registry: ProcedureRegistry,
     *,
+    result_encoder: ResultEncoder | None = None,
     entry_executor: EntryExecutor | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]] | None:
     """Dispatch a parsed JSON-RPC payload (transport-neutral).
@@ -140,6 +154,8 @@ async def dispatch_payload(
     Args:
         payload: Parsed JSON-RPC request object, or a batch array of them.
         registry: Procedure registry resolving method names to handlers.
+        result_encoder: Optional encoder replacing ``encode_with_meta`` for
+            outgoing procedure results.
         entry_executor: Optional per-entry execution wrapper for DI scope and
             server RPC middleware integration.
 
@@ -147,7 +163,12 @@ async def dispatch_payload(
         The JSON-RPC response object, list of responses, or None if no response.
 
     """
-    return await _core_dispatch_payload(payload, registry, entry_executor=entry_executor)
+    return await _core_dispatch_payload(
+        payload,
+        registry,
+        result_encoder=result_encoder,
+        entry_executor=entry_executor,
+    )
 
 
 def _make_entry_executor(
@@ -222,7 +243,29 @@ async def _send_response(
     await send({"type": "http.response.body", "body": body})
 
 
-async def _run_sse_stream(
+def _request_content_type(scope: Mapping[str, Any]) -> str:
+    for raw_name, raw_value in scope.get("headers") or ():
+        name = raw_name.decode("latin-1").lower() if isinstance(raw_name, (bytes, bytearray)) else str(raw_name).lower()
+        if name == "content-type":
+            val = raw_value.decode("latin-1") if isinstance(raw_value, (bytes, bytearray)) else str(raw_value)
+            return val.split(";", 1)[0].strip().lower()
+    return ""
+
+
+def _accept_media_types(scope: Mapping[str, Any]) -> set[str]:
+    accepted: set[str] = set()
+    for raw_name, raw_value in scope.get("headers") or ():
+        name = raw_name.decode("latin-1").lower() if isinstance(raw_name, (bytes, bytearray)) else str(raw_name).lower()
+        if name == "accept":
+            val = raw_value.decode("latin-1") if isinstance(raw_value, (bytes, bytearray)) else str(raw_value)
+            for part in val.split(","):
+                media = part.split(";", 1)[0].strip().lower()
+                if media:
+                    accepted.add(media)
+    return accepted
+
+
+async def _run_http_stream(
     call: _StreamCall,
     registry: ProcedureRegistry,
     scope: Mapping[str, Any],
@@ -231,28 +274,60 @@ async def _run_sse_stream(
     *,
     parent_scope: DIScope | None = None,
     middlewares: Sequence[ServerRpcMiddleware] = (),
+    binary_wcpb: bool = False,
 ) -> None:
-    """Stream a streaming procedure call as Server-Sent Events."""
+    """Stream a streaming procedure call as SSE or length-prefixed WCPB chunks."""
+    media_type = WCPB_STREAM_MEDIA_TYPE if binary_wcpb else "text/event-stream"
     await send(
         {
             "type": "http.response.start",
             "status": 200,
             "headers": [
-                (b"content-type", b"text/event-stream"),
+                (b"content-type", media_type.encode("latin-1")),
                 (b"cache-control", b"no-store"),
             ],
         }
     )
 
+    pending_builders: list[_FrameBuilder] = []
+
+    def _item_encoder(value: Any, type_handlers: Any) -> tuple[Any, dict[str, str] | None]:
+        builder = _FrameBuilder()
+        pending_builders[:] = [builder]
+        return builder.encode_value(value, type_handlers)
+
     async def _on_item(json_data: Any, meta: dict[str, str] | None) -> None:
+        if binary_wcpb:
+            builder = pending_builders.pop() if pending_builders else None
+            payload: dict[str, Any] = {"type": "item", "data": json_data, "meta": meta}
+            await send({"type": "http.response.body", "body": encode_wcpb_stream_chunk(payload, builder), "more_body": True})
+            return
         frame = _format_sse_event("item", json.dumps({"data": json_data, "meta": meta}))
         await send({"type": "http.response.body", "body": frame.encode("utf-8"), "more_body": True})
 
     async def _on_done() -> None:
+        if binary_wcpb:
+            await send(
+                {
+                    "type": "http.response.body",
+                    "body": encode_wcpb_stream_chunk({"type": "done"}),
+                    "more_body": True,
+                }
+            )
+            return
         frame = _format_sse_event("done", "null")
         await send({"type": "http.response.body", "body": frame.encode("utf-8"), "more_body": True})
 
     async def _on_error(code: int, message: str, data: Any, _is_rpc_error: bool) -> None:
+        if binary_wcpb:
+            await send(
+                {
+                    "type": "http.response.body",
+                    "body": encode_wcpb_stream_chunk({"type": "error", "code": code, "message": message, "data": data}),
+                    "more_body": True,
+                }
+            )
+            return
         frame = _format_sse_event(
             "error",
             json.dumps({"code": code, "message": message, "data": data}),
@@ -304,6 +379,7 @@ async def _run_sse_stream(
                     on_item=_on_item,
                     on_done=_on_done,
                     on_error=_on_error,
+                    item_encoder=_item_encoder if binary_wcpb else None,
                     stream_executor=_stream_executor,
                 )
         finally:
@@ -365,9 +441,15 @@ class _DispatcherASGIApp:
             await self._plugin_runner.ensure_started()
         parent_scope, middlewares = self._resolve_scope_and_middlewares()
         body = await _read_body(receive)
+        req_media_type = _request_content_type(scope)
+        accept_types = _accept_media_types(scope)
+
         try:
-            payload = json.loads(body)
-        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+            if req_media_type == WCPB_FRAME_MEDIA_TYPE:
+                payload = decode_wcpb(body)
+            else:
+                payload = json.loads(body)
+        except (WcpbDecodeError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
             await _send_response(
                 send,
                 200,
@@ -375,12 +457,17 @@ class _DispatcherASGIApp:
                 media_type="application/json",
             )
             return
+
         classified = _classify_stream_call(payload, self._registry)
         if isinstance(classified, dict):
             await _send_response(send, 200, json.dumps(classified).encode("utf-8"), media_type="application/json")
             return
         if classified is not None:
-            await _run_sse_stream(
+            wants_wcpb_stream = WCPB_STREAM_MEDIA_TYPE in accept_types and (
+                _schema_has_binary(classified.info.result_schema, self._registry)
+                or req_media_type == WCPB_FRAME_MEDIA_TYPE
+            )
+            await _run_http_stream(
                 classified,
                 self._registry,
                 scope,
@@ -388,6 +475,7 @@ class _DispatcherASGIApp:
                 send,
                 parent_scope=parent_scope,
                 middlewares=middlewares,
+                binary_wcpb=wants_wcpb_stream,
             )
             return
 
@@ -397,13 +485,29 @@ class _DispatcherASGIApp:
         request_scope.provide(RpcRequestContext, req_ctx)
         request_scope.provide(RpcResponseMeta, res_meta)
         executor = _make_entry_executor(request_scope, req_ctx, res_meta, middlewares)
+        wants_wcpb_frame = WCPB_FRAME_MEDIA_TYPE in accept_types or req_media_type == WCPB_FRAME_MEDIA_TYPE
+        res_builder = _FrameBuilder() if wants_wcpb_frame else None
         try:
-            response = await dispatch_payload(payload, self._registry, entry_executor=executor)
+            response = await dispatch_payload(
+                payload,
+                self._registry,
+                result_encoder=res_builder.encode_value if res_builder is not None else None,
+                entry_executor=executor,
+            )
         finally:
             request_scope.dispose()
         extra_headers = res_meta.to_asgi_headers() or None
         if response is None:
             await _send_response(send, 204, b"", media_type="application/json", extra_headers=extra_headers)
+            return
+        if res_builder is not None and res_builder.buffers:
+            await _send_response(
+                send,
+                200,
+                encode_wcpb(response, res_builder),
+                media_type=WCPB_FRAME_MEDIA_TYPE,
+                extra_headers=extra_headers,
+            )
             return
         await _send_response(
             send,

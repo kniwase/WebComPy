@@ -774,32 +774,35 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
 
     registry = _reg()
     if isinstance(transport, RpcHttpClient):
+        from webcompy.rpc._binary_codec import _FrameBuilder
         from webcompy.rpc._client import _post_envelope as _post
         from webcompy.rpc._client import _rpc_middlewares as _mws
 
         middlewares = _mws()
         if not middlewares:
+            builder = _FrameBuilder()
             envelopes: list[dict[str, Any]] = []
             for c in calls:
                 envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": c._name}
                 if c._params is not None:
-                    _encode(registry, envelope, c._params)
+                    _encode(registry, envelope, c._params, builder=builder)
                 envelopes.append(envelope)
 
-            await _post(registry, envelopes)
+            await _post(registry, envelopes, builder=builder)
             return None
 
         entries = [RpcBatchEntry(method=c._name, params=c._params, result_type=c._result_type) for c in calls]
         context = RpcContext(is_batch=True, batch_entries=entries)
 
         async def terminal(context: RpcContext) -> None:
+            builder = _FrameBuilder()
             envelopes: list[dict[str, Any]] = []
             for entry in context.batch_entries or []:
                 envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": entry.method}
                 if entry.params is not None:
-                    _encode(registry, envelope, entry.params)
+                    _encode(registry, envelope, entry.params, builder=builder)
                 envelopes.append(envelope)
-            await _post(registry, envelopes, extra_headers=context.headers)
+            await _post(registry, envelopes, extra_headers=context.headers, builder=builder)
 
         async def synthesize(_fragments: Any, _context: RpcContext) -> None:
             return None
@@ -868,16 +871,19 @@ async def _dispatch_http_batch(
             ``return_exceptions`` is ``False``.
 
     """
+    from webcompy.rpc._binary_codec import _FrameBuilder
+
+    builder = _FrameBuilder()
     envelopes: list[dict[str, Any]] = []
     pairs: list[tuple[int, Any]] = []
     for method, params, result_type in entries:
         request_id = registry.next_id()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "id": request_id}
         if params is not None:
-            encode(registry, envelope, params)
+            encode(registry, envelope, params, builder=builder)
         envelopes.append(envelope)
         pairs.append((request_id, result_type))
-    data = await post(registry, envelopes, extra_headers=extra_headers)
+    data = await post(registry, envelopes, extra_headers=extra_headers, builder=builder)
     if not isinstance(data, list):
         raise RpcError(SERVER_ERROR, "Malformed batch response")
     by_id: dict[Any, Any] = {}

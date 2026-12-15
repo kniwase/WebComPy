@@ -1,4 +1,4 @@
-"""Browser-side JSON-RPC 2.0 messaging over HTTP fetch and SSE."""
+"""Browser-side JSON-RPC 2.0 messaging over HTTP fetch, SSE, and WCPB binary frames."""
 
 from __future__ import annotations
 
@@ -14,8 +14,18 @@ from webcompy.aio._aio import _aio_run_task
 from webcompy.ajax._sse import _SSEParser
 from webcompy.di import inject
 from webcompy.di._keys import RPC_MIDDLEWARE_KEY, RPC_REGISTRY_KEY
-from webcompy.ports._fetch import FetchStream
+from webcompy.ports._fetch import ByteFetchStream, FetchStream
 from webcompy.ports._keys import FETCH_PORT_KEY
+from webcompy.rpc._binary_codec import (
+    WCPB_FRAME_MEDIA_TYPE,
+    WCPB_STREAM_MEDIA_TYPE,
+    WcpbDecodeError,
+    WcpbStreamDecoder,
+    _FrameBuilder,
+    _schema_has_binary,
+    decode_wcpb,
+    encode_wcpb,
+)
 from webcompy.rpc._envelope import _encode_params, _resolve_single
 from webcompy.rpc._errors import SERVER_ERROR, RpcError
 from webcompy.rpc._middleware import (
@@ -28,6 +38,9 @@ from webcompy.rpc._stream import RpcStream, _decode_stream_item
 from webcompy.utils._environment import is_live_client
 
 T = TypeVar("T")
+
+_WCPB_FRAME_ACCEPT = f"{WCPB_FRAME_MEDIA_TYPE}, application/json"
+_WCPB_STREAM_ACCEPT = f"{WCPB_STREAM_MEDIA_TYPE}, application/json"
 
 
 def _registry_or_error() -> ProcedureRegistry:
@@ -44,18 +57,44 @@ def _rpc_middlewares() -> tuple[Any, ...]:
     return tuple(getattr(registry, "middlewares", ()))
 
 
-async def _post_envelope(registry: ProcedureRegistry, payload: Any, extra_headers: dict[str, str] | None = None) -> Any:
+def _response_media_type(headers: Mapping[str, str]) -> str:
+    content_type = next((value for key, value in headers.items() if key.lower() == "content-type"), "")
+    return content_type.split(";", 1)[0].strip().lower()
+
+
+async def _post_envelope(
+    registry: ProcedureRegistry,
+    payload: Any,
+    extra_headers: dict[str, str] | None = None,
+    *,
+    builder: _FrameBuilder | None = None,
+) -> Any:
     fetch_port = inject(FETCH_PORT_KEY, default=None)
     if fetch_port is None:
         raise RpcError(SERVER_ERROR, "FetchPort is not available in the current DI scope")
-    body = json_dumps(payload, ensure_ascii=True)
+    has_buffers = builder is not None and bool(builder.buffers)
+    if has_buffers:
+        body: str | bytes = encode_wcpb(payload, builder)
+        content_type = WCPB_FRAME_MEDIA_TYPE
+    else:
+        body = json_dumps(payload, ensure_ascii=True)
+        content_type = "application/json"
     response = await fetch_port.fetch(
         registry.endpoint_url,
         method="POST",
-        headers=merge_extra_headers(extra_headers),
+        headers=merge_extra_headers(extra_headers, content_type=content_type, default_accept=_WCPB_FRAME_ACCEPT),
         body=body,
     )
-    if response.status_code == 204 or not response.text:
+    if response.status_code == 204:
+        return None
+    if _response_media_type(response.headers) == WCPB_FRAME_MEDIA_TYPE:
+        if not response.content:
+            return None
+        try:
+            return decode_wcpb(response.content)
+        except WcpbDecodeError as err:
+            raise RpcError(SERVER_ERROR, f"Invalid WCPB RPC response (HTTP {response.status_code}): {err}") from err
+    if not response.text:
         return None
     try:
         return json_loads(response.text)
@@ -73,10 +112,11 @@ async def _call_impl(
     ctx = RpcContext(method=method, params=params, result_type=result_type)
 
     async def terminal(context: RpcContext) -> Any:
+        builder = _FrameBuilder()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": context.method, "id": registry.next_id()}
         if context.params is not None:
-            _encode_params(registry, envelope, context.params)
-        data = await _post_envelope(registry, envelope, extra_headers=context.headers)
+            _encode_params(registry, envelope, context.params, builder=builder)
+        data = await _post_envelope(registry, envelope, extra_headers=context.headers, builder=builder)
         if data is None:
             raise RpcError(SERVER_ERROR, "Empty response for RPC call")
         return _resolve_single(data, context.result_type, registry)
@@ -96,10 +136,11 @@ async def _notify_impl(
     ctx = RpcContext(method=method, params=params)
 
     async def terminal(context: RpcContext) -> None:
+        builder = _FrameBuilder()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": context.method}
         if context.params is not None:
-            _encode_params(registry, envelope, context.params)
-        await _post_envelope(registry, envelope, extra_headers=context.headers)
+            _encode_params(registry, envelope, context.params, builder=builder)
+        await _post_envelope(registry, envelope, extra_headers=context.headers, builder=builder)
 
     async def synthesize(_fragment: Any, _context: RpcContext) -> None:
         return None
@@ -111,8 +152,11 @@ _SSR_STREAM_MSG = "webcompy rpc: rpc.stream called outside the browser; returnin
 
 
 def _is_event_stream(headers: Mapping[str, str]) -> bool:
-    content_type = next((value for key, value in headers.items() if key.lower() == "content-type"), "")
-    return content_type.split(";")[0].strip().lower() == "text/event-stream"
+    return _response_media_type(headers) == "text/event-stream"
+
+
+def _is_wcpb_stream(headers: Mapping[str, str]) -> bool:
+    return _response_media_type(headers) == WCPB_STREAM_MEDIA_TYPE
 
 
 async def _pump_sse(fetch_stream: FetchStream, rpc_stream: RpcStream[Any]) -> None:
@@ -155,7 +199,52 @@ async def _pump_sse(fetch_stream: FetchStream, rpc_stream: RpcStream[Any]) -> No
     except Exception as err:
         rpc_stream._fail(RpcError(SERVER_ERROR, f"RPC stream failed: {err}"))
     finally:
-        fetch_stream.close()
+        await fetch_stream.aclose()
+
+
+async def _pump_wcpb_stream(byte_stream: ByteFetchStream, rpc_stream: RpcStream[Any]) -> None:
+    decoder = WcpbStreamDecoder()
+    try:
+        async for chunk in byte_stream:
+            try:
+                events = decoder.feed(chunk)
+            except WcpbDecodeError as err:
+                rpc_stream._fail(RpcError(SERVER_ERROR, f"Malformed WCPB stream frame: {err}"))
+                return
+            for event in events:
+                if not isinstance(event, dict):
+                    rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream frame"))
+                    return
+                event_type = event.get("type")
+                if event_type == "item":
+                    if "data" not in event:
+                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream item frame"))
+                        return
+                    rpc_stream._deliver_raw(event.get("data"), event.get("meta"))
+                elif event_type == "done":
+                    if decoder.has_partial:
+                        rpc_stream._fail(RpcError(SERVER_ERROR, "Trailing partial bytes after WCPB stream done"))
+                        return
+                    rpc_stream._finish()
+                    return
+                elif event_type == "error":
+                    code = event.get("code")
+                    message = event.get("message")
+                    if not isinstance(code, int) or not isinstance(message, str):
+                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream error frame"))
+                        return
+                    rpc_stream._fail(RpcError(code, message, event.get("data")))
+                    return
+                else:
+                    rpc_stream._fail(RpcError(SERVER_ERROR, f"Unknown WCPB stream event type: {event_type!r}"))
+                    return
+        rpc_stream._fail(RpcError(SERVER_ERROR, "RPC binary stream ended unexpectedly"))
+    except asyncio.CancelledError:
+        raise
+    except Exception as err:
+        rpc_stream._fail(RpcError(SERVER_ERROR, f"RPC stream failed: {err}"))
+    finally:
+        await byte_stream.aclose()
 
 
 def _stream_impl(
@@ -189,7 +278,8 @@ def _stream_impl(
         try:
             ctx = RpcContext(method=method, params=params, result_type=result_type)
 
-            async def terminal(context: RpcContext) -> FetchStream:
+            async def terminal(context: RpcContext) -> FetchStream | ByteFetchStream:
+                builder = _FrameBuilder()
                 envelope: dict[str, Any] = {
                     "jsonrpc": "2.0",
                     "method": context.method,
@@ -197,33 +287,58 @@ def _stream_impl(
                     "stream": True,
                 }
                 if context.params is not None:
-                    _encode_params(registry, envelope, context.params)
-                return await fetch_port.stream(  # type: ignore[union-attr]
+                    _encode_params(registry, envelope, context.params, builder=builder)
+                use_binary = _schema_has_binary(context.result_type, registry) or bool(builder.buffers)
+                if not use_binary:
+                    return await fetch_port.stream(  # type: ignore[union-attr]
+                        registry.endpoint_url,
+                        method="POST",
+                        headers=merge_extra_headers(context.headers),
+                        body=json_dumps(envelope, ensure_ascii=True),
+                    )
+                req_body: str | bytes = (
+                    encode_wcpb(envelope, builder) if builder.buffers else json_dumps(envelope, ensure_ascii=True)
+                )
+                req_ct = WCPB_FRAME_MEDIA_TYPE if builder.buffers else "application/json"
+                return await fetch_port.stream_bytes(  # type: ignore[union-attr]
                     registry.endpoint_url,
                     method="POST",
-                    headers=merge_extra_headers(context.headers),
-                    body=json_dumps(envelope, ensure_ascii=True),
+                    headers=merge_extra_headers(
+                        context.headers,
+                        content_type=req_ct,
+                        default_accept=_WCPB_STREAM_ACCEPT,
+                    ),
+                    body=req_body,
                 )
 
-            async def synthesize(stream_obj: Any, _context: RpcContext) -> FetchStream:
-                return cast("FetchStream", stream_obj)
+            async def synthesize(stream_obj: Any, _context: RpcContext) -> FetchStream | ByteFetchStream:
+                return cast("FetchStream | ByteFetchStream", stream_obj)
 
             fetch_stream = await run_rpc_middlewares(_rpc_middlewares(), ctx, terminal, synthesize)
             holder["fetch_stream"] = fetch_stream
             if holder.get("cancelled") or rpc_stream._finished:
-                fetch_stream.close()
+                await fetch_stream.aclose()
                 return
             if not fetch_stream.ok:
-                fetch_stream.close()
+                await fetch_stream.aclose()
                 rpc_stream._fail(RpcError(SERVER_ERROR, f"RPC stream request failed (HTTP {fetch_stream.status_code})"))
                 return
-            if _is_event_stream(fetch_stream.headers):
-                await _pump_sse(fetch_stream, rpc_stream)
-                return
-            chunks = [chunk async for chunk in fetch_stream]
-            fetch_stream.close()
+            if isinstance(fetch_stream, ByteFetchStream):
+                if _is_wcpb_stream(fetch_stream.headers):
+                    await _pump_wcpb_stream(fetch_stream, rpc_stream)
+                    return
+                byte_chunks = [chunk async for chunk in fetch_stream]
+                await fetch_stream.aclose()
+                raw_text = b"".join(byte_chunks).decode("utf-8", errors="replace")
+            else:
+                if _is_event_stream(fetch_stream.headers):
+                    await _pump_sse(fetch_stream, rpc_stream)
+                    return
+                text_chunks = [chunk async for chunk in fetch_stream]
+                await fetch_stream.aclose()
+                raw_text = "".join(text_chunks)
             try:
-                data = json_loads("".join(chunks))
+                data = json_loads(raw_text)
             except JSONDecodeError:
                 rpc_stream._fail(RpcError(SERVER_ERROR, "Invalid JSON-RPC response for stream request"))
                 return

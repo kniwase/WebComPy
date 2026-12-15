@@ -7,14 +7,24 @@ from typing import Any, TypeVar
 
 from webcompy.ajax._serde import from_json
 from webcompy.hydration._transfer_meta import apply_transfer_meta, encode_with_meta
+from webcompy.rpc._binary_codec import _FrameBuilder
 from webcompy.rpc._errors import INTERNAL_ERROR, SERVER_ERROR, RpcError
 from webcompy.rpc._registry import ProcedureRegistry
 
 T = TypeVar("T")
 
 
-def _encode_params(registry: ProcedureRegistry, envelope: dict[str, Any], params: Any) -> None:
-    json_params, meta = encode_with_meta(params, type_handlers=registry.meta_encoders)
+def _encode_params(
+    registry: ProcedureRegistry,
+    envelope: dict[str, Any],
+    params: Any,
+    *,
+    builder: _FrameBuilder | None = None,
+) -> None:
+    if builder is not None:
+        json_params, meta = builder.encode_value(params, registry.meta_encoders)
+    else:
+        json_params, meta = encode_with_meta(params, type_handlers=registry.meta_encoders)
     envelope["params"] = json_params
     if meta:
         envelope["meta"] = meta

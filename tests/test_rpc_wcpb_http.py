@@ -1,0 +1,306 @@
+"""Unit and ASGI integration tests for WCPB binary HTTP RPC and streaming."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+import pytest
+
+from webcompy.di._keys import RPC_MIDDLEWARE_KEY, RPC_REGISTRY_KEY
+from webcompy.di._scope import DIScope, _active_di_scope
+from webcompy.ports._keys import FETCH_PORT_KEY
+from webcompy.rpc import (
+    WCPB_FRAME_MEDIA_TYPE,
+    WCPB_STREAM_MEDIA_TYPE,
+    Procedure,
+    ProcedureRegistry,
+    RpcContext,
+    RpcError,
+    RpcHttpClient,
+    RpcMiddlewareRegistry,
+    StreamingProcedure,
+    batch,
+    decode_wcpb,
+    notify,
+)
+from webcompy.rpc._binary_codec import _FrameBuilder, encode_wcpb_stream_chunk
+from webcompy.rpc._middleware import RpcNext
+from webcompy_server.ports._fetch import ServerFetchPort
+from webcompy_server.rpc._dispatcher import create_dispatcher_app
+from webcompy_testing import FakeFetchPort
+
+
+@dataclass(frozen=True)
+class BinaryReq:
+    name: str
+    payload: bytes
+
+
+@dataclass(frozen=True)
+class BinaryRes:
+    name: str
+    data: bytes
+    mutable: bytearray
+
+
+@dataclass(frozen=True)
+class ScalarReq:
+    x: int
+
+
+@dataclass(frozen=True)
+class ScalarRes:
+    y: int
+
+
+@dataclass(frozen=True)
+class StreamBinaryChunk:
+    seq: int
+    raw: bytes
+
+
+@dataclass(frozen=True)
+class StreamTextItem:
+    seq: int
+    label: str
+
+
+@dataclass(frozen=True)
+class BytesOnlyRes:
+    name: str
+    data: bytes
+
+
+echo_bin = Procedure("echo_bin", BinaryReq, BinaryRes)
+echo_bytes = Procedure("echo_bytes", BinaryReq, BytesOnlyRes)
+add_one = Procedure("add_one", ScalarReq, ScalarRes)
+ping_notify = Procedure("ping_notify", BinaryReq, ScalarRes)
+stream_bin = StreamingProcedure("stream_bin", ScalarReq, StreamBinaryChunk)
+stream_text = StreamingProcedure("stream_text", ScalarReq, StreamTextItem)
+
+
+def _build_registry_and_app() -> tuple[ProcedureRegistry, Any, list[bytes]]:
+    reg = ProcedureRegistry()
+    notified: list[bytes] = []
+
+    @reg.bind(echo_bin)
+    async def _echo(req: BinaryReq) -> BinaryRes:
+        return BinaryRes(name=req.name, data=req.payload + b"!", mutable=bytearray(b"\x00\xff"))
+
+    @reg.bind(echo_bytes)
+    async def _echo_bytes(req: BinaryReq) -> BytesOnlyRes:
+        return BytesOnlyRes(name=req.name, data=req.payload + b"!")
+
+    @reg.bind(add_one)
+    async def _add(req: ScalarReq) -> ScalarRes:
+        return ScalarRes(y=req.x + 1)
+
+    @reg.bind(ping_notify)
+    async def _notify(req: BinaryReq) -> ScalarRes:
+        notified.append(req.payload)
+        return ScalarRes(y=len(req.payload))
+
+    @reg.bind(stream_bin)
+    async def _stream_bin(req: ScalarReq) -> AsyncIterator[StreamBinaryChunk]:
+        for idx in range(req.x):
+            yield StreamBinaryChunk(seq=idx, raw=bytes([idx, 0xFF, 0x00]))
+
+    @reg.bind(stream_text)
+    async def _stream_text(req: ScalarReq) -> AsyncIterator[StreamTextItem]:
+        for idx in range(req.x):
+            yield StreamTextItem(seq=idx, label=f"item-{idx}")
+
+    return reg, create_dispatcher_app(reg), notified
+
+
+@contextlib.contextmanager
+def _rpc_scope(reg: ProcedureRegistry, fetch_port: Any, mw_reg: RpcMiddlewareRegistry | None = None):
+    scope = DIScope()
+    scope.provide(RPC_REGISTRY_KEY, reg)
+    scope.provide(FETCH_PORT_KEY, fetch_port)
+    if mw_reg is not None:
+        scope.provide(RPC_MIDDLEWARE_KEY, mw_reg)
+    token = _active_di_scope.set(scope)
+    try:
+        yield scope
+    finally:
+        _active_di_scope.reset(token)
+        scope.dispose()
+
+
+@pytest.mark.asyncio
+async def test_http_unary_mixed_batch_notify_and_ssr_exclusion() -> None:
+    reg, app, notified = _build_registry_and_app()
+    fetch_port = ServerFetchPort()
+    fetch_port.configure(app)
+    client = RpcHttpClient()
+
+    try:
+        with _rpc_scope(reg, fetch_port):
+            res = await echo_bin(client, BinaryReq(name="a", payload=b"\x00\x01\xfe"))
+            assert res == BinaryRes(name="a", data=b"\x00\x01\xfe!", mutable=bytearray(b"\x00\xff"))
+            assert isinstance(res.mutable, bytearray)
+
+            scalar = await add_one(client, ScalarReq(x=41))
+            assert scalar == ScalarRes(y=42)
+
+            b_res, s_res = await batch(
+                echo_bin(client, BinaryReq(name="b", payload=b"\x89PNG")),
+                add_one(client, ScalarReq(x=9)),
+            )
+            assert b_res == BinaryRes(name="b", data=b"\x89PNG!", mutable=bytearray(b"\x00\xff"))
+            assert s_res == ScalarRes(y=10)
+
+            await notify(ping_notify(client, BinaryReq(name="n", payload=b"\xff\x00")))
+            assert notified == [b"\xff\x00"]
+
+            transfer = fetch_port.get_transfer_data()
+            assert any(entry.headers.get("content-type", "").startswith("application/json") for entry in transfer.values())
+            assert not any(WCPB_FRAME_MEDIA_TYPE in entry.headers.get("content-type", "") for entry in transfer.values())
+    finally:
+        await fetch_port.close()
+
+
+@pytest.mark.asyncio
+async def test_http_content_negotiation_and_json_fallback() -> None:
+    reg, app, _ = _build_registry_and_app()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        # Generic JSON-only client calling binary procedure falls back to JSON + Base64
+        json_res = await http_client.post(
+            reg.endpoint_url,
+            json={"jsonrpc": "2.0", "method": "echo_bytes", "params": {"name": "j", "payload": "AAE="}, "meta": {"/payload": "bytes"}, "id": 1},
+            headers={"Accept": "application/json"},
+        )
+        assert json_res.headers["content-type"].startswith("application/json")
+        body = json_res.json()
+        assert body["result"]["name"] == "j"
+        assert "meta" in body
+
+        # Zero-buffer procedure downgrades to application/json even when client advertises WCPB
+        scalar_res = await http_client.post(
+            reg.endpoint_url,
+            json={"jsonrpc": "2.0", "method": "add_one", "params": {"x": 1}, "id": 2},
+            headers={"Accept": f"{WCPB_FRAME_MEDIA_TYPE}, application/json"},
+        )
+        assert scalar_res.headers["content-type"].startswith("application/json")
+        assert scalar_res.json()["result"] == {"y": 2}
+
+        # Malformed WCPB frame returns -32700 Parse error
+        bad_wcpb = await http_client.post(
+            reg.endpoint_url,
+            content=b"BAD_WCPB",
+            headers={"Content-Type": WCPB_FRAME_MEDIA_TYPE, "Accept": f"{WCPB_FRAME_MEDIA_TYPE}, application/json"},
+        )
+        assert bad_wcpb.status_code == 200
+        assert bad_wcpb.json()["error"]["code"] == -32700
+
+
+@pytest.mark.asyncio
+async def test_http_streaming_wcpb_and_sse_backward_compat() -> None:
+    reg, app, _ = _build_registry_and_app()
+    fetch_port = ServerFetchPort()
+    fetch_port.noop = False  # type: ignore[misc]
+    fetch_port.configure(app)
+    client = RpcHttpClient()
+
+    try:
+        with _rpc_scope(reg, fetch_port):
+            bin_items = [item async for item in stream_bin(client, ScalarReq(x=3))]
+            assert bin_items == [
+                StreamBinaryChunk(seq=0, raw=b"\x00\xff\x00"),
+                StreamBinaryChunk(seq=1, raw=b"\x01\xff\x00"),
+                StreamBinaryChunk(seq=2, raw=b"\x02\xff\x00"),
+            ]
+
+            txt_items = [item async for item in stream_text(client, ScalarReq(x=2))]
+            assert txt_items == [
+                StreamTextItem(seq=0, label="item-0"),
+                StreamTextItem(seq=1, label="item-1"),
+            ]
+    finally:
+        await fetch_port.close()
+
+
+@pytest.mark.asyncio
+async def test_http_rpc_middleware_preserves_wcpb_content_type_and_params_substitution() -> None:
+    reg, app, _ = _build_registry_and_app()
+    fake = FakeFetchPort()
+    mw_reg = RpcMiddlewareRegistry()
+
+    async def mw(ctx: RpcContext, nxt: RpcNext) -> Any:
+        ctx.headers["Authorization"] = "Bearer secret"
+        ctx.headers["Content-Type"] = "text/plain"
+        ctx.params = BinaryReq(name="replaced", payload=b"\xaa\xbb")
+        return await nxt(ctx)
+
+    mw_reg.use(mw)
+
+    # Wire to ASGI app via FakeFetchPort wrapper or ServerFetchPort + recording
+    server_fetch = ServerFetchPort()
+    server_fetch.configure(app)
+
+    class _RecordingFetch(FakeFetchPort):
+        async def fetch(self, url: str, *, method: str = "GET", headers: dict[str, str] | None = None, body: str | bytes | None = None):
+            self.requests.append(type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})())
+            return await server_fetch.fetch(url, method=method, headers=headers, body=body)
+
+    rec = _RecordingFetch()
+    _ = fake
+    client = RpcHttpClient()
+    try:
+        with _rpc_scope(reg, rec, mw_reg):
+            res = await echo_bin(client, BinaryReq(name="orig", payload=b"123"))
+            assert res.name == "replaced"
+            assert res.data == b"\xaa\xbb!"
+            assert rec.requests[-1].headers["Authorization"] == "Bearer secret"
+            assert rec.requests[-1].headers["Content-Type"] == WCPB_FRAME_MEDIA_TYPE
+            decoded_req = decode_wcpb(rec.requests[-1].body)  # type: ignore[arg-type]
+            assert decoded_req["params"]["name"] == "replaced"
+    finally:
+        await server_fetch.close()
+
+
+@pytest.mark.asyncio
+async def test_http_binary_stream_truncation_fails_deterministically() -> None:
+    reg, _, _ = _build_registry_and_app()
+    b1 = _FrameBuilder()
+    v1, m1 = b1.encode_value(StreamBinaryChunk(seq=0, raw=b"\x01\x02"), {})
+    chunk1 = encode_wcpb_stream_chunk({"type": "item", "data": v1, "meta": m1}, b1)
+    # Truncated second chunk
+    truncated = chunk1 + b"\x00\x00\x00\x20WCPB"
+
+    fake = FakeFetchPort(
+        byte_streams={("POST", reg.endpoint_url): [truncated[:5], truncated[5:]]},
+    )
+    client = RpcHttpClient()
+    with _rpc_scope(reg, fake):
+        stream = stream_bin(client, ScalarReq(x=2))
+        first = await stream.__anext__()
+        assert first == StreamBinaryChunk(seq=0, raw=b"\x01\x02")
+        with pytest.raises(RpcError):
+            await stream.__anext__()
+        assert stream.state.value.value == "failed"
+        assert ("POST", reg.endpoint_url) in fake.aborted_streams
+
+
+@pytest.mark.asyncio
+async def test_http_binary_stream_prestream_json_error_raises_rpc_error() -> None:
+    reg, app, _ = _build_registry_and_app()
+    fetch_port = ServerFetchPort()
+    fetch_port.noop = False  # type: ignore[misc]
+    fetch_port.configure(app)
+    client = RpcHttpClient()
+    unknown_bin = StreamingProcedure("missing_bin", ScalarReq, StreamBinaryChunk)
+    try:
+        with _rpc_scope(reg, fetch_port):
+            stream = unknown_bin(client, ScalarReq(x=1))
+            with pytest.raises(RpcError):
+                await stream.__anext__()
+    finally:
+        await fetch_port.close()
