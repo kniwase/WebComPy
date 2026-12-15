@@ -8,11 +8,11 @@ import itertools
 import json
 import logging
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from webcompy.di._scope import DIScope
-from webcompy.hydration._transfer_meta import encode_with_meta
+from webcompy.rpc._binary_codec import _FrameBuilder, encode_wcpb
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _decode_params, _error_body, _ParamError
 from webcompy.rpc._errors import (
@@ -61,8 +61,10 @@ class _Stream:
         self.partition_token = partition_token
         self.kwargs = kwargs
         self.cursor = 0
-        self.buffer: deque[tuple[int, Any, dict[str, str] | None]] = deque(maxlen=info.replay_size)
-        self.subscribers: dict[str, asyncio.Queue] = {}
+        self.buffer: deque[tuple[int, Any, dict[str, str] | None, _FrameBuilder | None]] = deque(
+            maxlen=info.replay_size
+        )
+        self.subscribers: dict[str, asyncio.Queue[tuple[str | bytes, Callable[[], None] | None]]] = {}
         self.source_task: asyncio.Task | None = None
         self.idle_task: asyncio.Task | None = None
         self._stream_scope = stream_scope
@@ -118,11 +120,19 @@ class _Stream:
                 with stream_scope:
                     agen = self.info.func(**self.kwargs)
                     async for event in agen:
-                        json_data, meta = encode_with_meta(event, type_handlers=encoders)
+                        builder = _FrameBuilder()
+                        json_data, meta = builder.encode_value(event, encoders)
+                        active_builder = builder if builder.buffers else None
                         self.cursor += 1
-                        self.buffer.append((self.cursor, json_data, meta or None))
+                        self.buffer.append((self.cursor, json_data, meta or None, active_builder))
                         for sub_id, queue in list(self.subscribers.items()):
-                            queue.put_nowait(_event_frame(sub_id, self.cursor, json_data, meta or None))
+                            frame = _event_frame(sub_id, self.cursor, json_data, meta or None)
+                            wire: str | bytes = (
+                                encode_wcpb(frame, active_builder)
+                                if active_builder is not None
+                                else json.dumps(frame)
+                            )
+                            queue.put_nowait((wire, None))
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -148,7 +158,10 @@ class _Stream:
 
         self.source_task = asyncio.create_task(_run())
 
-    def check_rejoin(self, last_cursor: int) -> tuple[list[tuple[int, Any, dict[str, str] | None]], bool]:
+    def check_rejoin(
+        self,
+        last_cursor: int,
+    ) -> tuple[list[tuple[int, Any, dict[str, str] | None, _FrameBuilder | None]], bool]:
         if last_cursor == self.cursor:
             return [], False
         if last_cursor > self.cursor or not self.buffer:
@@ -156,7 +169,7 @@ class _Stream:
         oldest = self.buffer[0][0]
         if last_cursor < oldest - 1:
             return [], True
-        return [(c, d, m) for c, d, m in self.buffer if c > last_cursor], False
+        return [(c, d, m, b) for c, d, m, b in self.buffer if c > last_cursor], False
 
     def attach(self, sub_id: str, queue: asyncio.Queue) -> None:
         if self.idle_task is not None:
@@ -358,8 +371,8 @@ class SubscriptionHub:
                 replay = []
             sub_id = f"s{next(_sub_counter)}"
             conn.send({"jsonrpc": "2.0", "result": {"subscription_id": sub_id, "resync_required": False}, "id": req_id})
-            for cursor, data, event_meta in replay:
-                conn.send(_event_frame(sub_id, cursor, data, event_meta))
+            for cursor, data, event_meta, event_builder in replay:
+                conn.send(_event_frame(sub_id, cursor, data, event_meta), builder=event_builder)
             stream.attach(sub_id, conn.queue)
             conn.subscriptions[sub_id] = stream
         finally:
@@ -411,7 +424,7 @@ class _Connection:
         self.conn_scope = conn_scope
         self.request_context = request_context
         self.response_meta = response_meta
-        self.queue: asyncio.Queue = asyncio.Queue()
+        self.queue: asyncio.Queue[tuple[str | bytes, Callable[[], None] | None]] = asyncio.Queue()
         self.subscriptions: dict[str, _Stream] = {}
         self.stream_tasks: dict[str, asyncio.Task] = {}
         self.sender_task: asyncio.Task | None = None
@@ -422,17 +435,37 @@ class _Connection:
         async def _drain() -> None:
             try:
                 while True:
-                    frame = await self.queue.get()
-                    await websocket.send_text(json.dumps(frame))
+                    wire, on_sent = await self.queue.get()
+                    try:
+                        if isinstance(wire, (bytes, bytearray)):
+                            await websocket.send_bytes(bytes(wire))
+                        else:
+                            await websocket.send_text(wire)
+                    finally:
+                        if on_sent is not None:
+                            on_sent()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 _logger.exception("RPC WebSocket sender failed")
+            finally:
+                while not self.queue.empty():
+                    with contextlib.suppress(asyncio.QueueEmpty):
+                        _wire, on_sent = self.queue.get_nowait()
+                        if on_sent is not None:
+                            on_sent()
 
         self.sender_task = asyncio.create_task(_drain())
 
-    def send(self, frame: Any) -> None:
-        self.queue.put_nowait(frame)
+    def send(
+        self,
+        frame: Any,
+        *,
+        builder: _FrameBuilder | None = None,
+        on_sent: Callable[[], None] | None = None,
+    ) -> None:
+        wire: str | bytes = encode_wcpb(frame, builder) if builder is not None and builder.buffers else json.dumps(frame)
+        self.queue.put_nowait((wire, on_sent))
 
     async def close(self) -> None:
         stream_tasks = list(self.stream_tasks.values())

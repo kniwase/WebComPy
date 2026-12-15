@@ -15,7 +15,9 @@ from webcompy.ajax._serde import from_json
 from webcompy.di import inject
 from webcompy.hydration._transfer_meta import apply_transfer_meta, encode_with_meta
 from webcompy.ports._keys import WEBSOCKET_PORT_KEY
-from webcompy.realtime import ConnectionState, use_websocket
+from webcompy.realtime import ConnectionState
+from webcompy.realtime._ws import _BinaryWebSocketHandle, _use_websocket_binary
+from webcompy.rpc._binary_codec import WcpbDecodeError, _FrameBuilder, decode_wcpb, encode_wcpb
 from webcompy.rpc._client import _registry_or_error
 from webcompy.rpc._envelope import _encode_params, _resolve_single
 from webcompy.rpc._errors import SERVER_ERROR, RpcError
@@ -226,7 +228,7 @@ class RpcWsClient:
         self._closed = False
         self._last_frame_time = time.monotonic()
         self._last_error: Signal[Exception | None] = Signal(None)
-        self._handle: WebSocketHandle | None = None
+        self._handle: _BinaryWebSocketHandle | None = None
         self._closed_state: Signal[ConnectionState] = Signal(ConnectionState.CLOSED)
         port = inject(WEBSOCKET_PORT_KEY, default=None)
         if port is None or (not is_live_client() and getattr(port, "noop", False)):
@@ -234,7 +236,7 @@ class RpcWsClient:
             self._ssr = True
             return
         self._ssr = False
-        self._handle = use_websocket(
+        self._handle = _use_websocket_binary(
             self._url,
             reconnect_base_delay=reconnect_base_delay,
             reconnect_max_delay=reconnect_max_delay,
@@ -274,12 +276,23 @@ class RpcWsClient:
     def _set_last_error(self, error: Exception | None) -> None:
         self._last_error.value = error
 
-    def _check_usable(self) -> WebSocketHandle:
+    def _check_usable(self) -> _BinaryWebSocketHandle:
         if self._ssr:
             raise RpcError(SERVER_ERROR, "RpcWsClient is not available outside the browser")
         if self._closed or self._handle is None:
             raise RpcError(SERVER_ERROR, _CLOSED_MSG)
         return self._handle
+
+    def _send_ws_frame(
+        self,
+        handle: _BinaryWebSocketHandle,
+        payload: Any,
+        builder: _FrameBuilder | None = None,
+    ) -> None:
+        if builder is not None and builder.buffers:
+            handle.send(encode_wcpb(payload, builder))
+            return
+        handle.send(json.dumps(payload))
 
     async def call(self, method: str, params: Any = None, *, result_type: Any = None) -> Any:
         """Perform a request/response JSON-RPC call over the WebSocket.
@@ -300,12 +313,13 @@ class RpcWsClient:
         if handle.state.value != ConnectionState.OPEN:
             raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
         req_id = self._registry.next_id()
+        builder = _FrameBuilder()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "id": req_id}
         if params is not None:
-            _encode_params(self._registry, envelope, params)
+            _encode_params(self._registry, envelope, params, builder=builder)
         future: asyncio.Future[Any] = asyncio.Future()
         self._in_flight[req_id] = future
-        handle.send(json.dumps(envelope))
+        self._send_ws_frame(handle, envelope, builder)
         try:
             data = await future
         finally:
@@ -326,10 +340,11 @@ class RpcWsClient:
         handle = self._check_usable()
         if handle.state.value != ConnectionState.OPEN:
             raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
+        builder = _FrameBuilder()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
         if params is not None:
-            _encode_params(self._registry, envelope, params)
-        handle.send(json.dumps(envelope))
+            _encode_params(self._registry, envelope, params, builder=builder)
+        self._send_ws_frame(handle, envelope, builder)
 
     def stream(self, method: str, params: Any = None, *, result_type: Any = None) -> RpcStream[Any]:
         """Start a finite streaming JSON-RPC call over the WebSocket.
@@ -353,9 +368,10 @@ class RpcWsClient:
         if handle.state.value != ConnectionState.OPEN:
             raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
         req_id = self._registry.next_id()
+        builder = _FrameBuilder()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "id": req_id, "stream": True}
         if params is not None:
-            _encode_params(self._registry, envelope, params)
+            _encode_params(self._registry, envelope, params, builder=builder)
         holder: dict[str, str] = {}
 
         def _cancel() -> None:
@@ -366,7 +382,7 @@ class RpcWsClient:
             decode=lambda data, meta: _decode_stream_item(data, meta, result_type, self._registry),
         )
         self._pending_stream_calls[req_id] = (rpc_stream, holder)
-        handle.send(json.dumps(envelope))
+        self._send_ws_frame(handle, envelope, builder)
         return rpc_stream
 
     def _cancel_pending_stream(self, holder: dict[str, str], req_id: Any) -> None:
@@ -448,7 +464,8 @@ class RpcWsClient:
         if self._closed or self._handle is None:
             return
         req_id = self._registry.next_id()
-        json_params, meta = encode_with_meta(sub._params, type_handlers=self._registry.meta_encoders)
+        builder = _FrameBuilder()
+        json_params, meta = builder.encode_value(sub._params, self._registry.meta_encoders)
         inner: dict[str, Any] = {"method": sub._method, "params": json_params}
         if meta:
             inner["meta"] = meta
@@ -456,7 +473,7 @@ class RpcWsClient:
             inner["last_cursor"] = sub.last_cursor.value if sub.last_cursor.value is not None else 0
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": SUBSCRIBE_METHOD, "params": inner, "id": req_id}
         self._pending_subscribe_calls[req_id] = sub
-        self._handle.send(json.dumps(envelope))
+        self._send_ws_frame(self._handle, envelope, builder)
 
     def _send_unsubscribe(self, sub: RpcSubscription[Any]) -> None:
         if self._closed or self._handle is None:
@@ -562,11 +579,14 @@ class RpcWsClient:
         if self._handle is None:
             return
         try:
-            async for frame_text in self._handle:
+            async for raw_frame in self._handle:
                 self._last_frame_time = time.monotonic()
                 try:
-                    frame = json.loads(frame_text)
-                except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                    if isinstance(raw_frame, (bytes, bytearray, memoryview)):
+                        frame = decode_wcpb(raw_frame)
+                    else:
+                        frame = json.loads(raw_frame)
+                except (WcpbDecodeError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
                     self._set_last_error(RpcError(SERVER_ERROR, "Malformed JSON-RPC WebSocket frame"))
                     continue
                 if isinstance(frame, list):

@@ -6,6 +6,7 @@ import json
 from collections.abc import Sequence
 
 from webcompy.di._scope import DIScope
+from webcompy.rpc._binary_codec import WcpbDecodeError, _FrameBuilder, decode_wcpb
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _classify_stream_call, _error_body
 from webcompy.rpc._errors import PARSE_ERROR
@@ -36,17 +37,18 @@ def create_rpc_ws_endpoint(
 ):
     """Return the JSON-RPC WebSocket endpoint handler for ``registry``.
 
-    The endpoint accepts a WebSocket, feeds each incoming text frame through
-    the shared transport-neutral dispatch core (``dispatch_payload``) and
-    writes each response back as a text frame via a per-connection send queue
-    (single FIFO path guarantees response → replay → live ordering for
-    subscriptions). Reserved ``_webcompy.*`` methods are handled here: ping is
-    answered with pong, close closes the socket with code 1011 so the client
-    reconnect loop engages, subscribe/unsubscribe drive the subscription
-    hub, and stream-cancel stops a per-call stream. Single ``"stream": true``
-    calls to streaming procedures are answered with a ``stream_id`` and
-    streamed by the ``StreamCallHub``. Starlette is imported lazily so this
-    module stays importable outside a Starlette context.
+    The endpoint accepts a WebSocket, feeds each incoming text or ``WCPB``
+    binary frame through the shared transport-neutral dispatch core
+    (``dispatch_payload``) and writes each response back as a text or WCPB
+    binary frame via a per-connection send queue (single FIFO path guarantees
+    response → replay → live ordering for subscriptions). Reserved
+    ``_webcompy.*`` methods are handled here: ping is answered with pong,
+    close closes the socket with code 1011 so the client reconnect loop
+    engages, subscribe/unsubscribe drive the subscription hub, and
+    stream-cancel stops a per-call stream. Single ``"stream": true`` calls to
+    streaming procedures are answered with a ``stream_id`` and streamed by
+    the ``StreamCallHub``. Starlette is imported lazily so this module stays
+    importable outside a Starlette context.
 
     Args:
         registry: Procedure registry serving the dispatched calls and
@@ -97,12 +99,13 @@ def create_rpc_ws_endpoint(
                 message = await websocket.receive()
                 if message["type"] != "websocket.receive":
                     break
+                raw_bytes = message.get("bytes")
                 text = message.get("text")
-                if text is None:
+                if raw_bytes is None and text is None:
                     continue
                 try:
-                    payload = json.loads(text)
-                except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                    payload = decode_wcpb(raw_bytes) if raw_bytes is not None else json.loads(text)
+                except (WcpbDecodeError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
                     conn.send(_error_body(None, PARSE_ERROR, "Parse error"))
                     continue
                 if isinstance(payload, dict):
@@ -131,9 +134,15 @@ def create_rpc_ws_endpoint(
                     if classified is not None:
                         stream_hub.start_call(conn, classified, middlewares=effective_middlewares)
                         continue
-                response = await dispatch_payload(payload, registry, entry_executor=entry_executor)
+                res_builder = _FrameBuilder()
+                response = await dispatch_payload(
+                    payload,
+                    registry,
+                    result_encoder=res_builder.encode_value,
+                    entry_executor=entry_executor,
+                )
                 if response is not None:
-                    conn.send(response)
+                    conn.send(response, builder=res_builder)
         except WebSocketDisconnect:
             pass
         finally:

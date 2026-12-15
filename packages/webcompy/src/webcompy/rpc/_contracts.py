@@ -683,8 +683,8 @@ async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> t
 
 async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return_exceptions: bool) -> tuple[Any, ...]:
     import asyncio
-    import json
 
+    from webcompy.rpc._binary_codec import _FrameBuilder
     from webcompy.rpc._envelope import _encode_params, _resolve_single
 
     registry = transport._registry
@@ -693,17 +693,19 @@ async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return
 
     if handle.state.value != _CS.OPEN:
         raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
+    builder = _FrameBuilder()
     envelopes: list[dict[str, Any]] = []
     futures: list[tuple[int, Any, asyncio.Future[Any]]] = []
     for c in calls:
         req_id = registry.next_id()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": c._name, "id": req_id}
-        _encode_params(registry, envelope, c._params)
+        if c._params is not None:
+            _encode_params(registry, envelope, c._params, builder=builder)
         envelopes.append(envelope)
         fut: asyncio.Future[Any] = asyncio.Future()
         transport._in_flight[req_id] = fut
         futures.append((req_id, c._result_type, fut))
-    handle.send(json.dumps(envelopes))
+    transport._send_ws_frame(handle, envelopes, builder)
     results: list[Any] = []
     try:
         for _req_id, result_type, fut in futures:
@@ -812,19 +814,20 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
     from webcompy.rpc._ws_client import RpcWsClient as _Ws
 
     if isinstance(transport, _Ws):
-        import json
-
         from webcompy.realtime import ConnectionState as _CS
+        from webcompy.rpc._binary_codec import _FrameBuilder
 
         handle = transport._check_usable()
         if handle.state.value != _CS.OPEN:
             raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
+        builder = _FrameBuilder()
         envelopes = []
         for c in calls:
             envelope = {"jsonrpc": "2.0", "method": c._name}
-            _encode(registry, envelope, c._params)
+            if c._params is not None:
+                _encode(registry, envelope, c._params, builder=builder)
             envelopes.append(envelope)
-        handle.send(json.dumps(envelopes))
+        transport._send_ws_frame(handle, envelopes, builder)
         return None
     raise RpcError(SERVER_ERROR, "unsupported transport for notify")
 
