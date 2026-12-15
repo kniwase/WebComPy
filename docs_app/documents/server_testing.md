@@ -97,6 +97,7 @@ Because Signal bindings mutate the `VirtualDOMNode` tree directly inside the fak
 | `FakeTransitionPort` | `TRANSITION_PORT_KEY` | Logical frame queue and virtual clock (`flush_frame`, `advance_time`, `flush_all`, `set_style`, `set_enabled`) |
 | `FakeMediaQueryPort` | `MEDIA_QUERY_PORT_KEY` | Controllable `prefers_dark` and `prefers_reduced_motion` flags |
 | `FakeStoragePort` | `STORAGE_PORT_KEY` | In-memory `local` and `session` storage backends with `dispatch_storage_event()` for testing `use_local_storage` / `use_session_storage` and cross-tab `sync_tabs=True` without a browser |
+| `FakeIndexedDBPort` | `INDEXED_DB_PORT_KEY` | In-memory binary `dict[str, bytes]` store with optional `quota_bytes` `StorageQuotaError` simulation; provisioned by `TestRenderer` (`indexed_db_port`) and shared with `InProcessWorkerPort` workers |
 | `InProcessWorkerPort` + `InProcessWorkerConnection` | `WORKER_PORT_KEY` | Runs `WebWorker` handlers in the test process through the real frame codec (binary fields included); supports `parent_scope` DI inheritance, `shared=True` Single-Writer peer routing (`inject_worker_peer`), `register(worker)`, `spawn_calls`, `active_connections`, `fail_worker(name, error)`, and `noop=True`. Installed by `TestRenderer` unless the parent scope already provides `WORKER_PORT_KEY` |
 
 ## App, SSR, and ASGI test helpers

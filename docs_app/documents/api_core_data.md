@@ -1393,6 +1393,76 @@ During SSR/SSG (when `BlobUrlPort.noop` is `True`), when no `BlobUrlPort` is pro
 
 ## Storage & Browser Events
 
+### get_indexed_db_port
+
+```python
+def get_indexed_db_port() -> IndexedDBPort
+```
+
+Key: `webcompy.storage._indexed_db:get_indexed_db_port` · Exports: `from webcompy import get_indexed_db_port`, `from webcompy.storage import get_indexed_db_port`
+
+Resolve the active `webcompy.ports.IndexedDBPort` from DI.
+
+**Returns:** The `webcompy.ports.IndexedDBPort` bound to the active `DIScope` (main thread, App Worker, Compute Worker, server, or test).
+
+**Raises:**
+
+- `WebComPyException`: If no DI scope is active or no `IndexedDBPort` is registered in the active scope hierarchy.
+
+### IndexedDBState
+
+```python
+class IndexedDBState(Generic[T]):
+    def __init__(
+        self,
+        *,
+        value: Signal[T],
+        ready: ReadonlySignal[bool],
+        saving: ReadonlySignal[bool],
+        error: ReadonlySignal[Exception | None],
+        save_fn: Callable[[], Coroutine[Any, Any, None]],
+        remove_fn: Callable[[], Coroutine[Any, Any, None]],
+        reload_fn: Callable[[], Coroutine[Any, Any, None]],
+    ) -> None
+```
+
+Key: `webcompy.storage._indexed_db:IndexedDBState` · Exports: `from webcompy import IndexedDBState`, `from webcompy.storage import IndexedDBState`
+
+Reactive handle managing an IndexedDB-backed value and its I/O state.
+
+**Attributes:**
+
+- `value`: Writable `webcompy.signal.Signal` holding the current in-memory value.
+- `ready`: Read-only signal indicating whether the initial load has completed (always `False` during SSR/no-op renders).
+- `saving`: Read-only signal indicating whether a persistence write is currently in flight.
+- `error`: Read-only signal holding the most recent storage or codec exception, or `None` when healthy.
+
+#### Members
+
+**`reload`** (async_method)
+
+```python
+async def reload(self) -> None
+```
+
+Re-read the stored entry from IndexedDB and update `value`.
+
+**`remove`** (async_method)
+
+```python
+async def remove(self) -> None
+```
+
+Delete the stored entry from IndexedDB and reset `value` to `default`.
+
+**`save`** (async_method)
+
+```python
+async def save(self) -> None
+```
+
+Persist the current `value` to IndexedDB immediately.
+
 ### use_document_event
 
 ```python
@@ -1417,6 +1487,39 @@ Same semantics as `use_window_event` but the listener is attached via `DOMPort.a
 - `transform`: Optional callable converting each raw event object into the stored value. When `None`, the raw event object itself is stored.
 
 **Returns:** A `(view, update)` pair where `view` is a `ReadonlySignal[T]` fed by the event listener and `update` is the internal setter.
+
+### use_indexed_db
+
+```python
+def use_indexed_db(
+    key: str,
+    default: T | Callable[[], T],
+    *,
+    auto_save: bool = True,
+    encode: Callable[[T], bytes] | None = None,
+    decode: Callable[[bytes], T] | None = None,
+) -> IndexedDBState[T]
+```
+
+Key: `webcompy.storage._indexed_db:use_indexed_db` · Exports: `from webcompy import use_indexed_db`, `from webcompy.storage import use_indexed_db`
+
+Create a race-safe reactive state handle backed by IndexedDB.
+
+Resolves `webcompy.ports.IndexedDBPort` from the active DI scope and schedules background reads/writes with `render=False` on `webcompy.ports.AsyncSchedulerPort` so SSR/hydration reveal is never blocked.
+
+**Args:**
+
+- `key`: Storage key name in the IndexedDB ObjectStore.
+- `default`: Initial value used when `key` is absent or during SSR, or a zero-argument factory producing it.
+- `auto_save`: When `True`, mutations to `state.value.value` are coalesced and persisted automatically in a serialized write loop.
+- `encode`: Optional custom serializer `(value) -> bytes`. Must be paired with `decode`.
+- `decode`: Optional custom deserializer `(bytes) -> value`. Must be paired with `encode`.
+
+**Returns:** An `IndexedDBState` handle exposing `value`, `ready`, `saving`, `error`, `save()`, `remove()`, and `reload()`.
+
+**Raises:**
+
+- `ValueError`: If only one of `encode` or `decode` is supplied.
 
 ### use_local_storage
 
