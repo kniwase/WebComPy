@@ -5,6 +5,7 @@ import contextlib
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 import pytest
@@ -198,6 +199,109 @@ async def test_sse_stream_di_middleware_order_and_locked_response_meta() -> None
         "outer:exit",
     ]
     assert "stack:closed" in lifecycle
+    assert len(server_scope._children) == 0
+
+
+@pytest.mark.asyncio
+async def test_sse_stream_pre_start_cancellation_leaks_zero_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
+    reg = ProcedureRegistry()
+    server_scope = DIScope()
+    started: list[str] = []
+
+    slow_sse = StreamingProcedure("slow_sse", _Empty, int)
+
+    @reg.bind(slow_sse)
+    async def _slow_sse(_p: _Empty) -> AsyncIterator[int]:
+        started.append("started")
+        yield 1
+
+    real_create_task = asyncio.create_task
+
+    def _cancel_pump_before_start(coro: Any, *args: Any, **kwargs: Any) -> asyncio.Task[Any]:
+        task = real_create_task(coro, *args, **kwargs)
+        if getattr(coro, "__qualname__", "").endswith("_run_pump"):
+            task.cancel()
+        return task
+
+    monkeypatch.setattr(asyncio, "create_task", _cancel_pump_before_start)
+
+    dispatcher = create_dispatcher_app(reg, parent_scope=server_scope)
+    body = json.dumps({"jsonrpc": "2.0", "method": "slow_sse", "params": {}, "id": 1, "stream": True}).encode("utf-8")
+    sent_body = False
+    never = asyncio.Event()
+
+    async def receive() -> dict[str, Any]:
+        nonlocal sent_body
+        if not sent_body:
+            sent_body = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        await never.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(_message: dict[str, Any]) -> None:
+        return None
+
+    scope: dict[str, Any] = {
+        "type": "http",
+        "method": "POST",
+        "path": "/_webcompy-rpc",
+        "headers": [(b"content-type", b"application/json")],
+        "query_string": b"",
+    }
+    await dispatcher(scope, receive, send)
+
+    assert started == []
+    assert len(server_scope._children) == 0
+
+
+@pytest.mark.asyncio
+async def test_sse_stream_mid_stream_disconnect_cleans_stack_and_scope() -> None:
+    reg = ProcedureRegistry()
+    server_scope = DIScope()
+    cleaned = False
+
+    long_sse = StreamingProcedure("long_sse", _Empty, int)
+
+    @reg.bind(long_sse)
+    async def _long_sse(_p: _Empty) -> AsyncIterator[int]:
+        stack = inject(contextlib.AsyncExitStack)
+
+        async def _cleanup() -> None:
+            nonlocal cleaned
+            cleaned = True
+
+        stack.push_async_callback(_cleanup)
+        yield 1
+        await asyncio.sleep(10)
+        yield 2
+
+    dispatcher = create_dispatcher_app(reg, parent_scope=server_scope)
+    body = json.dumps({"jsonrpc": "2.0", "method": "long_sse", "params": {}, "id": 1, "stream": True}).encode("utf-8")
+    sent_body = False
+    disconnect_event = asyncio.Event()
+
+    async def receive() -> dict[str, Any]:
+        nonlocal sent_body
+        if not sent_body:
+            sent_body = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        await disconnect_event.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.body" and b"event: item" in message.get("body", b""):
+            disconnect_event.set()
+
+    scope: dict[str, Any] = {
+        "type": "http",
+        "method": "POST",
+        "path": "/_webcompy-rpc",
+        "headers": [(b"content-type", b"application/json")],
+        "query_string": b"",
+    }
+    await dispatcher(scope, receive, send)
+
+    assert cleaned is True
     assert len(server_scope._children) == 0
 
 

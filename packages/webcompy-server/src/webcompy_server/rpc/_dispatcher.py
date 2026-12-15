@@ -287,11 +287,6 @@ async def _run_sse_stream(
 
     req_ctx = build_rpc_request_context_from_scope(scope, transport="sse")
     res_meta = RpcResponseMeta("sse")
-    stream_scope = parent_scope.create_child() if parent_scope is not None else DIScope()
-    stack = contextlib.AsyncExitStack()
-    stream_scope.provide(RpcRequestContext, req_ctx)
-    stream_scope.provide(RpcResponseMeta, res_meta)
-    stream_scope.provide(contextlib.AsyncExitStack, stack)
 
     async def _stream_executor(
         stream_call: _StreamCall,
@@ -316,6 +311,11 @@ async def _run_sse_stream(
         await run_server_rpc_middlewares(middlewares, rpc_call, _terminal)
 
     async def _run_pump() -> None:
+        stream_scope = parent_scope.create_child() if parent_scope is not None else DIScope()
+        stack = contextlib.AsyncExitStack()
+        stream_scope.provide(RpcRequestContext, req_ctx)
+        stream_scope.provide(RpcResponseMeta, res_meta)
+        stream_scope.provide(contextlib.AsyncExitStack, stack)
         try:
             with stream_scope:
                 await run_stream_call(
