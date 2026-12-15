@@ -682,6 +682,10 @@ class RemoteDOMNode:
     ) -> None:
         """Register an event listener on this node and emit ``on``.
 
+        Automatically sets ``EVENT_FLAG_PREVENT_DEFAULT`` for ``"dragover"``
+        and ``"drop"`` listeners so the host renderer calls
+        ``event.preventDefault()`` synchronously during native DOM dispatch.
+
         Args:
             event_type: DOM event type name.
             handler: Listener callback.

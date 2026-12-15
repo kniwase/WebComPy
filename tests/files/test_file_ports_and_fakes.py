@@ -225,3 +225,8 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
     )
     assert port.has_file_payload(ct_ev) is True  # type: ignore[arg-type]
     assert [f.name for f in port.extract_files(ct_ev)] == ["input.txt"]  # type: ignore[arg-type]
+
+    # 4. RemoteDOMEvent with empty files falls back to target.files
+    remote_fallback = RemoteDOMEvent("change", target=SimpleNamespace(files=[fake_js_3]))  # type: ignore[arg-type]
+    assert port.has_file_payload(remote_fallback) is True
+    assert [f.name for f in port.extract_files(remote_fallback)] == ["input.txt"]

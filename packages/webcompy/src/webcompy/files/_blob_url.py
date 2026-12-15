@@ -53,8 +53,6 @@ def use_blob_url[B: BufferLike | None](
     destroyed = False
 
     def _schedule_revoke(old_url: str) -> None:
-        pending_revokes.add(old_url)
-
         def _do_revoke() -> None:
             if old_url in pending_revokes:
                 pending_revokes.discard(old_url)

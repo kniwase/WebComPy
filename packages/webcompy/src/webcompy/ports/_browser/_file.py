@@ -145,7 +145,9 @@ class BrowserFilePort(FilePort):
 
         """
         if isinstance(event, RemoteDOMEvent):
-            return _wrap_file_collection(event.files)
+            remote_files = _wrap_file_collection(event.files)
+            if remote_files:
+                return remote_files
 
         dt = getattr(event, "dataTransfer", None)
         if not _is_js_nullish(dt):
@@ -172,8 +174,8 @@ class BrowserFilePort(FilePort):
             ``True`` if files are present or advertised via ``dataTransfer.types``.
 
         """
-        if isinstance(event, RemoteDOMEvent):
-            return bool(event.has_files)
+        if isinstance(event, RemoteDOMEvent) and event.has_files:
+            return True
 
         dt = getattr(event, "dataTransfer", None)
         if not _is_js_nullish(dt):
