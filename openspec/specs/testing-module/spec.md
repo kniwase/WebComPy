@@ -300,23 +300,25 @@ After the package split, `webcompy_testing` (PEP 660-compliant namespace) SHALL 
 
 ### Requirement: webcompy.testing package shall provide a FakeWebSocketPort
 
-`FakeWebSocketPort` SHALL implement `WebSocketPort` with an instance-local registry of open connections (no module-level state). Opening a connection SHALL record the supplied callbacks keyed by `(url, protocols)` and SHALL return a fake handle whose `send(text)` records sent frames and whose `close()` unregisters the connection idempotently. The fake SHALL expose scripted-delivery helpers (e.g., `emit_message(url, text)` plus open/error/close lifecycle helpers carrying close code/reason) that invoke the recorded callbacks for matching registrations, snapshotting the callback list so registrations removed during delivery are not invoked. The fake SHALL NOT construct any native or network object.
+`FakeWebSocketPort` SHALL implement `WebSocketPort` with an instance-local registry keyed by `(url, protocols)`, returning a handle whose `send(data: str | bytes)` records text and binary frames in order and whose `close()` unregisters idempotently. Scripted delivery helpers (`emit_message(url, text)`, `emit_binary(url, data=b"", protocols=None)`, `emit_open`, `emit_error`, `emit_close`) SHALL invoke snapshotted callbacks without network access.
 
 #### Scenario: Scripted message delivery reaches subscribers
-- **WHEN** `FakeWebSocketPort()` opens a connection for `"/ws"` with a message callback
-- **AND** `port.emit_message("/ws", "hello")` is called
-- **THEN** the recorded callback SHALL be invoked with `"hello"`
-- **AND** no real network access SHALL occur
+
+- **WHEN** `FakeWebSocketPort()` opens a connection for `"/ws"` with message and binary callbacks and `port.emit_message("/ws", "hello")` and `port.emit_binary("/ws", b"\x00WCPB")` are called
+- **THEN** the recorded callbacks SHALL receive `"hello"` and `b"\x00WCPB"` respectively with no real network access
 
 #### Scenario: Sent frames are recorded for assertions
-- **WHEN** a test sends `handle.send("ping")` through the fake
-- **THEN** the fake SHALL record `"ping"` in that connection's sent-frames log
+
+- **WHEN** a test sends `handle.send("ping")` and `handle.send(b"\x01\x02")` through the fake
+- **THEN** the fake SHALL record `["ping", b"\x01\x02"]` in that connection's sent-frames log
 
 #### Scenario: Scripted close carries code and reason
+
 - **WHEN** `port.emit_close("/ws", code=1006, reason="abnormal", was_clean=False)` is called
 - **THEN** the recorded close callback SHALL receive the code, reason, and cleanliness
 
 #### Scenario: Cleanup is idempotent and instance-local
+
 - **WHEN** a connection's `close()` is called twice
 - **THEN** no exception SHALL be raised
 - **AND** scripted delivery on another `FakeWebSocketPort` instance SHALL NOT reach this connection's callbacks
