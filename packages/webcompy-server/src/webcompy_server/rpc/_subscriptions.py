@@ -61,9 +61,8 @@ class _Stream:
         self.partition_token = partition_token
         self.kwargs = kwargs
         self.cursor = 0
-        self.buffer: deque[tuple[int, Any, dict[str, str] | None, _FrameBuilder | None]] = deque(
-            maxlen=info.replay_size
-        )
+        self.buffer: deque[tuple[int, Any, dict[str, str] | None]] = deque(maxlen=info.replay_size)
+        self._builders: dict[int, _FrameBuilder] = {}
         self.subscribers: dict[str, asyncio.Queue[tuple[str | bytes, Callable[[], None] | None]]] = {}
         self.source_task: asyncio.Task | None = None
         self.idle_task: asyncio.Task | None = None
@@ -124,7 +123,12 @@ class _Stream:
                         json_data, meta = builder.encode_value(event, encoders)
                         active_builder = builder if builder.buffers else None
                         self.cursor += 1
-                        self.buffer.append((self.cursor, json_data, meta or None, active_builder))
+                        if len(self.buffer) == self.buffer.maxlen and self.buffer:
+                            evicted_cursor = self.buffer[0][0]
+                            self._builders.pop(evicted_cursor, None)
+                        self.buffer.append((self.cursor, json_data, meta or None))
+                        if active_builder is not None:
+                            self._builders[self.cursor] = active_builder
                         for sub_id, queue in list(self.subscribers.items()):
                             frame = _event_frame(sub_id, self.cursor, json_data, meta or None)
                             wire: str | bytes = (
@@ -156,10 +160,7 @@ class _Stream:
 
         self.source_task = asyncio.create_task(_run())
 
-    def check_rejoin(
-        self,
-        last_cursor: int,
-    ) -> tuple[list[tuple[int, Any, dict[str, str] | None, _FrameBuilder | None]], bool]:
+    def check_rejoin(self, last_cursor: int) -> tuple[list[tuple[int, Any, dict[str, str] | None]], bool]:
         if last_cursor == self.cursor:
             return [], False
         if last_cursor > self.cursor or not self.buffer:
@@ -167,7 +168,7 @@ class _Stream:
         oldest = self.buffer[0][0]
         if last_cursor < oldest - 1:
             return [], True
-        return [(c, d, m, b) for c, d, m, b in self.buffer if c > last_cursor], False
+        return [(c, d, m) for c, d, m in self.buffer if c > last_cursor], False
 
     def attach(self, sub_id: str, queue: asyncio.Queue) -> None:
         if self.idle_task is not None:
@@ -369,8 +370,8 @@ class SubscriptionHub:
                 replay = []
             sub_id = f"s{next(_sub_counter)}"
             conn.send({"jsonrpc": "2.0", "result": {"subscription_id": sub_id, "resync_required": False}, "id": req_id})
-            for cursor, data, event_meta, event_builder in replay:
-                conn.send(_event_frame(sub_id, cursor, data, event_meta), builder=event_builder)
+            for cursor, data, event_meta in replay:
+                conn.send(_event_frame(sub_id, cursor, data, event_meta), builder=stream._builders.get(cursor))
             stream.attach(sub_id, conn.queue)
             conn.subscriptions[sub_id] = stream
         finally:

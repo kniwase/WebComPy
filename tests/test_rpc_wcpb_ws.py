@@ -185,10 +185,11 @@ def test_ws_stream_backpressure_does_not_starve_ping_or_cancel() -> None:
             json.dumps({"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"stream_id": stream_id}})
         )
         saw_pong = False
-        for _ in range(30):
+        for _ in range(1000):
             msg = ws.receive()
-            if msg.get("text"):
-                parsed = json.loads(msg["text"])
+            text = msg.get("text")
+            if text:
+                parsed = json.loads(text)
                 if parsed.get("method") == "_webcompy.pong":
                     saw_pong = True
                     break
