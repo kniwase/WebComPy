@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 from collections.abc import Callable, Coroutine
 from typing import Any, Generic, TypeVar, cast, overload
 
 from webcompy import logging
+from webcompy.aio._aio import _aio_run_task
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
 from webcompy.exception import WebComPyException
@@ -53,7 +53,10 @@ def get_indexed_db_port() -> IndexedDBPort:
     scope = _active_di_scope.get(None) or _get_app_di_scope()
     if scope is None:
         raise WebComPyException("No active DI scope to resolve IndexedDBPort")
-    return scope.inject(INDEXED_DB_PORT_KEY)
+    port = scope.inject(INDEXED_DB_PORT_KEY, default=None)
+    if port is None:
+        raise WebComPyException("INDEXED_DB_PORT_KEY is not registered in the active DI scope")
+    return port
 
 
 class IndexedDBState(Generic[T]):
@@ -190,6 +193,11 @@ def use_indexed_db(
     port: IndexedDBPort | None = scope.inject(INDEXED_DB_PORT_KEY, default=None) if scope is not None else None
 
     if port is None or port.noop:
+        if port is None:
+            logging.warning(
+                f"webcompy storage: use_indexed_db({key!r}) called without an active IndexedDBPort in DI scope; "
+                "falling back to in-memory state"
+            )
 
         async def _noop_async() -> None:
             return None
@@ -208,14 +216,19 @@ def use_indexed_db(
         scope.inject(ASYNC_SCHEDULER_PORT_KEY, default=None) if scope is not None else None
     )
 
-    def _schedule(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]:
+    def _schedule(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
         if scheduler is not None:
             return scheduler.schedule(coro, render=False)
-        return asyncio.get_running_loop().create_task(coro)
+        task = _aio_run_task(coro)
+        if task is None:
+            coro.close()
+        return task
 
     mutation_gen = 0
     applying_external = False
     dirty_pending = False
+    draining = False
+    drain_done: asyncio.Event | None = None
     pending_value: T = sig.value
     write_task: asyncio.Task[Any] | None = None
     destroyed = False
@@ -229,7 +242,13 @@ def use_indexed_db(
             applying_external = False
 
     async def _drain_writes() -> None:
-        nonlocal dirty_pending, write_task
+        nonlocal dirty_pending, draining, drain_done, write_task
+        if draining:
+            return
+        draining = True
+        event = asyncio.Event()
+        drain_done = event
+        current_task = asyncio.current_task()
         try:
             while dirty_pending:
                 dirty_pending = False
@@ -245,14 +264,31 @@ def use_indexed_db(
                 finally:
                     set_saving(False)
         finally:
-            write_task = None
+            draining = False
+            event.set()
+            if drain_done is event:
+                drain_done = None
+            if write_task is current_task:
+                write_task = None
 
-    def _ensure_write_loop() -> asyncio.Task[Any]:
+    def _ensure_write_loop() -> asyncio.Task[Any] | None:
         nonlocal dirty_pending, write_task
         dirty_pending = True
+        if draining:
+            return write_task
         if write_task is None or write_task.done():
             write_task = _schedule(_drain_writes())
         return write_task
+
+    async def _flush_pending_writes() -> None:
+        while draining or dirty_pending:
+            if draining and drain_done is not None:
+                await drain_done.wait()
+            elif dirty_pending:
+                if write_task is not None and not write_task.done() and isinstance(write_task, asyncio.Task):
+                    await write_task
+                else:
+                    await _drain_writes()
 
     def _on_value_change(_new_val: Any) -> None:
         nonlocal mutation_gen, pending_value
@@ -298,15 +334,14 @@ def use_indexed_db(
         nonlocal dirty_pending, pending_value
         pending_value = sig.value
         dirty_pending = True
-        if write_task is not None and not write_task.done() and inspect.isawaitable(write_task):
-            await write_task
-            return
-        await _drain_writes()
+        await _flush_pending_writes()
 
     async def _remove() -> None:
         nonlocal dirty_pending, mutation_gen
         dirty_pending = False
-        if write_task is not None and not write_task.done() and inspect.isawaitable(write_task):
+        if draining and drain_done is not None:
+            await drain_done.wait()
+        elif write_task is not None and not write_task.done() and isinstance(write_task, asyncio.Task):
             await write_task
         dirty_pending = False
         mutation_gen += 1
@@ -319,10 +354,12 @@ def use_indexed_db(
         _set_external(_resolve_default(default))
 
     async def _reload() -> None:
-        nonlocal mutation_gen
-        mutation_gen += 1
+        await _flush_pending_writes()
+        reload_gen = mutation_gen
         try:
             raw = await port.get(key)
+            if mutation_gen != reload_gen:
+                return
             if raw is None:
                 _set_external(_resolve_default(default))
                 set_error(None)

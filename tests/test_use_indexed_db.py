@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Coroutine
 from datetime import UTC, datetime
 from typing import Any
@@ -25,22 +26,32 @@ class _DelayedFakeIndexedDBPort(FakeIndexedDBPort):
     def __init__(self, initial=None, *, quota_bytes=None) -> None:
         super().__init__(initial, quota_bytes=quota_bytes)
         self.get_gate: asyncio.Event | None = None
+        self.get_started: asyncio.Event | None = None
         self.put_gate: asyncio.Event | None = None
         self.put_started: asyncio.Event | None = None
         self.put_calls: list[tuple[str, bytes]] = []
+        self.active_puts = 0
+        self.max_concurrent_puts = 0
 
     async def get(self, key: str) -> bytes | None:
+        if self.get_started is not None:
+            self.get_started.set()
         if self.get_gate is not None:
             await self.get_gate.wait()
         return await super().get(key)
 
     async def put(self, key: str, value: BufferLike) -> None:
-        if self.put_started is not None:
-            self.put_started.set()
-        if self.put_gate is not None:
-            await self.put_gate.wait()
-        await super().put(key, value)
-        self.put_calls.append((key, bytes(value)))
+        self.active_puts += 1
+        self.max_concurrent_puts = max(self.max_concurrent_puts, self.active_puts)
+        try:
+            if self.put_started is not None:
+                self.put_started.set()
+            if self.put_gate is not None:
+                await self.put_gate.wait()
+            await super().put(key, value)
+            self.put_calls.append((key, bytes(value)))
+        finally:
+            self.active_puts -= 1
 
 
 class _LiveAsyncSchedulerPort(AsyncSchedulerPort):
@@ -317,6 +328,116 @@ def test_use_indexed_db_custom_binary_codec() -> None:
             state.value.value = b"\xde\xad\xbe\xef"
             await scheduler.await_pending()
             assert await port.get("raw") == b"\xde\xad\xbe\xef"
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_get_indexed_db_port_raises_when_missing_in_scope() -> None:
+    scope = DIScope()
+    with scope, pytest.raises(WebComPyException):
+        get_indexed_db_port()
+    scope.dispose()
+
+
+def test_use_indexed_db_warns_when_port_missing(caplog: pytest.LogCaptureFixture) -> None:
+    scope = DIScope()
+    with scope, caplog.at_level(logging.WARNING):
+        state = use_indexed_db("missing-port", "default")
+        assert state.value.value == "default"
+        assert state.ready.value is False
+    assert any("IndexedDBPort" in rec.message for rec in caplog.records)
+    scope.dispose()
+
+
+def test_use_indexed_db_fallback_scheduler_without_async_port() -> None:
+    port = FakeIndexedDBPort({"k": json.dumps(codec_encode("from-db")).encode("utf-8")})
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "default")
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert state.ready.value is True
+            assert state.value.value == "from-db"
+            state.value.value = "updated"
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            raw = await port.get("k")
+            assert raw is not None
+            assert b"updated" in raw
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_save_and_auto_save_serialize_writes() -> None:
+    port = _DelayedFakeIndexedDBPort()
+    port.put_gate = asyncio.Event()
+    port.put_started = asyncio.Event()
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "init")
+            await scheduler.await_pending()
+            state.value.value = "v1"
+            await port.put_started.wait()
+            state.value.value = "v2"
+            save_task = asyncio.create_task(state.save())
+            await asyncio.sleep(0)
+            port.put_gate.set()
+            await save_task
+            await scheduler.await_pending()
+            assert port.max_concurrent_puts == 1
+            raw = await port.get("k")
+            assert raw is not None
+            assert b"v2" in raw
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_reload_flushes_pending_write_and_respects_concurrent_mutation() -> None:
+    port = _DelayedFakeIndexedDBPort({"k": json.dumps(codec_encode("initial")).encode("utf-8")})
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "default")
+            await scheduler.await_pending()
+            assert state.value.value == "initial"
+
+            port.put_gate = asyncio.Event()
+            port.put_started = asyncio.Event()
+            state.value.value = "flushed-write"
+            await port.put_started.wait()
+            reload_task = asyncio.create_task(state.reload())
+            await asyncio.sleep(0)
+            port.put_gate.set()
+            await reload_task
+            assert state.value.value == "flushed-write"
+
+            port.put_gate = None
+            port.put_started = None
+            await port.put("k", json.dumps(codec_encode("from-storage")).encode("utf-8"))
+            port.get_gate = asyncio.Event()
+            port.get_started = asyncio.Event()
+            reload_task2 = asyncio.create_task(state.reload())
+            await port.get_started.wait()
+            state.value.value = "user-wins"
+            port.get_gate.set()
+            await reload_task2
+            assert state.value.value == "user-wins"
+            await scheduler.await_pending()
 
     asyncio.run(_run())
     scope.dispose()
