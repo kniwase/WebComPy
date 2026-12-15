@@ -71,6 +71,7 @@ the per-area reference.
 - **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`
+- **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 
 ## File → Spec Mapping
 
@@ -83,7 +84,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/signal/_readonly.py` | `readonly-signal/spec.md`, `reactive/spec.md` |
 | `webcompy/events/` | `readonly-signal/spec.md` |
 | `webcompy/files/` | `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `readonly-signal/spec.md` |
-| `webcompy/storage/` | `composables/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
+| `webcompy/storage/` | `composables/spec.md`, `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
 | `webcompy/ui/_styles/` | `css-architecture/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
 | `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md`, `app-styles/spec.md` |
 | `webcompy/ui/headless/`, `webcompy/ui/components/` | `ui-primitives/spec.md` |
@@ -191,6 +192,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `components` | Component definition styles, props, slots, scoped CSS, lifecycle |
 | `custom-element-components` | Named Light DOM custom elements (`BrowserCustomElementPort` and `RemoteCustomElementPort`): wrapper boundaries, multiple roots, document-connection hooks, observed attributes, non-`eval` registration (`Reflect.construct`), synchronous boot-conflict detection, hydration ordering |
 | `composables` | Reusable stateful logic functions (`use_state`, `use_local_storage`, `use_session_storage`, etc.) backed by injectable `StoragePort` (`STORAGE_PORT_KEY`) for browser and worker contexts |
+| `indexed-db-storage` | Asynchronous binary key-value persistence (`IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, `use_indexed_db`, `FakeIndexedDBPort`) across main thread, App Worker, Compute Worker, SSR, and tests |
 | `i18n` | Reactive internationalization core: DI-managed `I18nManager` with locale Signal and `use_i18n` controller, dot-path catalogs with `{param}` interpolation, CLDR plurals via a built-in table with pipe shorthand and opt-in Babel adapter, fallback chain, and cookie-only locale persistence with deterministic SSR/hydration parity |
 | `template-engine` | HTML template parsing and variable interpolation that produces reactive WebComPy Element trees |
 | `markdown-document` | Markdown frontmatter parsing, `load_markdown_document` (with scrollable table wrapping and opt-in heading permalinks), TOC extraction (excluding anchor glyphs), opt-in `prose.css` typography preset and overflow containment |
