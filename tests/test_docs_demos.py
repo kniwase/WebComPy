@@ -933,17 +933,30 @@ async def test_worker_matplotlib_demo_renders_chart_through_worker_lazily():
             assert port.spawn_calls == ["chart"]
             images = result.query_selector_all("img")
             assert len(images) == 1
-            assert images[0].getAttribute("src").startswith("data:image/png;base64,iVBOR")
+            first_src = images[0].getAttribute("src")
+            assert first_src.startswith("blob:fake://")
+            assert result.blob_url_port is not None
+            assert result.blob_url_port.blobs[first_src][0].startswith(b"\x89PNG")
+            assert result.blob_url_port.blobs[first_src][1] == "image/png"
             html_after = result.to_html()
             assert "Chart rendered in the worker." in html_after
             assert "Main micropip after worker RPC: False" in html_after
 
-            first_src = images[0].getAttribute("src")
+            buttons_after = {b.textContent: b for b in result.query_selector_all("button")}
+            buttons_after["Download PNG"].dispatchEvent(VirtualDOMEvent("click"))
+            assert result.download_port is not None
+            assert len(result.download_port.downloads) == 1
+            assert result.download_port.downloads[0].filename.endswith(".png")
+            assert result.download_port.downloads[0].mime_type == "image/png"
+            assert result.download_port.downloads[0].data.startswith(b"\x89PNG")
+
             buttons["Strong"].dispatchEvent(VirtualDOMEvent("click"))
             buttons["Render chart in Worker"].dispatchEvent(VirtualDOMEvent("click"))
             await scheduler.drain()
             assert port.spawn_calls == ["chart"]
-            assert result.query_selector_all("img")[0].getAttribute("src") != first_src
+            second_src = result.query_selector_all("img")[0].getAttribute("src")
+            assert second_src != first_src
+            assert second_src.startswith("blob:fake://")
 
 
 @pytest.mark.asyncio
