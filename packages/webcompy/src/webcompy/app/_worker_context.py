@@ -33,6 +33,7 @@ from webcompy.ports._keys import (
     FILE_PORT_KEY,
     HISTORY_PORT_KEY,
     HOST_PORT_KEY,
+    INDEXED_DB_PORT_KEY,
     MARKDOWN_PORT_KEY,
     MEDIA_QUERY_PORT_KEY,
     RESOURCE_PORT_KEY,
@@ -359,6 +360,11 @@ class WorkerAppRenderContext(RenderContext):
 
             return RemoteDownloadPort(host_port)
 
+        def _make_indexed_db_port() -> Any:
+            from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
+
+            return BrowserIndexedDBPort()
+
         def _make_fetch_middleware() -> Any:
             from webcompy.ports._middleware import FetchMiddlewareRegistry
 
@@ -383,6 +389,7 @@ class WorkerAppRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
+        self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 
