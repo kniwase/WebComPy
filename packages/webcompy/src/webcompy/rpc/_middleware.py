@@ -150,7 +150,7 @@ def merge_extra_headers(
 
     """
     merged: dict[str, str] = {"Content-Type": content_type}
-    if default_accept is not None:
+    if default_accept is not None and not any(k.lower() == "accept" for k in (extra or ())):
         merged["Accept"] = default_accept
     if extra:
         merged.update({k: v for k, v in extra.items() if k.lower() != "content-type"})
