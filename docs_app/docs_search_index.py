@@ -210,9 +210,15 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/storage": {
-        "description": "Persist reactive Signal state in browser localStorage and "
-        "sessionStorage with use_local_storage() and use_session_storage().",
-        "headings": ("use_local_storage() vs use_session_storage()", "Server-side rendering behavior"),
+        "description": "Persist reactive state in browser localStorage, sessionStorage, and "
+        "IndexedDB with use_local_storage(), use_session_storage(), and "
+        "use_indexed_db().",
+        "headings": (
+            "Choosing a storage composable",
+            "Asynchronous persistence with use_indexed_db()",
+            "Binary persistence in Web Workers (IndexedDBPort)",
+            "Server-side rendering and testing behavior",
+        ),
     },
     "/documents/basic/files-and-blobs": {
         "description": "Render binary bytes via leak-free blob: Object URLs with "
@@ -1205,7 +1211,10 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "matches_accept",
             "use_blob_url",
             "Storage & Browser Events",
+            "get_indexed_db_port",
+            "IndexedDBState",
             "use_document_event",
+            "use_indexed_db",
             "use_local_storage",
             "use_session_storage",
             "use_window_event",
@@ -1442,6 +1451,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "HOST_PORT_KEY",
             "HostPort",
             "IMPERATIVE_METHODS",
+            "INDEXED_DB_PORT_KEY",
+            "IndexedDBPort",
             "InMemoryRemoteTransport",
             "InMemoryServerResourcePort",
             "make_clipboard_write_message",
@@ -1502,6 +1513,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "ServerFilePort",
             "ServerHistoryPort",
             "ServerHostPort",
+            "ServerIndexedDBPort",
             "ServerMediaQueryPort",
             "ServerResourcePort",
             "ServerStoragePort",
@@ -1511,6 +1523,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "STORAGE_PORT_KEY",
             "StorageArea",
             "StoragePort",
+            "StorageQuotaError",
             "TARGET_BODY",
             "TARGET_DOCUMENT",
             "TARGET_HEAD",
@@ -1551,6 +1564,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "FakeFetchPort",
             "FakeFilePort",
             "FakeHistoryPort",
+            "FakeIndexedDBPort",
             "FakeMediaQueryPort",
             "FakeStoragePort",
             "FakeTransitionPort",
