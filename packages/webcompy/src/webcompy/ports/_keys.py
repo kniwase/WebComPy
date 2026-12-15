@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from webcompy.ports._file import FilePort
     from webcompy.ports._history import HistoryPort
     from webcompy.ports._host import HostPort
+    from webcompy.ports._indexed_db import IndexedDBPort
     from webcompy.ports._markdown import MarkdownPort
     from webcompy.ports._media_query import MediaQueryPort
     from webcompy.ports._middleware import FetchMiddlewareRegistry
@@ -68,3 +69,5 @@ FILE_PORT_KEY: InjectKey[FilePort] = InjectKey("webcompy-port-file")
 """Injection key for the ``FilePort`` implementation."""
 DOWNLOAD_PORT_KEY: InjectKey[DownloadPort] = InjectKey("webcompy-port-download")
 """Injection key for the ``DownloadPort`` implementation."""
+INDEXED_DB_PORT_KEY: InjectKey[IndexedDBPort] = InjectKey("webcompy-port-indexed-db")
+"""Injection key for the ``IndexedDBPort`` implementation."""
