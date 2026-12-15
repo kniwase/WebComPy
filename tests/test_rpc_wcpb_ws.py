@@ -66,7 +66,7 @@ ws_stream_bin = StreamingProcedure("ws_stream_bin", WsScalarReq, WsBinEvent)
 ws_sub_bin = Subscription("ws_sub_bin", WsScalarReq, WsBinEvent)
 
 
-def _build_ws_app(closed_flag: list[bool] | None = None) -> tuple[ProcedureRegistry, Any, list[bytes]]:
+def _build_ws_app() -> tuple[ProcedureRegistry, Any, list[bytes]]:
     from starlette.applications import Starlette
     from starlette.routing import WebSocketRoute
 
@@ -88,13 +88,9 @@ def _build_ws_app(closed_flag: list[bool] | None = None) -> tuple[ProcedureRegis
 
     @reg.bind(ws_stream_bin)
     async def _stream(req: WsScalarReq) -> AsyncIterator[WsBinEvent]:
-        try:
-            for idx in range(req.n):
-                yield WsBinEvent(seq=idx, chunk=bytes([idx % 256, 0xFF]))
-                await asyncio.sleep(0)
-        finally:
-            if closed_flag is not None:
-                closed_flag.append(True)
+        for idx in range(req.n):
+            yield WsBinEvent(seq=idx, chunk=bytes([idx % 256, 0xFF]))
+            await asyncio.sleep(0)
 
     @reg.bind(ws_sub_bin)
     async def _sub(req: WsScalarReq) -> AsyncIterator[WsBinEvent]:
@@ -168,33 +164,144 @@ def test_ws_endpoint_adaptive_text_and_wcpb_binary_framing() -> None:
     assert notified == [b"\x10\x20"]
 
 
-def test_ws_stream_backpressure_does_not_starve_ping_or_cancel() -> None:
-    closed_flag: list[bool] = []
-    reg, app, _ = _build_ws_app(closed_flag)
-    client = TestClient(app)
-    with client.websocket_connect(reg.endpoint_url) as ws:
-        ws.send_text(
-            json.dumps({"jsonrpc": "2.0", "method": "ws_stream_bin", "params": {"n": 1000}, "id": 10, "stream": True})
+@pytest.mark.asyncio
+async def test_ws_stream_backpressure_does_not_starve_ping_or_cancel() -> None:
+    from starlette.applications import Starlette
+    from starlette.routing import WebSocketRoute
+
+    from webcompy_server.rpc._streams import DEFAULT_MAX_PENDING_STREAM_FRAMES
+
+    reg = ProcedureRegistry()
+    produced: list[int] = []
+    closed_event = asyncio.Event()
+
+    @reg.bind(ws_stream_bin)
+    async def _stream(req: WsScalarReq) -> AsyncIterator[WsBinEvent]:
+        try:
+            for idx in range(req.n):
+                produced.append(idx)
+                yield WsBinEvent(seq=idx, chunk=bytes([idx % 256, 0xFF]) * 512)
+        finally:
+            closed_event.set()
+
+    app = Starlette(routes=[WebSocketRoute(reg.endpoint_url, create_rpc_ws_endpoint(reg))])
+    inbound: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    accepted = asyncio.Event()
+    ack_received = asyncio.Event()
+    first_binary_in_flight = asyncio.Event()
+    release_send = asyncio.Event()
+    ping_processed = asyncio.Event()
+    pong_seen = asyncio.Event()
+
+    stream_id: str | None = None
+    binary_sent_count = 0
+    binary_sent_before_pong: int | None = None
+    saw_stream_done = False
+    ping_dispatched = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal ping_dispatched
+        if ping_dispatched:
+            ping_processed.set()
+            ping_dispatched = False
+        msg = await inbound.get()
+        text = msg.get("text")
+        if isinstance(text, str) and "_webcompy.ping" in text:
+            ping_dispatched = True
+        return msg
+
+    async def send(event: dict[str, Any]) -> None:
+        nonlocal stream_id, binary_sent_count, binary_sent_before_pong, saw_stream_done
+        event_type = event["type"]
+        if event_type == "websocket.accept":
+            accepted.set()
+            return
+        if event_type != "websocket.send":
+            return
+        raw_bytes = event.get("bytes")
+        if raw_bytes is not None:
+            first_binary_in_flight.set()
+            await release_send.wait()
+            decoded = decode_wcpb(raw_bytes)
+            assert decoded["method"] == "_webcompy.event"
+            binary_sent_count += 1
+            return
+        text = event.get("text")
+        if text is not None:
+            parsed = json.loads(text)
+            result = parsed.get("result")
+            if isinstance(result, dict) and "stream_id" in result:
+                stream_id = result["stream_id"]
+                ack_received.set()
+            elif parsed.get("method") == "_webcompy.pong":
+                binary_sent_before_pong = binary_sent_count
+                pong_seen.set()
+                release_send.clear()
+            elif parsed.get("method") == "_webcompy.stream_done":
+                saw_stream_done = True
+
+    scope: dict[str, Any] = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "ws",
+        "path": reg.endpoint_url,
+        "raw_path": reg.endpoint_url.encode(),
+        "query_string": b"",
+        "headers": [],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+        "subprotocols": [],
+    }
+    server_task = asyncio.create_task(app(scope, receive, send))
+    try:
+        inbound.put_nowait({"type": "websocket.connect"})
+        await asyncio.wait_for(accepted.wait(), timeout=2.0)
+
+        inbound.put_nowait(
+            {
+                "type": "websocket.receive",
+                "text": json.dumps(
+                    {"jsonrpc": "2.0", "method": "ws_stream_bin", "params": {"n": 1000}, "id": 10, "stream": True}
+                ),
+            }
         )
-        ack = json.loads(ws.receive_text())
-        stream_id = ack["result"]["stream_id"]
-        # Read one item, then send ping and stream_cancel
-        _ = decode_wcpb(ws.receive_bytes())
-        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "_webcompy.ping", "params": {}}))
-        ws.send_text(
-            json.dumps({"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"stream_id": stream_id}})
+        await asyncio.wait_for(ack_received.wait(), timeout=2.0)
+        await asyncio.wait_for(first_binary_in_flight.wait(), timeout=2.0)
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert len(produced) == DEFAULT_MAX_PENDING_STREAM_FRAMES + 1
+
+        inbound.put_nowait(
+            {
+                "type": "websocket.receive",
+                "text": json.dumps({"jsonrpc": "2.0", "method": "_webcompy.ping", "params": {}}),
+            }
         )
-        saw_pong = False
-        for _ in range(1000):
-            msg = ws.receive()
-            text = msg.get("text")
-            if text:
-                parsed = json.loads(text)
-                if parsed.get("method") == "_webcompy.pong":
-                    saw_pong = True
-                    break
-        assert saw_pong
-    assert closed_flag == [True]
+        await asyncio.wait_for(ping_processed.wait(), timeout=2.0)
+        assert len(produced) == DEFAULT_MAX_PENDING_STREAM_FRAMES + 1
+
+        release_send.set()
+        await asyncio.wait_for(pong_seen.wait(), timeout=2.0)
+        assert binary_sent_before_pong == DEFAULT_MAX_PENDING_STREAM_FRAMES
+
+        assert stream_id is not None
+        inbound.put_nowait(
+            {
+                "type": "websocket.receive",
+                "text": json.dumps(
+                    {"jsonrpc": "2.0", "method": "_webcompy.stream_cancel", "params": {"stream_id": stream_id}}
+                ),
+            }
+        )
+        await asyncio.wait_for(closed_event.wait(), timeout=2.0)
+        assert len(produced) < 1000
+        assert not saw_stream_done
+    finally:
+        release_send.set()
+        if not server_task.done():
+            inbound.put_nowait({"type": "websocket.disconnect", "code": 1000})
+        await asyncio.wait_for(server_task, timeout=2.0)
 
 
 @pytest.mark.asyncio
