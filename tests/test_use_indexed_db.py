@@ -1,0 +1,322 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Coroutine
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+
+import webcompy
+from webcompy.components import ComponentContext, define_component
+from webcompy.di import DIScope
+from webcompy.elements import html
+from webcompy.exception import WebComPyException
+from webcompy.hydration._codec import encode as codec_encode
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY, AsyncSchedulerPort, StorageQuotaError
+from webcompy.ports._indexed_db import BufferLike
+from webcompy.storage import IndexedDBState, get_indexed_db_port, use_indexed_db
+from webcompy_server.ports import ServerIndexedDBPort
+from webcompy_testing import FakeAsyncSchedulerPort, FakeIndexedDBPort, TestRenderer
+
+
+class _DelayedFakeIndexedDBPort(FakeIndexedDBPort):
+    def __init__(self, initial=None, *, quota_bytes=None) -> None:
+        super().__init__(initial, quota_bytes=quota_bytes)
+        self.get_gate: asyncio.Event | None = None
+        self.put_gate: asyncio.Event | None = None
+        self.put_started: asyncio.Event | None = None
+        self.put_calls: list[tuple[str, bytes]] = []
+
+    async def get(self, key: str) -> bytes | None:
+        if self.get_gate is not None:
+            await self.get_gate.wait()
+        return await super().get(key)
+
+    async def put(self, key: str, value: BufferLike) -> None:
+        if self.put_started is not None:
+            self.put_started.set()
+        if self.put_gate is not None:
+            await self.put_gate.wait()
+        await super().put(key, value)
+        self.put_calls.append((key, bytes(value)))
+
+
+class _LiveAsyncSchedulerPort(AsyncSchedulerPort):
+    def __init__(self) -> None:
+        self.tasks: list[asyncio.Task[Any]] = []
+        self.render_tasks: list[asyncio.Task[Any]] = []
+
+    def schedule(self, coro: Coroutine[Any, Any, Any], *, render: bool = False) -> asyncio.Task[Any]:
+        task = asyncio.get_running_loop().create_task(coro)
+        self.tasks.append(task)
+        if render:
+            self.render_tasks.append(task)
+        return task
+
+    async def await_pending(self, *, only_render: bool = False) -> None:
+        pool = self.render_tasks if only_render else self.tasks
+        while True:
+            pending = [t for t in pool if not t.done()]
+            if not pending:
+                break
+            await asyncio.gather(*pending, return_exceptions=True)
+
+
+def test_top_level_lazy_exports() -> None:
+    assert webcompy.use_indexed_db is use_indexed_db
+    assert webcompy.IndexedDBState is IndexedDBState
+    assert webcompy.get_indexed_db_port is get_indexed_db_port
+    assert webcompy.StorageQuotaError is StorageQuotaError
+
+
+def test_get_indexed_db_port_requires_active_scope() -> None:
+    with pytest.raises(WebComPyException):
+        get_indexed_db_port()
+
+    fake = FakeIndexedDBPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, fake)
+    with scope:
+        assert get_indexed_db_port() is fake
+    scope.dispose()
+
+
+def test_use_indexed_db_requires_paired_encode_decode() -> None:
+    with pytest.raises(ValueError):
+        use_indexed_db("k", 0, encode=lambda v: str(v).encode())
+    with pytest.raises(ValueError):
+        use_indexed_db("k", 0, decode=lambda b: int(b.decode()))
+
+
+def test_use_indexed_db_initial_load_and_transfer_codec_types() -> None:
+    ts = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    payload = {"when": ts, "blob": b"\x01\x02", "tags": {"a", "b"}}
+    raw_bytes = json.dumps(codec_encode(payload), separators=(",", ":")).encode("utf-8")
+
+    port = FakeIndexedDBPort({"prefs": raw_bytes})
+    scheduler = FakeAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("prefs", {})
+            assert state.ready.value is False
+            assert state.value.value == {}
+            await scheduler.await_pending()
+            assert state.ready.value is True
+            assert state.value.value == payload
+            assert state.error.value is None
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_use_indexed_db_early_user_write_wins_over_delayed_initial_get() -> None:
+    stored = json.dumps(codec_encode({"count": 1})).encode("utf-8")
+    port = _DelayedFakeIndexedDBPort({"prefs": stored})
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        port.get_gate = asyncio.Event()
+        with scope:
+            state = use_indexed_db("prefs", {"count": 0})
+            await asyncio.sleep(0)
+            state.value.value = {"count": 42}
+            port.get_gate.set()
+            await scheduler.await_pending()
+            assert state.value.value == {"count": 42}
+            assert state.ready.value is True
+            persisted = await port.get("prefs")
+            assert persisted is not None
+            assert json.loads(persisted.decode("utf-8")) == {"count": 42}
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_use_indexed_db_burst_coalescing_writes_minimal_puts() -> None:
+    port = _DelayedFakeIndexedDBPort()
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("counter", 0)
+            await scheduler.await_pending()
+
+            port.put_started = asyncio.Event()
+            port.put_gate = asyncio.Event()
+
+            state.value.value = 1
+            await port.put_started.wait()
+            for i in range(2, 11):
+                state.value.value = i
+
+            port.put_gate.set()
+            await scheduler.await_pending()
+
+            assert len(port.put_calls) <= 2
+            persisted = await port.get("counter")
+            assert persisted == b"10"
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_use_indexed_db_unmount_flushes_pending_and_detaches_listener() -> None:
+    port = _DelayedFakeIndexedDBPort()
+    captured: list[IndexedDBState[int]] = []
+
+    @define_component()
+    def IdbFlushComp(context: ComponentContext[None]):
+        state = use_indexed_db("item", 0)
+        captured.append(state)
+        return html.DIV({}, "ok")
+
+    async def _run() -> None:
+        parent = DIScope()
+        parent.provide(INDEXED_DB_PORT_KEY, port)
+        with TestRenderer.render(IdbFlushComp, parent_scope=parent) as res:
+            scheduler = res._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            state = captured[0]
+            port.put_started = asyncio.Event()
+            port.put_gate = asyncio.Event()
+            state.value.value = 7
+            drain_task = asyncio.create_task(scheduler.await_pending())
+            await port.put_started.wait()
+            state.value.value = 9
+
+            res._instance._remove_element()
+            state.value.value = 999
+
+            port.put_gate.set()
+            await drain_task
+            await scheduler.await_pending()
+
+        assert await port.get("item") == b"9"
+        parent.dispose()
+
+    asyncio.run(_run())
+
+
+def test_use_indexed_db_manual_save_remove_and_reload() -> None:
+    port = FakeIndexedDBPort()
+    scheduler = FakeAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("doc", "init", auto_save=False)
+            await scheduler.await_pending()
+            state.value.value = "edited"
+            await scheduler.await_pending()
+            assert await port.get("doc") is None
+
+            await state.save()
+            assert await port.get("doc") == b'"edited"'
+
+            await port.put("doc", b'"external"')
+            await state.reload()
+            assert state.value.value == "external"
+
+            await state.remove()
+            await scheduler.await_pending()
+            assert state.value.value == "init"
+            assert await port.get("doc") is None
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_use_indexed_db_corrupted_payload_and_quota_error() -> None:
+    port = FakeIndexedDBPort({"bad": b"{not-json"}, quota_bytes=16)
+    scheduler = FakeAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            bad_state = use_indexed_db("bad", "fallback")
+            await scheduler.await_pending()
+            assert bad_state.ready.value is True
+            assert bad_state.value.value == "fallback"
+            assert bad_state.error.value is not None
+
+            quota_state = use_indexed_db("big", "")
+            await scheduler.await_pending()
+            quota_state.value.value = "x" * 100
+            await scheduler.await_pending()
+            assert isinstance(quota_state.error.value, StorageQuotaError)
+            assert quota_state.saving.value is False
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_use_indexed_db_ssr_noop_and_non_render_scheduling() -> None:
+    ssr_port = ServerIndexedDBPort()
+    ssr_scheduler = FakeAsyncSchedulerPort()
+    ssr_scope = DIScope()
+    ssr_scope.provide(INDEXED_DB_PORT_KEY, ssr_port)
+    ssr_scope.provide(ASYNC_SCHEDULER_PORT_KEY, ssr_scheduler)
+
+    async def _run() -> None:
+        with ssr_scope:
+            ssr_state = use_indexed_db("k", lambda: [1, 2])
+            assert ssr_state.ready.value is False
+            assert ssr_state.value.value == [1, 2]
+            assert len(ssr_scheduler._coroutines) == 0
+
+        delayed_port = _DelayedFakeIndexedDBPort()
+        delayed_port.get_gate = asyncio.Event()
+        client_scheduler = _LiveAsyncSchedulerPort()
+        client_scope = DIScope()
+        client_scope.provide(INDEXED_DB_PORT_KEY, delayed_port)
+        client_scope.provide(ASYNC_SCHEDULER_PORT_KEY, client_scheduler)
+        with client_scope:
+            client_state = use_indexed_db("k", "default")
+            await client_scheduler.await_pending(only_render=True)
+            assert client_state.ready.value is False
+            delayed_port.get_gate.set()
+            await client_scheduler.await_pending()
+            assert client_state.ready.value is True
+        client_scope.dispose()
+
+    asyncio.run(_run())
+    ssr_scope.dispose()
+
+
+def test_use_indexed_db_custom_binary_codec() -> None:
+    port = FakeIndexedDBPort()
+    scheduler = FakeAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db(
+                "raw",
+                b"\x00",
+                encode=lambda v: v,
+                decode=lambda b: b,
+            )
+            await scheduler.await_pending()
+            state.value.value = b"\xde\xad\xbe\xef"
+            await scheduler.await_pending()
+            assert await port.get("raw") == b"\xde\xad\xbe\xef"
+
+    asyncio.run(_run())
+    scope.dispose()
