@@ -213,3 +213,69 @@ def test_server_config_plugins_and_zero_presence_in_browser_wheel(tmp_path: Path
     with zipfile.ZipFile(wheel_path) as zf:
         names = zf.namelist()
     assert not any("webcompy_server" in name for name in names)
+
+
+@pytest.mark.asyncio
+async def test_lifespan_reentry_after_shutdown_allocates_fresh_server_scope() -> None:
+    from starlette.testclient import TestClient
+
+    cycles: list[str] = []
+    start_count = 0
+
+    class CyclePlugin(ServerPlugin):
+        name = "cycle"
+
+        async def on_startup(self, scope) -> None:
+            nonlocal start_count
+            start_count += 1
+            cycles.append(f"start:{start_count}")
+            scope.provide(_POOL_KEY, f"pool-{start_count}")
+
+        async def on_shutdown(self, scope) -> None:
+            cycles.append(f"stop:{scope.inject(_POOL_KEY)}")
+
+    lifespan = compose_server_lifespan([CyclePlugin()])
+    first_scope = lifespan.server_scope
+    async with lifespan(None):
+        assert lifespan.server_scope is first_scope
+        assert lifespan.server_scope.inject(_POOL_KEY) == "pool-1"
+    assert first_scope._disposed is True
+
+    async with lifespan(None):
+        assert lifespan.server_scope is not first_scope
+        assert lifespan.server_scope._disposed is False
+        assert lifespan.server_scope.inject(_POOL_KEY) == "pool-2"
+    assert lifespan.server_scope._disposed is True
+
+    fa_lifespan = create_webcompy_lifespan(CyclePlugin())
+    fa_first = fa_lifespan.server_scope
+    async with fa_lifespan(None):
+        assert fa_lifespan.server_scope is fa_first
+    async with fa_lifespan(None):
+        assert fa_lifespan.server_scope is not fa_first
+        assert fa_lifespan.server_scope._disposed is False
+
+    app = _make_simple_app()
+    configure_server_context(app)
+    get_pool = Procedure("get_pool", _Empty, str)
+
+    @app.rpc.bind(get_pool)
+    async def _get_pool(_p: _Empty) -> str:
+        return inject(_POOL_KEY)
+
+    async def _dummy_html(_ctx) -> str:
+        return "<html></html>"
+
+    asgi = _assemble_ssr_asgi(app, html_generator=_dummy_html, hash_cache=[], server_plugins=[CyclePlugin()])
+
+    with TestClient(asgi) as c1:
+        r1 = c1.post("/_webcompy-rpc", json={"jsonrpc": "2.0", "method": "get_pool", "params": {}, "id": 1})
+        assert r1.status_code == 200
+        first_pool = r1.json()["result"]
+
+    with TestClient(asgi) as c2:
+        r2 = c2.post("/_webcompy-rpc", json={"jsonrpc": "2.0", "method": "get_pool", "params": {}, "id": 2})
+        assert r2.status_code == 200
+        second_pool = r2.json()["result"]
+
+    assert first_pool != second_pool

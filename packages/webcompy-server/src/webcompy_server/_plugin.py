@@ -168,6 +168,7 @@ class ServerPluginRunner:
         *,
         scope: DIScope | None = None,
     ) -> None:
+        self._owns_scope: bool = scope is None
         self.server_scope: DIScope = scope if scope is not None else DIScope()
         self.plugins: tuple[ServerPlugin, ...] = tuple(plugins)
         self._started: list[ServerPlugin] = []
@@ -197,6 +198,8 @@ class ServerPluginRunner:
         async with self._lock:
             if self._is_started:
                 return
+            if self._owns_scope and self.server_scope._disposed:
+                self.server_scope = DIScope()
             self._is_shut_down = False
             for plugin in self.plugins:
                 try:
@@ -219,7 +222,7 @@ class ServerPluginRunner:
 
     async def ensure_started(self) -> None:
         """Start plugins lazily once if ASGI lifespan startup has not run."""
-        if not self._is_started and self.plugins:
+        if not self._is_started and (self.plugins or (self._owns_scope and self.server_scope._disposed)):
             await self.startup()
 
     async def shutdown(self) -> None:
@@ -244,7 +247,10 @@ class ServerPluginRunner:
 class _ServerLifespanCallable:
     def __init__(self, runner: ServerPluginRunner) -> None:
         self.runner = runner
-        self.server_scope = runner.server_scope
+
+    @property
+    def server_scope(self) -> DIScope:
+        return self.runner.server_scope
 
     @contextlib.asynccontextmanager
     async def __call__(self, _app: Any) -> AsyncIterator[None]:

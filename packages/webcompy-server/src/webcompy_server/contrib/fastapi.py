@@ -56,8 +56,11 @@ class _FastAPILifespanCallable:
         host_lifespan: Callable[[Any], AbstractAsyncContextManager[Any]] | None,
     ) -> None:
         self.runner = runner
-        self.server_scope = runner.server_scope
         self._host_lifespan = host_lifespan
+
+    @property
+    def server_scope(self) -> DIScope:
+        return self.runner.server_scope
 
     @contextlib.asynccontextmanager
     async def __call__(self, app: Any) -> AsyncIterator[Any]:

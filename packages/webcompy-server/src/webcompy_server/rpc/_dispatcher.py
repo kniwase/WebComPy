@@ -6,9 +6,10 @@ import asyncio
 import contextlib
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import parse_qs
+
+from starlette.requests import cookie_parser
 
 from webcompy.ajax._sse import _format_sse_event
 from webcompy.di._scope import DIScope
@@ -65,28 +66,7 @@ from webcompy_server._plugin import (
 def _parse_cookie_header(cookie_header: str) -> dict[str, str]:
     if not cookie_header:
         return {}
-    jar = SimpleCookie()
-    try:
-        jar.load(cookie_header)
-    except Exception:
-        result: dict[str, str] = {}
-        for part in cookie_header.split(";"):
-            if "=" in part:
-                k, v = part.split("=", 1)
-                k = k.strip()
-                if k:
-                    result[k] = v.strip()
-        return result
-    if jar:
-        return {k: morsel.value for k, morsel in jar.items()}
-    result = {}
-    for part in cookie_header.split(";"):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            k = k.strip()
-            if k:
-                result[k] = v.strip()
-    return result
+    return {k: v for k, v in cookie_parser(cookie_header).items() if k}
 
 
 def build_rpc_request_context_from_scope(

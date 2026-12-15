@@ -473,3 +473,26 @@ async def test_ssr_rpc_set_cookie_does_not_leak_across_requests() -> None:
         r_b = await http_client.get("/")
         assert "seen:none" in r_b.text
         assert "secret-a" not in r_b.text
+
+
+@pytest.mark.asyncio
+async def test_cookie_header_with_malformed_token_does_not_drop_subsequent_cookies() -> None:
+    reg = ProcedureRegistry()
+    read_cookies = Procedure("read_cookies", _Empty, dict)
+
+    @reg.bind(read_cookies)
+    async def _read_cookies(_p: _Empty) -> dict:
+        ctx = inject(RpcRequestContext)
+        return dict(ctx.cookies)
+
+    dispatcher = create_dispatcher_app(reg)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=dispatcher), base_url="http://test") as client:
+        res = await client.post(
+            "/_webcompy-rpc",
+            headers={"Cookie": 'a=1; bad:name=ignored; session="secret-val"'},
+            json={"jsonrpc": "2.0", "method": "read_cookies", "params": {}, "id": 1},
+        )
+    assert res.status_code == 200
+    cookies = res.json()["result"]
+    assert cookies["a"] == "1"
+    assert cookies["session"] == "secret-val"
