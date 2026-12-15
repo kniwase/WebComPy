@@ -1912,7 +1912,7 @@ Append a `Set-Cookie` header to the response.
 - `key`: Cookie name.
 - `value`: Cookie value.
 - `max_age`: Optional lifetime in seconds.
-- `expires`: Optional expiration timestamp or HTTP-date string.
+- `expires`: Optional expiration offset in seconds or HTTP-date string.
 - `path`: Cookie path scope. Defaults to `"/"`.
 - `domain`: Optional cookie domain scope.
 - `secure`: Whether to add the `Secure` attribute.

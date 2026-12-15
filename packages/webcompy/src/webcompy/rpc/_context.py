@@ -251,7 +251,7 @@ class RpcResponseMeta:
             key: Cookie name.
             value: Cookie value.
             max_age: Optional lifetime in seconds.
-            expires: Optional expiration timestamp or HTTP-date string.
+            expires: Optional expiration offset in seconds or HTTP-date string.
             path: Cookie path scope. Defaults to ``"/"``.
             domain: Optional cookie domain scope.
             secure: Whether to add the ``Secure`` attribute.
@@ -282,7 +282,7 @@ class RpcResponseMeta:
         if max_age is not None:
             morsel["max-age"] = str(max_age)
         if expires is not None:
-            morsel["expires"] = str(expires)
+            morsel["expires"] = expires
         if path:
             morsel["path"] = path
         if domain is not None:

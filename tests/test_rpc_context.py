@@ -215,3 +215,14 @@ async def test_dispatch_payload_preserves_rpc_error_and_sanitizes_unexpected() -
 
     res_notify = await dispatch_payload({"jsonrpc": "2.0", "method": "auth_fail", "params": {}}, reg)
     assert res_notify is None
+
+
+def test_rpc_response_meta_set_cookie_integer_and_string_expires() -> None:
+    meta = RpcResponseMeta("http")
+    meta.set_cookie("sid", "abc", expires=3600)
+    meta.set_cookie("sid2", "def", expires="Thu, 01 Jan 1970 00:00:00 GMT")
+
+    assert len(meta.cookies) == 2
+    assert "expires=3600" not in meta.cookies[0]
+    assert "expires=" in meta.cookies[0] and "GMT" in meta.cookies[0]
+    assert "expires=Thu, 01 Jan 1970 00:00:00 GMT" in meta.cookies[1]
