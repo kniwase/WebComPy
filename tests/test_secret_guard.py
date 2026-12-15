@@ -220,3 +220,8 @@ def test_allow_secret_like_files_is_anchored_and_adapts_static_subdir(tmp_path: 
     )
     assert is_forbidden_secret_path("fixtures/mock_credentials.json", allow_patterns=adapted) is False
     assert is_forbidden_secret_path("nested/fixtures/mock_credentials.json", allow_patterns=adapted) is True
+
+
+def test_forbidden_webcompy_dir_is_case_insensitive() -> None:
+    assert is_forbidden_secret_path(".WebComPy/tokens.json") is True
+    assert is_forbidden_secret_path("sub/.WEBCOMPY/cache.txt") is True

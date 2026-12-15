@@ -279,3 +279,55 @@ async def test_lifespan_reentry_after_shutdown_allocates_fresh_server_scope() ->
         second_pool = r2.json()["result"]
 
     assert first_pool != second_pool
+
+
+def test_shared_ws_subscription_uses_refreshed_server_scope_after_lifespan_reentry() -> None:
+    import json
+
+    from webcompy.rpc import Subscription
+
+    start_count = 0
+
+    class PoolCyclePlugin(ServerPlugin):
+        name = "pool-cycle"
+
+        async def on_startup(self, scope) -> None:
+            nonlocal start_count
+            start_count += 1
+            scope.provide(_POOL_KEY, f"ws-pool-{start_count}")
+
+    app = _make_simple_app()
+    configure_server_context(app)
+    feed = Subscription("pool_feed", _Empty, str)
+
+    @app.rpc.bind(feed)
+    async def _pool_feed(_p: _Empty) -> AsyncIterator[str]:
+        yield inject(_POOL_KEY)
+
+    async def _dummy_html(_ctx) -> str:
+        return "<html></html>"
+
+    asgi = _assemble_ssr_asgi(app, html_generator=_dummy_html, hash_cache=[], server_plugins=[PoolCyclePlugin()])
+
+    def _subscribe_once() -> str:
+        with TestClient(asgi) as client, client.websocket_connect("/_webcompy-rpc") as ws:
+            ws.send_text(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": "_webcompy.subscribe",
+                        "params": {"method": "pool_feed", "params": {}},
+                        "id": 1,
+                    }
+                )
+            )
+            ack = json.loads(ws.receive_text())
+            assert ack["result"]["subscription_id"] is not None
+            ev = json.loads(ws.receive_text())
+            assert ev["method"] == "_webcompy.event"
+            return ev["params"]["data"]
+
+    first_val = _subscribe_once()
+    second_val = _subscribe_once()
+    assert first_val == "ws-pool-1"
+    assert second_val == "ws-pool-2"

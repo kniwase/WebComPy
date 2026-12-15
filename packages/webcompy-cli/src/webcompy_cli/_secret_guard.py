@@ -133,7 +133,7 @@ def is_forbidden_secret_path(
     lower_name = basename.lower()
     if lower_name == "connections.toml":
         return True
-    if ".webcompy" in parts[:-1]:
+    if any(part.lower() == ".webcompy" for part in parts[:-1]):
         return True
     if lower_name == ".env" or lower_name.startswith(".env."):
         return True

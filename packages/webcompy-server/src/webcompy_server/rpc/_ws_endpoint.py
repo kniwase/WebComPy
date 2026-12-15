@@ -75,7 +75,7 @@ def create_rpc_ws_endpoint(
         plugin_mws = plugin_runner.collect_middlewares() if plugin_runner is not None else ()
         effective_middlewares = (*plugin_mws, *explicit_middlewares)
 
-        if hub._parent_scope is None and effective_parent is not None:
+        if effective_parent is not None and (hub._parent_scope is None or hub._parent_scope._disposed):
             hub._parent_scope = effective_parent
         hub._middlewares = effective_middlewares
 
