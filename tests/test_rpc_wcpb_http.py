@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
@@ -16,7 +15,6 @@ from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.ports._keys import FETCH_PORT_KEY
 from webcompy.rpc import (
     WCPB_FRAME_MEDIA_TYPE,
-    WCPB_STREAM_MEDIA_TYPE,
     Procedure,
     ProcedureRegistry,
     RpcContext,
@@ -160,8 +158,12 @@ async def test_http_unary_mixed_batch_notify_and_ssr_exclusion() -> None:
             assert notified == [b"\xff\x00"]
 
             transfer = fetch_port.get_transfer_data()
-            assert any(entry.headers.get("content-type", "").startswith("application/json") for entry in transfer.values())
-            assert not any(WCPB_FRAME_MEDIA_TYPE in entry.headers.get("content-type", "") for entry in transfer.values())
+            assert any(
+                entry.headers.get("content-type", "").startswith("application/json") for entry in transfer.values()
+            )
+            assert not any(
+                WCPB_FRAME_MEDIA_TYPE in entry.headers.get("content-type", "") for entry in transfer.values()
+            )
     finally:
         await fetch_port.close()
 
@@ -174,7 +176,13 @@ async def test_http_content_negotiation_and_json_fallback() -> None:
         # Generic JSON-only client calling binary procedure falls back to JSON + Base64
         json_res = await http_client.post(
             reg.endpoint_url,
-            json={"jsonrpc": "2.0", "method": "echo_bytes", "params": {"name": "j", "payload": "AAE="}, "meta": {"/payload": "bytes"}, "id": 1},
+            json={
+                "jsonrpc": "2.0",
+                "method": "echo_bytes",
+                "params": {"name": "j", "payload": "AAE="},
+                "meta": {"/payload": "bytes"},
+                "id": 1,
+            },
             headers={"Accept": "application/json"},
         )
         assert json_res.headers["content-type"].startswith("application/json")
@@ -246,8 +254,17 @@ async def test_http_rpc_middleware_preserves_wcpb_content_type_and_params_substi
     server_fetch.configure(app)
 
     class _RecordingFetch(FakeFetchPort):
-        async def fetch(self, url: str, *, method: str = "GET", headers: dict[str, str] | None = None, body: str | bytes | None = None):
-            self.requests.append(type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})())
+        async def fetch(
+            self,
+            url: str,
+            *,
+            method: str = "GET",
+            headers: dict[str, str] | None = None,
+            body: str | bytes | None = None,
+        ):
+            self.requests.append(
+                type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})()
+            )
             return await server_fetch.fetch(url, method=method, headers=headers, body=body)
 
     rec = _RecordingFetch()

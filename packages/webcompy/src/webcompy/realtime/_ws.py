@@ -159,12 +159,13 @@ class _BinaryWebSocketHandle(WebSocketHandle):
         force_close: Callable[[int, str], None] | None = None,
     ) -> None:
         super().__init__(state, last_close, queue, detach, send, force_close)  # type: ignore[arg-type]
+        self._binary_send = send
 
     def send(self, data: str | bytes) -> None:  # type: ignore[override]
         if self._closed:
             warnings.warn(_CLOSED_SEND_MSG, UserWarning, stacklevel=2)
             return
-        self._send(data)
+        self._binary_send(data)
 
     def __aiter__(self) -> AsyncIterator[Any]:
         return self

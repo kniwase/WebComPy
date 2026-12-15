@@ -285,7 +285,11 @@ async def test_server_fetch_port_stream_bytes_and_hydration_exclusion() -> None:
 @pytest.mark.asyncio
 async def test_fetch_middleware_wraps_stream_bytes_and_fake_ports() -> None:
     fake = FakeFetchPort(
-        responses={("GET", "/canned"): Response(text="", content=b"\x89PNG", headers={}, status_code=200, status_text="OK", ok=True)},
+        responses={
+            ("GET", "/canned"): Response(
+                text="", content=b"\x89PNG", headers={}, status_code=200, status_text="OK", ok=True
+            )
+        },
         byte_streams={("POST", "/stream"): [b"WCP", b"B"]},
     )
     registry = FetchMiddlewareRegistry()

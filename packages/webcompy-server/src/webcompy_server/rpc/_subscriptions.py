@@ -128,9 +128,7 @@ class _Stream:
                         for sub_id, queue in list(self.subscribers.items()):
                             frame = _event_frame(sub_id, self.cursor, json_data, meta or None)
                             wire: str | bytes = (
-                                encode_wcpb(frame, active_builder)
-                                if active_builder is not None
-                                else json.dumps(frame)
+                                encode_wcpb(frame, active_builder) if active_builder is not None else json.dumps(frame)
                             )
                             queue.put_nowait((wire, None))
             except asyncio.CancelledError:
@@ -464,7 +462,9 @@ class _Connection:
         builder: _FrameBuilder | None = None,
         on_sent: Callable[[], None] | None = None,
     ) -> None:
-        wire: str | bytes = encode_wcpb(frame, builder) if builder is not None and builder.buffers else json.dumps(frame)
+        wire: str | bytes = (
+            encode_wcpb(frame, builder) if builder is not None and builder.buffers else json.dumps(frame)
+        )
         self.queue.put_nowait((wire, on_sent))
 
     async def close(self) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from typing import Any
+from typing import Any, cast
 
 from webcompy.hydration._payload import TransferFetchEntry
 from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
@@ -30,8 +30,8 @@ def _js_buffer_to_bytes(browser_obj: Any, buf: Any) -> bytes:
     target = uint8_ctor.new(buf) if uint8_ctor is not None else buf
     to_bytes = getattr(target, "to_bytes", None)
     if callable(to_bytes):
-        return bytes(to_bytes())
-    return bytes(target)
+        return bytes(cast("Any", to_bytes()))
+    return bytes(cast("Any", target))
 
 
 def _bytes_to_js_uint8array(browser_obj: Any, data: bytes) -> Any:

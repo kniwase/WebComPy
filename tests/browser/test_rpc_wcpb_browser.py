@@ -111,7 +111,14 @@ async def test_wcpb_http_unary_batch_stream_and_cancel_in_browser(app: Any) -> N
 
         if isinstance(payload, list):
             rb = _FrameBuilder()
-            r0, m0 = rb.encode_value(_BinRes(label=payload[0]["params"]["label"], data=payload[0]["params"]["payload"] + b"!", mutable=bytearray(b"\x00\xff")), {})
+            r0, m0 = rb.encode_value(
+                _BinRes(
+                    label=payload[0]["params"]["label"],
+                    data=payload[0]["params"]["payload"] + b"!",
+                    mutable=bytearray(b"\x00\xff"),
+                ),
+                {},
+            )
             r1 = {"count": payload[1]["params"]["count"] + 1}
             wire = encode_wcpb(
                 [
@@ -141,7 +148,14 @@ async def test_wcpb_http_unary_batch_stream_and_cancel_in_browser(app: Any) -> N
             return _SyntheticByteStream([wire_all[:7], wire_all[7:]])
 
         rb = _FrameBuilder()
-        r0, m0 = rb.encode_value(_BinRes(label=payload["params"]["label"], data=payload["params"]["payload"] + b"!", mutable=bytearray(b"\xfe\xff")), {})
+        r0, m0 = rb.encode_value(
+            _BinRes(
+                label=payload["params"]["label"],
+                data=payload["params"]["payload"] + b"!",
+                mutable=bytearray(b"\xfe\xff"),
+            ),
+            {},
+        )
         wire = encode_wcpb({"jsonrpc": "2.0", "result": r0, "meta": m0, "id": payload["id"]}, rb)
         return Response(
             text="",

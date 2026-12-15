@@ -8,12 +8,12 @@ import time
 import warnings
 from collections.abc import AsyncIterator, Mapping
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 from webcompy.aio._aio import aio_run
 from webcompy.ajax._serde import from_json
 from webcompy.di import inject
-from webcompy.hydration._transfer_meta import apply_transfer_meta, encode_with_meta
+from webcompy.hydration._transfer_meta import apply_transfer_meta
 from webcompy.ports._keys import WEBSOCKET_PORT_KEY
 from webcompy.realtime import ConnectionState
 from webcompy.realtime._ws import _BinaryWebSocketHandle, _use_websocket_binary
@@ -30,9 +30,6 @@ from webcompy.rpc._stream import (
 )
 from webcompy.signal import Signal
 from webcompy.utils._environment import is_live_client
-
-if TYPE_CHECKING:
-    from webcompy.realtime import WebSocketHandle
 
 E = TypeVar("E")
 

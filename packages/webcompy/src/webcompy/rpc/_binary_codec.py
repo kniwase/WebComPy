@@ -484,7 +484,8 @@ class WcpbStreamDecoder:
             self._buffer.extend(chunk)
         frames: list[Any] = []
         while True:
-            if self._expected_len is None:
+            expected_len = self._expected_len
+            if expected_len is None:
                 if len(self._buffer) < 4:
                     break
                 frame_len = _UINT32_STRUCT.unpack_from(self._buffer, 0)[0]
@@ -494,9 +495,10 @@ class WcpbStreamDecoder:
                     )
                 del self._buffer[:4]
                 self._expected_len = frame_len
-            if len(self._buffer) < self._expected_len:
+                expected_len = frame_len
+            if len(self._buffer) < expected_len:
                 break
-            frame_len = self._expected_len
+            frame_len = expected_len
             frame_view = memoryview(self._buffer)[:frame_len]
             decoded = decode_wcpb(
                 frame_view,

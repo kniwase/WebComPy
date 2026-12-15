@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -11,7 +10,6 @@ from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
 
 from webcompy.di._keys import RPC_REGISTRY_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
@@ -134,7 +132,9 @@ def test_ws_endpoint_adaptive_text_and_wcpb_binary_framing() -> None:
         ws.send_bytes(encode_wcpb({"jsonrpc": "2.0", "method": "ws_notify_bin", "params": n_params}, nb))
 
         # Binary streaming procedure
-        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "ws_stream_bin", "params": {"n": 2}, "id": 3, "stream": True}))
+        ws.send_text(
+            json.dumps({"jsonrpc": "2.0", "method": "ws_stream_bin", "params": {"n": 2}, "id": 3, "stream": True})
+        )
         ack = json.loads(ws.receive_text())
         assert "stream_id" in ack["result"]
         ev0 = decode_wcpb(ws.receive_bytes())
@@ -187,7 +187,7 @@ def test_ws_stream_backpressure_does_not_starve_ping_or_cancel() -> None:
         saw_pong = False
         for _ in range(30):
             msg = ws.receive()
-            if "text" in msg and msg["text"]:
+            if msg.get("text"):
                 parsed = json.loads(msg["text"])
                 if parsed.get("method") == "_webcompy.pong":
                     saw_pong = True
@@ -231,7 +231,9 @@ async def test_rpc_ws_client_adaptive_send_and_receive_with_fake_port() -> None:
 
         res_builder = _FrameBuilder()
         res_enc, res_meta = res_builder.encode_value(WsBinRes(tag="x", data=b"\x00\xff!", mutable=bytearray(b"ok")), {})
-        res_wire = encode_wcpb({"jsonrpc": "2.0", "result": res_enc, "meta": res_meta, "id": decoded_req["id"]}, res_builder)
+        res_wire = encode_wcpb(
+            {"jsonrpc": "2.0", "result": res_enc, "meta": res_meta, "id": decoded_req["id"]}, res_builder
+        )
         ws_port.emit_binary(reg.endpoint_url, res_wire)
         res = await bin_task
         assert res == WsBinRes(tag="x", data=b"\x00\xff!", mutable=bytearray(b"ok"))

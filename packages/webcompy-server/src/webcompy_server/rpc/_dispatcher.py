@@ -300,7 +300,9 @@ async def _run_http_stream(
         if binary_wcpb:
             builder = pending_builders.pop() if pending_builders else None
             payload: dict[str, Any] = {"type": "item", "data": json_data, "meta": meta}
-            await send({"type": "http.response.body", "body": encode_wcpb_stream_chunk(payload, builder), "more_body": True})
+            await send(
+                {"type": "http.response.body", "body": encode_wcpb_stream_chunk(payload, builder), "more_body": True}
+            )
             return
         frame = _format_sse_event("item", json.dumps({"data": json_data, "meta": meta}))
         await send({"type": "http.response.body", "body": frame.encode("utf-8"), "more_body": True})
@@ -445,10 +447,7 @@ class _DispatcherASGIApp:
         accept_types = _accept_media_types(scope)
 
         try:
-            if req_media_type == WCPB_FRAME_MEDIA_TYPE:
-                payload = decode_wcpb(body)
-            else:
-                payload = json.loads(body)
+            payload = decode_wcpb(body) if req_media_type == WCPB_FRAME_MEDIA_TYPE else json.loads(body)
         except (WcpbDecodeError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
             await _send_response(
                 send,

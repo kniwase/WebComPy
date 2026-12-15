@@ -38,11 +38,7 @@ class BrowserWebSocketConnection(WebSocketConnection):
         if self._closed:
             return
         if isinstance(data, (bytes, bytearray)):
-            payload = (
-                _bytes_to_js_uint8array(self._browser, bytes(data))
-                if self._browser is not None
-                else bytes(data)
-            )
+            payload = _bytes_to_js_uint8array(self._browser, bytes(data)) if self._browser is not None else bytes(data)
             self._ws.send(payload)
             return
         self._ws.send(data)

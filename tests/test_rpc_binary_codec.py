@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from typing import Annotated, Optional
+from typing import Annotated
 
 import pytest
 
@@ -43,7 +43,7 @@ class RecursiveNode:
 class ScalarOnly:
     count: int
     tags: list[str]
-    nested: Optional[dict[str, int]] = None
+    nested: dict[str, int] | None = None
 
 
 @dataclass(frozen=True)

@@ -101,10 +101,13 @@ def create_rpc_ws_endpoint(
                     break
                 raw_bytes = message.get("bytes")
                 text = message.get("text")
-                if raw_bytes is None and text is None:
-                    continue
                 try:
-                    payload = decode_wcpb(raw_bytes) if raw_bytes is not None else json.loads(text)
+                    if raw_bytes is not None:
+                        payload = decode_wcpb(raw_bytes)
+                    elif text is not None:
+                        payload = json.loads(text)
+                    else:
+                        continue
                 except (WcpbDecodeError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
                     conn.send(_error_body(None, PARSE_ERROR, "Parse error"))
                     continue
