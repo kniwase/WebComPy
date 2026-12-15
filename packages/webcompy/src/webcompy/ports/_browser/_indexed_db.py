@@ -277,12 +277,12 @@ class BrowserIndexedDBPort(IndexedDBPort):
     async def put(self, key: str, value: BufferLike) -> None:
         """Store a binary buffer under ``key`` as a ``Uint8Array``.
 
+        Browser ``QuotaExceededError`` failures from the underlying request or
+        transaction abort are normalized into :class:`StorageQuotaError`.
+
         Args:
             key: Storage key name.
             value: Binary payload (``bytes``, ``bytearray``, or ``memoryview``).
-
-        Raises:
-            StorageQuotaError: When the write exceeds browser quota.
 
         """
         raw_bytes = bytes(value)

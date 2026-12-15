@@ -59,6 +59,20 @@ def get_indexed_db_port() -> IndexedDBPort:
 class IndexedDBState(Generic[T]):
     """Reactive handle managing an IndexedDB-backed value and its I/O state.
 
+    Args:
+        value: Writable :class:`~webcompy.signal.Signal` holding the current
+            in-memory value.
+        ready: Read-only signal tracking whether the initial load has
+            completed.
+        saving: Read-only signal tracking whether a persistence write is in
+            flight.
+        error: Read-only signal holding the most recent storage or codec
+            exception, or ``None`` when healthy.
+        save_fn: Coroutine factory persisting the current value immediately.
+        remove_fn: Coroutine factory deleting the stored key and resetting to
+            the default value.
+        reload_fn: Coroutine factory re-reading the stored key from IndexedDB.
+
     Attributes:
         value: Writable :class:`~webcompy.signal.Signal` holding the current
             in-memory value.
