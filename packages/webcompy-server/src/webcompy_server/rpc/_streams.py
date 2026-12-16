@@ -121,9 +121,7 @@ class StreamCallHub:
                         params.pop("meta", None)
                 else:
                     params["data"] = None
-            try:
-                conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params}, builder=err_builder)
-            except Exception:
+            if not conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params}, builder=err_builder):
                 params["data"] = None
                 params.pop("meta", None)
                 conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params})

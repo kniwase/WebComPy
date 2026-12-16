@@ -831,3 +831,52 @@ def test_ws_connection_send_batch_serialization_fallback() -> None:
     assert cb is not None
     cb()
     assert sent_callbacks == ["done"]
+
+
+@pytest.mark.asyncio
+async def test_ws_stream_error_fallback_when_connection_send_cannot_serialize() -> None:
+    from webcompy.rpc import RpcError
+    from webcompy.rpc._registry import ProcedureRegistry
+    from webcompy_server.rpc._streams import StreamCallHub
+    from webcompy_server.rpc._subscriptions import _Connection
+
+    class _BadObj:
+        pass
+
+    reg = ProcedureRegistry()
+    reg.meta_encoders[_BadObj] = ("bad", lambda v: v, lambda v: v)
+
+    fail_proc = StreamingProcedure("fail_unserializable_err", WsScalarReq, int)
+
+    @reg.bind(fail_proc)
+    async def fail_unserializable_err(req: WsScalarReq) -> AsyncIterator[int]:
+        if req.n < 0:
+            yield 0
+        raise RpcError(-32099, "boom", data=_BadObj())
+
+    conn = _Connection.__new__(_Connection)
+    conn.queue = asyncio.Queue()
+    conn.request_context = None
+    conn.response_meta = None
+    conn.conn_scope = None
+    conn.stream_tasks = {}
+    conn.subscriptions = {}
+
+    assert conn.send({"jsonrpc": "2.0", "method": "_webcompy.stream_error", "params": {"bad": _BadObj()}}) is False
+
+    from webcompy.rpc._dispatch import _StreamCall
+
+    info = reg.get("fail_unserializable_err")
+    assert info is not None
+    hub = StreamCallHub(reg)
+    await hub._run(
+        conn,
+        "s1",
+        _StreamCall(req_id=1, info=info, kwargs={"req": WsScalarReq(n=1)}),
+        (),
+    )
+    wire, _ = conn.queue.get_nowait()
+    assert isinstance(wire, str)
+    parsed = json.loads(wire)
+    assert parsed["method"] == "_webcompy.stream_error"
+    assert parsed["params"] == {"stream_id": "s1", "code": -32099, "message": "boom", "data": None}

@@ -827,3 +827,30 @@ async def test_http_bounded_wcpb_read_and_coalesced_stream_prefix_delivery(monke
         assert first == StreamBinaryChunk(seq=0, raw=b"\xab\xcd")
         with pytest.raises(RpcError, match="Malformed WCPB stream frame"):
             await s.__anext__()
+
+
+@pytest.mark.asyncio
+async def test_server_fetch_port_caches_non_json_textual_accept_for_transfer() -> None:
+    async def _asgi_app(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        path = scope["path"]
+        await receive()
+        if path == "/data.csv":
+            ct = b"text/csv; charset=utf-8"
+            body = b"a,b\n1,2\n"
+        else:
+            ct = WCPB_FRAME_MEDIA_TYPE.encode("latin-1")
+            body = b"WCPB\x01\x00\x00\x00\x00\x00\x00\x02{}\x00\x00\x00\x00"
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", ct)]})
+        await send({"type": "http.response.body", "body": body})
+
+    port = ServerFetchPort()
+    port.configure(_asgi_app)
+    csv_res = await port.fetch("/data.csv", headers={"Accept": "text/csv"})
+    assert csv_res.ok
+    assert csv_res.text == "a,b\n1,2\n"
+    wcpb_res = await port.fetch("/rpc", method="POST", headers={"Accept": WCPB_FRAME_MEDIA_TYPE}, body="{}")
+    assert wcpb_res.ok
+
+    transfer = port.get_transfer_data()
+    assert any("data.csv" in k and entry.body == "a,b\n1,2\n" for k, entry in transfer.items())
+    assert not any("/rpc" in k for k in transfer)

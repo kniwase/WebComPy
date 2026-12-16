@@ -498,7 +498,7 @@ class _Connection:
         *,
         builder: _FrameBuilder | None = None,
         on_sent: Callable[[], None] | None = None,
-    ) -> None:
+    ) -> bool:
         try:
             wire: str | bytes = (
                 _encode_wcpb_with_builder(frame, builder)
@@ -510,7 +510,8 @@ class _Connection:
             if isinstance(frame, dict) and "id" in frame:
                 fallback = _error_body(frame.get("id"), INTERNAL_ERROR, "Internal error")
                 self.queue.put_nowait((json.dumps(fallback), on_sent))
-            elif isinstance(frame, list):
+                return True
+            if isinstance(frame, list):
                 fallback_batch = [
                     _error_body(entry.get("id"), INTERNAL_ERROR, "Internal error")
                     for entry in frame
@@ -518,12 +519,15 @@ class _Connection:
                 ]
                 if fallback_batch:
                     self.queue.put_nowait((json.dumps(fallback_batch), on_sent))
-                elif on_sent is not None:
+                    return True
+                if on_sent is not None:
                     on_sent()
-            elif on_sent is not None:
+                return False
+            if on_sent is not None:
                 on_sent()
-            return
+            return False
         self.queue.put_nowait((wire, on_sent))
+        return True
 
     async def close(self) -> None:
         stream_tasks = list(self.stream_tasks.values())
