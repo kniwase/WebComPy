@@ -240,9 +240,10 @@ class WebComPyApp:
             hook(ctx)
 
     def _add_context_init_hook(self, callback: Callable[[RenderContext], None]) -> None:
-        self._context_init_hooks.append(callback)
+        if callback not in self._context_init_hooks:
+            self._context_init_hooks.append(callback)
         ctx = self._render_context_cv.get()
-        if ctx is not None:
+        if ctx is not None and ctx.di_scope is not None:
             callback(ctx)
 
     @property

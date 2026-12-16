@@ -830,10 +830,15 @@ class WorkerPoolExecutor:
             Total number of active slots in the pool after warming up.
 
         Raises:
+            RuntimeError: If invoked inside an active :func:`leaf_worker_guard`.
             RpcError: If the executor has been shut down.
             ValueError: If ``count`` is negative or not an integer.
 
         """
+        try:
+            _check_leaf_worker_guard()
+        except RuntimeError:
+            raise
         if self._closed or self._pool is None or self._pool.closed:
             raise RpcError(SERVER_ERROR, "WorkerPoolExecutor has been shut down")
         try:

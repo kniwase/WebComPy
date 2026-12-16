@@ -53,12 +53,29 @@ class DatasetTicket:
             raise ValueError(
                 f"Unsupported DatasetTicket.format {self.format!r}; expected one of {sorted(_VALID_FORMATS)}"
             )
-        if self.row_count is not None and (isinstance(self.row_count, bool) or not isinstance(self.row_count, int)):
-            raise TypeError(f"DatasetTicket.row_count must be int or None, got {type(self.row_count).__name__}")
-        if self.byte_size is not None and (isinstance(self.byte_size, bool) or not isinstance(self.byte_size, int)):
-            raise TypeError(f"DatasetTicket.byte_size must be int or None, got {type(self.byte_size).__name__}")
+        if self.row_count is not None:
+            if isinstance(self.row_count, bool) or not isinstance(self.row_count, int):
+                raise TypeError(f"DatasetTicket.row_count must be int or None, got {type(self.row_count).__name__}")
+            if self.row_count < 0:
+                raise ValueError(f"DatasetTicket.row_count must be non-negative, got {self.row_count}")
+        if self.byte_size is not None:
+            if isinstance(self.byte_size, bool) or not isinstance(self.byte_size, int):
+                raise TypeError(f"DatasetTicket.byte_size must be int or None, got {type(self.byte_size).__name__}")
+            if self.byte_size < 0:
+                raise ValueError(f"DatasetTicket.byte_size must be non-negative, got {self.byte_size}")
         if self.expires_at is not None and not isinstance(self.expires_at, str):
             raise TypeError(f"DatasetTicket.expires_at must be str or None, got {type(self.expires_at).__name__}")
+        if isinstance(self.headers, (str, bytes, bytearray)) or not hasattr(self.headers, "__iter__"):
+            raise TypeError("DatasetTicket.headers must be a sequence of (str, str) pairs")
+        normalized_headers: list[tuple[str, str]] = []
+        for entry in self.headers:
+            if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+                raise TypeError(f"Each DatasetTicket.headers entry must be a (str, str) pair, got {entry!r}")
+            k, v = entry
+            if not isinstance(k, str) or not isinstance(v, str):
+                raise TypeError("DatasetTicket.headers keys and values must be str")
+            normalized_headers.append((k, v))
+        object.__setattr__(self, "headers", tuple(normalized_headers))
 
 
 __all__ = [

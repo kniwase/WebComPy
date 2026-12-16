@@ -322,3 +322,47 @@ class TestSqliteWorkerDefenseAndDurability:
             p.dispose()
         for s in (scope1, scope2, scope3):
             s.dispose()
+
+    @pytest.mark.asyncio
+    async def test_authorizer_denies_writefile_function_and_reopen_resets_closed_and_warmup_guard(self) -> None:
+        from webcompy.worker import leaf_worker_guard
+
+        scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker("sqlite-func-reopen")
+        BAD_FUNC = QueryContract("sqlite.bad_func", EmptyParams, ItemCount)
+
+        @conn.bind_query(BAD_FUNC)
+        def _bad_func(db: Any, _params: EmptyParams) -> ItemCount:
+            db.execute("SELECT writefile('/tmp/pwn.txt', 'x')")
+            return ItemCount(total=0)
+
+        @conn.bind_mutation(ADD_ITEM)
+        def _add(db: Any, params: AddItemParams) -> ItemCount:
+            db.execute("INSERT INTO items (name, qty) VALUES (?, ?)", (params.name, params.qty))
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        @conn.bind_query(COUNT_ITEMS)
+        def _count(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        with scope:
+            provide_data_source(ds)
+            with pytest.raises(RpcError):
+                await ds.call_query(BAD_FUNC, EmptyParams())
+
+            await ds.call_mutation(ADD_ITEM, AddItemParams("reopen", 3))
+            conn.close()
+            assert conn._closed is True
+            assert (await ds.call_query(COUNT_ITEMS, EmptyParams())) == ItemCount(total=3)
+            assert conn._closed is False
+
+            preexisting = WorkerPoolExecutor(max_workers=1)
+            with (
+                leaf_worker_guard("SqliteWorkerConnection"),
+                pytest.raises(RuntimeError, match="SqliteWorkerConnection"),
+            ):
+                await preexisting.warm_up(1)
+            await preexisting.shutdown()
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()

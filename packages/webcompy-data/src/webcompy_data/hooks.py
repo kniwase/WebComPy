@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
-from collections.abc import Awaitable, Callable, Coroutine, Sequence
+import warnings
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from typing import Any, TypeVar, cast
 
 from webcompy.aio import AsyncState
@@ -18,7 +19,7 @@ from webcompy.signal import Computed, ReactiveList, Signal, SignalBase, effect, 
 from webcompy.utils._environment import is_live_client
 from webcompy_data.cache import CacheKey, get_query_cache
 from webcompy_data.cache_persistence import get_cache_persistence
-from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract
+from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract, _normalize_tags
 from webcompy_data.datasource import ServerDataSource, inject_data_source
 
 P = TypeVar("P")
@@ -45,6 +46,11 @@ def _schedule_coro(coro: Coroutine[Any, Any, Any], *, render: bool = False) -> N
     try:
         asyncio.get_running_loop()
     except RuntimeError:
+        warnings.warn(
+            "webcompy_data: no AsyncSchedulerPort or running event loop; dropping scheduled coroutine",
+            RuntimeWarning,
+            stacklevel=2,
+        )
         coro.close()
         return
     _aio_run_task(coro)
@@ -259,13 +265,14 @@ def use_query[P, R](
         from_cache_sig.value = False
         is_fetching_sig.value = False
         if transfer_sig is not None and not is_live_client():
-            transfer_sig.value = result
+            transfer_sig.value = {"__wcp_data_ssr__": True, "value": result}
         return result
 
     def _trigger(*, force: bool = False) -> None:
         nonlocal generation, unsubscribe_cache
         if disposed:
             return
+
         is_en = bool(_resolve_reactive(enabled))
         active_enabled[0] = is_en
         if not is_en:
@@ -293,15 +300,26 @@ def use_query[P, R](
 
         transfer_sig = _try_ssr_transfer_signal(key)
         if transfer_sig is not None and transfer_sig._value is not None and cache._get_entry(key) is None:
-            restored = transfer_sig._value
-            if not isinstance(restored, contract.result_type):
-                from webcompy.ajax._serde import from_json
+            raw_transfer = transfer_sig._value
+            if isinstance(raw_transfer, Mapping) and raw_transfer.get("__wcp_data_ssr__") is True:
+                payload = raw_transfer.get("value")
+            else:
+                payload = raw_transfer
 
+            from webcompy.ajax._serde import from_json
+
+            restore_ok = False
+            restored: Any = None
+            if payload is None and contract.result_type is type(None):
+                restored = None
+                restore_ok = True
+            else:
                 try:
-                    restored = from_json(contract.result_type, restored)
+                    restored = from_json(contract.result_type, payload)
+                    restore_ok = True
                 except (TypeError, ValueError):
-                    restored = None
-            if restored is not None:
+                    restore_ok = False
+            if restore_ok:
                 cache.set_query_data(contract, current_params, restored, source=source, from_cache=False)
 
         def _on_invalidate() -> None:
@@ -438,7 +456,7 @@ def use_mutation[P, R](
     data_sig: Signal[R | None] = Signal(None)
     error_sig: Signal[Exception | None] = Signal(None)
     state_sig: Signal[AsyncState] = Signal(AsyncState.PENDING)
-    extra_tags = tuple(invalidates_tags)
+    extra_tags = _normalize_tags(invalidates_tags)
 
     async def _mutate(params: P) -> R:
         state_sig.value = AsyncState.LOADING
@@ -583,7 +601,12 @@ def use_streaming_query[P, Chunk](
         error_sig.value = None
         state_sig.value = RpcStreamState.OPEN
 
-        stream = ds.stream_query(contract, current_params)
+        try:
+            stream = ds.stream_query(contract, current_params)
+        except Exception as err:
+            error_sig.value = err
+            state_sig.value = RpcStreamState.FAILED
+            return
         active_stream = stream
 
         async def _consume() -> None:
@@ -716,7 +739,7 @@ def use_table_sync(
         state_sig.value = AsyncState.LOADING
         error_sig.value = None
         try:
-            res = await engine.sync(spec)
+            res = await engine.sync(spec, is_cancelled=lambda: disposed)
         except Exception as err:
             if not disposed:
                 error_sig.value = err
@@ -728,6 +751,12 @@ def use_table_sync(
             state_sig.value = AsyncState.SUCCESS
         return res
 
+    async def _run_immediate() -> None:
+        try:
+            await _run_sync()
+        except Exception:
+            return
+
     def _cleanup() -> None:
         nonlocal disposed
         disposed = True
@@ -736,9 +765,9 @@ def use_table_sync(
 
     if immediate:
         if scheduler is not None:
-            scheduler.schedule(_run_sync(), render=False)
+            scheduler.schedule(_run_immediate(), render=False)
         else:
-            _schedule_coro(_run_sync(), render=False)
+            _schedule_coro(_run_immediate(), render=False)
 
     return TableSyncResult(
         state=state_sig,

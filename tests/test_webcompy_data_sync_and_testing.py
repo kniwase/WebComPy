@@ -386,3 +386,108 @@ class TestTableSyncAndHarnesses:
                 )
 
         db_conn.close()
+
+    @pytest.mark.asyncio
+    async def test_streaming_list_replace_empty_clear_and_authoritative_none_cursor(self) -> None:
+        from webcompy.aio import AsyncState
+        from webcompy_data import StreamingQueryContract, use_table_sync
+        from webcompy_data.sync import _merge_replace_batches
+
+        merged_list = _merge_replace_batches([[ProductRow(1, "A", 1)], [ProductRow(2, "B", 2)]])
+        assert merged_list == [ProductRow(1, "A", 1), ProductRow(2, "B", 2)]
+        with pytest.raises(TypeError, match="Cannot merge"):
+            _merge_replace_batches([1, 2])
+
+        stream_contract = StreamingQueryContract("products.stream_empty", CursorParams, ProductBatch)
+        idb = FakeIndexedDBPort()
+        db_worker = WebWorker("sync-empty-replace-db")
+        db_conn = SqliteWorkerConnection(db_worker, storage_key="sync-empty-replace.db", schema_sql=_PRODUCTS_SCHEMA)
+        db_conn.bind_table_sync(
+            APPLY_SYNC,
+            dataset="products",
+            table="products",
+            columns=("id", "name", "price"),
+            mode="replace",
+            result_factory=lambda count, cursor: SyncAck(applied=count, cursor=cursor),
+        )
+
+        @db_conn.bind_query(LIST_LOCAL_PRODUCTS)
+        def _list_local(conn: Any, _params: EmptyParams) -> ProductList:
+            rows = conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+            return ProductList(items=[ProductRow(int(r[0]), str(r[1]), int(r[2])) for r in rows])
+
+        server_fake = FakeQueryClient(name="server")
+        server_fake.on_stream(
+            stream_contract, lambda _p: [ProductBatch(rows=[ProductRow(1, "Seed", 10)], deleted_ids=[], cursor="c1")]
+        )
+
+        with TestRenderer.render(
+            define_component("test-sync-empty")(lambda _ctx: html.DIV({}, "sync")),
+            parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb}),
+        ) as r:
+            r.worker_port.register(db_worker)
+            local_ds = WorkerDataSource(db_worker, name="local", pin=True)
+            with r._scope:
+                provide_data_source(server_fake, name="server")
+                provide_data_source(local_ds, name="local")
+                engine = SyncEngine(server_source=server_fake, local_source=local_ds)
+                spec = TableSyncSpec(
+                    dataset="products",
+                    query=stream_contract,
+                    apply_worker_mutation=APPLY_SYNC,
+                    mode="replace",
+                    params_factory=lambda _c: CursorParams(cursor=None),
+                    apply_params_factory=lambda b: (
+                        ProductBatch(rows=b, deleted_ids=[], cursor="") if isinstance(b, list) else b
+                    ),
+                    invalidates_tags=("products",),
+                )
+                await engine.sync(spec)
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())).items == [
+                    ProductRow(1, "Seed", 10)
+                ]
+
+                server_fake.on_stream(stream_contract, lambda _p: [])
+                res_empty = await engine.sync(spec)
+                assert res_empty.batches_applied == 0
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())).items == []
+
+                # Authoritative None cursor from DB overrides stale in-memory _cursors
+                from webcompy_data.testing import build_seed_bytes
+
+                empty_seed = build_seed_bytes(_PRODUCTS_SCHEMA)
+                await db_conn.import_bytes(empty_seed, persist=False)
+                engine._cursors["products"] = "stale-mem-cursor"
+                assert await engine._read_cursor(local_ds, "products") is None
+                assert engine._cursors["products"] is None
+
+        # Verify use_table_sync immediate=True captures errors without unhandled scheduler exception
+        failing_server = FakeQueryClient(name="server")
+        failing_server.on_query(
+            QueryContract("products.fail_sync", CursorParams, ProductBatch),
+            lambda _p: (_ for _ in ()).throw(RuntimeError("initial sync boom")),
+        )
+        fail_spec = TableSyncSpec(
+            dataset="products",
+            query=QueryContract("products.fail_sync", CursorParams, ProductBatch),
+            apply_worker_mutation=APPLY_SYNC,
+            mode="replace",
+            params_factory=lambda _c: CursorParams(cursor=None),
+        )
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def SyncFailView(_ctx: Any):
+            provide_data_source(failing_server, name="server")
+            provide_data_source(WorkerDataSource(db_worker, name="local", pin=True), name="local")
+            holder["sync"] = use_table_sync(fail_spec, immediate=True)
+            return html.DIV({}, "sync-fail")
+
+        with TestRenderer.render(SyncFailView, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r2:
+            r2.worker_port.register(db_worker)
+            scheduler = r2._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert holder["sync"].state.value == AsyncState.ERROR
+            assert isinstance(holder["sync"].error.value, RuntimeError)
+
+        db_conn.close()

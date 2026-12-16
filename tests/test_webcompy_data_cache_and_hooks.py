@@ -327,3 +327,95 @@ class TestCacheAndHooks:
             assert len(fresh_ds.query_calls) == 1
             assert holder["q"].data.value == OrderSummary(status="open", count=42)
             assert holder["q"].from_cache.value is False
+
+    @pytest.mark.asyncio
+    async def test_corrupt_l2_timestamp_and_forced_refetch_after_invalidation(self) -> None:
+        from webcompy.rpc._binary_codec import encode_wcpb
+
+        idb = FakeIndexedDBPort()
+        persistence = IndexedDBCachePersistence(prefix="corrupt-ts:")
+        scope = DIScope({INDEXED_DB_PORT_KEY: idb})
+
+        with scope:
+            key = get_query_cache().make_key(LIST_ORDERS, OrderFilter("open"))
+            await idb.put(
+                persistence.storage_key(key),
+                encode_wcpb({"data": {"status": "open", "count": 9}, "updated_at_ms": "not-an-int"}),
+            )
+            loaded = await persistence.load(key, OrderSummary)
+            assert loaded == (OrderSummary(status="open", count=9), 0)
+
+        # Verify forced refetch after invalidation does not join pre-invalidation in-flight task
+        gate = asyncio.Event()
+        call_counter = [0]
+
+        class _SlowRaceSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                call_counter[0] += 1
+                num = call_counter[0]
+                if num == 1:
+                    await gate.wait()
+                return OrderSummary(status=params.status, count=num * 10)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        from webcompy_data import ClientQueryCache
+
+        race_ds = _SlowRaceSource(name="default")
+        cache = ClientQueryCache()
+        with scope:
+            provide_data_source(race_ds)
+            t1 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            await asyncio.sleep(0)
+            cache.invalidate(tags=("orders",))
+            t2 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open"), force=True))
+            await asyncio.sleep(0)
+            gate.set()
+            r1 = await t1
+            r2 = await t2
+            assert r1 == OrderSummary(status="open", count=10)
+            assert r2 == OrderSummary(status="open", count=20)
+            assert cache.get_query_data(LIST_ORDERS, OrderFilter("open")) == OrderSummary(status="open", count=20)
+
+    @pytest.mark.asyncio
+    async def test_ssr_generic_list_transfer_and_sync_stream_error_handling(self) -> None:
+        from webcompy.rpc import RpcStreamState
+        from webcompy.worker import WebWorker
+        from webcompy_data import StreamingQueryContract, WorkerDataSource
+        from webcompy_data.testing import FakeQueryClient
+
+        list_contract = QueryContract("orders.list_items", OrderFilter, list, tags=("orders",))
+        stream_contract = StreamingQueryContract("orders.stream_err", OrderFilter, OrderSummary)
+        fake = FakeQueryClient()
+        fake.on_query(list_contract, lambda p: [OrderSummary(status=p.status, count=3)])
+
+        holder: dict[str, Any] = {}
+
+        class _SyncStreamFailSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                return None
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise RuntimeError("sync stream boom")
+
+        @define_component()
+        def GenericAndStreamView(context: ComponentContext[None]):
+            provide_data_source(fake, name="default")
+            provide_data_source(_SyncStreamFailSource(name="worker"), name="worker")
+            holder["q"] = use_query(list_contract, OrderFilter("open"))
+            holder["s"] = use_streaming_query(stream_contract, OrderFilter("open"), source="worker")
+            return html.DIV({}, "view")
+
+        with TestRenderer.render(GenericAndStreamView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert holder["q"].data.value == [OrderSummary(status="open", count=3)]
+            assert holder["s"].state.value == RpcStreamState.FAILED
+            assert isinstance(holder["s"].error.value, RuntimeError)

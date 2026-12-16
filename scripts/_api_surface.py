@@ -795,8 +795,9 @@ def collect_public_surface(
             found[key].is_internal = False
         found[key].exports.add((export_mod, export_name))
 
+    public_submodules = {"webcompy_data.testing"}
     for path, module in registry.py_files():
-        if path.name != "__init__.py":
+        if path.name != "__init__.py" and module not in public_submodules:
             continue
         tree = index.tree(path)
         for stmt in tree.body:

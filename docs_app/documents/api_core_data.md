@@ -2779,6 +2779,7 @@ Pre-spawn dedicated worker slots before tasks arrive.
 
 **Raises:**
 
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `RpcError`: If the executor has been shut down.
 - `ValueError`: If `count` is negative or not an integer.
 

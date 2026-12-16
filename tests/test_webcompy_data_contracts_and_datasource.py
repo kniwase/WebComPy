@@ -213,3 +213,93 @@ class TestDataSourceDIAndPinning:
 
         pool.dispose()
         scope.dispose()
+
+    def test_string_tags_and_invalid_dataset_ticket_are_rejected(self) -> None:
+        with pytest.raises(TypeError, match="sequence of strings"):
+            QueryContract("bad.tags", PingParams, PingResult, tags="orders")  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="sequence of strings"):
+            MutationContract("bad.mut_tags", PingParams, PingResult, invalidates_tags="orders")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="non-negative"):
+            DatasetTicket(url="https://example.com/a.parquet", format="parquet", row_count=-1)
+        with pytest.raises(ValueError, match="non-negative"):
+            DatasetTicket(url="https://example.com/a.parquet", format="parquet", byte_size=-5)
+        with pytest.raises(TypeError, match="headers"):
+            DatasetTicket(url="https://example.com/a.parquet", format="parquet", headers="Authorization: x")  # type: ignore[arg-type]
+
+        ticket = DatasetTicket(
+            url="https://example.com/a.parquet",
+            format="parquet",
+            headers=(("Authorization", "Bearer tok"),),
+        )
+        assert ticket.headers == (("Authorization", "Bearer tok"),)
+
+    @pytest.mark.asyncio
+    async def test_child_worker_datasource_close_does_not_terminate_parent_lease(self) -> None:
+        from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+        from webcompy.ports._keys import WORKER_PORT_KEY
+        from webcompy.worker._composable import _WorkerClientPool
+
+        scope = DIScope()
+        port = InProcessWorkerPort(parent_scope=scope)
+        port.register(_SHARED_PIN_WORKER)
+        pool = _WorkerClientPool(di_scope=scope)
+        scope.provide(WORKER_PORT_KEY, port)
+        scope.provide(_WORKER_CLIENT_POOL_KEY, pool)
+
+        parent_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
+        child_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
+
+        with scope:
+            provide_data_source(parent_ds, name="local")
+            child_scope = scope.create_child()
+            with child_scope:
+                provide_data_source(child_ds, name="local")
+                assert _SHARED_PIN_WORKER.name in pool._shared
+                assert pool._shared[_SHARED_PIN_WORKER.name][2] == 2
+                await child_ds.close()
+                assert _SHARED_PIN_WORKER.name in pool._shared
+                assert pool._shared[_SHARED_PIN_WORKER.name][2] == 1
+
+            res = await parent_ds.call_query(PING_QUERY, PingParams(value=7))
+            assert res == PingResult(doubled=14)
+            await parent_ds.close()
+            assert _SHARED_PIN_WORKER.name not in pool._shared
+
+        pool.dispose()
+        scope.dispose()
+
+    def test_app_level_provide_data_source_and_persistence_across_contexts(self) -> None:
+        from typing import Any
+
+        from webcompy.app import WebComPyApp
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy_data import IndexedDBCachePersistence, provide_cache_persistence
+        from webcompy_data.cache_persistence import get_cache_persistence
+        from webcompy_server._context import ServerRenderContext
+
+        @define_component("test-app-root")
+        def _Root(_ctx: Any):
+            return html.DIV({}, "ok")
+
+        app = WebComPyApp(root_component=_Root, _render_context_class=ServerRenderContext)
+        ds = ServerDataSource(name="api")
+        persistence = IndexedDBCachePersistence(prefix="app-test:")
+
+        provide_data_source(ds, name="api", app=app)
+        provide_cache_persistence(persistence, app=app)
+
+        ctx1 = app.create_render_context("/")
+        with ctx1.di_scope:
+            assert inject_data_source("api") is ds
+            assert get_cache_persistence() is persistence
+        ctx1.dispose()
+
+        # Re-registering between disposed contexts must not raise
+        provide_data_source(ds, name="api", app=app)
+
+        ctx2 = app.create_render_context("/next")
+        with ctx2.di_scope:
+            assert inject_data_source("api") is ds
+            assert get_cache_persistence() is persistence
+        ctx2.dispose()

@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal, TypeVar, cast, get_origin
 
-from webcompy.rpc import Procedure
+from webcompy.rpc import Procedure, RpcError
 from webcompy_data.cache import ClientQueryCache, get_query_cache
 from webcompy_data.contracts import (
     INTERNAL_CONTROL_PREFIX,
     MutationContract,
     QueryContract,
     StreamingQueryContract,
+    _normalize_tags,
 )
 from webcompy_data.datasource import DataSource, WorkerDataSource, inject_data_source
 
@@ -141,7 +143,7 @@ class TableSyncSpec[P, BatchT, ApplyP, ApplyR]:
         self.params_factory = params_factory
         self.apply_params_factory = apply_params_factory
         self.cursor_extractor = cursor_extractor
-        self.invalidates_tags = tuple(invalidates_tags)
+        self.invalidates_tags = _normalize_tags(invalidates_tags)
 
 
 def _extract_cursor(
@@ -194,14 +196,18 @@ class SyncEngine:
             try:
                 client = local_ds._resolve_client()
                 res = await _GET_SYNC_CURSOR_PROC(client, _GetSyncCursorParams(dataset=dataset))
-                if res.cursor is not None:
-                    self._cursors[dataset] = res.cursor
-                    return res.cursor
-            except Exception:
+                self._cursors[dataset] = res.cursor
+                return res.cursor
+            except (RpcError, LookupError, KeyError, NotImplementedError):
                 pass
         return self._cursors.get(dataset)
 
-    async def sync(self, spec: TableSyncSpec[P, BatchT, ApplyP, ApplyR]) -> SyncRunResult:
+    async def sync(
+        self,
+        spec: TableSyncSpec[P, BatchT, ApplyP, ApplyR],
+        *,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> SyncRunResult:
         """Execute one synchronization pass for ``spec``.
 
         Pulls snapshot or watermark delta batches from the server source,
@@ -211,6 +217,8 @@ class SyncEngine:
 
         Args:
             spec: :class:`TableSyncSpec` describing the dataset sync.
+            is_cancelled: Optional zero-argument predicate checked between
+                network/apply/flush phases to abort an unmounted sync.
 
         Returns:
             A :class:`SyncRunResult` summarizing the final cursor and batch
@@ -221,7 +229,6 @@ class SyncEngine:
             self._server_source if self._server_source is not None else inject_data_source(self._server_source_name)
         )
         local_ds = self._local_source if self._local_source is not None else inject_data_source(self._local_source_name)
-        cache = self._cache if self._cache is not None else get_query_cache()
 
         cursor = await self._read_cursor(local_ds, spec.dataset) if spec.mode == "upsert" else None
         params = spec.params_factory(cursor)
@@ -231,6 +238,8 @@ class SyncEngine:
 
         if isinstance(spec.query, QueryContract):
             batch = await server_ds.call_query(spec.query, params)
+            if is_cancelled is not None and is_cancelled():
+                return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=0)
             apply_params: Any = spec.apply_params_factory(batch) if spec.apply_params_factory is not None else batch
             apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
             latest_cursor = _extract_cursor(spec, batch, apply_res, latest_cursor)
@@ -240,19 +249,30 @@ class SyncEngine:
             stream = server_ds.stream_query(spec.query, params)
             try:
                 async for batch in stream:
+                    if is_cancelled is not None and is_cancelled():
+                        return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=0)
                     staged.append(batch)
             finally:
                 stream.close()
+            if is_cancelled is not None and is_cancelled():
+                return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=0)
             if staged:
                 merged = _merge_replace_batches(staged)
-                apply_params = spec.apply_params_factory(merged) if spec.apply_params_factory is not None else merged
-                apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
-                latest_cursor = _extract_cursor(spec, merged, apply_res, latest_cursor)
                 batches_applied = len(staged)
+            else:
+                merged = _build_empty_replace_batch(spec)
+                batches_applied = 0
+            apply_params = spec.apply_params_factory(merged) if spec.apply_params_factory is not None else merged
+            apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
+            latest_cursor = _extract_cursor(spec, merged, apply_res, latest_cursor)
         else:
             stream = server_ds.stream_query(spec.query, params)
             try:
                 async for batch in stream:
+                    if is_cancelled is not None and is_cancelled():
+                        return SyncRunResult(
+                            dataset=spec.dataset, cursor=latest_cursor, batches_applied=batches_applied
+                        )
                     apply_params = spec.apply_params_factory(batch) if spec.apply_params_factory is not None else batch
                     apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
                     latest_cursor = _extract_cursor(spec, batch, apply_res, latest_cursor)
@@ -260,9 +280,13 @@ class SyncEngine:
             finally:
                 stream.close()
 
+        if is_cancelled is not None and is_cancelled():
+            return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=batches_applied)
+
         await local_ds.flush()
         self._cursors[spec.dataset] = latest_cursor
-        if spec.invalidates_tags:
+        if spec.invalidates_tags and not (is_cancelled is not None and is_cancelled()):
+            cache = self._cache if self._cache is not None else get_query_cache()
             cache.invalidate(tags=spec.invalidates_tags)
         return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=batches_applied)
 
@@ -270,15 +294,59 @@ class SyncEngine:
 def _merge_replace_batches(batches: list[Any]) -> Any:
     if len(batches) == 1:
         return batches[0]
-    import dataclasses
-
-    last = batches[-1]
-    if dataclasses.is_dataclass(last) and not isinstance(last, type) and hasattr(last, "rows"):
+    first = batches[0]
+    if isinstance(first, list):
+        merged_list: list[Any] = []
+        for b in batches:
+            if not isinstance(b, list):
+                raise TypeError(f"Mixed batch types in replace stream: expected list, got {type(b).__name__}")
+            merged_list.extend(b)
+        return merged_list
+    if isinstance(first, tuple):
+        merged_tuple: list[Any] = []
+        for b in batches:
+            if not isinstance(b, tuple):
+                raise TypeError(f"Mixed batch types in replace stream: expected tuple, got {type(b).__name__}")
+            merged_tuple.extend(b)
+        return tuple(merged_tuple)
+    if dataclasses.is_dataclass(first) and not isinstance(first, type) and hasattr(first, "rows"):
         merged_rows: list[Any] = []
         for b in batches:
-            merged_rows.extend(getattr(b, "rows", ()))
-        return dataclasses.replace(last, rows=merged_rows)
-    return last
+            if not hasattr(b, "rows"):
+                raise TypeError(f"Mixed batch types in replace stream: missing 'rows' on {type(b).__name__}")
+            merged_rows.extend(b.rows)
+        last = batches[-1]
+        rows_value: Any = tuple(merged_rows) if isinstance(cast("Any", first).rows, tuple) else merged_rows
+        return dataclasses.replace(last, rows=rows_value)
+    raise TypeError(f"Cannot merge multi-chunk replace batches of type {type(first).__name__}")
+
+
+def _build_empty_replace_batch(spec: TableSyncSpec[Any, Any, Any, Any]) -> Any:
+    if spec.apply_params_factory is not None:
+        return []
+    ptype = spec.apply_worker_mutation.params_type
+    origin = get_origin(ptype) or ptype
+    if origin is list:
+        return []
+    if origin is tuple:
+        return ()
+    if dataclasses.is_dataclass(ptype) and isinstance(ptype, type):
+        fields_map = {f.name: f for f in dataclasses.fields(ptype)}
+        if "rows" in fields_map:
+            row_origin = get_origin(fields_map["rows"].type) or fields_map["rows"].type
+            empty_rows: Any = () if row_origin is tuple else []
+            try:
+                return cast("Any", ptype)(rows=empty_rows)
+            except TypeError:
+                pass
+        try:
+            return cast("Any", ptype)()
+        except TypeError:
+            pass
+    raise TypeError(
+        f"Empty streaming replace sync for {spec.dataset!r} cannot construct empty payload for {ptype!r}; "
+        "provide apply_params_factory or use a list/tuple/rows-dataclass params type"
+    )
 
 
 __all__ = [

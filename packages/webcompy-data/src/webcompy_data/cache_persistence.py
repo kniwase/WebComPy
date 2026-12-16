@@ -24,6 +24,15 @@ if TYPE_CHECKING:
 R = TypeVar("R")
 
 
+def _safe_int(value: Any, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 class IndexedDBCachePersistence:
     """L2 IndexedDB cache persistence storing ``persist=True`` entries as raw WCPB v1 frames.
 
@@ -121,7 +130,7 @@ class IndexedDBCachePersistence:
             reconstructed = from_json(result_type, data)
         except (TypeError, ValueError):
             return None
-        updated_at_ms = int(envelope.get("updated_at_ms", 0))
+        updated_at_ms = _safe_int(envelope.get("updated_at_ms", 0), 0)
         return reconstructed, updated_at_ms
 
     async def _evict_oldest(self, port: IndexedDBPort, count: int) -> int:
@@ -136,8 +145,8 @@ class IndexedDBCachePersistence:
                 try:
                     env = decode_wcpb(raw)
                     if isinstance(env, Mapping):
-                        ts = int(env.get("updated_at_ms", 0))
-                except WcpbDecodeError:
+                        ts = _safe_int(env.get("updated_at_ms", 0), 0)
+                except (WcpbDecodeError, TypeError, ValueError):
                     ts = 0
             stamped.append((ts, k))
         stamped.sort(key=lambda pair: pair[0])

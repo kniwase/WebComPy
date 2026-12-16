@@ -345,7 +345,7 @@ class DataSource(ABC):
     def __init__(self, *, name: str = 'default') -> None
 ```
 
-Key: `webcompy_data.datasource:DataSource` · Exports: `from webcompy_data import DataSource`
+Key: `webcompy_data.datasource:DataSource` · Exports: `from webcompy_data import DataSource`, `from webcompy_data.testing import DataSource`
 
 Abstract transport adapter executing typed data contracts.
 
@@ -630,7 +630,7 @@ class MutationContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:MutationContract` · Exports: `from webcompy_data import MutationContract`
+Key: `webcompy_data.contracts:MutationContract` · Exports: `from webcompy_data import MutationContract`, `from webcompy_data.testing import MutationContract`
 
 Declarative state-changing mutation contract backed by a typed RPC `Procedure`.
 
@@ -869,7 +869,7 @@ class QueryContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:QueryContract` · Exports: `from webcompy_data import QueryContract`
+Key: `webcompy_data.contracts:QueryContract` · Exports: `from webcompy_data import QueryContract`, `from webcompy_data.testing import QueryContract`
 
 Declarative read-only query contract backed by a typed RPC `Procedure`.
 
@@ -1145,7 +1145,7 @@ class SqliteWorkerConnection:
     ) -> None
 ```
 
-Key: `webcompy_data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webcompy_data import SqliteWorkerConnection`
+Key: `webcompy_data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webcompy_data import SqliteWorkerConnection`, `from webcompy_data.testing import SqliteWorkerConnection`
 
 Single-Writer SQLite connection isolated inside a `webcompy.worker.WebWorker`.
 
@@ -1402,7 +1402,7 @@ class StreamingQueryContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:StreamingQueryContract` · Exports: `from webcompy_data import StreamingQueryContract`
+Key: `webcompy_data.contracts:StreamingQueryContract` · Exports: `from webcompy_data import StreamingQueryContract`, `from webcompy_data.testing import StreamingQueryContract`
 
 Declarative finite-stream query contract backed by `StreamingProcedure`.
 
@@ -1570,7 +1570,12 @@ Coordinator pulling datasets from a server `DataSource` into a local worker.
 **`sync`** (async_method)
 
 ```python
-async def sync(self, spec: TableSyncSpec[P, BatchT, ApplyP, ApplyR]) -> SyncRunResult
+async def sync(
+    self,
+    spec: TableSyncSpec[P, BatchT, ApplyP, ApplyR],
+    *,
+    is_cancelled: Callable[[], bool] | None = None,
+) -> SyncRunResult
 ```
 
 Execute one synchronization pass for `spec`.
@@ -1578,6 +1583,7 @@ Execute one synchronization pass for `spec`.
 **Args:**
 
 - `spec`: `TableSyncSpec` describing the dataset sync.
+- `is_cancelled`: Optional zero-argument predicate checked between network/apply/flush phases to abort an unmounted sync.
 
 **Returns:** A `SyncRunResult` summarizing the final cursor and batch count.
 
@@ -1831,7 +1837,7 @@ class WorkerDataSource(DataSource):
     def __init__(self, worker: WebWorker, *, name: str = 'default', pin: bool = True) -> None
 ```
 
-Key: `webcompy_data.datasource:WorkerDataSource` · Exports: `from webcompy_data import WorkerDataSource`
+Key: `webcompy_data.datasource:WorkerDataSource` · Exports: `from webcompy_data import WorkerDataSource`, `from webcompy_data.testing import WorkerDataSource`
 
 DataSource backed by a Single-Writer `webcompy.worker.WebWorker`.
 
@@ -1937,6 +1943,293 @@ def worker(self) -> WebWorker
 ```
 
 Return the target `webcompy.worker.WebWorker` descriptor.
+
+## Data Testing Harnesses
+
+### build_seed_bytes
+
+```python
+def build_seed_bytes(
+    schema_sql: str,
+    seed_fn: Callable[[sqlite3.Connection], None] | None = None,
+) -> bytes
+```
+
+Key: `webcompy_data.testing:build_seed_bytes` · Exports: `from webcompy_data.testing import build_seed_bytes`
+
+Pre-build a binary SQLite 3 seed image in memory for sub-millisecond test resets.
+
+Imports `sqlite3` lazily inside the function body.
+
+**Args:**
+
+- `schema_sql`: SQL DDL script initializing tables and indexes.
+- `seed_fn`: Optional callable receiving the open `sqlite3.Connection` to insert baseline fixture rows.
+
+**Returns:** Raw SQLite 3 database bytes suitable for `SqliteTestHarness`.
+
+### FakeQueryClient
+
+```python
+class FakeQueryClient(DataSource):
+    def __init__(self, *, name: str = 'default') -> None
+```
+
+Key: `webcompy_data.testing:FakeQueryClient` · Exports: `from webcompy_data.testing import FakeQueryClient`
+
+Zero-worker in-memory `DataSource` fake for Layer 3 `TestRenderer` unit tests.
+
+Records every query, mutation, and streaming invocation in `calls` and resolves responses from registered handlers or static values without spawning Web Workers or ASGI servers.
+
+**Args:**
+
+- `name`: Logical data source name. Defaults to `"default"`.
+
+**Attributes:**
+
+- `name`: Logical registration name.
+- `calls`: List of `RecordedCall` entries in invocation order.
+- `flush_count`: Number of times `flush` was awaited.
+
+#### Members
+
+**`call_mutation`** (async_method)
+
+```python
+async def call_mutation(self, contract: MutationContract[P, R], params: P) -> R
+```
+
+Execute a mocked mutation contract and record the call.
+
+**Args:**
+
+- `contract`: Mutation contract declaration.
+- `params`: Mutation parameter dataclass instance.
+
+**Returns:** The mocked mutation result.
+
+**Raises:**
+
+- `KeyError`: If no handler was registered for `contract`.
+
+**`call_query`** (async_method)
+
+```python
+async def call_query(self, contract: QueryContract[P, R], params: P) -> R
+```
+
+Execute a mocked query contract and record the call.
+
+**Args:**
+
+- `contract`: Query contract declaration.
+- `params`: Query parameter dataclass instance.
+
+**Returns:** The mocked query result.
+
+**Raises:**
+
+- `KeyError`: If no handler was registered for `contract`.
+
+**`flush`** (async_method)
+
+```python
+async def flush(self) -> None
+```
+
+Record a flush invocation.
+
+**`on_mutation`** (method)
+
+```python
+def on_mutation(
+    self,
+    contract: MutationContract[P, R],
+    handler_or_value: R | Exception | Callable[[P], R | Awaitable[R]],
+) -> FakeQueryClient
+```
+
+Register a mock result, exception, or handler for `contract`.
+
+**Args:**
+
+- `contract`: Target `MutationContract`.
+- `handler_or_value`: Static result, exception instance to raise, or sync/async callable `(params) -> R`.
+
+**Returns:** `self` for fluent chaining.
+
+**`on_query`** (method)
+
+```python
+def on_query(
+    self,
+    contract: QueryContract[P, R],
+    handler_or_value: R | Exception | Callable[[P], R | Awaitable[R]],
+) -> FakeQueryClient
+```
+
+Register a mock result, exception, or handler for `contract`.
+
+**Args:**
+
+- `contract`: Target `QueryContract`.
+- `handler_or_value`: Static result, exception instance to raise, or sync/async callable `(params) -> R`.
+
+**Returns:** `self` for fluent chaining.
+
+**`on_stream`** (method)
+
+```python
+def on_stream(
+    self,
+    contract: StreamingQueryContract[P, Chunk],
+    chunks_or_factory: Iterable[Chunk] | Callable[[P], Iterable[Chunk] | RpcStream[Chunk]],
+) -> FakeQueryClient
+```
+
+Register mock chunks or a stream factory for `contract`.
+
+**Args:**
+
+- `contract`: Target `StreamingQueryContract`.
+- `chunks_or_factory`: Static iterable of chunks or callable returning an iterable of chunks or an `webcompy.rpc.RpcStream`.
+
+**Returns:** `self` for fluent chaining.
+
+**`stream_query`** (method)
+
+```python
+def stream_query(
+    self,
+    contract: StreamingQueryContract[P, Chunk],
+    params: P,
+) -> RpcStream[Chunk]
+```
+
+Start a mocked streaming query and record the call.
+
+**Args:**
+
+- `contract`: Streaming query contract declaration.
+- `params`: Streaming query parameter dataclass instance.
+
+**Returns:** An `webcompy.rpc.RpcStream` delivering the mocked chunks.
+
+**Raises:**
+
+- `KeyError`: If no handler was registered for `contract`.
+
+### RecordedCall
+
+```python
+class RecordedCall:
+    kind: Literal['query', 'mutation', 'stream']
+    contract_name: str
+    params: Any
+```
+
+Key: `webcompy_data.testing:RecordedCall` · Exports: `from webcompy_data.testing import RecordedCall`
+
+Record of one contract invocation observed by `FakeQueryClient`.
+
+**Args:**
+
+- `kind`: Call type (`"query"`, `"mutation"`, or `"stream"`).
+- `contract_name`: Name of the executed contract.
+- `params`: Parameter dataclass instance supplied by the caller.
+
+**Attributes:**
+
+- `kind`: Call type.
+- `contract_name`: Contract name.
+- `params`: Supplied parameter instance.
+
+### SqliteTestHarness
+
+```python
+class SqliteTestHarness:
+    def __init__(
+        self,
+        target: WorkerDataSource | SqliteWorkerConnection,
+        seed_bytes: bytes,
+    ) -> None
+```
+
+Key: `webcompy_data.testing:SqliteTestHarness` · Exports: `from webcompy_data.testing import SqliteTestHarness`
+
+Layer 4 testing harness providing sub-millisecond SQLite seed resets and `.db` failure dumps.
+
+Works with either a `WorkerDataSource` (communicating over internal `__wcp_data__.*` worker control procedures) or directly with a `SqliteWorkerConnection`.
+
+**Args:**
+
+- `target`: Target `WorkerDataSource` or `SqliteWorkerConnection`.
+- `seed_bytes`: Pre-built SQLite 3 seed image produced by `build_seed_bytes`.
+
+**Attributes:**
+
+- `seed_bytes`: Immutable baseline SQLite 3 seed image.
+
+**Raises:**
+
+- `TypeError`: If `target` is neither a `WorkerDataSource` nor a `SqliteWorkerConnection`.
+
+#### Members
+
+**`build_seed_bytes`** (method)
+
+```python
+@staticmethod
+def build_seed_bytes(
+    schema_sql: str,
+    seed_fn: Callable[[sqlite3.Connection], None] | None = None,
+) -> bytes
+```
+
+Build a binary SQLite 3 seed image from `schema_sql` and optional `seed_fn`.
+
+**Args:**
+
+- `schema_sql`: SQL DDL script initializing tables and indexes.
+- `seed_fn`: Optional fixture seeder receiving the open connection.
+
+**Returns:** Raw SQLite 3 database bytes.
+
+**`dump_to`** (async_method)
+
+```python
+async def dump_to(self, path: str | Path) -> Path
+```
+
+Write the current live SQLite database image to `path` for offline inspection.
+
+**Args:**
+
+- `path`: Destination filesystem path for the `.db` dump file.
+
+**Returns:** Resolved `pathlib.Path` of the written `.db` file.
+
+**`export_bytes`** (async_method)
+
+```python
+async def export_bytes(self) -> bytes
+```
+
+Export the live SQLite database bytes from the target worker or connection.
+
+**Returns:** Raw SQLite 3 `.db` bytes.
+
+**`reset`** (async_method)
+
+```python
+async def reset(self, *, persist: bool = False) -> None
+```
+
+Reset the live SQLite worker state to `seed_bytes` via `deserialize()`.
+
+**Args:**
+
+- `persist`: Whether to also overwrite the persisted `IndexedDBPort` snapshot. Defaults to `False`.
 
 <!-- generated:end -->
 

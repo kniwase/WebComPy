@@ -1626,7 +1626,7 @@ class RpcError(WebComPyException):
     def __init__(self, code: int, message: str, data: Any = None) -> None
 ```
 
-Key: `webcompy.rpc._errors:RpcError` · Exports: `from webcompy.rpc import RpcError`
+Key: `webcompy.rpc._errors:RpcError` · Exports: `from webcompy.rpc import RpcError`, `from webcompy_data.testing import RpcError`
 
 A JSON-RPC error returned by the server or raised by the client.
 
@@ -2029,7 +2029,7 @@ class RpcStream(Generic[T]):
     ) -> None
 ```
 
-Key: `webcompy.rpc._stream:RpcStream` · Exports: `from webcompy.rpc import RpcStream`
+Key: `webcompy.rpc._stream:RpcStream` · Exports: `from webcompy.rpc import RpcStream`, `from webcompy_data.testing import RpcStream`
 
 An async iterator over a finite, call-scoped RPC stream.
 
@@ -2364,6 +2364,14 @@ Subscribe to server-side events over the WebSocket.
 - `event_type`: When given, deserialize events as this type.
 
 **Returns:** An `RpcSubscription` yielding the server's events.
+
+### SERVER_ERROR
+
+```python
+SERVER_ERROR = -32000
+```
+
+Key: `webcompy.rpc._errors:SERVER_ERROR` · Exports: `from webcompy_data.testing import SERVER_ERROR`
 
 ### StreamingProcedure
 

@@ -282,6 +282,15 @@ def assign_symbols_to_pages(
         for symbols in page_clusters.values():
             symbols.sort(key=lambda s: (s.name.lower(), s.name, s.def_module))
 
+    empty_clusters = [
+        f"{page_name}:{cluster_name}"
+        for page_name, page_clusters in assigned.items()
+        for cluster_name, symbols in page_clusters.items()
+        if not symbols
+    ]
+    if empty_clusters:
+        raise ValueError("API surface page mapping error: empty clusters: " + ", ".join(empty_clusters))
+
     return assigned
 
 

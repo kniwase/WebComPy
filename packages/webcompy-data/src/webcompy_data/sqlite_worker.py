@@ -111,15 +111,25 @@ def _shallow_params_dict(params: Any) -> dict[str, Any]:
     raise TypeError(f"Expected dataclass or dict params for SQL binding, got {type(params).__name__}")
 
 
+_DENIED_READONLY_FUNCTIONS = frozenset(
+    {
+        "fts3_tokenizer",
+        "load_extension",
+        "readfile",
+        "writefile",
+    }
+)
+
+
 def _make_readonly_authorizer(sqlite3_mod: Any) -> Callable[[int, str | None, str | None, str | None, str | None], int]:
     allowed_actions = {
         sqlite3_mod.SQLITE_SELECT,
         sqlite3_mod.SQLITE_READ,
-        sqlite3_mod.SQLITE_FUNCTION,
     }
     recursive = getattr(sqlite3_mod, "SQLITE_RECURSIVE", None)
     if recursive is not None:
         allowed_actions.add(recursive)
+    function_action = sqlite3_mod.SQLITE_FUNCTION
     pragma_action = sqlite3_mod.SQLITE_PRAGMA
     ok = sqlite3_mod.SQLITE_OK
     deny = sqlite3_mod.SQLITE_DENY
@@ -132,6 +142,10 @@ def _make_readonly_authorizer(sqlite3_mod: Any) -> Callable[[int, str | None, st
         _trigger_name: str | None,
     ) -> int:
         if action_code in allowed_actions:
+            return ok
+        if action_code == function_action:
+            if arg1 is not None and arg1.lower() in _DENIED_READONLY_FUNCTIONS:
+                return deny
             return ok
         if action_code == pragma_action and arg1 is not None:
             pragma_name = arg1.lower()
@@ -329,15 +343,20 @@ class SqliteWorkerConnection:
 
         self._sqlite3 = sqlite3
         conn = sqlite3.connect(":memory:", isolation_level=None)
-        port = self._get_idb_port()
-        if port is not None:
-            saved = await port.get(self._storage_key)
-            if saved:
-                _restore_snapshot_sync(conn, bytes(saved), sqlite3)
-        if self._schema_sql.strip():
-            conn.executescript(self._schema_sql)
+        try:
+            port = self._get_idb_port()
+            if port is not None:
+                saved = await port.get(self._storage_key)
+                if saved:
+                    _restore_snapshot_sync(conn, bytes(saved), sqlite3)
+            if self._schema_sql.strip():
+                conn.executescript(self._schema_sql)
+            self._latest_snapshot = _capture_snapshot_sync(conn, sqlite3)
+        except BaseException:
+            conn.close()
+            raise
         self._conn = conn
-        self._latest_snapshot = _capture_snapshot_sync(conn, sqlite3)
+        self._closed = False
         return conn
 
     async def _persist_latest_coalesced(self, target_gen: int) -> None:

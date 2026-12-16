@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from webcompy.rpc import Procedure, StreamingProcedure
@@ -27,7 +27,9 @@ def _validate_non_negative_seconds(value: float, label: str) -> float:
     return float(value)
 
 
-def _normalize_tags(tags: Sequence[str]) -> tuple[str, ...]:
+def _normalize_tags(tags: Sequence[str] | Iterable[str]) -> tuple[str, ...]:
+    if isinstance(tags, (str, bytes, bytearray)):
+        raise TypeError(f"tags must be a sequence of strings, not {type(tags).__name__}")
     normalized: list[str] = []
     seen: set[str] = set()
     for tag in tags:

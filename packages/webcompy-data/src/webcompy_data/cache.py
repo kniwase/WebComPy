@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -14,7 +15,7 @@ from typing import Any, TypeVar
 from webcompy.di import DIScope, InjectKey
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
 from webcompy.hydration._transfer_meta import encode_with_meta
-from webcompy_data.contracts import QueryContract
+from webcompy_data.contracts import QueryContract, _normalize_tags
 from webcompy_data.datasource import inject_data_source
 
 P = TypeVar("P")
@@ -102,7 +103,8 @@ class ClientQueryCache:
 
     def __init__(self) -> None:
         self._entries: dict[CacheKey, _CacheEntry] = {}
-        self._in_flight: dict[CacheKey, asyncio.Task[Any]] = {}
+        self._in_flight: dict[CacheKey, tuple[asyncio.Task[Any], int, tuple[str, ...]]] = {}
+        self._key_epochs: dict[CacheKey, int] = {}
         self._tag_index: dict[str, set[CacheKey]] = {}
         self._subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
         self._subscriber_tag_index: dict[str, set[CacheKey]] = {}
@@ -303,32 +305,42 @@ class ClientQueryCache:
             if entry is not None and self._is_fresh(entry, effective_stale):
                 return entry.value
 
-        existing_task = self._in_flight.get(key)
-        if existing_task is not None and not existing_task.done():
-            return await asyncio.shield(existing_task)
+        key_epoch = self._key_epochs.get(key, 0)
+        existing = self._in_flight.get(key)
+        if existing is not None:
+            existing_task, task_epoch, _tags = existing
+            if not existing_task.done():
+                if task_epoch >= key_epoch:
+                    return await asyncio.shield(existing_task)
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(existing_task)
+                key_epoch = self._key_epochs.get(key, 0)
 
         resolved_source = data_source if data_source is not None else inject_data_source(source)
+        launch_epoch = key_epoch
 
         async def _execute() -> R:
             try:
                 result = await resolved_source.call_query(contract, params)
-                now_ms = int(time.time() * 1000)
-                self.set_query_data(contract, params, result, source=source, from_cache=False, updated_at_ms=now_ms)
-                if contract.persist:
-                    resolved_persistence = persistence
-                    if resolved_persistence is None:
-                        from webcompy_data.cache_persistence import get_cache_persistence
+                if self._key_epochs.get(key, 0) == launch_epoch:
+                    now_ms = int(time.time() * 1000)
+                    self.set_query_data(contract, params, result, source=source, from_cache=False, updated_at_ms=now_ms)
+                    if contract.persist:
+                        resolved_persistence = persistence
+                        if resolved_persistence is None:
+                            from webcompy_data.cache_persistence import get_cache_persistence
 
-                        resolved_persistence = get_cache_persistence()
-                    if resolved_persistence is not None:
-                        await resolved_persistence.save(key, result, tags=contract.tags, updated_at_ms=now_ms)
+                            resolved_persistence = get_cache_persistence()
+                        if resolved_persistence is not None:
+                            await resolved_persistence.save(key, result, tags=contract.tags, updated_at_ms=now_ms)
                 return result
             finally:
-                if self._in_flight.get(key) is task:
+                current = self._in_flight.get(key)
+                if current is not None and current[0] is task:
                     self._in_flight.pop(key, None)
 
         task: asyncio.Task[R] = asyncio.create_task(_execute())
-        self._in_flight[key] = task
+        self._in_flight[key] = (task, launch_epoch, contract.tags)
         return await asyncio.shield(task)
 
     def invalidate(
@@ -350,10 +362,16 @@ class ClientQueryCache:
             Number of cache keys invalidated.
 
         """
+        normalized_tags = _normalize_tags(tags)
         matched: set[CacheKey] = set()
-        for tag in tags:
+        for tag in normalized_tags:
             matched.update(self._tag_index.get(tag, ()))
             matched.update(self._subscriber_tag_index.get(tag, ()))
+        if normalized_tags:
+            tag_set = set(normalized_tags)
+            for key, (_task, _epoch, flight_tags) in self._in_flight.items():
+                if any(t in tag_set for t in flight_tags):
+                    matched.add(key)
 
         contract_names = {c.name for c in contracts}
         if contract_names:
@@ -363,11 +381,15 @@ class ClientQueryCache:
             for key in self._subscribers:
                 if key.contract_name in contract_names:
                     matched.add(key)
+            for key in self._in_flight:
+                if key.contract_name in contract_names:
+                    matched.add(key)
 
         if source is not None:
             matched = {key for key in matched if key.source_name == source}
 
         for key in matched:
+            self._key_epochs[key] = self._key_epochs.get(key, 0) + 1
             entry = self._entries.get(key)
             if entry is not None:
                 entry.invalidated = True
