@@ -268,19 +268,40 @@ class TestFileDropzoneBehavior:
             assert root.getAttribute("data-has-files") == "true"
 
     def test_custom_slot_and_disabled_drag_reset(self) -> None:
+        from webcompy.elements import switch
+
+        mounted = Signal(True)
         disabled_sig = Signal(False)
 
         @define_component(custom_element_name="test-fd-slot")
         def Page(_: ComponentContext) -> Any:
-            return FileDropzone(
-                {"disabled": disabled_sig},
-                slots={"default": lambda: html.SPAN({"class": "custom-drop-body"}, "Custom Drop Prompt")},
+            return switch(
+                {
+                    "case": mounted,
+                    "generator": lambda: FileDropzone(
+                        {"disabled": disabled_sig},
+                        slots={
+                            "default": lambda: html.DIV(
+                                {},
+                                html.SPAN({"class": "custom-drop-body"}, "Custom Drop Prompt"),
+                                html.BUTTON({"type": "button", "class": "slot-help-btn"}, "Help"),
+                            )
+                        },
+                    ),
+                }
             )
 
         with TestRenderer.render(Page) as result:
             root = _find_by_class(result.body_node, "webcompy-headless-file-dropzone")
             surface = _find_tag(result.body_node, "LABEL")
+            slot_btn = _find_by_class(result.body_node, "slot-help-btn")
             assert "Custom Drop Prompt" in surface.textContent
+            assert slot_btn is not None
+
+            key_ev = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+            key_ev.key = "Enter"  # type: ignore[attr-defined]
+            slot_btn.dispatchEvent(key_ev)
+            assert key_ev.defaultPrevented is False
 
             surface.dispatchEvent(
                 FakeFilePort.create_drop_event([LocalFile.from_text("a.txt", "hi")], event_type="dragenter")
@@ -290,6 +311,64 @@ class TestFileDropzoneBehavior:
             disabled_sig.value = True
             assert root.getAttribute("data-dragging") is None
             assert root.getAttribute("data-disabled") == "true"
+
+            dragover_ev = FakeFilePort.create_drop_event([], event_type="dragover")
+            surface.dispatchEvent(dragover_ev)
+            assert dragover_ev.defaultPrevented is True
+
+            from webcompy.signal._base import CallbackConsumerNode
+
+            def _count_callbacks(sig: Signal[Any]) -> int:
+                count = 0
+                edge = sig.consumers
+                while edge is not None:
+                    if isinstance(edge.consumer, CallbackConsumerNode):
+                        count += 1
+                    edge = edge.next_consumer
+                return count
+
+            assert _count_callbacks(disabled_sig) == 2
+            mounted.value = False
+            assert _count_callbacks(disabled_sig) == 0
+
+    def test_document_dragend_and_drop_reset_and_cleanup_on_destroy(self) -> None:
+        from webcompy.elements import switch
+        from webcompy.ports._keys import DOM_PORT_KEY
+
+        mounted = Signal(True)
+        sig: Signal[list[LocalFile]] = Signal([])
+
+        @define_component(custom_element_name="test-fd-doc-reset")
+        def Page(_: ComponentContext) -> Any:
+            return switch({"case": mounted, "generator": lambda: FileDropzone({"value": sig})})
+
+        with TestRenderer.render(Page) as result:
+            dom_port = result._scope.inject(DOM_PORT_KEY)
+            root = _find_by_class(result.body_node, "webcompy-headless-file-dropzone")
+            surface = _find_tag(result.body_node, "LABEL")
+
+            surface.dispatchEvent(
+                FakeFilePort.create_drop_event([LocalFile.from_text("a.csv", "1")], event_type="dragenter")
+            )
+            assert root.getAttribute("data-dragging") == "true"
+
+            dom_port.dispatch_document_event("dragend", VirtualDOMEvent("dragend"))
+            assert root.getAttribute("data-dragging") is None
+
+            surface.dispatchEvent(
+                FakeFilePort.create_drop_event([LocalFile.from_text("a.csv", "1")], event_type="dragenter")
+            )
+            assert root.getAttribute("data-dragging") == "true"
+
+            dom_port.dispatch_document_event("drop", VirtualDOMEvent("drop"))
+            assert root.getAttribute("data-dragging") is None
+
+            assert len(dom_port._document_listeners.get("dragend", [])) == 1
+            assert len(dom_port._document_listeners.get("drop", [])) == 1
+
+            mounted.value = False
+            assert dom_port._document_listeners.get("dragend", []) == []
+            assert dom_port._document_listeners.get("drop", []) == []
 
 
 class TestFormFieldAssociationAndSiblingIsolation:

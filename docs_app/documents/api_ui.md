@@ -597,7 +597,7 @@ Key: `webcompy.ui.headless._file_dropzone:FileDropzone` · Exports: `from webcom
 
 Render an accessible drag-and-drop and click/keyboard file dropzone.
 
-Tracks nested `dragenter` / `dragleave` balance via `drag_depth` to prevent child-crossing flicker, ignores non-file drags using `FilePort.has_file_payload`, filters both `@change` and `@drop` against `accept` via `matches_accept`, and preserves browser User Activation using a native `<label for>` paired with a visually hidden `<input type="file">`. Supplying both `field` and `value` raises `WebComPyException`.
+Tracks nested `dragenter` / `dragleave` balance via `drag_depth` to prevent child-crossing flicker, ignores non-file drags using `FilePort.has_file_payload`, filters both `@change` and `@drop` against `accept` via `matches_accept`, and preserves browser User Activation using a native `<label for>` paired with a visually hidden `<input type="file">`. Passing a plain list to `value` seeds initial state only; pass a `Signal` or `Field` for live updates. Supplying both `field` and `value` raises `WebComPyException`.
 
 **Args:**
 
@@ -625,7 +625,7 @@ Key: `webcompy.ui.headless._file_input:FileInput` · Exports: `from webcompy.ui.
 
 Render an accessible file input preserving native User Activation.
 
-Renders a native `<label for>` trigger paired with a visually hidden `<input type="file">` so clicks and keyboard activation open the OS file picker synchronously on the main thread. Binds to `list[LocalFile]` via `field` or `value`/`on_change` (supplying both raises `WebComPyException`) without `:bind`, clears the underlying input value after selection and on empty-list resets, and places an optional Clear `<button type="button">` outside the label.
+Renders a native `<label for>` trigger paired with a visually hidden `<input type="file">` so clicks and keyboard activation open the OS file picker synchronously on the main thread. Binds to `list[LocalFile]` via `field` or `value`/`on_change` (supplying both raises `WebComPyException`) without `:bind`, clears the underlying input value after selection and on empty-list resets, and places an optional Clear `<button type="button">` outside the label. Passing a plain list to `value` seeds initial state only; pass a `Signal` or `Field` for live updates.
 
 **Args:**
 

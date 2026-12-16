@@ -8,12 +8,14 @@ from typing import Any, TypedDict, cast
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
+from webcompy.di import inject
 from webcompy.elements import DOMEvent, create_element, noderef, switch
 from webcompy.elements.types._refference import DomNodeRef
-from webcompy.events import use_document_event
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field
+from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import Signal, SignalBase, use_computed, use_state
+from webcompy.signal._graph import consumer_destroy
 from webcompy.ui.headless._file_utils import (
     apply_file_selection,
     clear_file_selection,
@@ -70,8 +72,9 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
     ``FilePort.has_file_payload``, filters both ``@change`` and ``@drop``
     against ``accept`` via ``matches_accept``, and preserves browser User
     Activation using a native ``<label for>`` paired with a visually hidden
-    ``<input type="file">``. Supplying both ``field`` and ``value`` raises
-    ``WebComPyException``.
+    ``<input type="file">``. Passing a plain list to ``value`` seeds initial
+    state only; pass a ``Signal`` or ``Field`` for live updates. Supplying
+    both ``field`` and ``value`` raises ``WebComPyException``.
 
     Args:
         context: Component context carrying dropzone props and optional
@@ -105,18 +108,30 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
 
     drag_depth = use_state(f"file-drag-depth:{control_id}", lambda: 0)
     data_dragging = use_computed(lambda: "true" if (not _is_disabled() and drag_depth.value > 0) else False)
-
-    if is_disabled_signal:
-        disabled_sig = cast("Signal[bool]", disabled_raw)
-        disabled_sig.on_after_updating(lambda val: _reset_drag_depth() if val else None)
+    cleanups: list[Callable[[], None]] = []
 
     def _reset_drag_depth(_ev: Any = None) -> None:
         if drag_depth.value > 0:
             drag_depth.value = 0
 
-    use_document_event("dragend", _reset_drag_depth)
-    use_document_event("drop", _reset_drag_depth)
-    _register_before_destroy_chained(_reset_drag_depth)
+    if is_disabled_signal:
+        disabled_sig = cast("Signal[bool]", disabled_raw)
+        disabled_consumer = disabled_sig.on_after_updating(lambda val: _reset_drag_depth() if val else None)
+        cleanups.append(lambda: consumer_destroy(disabled_consumer))
+
+    dom_port = inject(DOM_PORT_KEY, default=None)
+    if dom_port is not None and not getattr(dom_port, "noop", False):
+        cleanups.append(dom_port.add_document_event_listener("dragend", _reset_drag_depth))
+        cleanups.append(dom_port.add_document_event_listener("drop", _reset_drag_depth))
+
+    def _on_destroy() -> None:
+        _reset_drag_depth()
+        while cleanups:
+            fn = cleanups.pop()
+            with contextlib.suppress(Exception):
+                fn()
+
+    _register_before_destroy_chained(_on_destroy)
 
     state, has_files, data_disabled = file_control_state(bind.field, ctx, bind.signal, disabled_raw)
     input_ref = DomNodeRef()
@@ -144,12 +159,8 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         drag_depth.value += 1
 
     def _on_dragover(ev: DOMEvent) -> None:
-        if _is_disabled():
-            return
-        file_port = resolve_file_port()
-        if file_port is not None and file_port.has_file_payload(ev):
-            with contextlib.suppress(Exception):
-                ev.preventDefault()
+        with contextlib.suppress(Exception):
+            ev.preventDefault()
 
     def _on_dragleave(_ev: DOMEvent) -> None:
         if drag_depth.value > 0:
@@ -165,17 +176,6 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         raw = file_port.extract_files(ev) if file_port is not None else []
         accepted = partition_files_by_accept(raw, accept, multiple=multiple, on_reject=on_reject)
         apply_file_selection(bind, accepted)
-
-    def _on_keydown(ev: DOMEvent) -> None:
-        if _is_disabled():
-            return
-        key = getattr(ev, "key", None)
-        if key in ("Enter", " "):
-            target = getattr(ev, "target", None)
-            if target is not None and input_ref._node is not None and target is not input_ref._node:
-                with contextlib.suppress(Exception):
-                    ev.preventDefault()
-                    input_ref.element.click()
 
     input_attrs: dict[str, Any] = {
         noderef: input_ref,
@@ -244,7 +244,6 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
             "@dragover": _on_dragover,
             "@dragleave": _on_dragleave,
             "@drop": _on_drop,
-            "@keydown": _on_keydown,
         },
         *surface_children,
     )

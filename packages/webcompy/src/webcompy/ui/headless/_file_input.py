@@ -67,7 +67,9 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
     via ``field`` or ``value``/``on_change`` (supplying both raises
     ``WebComPyException``) without ``:bind``, clears the underlying input
     value after selection and on empty-list resets, and places an optional
-    Clear ``<button type="button">`` outside the label.
+    Clear ``<button type="button">`` outside the label. Passing a plain list
+    to ``value`` seeds initial state only; pass a ``Signal`` or ``Field``
+    for live updates.
 
     Args:
         context: Component context carrying the file input props.
