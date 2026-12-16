@@ -2561,12 +2561,22 @@ MIME media type for length-prefixed WCPB v1 streaming responses.
 ### WcpbDecodeError
 
 ```python
-class WcpbDecodeError(WebComPyException)
+class WcpbDecodeError(WebComPyException):
+    def __init__(self, message: str = '', *, frames: tuple[Any, ...] = ()) -> None
 ```
 
 Key: `webcompy.rpc._binary_codec:WcpbDecodeError` · Exports: `from webcompy.rpc import WcpbDecodeError`
 
 Raised when a WCPB binary frame or stream chunk fails structural or bounds validation.
+
+**Args:**
+
+- `message`: Error description.
+- `frames`: Decoded stream frames preceding the failure within the same chunk.
+
+**Attributes:**
+
+- `frames`: Decoded stream frames preceding the failure within the same chunk.
 
 ## Hydration & State Transfer
 

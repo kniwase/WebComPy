@@ -15,6 +15,7 @@ from webcompy.ajax._sse import _format_sse_event
 from webcompy.di._scope import DIScope
 from webcompy.hydration._transfer_meta import encode_with_meta
 from webcompy.rpc._binary_codec import (
+    DEFAULT_MAX_WCPB_FRAME_BYTES,
     WCPB_FRAME_MEDIA_TYPE,
     WCPB_STREAM_MEDIA_TYPE,
     WcpbDecodeError,
@@ -214,14 +215,19 @@ def _make_entry_executor(
     return _execute
 
 
-async def _read_body(receive: Any) -> bytes:
+async def _read_body(receive: Any, *, max_bytes: int | None = None) -> bytes:
     chunks: list[bytes] = []
+    total = 0
     more_body = True
     while more_body:
         message = await receive()
         if message["type"] != "http.request":
             break
-        chunks.append(message.get("body", b""))
+        chunk = message.get("body", b"")
+        if max_bytes is not None and total + len(chunk) > max_bytes:
+            raise WcpbDecodeError(f"WCPB frame size exceeds max_frame_bytes ({max_bytes})")
+        total += len(chunk)
+        chunks.append(chunk)
         more_body = message.get("more_body", False)
     return b"".join(chunks)
 
@@ -477,11 +483,14 @@ class _DispatcherASGIApp:
         if self._plugin_runner is not None:
             await self._plugin_runner.ensure_started()
         parent_scope, middlewares = self._resolve_scope_and_middlewares()
-        body = await _read_body(receive)
         req_media_type = _request_content_type(scope)
         accept_types = _accept_media_types(scope)
 
         try:
+            body = await _read_body(
+                receive,
+                max_bytes=DEFAULT_MAX_WCPB_FRAME_BYTES if req_media_type == WCPB_FRAME_MEDIA_TYPE else None,
+            )
             payload = decode_wcpb(body) if req_media_type == WCPB_FRAME_MEDIA_TYPE else json.loads(body)
         except (WcpbDecodeError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
             await _send_response(

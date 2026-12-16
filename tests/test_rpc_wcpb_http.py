@@ -754,3 +754,76 @@ async def test_http_unary_binary_error_data_q0_accept_and_prestream_cancel_close
         await asyncio.wait_for(started_ev.wait(), timeout=1.0)
         rpc_stream.close()
         await asyncio.wait_for(closed_ev.wait(), timeout=1.0)
+
+
+@pytest.mark.asyncio
+async def test_http_bounded_wcpb_read_and_coalesced_stream_prefix_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    import webcompy_server.rpc._dispatcher as disp_mod
+    from webcompy.ports._fetch import ByteFetchStream
+    from webcompy.rpc import WCPB_STREAM_MEDIA_TYPE, RpcError
+
+    reg, app, _ = _build_registry_and_app()
+    monkeypatch.setattr(disp_mod, "DEFAULT_MAX_WCPB_FRAME_BYTES", 32)
+
+    receive_calls = 0
+
+    async def _oversized_receive() -> dict[str, Any]:
+        nonlocal receive_calls
+        receive_calls += 1
+        return {"type": "http.request", "body": b"x" * 20, "more_body": True}
+
+    sent_msgs: list[dict[str, Any]] = []
+
+    async def _capture_send(msg: dict[str, Any]) -> None:
+        sent_msgs.append(msg)
+
+    await app(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": reg.endpoint_url,
+            "headers": [(b"content-type", WCPB_FRAME_MEDIA_TYPE.encode("latin-1"))],
+        },
+        _oversized_receive,
+        _capture_send,
+    )
+    assert receive_calls == 2
+    assert sent_msgs[0]["status"] == 200
+    assert json.loads(sent_msgs[1]["body"].decode("utf-8"))["error"]["code"] == -32700
+
+    valid_item = encode_wcpb_stream_chunk({"type": "item", "data": {"seq": 0, "raw": b"\xab\xcd"}, "meta": None})
+    bad_body = b"BAD!" + b"\x00" * 12
+    bad_item = len(bad_body).to_bytes(4, "big") + bad_body
+    coalesced = valid_item + bad_item
+
+    class _CoalescedCorruptStream(ByteFetchStream):
+        def __init__(self) -> None:
+            super().__init__(200, {"content-type": WCPB_STREAM_MEDIA_TYPE}, True)
+            self._done = False
+
+        async def __anext__(self) -> bytes:
+            if self._done:
+                raise StopAsyncIteration
+            self._done = True
+            return coalesced
+
+    class _CoalescedPort(FakeFetchPort):
+        async def stream_bytes(
+            self,
+            url: str,
+            *,
+            method: str = "GET",
+            headers: dict[str, str] | None = None,
+            body: str | bytes | None = None,
+        ) -> ByteFetchStream:
+            return _CoalescedCorruptStream()
+
+    client = RpcHttpClient()
+    with _rpc_scope(reg, _CoalescedPort()):
+        s = stream_bin(client, ScalarReq(x=2))
+        first = await s.__anext__()
+        assert first == StreamBinaryChunk(seq=0, raw=b"\xab\xcd")
+        with pytest.raises(RpcError, match="Malformed WCPB stream frame"):
+            await s.__anext__()

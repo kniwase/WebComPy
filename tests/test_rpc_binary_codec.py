@@ -276,3 +276,55 @@ def test_schema_has_binary_string_annotations() -> None:
     assert _schema_has_binary("memoryview | None")
     assert not _schema_has_binary("my_bytes_label")
     assert not _schema_has_binary("list[str]")
+
+
+@dataclass(frozen=True)
+class ContainerBinaryChunk:
+    pair: tuple[bytes, int]
+    unique_bytes: set[bytes]
+    frozen_mut: frozenset[bytes]
+
+
+def test_encode_wcpb_direct_handles_tuple_set_and_frozenset_binary_leaves() -> None:
+    direct_wire = encode_wcpb(
+        {
+            "pair": (b"\x00\x01\xfe", bytearray(b"\xcc\xdd"), 42),
+            "tags": {b"\xaa\xbb"},
+            "frozen": frozenset([b"\xee\xff"]),
+        }
+    )
+    direct_decoded = decode_wcpb(direct_wire)
+    assert direct_decoded["pair"] == [b"\x00\x01\xfe", bytearray(b"\xcc\xdd"), 42]
+    assert isinstance(direct_decoded["pair"][1], bytearray)
+    assert direct_decoded["tags"] == [b"\xaa\xbb"]
+    assert direct_decoded["frozen"] == [b"\xee\xff"]
+
+    dc_wire = encode_wcpb(
+        ContainerBinaryChunk(
+            pair=(b"\x10\x20", 7),
+            unique_bytes={b"\x30\x40"},
+            frozen_mut=frozenset([b"\x50\x60"]),
+        )
+    )
+    dc_decoded = decode_wcpb(dc_wire)
+    assert dc_decoded["pair"] == [b"\x10\x20", 7]
+    assert dc_decoded["unique_bytes"] == [b"\x30\x40"]
+    assert dc_decoded["frozen_mut"] == [b"\x50\x60"]
+
+
+def test_wcpb_stream_decoder_preserves_prefix_frames_when_later_frame_is_malformed() -> None:
+    valid_chunk = encode_wcpb_stream_chunk({"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}})
+    bad_body = b"BAD!" + b"\x00" * 12
+    bad_chunk = struct.pack(">I", len(bad_body)) + bad_body
+
+    decoder = WcpbStreamDecoder()
+    with pytest.raises(WcpbDecodeError) as exc_info:
+        decoder.feed(valid_chunk + bad_chunk)
+    assert len(exc_info.value.frames) == 1
+    assert exc_info.value.frames[0] == {"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}}
+
+    decoder2 = WcpbStreamDecoder(max_frame_bytes=128)
+    with pytest.raises(WcpbDecodeError, match="out of bounds") as exc_bounds:
+        decoder2.feed(valid_chunk + struct.pack(">I", 9999))
+    assert len(exc_bounds.value.frames) == 1
+    assert exc_bounds.value.frames[0] == {"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}}

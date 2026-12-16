@@ -231,6 +231,41 @@ async def _pump_sse(
         await fetch_stream.aclose()
 
 
+def _dispatch_wcpb_stream_event(
+    event: Any,
+    decoder: WcpbStreamDecoder,
+    rpc_stream: RpcStream[Any],
+    registry: ProcedureRegistry,
+) -> bool:
+    if not isinstance(event, dict):
+        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream frame"))
+        return True
+    event_type = event.get("type")
+    if event_type == "item":
+        if "data" not in event:
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream item frame"))
+            return True
+        rpc_stream._deliver_raw(event.get("data"), event.get("meta"))
+        return False
+    if event_type == "done":
+        if decoder.has_partial:
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Trailing partial bytes after WCPB stream done"))
+            return True
+        rpc_stream._finish()
+        return True
+    if event_type == "error":
+        code = event.get("code")
+        message = event.get("message")
+        if not isinstance(code, int) or not isinstance(message, str):
+            rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream error frame"))
+            return True
+        err_data = _decode_error_data(event.get("data"), event.get("meta"), registry)
+        rpc_stream._fail(RpcError(code, message, err_data))
+        return True
+    rpc_stream._fail(RpcError(SERVER_ERROR, f"Unknown WCPB stream event type: {event_type!r}"))
+    return True
+
+
 async def _pump_wcpb_stream(
     byte_stream: ByteFetchStream,
     rpc_stream: RpcStream[Any],
@@ -242,35 +277,13 @@ async def _pump_wcpb_stream(
             try:
                 events = decoder.feed(chunk)
             except WcpbDecodeError as err:
+                for event in getattr(err, "frames", ()):
+                    if _dispatch_wcpb_stream_event(event, decoder, rpc_stream, registry):
+                        return
                 rpc_stream._fail(RpcError(SERVER_ERROR, f"Malformed WCPB stream frame: {err}"))
                 return
             for event in events:
-                if not isinstance(event, dict):
-                    rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream frame"))
-                    return
-                event_type = event.get("type")
-                if event_type == "item":
-                    if "data" not in event:
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream item frame"))
-                        return
-                    rpc_stream._deliver_raw(event.get("data"), event.get("meta"))
-                elif event_type == "done":
-                    if decoder.has_partial:
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Trailing partial bytes after WCPB stream done"))
-                        return
-                    rpc_stream._finish()
-                    return
-                elif event_type == "error":
-                    code = event.get("code")
-                    message = event.get("message")
-                    if not isinstance(code, int) or not isinstance(message, str):
-                        rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream error frame"))
-                        return
-                    err_data = _decode_error_data(event.get("data"), event.get("meta"), registry)
-                    rpc_stream._fail(RpcError(code, message, err_data))
-                    return
-                else:
-                    rpc_stream._fail(RpcError(SERVER_ERROR, f"Unknown WCPB stream event type: {event_type!r}"))
+                if _dispatch_wcpb_stream_event(event, decoder, rpc_stream, registry):
                     return
         rpc_stream._fail(RpcError(SERVER_ERROR, "RPC binary stream ended unexpectedly"))
     except asyncio.CancelledError:

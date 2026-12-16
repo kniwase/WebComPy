@@ -804,3 +804,30 @@ async def test_ws_unary_binary_error_data_and_socket_survival() -> None:
             client.close()
         _active_di_scope.reset(token)
         scope.dispose()
+
+
+def test_ws_connection_send_batch_serialization_fallback() -> None:
+    from webcompy_server.rpc._subscriptions import _Connection
+
+    conn = _Connection.__new__(_Connection)
+    conn.queue = asyncio.Queue()
+    sent_callbacks: list[str] = []
+
+    conn.send(
+        [
+            {"jsonrpc": "2.0", "result": object(), "id": 1},
+            {"jsonrpc": "2.0", "method": "notify_only"},
+            {"jsonrpc": "2.0", "result": object(), "id": 2},
+        ],
+        on_sent=lambda: sent_callbacks.append("done"),
+    )
+    wire, cb = conn.queue.get_nowait()
+    assert isinstance(wire, str)
+    parsed = json.loads(wire)
+    assert parsed == [
+        {"jsonrpc": "2.0", "error": {"code": -32603, "message": "Internal error"}, "id": 1},
+        {"jsonrpc": "2.0", "error": {"code": -32603, "message": "Internal error"}, "id": 2},
+    ]
+    assert cb is not None
+    cb()
+    assert sent_callbacks == ["done"]

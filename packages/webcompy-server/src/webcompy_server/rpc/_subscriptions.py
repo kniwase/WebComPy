@@ -510,6 +510,16 @@ class _Connection:
             if isinstance(frame, dict) and "id" in frame:
                 fallback = _error_body(frame.get("id"), INTERNAL_ERROR, "Internal error")
                 self.queue.put_nowait((json.dumps(fallback), on_sent))
+            elif isinstance(frame, list):
+                fallback_batch = [
+                    _error_body(entry.get("id"), INTERNAL_ERROR, "Internal error")
+                    for entry in frame
+                    if isinstance(entry, dict) and "id" in entry
+                ]
+                if fallback_batch:
+                    self.queue.put_nowait((json.dumps(fallback_batch), on_sent))
+                elif on_sent is not None:
+                    on_sent()
             elif on_sent is not None:
                 on_sent()
             return

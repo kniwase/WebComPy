@@ -53,7 +53,20 @@ _BINARY_TYPES = (bytes, bytearray, memoryview)
 
 
 class WcpbDecodeError(WebComPyException):
-    """Raised when a WCPB binary frame or stream chunk fails structural or bounds validation."""
+    """Raised when a WCPB binary frame or stream chunk fails structural or bounds validation.
+
+    Args:
+        message: Error description.
+        frames: Decoded stream frames preceding the failure within the same chunk.
+
+    Attributes:
+        frames: Decoded stream frames preceding the failure within the same chunk.
+
+    """
+
+    def __init__(self, message: str = "", *, frames: tuple[Any, ...] = ()) -> None:
+        super().__init__(message)
+        self.frames = frames
 
 
 class _FrameBuilder:
@@ -187,7 +200,7 @@ class _FrameBuilder:
             return None
         if isinstance(node, dict):
             return {k: self._strip_markers(v, f"{path}/{_escape_token(str(k))}", bin_map) for k, v in node.items()}
-        if isinstance(node, list):
+        if isinstance(node, (list, tuple, set, frozenset)):
             return [self._strip_markers(item, f"{path}/{i}", bin_map) for i, item in enumerate(node)]
         return node
 
@@ -502,7 +515,8 @@ class WcpbStreamDecoder:
                 frame_len = _UINT32_STRUCT.unpack_from(self._buffer, 0)[0]
                 if frame_len == 0 or frame_len > self._max_frame_bytes:
                     raise WcpbDecodeError(
-                        f"WCPB stream frame length {frame_len} out of bounds (1..{self._max_frame_bytes})"
+                        f"WCPB stream frame length {frame_len} out of bounds (1..{self._max_frame_bytes})",
+                        frames=tuple(frames),
                     )
                 del self._buffer[:4]
                 self._expected_len = frame_len
@@ -511,13 +525,17 @@ class WcpbStreamDecoder:
                 break
             frame_len = expected_len
             frame_view = memoryview(self._buffer)[:frame_len]
-            decoded = decode_wcpb(
-                frame_view,
-                max_frame_bytes=self._max_frame_bytes,
-                max_json_bytes=self._max_json_bytes,
-                max_buffers=self._max_buffers,
-            )
-            frame_view.release()
+            try:
+                decoded = decode_wcpb(
+                    frame_view,
+                    max_frame_bytes=self._max_frame_bytes,
+                    max_json_bytes=self._max_json_bytes,
+                    max_buffers=self._max_buffers,
+                )
+            except WcpbDecodeError as err:
+                raise WcpbDecodeError(str(err), frames=tuple(frames)) from err
+            finally:
+                frame_view.release()
             del self._buffer[:frame_len]
             self._expected_len = None
             frames.append(decoded)
