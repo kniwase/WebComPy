@@ -126,17 +126,18 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/rpc/_client.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy/rpc/_stream.py` | `rpc-streaming/spec.md` |
 | `webcompy/worker/` | `web-workers/spec.md`, `di-scope/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `rpc-contracts/spec.md`, `browser-api/spec.md`, `async-scheduler/spec.md`, `transfer-codec/spec.md` |
-| `webcompy/ports/_browser/` | `browser-api/spec.md`, `custom-element-components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
+| `webcompy/ports/_browser/` | `browser-api/spec.md`, `custom-element-components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy/ports/_remote/` | `remote-dom-protocol/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `custom-element-components/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `teleport/spec.md`, `composables/spec.md`, `app-styles/spec.md`, `theme-system/spec.md`, `web-workers/spec.md`, `cli/spec.md` |
 | `webcompy/_mpy_renderer/` | `micropython-renderer/spec.md`, `remote-dom-protocol/spec.md`, `custom-element-components/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `teleport/spec.md`, `loading-screen/spec.md`, `error-handling/spec.md` |
 | `webcompy/ports/_event_source.py`, `webcompy/ports/_browser/_event_source.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `sse-composable/spec.md` |
 | `webcompy/ports/_websocket.py`, `webcompy/ports/_browser/_websocket.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `websocket-composable/spec.md` |
 | `webcompy/ports/_worker.py`, `webcompy/ports/_browser/_worker.py`, `webcompy_server/ports/_worker.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `web-workers/spec.md`, `browser-probes/spec.md` |
 | `webcompy/ports/_storage.py`, `webcompy/ports/_browser/_storage.py`, `webcompy_server/ports/_storage.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `composables/spec.md`, `app-styles/spec.md` |
-| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `composables/spec.md`, `architecture/spec.md` |
+| `webcompy/ports/_indexed_db.py`, `webcompy/ports/_browser/_indexed_db.py`, `webcompy_server/ports/_indexed_db.py` | `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `browser-probes/spec.md` |
+| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `composables/spec.md`, `architecture/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy/ports/_markdown.py` | `port-abstraction/spec.md` |
 | `webcompy/ports/_resource.py`, `webcompy/ports/_browser/_resource.py`, `webcompy_server/ports/_resource.py` | `resource-port/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md` |
-| `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md` |
+| `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `plugin-system/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy_server/_plugin.py` | `plugin-system/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
 | `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md` |

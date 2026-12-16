@@ -225,6 +225,7 @@ def use_indexed_db(
         return task
 
     mutation_gen = 0
+    write_gen = 0
     applying_external = False
     dirty_pending = False
     draining = False
@@ -281,6 +282,7 @@ def use_indexed_db(
         return write_task
 
     async def _flush_pending_writes() -> None:
+        nonlocal write_task
         while draining or dirty_pending:
             if draining and drain_done is not None:
                 await drain_done.wait()
@@ -288,13 +290,16 @@ def use_indexed_db(
                 if write_task is not None and not write_task.done() and isinstance(write_task, asyncio.Task):
                     await write_task
                 else:
+                    if write_task is not None and not isinstance(write_task, asyncio.Task):
+                        write_task = None
                     await _drain_writes()
 
     def _on_value_change(_new_val: Any) -> None:
-        nonlocal mutation_gen, pending_value
+        nonlocal mutation_gen, pending_value, write_gen
         if applying_external or destroyed:
             return
         mutation_gen += 1
+        write_gen += 1
         pending_value = sig.value
         if auto_save:
             _ensure_write_loop()
@@ -331,27 +336,48 @@ def use_indexed_db(
             set_ready(True)
 
     async def _save() -> None:
-        nonlocal dirty_pending, pending_value
+        nonlocal dirty_pending, mutation_gen, pending_value, write_gen
+        mutation_gen += 1
+        write_gen += 1
         pending_value = sig.value
         dirty_pending = True
         await _flush_pending_writes()
 
     async def _remove() -> None:
-        nonlocal dirty_pending, mutation_gen
-        dirty_pending = False
-        if draining and drain_done is not None:
-            await drain_done.wait()
-        elif write_task is not None and not write_task.done() and isinstance(write_task, asyncio.Task):
-            await write_task
+        nonlocal dirty_pending, draining, drain_done, mutation_gen, write_task
         dirty_pending = False
         mutation_gen += 1
+        remove_gen = mutation_gen
+        remove_write_gen = write_gen
+        while draining and drain_done is not None:
+            await drain_done.wait()
+        if write_task is not None and not write_task.done() and isinstance(write_task, asyncio.Task):
+            await write_task
+        elif write_task is not None and not isinstance(write_task, asyncio.Task):
+            write_task = None
+        while draining and drain_done is not None:
+            await drain_done.wait()
+        if write_gen == remove_write_gen:
+            dirty_pending = False
+        draining = True
+        event = asyncio.Event()
+        drain_done = event
         try:
-            await port.delete(key)
-            set_error(None)
-        except Exception as exc:
-            logging.warning(f"webcompy storage: failed to remove IndexedDB key {key!r}: {exc}")
-            set_error(exc)
-        _set_external(_resolve_default(default))
+            try:
+                await port.delete(key)
+                set_error(None)
+            except Exception as exc:
+                logging.warning(f"webcompy storage: failed to remove IndexedDB key {key!r}: {exc}")
+                set_error(exc)
+            if mutation_gen == remove_gen:
+                _set_external(_resolve_default(default))
+        finally:
+            draining = False
+            event.set()
+            if drain_done is event:
+                drain_done = None
+        if write_gen != remove_write_gen and auto_save and not destroyed:
+            _ensure_write_loop()
 
     async def _reload() -> None:
         await _flush_pending_writes()

@@ -29,6 +29,8 @@ class _DelayedFakeIndexedDBPort(FakeIndexedDBPort):
         self.get_started: asyncio.Event | None = None
         self.put_gate: asyncio.Event | None = None
         self.put_started: asyncio.Event | None = None
+        self.delete_gate: asyncio.Event | None = None
+        self.delete_started: asyncio.Event | None = None
         self.put_calls: list[tuple[str, bytes]] = []
         self.active_puts = 0
         self.max_concurrent_puts = 0
@@ -52,6 +54,13 @@ class _DelayedFakeIndexedDBPort(FakeIndexedDBPort):
             self.put_calls.append((key, bytes(value)))
         finally:
             self.active_puts -= 1
+
+    async def delete(self, key: str) -> None:
+        if self.delete_started is not None:
+            self.delete_started.set()
+        if self.delete_gate is not None:
+            await self.delete_gate.wait()
+        await super().delete(key)
 
 
 class _LiveAsyncSchedulerPort(AsyncSchedulerPort):
@@ -438,6 +447,120 @@ def test_reload_flushes_pending_write_and_respects_concurrent_mutation() -> None
             await reload_task2
             assert state.value.value == "user-wins"
             await scheduler.await_pending()
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_manual_save_during_initial_load_prevents_stale_overwrite() -> None:
+    port = _DelayedFakeIndexedDBPort({"k": json.dumps(codec_encode("old-from-db")).encode("utf-8")})
+    port.get_gate = asyncio.Event()
+    port.get_started = asyncio.Event()
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "default", auto_save=False)
+            await port.get_started.wait()
+            await state.save()
+            port.get_gate.set()
+            await scheduler.await_pending()
+            assert state.ready.value is True
+            assert state.value.value == "default"
+            raw = await port.get("k")
+            assert raw is not None
+            assert b"default" in raw
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_remove_respects_concurrent_mutation_during_delete() -> None:
+    port = _DelayedFakeIndexedDBPort({"k": json.dumps(codec_encode("saved")).encode("utf-8")})
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "default")
+            await scheduler.await_pending()
+            assert state.value.value == "saved"
+
+            port.delete_gate = asyncio.Event()
+            port.delete_started = asyncio.Event()
+            remove_task = asyncio.create_task(state.remove())
+            await port.delete_started.wait()
+            state.value.value = "newer-value"
+            port.delete_gate.set()
+            await remove_task
+            await scheduler.await_pending()
+            assert state.value.value == "newer-value"
+            raw = await port.get("k")
+            assert raw is not None
+            assert b"newer-value" in raw
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_remove_during_in_flight_put_respects_subsequent_mutation() -> None:
+    port = _DelayedFakeIndexedDBPort()
+    scheduler = _LiveAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "default")
+            await scheduler.await_pending()
+
+            port.put_gate = asyncio.Event()
+            port.put_started = asyncio.Event()
+            state.value.value = "v1"
+            await port.put_started.wait()
+            remove_task = asyncio.create_task(state.remove())
+            await asyncio.sleep(0)
+            state.value.value = "v2"
+            port.put_gate.set()
+            await remove_task
+            await scheduler.await_pending()
+            assert state.value.value == "v2"
+            raw = await port.get("k")
+            assert raw is not None
+            assert b"v2" in raw
+
+    asyncio.run(_run())
+    scope.dispose()
+
+
+def test_fake_scheduler_save_without_drain_clears_stale_placeholder() -> None:
+    port = FakeIndexedDBPort()
+    scheduler = FakeAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(INDEXED_DB_PORT_KEY, port)
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+
+    async def _run() -> None:
+        with scope:
+            state = use_indexed_db("k", "init")
+            await scheduler.await_pending()
+            state.value.value = "v1"
+            await state.save()
+            raw_v1 = await port.get("k")
+            assert raw_v1 is not None
+            assert b"v1" in raw_v1
+
+            state.value.value = "v2"
+            await scheduler.await_pending()
+            raw_v2 = await port.get("k")
+            assert raw_v2 is not None
+            assert b"v2" in raw_v2
 
     asyncio.run(_run())
     scope.dispose()
