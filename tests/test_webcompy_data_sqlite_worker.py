@@ -198,6 +198,14 @@ class TestSqliteWorkerDefenseAndDurability:
             WorkerPoolExecutor(max_workers=1)
 
         scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker("sqlite-leaf-guard")
+        with scope:
+            preexisting = WorkerPoolExecutor(max_workers=1)
+            with (
+                leaf_worker_guard("SqliteWorkerConnection"),
+                pytest.raises(RuntimeError, match="SqliteWorkerConnection"),
+            ):
+                preexisting.map(int, [])
+            await preexisting.shutdown()
         caught: list[BaseException] = []
 
         @conn.bind_query(NESTED_POOL_QUERY)

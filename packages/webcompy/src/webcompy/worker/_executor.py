@@ -677,6 +677,7 @@ class WorkerPoolExecutor:
             An asynchronous iterator yielding decoded results from ``fn``.
 
         Raises:
+            RuntimeError: If invoked inside an active :func:`leaf_worker_guard`.
             RpcError: If the executor has been shut down.
             TypeError: If ``fn`` is not a module-importable callable valid for
                 :meth:`submit`.
@@ -684,6 +685,10 @@ class WorkerPoolExecutor:
                 ``timeout`` are invalid.
 
         """
+        try:
+            _check_leaf_worker_guard()
+        except RuntimeError:
+            raise
         if self._closed or self._pool is None or self._pool.closed:
             raise RpcError(SERVER_ERROR, "WorkerPoolExecutor has been shut down")
         if not iterables:

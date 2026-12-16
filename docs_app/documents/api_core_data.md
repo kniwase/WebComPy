@@ -2684,6 +2684,7 @@ Map a callable over one or more iterables asynchronously across the pool.
 
 **Raises:**
 
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `RpcError`: If the executor has been shut down.
 - `TypeError`: If `fn` is not a module-importable callable valid for `submit`.
 - `ValueError`: If `iterables` is empty or `max_in_flight` / `timeout` are invalid.
