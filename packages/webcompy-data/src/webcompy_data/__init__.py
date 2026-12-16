@@ -34,17 +34,24 @@ from webcompy_data.hooks import (
     use_query,
     use_streaming_query,
 )
+from webcompy_data.sqlite_worker import (
+    SQLITE_HEADER_MAGIC,
+    DurabilityMode,
+    SqliteWorkerConnection,
+)
 from webcompy_data.tickets import DatasetFormat, DatasetTicket
 from webcompy_data.types import ArrowTableBytes, ParquetBytes
 
 __all__ = [
     "INTERNAL_CONTROL_PREFIX",
+    "SQLITE_HEADER_MAGIC",
     "ArrowTableBytes",
     "CacheKey",
     "ClientQueryCache",
     "DataSource",
     "DatasetFormat",
     "DatasetTicket",
+    "DurabilityMode",
     "IndexedDBCachePersistence",
     "MutationContract",
     "MutationResult",
@@ -52,6 +59,7 @@ __all__ = [
     "QueryContract",
     "QueryResult",
     "ServerDataSource",
+    "SqliteWorkerConnection",
     "StreamingQueryContract",
     "StreamingQueryResult",
     "WorkerDataSource",

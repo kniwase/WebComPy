@@ -7,7 +7,9 @@ import importlib
 import math
 import sys
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Generator, Iterable
+from collections.abc import AsyncIterator, Callable, Generator, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
 
 from webcompy.di import inject
@@ -34,6 +36,35 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 U = TypeVar("U")
 SerializerMode = Literal["codec", "pickle"]
+
+_leaf_worker_guard_cv: ContextVar[str | None] = ContextVar("_leaf_worker_guard_cv", default=None)
+
+
+@contextmanager
+def leaf_worker_guard(reason: str = "leaf worker") -> Iterator[None]:
+    """Mark the active execution context as a terminal leaf worker.
+
+    While this context manager is active, instantiating or submitting work to
+    :class:`WorkerPoolExecutor` (including via :func:`use_worker_executor`)
+    raises :class:`RuntimeError` immediately to prevent cyclic worker-pool
+    deadlocks.
+
+    Args:
+        reason: Human-readable label identifying the active leaf worker in
+            diagnostic error messages. Defaults to ``"leaf worker"``.
+
+    """
+    token = _leaf_worker_guard_cv.set(reason)
+    try:
+        yield
+    finally:
+        _leaf_worker_guard_cv.reset(token)
+
+
+def _check_leaf_worker_guard() -> None:
+    reason = _leaf_worker_guard_cv.get()
+    if reason is not None:
+        raise RuntimeError(f"WorkerPoolExecutor cannot be used inside leaf worker ({reason})")
 
 
 def _read_hardware_concurrency() -> int | None:
@@ -340,6 +371,7 @@ class WorkerPoolExecutor:
         closed: Whether this executor handle or backing pool has been shut down.
 
     Raises:
+        RuntimeError: If invoked inside an active :func:`leaf_worker_guard`.
         ValueError: If ``max_workers``, ``min_workers``, ``idle_timeout``, or
             ``serializer`` are invalid.
 
@@ -377,10 +409,11 @@ class WorkerPoolExecutor:
         port: WorkerPort | None = None,
     ) -> None:
         try:
+            _check_leaf_worker_guard()
             validated_serializer = _validate_serializer(serializer)
             resolved_max = _default_max_workers() if max_workers is None else max_workers
             resolved_idle = _validate_pool_params(resolved_max, min_workers, idle_timeout)
-        except ValueError:
+        except (RuntimeError, ValueError):
             raise
 
         from webcompy.worker._composable import _WorkerClientPool
@@ -556,10 +589,15 @@ class WorkerPoolExecutor:
 
         Raises:
             RpcError: If the executor has been shut down or has no live port.
+            RuntimeError: If invoked inside an active :func:`leaf_worker_guard`.
             TypeError: If ``fn`` is not a module-importable callable or an
                 argument cannot be encoded under ``serializer="codec"``.
 
         """
+        try:
+            _check_leaf_worker_guard()
+        except RuntimeError:
+            raise
         if self._closed or self._pool is None or self._pool.closed:
             raise RpcError(SERVER_ERROR, "WorkerPoolExecutor has been shut down")
 
