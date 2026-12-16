@@ -235,6 +235,20 @@ class SyncEngine:
             apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
             latest_cursor = _extract_cursor(spec, batch, apply_res, latest_cursor)
             batches_applied = 1
+        elif spec.mode == "replace":
+            staged: list[Any] = []
+            stream = server_ds.stream_query(spec.query, params)
+            try:
+                async for batch in stream:
+                    staged.append(batch)
+            finally:
+                stream.close()
+            if staged:
+                merged = _merge_replace_batches(staged)
+                apply_params = spec.apply_params_factory(merged) if spec.apply_params_factory is not None else merged
+                apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
+                latest_cursor = _extract_cursor(spec, merged, apply_res, latest_cursor)
+                batches_applied = len(staged)
         else:
             stream = server_ds.stream_query(spec.query, params)
             try:
@@ -251,6 +265,20 @@ class SyncEngine:
         if spec.invalidates_tags:
             cache.invalidate(tags=spec.invalidates_tags)
         return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=batches_applied)
+
+
+def _merge_replace_batches(batches: list[Any]) -> Any:
+    if len(batches) == 1:
+        return batches[0]
+    import dataclasses
+
+    last = batches[-1]
+    if dataclasses.is_dataclass(last) and not isinstance(last, type) and hasattr(last, "rows"):
+        merged_rows: list[Any] = []
+        for b in batches:
+            merged_rows.extend(getattr(b, "rows", ()))
+        return dataclasses.replace(last, rows=merged_rows)
+    return last
 
 
 __all__ = [

@@ -167,6 +167,10 @@ def use_query[P, R](
         _schedule_coro(coro, render=render)
 
     def _try_ssr_transfer_signal(key: CacheKey) -> Signal[Any] | None:
+        from webcompy.signal._composable import _get_active_component_context
+
+        if _get_active_component_context() is None:
+            return None
         try:
             digest = hashlib.sha256(f"{key.source_name}|{key.contract_name}|{key.params_key}".encode()).hexdigest()[:16]
             return use_state(f"__wcp_data_q__{digest}", lambda: None)
@@ -184,6 +188,7 @@ def use_query[P, R](
         if disposed or gen != generation:
             return None
 
+        force_network = force
         entry = cache._get_entry(key)
         if not force and entry is not None:
             data_sig.value = entry.value
@@ -195,6 +200,7 @@ def use_query[P, R](
                 is_fetching_sig.value = False
                 return entry.value
             is_stale_sig.value = True
+            force_network = True
         elif not force and contract.persist and persistence is not None:
             loaded = await persistence.load(key, contract.result_type)
             if disposed or gen != generation:
@@ -219,6 +225,7 @@ def use_query[P, R](
                     is_fetching_sig.value = False
                     return cached_val
                 is_stale_sig.value = True
+                force_network = True
 
         if data_sig._value is None:
             state_sig.value = AsyncState.LOADING
@@ -230,7 +237,7 @@ def use_query[P, R](
                 current_params,
                 source=source,
                 stale_time=effective_stale,
-                force=force,
+                force=force_network,
                 data_source=ds,
                 persistence=persistence,
             )
@@ -286,7 +293,16 @@ def use_query[P, R](
 
         transfer_sig = _try_ssr_transfer_signal(key)
         if transfer_sig is not None and transfer_sig._value is not None and cache._get_entry(key) is None:
-            cache.set_query_data(contract, current_params, transfer_sig._value, source=source, from_cache=False)
+            restored = transfer_sig._value
+            if not isinstance(restored, contract.result_type):
+                from webcompy.ajax._serde import from_json
+
+                try:
+                    restored = from_json(contract.result_type, restored)
+                except (TypeError, ValueError):
+                    restored = None
+            if restored is not None:
+                cache.set_query_data(contract, current_params, restored, source=source, from_cache=False)
 
         def _on_invalidate() -> None:
             if disposed or not active_enabled[0]:
@@ -294,7 +310,7 @@ def use_query[P, R](
             is_stale_sig.value = True
             _schedule_local(_run_fetch(current_params, key, gen, force=True), render=False)
 
-        unsubscribe_cache = cache.subscribe(key, _on_invalidate)
+        unsubscribe_cache = cache.subscribe(key, _on_invalidate, tags=contract.tags)
 
         entry = cache._get_entry(key)
         if not force and entry is not None:

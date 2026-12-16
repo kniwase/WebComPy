@@ -245,10 +245,12 @@ class Component(ElementBase):
 
         parent_di_scope = _active_di_scope.get(None)
         pending_token = None
+        active_scope_token = None
         existing_children_count = 0
 
         if parent_di_scope is not None:
             pending_token = _pending_di_parent.set(parent_di_scope)
+            active_scope_token = _active_di_scope.set(parent_di_scope)
             existing_children_count = len(parent_di_scope._children)
 
         child_di_scope: DIScope | None = None
@@ -273,6 +275,8 @@ class Component(ElementBase):
                 else:
                     template = cast("ComponentTemplateResult", component_def(context))
         finally:
+            if active_scope_token is not None:
+                _active_di_scope.reset(active_scope_token)
             if pending_token is not None:
                 _pending_di_parent.reset(pending_token)
 

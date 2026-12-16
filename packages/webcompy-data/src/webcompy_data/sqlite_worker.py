@@ -43,23 +43,28 @@ DurabilityMode = Literal["immediate", "debounced"]
 SQLITE_HEADER_MAGIC = b"SQLite format 3\x00"
 """16-byte SQLite 3 database file header magic bytes."""
 
-_READONLY_PRAGMAS = frozenset(
+_READONLY_INTROSPECTION_PRAGMAS = frozenset(
     {
-        "application_id",
-        "compile_options",
-        "database_list",
         "foreign_key_list",
-        "freelist_count",
         "index_info",
         "index_list",
         "index_xinfo",
         "integrity_check",
-        "page_count",
-        "page_size",
-        "query_only",
         "quick_check",
         "table_info",
         "table_xinfo",
+    }
+)
+
+_READONLY_SCALAR_PRAGMAS = frozenset(
+    {
+        "application_id",
+        "compile_options",
+        "database_list",
+        "freelist_count",
+        "page_count",
+        "page_size",
+        "query_only",
         "user_version",
     }
 )
@@ -130,7 +135,9 @@ def _make_readonly_authorizer(sqlite3_mod: Any) -> Callable[[int, str | None, st
             return ok
         if action_code == pragma_action and arg1 is not None:
             pragma_name = arg1.lower()
-            if pragma_name in _READONLY_PRAGMAS and arg2 is None:
+            if pragma_name in _READONLY_INTROSPECTION_PRAGMAS:
+                return ok
+            if pragma_name in _READONLY_SCALAR_PRAGMAS and arg2 is None:
                 return ok
         return deny
 

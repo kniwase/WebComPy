@@ -251,3 +251,79 @@ class TestCacheAndHooks:
             with r._scope:
                 c = get_query_cache()
                 assert all(len(subs) == 0 for subs in c._subscribers.values())
+
+    @pytest.mark.asyncio
+    async def test_child_provide_data_source_shadows_without_leaking_to_sibling_and_cache_is_shared(self) -> None:
+        root_ds = _CountingDataSource(name="default")
+        root_ds.counts["open"] = 10
+        child_ds = _CountingDataSource(name="default")
+        child_ds.counts["open"] = 77
+        seen: dict[str, Any] = {}
+
+        @define_component()
+        def ShadowChild(context: ComponentContext[None]):
+            provide_data_source(child_ds, name="default")
+            q = use_query(LIST_ORDERS, OrderFilter("open"))
+            seen["child_q"] = q
+            seen["child_cache"] = get_query_cache()
+            return html.DIV({}, "child")
+
+        @define_component()
+        def PlainSibling(context: ComponentContext[None]):
+            q = use_query(LIST_ORDERS, OrderFilter("closed"))
+            seen["sibling_q"] = q
+            seen["sibling_cache"] = get_query_cache()
+            return html.DIV({}, "sibling")
+
+        @define_component()
+        def ShadowRoot(context: ComponentContext[None]):
+            provide_data_source(root_ds, name="default")
+            return html.DIV({}, ShadowChild(None), PlainSibling(None))
+
+        with TestRenderer.render(ShadowRoot) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert seen["child_q"].data.value == OrderSummary(status="open", count=77)
+            assert seen["sibling_q"].data.value == OrderSummary(status="closed", count=5)
+            assert seen["child_cache"] is seen["sibling_cache"]
+            assert len(root_ds.query_calls) == 1
+            assert len(child_ds.query_calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_stale_l2_entry_with_positive_stale_time_revalidates_in_background(self) -> None:
+        import time
+
+        idb = FakeIndexedDBPort()
+        persistence = IndexedDBCachePersistence(prefix="stale-l2:")
+        stale_contract = QueryContract(
+            "orders.stale_l2",
+            OrderFilter,
+            OrderSummary,
+            stale_time=30.0,
+            tags=("orders",),
+            persist=True,
+        )
+
+        seed_scope = DIScope({INDEXED_DB_PORT_KEY: idb})
+        with seed_scope:
+            k = get_query_cache().make_key(stale_contract, OrderFilter("open"))
+            old_ms = int((time.time() - 120.0) * 1000)
+            await persistence.save(k, OrderSummary(status="open", count=1), tags=("orders",), updated_at_ms=old_ms)
+
+        fresh_ds = _CountingDataSource()
+        fresh_ds.counts["open"] = 42
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def StaleL2View(context: ComponentContext[None]):
+            provide_data_source(fresh_ds)
+            provide_cache_persistence(persistence)
+            holder["q"] = use_query(stale_contract, OrderFilter("open"))
+            return html.DIV({}, "l2")
+
+        with TestRenderer.render(StaleL2View, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert len(fresh_ds.query_calls) == 1
+            assert holder["q"].data.value == OrderSummary(status="open", count=42)
+            assert holder["q"].from_cache.value is False

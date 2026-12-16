@@ -262,7 +262,7 @@ _DATA_SOURCE_REGISTRY_KEY: InjectKey[_DataSourceRegistry] = InjectKey("webcompy-
 
 
 def _get_current_scope() -> DIScope:
-    scope = _active_di_scope.get()
+    scope = _active_di_scope.get(None)
     if scope is not None:
         return scope
     app_scope = _get_app_di_scope()
@@ -499,11 +499,11 @@ def provide_data_source(
         app._add_context_init_hook(_init_on_context)
         return source
 
-    scope = _get_current_scope()
-    registry = _get_or_create_registry(scope)
+    registry = _get_or_create_registry()
     registry.register(reg_name, source)
     if isinstance(source, WorkerDataSource):
-        source._pin_on_scope(scope, registry)
+        active_scope = _get_current_scope()
+        source._pin_on_scope(active_scope, registry)
     return source
 
 

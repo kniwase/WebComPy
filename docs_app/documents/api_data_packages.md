@@ -273,7 +273,13 @@ Insert or update cached data for `(source, contract, params)`.
 **`subscribe`** (method)
 
 ```python
-def subscribe(self, key: CacheKey, listener: Callable[[], None]) -> Callable[[], None]
+def subscribe(
+    self,
+    key: CacheKey,
+    listener: Callable[[], None],
+    *,
+    tags: Iterable[str] = (),
+) -> Callable[[], None]
 ```
 
 Register an invalidation/update listener for `key`.
@@ -282,6 +288,7 @@ Register an invalidation/update listener for `key`.
 
 - `key`: Target `CacheKey`.
 - `listener`: Zero-argument callback invoked when `key` is invalidated.
+- `tags`: Optional invalidation tags associated with the subscribed query so tag invalidation notifies active subscribers even before a cached entry exists.
 
 **Returns:** An idempotent unsubscribe callback.
 
@@ -464,7 +471,9 @@ Key: `webcompy_data.cache:get_query_cache` · Exports: `from webcompy_data impor
 
 Resolve or lazily create the `ClientQueryCache` for the active DI scope.
 
-**Returns:** The per-scope `ClientQueryCache` instance.
+Anchors newly created caches on the root `DIScope` of the active `RenderContext` so sibling components share one cache without leaking across separate applications or render contexts.
+
+**Returns:** The per-context `ClientQueryCache` instance.
 
 ### IndexedDBCachePersistence
 

@@ -309,3 +309,80 @@ class TestTableSyncAndHarnesses:
         by_name = {d.name: d for d in classified}
         assert "webcompy-data" in by_name
         assert by_name["webcompy-data"].kind == PackageKind.LOCAL_PURE_PYTHON
+
+    @pytest.mark.asyncio
+    async def test_streaming_replace_applies_all_chunks_atomically_and_preserves_state_on_midstream_error(
+        self,
+    ) -> None:
+        from webcompy.rpc import RpcStream
+        from webcompy.rpc._errors import SERVER_ERROR
+        from webcompy_data import StreamingQueryContract
+
+        stream_contract = StreamingQueryContract("products.stream_snap", CursorParams, ProductBatch)
+        idb = FakeIndexedDBPort()
+        db_worker = WebWorker("sync-stream-replace-db")
+        db_conn = SqliteWorkerConnection(db_worker, storage_key="sync-stream-replace.db", schema_sql=_PRODUCTS_SCHEMA)
+        db_conn.bind_table_sync(
+            APPLY_SYNC,
+            dataset="products",
+            table="products",
+            columns=("id", "name", "price"),
+            mode="replace",
+            result_factory=lambda count, cursor: SyncAck(applied=count, cursor=cursor),
+        )
+
+        @db_conn.bind_query(LIST_LOCAL_PRODUCTS)
+        def _list_local(conn: Any, _params: EmptyParams) -> ProductList:
+            rows = conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+            return ProductList(items=[ProductRow(int(r[0]), str(r[1]), int(r[2])) for r in rows])
+
+        server_fake = FakeQueryClient(name="server")
+        server_fake.on_stream(
+            stream_contract,
+            [
+                ProductBatch(rows=[ProductRow(1, "Chunk1A", 10)], deleted_ids=[], cursor="c1"),
+                ProductBatch(rows=[ProductRow(2, "Chunk2B", 20)], deleted_ids=[], cursor="c2"),
+            ],
+        )
+        spec = TableSyncSpec(
+            dataset="products",
+            query=stream_contract,
+            apply_worker_mutation=APPLY_SYNC,
+            mode="replace",
+            params_factory=lambda c: CursorParams(cursor=c),
+            invalidates_tags=("products",),
+        )
+
+        @define_component()
+        def StreamReplaceHost(context: ComponentContext[None]):
+            return html.DIV({}, "host")
+
+        with TestRenderer.render(StreamReplaceHost, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
+            r.worker_port.register(db_worker)
+            local_ds = WorkerDataSource(db_worker, name="local", pin=True)
+            with r._scope:
+                provide_data_source(server_fake, name="server")
+                provide_data_source(local_ds, name="local")
+                engine = SyncEngine()
+                res = await engine.sync(spec)
+                assert res.batches_applied == 2
+                assert res.cursor == "c2"
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())) == ProductList(
+                    items=[ProductRow(1, "Chunk1A", 10), ProductRow(2, "Chunk2B", 20)]
+                )
+
+                def _failing_stream(_params: CursorParams) -> RpcStream[ProductBatch]:
+                    s: RpcStream[ProductBatch] = RpcStream()
+                    s._deliver(ProductBatch(rows=[ProductRow(99, "Partial", 1)], deleted_ids=[], cursor="c3"))
+                    s._fail(RpcError(SERVER_ERROR, "mid-stream boom"))
+                    return s
+
+                server_fake.on_stream(stream_contract, _failing_stream)
+                with pytest.raises(RpcError, match="mid-stream boom"):
+                    await engine.sync(spec)
+
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())) == ProductList(
+                    items=[ProductRow(1, "Chunk1A", 10), ProductRow(2, "Chunk2B", 20)]
+                )
+
+        db_conn.close()

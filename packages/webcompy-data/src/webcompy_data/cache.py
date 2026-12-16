@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from webcompy.di import DIScope, InjectKey, provide
+from webcompy.di import DIScope, InjectKey
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
 from webcompy.hydration._transfer_meta import encode_with_meta
 from webcompy_data.contracts import QueryContract
@@ -105,6 +105,7 @@ class ClientQueryCache:
         self._in_flight: dict[CacheKey, asyncio.Task[Any]] = {}
         self._tag_index: dict[str, set[CacheKey]] = {}
         self._subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
+        self._subscriber_tag_index: dict[str, set[CacheKey]] = {}
 
     def make_key(self, contract: QueryContract[P, R], params: P, *, source: str = "default") -> CacheKey:
         """Build a :class:`CacheKey` for ``(source, contract, params)``.
@@ -151,12 +152,21 @@ class ClientQueryCache:
             return False
         return (time.monotonic() - entry.updated_at) < stale_time
 
-    def subscribe(self, key: CacheKey, listener: Callable[[], None]) -> Callable[[], None]:
+    def subscribe(
+        self,
+        key: CacheKey,
+        listener: Callable[[], None],
+        *,
+        tags: Iterable[str] = (),
+    ) -> Callable[[], None]:
         """Register an invalidation/update listener for ``key``.
 
         Args:
             key: Target :class:`CacheKey`.
             listener: Zero-argument callback invoked when ``key`` is invalidated.
+            tags: Optional invalidation tags associated with the subscribed
+                query so tag invalidation notifies active subscribers even
+                before a cached entry exists.
 
         Returns:
             An idempotent unsubscribe callback.
@@ -164,6 +174,9 @@ class ClientQueryCache:
         """
         listeners = self._subscribers.setdefault(key, set())
         listeners.add(listener)
+        tag_tuple = tuple(tags)
+        for tag in tag_tuple:
+            self._subscriber_tag_index.setdefault(tag, set()).add(key)
 
         def _unsubscribe() -> None:
             current = self._subscribers.get(key)
@@ -171,6 +184,12 @@ class ClientQueryCache:
                 current.discard(listener)
                 if not current:
                     self._subscribers.pop(key, None)
+                    for tag in tag_tuple:
+                        sub_keys = self._subscriber_tag_index.get(tag)
+                        if sub_keys is not None:
+                            sub_keys.discard(key)
+                            if not sub_keys:
+                                self._subscriber_tag_index.pop(tag, None)
                     entry = self._entries.get(key)
                     if entry is not None and (time.monotonic() - entry.updated_at) > entry.gc_time:
                         self._remove_entry(key)
@@ -215,11 +234,18 @@ class ClientQueryCache:
         """
         key = self.make_key(contract, params, source=source)
         now_mono = time.monotonic()
-        now_ms = int(time.time() * 1000) if updated_at_ms is None else updated_at_ms
+        now_wall_ms = int(time.time() * 1000)
+        if updated_at_ms is None:
+            now_ms = now_wall_ms
+            entry_mono = now_mono
+        else:
+            now_ms = updated_at_ms
+            age_s = max(0.0, (now_wall_ms - updated_at_ms) / 1000.0)
+            entry_mono = now_mono - age_s
         entry = _CacheEntry(
             key=key,
             value=value,
-            updated_at=now_mono,
+            updated_at=entry_mono,
             updated_at_ms=now_ms,
             tags=contract.tags,
             gc_time=contract.gc_time,
@@ -327,6 +353,7 @@ class ClientQueryCache:
         matched: set[CacheKey] = set()
         for tag in tags:
             matched.update(self._tag_index.get(tag, ()))
+            matched.update(self._subscriber_tag_index.get(tag, ()))
 
         contract_names = {c.name for c in contracts}
         if contract_names:
@@ -378,7 +405,7 @@ _QUERY_CACHE_KEY: InjectKey[ClientQueryCache] = InjectKey("webcompy-data-query-c
 
 
 def _current_scope() -> DIScope:
-    scope = _active_di_scope.get()
+    scope = _active_di_scope.get(None)
     if scope is not None:
         return scope
     app_scope = _get_app_di_scope()
@@ -390,8 +417,12 @@ def _current_scope() -> DIScope:
 def get_query_cache() -> ClientQueryCache:
     """Resolve or lazily create the :class:`ClientQueryCache` for the active DI scope.
 
+    Anchors newly created caches on the root ``DIScope`` of the active
+    ``RenderContext`` so sibling components share one cache without leaking
+    across separate applications or render contexts.
+
     Returns:
-        The per-scope :class:`ClientQueryCache` instance.
+        The per-context :class:`ClientQueryCache` instance.
 
     """
     scope = _current_scope()
@@ -399,7 +430,10 @@ def get_query_cache() -> ClientQueryCache:
     if isinstance(existing, ClientQueryCache):
         return existing
     cache = ClientQueryCache()
-    provide(_QUERY_CACHE_KEY, cache)
+    root = scope
+    while root._parent is not None:
+        root = root._parent
+    root.provide(_QUERY_CACHE_KEY, cache)
     return cache
 
 
