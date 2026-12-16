@@ -92,7 +92,7 @@ class StreamCallHub:
             await sem.acquire()
             builder = pending_builders.pop() if pending_builders else None
             try:
-                conn.send(
+                sent = conn.send(
                     _stream_event_frame(stream_id, json_data, meta),
                     builder=builder,
                     on_sent=sem.release,
@@ -100,6 +100,8 @@ class StreamCallHub:
             except BaseException:
                 sem.release()
                 raise
+            if not sent:
+                raise RuntimeError("Failed to serialize WebSocket stream item")
 
         def _on_done() -> None:
             conn.send({"jsonrpc": "2.0", "method": STREAM_DONE_METHOD, "params": {"stream_id": stream_id}})

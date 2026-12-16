@@ -880,3 +880,49 @@ async def test_ws_stream_error_fallback_when_connection_send_cannot_serialize() 
     parsed = json.loads(wire)
     assert parsed["method"] == "_webcompy.stream_error"
     assert parsed["params"] == {"stream_id": "s1", "code": -32099, "message": "boom", "data": None}
+
+
+class _WsBadItem:
+    pass
+
+
+@pytest.mark.asyncio
+async def test_ws_stream_item_serialization_failure_emits_stream_error() -> None:
+    from webcompy.rpc._dispatch import _StreamCall
+    from webcompy.rpc._registry import ProcedureRegistry
+    from webcompy_server.rpc._streams import StreamCallHub
+    from webcompy_server.rpc._subscriptions import _Connection
+
+    reg = ProcedureRegistry()
+    reg.meta_encoders[_WsBadItem] = ("bad_item", lambda v: v, lambda v: v)
+
+    item_proc = StreamingProcedure("yield_unserializable_item", WsScalarReq, _WsBadItem)
+
+    @reg.bind(item_proc)
+    async def yield_unserializable_item(req: WsScalarReq) -> AsyncIterator[_WsBadItem]:
+        yield _WsBadItem()
+
+    conn = _Connection.__new__(_Connection)
+    conn.queue = asyncio.Queue()
+    conn.request_context = None
+    conn.response_meta = None
+    conn.conn_scope = None
+    conn.stream_tasks = {}
+    conn.subscriptions = {}
+
+    info = reg.get("yield_unserializable_item")
+    assert info is not None
+    hub = StreamCallHub(reg)
+    await hub._run(
+        conn,
+        "s2",
+        _StreamCall(req_id=2, info=info, kwargs={"req": WsScalarReq(n=1)}),
+        (),
+    )
+    wire, _ = conn.queue.get_nowait()
+    assert isinstance(wire, str)
+    parsed = json.loads(wire)
+    assert parsed["method"] == "_webcompy.stream_error"
+    assert parsed["params"]["stream_id"] == "s2"
+    assert parsed["params"]["code"] == -32603
+    assert conn.queue.empty()

@@ -1257,7 +1257,7 @@ Key: `webcompy.rpc._binary_codec:encode_wcpb` · Exports: `from webcompy.rpc imp
 
 Encode `rpc_payload` into a `WCPB` v1 binary frame.
 
-Automatically extracts nested `bytes`, `bytearray`, and `memoryview` leaves into sidecar buffers without Base64 expansion.
+Automatically extracts nested `bytes`, `bytearray`, and `memoryview` leaves into sidecar buffers without Base64 expansion. Non-binary leaves must already be JSON-compatible (`encode_with_meta` handles typed RPC values beforehand).
 
 **Args:**
 

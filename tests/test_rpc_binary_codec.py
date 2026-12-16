@@ -328,3 +328,29 @@ def test_wcpb_stream_decoder_preserves_prefix_frames_when_later_frame_is_malform
         decoder2.feed(valid_chunk + struct.pack(">I", 9999))
     assert len(exc_bounds.value.frames) == 1
     assert exc_bounds.value.frames[0] == {"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}}
+
+
+@dataclass(frozen=True)
+class MemoryViewContract:
+    view: memoryview
+    buf: bytearray
+    raw: bytes
+
+
+def test_memoryview_annotated_contract_round_trips_through_wcpb() -> None:
+    from webcompy.ajax._serde import from_json
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder, _FrameBuilder
+
+    builder = _FrameBuilder()
+    val, meta = builder.encode_value(
+        MemoryViewContract(view=memoryview(b"abc"), buf=bytearray(b"def"), raw=b"ghi"),
+        {},
+    )
+    wire = _encode_wcpb_with_builder({"result": val, "meta": meta}, builder)
+    decoded = decode_wcpb(wire)
+    restored = from_json(MemoryViewContract, decoded["result"], meta=decoded.get("meta"))
+    assert isinstance(restored.view, memoryview)
+    assert bytes(restored.view) == b"abc"
+    assert isinstance(restored.buf, bytearray)
+    assert restored.buf == bytearray(b"def")
+    assert restored.raw == b"ghi"

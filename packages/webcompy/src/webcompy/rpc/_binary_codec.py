@@ -354,7 +354,9 @@ def encode_wcpb(rpc_payload: Any) -> bytes:
     """Encode ``rpc_payload`` into a ``WCPB`` v1 binary frame.
 
     Automatically extracts nested ``bytes``, ``bytearray``, and ``memoryview``
-    leaves into sidecar buffers without Base64 expansion.
+    leaves into sidecar buffers without Base64 expansion. Non-binary leaves
+    must already be JSON-compatible (``encode_with_meta`` handles typed RPC
+    values beforehand).
 
     Args:
         rpc_payload: JSON-RPC request, batch array, response, or stream event object.
