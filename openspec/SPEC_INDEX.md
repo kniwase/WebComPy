@@ -71,6 +71,7 @@ the per-area reference.
 - **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
 - **Release Intent Gate** — `release-process/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`
+- **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `port-abstraction/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`
 
 ## File → Spec Mapping
@@ -84,7 +85,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/signal/_readonly.py` | `readonly-signal/spec.md`, `reactive/spec.md` |
 | `webcompy/events/` | `readonly-signal/spec.md` |
 | `webcompy/files/` | `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `readonly-signal/spec.md` |
-| `webcompy/storage/` | `composables/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
+| `webcompy/storage/` | `composables/spec.md`, `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
 | `webcompy/ui/_styles/` | `css-architecture/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
 | `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md`, `app-styles/spec.md` |
 | `webcompy/ui/headless/`, `webcompy/ui/components/` | `ui-primitives/spec.md` |
@@ -127,17 +128,18 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/rpc/_client.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy/rpc/_stream.py` | `rpc-streaming/spec.md` |
 | `webcompy/worker/` | `web-workers/spec.md`, `di-scope/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `rpc-contracts/spec.md`, `browser-api/spec.md`, `async-scheduler/spec.md`, `transfer-codec/spec.md` |
-| `webcompy/ports/_browser/` | `browser-api/spec.md`, `custom-element-components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
+| `webcompy/ports/_browser/` | `browser-api/spec.md`, `custom-element-components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy/ports/_remote/` | `remote-dom-protocol/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `custom-element-components/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `teleport/spec.md`, `composables/spec.md`, `app-styles/spec.md`, `theme-system/spec.md`, `web-workers/spec.md`, `cli/spec.md` |
 | `webcompy/_mpy_renderer/` | `micropython-renderer/spec.md`, `remote-dom-protocol/spec.md`, `custom-element-components/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `teleport/spec.md`, `loading-screen/spec.md`, `error-handling/spec.md` |
 | `webcompy/ports/_event_source.py`, `webcompy/ports/_browser/_event_source.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `sse-composable/spec.md` |
 | `webcompy/ports/_websocket.py`, `webcompy/ports/_browser/_websocket.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `websocket-composable/spec.md` |
 | `webcompy/ports/_worker.py`, `webcompy/ports/_browser/_worker.py`, `webcompy_server/ports/_worker.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `web-workers/spec.md`, `browser-probes/spec.md` |
 | `webcompy/ports/_storage.py`, `webcompy/ports/_browser/_storage.py`, `webcompy_server/ports/_storage.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `composables/spec.md`, `app-styles/spec.md` |
-| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `composables/spec.md`, `architecture/spec.md` |
+| `webcompy/ports/_indexed_db.py`, `webcompy/ports/_browser/_indexed_db.py`, `webcompy_server/ports/_indexed_db.py` | `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `browser-probes/spec.md` |
+| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `composables/spec.md`, `architecture/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy/ports/_markdown.py` | `port-abstraction/spec.md` |
 | `webcompy/ports/_resource.py`, `webcompy/ports/_browser/_resource.py`, `webcompy_server/ports/_resource.py` | `resource-port/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md` |
-| `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md` |
+| `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `plugin-system/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy_server/_plugin.py` | `plugin-system/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
 | `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md` |
@@ -193,6 +195,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `components` | Component definition styles, props, slots, scoped CSS, lifecycle |
 | `custom-element-components` | Named Light DOM custom elements (`BrowserCustomElementPort` and `RemoteCustomElementPort`): wrapper boundaries, multiple roots, document-connection hooks, observed attributes, non-`eval` registration (`Reflect.construct`), synchronous boot-conflict detection, hydration ordering |
 | `composables` | Reusable stateful logic functions (`use_state`, `use_local_storage`, `use_session_storage`, etc.) backed by injectable `StoragePort` (`STORAGE_PORT_KEY`) for browser and worker contexts |
+| `indexed-db-storage` | Asynchronous binary key-value persistence (`IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, `use_indexed_db`, `FakeIndexedDBPort`) across main thread, App Worker, Compute Worker, SSR, and tests |
 | `i18n` | Reactive internationalization core: DI-managed `I18nManager` with locale Signal and `use_i18n` controller, dot-path catalogs with `{param}` interpolation, CLDR plurals via a built-in table with pipe shorthand and opt-in Babel adapter, fallback chain, and cookie-only locale persistence with deterministic SSR/hydration parity |
 | `template-engine` | HTML template parsing and variable interpolation that produces reactive WebComPy Element trees |
 | `markdown-document` | Markdown frontmatter parsing, `load_markdown_document` (with scrollable table wrapping and opt-in heading permalinks), TOC extraction (excluding anchor glyphs), opt-in `prose.css` typography preset and overflow containment |

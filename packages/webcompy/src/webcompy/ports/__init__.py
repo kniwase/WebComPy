@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from webcompy.ports._file import FilePort
     from webcompy.ports._history import HistoryPort
     from webcompy.ports._host import HostPort
+    from webcompy.ports._indexed_db import IndexedDBPort, StorageQuotaError
     from webcompy.ports._keys import (
         ASYNC_SCHEDULER_PORT_KEY,
         BLOB_URL_PORT_KEY,
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
         FILE_PORT_KEY,
         HISTORY_PORT_KEY,
         HOST_PORT_KEY,
+        INDEXED_DB_PORT_KEY,
         MARKDOWN_PORT_KEY,
         MEDIA_QUERY_PORT_KEY,
         RESOURCE_PORT_KEY,
@@ -70,6 +72,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "FILE_PORT_KEY": ("._keys", "FILE_PORT_KEY"),
     "HISTORY_PORT_KEY": ("._keys", "HISTORY_PORT_KEY"),
     "HOST_PORT_KEY": ("._keys", "HOST_PORT_KEY"),
+    "INDEXED_DB_PORT_KEY": ("._keys", "INDEXED_DB_PORT_KEY"),
     "MARKDOWN_PORT_KEY": ("._keys", "MARKDOWN_PORT_KEY"),
     "MEDIA_QUERY_PORT_KEY": ("._keys", "MEDIA_QUERY_PORT_KEY"),
     "RESOURCE_PORT_KEY": ("._keys", "RESOURCE_PORT_KEY"),
@@ -99,6 +102,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "HistoryPort": ("._history", "HistoryPort"),
     "HostPort": ("._host", "HostPort"),
     "InMemoryRemoteTransport": ("._remote", "InMemoryRemoteTransport"),
+    "IndexedDBPort": ("._indexed_db", "IndexedDBPort"),
     "MarkdownPort": ("._markdown", "MarkdownPort"),
     "MediaQueryPort": ("._media_query", "MediaQueryPort"),
     "PeerChannelRequest": ("._worker", "PeerChannelRequest"),
@@ -109,6 +113,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Response": ("._fetch", "Response"),
     "StorageArea": ("._storage", "StorageArea"),
     "StoragePort": ("._storage", "StoragePort"),
+    "StorageQuotaError": ("._indexed_db", "StorageQuotaError"),
     "TransitionPort": ("._transition", "TransitionPort"),
     "WebSocketConnection": ("._websocket", "WebSocketConnection"),
     "WebSocketPort": ("._websocket", "WebSocketPort"),
@@ -147,6 +152,7 @@ __all__ = [
     "FILE_PORT_KEY",
     "HISTORY_PORT_KEY",
     "HOST_PORT_KEY",
+    "INDEXED_DB_PORT_KEY",
     "MARKDOWN_PORT_KEY",
     "MEDIA_QUERY_PORT_KEY",
     "RESOURCE_PORT_KEY",
@@ -176,6 +182,7 @@ __all__ = [
     "HistoryPort",
     "HostPort",
     "InMemoryRemoteTransport",
+    "IndexedDBPort",
     "MarkdownPort",
     "MediaQueryPort",
     "PeerChannelRequest",
@@ -186,6 +193,7 @@ __all__ = [
     "Response",
     "StorageArea",
     "StoragePort",
+    "StorageQuotaError",
     "TransitionPort",
     "WebSocketConnection",
     "WebSocketPort",

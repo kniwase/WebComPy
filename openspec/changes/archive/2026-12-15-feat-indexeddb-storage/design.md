@@ -71,7 +71,7 @@ Providing a minimal, rock-solid binary KVS port (`IndexedDBPort`) in `webcompy` 
   ```
 - Serialization:
   - Either both `encode` and `decode` are supplied, or neither (supplying only one raises `ValueError`).
-  - Default codec uses `webcompy.hydration._codec` (`encode_value` / `decode_value` serialized as compact UTF-8 JSON `bytes`), which already preserves `bytes`, `datetime`, `UUID`, `Enum`, `set`, `tuple`, and registered dataclasses with full type fidelity. Corrupted bytes during `decode` log a warning, populate `error`, keep the default value, and do not crash rendering.
+  - Default codec uses `webcompy.hydration._codec` (`encode` / `decode` serialized as compact UTF-8 JSON `bytes`), which already preserves `bytes`, `datetime`, `UUID`, `Enum`, `set`, `tuple`, and registered dataclasses with full type fidelity. Corrupted bytes during `decode` log a warning, populate `error`, keep the default value, and do not crash rendering.
 - Concurrency & Hydration Invariants:
   1. **Generation guard**: Maintain `mutation_gen: int = 0`. Every user write to `state.value.value` increments `mutation_gen`. Initial `get(key)` records `start_gen = mutation_gen` before awaiting; if `mutation_gen != start_gen` when `get(key)` resolves, the stale loaded value is discarded so the user's newer edit wins, while `ready` still transitions to `True`.
   2. **Suppressing echo write-back**: Applying a value loaded by initial `get()` or `reload()` or reset by `remove()` sets an internal `applying_external = True` guard so `auto_save` does not redundantly re-write the just-loaded value back to IndexedDB.

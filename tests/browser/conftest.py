@@ -29,6 +29,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 _MAIN_THREAD_ONLY_BROWSER_FILES = frozenset(
     {
+        "probes/test_probe_indexed_db.py",
         "probes/test_probe_lazy_browser_proxy.py",
         "probes/test_probe_micropython_renderer.py",
         "probes/test_probe_utf16_dom.py",

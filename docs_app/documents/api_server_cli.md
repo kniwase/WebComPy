@@ -4723,6 +4723,111 @@ Key: `webcompy.ports._remote._protocol:IMPERATIVE_METHODS` · Exports: `from web
 
 Allowed imperative DOM element method names dispatched via `call` opcodes.
 
+### INDEXED_DB_PORT_KEY
+
+```python
+INDEXED_DB_PORT_KEY: InjectKey[IndexedDBPort] = InjectKey('webcompy-port-indexed-db')
+```
+
+Key: `webcompy.ports._keys:INDEXED_DB_PORT_KEY` · Exports: `from webcompy.ports import INDEXED_DB_PORT_KEY`
+
+Injection key for the `IndexedDBPort` implementation.
+
+### IndexedDBPort
+
+```python
+class IndexedDBPort(ABC)
+```
+
+Key: `webcompy.ports._indexed_db:IndexedDBPort` · Exports: `from webcompy.ports import IndexedDBPort`
+
+Port abstracting asynchronous binary key-value persistence via IndexedDB.
+
+Implementations operate across browser main-thread, App Worker, Compute Worker, server (no-op), and test environments using raw binary buffers. Server implementations set `noop = True` so callers skip I/O cleanly.
+
+**Attributes:**
+
+- `noop`: `True` on server/no-op ports so callers skip IndexedDB I/O.
+
+#### Members
+
+**`clear`** (async_method)
+
+```python
+async def clear(self, prefix: str = '') -> None
+```
+
+Remove all keys matching `prefix`.
+
+**Args:**
+
+- `prefix`: Optional key prefix filter. Empty string clears all keys.
+
+**`close`** (method)
+
+```python
+def close(self) -> None
+```
+
+Release any open database handle and FFI proxies held by this port.
+
+**`delete`** (async_method)
+
+```python
+async def delete(self, key: str) -> None
+```
+
+Remove `key` from the store if present.
+
+**Args:**
+
+- `key`: Storage key name.
+
+**`get`** (async_method)
+
+```python
+async def get(self, key: str) -> bytes | None
+```
+
+Read the raw binary payload stored under `key`.
+
+**Args:**
+
+- `key`: Storage key name.
+
+**Returns:** Stored `bytes` payload, or `None` when `key` is absent or unavailable.
+
+**`keys`** (async_method)
+
+```python
+async def keys(self, prefix: str = '') -> list[str]
+```
+
+List stored keys matching `prefix`.
+
+**Args:**
+
+- `prefix`: Optional key prefix filter. Empty string returns all keys.
+
+**Returns:** List of matching key strings.
+
+**`put`** (async_method)
+
+```python
+async def put(self, key: str, value: BufferLike) -> None
+```
+
+Persist a binary payload under `key`.
+
+**Args:**
+
+- `key`: Storage key name.
+- `value`: Binary payload (`bytes`, `bytearray`, or `memoryview`).
+
+**Raises:**
+
+- `StorageQuotaError`: When the write exceeds storage quota.
+
 ### InMemoryRemoteTransport
 
 ```python
@@ -8258,6 +8363,83 @@ No-op download handler on the server host port.
 - `filename`: Suggested download filename.
 - `mime_type`: MIME type for the download.
 
+### ServerIndexedDBPort
+
+```python
+class ServerIndexedDBPort(IndexedDBPort)
+```
+
+Key: `webcompy_server.ports._indexed_db:ServerIndexedDBPort` · Exports: `from webcompy_server.ports import ServerIndexedDBPort`
+
+Server-side `IndexedDBPort` that degrades to a marked no-op during SSR/SSG.
+
+#### Members
+
+**`clear`** (async_method)
+
+```python
+async def clear(self, prefix: str = '') -> None
+```
+
+No-op clear on the server.
+
+**Args:**
+
+- `prefix`: Key prefix filter (ignored).
+
+**`delete`** (async_method)
+
+```python
+async def delete(self, key: str) -> None
+```
+
+No-op delete on the server.
+
+**Args:**
+
+- `key`: Storage key name (ignored).
+
+**`get`** (async_method)
+
+```python
+async def get(self, key: str) -> bytes | None
+```
+
+Return `None` on the server without performing storage I/O.
+
+**Args:**
+
+- `key`: Storage key name (ignored).
+
+**Returns:** Always `None`.
+
+**`keys`** (async_method)
+
+```python
+async def keys(self, prefix: str = '') -> list[str]
+```
+
+Return an empty key list on the server.
+
+**Args:**
+
+- `prefix`: Key prefix filter (ignored).
+
+**Returns:** Always `[]`.
+
+**`put`** (async_method)
+
+```python
+async def put(self, key: str, value: BufferLike) -> None
+```
+
+No-op binary write on the server.
+
+**Args:**
+
+- `key`: Storage key name (ignored).
+- `value`: Binary payload (ignored).
+
 ### ServerMediaQueryPort
 
 ```python
@@ -8726,6 +8908,16 @@ Subscribe to cross-tab updates affecting `key` in local storage.
 - `callback`: Handler invoked with `newValue` or `None`.
 
 **Returns:** Idempotent unsubscribe callable.
+
+### StorageQuotaError
+
+```python
+class StorageQuotaError(WebComPyException)
+```
+
+Key: `webcompy.ports._indexed_db:StorageQuotaError` · Exports: `from webcompy import StorageQuotaError`, `from webcompy.ports import StorageQuotaError`, `from webcompy.storage import StorageQuotaError`
+
+Raised when an IndexedDB write exceeds the origin or configured quota.
 
 ### TARGET_BODY
 

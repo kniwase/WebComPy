@@ -20,6 +20,7 @@ from webcompy.ports._keys import (
     FFI_PORT_KEY,
     FILE_PORT_KEY,
     HOST_PORT_KEY,
+    INDEXED_DB_PORT_KEY,
     MEDIA_QUERY_PORT_KEY,
     STORAGE_PORT_KEY,
     TRANSITION_PORT_KEY,
@@ -39,6 +40,7 @@ from webcompy_testing._ports import (
     FakeDownloadPort,
     FakeEventSourcePort,
     FakeFilePort,
+    FakeIndexedDBPort,
     FakeMediaQueryPort,
     FakeStoragePort,
     FakeTransitionPort,
@@ -228,6 +230,9 @@ class TestRendererResult:
         raw_storage = self._scope._providers.get(STORAGE_PORT_KEY)
         if raw_storage is not None and not callable(raw_storage):
             raw_storage.dispose()
+        raw_idb = self._scope._providers.get(INDEXED_DB_PORT_KEY)
+        if raw_idb is not None and not callable(raw_idb):
+            raw_idb.close()
         self._scope.dispose()
         if self._di_token is not None:
             try:
@@ -292,6 +297,11 @@ class TestRendererResult:
         """Return the ``FakeDownloadPort`` installed for the render."""
         return self._scope.inject(DOWNLOAD_PORT_KEY, default=None)
 
+    @property
+    def indexed_db_port(self) -> FakeIndexedDBPort | None:
+        """Return the ``FakeIndexedDBPort`` installed for the render."""
+        return self._scope.inject(INDEXED_DB_PORT_KEY, default=None)
+
 
 class TestRenderer:
     """Mount WebComPy components into a fake DOM for assertions.
@@ -348,6 +358,8 @@ class TestRenderer:
                 scope.provide(FILE_PORT_KEY, FakeFilePort())
             if not _has_provider(parent_scope, DOWNLOAD_PORT_KEY):
                 scope.provide(DOWNLOAD_PORT_KEY, FakeDownloadPort())
+            if not _has_provider(parent_scope, INDEXED_DB_PORT_KEY):
+                scope.provide(INDEXED_DB_PORT_KEY, FakeIndexedDBPort())
             scope.provide(TRANSITION_PORT_KEY, FakeTransitionPort())
             scope.provide(MEDIA_QUERY_PORT_KEY, FakeMediaQueryPort())
             scope.provide(WEBSOCKET_PORT_KEY, FakeWebSocketPort())

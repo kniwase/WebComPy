@@ -12,6 +12,7 @@ from webcompy_server.ports._ffi import ServerFFIPort
 from webcompy_server.ports._file import ServerFilePort
 from webcompy_server.ports._history import ServerHistoryPort
 from webcompy_server.ports._host import ServerHostPort
+from webcompy_server.ports._indexed_db import ServerIndexedDBPort
 from webcompy_server.ports._media_query import ServerMediaQueryPort
 from webcompy_server.ports._resource import InMemoryServerResourcePort, ServerResourcePort
 from webcompy_server.ports._storage import ServerStoragePort
@@ -34,6 +35,7 @@ __all__ = [
     "ServerFilePort",
     "ServerHistoryPort",
     "ServerHostPort",
+    "ServerIndexedDBPort",
     "ServerMediaQueryPort",
     "ServerResourcePort",
     "ServerStoragePort",

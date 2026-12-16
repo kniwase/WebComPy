@@ -565,6 +565,14 @@ The fetch port system SHALL support wrapping a concrete `FetchPort` implementati
 - **WHEN** `RemoteDownloadPort(remote_host_port).trigger_download("col1,col2\n1,2", "out.csv", "text/csv")` is called in `WorkerAppRenderContext`
 - **THEN** `remote_host_port.trigger_download` SHALL receive the UTF-8 encoded `bytes` `b"col1,col2\n1,2"`, filename `"out.csv"`, and MIME type `"text/csv"`
 
+### Requirement: IndexedDBPort ABC and ServerIndexedDBPort shall exist in the port hierarchy
+
+`webcompy.ports` SHALL define `StorageQuotaError(WebComPyException)` and an `IndexedDBPort` abstract base class declaring `noop: bool = False`, `async get(self, key: str) -> bytes | None`, `async put(self, key: str, value: bytes | bytearray | memoryview) -> None`, `async delete(self, key: str) -> None`, `async keys(self, prefix: str = "") -> list[str]`, `async clear(self, prefix: str = "") -> None`, and `close(self) -> None` (default no-op) without importing components or signals. `ServerIndexedDBPort` in `webcompy_server.ports` SHALL set `noop = True`, return `None` from `get`, return `[]` from `keys`, and perform no-ops on `put`, `delete`, `clear`, and `close`.
+
+#### Scenario: ServerIndexedDBPort degrades safely during SSR
+- **WHEN** `ServerIndexedDBPort()` methods `get`, `put`, `delete`, `keys`, and `clear` are awaited during SSR
+- **THEN** `port.noop` SHALL be `True`, `get("k")` SHALL return `None`, `keys()` SHALL return `[]`, and mutating methods SHALL complete without error
+
 ### Requirement: FetchPort SHALL provide stream_bytes returning ByteFetchStream and a single-pass binary fetch fast path
 
 `webcompy.ports` SHALL define `ByteFetchStream` (`status_code`, `headers`, `ok`, `close()`, `aclose()`, `AsyncIterator[bytes]`) and `FetchPort.stream_bytes(...)` (buffered default; `ReadableStream` without `TextDecoder` on `BrowserFetchPort`; incremental `httpx` bytes on `ServerFetchPort`). `BrowserFetchPort.fetch()` SHALL skip `res.clone()` and `res.text()` (`text=""`) via single-pass `await res.arrayBuffer()` on non-textual binary `Content-Type` responses.
