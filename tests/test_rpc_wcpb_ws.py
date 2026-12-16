@@ -715,3 +715,92 @@ async def test_ws_stream_error_preserves_typed_transfer_meta() -> None:
             client.close()
         _active_di_scope.reset(token)
         scope.dispose()
+
+
+@pytest.mark.asyncio
+async def test_ws_unary_binary_error_data_and_socket_survival() -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from starlette.applications import Starlette
+    from starlette.routing import WebSocketRoute
+
+    from webcompy.rpc import RpcError
+
+    typed_when = datetime(2026, 12, 16, 2, 0, tzinfo=UTC)
+    ws_fail_bin = Procedure("ws_fail_bin", WsScalarReq, WsBinRes)
+    ws_fail_unser = Procedure("ws_fail_unser", WsScalarReq, WsBinRes)
+    reg, _, _ = _build_ws_app()
+
+    @reg.bind(ws_fail_bin)
+    async def _fail_bin(_req: WsScalarReq) -> WsBinRes:
+        raise RpcError(
+            -32030,
+            "ws unary typed err",
+            {
+                "amount": Decimal("7.25"),
+                "when": typed_when,
+                "blob": b"\xde\xad",
+                "mut": bytearray(b"\xbe\xef"),
+            },
+        )
+
+    @reg.bind(ws_fail_unser)
+    async def _fail_unser(_req: WsScalarReq) -> WsBinRes:
+        raise RpcError(-32031, "ws unary unserializable", object())
+
+    app = Starlette(routes=[WebSocketRoute(reg.endpoint_url, create_rpc_ws_endpoint(reg))])
+    with TestClient(app).websocket_connect(reg.endpoint_url) as ws:
+        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "ws_fail_bin", "params": {"n": 1}, "id": 10}))
+        raw_err_frame = ws.receive_bytes()
+        decoded_err = decode_wcpb(raw_err_frame)
+        assert decoded_err["id"] == 10
+        assert decoded_err["error"]["code"] == -32030
+        assert decoded_err["error"]["data"]["blob"] == b"\xde\xad"
+        assert isinstance(decoded_err["error"]["data"]["mut"], bytearray)
+
+        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "ws_fail_unser", "params": {"n": 2}, "id": 11}))
+        unser_err = json.loads(ws.receive_text())
+        assert unser_err["id"] == 11
+        assert unser_err["error"]["code"] == -32031
+        assert "data" not in unser_err["error"]
+
+        ws.send_text(json.dumps({"jsonrpc": "2.0", "method": "ws_add_one", "params": {"n": 9}, "id": 12}))
+        assert json.loads(ws.receive_text()) == {"jsonrpc": "2.0", "result": {"n": 10}, "id": 12}
+
+    ws_port = FakeWebSocketPort()
+    scope = DIScope()
+    scope.provide(RPC_REGISTRY_KEY, reg)
+    scope.provide(WEBSOCKET_PORT_KEY, ws_port)
+    token = _active_di_scope.set(scope)
+    client: RpcWsClient | None = None
+    try:
+        client = RpcWsClient(heartbeat_interval=None)
+        ws_port.emit_open(reg.endpoint_url)
+
+        async def _call_fail_bin() -> WsBinRes:
+            return await ws_fail_bin(client, WsScalarReq(n=1))
+
+        task = asyncio.create_task(_call_fail_bin())
+        await asyncio.sleep(0)
+        sent = json.loads(str(ws_port.sent_frames(reg.endpoint_url)[-1]))
+        retagged = decode_wcpb(raw_err_frame)
+        retagged["id"] = sent["id"]
+        ws_port.emit_binary(reg.endpoint_url, encode_wcpb(retagged))
+        with pytest.raises(RpcError) as exc_info:
+            await task
+        assert exc_info.value.code == -32030
+        assert exc_info.value.data == {
+            "amount": Decimal("7.25"),
+            "when": typed_when,
+            "blob": b"\xde\xad",
+            "mut": bytearray(b"\xbe\xef"),
+        }
+        assert isinstance(exc_info.value.data["amount"], Decimal)
+        assert isinstance(exc_info.value.data["when"], datetime)
+        assert isinstance(exc_info.value.data["mut"], bytearray)
+    finally:
+        if client is not None:
+            client.close()
+        _active_di_scope.reset(token)
+        scope.dispose()

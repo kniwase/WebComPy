@@ -391,7 +391,9 @@ class ServerFetchPort(FetchPort):
         )
         response = self._build_response(res)
         self._accept_cache[(cache_key, accept_key)] = response
-        if _is_textual_media_type(_response_content_type(response.headers)):
+        if _is_textual_media_type(_response_content_type(response.headers)) and (
+            not accept_key or "application/json" in accept_key or "*/*" in accept_key
+        ):
             self._response_cache[cache_key] = response
         return response
 

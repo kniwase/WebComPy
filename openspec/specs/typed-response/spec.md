@@ -9,7 +9,7 @@ The metadata format keeps the response body pristine (progressive enhancement): 
 ## Requirements
 
 ### Requirement: Framework-neutral metadata encoder
-The framework SHALL provide `encode_with_meta(value) -> tuple[json_data, meta]` where `json_data` is a pristine JSON-compatible structure (dict/list/str/int/float/bool/None) and `meta` is a mapping from value paths to type tags. The helper SHALL accept dataclasses, pydantic models (duck-typed via `model_dump()`, without importing pydantic), and plain structures. Type tags SHALL cover at minimum: `bytes` (base64 in body), `set`, `tuple`, `decimal`, `datetime`, `date`, `time`, `uuid`. Types already representable in JSON without ambiguity (str/int/float/bool/None, and nested dataclass structure) SHALL NOT produce metadata entries. The helper SHALL NOT import any web framework.
+The framework SHALL provide `encode_with_meta(value) -> tuple[json_data, meta]` where `json_data` is a pristine JSON-compatible structure (dict/list/str/int/float/bool/None) and `meta` is a mapping from value paths to type tags. The helper SHALL accept dataclasses, pydantic models (duck-typed via `model_dump()`, without importing pydantic), and plain structures. Type tags SHALL cover at minimum: `bytes` (base64 in body), `bytearray` (base64 in body), `set`, `tuple`, `decimal`, `datetime`, `date`, `time`, `uuid`. Types already representable in JSON without ambiguity (str/int/float/bool/None, and nested dataclass structure) SHALL NOT produce metadata entries. The helper SHALL NOT import any web framework.
 
 #### Scenario: Dataclass with non-JSON-native fields
 - **WHEN** `encode_with_meta(record)` is called for a dataclass containing `avatar: bytes`, `tags: set[str]`, and `price: Decimal`

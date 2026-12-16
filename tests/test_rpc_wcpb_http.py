@@ -628,3 +628,129 @@ async def test_http_json_and_sse_fallback_preserve_bytearray_and_typed_error_dat
             assert isinstance(wcpb_exc.value.data["mut"], bytearray)
     finally:
         await fetch_port.close()
+
+
+@pytest.mark.asyncio
+async def test_http_unary_binary_error_data_q0_accept_and_prestream_cancel_close() -> None:
+    import asyncio
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from webcompy.ports._fetch import ByteFetchStream
+    from webcompy.rpc import RpcError, RpcMiddlewareRegistry
+
+    typed_when = datetime(2026, 12, 16, 1, 0, tzinfo=UTC)
+    fail_unary = Procedure("fail_unary_bin", ScalarReq, BinaryRes)
+    fail_unser = Procedure("fail_unary_unser", ScalarReq, BinaryRes)
+    reg, _, _ = _build_registry_and_app()
+
+    @reg.bind(fail_unary)
+    async def _fail_unary(_req: ScalarReq) -> BinaryRes:
+        raise RpcError(
+            -32020,
+            "unary typed err",
+            {
+                "amount": Decimal("99.50"),
+                "when": typed_when,
+                "blob": b"\x01\xfe\xff",
+                "mut": bytearray(b"\xaa\xbb"),
+            },
+        )
+
+    @reg.bind(fail_unser)
+    async def _fail_unser(_req: ScalarReq) -> BinaryRes:
+        raise RpcError(-32021, "unary unserializable", object())
+
+    app_err = create_dispatcher_app(reg)
+
+    transport = httpx.ASGITransport(app=app_err)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        q0_res = await http_client.post(
+            reg.endpoint_url,
+            json={
+                "jsonrpc": "2.0",
+                "method": "echo_bin",
+                "params": {"name": "q0", "payload": "AQI="},
+                "meta": {"/payload": "bytes"},
+                "id": 1,
+            },
+            headers={"Accept": f"{WCPB_FRAME_MEDIA_TYPE};q=0, application/json"},
+        )
+        assert q0_res.status_code == 200
+        assert q0_res.headers["content-type"].startswith("application/json")
+
+    fetch_port = ServerFetchPort()
+    fetch_port.noop = False  # type: ignore[misc]
+    fetch_port.configure(app_err)
+    mw_json = RpcMiddlewareRegistry()
+
+    async def _force_json(ctx: Any, nxt: Any) -> Any:
+        ctx.headers["Accept"] = "application/json"
+        return await nxt(ctx)
+
+    mw_json.use(_force_json)
+    client = RpcHttpClient()
+    try:
+        with _rpc_scope(reg, fetch_port):
+            with pytest.raises(RpcError) as exc_wcpb:
+                await fail_unary(client, ScalarReq(x=1))
+            assert exc_wcpb.value.code == -32020
+            assert exc_wcpb.value.data == {
+                "amount": Decimal("99.50"),
+                "when": typed_when,
+                "blob": b"\x01\xfe\xff",
+                "mut": bytearray(b"\xaa\xbb"),
+            }
+            assert isinstance(exc_wcpb.value.data["mut"], bytearray)
+
+            with pytest.raises(RpcError) as exc_unser:
+                await fail_unser(client, ScalarReq(x=1))
+            assert exc_unser.value.code == -32021
+            assert exc_unser.value.data is None
+
+        with _rpc_scope(reg, fetch_port, mw_json):
+            with pytest.raises(RpcError) as exc_json:
+                await fail_unary(client, ScalarReq(x=2))
+            assert exc_json.value.code == -32020
+            assert exc_json.value.data == {
+                "amount": Decimal("99.50"),
+                "when": typed_when,
+                "blob": b"\x01\xfe\xff",
+                "mut": bytearray(b"\xaa\xbb"),
+            }
+            assert isinstance(exc_json.value.data["mut"], bytearray)
+    finally:
+        await fetch_port.close()
+
+    closed_ev = asyncio.Event()
+    started_ev = asyncio.Event()
+
+    class _HangingJsonByteStream(ByteFetchStream):
+        def __init__(self) -> None:
+            super().__init__(200, {"content-type": "application/json"}, True)
+
+        async def aclose(self) -> None:
+            closed_ev.set()
+            await super().aclose()
+
+        async def __anext__(self) -> bytes:
+            started_ev.set()
+            await asyncio.sleep(60)
+            raise StopAsyncIteration
+
+    class _HangingPort(FakeFetchPort):
+        async def stream_bytes(
+            self,
+            url: str,
+            *,
+            method: str = "GET",
+            headers: dict[str, str] | None = None,
+            body: str | bytes | None = None,
+        ) -> ByteFetchStream:
+            return _HangingJsonByteStream()
+
+    with _rpc_scope(reg, _HangingPort()):
+        rpc_stream = stream_bin(client, ScalarReq(x=1))
+        await asyncio.wait_for(started_ev.wait(), timeout=1.0)
+        rpc_stream.close()
+        await asyncio.wait_for(closed_ev.wait(), timeout=1.0)

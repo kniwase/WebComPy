@@ -41,7 +41,9 @@ def _resolve_single(data: Any, result_type: type[T] | None, registry: ProcedureR
         message = error.get("message", "Unknown error")
         if not isinstance(code, int) or not isinstance(message, str):
             raise RpcError(SERVER_ERROR, "Malformed JSON-RPC error response")
-        raise RpcError(code, message, error.get("data"))
+        err_meta = data.get("meta") if "meta" in data else error.get("meta")
+        err_data = _decode_error_data(error.get("data"), err_meta, registry)
+        raise RpcError(code, message, err_data)
     result = data.get("result")
     meta = data.get("meta")
     if meta is not None:

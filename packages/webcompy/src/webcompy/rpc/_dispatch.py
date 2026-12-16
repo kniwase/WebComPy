@@ -50,11 +50,21 @@ class _ParamError(Exception):
     pass
 
 
-def _error_body(req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+def _error_body(
+    req_id: Any,
+    code: int,
+    message: str,
+    data: Any = None,
+    *,
+    meta: dict[str, str] | None = None,
+) -> dict[str, Any]:
     error: dict[str, Any] = {"code": code, "message": message}
     if data is not None:
         error["data"] = data
-    return {"jsonrpc": "2.0", "error": error, "id": req_id}
+    body: dict[str, Any] = {"jsonrpc": "2.0", "error": error, "id": req_id}
+    if meta:
+        body["meta"] = meta
+    return body
 
 
 def _valid_id(value: Any) -> bool:
@@ -246,7 +256,15 @@ async def _process_entry(
     except RpcError as err:
         if not has_id:
             return None
-        return _error_body(req_id, err.code, err.message, err.data)
+        err_data: Any = None
+        err_meta: dict[str, str] | None = None
+        if err.data is not None:
+            try:
+                err_data, err_meta = encode_fn(err.data, registry.meta_encoders)
+            except Exception:
+                err_data = None
+                err_meta = None
+        return _error_body(req_id, err.code, err.message, err_data, meta=err_meta)
     except Exception:
         _logger.exception("RPC procedure %r failed", method)
         if not has_id:

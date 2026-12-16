@@ -366,15 +366,19 @@ def _stream_impl(
                 if _is_event_stream(fetch_stream.headers):
                     await _pump_sse(fetch_stream, rpc_stream, registry)
                     return
-                byte_chunks = [chunk async for chunk in fetch_stream]
-                await fetch_stream.aclose()
+                try:
+                    byte_chunks = [chunk async for chunk in fetch_stream]
+                finally:
+                    await fetch_stream.aclose()
                 raw_text = b"".join(byte_chunks).decode("utf-8", errors="replace")
             else:
                 if _is_event_stream(fetch_stream.headers):
                     await _pump_sse(fetch_stream, rpc_stream, registry)
                     return
-                text_chunks = [chunk async for chunk in fetch_stream]
-                await fetch_stream.aclose()
+                try:
+                    text_chunks = [chunk async for chunk in fetch_stream]
+                finally:
+                    await fetch_stream.aclose()
                 raw_text = "".join(text_chunks)
             try:
                 data = json_loads(raw_text)

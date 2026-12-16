@@ -499,9 +499,20 @@ class _Connection:
         builder: _FrameBuilder | None = None,
         on_sent: Callable[[], None] | None = None,
     ) -> None:
-        wire: str | bytes = (
-            _encode_wcpb_with_builder(frame, builder) if builder is not None and builder.buffers else json.dumps(frame)
-        )
+        try:
+            wire: str | bytes = (
+                _encode_wcpb_with_builder(frame, builder)
+                if builder is not None and builder.buffers
+                else json.dumps(frame)
+            )
+        except Exception:
+            _logger.exception("Failed to serialize WebSocket RPC frame")
+            if isinstance(frame, dict) and "id" in frame:
+                fallback = _error_body(frame.get("id"), INTERNAL_ERROR, "Internal error")
+                self.queue.put_nowait((json.dumps(fallback), on_sent))
+            elif on_sent is not None:
+                on_sent()
+            return
         self.queue.put_nowait((wire, on_sent))
 
     async def close(self) -> None:

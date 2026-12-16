@@ -268,3 +268,11 @@ def test_decode_wcpb_error_wording_is_transport_neutral() -> None:
     with pytest.raises(WcpbDecodeError, match="Malformed binary sidecar frame") as exc_info:
         decode_wcpb(bad_frame)
     assert "worker" not in str(exc_info.value).lower()
+
+
+def test_schema_has_binary_string_annotations() -> None:
+    assert _schema_has_binary("bytes")
+    assert _schema_has_binary("list[bytearray]")
+    assert _schema_has_binary("memoryview | None")
+    assert not _schema_has_binary("my_bytes_label")
+    assert not _schema_has_binary("list[str]")

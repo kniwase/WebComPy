@@ -260,8 +260,22 @@ def _accept_media_types(scope: Mapping[str, Any]) -> set[str]:
         if name == "accept":
             val = raw_value.decode("latin-1") if isinstance(raw_value, (bytes, bytearray)) else str(raw_value)
             for part in val.split(","):
-                media = part.split(";", 1)[0].strip().lower()
-                if media:
+                segments = [seg.strip() for seg in part.split(";")]
+                media = segments[0].lower() if segments else ""
+                if not media:
+                    continue
+                rejected = False
+                for param in segments[1:]:
+                    if "=" not in param:
+                        continue
+                    pk, pv = param.split("=", 1)
+                    if pk.strip().lower() == "q":
+                        try:
+                            if float(pv.strip()) <= 0.0:
+                                rejected = True
+                        except ValueError:
+                            pass
+                if not rejected:
                     accepted.add(media)
     return accepted
 

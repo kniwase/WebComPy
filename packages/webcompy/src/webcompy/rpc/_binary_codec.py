@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import secrets
 import struct
 import types
@@ -523,6 +524,9 @@ class WcpbStreamDecoder:
         return frames
 
 
+_BINARY_ANNOTATION_RE = re.compile(r"\b(?:bytes|bytearray|memoryview)\b")
+
+
 def _schema_has_binary(
     tp: Any,
     registry: ProcedureRegistry | None = None,
@@ -532,6 +536,8 @@ def _schema_has_binary(
     """Return whether ``tp`` or its nested fields/type args can carry binary buffers."""
     if tp is None:
         return False
+    if isinstance(tp, str):
+        return bool(_BINARY_ANNOTATION_RE.search(tp))
     if tp in _BINARY_TYPES:
         return True
     if isinstance(tp, type):
