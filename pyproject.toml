@@ -10,6 +10,7 @@ webcompy = { workspace = true }
 webcompy-server = { workspace = true }
 webcompy-cli = { workspace = true }
 webcompy-testing = { workspace = true }
+webcompy-data = { workspace = true }
 
 [tool.ruff]
 target-version = "py312"
@@ -56,7 +57,7 @@ markers = [
 
 
 [tool.ruff.lint.isort]
-known-first-party = ["webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing"]
+known-first-party = ["webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing", "webcompy_data"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -102,6 +103,7 @@ include = [
     "packages/webcompy-server/src/webcompy_server",
     "packages/webcompy-cli/src/webcompy_cli",
     "packages/webcompy-testing/src/webcompy_testing",
+    "packages/webcompy-data/src/webcompy_data",
     "docs_app",
     "tests",
 ]
@@ -110,6 +112,7 @@ extraPaths = [
     "packages/webcompy-server/src",
     "packages/webcompy-cli/src",
     "packages/webcompy-testing/src",
+    "packages/webcompy-data/src",
 ]
 stubPath = "packages/webcompy/src/webcompy/ports"
 

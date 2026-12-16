@@ -17,6 +17,7 @@ PACKAGE_ROOTS = [
     ROOT / "packages/webcompy-server/src/webcompy_server",
     ROOT / "packages/webcompy-cli/src/webcompy_cli",
     ROOT / "packages/webcompy-testing/src/webcompy_testing",
+    ROOT / "packages/webcompy-data/src/webcompy_data",
 ]
 IMPORTANT_INTERNALS = [
     "webcompy.components._generator:ComponentStore",

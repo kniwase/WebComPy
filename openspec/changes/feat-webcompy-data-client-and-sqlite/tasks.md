@@ -4,8 +4,8 @@
 
 ## 1. Workspace Package Scaffolding & CI/Release Integration (`packages/webcompy-data`)
 
-- [ ] 1.1 Create `packages/webcompy-data/` (`pyproject.toml` depending strictly on lockstep `webcompy` with zero external PyPI dependencies, `README.md`, `LICENSE`, `src/webcompy_data/__init__.py`, and `src/webcompy_data/py.typed`), and register `webcompy-data` in root `pyproject.toml` (`[tool.uv.sources]`, `[tool.ruff.lint.isort]`, `[tool.pyright]`), `packages/webcompy/pyproject.toml` (`data` and `full` extras), and `uv.lock`.
-- [ ] 1.2 Update `scripts/bump_version.py`, `scripts/verify_built_distributions.py`, `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `.github/workflows/ci.yml`, and `.github/workflows/release.yml` (adding TestPyPI/PyPI OIDC publish jobs for `webcompy-data` ordered after `webcompy`) and verify `python3 scripts/bump_version.py --check` passes.
+- [x] 1.1 Create `packages/webcompy-data/` (`pyproject.toml` depending strictly on lockstep `webcompy` with zero external PyPI dependencies, `README.md`, `LICENSE`, `src/webcompy_data/__init__.py`, and `src/webcompy_data/py.typed`), and register `webcompy-data` in root `pyproject.toml` (`[tool.uv.sources]`, `[tool.ruff.lint.isort]`, `[tool.pyright]`), `packages/webcompy/pyproject.toml` (`data` and `full` extras), and `uv.lock`.
+- [x] 1.2 Update `scripts/bump_version.py`, `scripts/verify_built_distributions.py`, `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `.github/workflows/ci.yml`, and `.github/workflows/release.yml` (adding TestPyPI/PyPI OIDC publish jobs for `webcompy-data` ordered after `webcompy`) and verify `python3 scripts/bump_version.py --check` passes.
 
 ## 2. Declarative Contracts, Binary Wrappers & `DataSource` DI (`contracts.py`, `types.py`, `tickets.py`, `datasource.py`)
 

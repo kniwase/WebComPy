@@ -30,6 +30,7 @@ DISTRIBUTIONS: dict[str, str] = {
     "webcompy-server": "webcompy_server",
     "webcompy-cli": "webcompy_cli",
     "webcompy-testing": "webcompy_testing",
+    "webcompy-data": "webcompy_data",
 }
 DISTRIBUTION_NAMES = frozenset(DISTRIBUTIONS)
 _REQ_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -178,10 +179,11 @@ def smoke_test_install(wheels: list[Path], expected_version: str, *, no_deps: bo
             return [f"uv pip install failed: {install_res.stderr.strip() or install_res.stdout.strip()}"]
 
         check_code = (
-            "import webcompy\n"
+            "import sys, webcompy, webcompy_data\n"
             "from webcompy.ui._styles import get_styles_files\n"
             f"assert webcompy.__version__ == {expected_version!r}, webcompy.__version__\n"
             "assert 'tokens.css' in get_styles_files()\n"
+            "assert 'sqlite3' not in sys.modules, 'sqlite3 must not be imported eagerly by webcompy_data'\n"
         )
         if not no_deps:
             check_code += (
