@@ -765,7 +765,7 @@
     transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
   }
 
-  .webcompy-file-dropzone-surface:hover {
+  .webcompy-file-dropzone:not([data-disabled="true"]) .webcompy-file-dropzone-surface:hover {
     border-color: var(--color-accent);
     background-color: var(--color-bg-elevated);
   }

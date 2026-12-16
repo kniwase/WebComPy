@@ -72,9 +72,11 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
     ``FilePort.has_file_payload``, filters both ``@change`` and ``@drop``
     against ``accept`` via ``matches_accept``, and preserves browser User
     Activation using a native ``<label for>`` paired with a visually hidden
-    ``<input type="file">``. Passing a plain list to ``value`` seeds initial
-    state only; pass a ``Signal`` or ``Field`` for live updates. Supplying
-    both ``field`` and ``value`` raises ``WebComPyException``.
+    ``<input type="file">``. Providing a ``default`` slot replaces the
+    built-in prompt, hint, and file summary. Passing a plain list to
+    ``value`` seeds initial state only; pass a ``Signal`` or ``Field`` for
+    live updates. Supplying both ``field`` and ``value`` raises
+    ``WebComPyException``.
 
     Args:
         context: Component context carrying dropzone props and optional

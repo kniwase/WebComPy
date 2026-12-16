@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from webcompy.components import ComponentContext
+from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.exception import WebComPyException
@@ -16,7 +17,8 @@ from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field
 from webcompy.ports._file import FilePort
 from webcompy.ports._keys import FILE_PORT_KEY
-from webcompy.signal import Computed, Signal, SignalBase, effect, use_computed, use_state
+from webcompy.signal import Computed, Signal, SignalBase, use_computed, use_state
+from webcompy.signal._graph import consumer_destroy
 from webcompy.ui.headless._dom_id import component_dom_id
 from webcompy.ui.headless._form_field_context import FormFieldContext
 from webcompy.ui.headless._form_utils import ControlState, control_state
@@ -71,7 +73,11 @@ def resolve_file_bind_target(
             signal = cast("Signal[list[LocalFile]]", value)
             return FileBindSpec(field=None, signal=signal, on_change=on_change)
         seed = list(value)
-        signal = use_state(state_key, lambda: seed) if state_key else use_state(lambda: seed)
+        if not props.get("multiple", False) and seed:
+            seed = seed[:1]
+        if seed:
+            return FileBindSpec(field=None, signal=Signal(seed), on_change=on_change)
+        signal = use_state(state_key, lambda: []) if state_key else use_state(lambda: [])
         return FileBindSpec(field=None, signal=signal, on_change=on_change)
     signal = use_state(state_key, lambda: []) if state_key else use_state(lambda: [])
     return FileBindSpec(field=None, signal=signal, on_change=on_change)
@@ -207,11 +213,12 @@ def watch_empty_reset(bind: FileBindSpec, input_ref: DomNodeRef) -> None:
 
     """
 
-    def _sync() -> None:
-        if not bind.signal.value:
+    def _on_update(files: list[LocalFile]) -> None:
+        if not files:
             clear_input_element_value(input_ref)
 
-    effect(_sync)
+    consumer = bind.signal.on_after_updating(_on_update)
+    _register_before_destroy_chained(lambda: consumer_destroy(consumer))
 
 
 def file_control_state(

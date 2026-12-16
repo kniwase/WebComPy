@@ -597,7 +597,7 @@ Key: `webcompy.ui.headless._file_dropzone:FileDropzone` · Exports: `from webcom
 
 Render an accessible drag-and-drop and click/keyboard file dropzone.
 
-Tracks nested `dragenter` / `dragleave` balance via `drag_depth` to prevent child-crossing flicker, ignores non-file drags using `FilePort.has_file_payload`, filters both `@change` and `@drop` against `accept` via `matches_accept`, and preserves browser User Activation using a native `<label for>` paired with a visually hidden `<input type="file">`. Passing a plain list to `value` seeds initial state only; pass a `Signal` or `Field` for live updates. Supplying both `field` and `value` raises `WebComPyException`.
+Tracks nested `dragenter` / `dragleave` balance via `drag_depth` to prevent child-crossing flicker, ignores non-file drags using `FilePort.has_file_payload`, filters both `@change` and `@drop` against `accept` via `matches_accept`, and preserves browser User Activation using a native `<label for>` paired with a visually hidden `<input type="file">`. Providing a `default` slot replaces the built-in prompt, hint, and file summary. Passing a plain list to `value` seeds initial state only; pass a `Signal` or `Field` for live updates. Supplying both `field` and `value` raises `WebComPyException`.
 
 **Args:**
 

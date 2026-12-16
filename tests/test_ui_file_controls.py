@@ -142,6 +142,7 @@ class TestFileInputBehavior:
             assert clear_btn is not None
             assert clear_btn.parentNode is not label_node
 
+            input_node.value = "C:\\fakepath\\repopulated.csv"
             field.reset()
             assert field.value.value == []
             assert input_node.value == ""
