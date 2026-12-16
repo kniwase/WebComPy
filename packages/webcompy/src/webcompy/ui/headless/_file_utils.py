@@ -157,11 +157,8 @@ def clear_input_element_value(input_ref: DomNodeRef) -> None:
         input_ref: Reference to the hidden native file input element.
 
     """
-    node = input_ref._node
-    if node is None:
-        return
     with contextlib.suppress(Exception):
-        node.value = ""
+        input_ref.element.value = ""
 
 
 def apply_file_selection(bind: FileBindSpec, accepted: list[LocalFile]) -> None:
@@ -221,7 +218,7 @@ def file_control_state(
     field: Field[list[LocalFile]] | None,
     ctx: FormFieldContext | None,
     files_signal: Signal[list[LocalFile]],
-    disabled: bool,
+    disabled: bool | Signal[bool],
 ) -> tuple[ControlState, Computed[Any], Any]:
     """Build reactive state attributes for file controls.
 

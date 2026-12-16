@@ -180,7 +180,7 @@ FormField(
 )
 ```
 
-Use `min_length(1, ...)` (rather than `required()`, which treats `[]` as present) when requiring at least one selected file, and consume selected `LocalFile` instances via `await file.read_text()`, `await file.read_bytes()`, or `file.read_chunks()` as described in [Files & Blobs](/documents/basic/files-and-blobs).
+Use `min_length(1, ...)` (rather than `required()`, which treats `[]` as present) when requiring at least one selected file, and consume selected `LocalFile` instances via `await file.read_text()`, `await file.read_bytes()`, or `file.read_chunks()` as described in [Files & Blobs](/documents/basic/files-and-blobs). When passing a raw `value` without `field`, use a `Signal[list[LocalFile]]` for live updates (a plain `list` acts as a client-side initial seed only).
 
 ## Notes & caveats
 

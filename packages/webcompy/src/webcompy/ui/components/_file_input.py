@@ -23,7 +23,7 @@ class FileInputProps(TypedDict, total=False):
     on_reject: Callable[[list[LocalFile]], None]
     accept: str
     multiple: bool
-    disabled: bool
+    disabled: bool | Signal[bool]
     required: bool
     clearable: bool
     placeholder: str

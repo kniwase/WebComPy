@@ -424,6 +424,75 @@ class TestFormFieldAssociationAndSiblingIsolation:
             input_node = _find_tag(result.body_node, "INPUT")
             assert input_node.getAttribute("id") == "ctx-file-1"
 
+    def test_empty_change_and_empty_drop_do_not_mark_field_touched(self) -> None:
+        in_field = _required_files_field()
+        drop_field = _required_files_field()
+
+        @define_component(custom_element_name="test-empty-extraction-untouched")
+        def Page(_: ComponentContext) -> Any:
+            return html.DIV(
+                {},
+                FileInput({"field": in_field}),
+                FileDropzone({"field": drop_field}),
+            )
+
+        with TestRenderer.render(Page) as result:
+            fi_input = _find_tag(_find_by_class(result.body_node, "webcompy-headless-file-input"), "INPUT")
+            fd_surface = _find_tag(_find_by_class(result.body_node, "webcompy-headless-file-dropzone"), "LABEL")
+
+            fi_input.dispatchEvent(VirtualDOMEvent("change"))
+            fd_surface.dispatchEvent(FakeFilePort.create_drop_event([], event_type="drop"))
+
+            assert in_field.touched.value is False
+            assert drop_field.touched.value is False
+
+    def test_themed_form_field_association_and_custom_slot(self) -> None:
+        from webcompy.ui import FormField as ThemedFormField
+
+        in_field = _required_files_field()
+        drop_field = _required_files_field()
+
+        @define_component(custom_element_name="test-themed-ff-file-controls")
+        def Page(_: ComponentContext) -> Any:
+            return html.DIV(
+                {},
+                ThemedFormField(
+                    {"field": in_field, "label": "Themed Input"},
+                    slots={"default": lambda: TopFileInput({"field": in_field})},
+                ),
+                ThemedFormField(
+                    {"field": drop_field, "label": "Themed Dropzone"},
+                    slots={
+                        "default": lambda: TopFileDropzone(
+                            {"field": drop_field},
+                            slots={"default": lambda: html.SPAN({"class": "themed-slot-text"}, "Themed Custom Slot")},
+                        )
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            themed_input_root = _find_by_class(result.body_node, "webcompy-file-input")
+            themed_input = _find_tag(themed_input_root, "INPUT")
+            themed_drop_root = _find_by_class(result.body_node, "webcompy-file-dropzone")
+            themed_drop_input = _find_tag(themed_drop_root, "INPUT")
+            assert _find_by_class(themed_drop_root, "themed-slot-text") is not None
+
+            labels = _find_all(result.body_node, lambda n: getattr(n, "nodeName", "").upper() == "LABEL")
+            label_fors = [lbl.getAttribute("for") for lbl in labels]
+            assert themed_input.getAttribute("id") in label_fors
+            assert themed_drop_input.getAttribute("id") in label_fors
+
+            in_field.touched.value = True
+            drop_field.touched.value = True
+
+            assert themed_input_root.getAttribute("data-state") == "invalid"
+            assert themed_input.getAttribute("aria-invalid") == "true"
+            assert themed_input.getAttribute("aria-describedby") is not None
+            assert themed_drop_root.getAttribute("data-state") == "invalid"
+            assert themed_drop_input.getAttribute("aria-invalid") == "true"
+            assert themed_drop_input.getAttribute("aria-describedby") is not None
+
 
 class TestExportsAndStyles:
     """3.x: Three import paths and primitives.css styling rules."""

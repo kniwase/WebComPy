@@ -42,7 +42,7 @@ class FileInputProps(TypedDict, total=False):
     on_reject: Callable[[list[LocalFile]], None]
     accept: str
     multiple: bool
-    disabled: bool
+    disabled: bool | Signal[bool]
     required: bool
     clearable: bool
     placeholder: str
@@ -109,6 +109,9 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
             return
         file_port = resolve_file_port()
         raw = file_port.extract_files(ev) if file_port is not None else []
+        if not raw:
+            clear_input_element_value(input_ref)
+            return
         accepted = partition_files_by_accept(raw, accept, multiple=multiple, on_reject=on_reject)
         apply_file_selection(bind, accepted)
         clear_input_element_value(input_ref)
