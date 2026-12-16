@@ -13,7 +13,7 @@ from webcompy.elements.types._refference import DomNodeRef
 from webcompy.events import use_document_event
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field
-from webcompy.signal import Signal, SignalBase, effect, use_computed, use_state
+from webcompy.signal import Signal, SignalBase, use_computed, use_state
 from webcompy.ui.headless._file_utils import (
     apply_file_selection,
     clear_file_selection,
@@ -85,8 +85,8 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
     """
     props = context.props or {}
     ctx = form_field_context()
-    bind = resolve_file_bind_target(props, "FileDropzone")
     control_id = resolve_file_control_id(props, ctx, "file-dropzone", context)
+    bind = resolve_file_bind_target(props, "FileDropzone", control_id=control_id)
 
     accept = props.get("accept", "")
     multiple = bool(props.get("multiple", False))
@@ -105,17 +105,12 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
             return bool(cast("Signal[bool]", disabled_raw).value)
         return bool(disabled_raw)
 
-    drag_depth = use_state(lambda: 0)
-    data_dragging = use_computed(lambda: "true" if drag_depth.value > 0 else False)
+    drag_depth = use_state(f"file-drag-depth:{control_id}", lambda: 0)
+    data_dragging = use_computed(lambda: "true" if (not _is_disabled() and drag_depth.value > 0) else False)
 
     if is_disabled_signal:
         disabled_sig = cast("Signal[bool]", disabled_raw)
-
-        def _reset_when_disabled() -> None:
-            if disabled_sig.value and drag_depth.value > 0:
-                drag_depth.value = 0
-
-        effect(_reset_when_disabled)
+        disabled_sig.on_after_updating(lambda val: _reset_drag_depth() if val else None)
 
     def _reset_drag_depth(_ev: Any = None) -> None:
         if drag_depth.value > 0:

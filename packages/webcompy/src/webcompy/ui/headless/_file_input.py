@@ -80,8 +80,8 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
     """
     props = context.props or {}
     ctx = form_field_context()
-    bind = resolve_file_bind_target(props, "FileInput")
     control_id = resolve_file_control_id(props, ctx, "file-input", context)
+    bind = resolve_file_bind_target(props, "FileInput", control_id=control_id)
 
     accept = props.get("accept", "")
     multiple = bool(props.get("multiple", False))

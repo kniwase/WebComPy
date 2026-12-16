@@ -38,12 +38,18 @@ class FileBindSpec:
     on_change: Callable[[list[LocalFile]], None] | None
 
 
-def resolve_file_bind_target(props: Mapping[str, Any], control: str) -> FileBindSpec:
+def resolve_file_bind_target(
+    props: Mapping[str, Any],
+    control: str,
+    *,
+    control_id: str = "",
+) -> FileBindSpec:
     """Resolve ``field`` or ``value`` / ``on_change`` binding for a file control.
 
     Args:
         props: Component props mapping.
         control: Control display name used in error messages.
+        control_id: Optional per-instance identifier used to key local state.
 
     Returns:
         The resolved :class:`FileBindSpec` backed by a ``list[LocalFile]`` signal.
@@ -59,14 +65,15 @@ def resolve_file_bind_target(props: Mapping[str, Any], control: str) -> FileBind
         raise WebComPyException(f"{control} accepts either 'field' or 'value'/'on_change', not both")
     if field is not None:
         return FileBindSpec(field=field, signal=field.value, on_change=on_change)
+    state_key = f"file-value:{control_id}" if control_id else ""
     if value is not None:
         if isinstance(value, SignalBase):
             signal = cast("Signal[list[LocalFile]]", value)
             return FileBindSpec(field=None, signal=signal, on_change=on_change)
         seed = list(value)
-        signal = use_state(lambda: seed)
+        signal = use_state(state_key, lambda: seed) if state_key else use_state(lambda: seed)
         return FileBindSpec(field=None, signal=signal, on_change=on_change)
-    signal = use_state(lambda: [])
+    signal = use_state(state_key, lambda: []) if state_key else use_state(lambda: [])
     return FileBindSpec(field=None, signal=signal, on_change=on_change)
 
 

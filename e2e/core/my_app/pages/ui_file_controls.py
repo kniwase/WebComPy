@@ -18,7 +18,7 @@ def UiFileControlsPage(context: ComponentContext[None]) -> Any:
     """E2E page for FileInput and FileDropzone."""
 
     context.set_title("UI File Controls - E2E")
-    theme = use_theme()
+    theme_signal, theme_controller = use_theme()
 
     input_field = use_field(
         use_state(lambda: []),
@@ -49,14 +49,14 @@ def UiFileControlsPage(context: ComponentContext[None]) -> Any:
         status.value = "idle"
 
     def _toggle_theme(_ev: Any) -> None:
-        theme.toggle()
+        theme_controller.toggle()
 
     return html.DIV(
         {"data-testid": "ui-file-controls-page"},
         html.H2({}, "UI File Controls Tests"),
         html.BUTTON(
             {"type": "button", "data-testid": "ufc-theme-toggle", "@click": _toggle_theme},
-            use_computed(lambda: f"Theme: {theme.current.value}"),
+            use_computed(lambda: f"Theme: {theme_signal.value.value}"),
         ),
         html.FORM(
             {"@submit": form.submit(_on_submit), "data-testid": "ufc-file-form"},
