@@ -34,6 +34,8 @@ class FileDropzoneProps(TypedDict, total=False):
     aria_label: str
     class_name: str
     class_dropzone: str
+    class_prompt: str
+    class_hint: str
     class_file_list: str
     class_clear_button: str
 
@@ -76,6 +78,8 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         "aria_label": props.get("aria_label", ""),
         "class_name": join_classes("webcompy-file-dropzone", props.get("class_name", "")),
         "class_dropzone": join_classes("webcompy-file-dropzone-surface", props.get("class_dropzone", "")),
+        "class_prompt": join_classes("webcompy-file-dropzone-prompt", props.get("class_prompt", "")),
+        "class_hint": join_classes("webcompy-file-dropzone-hint", props.get("class_hint", "")),
         "class_file_list": join_classes("webcompy-file-dropzone-files", props.get("class_file_list", "")),
         "class_clear_button": join_classes("webcompy-file-dropzone-clear", props.get("class_clear_button", "")),
     }

@@ -53,6 +53,7 @@ class FileInputProps(TypedDict, total=False):
     aria_label: str
     class_name: str
     class_trigger: str
+    class_button: str
     class_file_list: str
     class_clear_button: str
 
@@ -159,7 +160,11 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
             "aria-disabled": aria_disabled,
             "class": join_classes(_TRIGGER_CLASS, props.get("class_trigger", "")),
         },
-        create_element("span", {"class": _BUTTON_CLASS}, button_label),
+        create_element(
+            "span",
+            {"class": join_classes(_BUTTON_CLASS, props.get("class_button", ""))},
+            button_label,
+        ),
         create_element(
             "span",
             {"class": join_classes(_FILE_LIST_CLASS, props.get("class_file_list", ""))},

@@ -59,6 +59,8 @@ class FileDropzoneProps(TypedDict, total=False):
     aria_label: str
     class_name: str
     class_dropzone: str
+    class_prompt: str
+    class_hint: str
     class_file_list: str
     class_clear_button: str
 
@@ -225,9 +227,21 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         else:
             surface_children.append(slot_content)
     else:
-        surface_children.append(create_element("span", {"class": _PROMPT_CLASS}, placeholder))
+        surface_children.append(
+            create_element(
+                "span",
+                {"class": join_classes(_PROMPT_CLASS, props.get("class_prompt", ""))},
+                placeholder,
+            )
+        )
         if hint:
-            surface_children.append(create_element("span", {"class": _HINT_CLASS}, hint))
+            surface_children.append(
+                create_element(
+                    "span",
+                    {"class": join_classes(_HINT_CLASS, props.get("class_hint", ""))},
+                    hint,
+                )
+            )
         surface_children.append(
             switch(
                 {
@@ -271,6 +285,11 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         }
     )
 
+    def _on_root_drop(ev: DOMEvent) -> None:
+        with contextlib.suppress(Exception):
+            ev.preventDefault()
+        drag_depth.value = 0
+
     return create_element(
         "div",
         {
@@ -279,6 +298,8 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
             "data-dragging": data_dragging,
             "data-has-files": has_files,
             "data-disabled": data_disabled,
+            "@dragover": _on_dragover,
+            "@drop": _on_root_drop,
         },
         create_element("input", input_attrs),
         surface,

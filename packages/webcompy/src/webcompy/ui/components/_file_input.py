@@ -34,6 +34,7 @@ class FileInputProps(TypedDict, total=False):
     aria_label: str
     class_name: str
     class_trigger: str
+    class_button: str
     class_file_list: str
     class_clear_button: str
 
@@ -73,6 +74,7 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
         "aria_label": props.get("aria_label", ""),
         "class_name": join_classes("webcompy-file-input", props.get("class_name", "")),
         "class_trigger": join_classes("webcompy-file-input-trigger", props.get("class_trigger", "")),
+        "class_button": join_classes("webcompy-file-input-button", props.get("class_button", "")),
         "class_file_list": join_classes("webcompy-file-input-files", props.get("class_file_list", "")),
         "class_clear_button": join_classes("webcompy-file-input-clear", props.get("class_clear_button", "")),
     }

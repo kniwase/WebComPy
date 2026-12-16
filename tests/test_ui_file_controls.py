@@ -494,6 +494,52 @@ class TestFormFieldAssociationAndSiblingIsolation:
             assert themed_drop_input.getAttribute("aria-invalid") == "true"
             assert themed_drop_input.getAttribute("aria-describedby") is not None
 
+    def test_drop_on_clear_button_cancels_navigation_and_clears_dragging(self) -> None:
+        initial = LocalFile.from_text("existing.csv", "a\n1\n")
+        sig: Signal[list[LocalFile]] = Signal([initial])
+
+        @define_component(custom_element_name="test-fd-clear-drop-guard")
+        def Page(_: ComponentContext) -> Any:
+            return FileDropzone({"value": sig})
+
+        with TestRenderer.render(Page) as result:
+            root = _find_by_class(result.body_node, "webcompy-headless-file-dropzone")
+            surface = _find_tag(result.body_node, "LABEL")
+            clear_btn = _find_tag(result.body_node, "BUTTON")
+            assert clear_btn is not None
+
+            surface.dispatchEvent(
+                FakeFilePort.create_drop_event([LocalFile.from_text("new.csv", "b\n2\n")], event_type="dragenter")
+            )
+            assert root.getAttribute("data-dragging") == "true"
+
+            dragover_ev = FakeFilePort.create_drop_event([], event_type="dragover")
+            clear_btn.dispatchEvent(dragover_ev)
+            assert dragover_ev.defaultPrevented is True
+
+            drop_ev = FakeFilePort.create_drop_event([LocalFile.from_text("new.csv", "b\n2\n")], event_type="drop")
+            clear_btn.dispatchEvent(drop_ev)
+            assert drop_ev.defaultPrevented is True
+            assert root.getAttribute("data-dragging") is None
+            assert sig.value == [initial]
+
+    def test_part_class_passthrough_on_button_prompt_and_hint(self) -> None:
+        @define_component(custom_element_name="test-part-classes")
+        def Page(_: ComponentContext) -> Any:
+            return html.DIV(
+                {},
+                TopFileInput({"class_button": "custom-btn"}),
+                TopFileDropzone({"hint": "Hint text", "class_prompt": "custom-prompt", "class_hint": "custom-hint"}),
+            )
+
+        with TestRenderer.render(Page) as result:
+            assert _find_by_class(result.body_node, "webcompy-file-input-button") is not None
+            assert _find_by_class(result.body_node, "custom-btn") is not None
+            assert _find_by_class(result.body_node, "webcompy-file-dropzone-prompt") is not None
+            assert _find_by_class(result.body_node, "custom-prompt") is not None
+            assert _find_by_class(result.body_node, "webcompy-file-dropzone-hint") is not None
+            assert _find_by_class(result.body_node, "custom-hint") is not None
+
 
 class TestExportsAndStyles:
     """3.x: Three import paths and primitives.css styling rules."""
