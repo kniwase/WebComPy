@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeAlias, cast
 
-from webcompy.ports._fetch import FetchPort, FetchStream, Response
+from webcompy.ports._fetch import ByteFetchStream, FetchPort, FetchStream, Response
 
 
 @dataclass
@@ -42,8 +42,8 @@ class FetchNext(Protocol):
     Calling with only ``request`` proceeds normally. Supplying ``response``
     short-circuits every remaining layer and the inner port: the supplied
     object becomes the result of the operation without any network access.
-    On the streaming path the supplied object is a ``FetchStream`` whose
-    metadata is already committed.
+    On the streaming path the supplied object is a ``FetchStream`` or
+    ``ByteFetchStream`` whose metadata is already committed.
 
     """
 
@@ -51,13 +51,13 @@ class FetchNext(Protocol):
         self,
         request: FetchRequest,
         *,
-        response: Response | FetchStream | None = None,
-    ) -> Awaitable[Response | FetchStream]: ...
+        response: Response | FetchStream | ByteFetchStream | None = None,
+    ) -> Awaitable[Response | FetchStream | ByteFetchStream]: ...
 
 
 FetchMiddleware: TypeAlias = Callable[
     [FetchRequest, FetchNext],
-    Awaitable["Response | FetchStream"],
+    Awaitable["Response | FetchStream | ByteFetchStream"],
 ]
 """Async callable that wraps one fetch or streaming HTTP request.
 
@@ -122,6 +122,10 @@ async def _dispatch_stream(inner: FetchPort, request: FetchRequest) -> FetchStre
     return await inner.stream(request.url, method=request.method, headers=request.headers, body=request.body)
 
 
+async def _dispatch_stream_bytes(inner: FetchPort, request: FetchRequest) -> ByteFetchStream:
+    return await inner.stream_bytes(request.url, method=request.method, headers=request.headers, body=request.body)
+
+
 def _make_head(
     middlewares: tuple[FetchMiddleware, ...],
     dispatcher: Callable[[FetchRequest], Awaitable[Any]],
@@ -135,7 +139,11 @@ def _make_head(
             return await dispatcher(request)
         middleware = middlewares[index]
 
-        async def nxt(request: FetchRequest = request, *, response: Response | FetchStream | None = None) -> Any:
+        async def nxt(
+            request: FetchRequest = request,
+            *,
+            response: Response | FetchStream | ByteFetchStream | None = None,
+        ) -> Any:
             return await run(index + 1, request, response=response)
 
         return await middleware(request, nxt)
@@ -161,6 +169,9 @@ class _MiddlewareFetchPort(FetchPort):
         self._generation: int = -1
         self._fetch_head: Callable[..., Awaitable[Any]] = _make_head((), lambda req: _dispatch_fetch(inner, req))
         self._stream_head: Callable[..., Awaitable[Any]] = _make_head((), lambda req: _dispatch_stream(inner, req))
+        self._byte_stream_head: Callable[..., Awaitable[Any]] = _make_head(
+            (), lambda req: _dispatch_stream_bytes(inner, req)
+        )
 
     def _ensure_chains(self) -> None:
         generation = self._registry.generation
@@ -171,6 +182,7 @@ class _MiddlewareFetchPort(FetchPort):
         inner = self._inner
         self._fetch_head = _make_head(middlewares, lambda req: _dispatch_fetch(inner, req))
         self._stream_head = _make_head(middlewares, lambda req: _dispatch_stream(inner, req))
+        self._byte_stream_head = _make_head(middlewares, lambda req: _dispatch_stream_bytes(inner, req))
 
     async def fetch(
         self,
@@ -219,6 +231,30 @@ class _MiddlewareFetchPort(FetchPort):
         self._ensure_chains()
         result = await self._stream_head(FetchRequest(url=url, method=method, headers=headers, body=body))
         return cast("FetchStream", result)
+
+    async def stream_bytes(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: dict[str, str] | None = None,
+        body: str | bytes | None = None,
+    ) -> ByteFetchStream:
+        """Run the binary streaming chain for one streamed request.
+
+        Args:
+            url: Target URL.
+            method: HTTP method.
+            headers: Optional request headers.
+            body: Optional request body as text or bytes.
+
+        Returns:
+            The binary stream produced by the outermost middleware.
+
+        """
+        self._ensure_chains()
+        result = await self._byte_stream_head(FetchRequest(url=url, method=method, headers=headers, body=body))
+        return cast("ByteFetchStream", result)
 
     def is_self_site_url(self, url: str) -> bool:
         """Delegate classification to the wrapped port.

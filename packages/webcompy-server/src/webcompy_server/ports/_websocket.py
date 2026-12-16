@@ -8,7 +8,7 @@ from webcompy.ports._websocket import WebSocketConnection, WebSocketPort
 
 
 class ServerWebSocketConnection(WebSocketConnection):
-    def send(self, data: str) -> None:
+    def send(self, data: str | bytes) -> None:
         pass
 
     def close(self) -> None:
@@ -32,7 +32,7 @@ class ServerWebSocketPort(WebSocketPort):
         protocols: tuple[str, ...] = (),
         on_open: Callable[[], None],
         on_message: Callable[[str], None],
-        on_binary: Callable[[], None],
+        on_binary: Callable[[bytes], None] | Callable[[], None],
         on_error: Callable[[], None],
         on_close: Callable[[int, str, bool], None],
     ) -> WebSocketConnection:

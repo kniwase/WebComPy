@@ -9,12 +9,15 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from webcompy.di._scope import DIScope
+from webcompy.rpc._binary_codec import _FrameBuilder
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _StreamCall, run_stream_call
 from webcompy.rpc._registry import ProcedureRegistry
 from webcompy.rpc._stream import STREAM_CANCEL_METHOD, STREAM_DONE_METHOD, STREAM_ERROR_METHOD
 from webcompy_server._plugin import ServerRpcCall, ServerRpcMiddleware, run_server_rpc_middlewares
 from webcompy_server.rpc._subscriptions import EVENT_METHOD, _Connection
+
+DEFAULT_MAX_PENDING_STREAM_FRAMES = 16
 
 
 def _stream_event_frame(stream_id: str, data: Any, meta: dict[str, str] | None) -> dict[str, Any]:
@@ -38,9 +41,11 @@ class StreamCallHub:
         registry: ProcedureRegistry,
         *,
         middlewares: Sequence[ServerRpcMiddleware] = (),
+        max_pending_frames: int = DEFAULT_MAX_PENDING_STREAM_FRAMES,
     ) -> None:
         self.registry = registry
         self._middlewares = tuple(middlewares)
+        self._max_pending_frames = max(1, max_pending_frames)
         self._stream_counter = itertools.count(1)
 
     def start_call(
@@ -75,17 +80,53 @@ class StreamCallHub:
         call: _StreamCall,
         middlewares: Sequence[ServerRpcMiddleware],
     ) -> None:
-        def _on_item(json_data: Any, meta: dict[str, str] | None) -> None:
-            conn.send(_stream_event_frame(stream_id, json_data, meta))
+        sem = asyncio.Semaphore(self._max_pending_frames)
+        pending_builders: list[_FrameBuilder] = []
+
+        def _item_encoder(value: Any, type_handlers: Any) -> tuple[Any, dict[str, str] | None]:
+            builder = _FrameBuilder()
+            pending_builders[:] = [builder]
+            return builder.encode_value(value, type_handlers)
+
+        async def _on_item(json_data: Any, meta: dict[str, str] | None) -> None:
+            await sem.acquire()
+            builder = pending_builders.pop() if pending_builders else None
+            try:
+                sent = conn.send(
+                    _stream_event_frame(stream_id, json_data, meta),
+                    builder=builder,
+                    on_sent=sem.release,
+                )
+            except BaseException:
+                sem.release()
+                raise
+            if not sent:
+                raise RuntimeError("Failed to serialize WebSocket stream item")
 
         def _on_done() -> None:
             conn.send({"jsonrpc": "2.0", "method": STREAM_DONE_METHOD, "params": {"stream_id": stream_id}})
 
         def _on_error(code: int, message: str, data: Any, is_rpc_error: bool) -> None:
             params: dict[str, Any] = {"stream_id": stream_id, "code": code, "message": message}
+            err_builder: _FrameBuilder | None = None
             if is_rpc_error:
-                params["data"] = data
-            conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params})
+                if data is not None:
+                    try:
+                        err_builder = _FrameBuilder()
+                        enc_data, err_meta = err_builder.encode_value(data, self.registry.meta_encoders)
+                        params["data"] = enc_data
+                        if err_meta:
+                            params["meta"] = err_meta
+                    except Exception:
+                        err_builder = None
+                        params["data"] = None
+                        params.pop("meta", None)
+                else:
+                    params["data"] = None
+            if not conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params}, builder=err_builder):
+                params["data"] = None
+                params.pop("meta", None)
+                conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params})
 
         req_ctx = conn.request_context or RpcRequestContext(transport="ws")
         res_meta = conn.response_meta or RpcResponseMeta("ws")
@@ -126,6 +167,7 @@ class StreamCallHub:
                     on_item=_on_item,
                     on_done=_on_done,
                     on_error=_on_error,
+                    item_encoder=_item_encoder,
                     stream_executor=_stream_executor,
                 )
         finally:
@@ -137,6 +179,7 @@ class StreamCallHub:
 
 
 __all__ = [
+    "DEFAULT_MAX_PENDING_STREAM_FRAMES",
     "STREAM_CANCEL_METHOD",
     "STREAM_DONE_METHOD",
     "STREAM_ERROR_METHOD",

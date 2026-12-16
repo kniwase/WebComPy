@@ -416,6 +416,7 @@ class TestDualRunRuntimeModeAndShell:
         assert 'broker.release_owner("__app__")' in script
         assert '"get_broker_stats"' in script
         assert "broker.dedicated_leases" in script
+        assert 'gate.to_py_json(snap_ref[0]["head_snapshot"])' in script
 
     def test_create_harness_app_pyodide_serves_executor_worker_route(
         self,

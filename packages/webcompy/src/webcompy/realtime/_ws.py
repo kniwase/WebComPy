@@ -148,6 +148,32 @@ class WebSocketHandle:
         self._queue.put_nowait(_STOP)
 
 
+class _BinaryWebSocketHandle(WebSocketHandle):
+    def __init__(
+        self,
+        state: Signal[ConnectionState],
+        last_close: Signal[CloseInfo | None],
+        queue: _StreamQueue[Any],
+        detach: Callable[[], None],
+        send: Callable[[str | bytes], None],
+        force_close: Callable[[int, str], None] | None = None,
+    ) -> None:
+        super().__init__(state, last_close, queue, detach, send, force_close)  # type: ignore[arg-type]
+        self._binary_send = send
+
+    def send(self, data: str | bytes) -> None:  # type: ignore[override]
+        if self._closed:
+            warnings.warn(_CLOSED_SEND_MSG, UserWarning, stacklevel=2)
+            return
+        self._binary_send(data)
+
+    def __aiter__(self) -> AsyncIterator[Any]:
+        return self
+
+    async def __anext__(self) -> Any:
+        return await super().__anext__()
+
+
 def _get_or_create_registry() -> _RealtimeRegistry | None:
     scope = _get_app_di_scope()
     if scope is None:
@@ -177,6 +203,7 @@ def _open_shared(
     max_delay: float,
     max_attempts: int | None,
     buffer_while_disconnected: bool,
+    accept_binary: bool = False,
 ) -> WebSocketHandle:
     state: Signal[ConnectionState] = Signal(ConnectionState.CONNECTING)
     last_close: Signal[CloseInfo | None] = Signal(None)
@@ -203,12 +230,14 @@ def _open_shared(
         max_delay=max_delay,
         max_attempts=max_attempts,
         buffer_while_disconnected=buffer_while_disconnected,
+        accept_binary=accept_binary,
     )
 
     def _detach() -> None:
         registry.unsubscribe_ws("ws", key_component, sub)
 
-    handle = WebSocketHandle(
+    handle_cls = _BinaryWebSocketHandle if accept_binary else WebSocketHandle
+    handle = handle_cls(
         state,
         last_close,
         sub.queue,
@@ -220,7 +249,38 @@ def _open_shared(
     return handle
 
 
-def _build_ssr_handle() -> WebSocketHandle:
+def _validate_ws_options(
+    *,
+    protocols: tuple[str, ...] | None,
+    max_queue: int | None,
+    reconnect_base_delay: float,
+    reconnect_max_delay: float,
+    reconnect_max_attempts: int | None,
+) -> tuple[str, ...]:
+    if isinstance(protocols, str):
+        raise TypeError("use_websocket: 'protocols' must be a tuple of strings, not a bare string")
+    if protocols is not None and any(not isinstance(p, str) or not p for p in protocols):
+        raise TypeError("use_websocket: 'protocols' must contain only non-empty strings")
+    if max_queue is not None:
+        if isinstance(max_queue, bool) or not isinstance(max_queue, int):
+            raise TypeError("use_websocket: 'max_queue' must be an int greater than or equal to 1 or None")
+        if max_queue < 1:
+            raise ValueError("use_websocket: 'max_queue' must be an int greater than or equal to 1 or None")
+    for name, value in (("reconnect_base_delay", reconnect_base_delay), ("reconnect_max_delay", reconnect_max_delay)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(f"use_websocket: '{name}' must be a number greater than 0")
+        if value <= 0:
+            raise ValueError(f"use_websocket: '{name}' must be a number greater than 0")
+    if reconnect_max_attempts is not None and (
+        isinstance(reconnect_max_attempts, bool) or not isinstance(reconnect_max_attempts, int)
+    ):
+        raise TypeError("use_websocket: 'reconnect_max_attempts' must be an int greater than or equal to 1 or None")
+    if reconnect_max_attempts is not None and reconnect_max_attempts < 1:
+        raise ValueError("use_websocket: 'reconnect_max_attempts' must be an int greater than or equal to 1 or None")
+    return tuple(protocols or ())
+
+
+def _build_ssr_handle(*, accept_binary: bool = False) -> WebSocketHandle:
     state: Signal[ConnectionState] = Signal(ConnectionState.CLOSED)
     last_close: Signal[CloseInfo | None] = Signal(None)
     queue: _StreamQueue[Any] = _StreamQueue(None)
@@ -229,13 +289,91 @@ def _build_ssr_handle() -> WebSocketHandle:
     def _detach() -> None:
         pass
 
-    def _send(data: str) -> None:
+    def _send(data: str | bytes) -> None:
         warnings.warn(_CLOSED_SEND_MSG, UserWarning, stacklevel=2)
 
     def _force_close(code: int, reason: str) -> None:
         warnings.warn(_CLOSED_SEND_MSG, UserWarning, stacklevel=2)
 
+    if accept_binary:
+        return _BinaryWebSocketHandle(state, last_close, queue, _detach, _send, _force_close)
     return WebSocketHandle(state, last_close, queue, _detach, _send, _force_close)
+
+
+def _open_websocket(
+    url: str,
+    *,
+    protocols: tuple[str, ...] | None = None,
+    max_queue: int | None = None,
+    reconnect: bool = True,
+    reconnect_base_delay: float = 1.0,
+    reconnect_max_delay: float = 30.0,
+    reconnect_max_attempts: int | None = None,
+    buffer_while_disconnected: bool = False,
+    accept_binary: bool = False,
+    warn_on_noop: bool = True,
+) -> WebSocketHandle:
+    from webcompy.di import inject
+
+    protocol_tuple = _validate_ws_options(
+        protocols=protocols,
+        max_queue=max_queue,
+        reconnect_base_delay=reconnect_base_delay,
+        reconnect_max_delay=reconnect_max_delay,
+        reconnect_max_attempts=reconnect_max_attempts,
+    )
+    port = inject(WEBSOCKET_PORT_KEY, default=None)
+    if port is None:
+        if warn_on_noop:
+            warnings.warn(_NO_PORT_MSG, UserWarning, stacklevel=3)
+        return _build_ssr_handle(accept_binary=accept_binary)
+    if not is_live_client() and getattr(port, "noop", False):
+        if warn_on_noop:
+            warnings.warn(_SSR_MSG, UserWarning, stacklevel=3)
+        return _build_ssr_handle(accept_binary=accept_binary)
+    registry = _get_or_create_registry()
+    if registry is None:
+        if warn_on_noop:
+            warnings.warn(_NO_SCOPE_MSG, UserWarning, stacklevel=3)
+        registry = _RealtimeRegistry()
+    return _open_shared(
+        registry,
+        url,
+        protocol_tuple,
+        max_queue=max_queue,
+        port=port,
+        reconnect=reconnect,
+        base_delay=reconnect_base_delay,
+        max_delay=reconnect_max_delay,
+        max_attempts=reconnect_max_attempts,
+        buffer_while_disconnected=buffer_while_disconnected,
+        accept_binary=accept_binary,
+    )
+
+
+def _use_websocket_binary(
+    url: str,
+    *,
+    protocols: tuple[str, ...] | None = None,
+    max_queue: int | None = None,
+    reconnect: bool = True,
+    reconnect_base_delay: float = 1.0,
+    reconnect_max_delay: float = 30.0,
+    reconnect_max_attempts: int | None = None,
+    buffer_while_disconnected: bool = False,
+) -> _BinaryWebSocketHandle:
+    return _open_websocket(  # type: ignore[return-value]
+        url,
+        protocols=protocols,
+        max_queue=max_queue,
+        reconnect=reconnect,
+        reconnect_base_delay=reconnect_base_delay,
+        reconnect_max_delay=reconnect_max_delay,
+        reconnect_max_attempts=reconnect_max_attempts,
+        buffer_while_disconnected=buffer_while_disconnected,
+        accept_binary=True,
+        warn_on_noop=False,
+    )
 
 
 @overload
@@ -342,7 +480,6 @@ def use_websocket(
         ValueError: If a numeric reconnection parameter is not positive.
 
     """
-    from webcompy.di import inject
     from webcompy.realtime._typed import TypedWebSocketHandle, _get_or_create_type_registry
 
     def _wrap(handle: WebSocketHandle) -> WebSocketHandle | TypedWebSocketHandle[T]:
@@ -350,26 +487,16 @@ def use_websocket(
             return handle
         return TypedWebSocketHandle(handle, message_type, strict=strict, registry=_get_or_create_type_registry())
 
-    if isinstance(protocols, str):
-        raise TypeError("use_websocket: 'protocols' must be a tuple of strings, not a bare string")
-    if protocols is not None and any(not isinstance(p, str) or not p for p in protocols):
-        raise TypeError("use_websocket: 'protocols' must contain only non-empty strings")
-    if max_queue is not None:
-        if isinstance(max_queue, bool) or not isinstance(max_queue, int):
-            raise TypeError("use_websocket: 'max_queue' must be an int greater than or equal to 1 or None")
-        if max_queue < 1:
-            raise ValueError("use_websocket: 'max_queue' must be an int greater than or equal to 1 or None")
-    for name, value in (("reconnect_base_delay", reconnect_base_delay), ("reconnect_max_delay", reconnect_max_delay)):
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError(f"use_websocket: '{name}' must be a number greater than 0")
-        if value <= 0:
-            raise ValueError(f"use_websocket: '{name}' must be a number greater than 0")
-    if reconnect_max_attempts is not None and (
-        isinstance(reconnect_max_attempts, bool) or not isinstance(reconnect_max_attempts, int)
-    ):
-        raise TypeError("use_websocket: 'reconnect_max_attempts' must be an int greater than or equal to 1 or None")
-    if reconnect_max_attempts is not None and reconnect_max_attempts < 1:
-        raise ValueError("use_websocket: 'reconnect_max_attempts' must be an int greater than or equal to 1 or None")
+    try:
+        _validate_ws_options(
+            protocols=protocols,
+            max_queue=max_queue,
+            reconnect_base_delay=reconnect_base_delay,
+            reconnect_max_delay=reconnect_max_delay,
+            reconnect_max_attempts=reconnect_max_attempts,
+        )
+    except ValueError as err:
+        raise ValueError(str(err)) from err
     if message_type is not None and (not isinstance(message_type, type) or not dataclasses.is_dataclass(message_type)):
         raise TypeError(
             "use_websocket: 'message_type' must be a dataclass type, got "
@@ -379,30 +506,17 @@ def use_websocket(
     if not isinstance(strict, bool):
         raise TypeError("use_websocket: 'strict' must be a bool")
 
-    protocol_tuple = tuple(protocols or ())
-
-    port = inject(WEBSOCKET_PORT_KEY, default=None)
-    if port is None:
-        warnings.warn(_NO_PORT_MSG, UserWarning, stacklevel=2)
-        return _wrap(_build_ssr_handle())
-    if not is_live_client() and getattr(port, "noop", False):
-        warnings.warn(_SSR_MSG, UserWarning, stacklevel=2)
-        return _wrap(_build_ssr_handle())
-    registry = _get_or_create_registry()
-    if registry is None:
-        warnings.warn(_NO_SCOPE_MSG, UserWarning, stacklevel=2)
-        registry = _RealtimeRegistry()
     return _wrap(
-        _open_shared(
-            registry,
+        _open_websocket(
             url,
-            protocol_tuple,
+            protocols=protocols,
             max_queue=max_queue,
-            port=port,
             reconnect=reconnect,
-            base_delay=reconnect_base_delay,
-            max_delay=reconnect_max_delay,
-            max_attempts=reconnect_max_attempts,
+            reconnect_base_delay=reconnect_base_delay,
+            reconnect_max_delay=reconnect_max_delay,
+            reconnect_max_attempts=reconnect_max_attempts,
             buffer_while_disconnected=buffer_while_disconnected,
+            accept_binary=False,
+            warn_on_noop=True,
         )
     )

@@ -173,11 +173,13 @@ class TestWSCalls:
             assert ws.receive_json()["result"] == 5
 
     def test_typed_result_meta_matches_http(self, app: Starlette) -> None:
+        from webcompy.rpc import decode_wcpb
+
         with TestClient(app) as client, client.websocket_connect(_RPC_PATH) as ws:
             ws.send_json({"jsonrpc": "2.0", "method": "get_typed", "params": {}, "id": 1})
-            body = ws.receive_json()
-            assert body["result"] == {"data": "aGVsbG8=", "price": "1.5", "at": "2024-01-02T03:04:05"}
-            assert body["meta"] == {"/data": "bytes", "/price": "decimal", "/at": "datetime"}
+            body = decode_wcpb(ws.receive_bytes())
+            assert body["result"] == {"data": b"hello", "price": "1.5", "at": "2024-01-02T03:04:05"}
+            assert body["meta"] == {"/price": "decimal", "/at": "datetime"}
 
     def test_unknown_method_maps_to_method_not_found(self, app: Starlette) -> None:
         with TestClient(app) as client, client.websocket_connect(_RPC_PATH) as ws:

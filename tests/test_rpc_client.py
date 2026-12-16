@@ -148,7 +148,10 @@ class TestCall:
         url, method, headers, body = fetch_port.calls[0]
         assert url == "/_webcompy-rpc"
         assert method == "POST"
-        assert headers == {"Content-Type": "application/json"}
+        assert headers == {
+            "Content-Type": "application/json",
+            "Accept": "application/vnd.webcompy.rpc-frame+bin, application/json",
+        }
         envelope = json.loads(body)
         assert envelope["jsonrpc"] == "2.0"
         assert envelope["method"] == "no_such_method"

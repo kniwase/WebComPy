@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import hashlib
 import itertools
 import json
 import logging
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from webcompy.di._scope import DIScope
-from webcompy.hydration._transfer_meta import encode_with_meta
+from webcompy.hydration._transfer_meta import _escape_token, encode_with_meta
+from webcompy.rpc._binary_codec import _encode_wcpb_with_builder, _FrameBuilder
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _decode_params, _error_body, _ParamError
 from webcompy.rpc._errors import (
@@ -34,6 +37,37 @@ _STREAM_IDLE_TIMEOUT = 60.0
 
 _sub_counter = itertools.count(1)
 _conn_counter = itertools.count(1)
+
+
+def _normalize_binary_params(value: Any, path: str, bin_meta: dict[str, str]) -> Any:
+    if isinstance(value, bytes):
+        bin_meta[path] = "bytes"
+        return base64.b64encode(value).decode("ascii")
+    if isinstance(value, bytearray):
+        bin_meta[path] = "bytearray"
+        return base64.b64encode(bytes(value)).decode("ascii")
+    if isinstance(value, dict):
+        return {k: _normalize_binary_params(v, f"{path}/{_escape_token(str(k))}", bin_meta) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_binary_params(v, f"{path}/{i}", bin_meta) for i, v in enumerate(value)]
+    return value
+
+
+def _canonical_params_key(raw_params: Any, meta: dict[str, Any] | None) -> str:
+    binary_meta: dict[str, str] = {}
+    normalized_params = _normalize_binary_params(raw_params, "", binary_meta)
+    canonical_params, extra_meta = encode_with_meta(normalized_params)
+    merged_meta: dict[str, Any] = {}
+    if meta:
+        merged_meta.update(meta)
+    if extra_meta:
+        merged_meta.update(extra_meta)
+    if binary_meta:
+        merged_meta.update(binary_meta)
+    if not merged_meta:
+        return json.dumps(canonical_params, sort_keys=True)
+    encoded = json.dumps([canonical_params, merged_meta], sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"meta:{hashlib.sha256(encoded).hexdigest()}"
 
 
 def _event_frame(sub_id: str, cursor: int, data: Any, meta: dict[str, str] | None) -> dict[str, Any]:
@@ -62,7 +96,8 @@ class _Stream:
         self.kwargs = kwargs
         self.cursor = 0
         self.buffer: deque[tuple[int, Any, dict[str, str] | None]] = deque(maxlen=info.replay_size)
-        self.subscribers: dict[str, asyncio.Queue] = {}
+        self._builders: dict[int, _FrameBuilder] = {}
+        self.subscribers: dict[str, asyncio.Queue[tuple[str | bytes, Callable[[], None] | None]]] = {}
         self.source_task: asyncio.Task | None = None
         self.idle_task: asyncio.Task | None = None
         self._stream_scope = stream_scope
@@ -118,11 +153,24 @@ class _Stream:
                 with stream_scope:
                     agen = self.info.func(**self.kwargs)
                     async for event in agen:
-                        json_data, meta = encode_with_meta(event, type_handlers=encoders)
+                        builder = _FrameBuilder()
+                        json_data, meta = builder.encode_value(event, encoders)
+                        active_builder = builder if builder.buffers else None
                         self.cursor += 1
+                        if len(self.buffer) == self.buffer.maxlen and self.buffer:
+                            evicted_cursor = self.buffer[0][0]
+                            self._builders.pop(evicted_cursor, None)
                         self.buffer.append((self.cursor, json_data, meta or None))
+                        if active_builder is not None:
+                            self._builders[self.cursor] = active_builder
                         for sub_id, queue in list(self.subscribers.items()):
-                            queue.put_nowait(_event_frame(sub_id, self.cursor, json_data, meta or None))
+                            frame = _event_frame(sub_id, self.cursor, json_data, meta or None)
+                            wire: str | bytes = (
+                                _encode_wcpb_with_builder(frame, active_builder)
+                                if active_builder is not None
+                                else json.dumps(frame)
+                            )
+                            queue.put_nowait((wire, None))
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -304,7 +352,7 @@ class SubscriptionHub:
                     conn.send(_error_body(req_id, INTERNAL_ERROR, "Internal error"))
                     return
 
-            params_key = json.dumps(raw_params, sort_keys=True)
+            params_key = _canonical_params_key(raw_params, meta)
             stream_key = (method, params_key, partition_token)
             stream = self._streams.get(stream_key)
             if stream is not None and stream.source_task is not None and stream.source_task.done():
@@ -359,7 +407,7 @@ class SubscriptionHub:
             sub_id = f"s{next(_sub_counter)}"
             conn.send({"jsonrpc": "2.0", "result": {"subscription_id": sub_id, "resync_required": False}, "id": req_id})
             for cursor, data, event_meta in replay:
-                conn.send(_event_frame(sub_id, cursor, data, event_meta))
+                conn.send(_event_frame(sub_id, cursor, data, event_meta), builder=stream._builders.get(cursor))
             stream.attach(sub_id, conn.queue)
             conn.subscriptions[sub_id] = stream
         finally:
@@ -411,7 +459,7 @@ class _Connection:
         self.conn_scope = conn_scope
         self.request_context = request_context
         self.response_meta = response_meta
-        self.queue: asyncio.Queue = asyncio.Queue()
+        self.queue: asyncio.Queue[tuple[str | bytes, Callable[[], None] | None]] = asyncio.Queue()
         self.subscriptions: dict[str, _Stream] = {}
         self.stream_tasks: dict[str, asyncio.Task] = {}
         self.sender_task: asyncio.Task | None = None
@@ -422,17 +470,64 @@ class _Connection:
         async def _drain() -> None:
             try:
                 while True:
-                    frame = await self.queue.get()
-                    await websocket.send_text(json.dumps(frame))
+                    wire, on_sent = await self.queue.get()
+                    try:
+                        if isinstance(wire, (bytes, bytearray)):
+                            await websocket.send_bytes(bytes(wire))
+                        else:
+                            await websocket.send_text(wire)
+                    finally:
+                        if on_sent is not None:
+                            on_sent()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 _logger.exception("RPC WebSocket sender failed")
+            finally:
+                while not self.queue.empty():
+                    with contextlib.suppress(asyncio.QueueEmpty):
+                        _wire, on_sent = self.queue.get_nowait()
+                        if on_sent is not None:
+                            on_sent()
 
         self.sender_task = asyncio.create_task(_drain())
 
-    def send(self, frame: Any) -> None:
-        self.queue.put_nowait(frame)
+    def send(
+        self,
+        frame: Any,
+        *,
+        builder: _FrameBuilder | None = None,
+        on_sent: Callable[[], None] | None = None,
+    ) -> bool:
+        try:
+            wire: str | bytes = (
+                _encode_wcpb_with_builder(frame, builder)
+                if builder is not None and builder.buffers
+                else json.dumps(frame)
+            )
+        except Exception:
+            _logger.exception("Failed to serialize WebSocket RPC frame")
+            if isinstance(frame, dict) and "id" in frame:
+                fallback = _error_body(frame.get("id"), INTERNAL_ERROR, "Internal error")
+                self.queue.put_nowait((json.dumps(fallback), on_sent))
+                return True
+            if isinstance(frame, list):
+                fallback_batch = [
+                    _error_body(entry.get("id"), INTERNAL_ERROR, "Internal error")
+                    for entry in frame
+                    if isinstance(entry, dict) and "id" in entry
+                ]
+                if fallback_batch:
+                    self.queue.put_nowait((json.dumps(fallback_batch), on_sent))
+                    return True
+                if on_sent is not None:
+                    on_sent()
+                return False
+            if on_sent is not None:
+                on_sent()
+            return False
+        self.queue.put_nowait((wire, on_sent))
+        return True
 
     async def close(self) -> None:
         stream_tasks = list(self.stream_tasks.values())

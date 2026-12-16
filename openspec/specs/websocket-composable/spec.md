@@ -16,7 +16,7 @@ The framework SHALL provide `use_websocket(url, *, protocols=None, max_queue=Non
 - exposes `.send(data: str) -> None` for text frames;
 - exposes `.close() -> None` detaching only the caller's own subscription.
 
-The handle SHALL NOT register any hydration-transfer entry. Binary frames received from the server SHALL be ignored with a warning.
+The handle SHALL NOT register any hydration-transfer entry. Public `use_websocket()` handles remain text-only and SHALL ignore binary frames received from the server; when no internal binary-capable subscriber (such as `RpcWsClient`) is attached to the shared connection, a warning SHALL be emitted. When an internal binary-capable subscriber shares the connection, binary frames SHALL be routed exclusively to binary-capable subscribers without emitting the text-only warning and without delivering them to public text-only `use_websocket()` iterators.
 
 #### Scenario: Iterating received text messages
 
@@ -28,10 +28,15 @@ The handle SHALL NOT register any hydration-transfer entry. Binary frames receiv
 - **WHEN** the connection state is `OPEN` and `ws.send("hello")` is called
 - **THEN** exactly one text frame `"hello"` SHALL be sent on the underlying socket
 
-#### Scenario: Binary frames are ignored with a warning
+#### Scenario: Binary frames are ignored with a warning on text-only connections
 
-- **WHEN** the server sends a binary frame
+- **WHEN** the server sends a binary frame and only public text-only `use_websocket()` subscribers are attached
 - **THEN** a warning SHALL be emitted and no item SHALL be delivered to any subscriber iterator
+
+#### Scenario: Binary frames route exclusively to internal binary-capable subscribers
+
+- **WHEN** an internal binary-capable subscriber (such as `RpcWsClient`) shares the connection alongside a public `use_websocket()` subscriber and the server sends a binary frame
+- **THEN** the binary frame SHALL be delivered only to the binary-capable subscriber without emitting a warning and without delivering an item to the public `use_websocket()` iterator
 
 ### Requirement: use_websocket shall share connections through the realtime registry with protocols-aware keying
 

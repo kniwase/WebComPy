@@ -266,6 +266,7 @@ class _RealtimeRegistry:
         max_delay: float,
         max_attempts: int | None,
         buffer_while_disconnected: bool,
+        accept_binary: bool = False,
     ) -> tuple[_WSSubscription, _WSConnection]:
         key = (transport, key_component)
         conn = self._connections.get(key)
@@ -295,7 +296,7 @@ class _RealtimeRegistry:
                 max_attempts,
                 buffer_while_disconnected,
             )
-        sub = _WSSubscription(_StreamQueue(max_queue), on_state, on_close_info)
+        sub = _WSSubscription(_StreamQueue(max_queue), on_state, on_close_info, accept_binary=accept_binary)
         conn.subscribers.add(sub)
         sub.on_state(conn.state)
         sub.on_close_info(conn.last_close)
@@ -338,10 +339,15 @@ class _RealtimeRegistry:
             for sub in list(conn.subscribers):
                 sub.queue.put_nowait(text)
 
-        def on_binary() -> None:
+        def on_binary(data: bytes = b"") -> None:
             if _is_stale():
                 return
-            warnings.warn(_WS_BINARY_MSG, UserWarning, stacklevel=2)
+            binary_subs = [sub for sub in list(conn.subscribers) if sub.accept_binary]
+            if not binary_subs:
+                warnings.warn(_WS_BINARY_MSG, UserWarning, stacklevel=2)
+                return
+            for sub in binary_subs:
+                sub.queue.put_nowait(data)
 
         def on_error() -> None:
             if _is_stale():
@@ -452,17 +458,20 @@ class _RealtimeRegistry:
 
 
 class _WSSubscription:
-    __slots__ = ("on_close_info", "on_state", "queue")
+    __slots__ = ("accept_binary", "on_close_info", "on_state", "queue")
 
     def __init__(
         self,
         queue: _StreamQueue[Any],
         on_state: Callable[[ConnectionState], None],
         on_close_info: Callable[[CloseInfo | None], None],
+        *,
+        accept_binary: bool = False,
     ) -> None:
         self.queue = queue
         self.on_state = on_state
         self.on_close_info = on_close_info
+        self.accept_binary = accept_binary
 
 
 class _WSConnection:
@@ -510,7 +519,7 @@ class _WSConnection:
         self.generation = 0
         self.attempts = 0
         self.retry_token = 0
-        self.send_buffer: list[str] = []
+        self.send_buffer: list[str | bytes] = []
         self.terminated = False
 
 
@@ -524,7 +533,7 @@ def _compute_reconnect_delay(attempt: int, base_delay: float, max_delay: float) 
     return backoff * random.uniform(0.5, 1.0)
 
 
-def _ws_send(conn: _WSConnection, data: str) -> None:
+def _ws_send(conn: _WSConnection, data: str | bytes) -> None:
     if conn.terminated or conn.state is ConnectionState.CLOSED:
         warnings.warn(
             "webcompy realtime: use_websocket.send called while the connection is closed; discarding the message",

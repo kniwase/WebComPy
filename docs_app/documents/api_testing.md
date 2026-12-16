@@ -827,6 +827,7 @@ class FakeFetchPort(FetchPort):
         self,
         responses: dict[tuple[str, str], Response] | None = None,
         streams: dict[tuple[str, str], list[str]] | None = None,
+        byte_streams: dict[tuple[str, str], list[bytes]] | None = None,
     ) -> None
 ```
 
@@ -837,7 +838,8 @@ Serve canned fetch responses and streams for assertions.
 **Args:**
 
 - `responses`: Mapping from `(method, url)` to canned `Response`.
-- `streams`: Mapping from `(method, url)` to scripted chunk lists.
+- `streams`: Mapping from `(method, url)` to scripted text chunk lists.
+- `byte_streams`: Mapping from `(method, url)` to scripted binary chunk lists.
 
 **Attributes:**
 
@@ -901,6 +903,34 @@ Return a scripted stream for the requested URL.
 **Raises:**
 
 - `KeyError`: If no stream or response is registered for the key.
+
+**`stream_bytes`** (async_method)
+
+```python
+async def stream_bytes(
+    self,
+    url: str,
+    *,
+    method: str = 'GET',
+    headers: dict[str, str] | None = None,
+    body: str | bytes | None = None,
+) -> ByteFetchStream
+```
+
+Return a scripted binary stream for the requested URL.
+
+**Args:**
+
+- `url`: Target URL.
+- `method`: HTTP method.
+- `headers`: Optional request headers.
+- `body`: Optional request body as text or bytes.
+
+**Returns:** A `ByteFetchStream` yielding the scripted binary chunks.
+
+**Raises:**
+
+- `KeyError`: If no binary stream or response is registered for the key.
 
 ### FakeFilePort
 
@@ -1492,14 +1522,20 @@ Track WebSocket connections and allow synthetic message injection.
 **`emit_binary`** (method)
 
 ```python
-def emit_binary(self, url: str, protocols: tuple[str, ...] | None = None) -> None
+def emit_binary(
+    self,
+    url: str,
+    data: bytes = b'',
+    protocols: tuple[str, ...] | None = None,
+) -> None
 ```
 
-Trigger `on_binary` for matching registrations.
+Deliver a binary message to matching registrations.
 
 **Args:**
 
 - `url`: WebSocket URL.
+- `data`: Binary payload bytes.
 - `protocols`: Protocols to match or `None` for any.
 
 **`emit_close`** (method)
@@ -1612,7 +1648,11 @@ Return active WebSocket registrations.
 **`sent_frames`** (method)
 
 ```python
-def sent_frames(self, url: str, protocols: tuple[str, ...] | None = None) -> list[str]
+def sent_frames(
+    self,
+    url: str,
+    protocols: tuple[str, ...] | None = None,
+) -> list[str | bytes]
 ```
 
 Return payloads sent via matching WebSocket registrations.
@@ -1622,7 +1662,7 @@ Return payloads sent via matching WebSocket registrations.
 - `url`: WebSocket URL.
 - `protocols`: Protocols to match or `None` for any.
 
-**Returns:** Concatenated list of sent text frames.
+**Returns:** Concatenated list of sent text and binary frames.
 
 ### format_html
 

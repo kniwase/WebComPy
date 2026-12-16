@@ -378,8 +378,12 @@ class Subscription[P, E]:
 class RpcHttpClient:
     """JSON-RPC transport dispatching calls over HTTP.
 
-    Streams are delivered over SSE; subscriptions are not supported and
-    always raise :class:`RpcError`.
+    Uses content-negotiated ``application/json`` or ``WCPB`` v1 binary sidecar
+    frames (``application/vnd.webcompy.rpc-frame+bin``) for calls,
+    notifications, and batches. Streams are delivered over SSE
+    (``text/event-stream``) or length-prefixed ``WCPB`` v1 binary chunks
+    (``application/vnd.webcompy.rpc-stream+bin``); subscriptions are not
+    supported and always raise :class:`RpcError`.
     """
 
     def __init__(self) -> None:
@@ -683,8 +687,8 @@ async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> t
 
 async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return_exceptions: bool) -> tuple[Any, ...]:
     import asyncio
-    import json
 
+    from webcompy.rpc._binary_codec import _FrameBuilder
     from webcompy.rpc._envelope import _encode_params, _resolve_single
 
     registry = transport._registry
@@ -693,17 +697,19 @@ async def _ws_batch(transport: Any, calls: tuple[RpcCall[Any, Any], ...], return
 
     if handle.state.value != _CS.OPEN:
         raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
+    builder = _FrameBuilder()
     envelopes: list[dict[str, Any]] = []
     futures: list[tuple[int, Any, asyncio.Future[Any]]] = []
     for c in calls:
         req_id = registry.next_id()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": c._name, "id": req_id}
-        _encode_params(registry, envelope, c._params)
+        if c._params is not None:
+            _encode_params(registry, envelope, c._params, builder=builder)
         envelopes.append(envelope)
         fut: asyncio.Future[Any] = asyncio.Future()
         transport._in_flight[req_id] = fut
         futures.append((req_id, c._result_type, fut))
-    handle.send(json.dumps(envelopes))
+    transport._send_ws_frame(handle, envelopes, builder)
     results: list[Any] = []
     try:
         for _req_id, result_type, fut in futures:
@@ -774,32 +780,35 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
 
     registry = _reg()
     if isinstance(transport, RpcHttpClient):
+        from webcompy.rpc._binary_codec import _FrameBuilder
         from webcompy.rpc._client import _post_envelope as _post
         from webcompy.rpc._client import _rpc_middlewares as _mws
 
         middlewares = _mws()
         if not middlewares:
+            builder = _FrameBuilder()
             envelopes: list[dict[str, Any]] = []
             for c in calls:
                 envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": c._name}
                 if c._params is not None:
-                    _encode(registry, envelope, c._params)
+                    _encode(registry, envelope, c._params, builder=builder)
                 envelopes.append(envelope)
 
-            await _post(registry, envelopes)
+            await _post(registry, envelopes, builder=builder)
             return None
 
         entries = [RpcBatchEntry(method=c._name, params=c._params, result_type=c._result_type) for c in calls]
         context = RpcContext(is_batch=True, batch_entries=entries)
 
         async def terminal(context: RpcContext) -> None:
+            builder = _FrameBuilder()
             envelopes: list[dict[str, Any]] = []
             for entry in context.batch_entries or []:
                 envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": entry.method}
                 if entry.params is not None:
-                    _encode(registry, envelope, entry.params)
+                    _encode(registry, envelope, entry.params, builder=builder)
                 envelopes.append(envelope)
-            await _post(registry, envelopes, extra_headers=context.headers)
+            await _post(registry, envelopes, extra_headers=context.headers, builder=builder)
 
         async def synthesize(_fragments: Any, _context: RpcContext) -> None:
             return None
@@ -809,19 +818,20 @@ async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportIn
     from webcompy.rpc._ws_client import RpcWsClient as _Ws
 
     if isinstance(transport, _Ws):
-        import json
-
         from webcompy.realtime import ConnectionState as _CS
+        from webcompy.rpc._binary_codec import _FrameBuilder
 
         handle = transport._check_usable()
         if handle.state.value != _CS.OPEN:
             raise RpcError(SERVER_ERROR, "RPC WebSocket connection is not open")
+        builder = _FrameBuilder()
         envelopes = []
         for c in calls:
             envelope = {"jsonrpc": "2.0", "method": c._name}
-            _encode(registry, envelope, c._params)
+            if c._params is not None:
+                _encode(registry, envelope, c._params, builder=builder)
             envelopes.append(envelope)
-        handle.send(json.dumps(envelopes))
+        transport._send_ws_frame(handle, envelopes, builder)
         return None
     raise RpcError(SERVER_ERROR, "unsupported transport for notify")
 
@@ -868,16 +878,19 @@ async def _dispatch_http_batch(
             ``return_exceptions`` is ``False``.
 
     """
+    from webcompy.rpc._binary_codec import _FrameBuilder
+
+    builder = _FrameBuilder()
     envelopes: list[dict[str, Any]] = []
     pairs: list[tuple[int, Any]] = []
     for method, params, result_type in entries:
         request_id = registry.next_id()
         envelope: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "id": request_id}
         if params is not None:
-            encode(registry, envelope, params)
+            encode(registry, envelope, params, builder=builder)
         envelopes.append(envelope)
         pairs.append((request_id, result_type))
-    data = await post(registry, envelopes, extra_headers=extra_headers)
+    data = await post(registry, envelopes, extra_headers=extra_headers, builder=builder)
     if not isinstance(data, list):
         raise RpcError(SERVER_ERROR, "Malformed batch response")
     by_id: dict[Any, Any] = {}

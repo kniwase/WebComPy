@@ -235,6 +235,11 @@ def _convert_leaf(tp: Any, value: Any, *, path: str) -> Any:
                 raise TypeError(f"{path}: expected UUID string, got {value!r}") from err
         raise TypeError(f"{path}: expected UUID, got {type(value).__name__}")
 
+    if tp is memoryview:
+        if isinstance(value, (bytes, bytearray, memoryview)):
+            return memoryview(value)
+        raise TypeError(f"{path}: expected memoryview, got {type(value).__name__}")
+
     if isinstance(value, tp):
         return value
 

@@ -63,13 +63,14 @@ class RpcContext:
 class RpcNext(Protocol):
     """Invokes the next middleware layer or the terminal dispatch.
 
-    Calling with only ``ctx`` proceeds normally. Supplying ``response``
-    short-circuits the network round trip: the fragment (a ``dict`` with
-    ``result``/``meta`` members for calls, a ``list`` of such dicts for
-    batches, or a ``FetchStream`` for streaming calls) is normalized and
-    routed through the standard validation path, so schema guarantees hold.
-    Returning from a middleware without calling ``next`` is not supported
-    and raises ``RuntimeError`` instead of bypassing validation.
+    Calling with only ``ctx`` proceeds normally. Supplying ``response`` (or
+    ``stream``) short-circuits the network round trip: the fragment (a
+    ``dict`` with ``result``/``meta`` members for calls, a ``list`` of such
+    dicts for batches, or a ``FetchStream`` or ``ByteFetchStream`` for
+    streaming calls) is normalized and routed through the standard validation
+    path, so schema guarantees hold. Returning from a middleware without calling
+    ``next`` is not supported and raises ``RuntimeError`` instead of bypassing
+    validation.
     """
 
     def __call__(
@@ -125,25 +126,36 @@ class RpcMiddlewareRegistry:
         return tuple(self._middlewares)
 
 
-def merge_extra_headers(extra: dict[str, str] | None) -> dict[str, str]:
+def merge_extra_headers(
+    extra: dict[str, str] | None,
+    *,
+    content_type: str = "application/json",
+    default_accept: str | None = None,
+) -> dict[str, str]:
     """Merge middleware-contributed headers onto the fixed transport headers.
 
-    ``Content-Type`` is forced back to ``application/json`` after merging
-    so middleware cannot break the JSON-RPC wire format. The force-back is
-    case-insensitive: any contributed ``content-type`` variant is dropped
-    so the merged map carries exactly one canonical ``Content-Type`` entry.
+    ``Content-Type`` is forced back to *content_type* after merging so
+    middleware cannot break the selected JSON or WCPB wire format. The
+    force-back is case-insensitive: any contributed ``content-type`` variant
+    is dropped so the merged map carries exactly one canonical
+    ``Content-Type`` entry.
 
     Args:
         extra: Headers contributed by middleware, or ``None``.
+        content_type: Transport-selected wire media type.
+        default_accept: Optional default ``Accept`` header when ``extra`` does
+            not already supply one.
 
     Returns:
         The merged header mapping ready for the fetch boundary.
 
     """
-    merged: dict[str, str] = {"Content-Type": "application/json"}
+    merged: dict[str, str] = {"Content-Type": content_type}
+    if default_accept is not None and not any(k.lower() == "accept" for k in (extra or ())):
+        merged["Accept"] = default_accept
     if extra:
         merged.update({k: v for k, v in extra.items() if k.lower() != "content-type"})
-    merged["Content-Type"] = "application/json"
+    merged["Content-Type"] = content_type
     return merged
 
 

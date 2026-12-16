@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import html as html_module
 import json
 import mimetypes
@@ -10,6 +11,7 @@ import socket
 import tempfile
 import threading
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
@@ -19,11 +21,12 @@ import uvicorn
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, JSONResponse, Response
-from starlette.routing import Route
+from starlette.routing import Route, WebSocketRoute
 
 if TYPE_CHECKING:
     from starlette.requests import Request
 
+from webcompy.rpc import Procedure, ProcedureRegistry, StreamingProcedure, Subscription
 from webcompy_cli._pyodide_downloader import download_pyodide_wheel
 from webcompy_cli._pyodide_lock import fetch_pyodide_lock, get_pyodide_version
 from webcompy_cli._runtime_downloader import download_runtime_assets
@@ -35,6 +38,102 @@ from webcompy_cli._wheel_builder import (
     make_wheel,
 )
 from webcompy_server._html import _WCP_JS_GATE_SCRIPT, PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_server.rpc._dispatcher import create_dispatcher_app
+from webcompy_server.rpc._ws_endpoint import create_rpc_ws_endpoint
+
+
+@dataclass(frozen=True)
+class _HarnessBinReq:
+    label: str
+    payload: bytes
+
+
+@dataclass(frozen=True)
+class _HarnessBinRes:
+    label: str
+    data: bytes
+    mutable: bytearray
+
+
+@dataclass(frozen=True)
+class _HarnessScalarReq:
+    count: int
+
+
+@dataclass(frozen=True)
+class _HarnessScalarRes:
+    count: int
+
+
+@dataclass(frozen=True)
+class _HarnessBinChunk:
+    seq: int
+    raw: bytes
+
+
+@dataclass(frozen=True)
+class _HarnessCancelCountReq:
+    reset: bool = False
+
+
+@dataclass(frozen=True)
+class _HarnessCancelCountRes:
+    count: int
+
+
+@dataclass(frozen=True)
+class _HarnessSubBinParams:
+    label: str
+    token: bytes
+
+
+def _build_harness_rpc_registry() -> ProcedureRegistry:
+    reg = ProcedureRegistry()
+    harness_echo_bin = Procedure("harness_echo_bin", _HarnessBinReq, _HarnessBinRes)
+    harness_scalar_add = Procedure("harness_scalar_add", _HarnessScalarReq, _HarnessScalarRes)
+    harness_stream_bin = StreamingProcedure("harness_stream_bin", _HarnessScalarReq, _HarnessBinChunk)
+    harness_stream_cancel_count = Procedure(
+        "harness_stream_cancel_count", _HarnessCancelCountReq, _HarnessCancelCountRes
+    )
+    harness_sub_bin = Subscription("harness_sub_bin", _HarnessSubBinParams, _HarnessBinChunk, scope="connection")
+    cancelled_streams = {"count": 0}
+
+    @reg.bind(harness_echo_bin)
+    async def _echo_bin(req: _HarnessBinReq) -> _HarnessBinRes:
+        return _HarnessBinRes(label=req.label, data=req.payload + b"!", mutable=bytearray(b"\xfe\xff"))
+
+    @reg.bind(harness_scalar_add)
+    async def _scalar_add(req: _HarnessScalarReq) -> _HarnessScalarRes:
+        return _HarnessScalarRes(count=req.count + 1)
+
+    @reg.bind(harness_stream_bin)
+    async def _stream_bin(req: _HarnessScalarReq) -> AsyncIterator[_HarnessBinChunk]:
+        yielded = 0
+        try:
+            for idx in range(req.count):
+                yield _HarnessBinChunk(seq=idx, raw=bytes([idx % 256, 0xFE, 0xFF]) * 64)
+                yielded += 1
+                await asyncio.sleep(0.05 if req.count >= 20 else 0)
+        finally:
+            if yielded < req.count:
+                cancelled_streams["count"] += 1
+
+    @reg.bind(harness_stream_cancel_count)
+    async def _cancel_count(req: _HarnessCancelCountReq) -> _HarnessCancelCountRes:
+        count = cancelled_streams["count"]
+        if req.reset:
+            cancelled_streams["count"] = 0
+        return _HarnessCancelCountRes(count=count)
+
+    @reg.bind(harness_sub_bin)
+    async def _sub_bin(req: _HarnessSubBinParams) -> AsyncIterator[_HarnessBinChunk]:
+        yield _HarnessBinChunk(seq=0, raw=req.token + b"\xaa")
+        await asyncio.sleep(0.01)
+        yield _HarnessBinChunk(seq=1, raw=req.token + b"\xbb")
+        await asyncio.sleep(5)
+
+    return reg
+
 
 SUPPLY_MODE_ENV_VAR = "WEBCOMPY_BROWSER_SOURCE"
 RUNTIME_MODE_ENV_VAR = "WEBCOMPY_BROWSER_RUNTIME_MODE"
@@ -459,9 +558,12 @@ async def _boot_harness():
     async def _js_run_one(test_id):
         _sweep_test_containers()
         _reset_applier()
+        head_snap = gate.to_py_json(snap_ref[0]["head_snapshot"])
+        if head_snap is None:
+            head_snap = []
         return await _dispatch_async(
             "harness_run_one",
-            {"test_id": str(test_id), "head_snapshot": snap_ref[0]["head_snapshot"], "snapshot": None},
+            {"test_id": str(test_id), "head_snapshot": head_snap, "snapshot": None},
             True,
         )
 
@@ -887,6 +989,7 @@ def create_harness_app(
     async def send_executor_worker(_request: Request):
         return Response(executor_worker_source, media_type="text/x-python; charset=utf-8")
 
+    rpc_registry = _build_harness_rpc_registry()
     routes = [
         Route(f"/{runtime_prefix}/{{filename:path}}", send_runtime_asset),
         Route("/_webcompy-test/files/{tree}/{path:path}", send_mounted_file),
@@ -894,6 +997,8 @@ def create_harness_app(
         Route("/_webcompy-test/config.json", send_config),
         Route("/_webcompy-test/manifest.json", send_manifest),
         Route("/_webcompy-worker/_wc_executor.py", send_executor_worker),
+        Route("/_webcompy-rpc", create_dispatcher_app(rpc_registry), methods=["POST"]),
+        WebSocketRoute("/_webcompy-rpc", create_rpc_ws_endpoint(rpc_registry)),
         Route("/testharness", send_testharness),
     ]
     if active_runtime_mode == "micropython-worker":

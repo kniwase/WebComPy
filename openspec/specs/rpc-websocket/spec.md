@@ -8,7 +8,7 @@ RPC over WebSocket: `RpcWsClient` runs the typed JSON-RPC machinery from `json-r
 
 ### Requirement: RpcWsClient shall perform JSON-RPC calls over a shared WebSocket
 
-The framework SHALL provide an `RpcWsClient` (importable from `webcompy` and `webcompy.rpc`) that runs JSON-RPC 2.0 over the typed realtime WebSocket layer. `RpcWsClient` SHALL be a transport implementing the `RpcTransport` protocol defined in the `rpc-contracts` capability: RPC calls SHALL be issued through `Procedure` contracts (`await add(client, params)`) via `RpcCall`, which delegates to the `RpcWsClient.call` transport method, multiple `Procedure` calls SHALL be issuable in one round-trip via `batch(*calls: RpcCall, return_exceptions=False)` as a single array text frame reusing the existing batch wire (empty `batch()` is a no-op returning `()` with no I/O), and fire-and-forget notifications SHALL be issuable via `notify(*calls: RpcCall)` as a single array text frame of id-less envelopes (empty `notify()` is a no-op returning `None`). Calls (and batch entries) SHALL send standard request envelopes as text frames and SHALL correlate responses by `id` via an in-flight map; notifications via `notify` SHALL be id-less envelopes sent as a single array frame with no `Future`s and no response; error responses SHALL raise the existing `RpcError` with `code`, `message`, and `data`. The underlying socket SHALL be the shared, reference-counted, auto-reconnecting connection from `websocket-composable`. Calls that are in flight when the connection drops SHALL fail with `RpcError` (they are NOT silently retried); subscriptions SHALL heal via the rejoin protocol instead.
+The framework SHALL provide an `RpcWsClient` (importable from `webcompy` and `webcompy.rpc`) that runs JSON-RPC 2.0 over the typed realtime WebSocket layer. `RpcWsClient` SHALL be a transport implementing the `RpcTransport` protocol defined in the `rpc-contracts` capability: RPC calls SHALL be issued through `Procedure` contracts (`await add(client, params)`) via `RpcCall`, which delegates to the `RpcWsClient.call` transport method, multiple `Procedure` calls SHALL be issuable in one round-trip via `batch(*calls: RpcCall, return_exceptions=False)` as a single JSON array frame (sent as a UTF-8 text frame when zero binary buffers are extracted, or a `WCPB` v1 binary frame when buffers exist; empty `batch()` is a no-op returning `()` with no I/O), and fire-and-forget notifications SHALL be issuable via `notify(*calls: RpcCall)` as a single array frame of id-less envelopes using the same adaptive text/WCPB framing (empty `notify()` is a no-op returning `None`). Calls (and batch entries) SHALL send standard request envelopes as text frames when zero binary buffers exist and `WCPB` v1 binary frames when binary buffers exist, correlating responses by `id` via an in-flight map; notifications via `notify` SHALL be id-less envelopes sent as a single array frame with no `Future`s and no response; error responses SHALL raise the existing `RpcError` with `code`, `message`, and `data`. The underlying socket SHALL be the shared, reference-counted, auto-reconnecting connection from `websocket-composable`. Calls that are in flight when the connection drops SHALL fail with `RpcError` (they are NOT silently retried); subscriptions SHALL heal via the rejoin protocol instead.
 
 #### Scenario: Call round trip
 - **WHEN** `await add(client, AddParams(2, 3))` is issued through an `add = Procedure("add", AddParams, int)` contract over an open connection
@@ -27,7 +27,7 @@ The framework SHALL provide an `RpcWsClient` (importable from `webcompy` and `we
 #### Scenario: Batch over WebSocket
 
 - **WHEN** `c1 = add(client, AddParams(1, 0))` and `c2 = add(client, AddParams(2, 0))` and `await batch(c1, c2)` is issued over an open `RpcWsClient`
-- **THEN** a single array text frame SHALL be sent and the result SHALL be `tuple[int, int]` in input order via `RpcCall` batch
+- **THEN** a single array frame SHALL be sent (text frame when zero binary buffers exist, `WCPB` v1 binary frame when binary buffers exist) and the result SHALL be `tuple[int, int]` in input order via `RpcCall` batch
 
 #### Scenario: Empty batch over WebSocket is a no-op
 
@@ -37,7 +37,7 @@ The framework SHALL provide an `RpcWsClient` (importable from `webcompy` and `we
 #### Scenario: Notify over WebSocket
 
 - **WHEN** `c1 = add(client, AddParams(1, 0))` and `c2 = add(client, AddParams(2, 0))` and `await notify(c1, c2)` is issued over an open `RpcWsClient`
-- **THEN** a single array text frame of id-less envelopes SHALL be sent and `None` SHALL be returned with no response expected
+- **THEN** a single array frame of id-less envelopes SHALL be sent (text frame when zero binary buffers exist, `WCPB` v1 binary frame when binary buffers exist) and `None` SHALL be returned with no response expected
 
 #### Scenario: Empty notify over WebSocket is a no-op
 
@@ -227,3 +227,17 @@ Streaming RPC calls over the WebSocket SHALL be issued through `StreamingProcedu
 - **WHEN** an unauthenticated WebSocket client subscribes to a partitioned `Subscription` and `partition_key()` returns `None` (or `""`), or raises `RpcError`
 - **THEN** `SubscriptionHub` SHALL return a JSON-RPC error response (`-32000` for missing key, or the raised `RpcError` code) for that request id
 - **AND** no source generator SHALL be started and no shared stream SHALL be joined
+
+### Requirement: WebSocket RPC SHALL adaptively send WCPB binary frames for binary payloads with bounded stream backpressure
+
+`RpcWsClient` and `create_rpc_ws_endpoint` (`StreamCallHub`, `SubscriptionHub`) SHALL send UTF-8 JSON text frames when outbound payloads extract zero binary buffers and `WCPB` v1 binary WebSocket frames when one or more binary buffers exist across unary, batch, notify, stream, and subscription frames. Malformed inbound WCPB frames SHALL answer `-32700`, and `StreamCallHub` SHALL bound in-flight outbound stream frames without blocking control frames.
+
+#### Scenario: Adaptive text and WCPB binary framing across WebSocket unary, batch, stream, and subscription operations
+
+- **WHEN** `RpcWsClient` issues a scalar `Procedure` call followed by a binary `Procedure` call, a mixed `batch(...)`, or a `StreamingProcedure` yielding `bytes`-bearing items
+- **THEN** zero-binary frames SHALL be transmitted as text WebSocket frames while binary-bearing requests, responses, and `_webcompy.event` frames SHALL be transmitted as WCPB v1 binary WebSocket frames and decoded without Base64
+
+#### Scenario: Fast binary WebSocket stream applies backpressure and cancels cleanly without starving ping or stream_cancel
+
+- **WHEN** a WebSocket `StreamingProcedure` yields large binary chunks faster than the socket drains and the client sends `_webcompy.ping` or `_webcompy.stream_cancel`
+- **THEN** server-side stream item buffering SHALL remain bounded by the pending-frame limit while `_webcompy.pong` and `_webcompy.stream_cancel` still process and close the generator promptly

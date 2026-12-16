@@ -1153,7 +1153,7 @@ Key: `webcompy_server.rpc._dispatcher:create_dispatcher_app` · Exports: `from w
 
 Return the JSON-RPC dispatcher as a class-based ASGI application.
 
-The returned app is usable directly as an ASGI application or as the endpoint of a Starlette `Route` (which dispatches to class-based ASGI apps verbatim). It serves ordinary JSON-RPC responses as `application/json` and single `"stream": true` calls to streaming procedures as `text/event-stream`.
+The returned app is usable directly as an ASGI application or as the endpoint of a Starlette `Route` (which dispatches to class-based ASGI apps verbatim). It serves ordinary JSON-RPC responses as `application/json` or content-negotiated `application/vnd.webcompy.rpc-frame+bin` when binary buffers are present, and single `"stream": true` calls to streaming procedures as `text/event-stream` or `application/vnd.webcompy.rpc-stream+bin`.
 
 **Args:**
 
@@ -1180,7 +1180,7 @@ Key: `webcompy_server.rpc._ws_endpoint:create_rpc_ws_endpoint` · Exports: `from
 
 Return the JSON-RPC WebSocket endpoint handler for `registry`.
 
-The endpoint accepts a WebSocket, feeds each incoming text frame through the shared transport-neutral dispatch core (`dispatch_payload`) and writes each response back as a text frame via a per-connection send queue (single FIFO path guarantees response → replay → live ordering for subscriptions). Reserved `_webcompy.*` methods are handled here: ping is answered with pong, close closes the socket with code 1011 so the client reconnect loop engages, subscribe/unsubscribe drive the subscription hub, and stream-cancel stops a per-call stream. Single `"stream": true` calls to streaming procedures are answered with a `stream_id` and streamed by the `StreamCallHub`. Starlette is imported lazily so this module stays importable outside a Starlette context.
+The endpoint accepts a WebSocket, feeds each incoming text or `WCPB` binary frame through the shared transport-neutral dispatch core (`dispatch_payload`) and writes each response back as a text or WCPB binary frame via a per-connection send queue (single FIFO path guarantees response → replay → live ordering for subscriptions). Reserved `_webcompy.*` methods are handled here: ping is answered with pong, close closes the socket with code 1011 so the client reconnect loop engages, subscribe/unsubscribe drive the subscription hub, and stream-cancel stops a per-call stream. Single `"stream": true` calls to streaming procedures are answered with a `stream_id` and streamed by the `StreamCallHub`. Starlette is imported lazily so this module stays importable outside a Starlette context.
 
 **Args:**
 
@@ -1191,6 +1191,35 @@ The endpoint accepts a WebSocket, feeds each incoming text frame through the sha
 
 **Returns:** The async Starlette WebSocket endpoint handler for `registry`.
 
+### decode_wcpb
+
+```python
+def decode_wcpb(
+    data: bytes | bytearray | memoryview,
+    *,
+    max_frame_bytes: int = DEFAULT_MAX_WCPB_FRAME_BYTES,
+    max_json_bytes: int = DEFAULT_MAX_WCPB_JSON_BYTES,
+    max_buffers: int = DEFAULT_MAX_WCPB_BUFFERS,
+) -> Any
+```
+
+Key: `webcompy.rpc._binary_codec:decode_wcpb` · Exports: `from webcompy.rpc import decode_wcpb`
+
+Decode a `WCPB` v1 binary frame with fail-closed bounds validation.
+
+**Args:**
+
+- `data`: Raw `WCPB` v1 frame bytes or buffer view.
+- `max_frame_bytes`: Maximum allowed total frame byte length.
+- `max_json_bytes`: Maximum allowed UTF-8 JSON envelope byte length.
+- `max_buffers`: Maximum allowed number of trailing binary buffers.
+
+**Returns:** Rehydrated JSON-RPC payload with `bytes` and `bytearray` leaves restored.
+
+**Raises:**
+
+- `WcpbDecodeError`: If the frame fails header, bounds, JSON, pointer, or buffer validation.
+
 ### dispatch_payload
 
 ```python
@@ -1198,6 +1227,7 @@ async def dispatch_payload(
     payload: Any,
     registry: ProcedureRegistry,
     *,
+    result_encoder: ResultEncoder | None = None,
     entry_executor: EntryExecutor | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]] | None
 ```
@@ -1212,9 +1242,28 @@ Dispatch a parsed JSON-RPC payload (transport-neutral).
 
 - `payload`: Parsed JSON-RPC request object, or a batch array of them.
 - `registry`: Procedure registry resolving method names to handlers.
+- `result_encoder`: Optional encoder replacing `encode_with_meta` for outgoing procedure results.
 - `entry_executor`: Optional per-entry execution wrapper for DI scope and server RPC middleware integration.
 
 **Returns:** The JSON-RPC response object, list of responses, or None if no response.
+
+### encode_wcpb
+
+```python
+def encode_wcpb(rpc_payload: Any) -> bytes
+```
+
+Key: `webcompy.rpc._binary_codec:encode_wcpb` · Exports: `from webcompy.rpc import encode_wcpb`
+
+Encode `rpc_payload` into a `WCPB` v1 binary frame.
+
+Automatically extracts nested `bytes`, `bytearray`, and `memoryview` leaves into sidecar buffers without Base64 expansion. Non-binary leaves must already be JSON-compatible (`encode_with_meta` handles typed RPC values beforehand).
+
+**Args:**
+
+- `rpc_payload`: JSON-RPC request, batch array, response, or stream event object.
+
+**Returns:** Self-delimiting `WCPB` v1 binary frame bytes.
 
 ### notify
 
@@ -1604,7 +1653,7 @@ Key: `webcompy.rpc._contracts:RpcHttpClient` · Exports: `from webcompy.rpc impo
 
 JSON-RPC transport dispatching calls over HTTP.
 
-Streams are delivered over SSE; subscriptions are not supported and always raise `RpcError`.
+Uses content-negotiated `application/json` or `WCPB` v1 binary sidecar frames (`application/vnd.webcompy.rpc-frame+bin`) for calls, notifications, and batches. Streams are delivered over SSE (`text/event-stream`) or length-prefixed `WCPB` v1 binary chunks (`application/vnd.webcompy.rpc-stream+bin`); subscriptions are not supported and always raise `RpcError`.
 
 #### Members
 
@@ -2489,6 +2538,46 @@ The stream sharing scope.
 
 **Returns:** Either `"shared"` or `"connection"`.
 
+### WCPB_FRAME_MEDIA_TYPE
+
+```python
+WCPB_FRAME_MEDIA_TYPE = 'application/vnd.webcompy.rpc-frame+bin'
+```
+
+Key: `webcompy.rpc._binary_codec:WCPB_FRAME_MEDIA_TYPE` · Exports: `from webcompy.rpc import WCPB_FRAME_MEDIA_TYPE`
+
+MIME media type for single/batch WCPB v1 RPC frames.
+
+### WCPB_STREAM_MEDIA_TYPE
+
+```python
+WCPB_STREAM_MEDIA_TYPE = 'application/vnd.webcompy.rpc-stream+bin'
+```
+
+Key: `webcompy.rpc._binary_codec:WCPB_STREAM_MEDIA_TYPE` · Exports: `from webcompy.rpc import WCPB_STREAM_MEDIA_TYPE`
+
+MIME media type for length-prefixed WCPB v1 streaming responses.
+
+### WcpbDecodeError
+
+```python
+class WcpbDecodeError(WebComPyException):
+    def __init__(self, message: str = '', *, frames: tuple[Any, ...] = ()) -> None
+```
+
+Key: `webcompy.rpc._binary_codec:WcpbDecodeError` · Exports: `from webcompy.rpc import WcpbDecodeError`
+
+Raised when a WCPB binary frame or stream chunk fails structural or bounds validation.
+
+**Args:**
+
+- `message`: Error description.
+- `frames`: Decoded stream frames preceding the failure within the same chunk.
+
+**Attributes:**
+
+- `frames`: Decoded stream frames preceding the failure within the same chunk.
+
 ## Hydration & State Transfer
 
 ### apply_transfer_meta
@@ -3016,6 +3105,49 @@ Request a pooled peer channel to `worker` via the host broker.
 - `worker`: Worker descriptor identifying target identity and config.
 
 **Returns:** Connected `WorkerConnection` directly linked to `worker`.
+
+### ByteFetchStream
+
+```python
+class ByteFetchStream(ABC):
+    def __init__(self, status_code: int, headers: dict[str, str], ok: bool) -> None
+```
+
+Key: `webcompy.ports._fetch:ByteFetchStream` · Exports: `from webcompy.ports import ByteFetchStream`
+
+A binary streaming HTTP response.
+
+Metadata (`status_code`, `headers`, `ok`) is available immediately after the request is opened, without consuming the response body. Iteration yields raw `bytes` chunks without UTF-8 decoding. `close()` and `aclose()` abort the underlying request, are idempotent, and finish in-flight iteration without yielding further chunks.
+
+**Args:**
+
+- `status_code`: HTTP status code of the streamed response.
+- `headers`: Response headers.
+- `ok`: Whether the response status code indicates success.
+
+**Attributes:**
+
+- `status_code`: HTTP status code of the streamed response.
+- `headers`: Response headers.
+- `ok`: Whether the response status code indicates success.
+
+#### Members
+
+**`aclose`** (async_method)
+
+```python
+async def aclose(self) -> None
+```
+
+Asynchronous counterpart of `close()`.
+
+**`close`** (method)
+
+```python
+def close(self) -> None
+```
+
+Abort the underlying request and mark the stream closed.
 
 ### COOKIE_PORT_KEY
 
@@ -4018,7 +4150,7 @@ Key: `webcompy.ports._middleware:FetchNext` · Exports: `from webcompy.ports imp
 
 Invokes the next middleware layer or the terminal dispatch.
 
-Calling with only `request` proceeds normally. Supplying `response` short-circuits every remaining layer and the inner port: the supplied object becomes the result of the operation without any network access. On the streaming path the supplied object is a `FetchStream` whose metadata is already committed.
+Calling with only `request` proceeds normally. Supplying `response` short-circuits every remaining layer and the inner port: the supplied object becomes the result of the operation without any network access. On the streaming path the supplied object is a `FetchStream` or `ByteFetchStream` whose metadata is already committed.
 
 ### FetchPort
 
@@ -4095,6 +4227,30 @@ Open a streaming HTTP request.
 - `body`: Optional request body as text or bytes.
 
 **Returns:** A `FetchStream` with response metadata and an async iterator of body text chunks.
+
+**`stream_bytes`** (async_method)
+
+```python
+async def stream_bytes(
+    self,
+    url: str,
+    *,
+    method: str = 'GET',
+    headers: dict[str, str] | None = None,
+    body: str | bytes | None = None,
+) -> ByteFetchStream
+```
+
+Open a binary streaming HTTP request.
+
+**Args:**
+
+- `url`: Target URL.
+- `method`: HTTP method (default `"GET"`).
+- `headers`: Optional request headers.
+- `body`: Optional request body as text or bytes.
+
+**Returns:** A `ByteFetchStream` with response metadata and an async iterator of raw `bytes` chunks.
 
 ### FetchRequest
 
@@ -7936,6 +8092,30 @@ Return whether `url` targets the same site.
 
 **Returns:** `True` for relative URLs starting with `/` or `.`.
 
+**`stream_bytes`** (async_method)
+
+```python
+async def stream_bytes(
+    self,
+    url: str,
+    *,
+    method: str = 'GET',
+    headers: dict[str, str] | None = None,
+    body: str | bytes | None = None,
+) -> ByteFetchStream
+```
+
+Open an incremental binary streaming request via `httpx`.
+
+**Args:**
+
+- `url`: Target URL.
+- `method`: HTTP method.
+- `headers`: Optional request headers.
+- `body`: Optional request body as text or bytes.
+
+**Returns:** A `ByteFetchStream` yielding raw `bytes` chunks.
+
 ### ServerFFIPort
 
 ```python
@@ -8560,7 +8740,7 @@ def open(
     protocols: tuple[str, ...] = (),
     on_open: Callable[[], None],
     on_message: Callable[[str], None],
-    on_binary: Callable[[], None],
+    on_binary: Callable[[bytes], None] | Callable[[], None],
     on_error: Callable[[], None],
     on_close: Callable[[int, str, bool], None],
 ) -> WebSocketConnection
@@ -9338,7 +9518,7 @@ Key: `webcompy.ports._websocket:WebSocketConnection` · Exports: `from webcompy.
 
 Handle for an open WebSocket connection.
 
-Implementations wrap a single native (or fake) socket and expose the send and close operations. `send` writes one text frame; `close` closes the socket and removes its listeners. The port has no component knowledge.
+Implementations wrap a single native (or fake) socket and expose the send and close operations. `send` writes one text or binary frame; `close` closes the socket and removes its listeners. The port has no component knowledge.
 
 #### Members
 
@@ -9353,14 +9533,14 @@ Close the connection and remove its listeners.
 **`send`** (method)
 
 ```python
-def send(self, data: str) -> None
+def send(self, data: str | bytes) -> None
 ```
 
-Send one text frame.
+Send one text or binary frame.
 
 **Args:**
 
-- `data`: Text payload of the frame to send.
+- `data`: Text (`str`) or binary (`bytes`) payload of the frame to send.
 
 ### WebSocketPort
 
@@ -9386,7 +9566,7 @@ def open(
     protocols: tuple[str, ...] = (),
     on_open: Callable[[], None],
     on_message: Callable[[str], None],
-    on_binary: Callable[[], None],
+    on_binary: Callable[[bytes], None] | Callable[[], None],
     on_error: Callable[[], None],
     on_close: Callable[[int, str, bool], None],
 ) -> WebSocketConnection

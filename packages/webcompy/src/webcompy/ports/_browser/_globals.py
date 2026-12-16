@@ -100,8 +100,8 @@ def _resolve_web_globals(
 
     Returns:
         An object exposing native Web APIs (``fetch``, ``Headers``,
-        ``AbortController``, ``TextDecoder``, ``WebSocket``, ``EventSource``,
-        and ``pyscript.ffi``).
+        ``AbortController``, ``TextDecoder``, ``Uint8Array``, ``WebSocket``,
+        ``EventSource``, and ``pyscript.ffi``).
 
     Raises:
         WebComPyException: If called outside both PyScript main thread and
@@ -136,6 +136,7 @@ def _resolve_web_globals(
             Headers=js_mod.Headers,
             AbortController=js_mod.AbortController,
             TextDecoder=js_mod.TextDecoder,
+            Uint8Array=getattr(js_mod, "Uint8Array", None),
             WebSocket=getattr(js_mod, "WebSocket", None),
             EventSource=getattr(js_mod, "EventSource", None),
             location=getattr(js_mod, "location", None),

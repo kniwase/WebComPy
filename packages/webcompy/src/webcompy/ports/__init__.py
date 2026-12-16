@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from webcompy.ports._dom import BoundingClientRect, DOMNode, DOMNodeList, DOMPort
     from webcompy.ports._download import DownloadPort
     from webcompy.ports._event_source import EventSourcePort
-    from webcompy.ports._fetch import FetchPort, FetchStream, Response
+    from webcompy.ports._fetch import ByteFetchStream, FetchPort, FetchStream, Response
     from webcompy.ports._ffi import FFIPort
     from webcompy.ports._file import FilePort
     from webcompy.ports._history import HistoryPort
@@ -83,6 +83,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "AsyncSchedulerPort": ("._async_scheduler", "AsyncSchedulerPort"),
     "BlobUrlPort": ("._blob_url", "BlobUrlPort"),
     "BoundingClientRect": ("._dom", "BoundingClientRect"),
+    "ByteFetchStream": ("._fetch", "ByteFetchStream"),
     "CookiePort": ("._cookie", "CookiePort"),
     "CustomElementPort": ("._custom_element", "CustomElementPort"),
     "DOMNode": ("._dom", "DOMNode"),
@@ -162,6 +163,7 @@ __all__ = [
     "AsyncSchedulerPort",
     "BlobUrlPort",
     "BoundingClientRect",
+    "ByteFetchStream",
     "CookiePort",
     "CustomElementPort",
     "DOMNode",

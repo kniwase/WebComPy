@@ -446,5 +446,20 @@ class TestCustomTypeHandlers:
 
         assert result == {"data": b"hello", "x": 2}
 
+    def test_encode_and_decode_bytearray_and_memoryview(self):
+        payload = {"mutable": bytearray(b"\x00\xfe\xff"), "view": memoryview(b"mv-data")}
+        json_data, meta = encode_with_meta(payload)
+
+        assert meta == {"/mutable": "bytearray", "/view": "bytes"}
+        restored = apply_transfer_meta(json_data, meta, strict=True)
+        assert isinstance(restored["mutable"], bytearray)
+        assert restored["mutable"] == bytearray(b"\x00\xfe\xff")
+        assert isinstance(restored["view"], bytes)
+        assert restored["view"] == b"mv-data"
+
+    def test_apply_transfer_meta_bytearray_requires_str(self):
+        with pytest.raises(ValueError, match="Failed to decode value for transfer meta tag 'bytearray'"):
+            apply_transfer_meta({"mutable": 123}, {"/mutable": "bytearray"}, strict=True)
+
 
 # browser-dualrun: skip
