@@ -141,19 +141,21 @@ _VALID_RUNTIME_MODES: tuple[str, ...] = ("pyodide", "micropython-worker")
 _HARNESS_MPY_WHEEL_FILENAME = "webcompy_mpy-0+harness.zip"
 BROWSER_TEST_DIR = "tests/browser"
 _HARNESS_WHEEL_VERSION = "0+harness"
-_HARNESS_PYODIDE_PACKAGES: tuple[str, ...] = ("micropip", "httpx", "starlette", "anyio")
+_HARNESS_PYODIDE_PACKAGES: tuple[str, ...] = ("micropip", "httpx", "starlette", "anyio", "sqlite3")
 _WC_SRC_MOUNT_ROOT = "/home/pyodide/_wc_src"
 _TESTS_MOUNT_PARENT = "/home/pyodide"
 _FRAMEWORK_TREES: dict[str, str] = {
     "webcompy": "packages/webcompy/src/webcompy",
     "webcompy_testing": "packages/webcompy-testing/src/webcompy_testing",
     "webcompy_server": "packages/webcompy-server/src/webcompy_server",
+    "webcompy_data": "packages/webcompy-data/src/webcompy_data",
 }
 _MOUNTED_TREE_BASES: dict[str, str] = {
     "tests": "tests",
     "webcompy": "packages/webcompy/src",
     "webcompy_testing": "packages/webcompy-testing/src",
     "webcompy_server": "packages/webcompy-server/src",
+    "webcompy_data": "packages/webcompy-data/src",
 }
 _BOOT_TIMEOUT_SECONDS = 30.0
 
@@ -684,9 +686,10 @@ def _asset_media_type(filename: str) -> str:
 
 
 def _build_harness_wheels() -> dict[str, bytes]:
-    """Build the three framework wheels and read their bytes into memory."""
+    """Build the framework wheels and read their bytes into memory."""
     testing_pkg = Path(import_module("webcompy_testing").__file__).parent  # type: ignore[arg-type]
     server_pkg = Path(import_module("webcompy_server").__file__).parent  # type: ignore[arg-type]
+    data_pkg = Path(import_module("webcompy_data").__file__).parent  # type: ignore[arg-type]
     wheels: dict[str, bytes] = {}
     with tempfile.TemporaryDirectory() as tmp:
         dest = Path(tmp)
@@ -694,6 +697,7 @@ def _build_harness_wheels() -> dict[str, bytes]:
             make_browser_webcompy_wheel(get_webcompy_packge_dir(), dest, _HARNESS_WHEEL_VERSION),
             make_wheel("webcompy_testing", testing_pkg, dest, _HARNESS_WHEEL_VERSION),
             make_wheel("webcompy_server", server_pkg, dest, _HARNESS_WHEEL_VERSION),
+            make_wheel("webcompy_data", data_pkg, dest, _HARNESS_WHEEL_VERSION),
         ]
         for wheel_path in built:
             wheels[wheel_path.name] = wheel_path.read_bytes()

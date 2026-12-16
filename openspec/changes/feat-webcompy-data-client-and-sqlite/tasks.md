@@ -27,9 +27,9 @@
 
 ## 5. `TableSyncSpec` (`replace` & `upsert`), Layer 3/4 Test Harnesses & Dual-Mode Browser Tests (`sync.py`, `testing.py`)
 
-- [ ] 5.1 Implement `TableSyncSpec`, `SyncEngine`, `SqliteWorkerConnection.bind_table_sync`, and `use_table_sync` in `sync.py` and `hooks.py` supporting atomic `mode="replace"` and watermark `mode="upsert"` (`_webcompy_sync_meta` cursor tracking + tombstones inside `BEGIN IMMEDIATE ... COMMIT` + `flush()` + `ClientQueryCache.invalidate`).
-- [ ] 5.2 Implement Layer 3 `FakeQueryClient` (`FakeDataSource`) and Layer 4 `SqliteTestHarness` (`build_seed_bytes`, `<1ms` between-test `deserialize()` reset, and `dump_to()` failure `.db` artifact export) in `testing.py`.
-- [ ] 5.3 Add `TestRenderer` component tests (with both `FakeQueryClient` and `InProcessWorkerPort` + `SqliteWorkerConnection`) and dual-mode (`pyodide` and `micropython-worker`) real Chromium browser tests verifying `SqliteWorkerConnection` persistence across reloads, `TableSyncSpec` `replace`/`upsert`, `.db` export/import with `webcompy.files`, and `WorkerPoolExecutor` parallel P2P access.
+- [x] 5.1 Implement `TableSyncSpec`, `SyncEngine`, `SqliteWorkerConnection.bind_table_sync`, and `use_table_sync` in `sync.py` and `hooks.py` supporting atomic `mode="replace"` and watermark `mode="upsert"` (`_webcompy_sync_meta` cursor tracking + tombstones inside `BEGIN IMMEDIATE ... COMMIT` + `flush()` + `ClientQueryCache.invalidate`).
+- [x] 5.2 Implement Layer 3 `FakeQueryClient` (`FakeDataSource`) and Layer 4 `SqliteTestHarness` (`build_seed_bytes`, `<1ms` between-test `deserialize()` reset, and `dump_to()` failure `.db` artifact export) in `testing.py`.
+- [x] 5.3 Add `TestRenderer` component tests (with both `FakeQueryClient` and `InProcessWorkerPort` + `SqliteWorkerConnection`) and dual-mode (`pyodide` and `micropython-worker`) real Chromium browser tests verifying `SqliteWorkerConnection` persistence across reloads, `TableSyncSpec` `replace`/`upsert`, `.db` export/import with `webcompy.files`, and `WorkerPoolExecutor` parallel P2P access.
 
 ## 6. Documentation, Spec Index Sync & Quality Verification
 

@@ -608,11 +608,138 @@ def use_streaming_query[P, Chunk](
     )
 
 
+class TableSyncResult:
+    """Reactive table synchronization handle returned by :func:`use_table_sync`.
+
+    Args:
+        state: Reactive :class:`~webcompy.aio.AsyncState` signal.
+        cursor: Reactive signal holding the latest watermark cursor or ``None``.
+        error: Reactive signal holding the latest sync exception or ``None``.
+        last_batches: Reactive signal holding the last applied batch count.
+        sync_fn: Async callable triggering a synchronization pass.
+
+    Attributes:
+        state: Reactive :class:`~webcompy.aio.AsyncState` signal.
+        cursor: Reactive signal holding the latest watermark cursor or ``None``.
+        error: Reactive signal holding the latest sync exception or ``None``.
+        last_batches: Reactive signal holding the last applied batch count.
+        is_syncing: Computed boolean signal, ``True`` while a sync is running.
+
+    """
+
+    def __init__(
+        self,
+        *,
+        state: Signal[AsyncState],
+        cursor: Signal[str | None],
+        error: Signal[Exception | None],
+        last_batches: Signal[int],
+        sync_fn: Callable[[], Awaitable[Any]],
+    ) -> None:
+        self.state = state
+        self.cursor = cursor
+        self.error = error
+        self.last_batches = last_batches
+        self.is_syncing: Computed[bool] = Computed(lambda: self.state.value == AsyncState.LOADING)
+        self._sync_fn = sync_fn
+
+    async def sync(self) -> Any:
+        """Execute a synchronization pass and update reactive status signals.
+
+        Returns:
+            The :class:`~webcompy_data.SyncRunResult` produced by ``SyncEngine``.
+
+        """
+        return await self._sync_fn()
+
+
+def use_table_sync(
+    spec: Any,
+    *,
+    server_source: str = "server",
+    local_source: str = "local",
+    immediate: bool = True,
+) -> TableSyncResult:
+    """Bind a :class:`~webcompy_data.TableSyncSpec` to reactive component signals.
+
+    Pulls datasets from ``server_source`` into ``local_source`` via
+    :class:`~webcompy_data.SyncEngine`, flushes local durability, and
+    invalidates declared cache tags. Cancels pending updates cleanly on
+    component destruction.
+
+    Args:
+        spec: :class:`~webcompy_data.TableSyncSpec` describing the dataset sync.
+        server_source: Logical DI name of the server :class:`DataSource`.
+            Defaults to ``"server"``.
+        local_source: Logical DI name of the local :class:`DataSource`.
+            Defaults to ``"local"``.
+        immediate: Whether to schedule an initial sync pass during setup.
+            Defaults to ``True``.
+
+    Returns:
+        A reactive :class:`TableSyncResult` handle.
+
+    """
+    from webcompy_data.sync import SyncEngine
+
+    cache = get_query_cache()
+    server_ds = inject_data_source(server_source)
+    local_ds = inject_data_source(local_source)
+    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+    engine = SyncEngine(server_source=server_ds, local_source=local_ds, cache=cache)
+
+    state_sig: Signal[AsyncState] = Signal(AsyncState.PENDING)
+    cursor_sig: Signal[str | None] = Signal(None)
+    error_sig: Signal[Exception | None] = Signal(None)
+    last_batches_sig: Signal[int] = Signal(0)
+    disposed = False
+
+    async def _run_sync() -> Any:
+        if disposed:
+            return None
+        state_sig.value = AsyncState.LOADING
+        error_sig.value = None
+        try:
+            res = await engine.sync(spec)
+        except Exception as err:
+            if not disposed:
+                error_sig.value = err
+                state_sig.value = AsyncState.ERROR
+            raise
+        if not disposed:
+            cursor_sig.value = res.cursor
+            last_batches_sig.value = res.batches_applied
+            state_sig.value = AsyncState.SUCCESS
+        return res
+
+    def _cleanup() -> None:
+        nonlocal disposed
+        disposed = True
+
+    _register_before_destroy_chained(_cleanup)
+
+    if immediate:
+        if scheduler is not None:
+            scheduler.schedule(_run_sync(), render=False)
+        else:
+            _schedule_coro(_run_sync(), render=False)
+
+    return TableSyncResult(
+        state=state_sig,
+        cursor=cursor_sig,
+        error=error_sig,
+        last_batches=last_batches_sig,
+        sync_fn=_run_sync,
+    )
+
+
 __all__ = [
     "MutationResult",
     "QueryResult",
     "StreamingQueryResult",
+    "TableSyncResult",
     "use_mutation",
     "use_query",
     "use_streaming_query",
+    "use_table_sync",
 ]

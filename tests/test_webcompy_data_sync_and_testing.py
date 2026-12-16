@@ -1,0 +1,311 @@
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from webcompy.components import ComponentContext, define_component
+from webcompy.di import DIScope
+from webcompy.elements import html
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcError
+from webcompy.worker import WebWorker
+from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
+from webcompy_data import (
+    MutationContract,
+    QueryContract,
+    SqliteWorkerConnection,
+    SyncEngine,
+    TableSyncSpec,
+    WorkerDataSource,
+    provide_data_source,
+    use_query,
+    use_table_sync,
+)
+from webcompy_data.testing import FakeQueryClient, SqliteTestHarness, build_seed_bytes
+from webcompy_testing import FakeIndexedDBPort, TestRenderer
+
+
+@dataclass(frozen=True)
+class CursorParams:
+    cursor: str | None = None
+
+
+@dataclass(frozen=True)
+class ProductRow:
+    id: int
+    name: str
+    price: int
+
+
+@dataclass(frozen=True)
+class ProductBatch:
+    rows: list[ProductRow]
+    deleted_ids: list[int]
+    cursor: str
+
+
+@dataclass(frozen=True)
+class SyncAck:
+    applied: int = 0
+    cursor: str | None = None
+
+
+@dataclass(frozen=True)
+class EmptyParams:
+    pass
+
+
+@dataclass(frozen=True)
+class ProductList:
+    items: list[ProductRow]
+
+
+@dataclass(frozen=True)
+class AddProductParams:
+    id: int
+    name: str
+    price: int
+
+
+FETCH_DELTA = QueryContract("products.delta", CursorParams, ProductBatch)
+APPLY_SYNC = MutationContract("products.apply_sync", ProductBatch, SyncAck)
+LIST_LOCAL_PRODUCTS = QueryContract("products.local_list", EmptyParams, ProductList, tags=("products",))
+ADD_LOCAL_PRODUCT = MutationContract("products.local_add", AddProductParams, SyncAck, invalidates_tags=("products",))
+
+_PRODUCTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    price INTEGER NOT NULL
+);
+"""
+
+
+class TestTableSyncAndHarnesses:
+    @pytest.mark.asyncio
+    async def test_layer3_fake_query_client_with_test_renderer(self) -> None:
+        fake = FakeQueryClient(name="default")
+        fake.on_query(LIST_LOCAL_PRODUCTS, ProductList(items=[ProductRow(1, "Pen", 100)]))
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def ProductView(context: ComponentContext[None]):
+            provide_data_source(fake)
+            q = use_query(LIST_LOCAL_PRODUCTS, EmptyParams())
+            holder["q"] = q
+            return html.DIV({}, "products")
+
+        with TestRenderer.render(ProductView):
+            assert holder["q"].data.value == ProductList(items=[ProductRow(1, "Pen", 100)])
+            assert len(fake.calls) == 1
+            assert fake.calls[0].contract_name == LIST_LOCAL_PRODUCTS.name
+
+    @pytest.mark.asyncio
+    async def test_watermark_upsert_sync_tombstones_rollback_and_cache_invalidation(self) -> None:
+        idb = FakeIndexedDBPort()
+        db_worker = WebWorker("sync-products-db")
+        db_conn = SqliteWorkerConnection(
+            db_worker,
+            storage_key="sync-products.db",
+            schema_sql=_PRODUCTS_SCHEMA,
+            durability="debounced",
+            debounce_ms=5000,
+        )
+        db_conn.bind_table_sync(
+            APPLY_SYNC,
+            dataset="products",
+            table="products",
+            columns=("id", "name", "price"),
+            mode="upsert",
+            primary_key="id",
+            result_factory=lambda count, cursor: SyncAck(applied=count, cursor=cursor),
+        )
+
+        @db_conn.bind_query(LIST_LOCAL_PRODUCTS)
+        def _list_local(conn: Any, _params: EmptyParams) -> ProductList:
+            rows = conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+            return ProductList(items=[ProductRow(int(r[0]), str(r[1]), int(r[2])) for r in rows])
+
+        server_fake = FakeQueryClient(name="server")
+        batches = {
+            None: ProductBatch(
+                rows=[ProductRow(1, "Alpha", 10), ProductRow(2, "Beta", 20)],
+                deleted_ids=[],
+                cursor="c1",
+            ),
+            "c1": ProductBatch(
+                rows=[ProductRow(2, "Beta-v2", 25), ProductRow(3, "Gamma", 30)],
+                deleted_ids=[1],
+                cursor="c2",
+            ),
+        }
+        server_fake.on_query(FETCH_DELTA, lambda p: batches[p.cursor])
+
+        spec = TableSyncSpec(
+            dataset="products",
+            query=FETCH_DELTA,
+            apply_worker_mutation=APPLY_SYNC,
+            mode="upsert",
+            params_factory=lambda cursor: CursorParams(cursor=cursor),
+            invalidates_tags=("products",),
+        )
+
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def SyncScreen(context: ComponentContext[None]):
+            provide_data_source(server_fake, name="server")
+            provide_data_source(WorkerDataSource(db_worker, name="local", pin=True), name="local")
+            sync_handle = use_table_sync(spec, server_source="server", local_source="local", immediate=False)
+            local_q = use_query(LIST_LOCAL_PRODUCTS, EmptyParams(), source="local")
+            holder["sync"] = sync_handle
+            holder["q"] = local_q
+            return html.DIV({}, "sync")
+
+        with TestRenderer.render(SyncScreen, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
+            r.worker_port.register(db_worker)
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            with r._scope:
+                res1 = await holder["sync"].sync()
+            await scheduler.await_pending()
+            assert res1.cursor == "c1"
+            assert holder["q"].data.value == ProductList(items=[ProductRow(1, "Alpha", 10), ProductRow(2, "Beta", 20)])
+            assert await idb.get("sync-products.db") is not None
+
+            with r._scope:
+                res2 = await holder["sync"].sync()
+            await scheduler.await_pending()
+            assert res2.cursor == "c2"
+            assert holder["q"].data.value == ProductList(
+                items=[ProductRow(2, "Beta-v2", 25), ProductRow(3, "Gamma", 30)]
+            )
+            assert await db_conn.get_sync_cursor("products") == "c2"
+
+        db_conn.close()
+
+    @pytest.mark.asyncio
+    async def test_replace_mode_and_mid_sync_rollback_preserves_previous_cursor(self) -> None:
+        idb = FakeIndexedDBPort()
+        db_worker = WebWorker("sync-replace-db")
+        db_conn = SqliteWorkerConnection(db_worker, storage_key="sync-replace.db", schema_sql=_PRODUCTS_SCHEMA)
+        db_conn.bind_table_sync(
+            APPLY_SYNC,
+            dataset="products",
+            table="products",
+            columns=("id", "name", "price"),
+            mode="replace",
+            result_factory=lambda count, cursor: SyncAck(applied=count, cursor=cursor),
+        )
+
+        @db_conn.bind_query(LIST_LOCAL_PRODUCTS)
+        def _list_local(conn: Any, _params: EmptyParams) -> ProductList:
+            rows = conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+            return ProductList(items=[ProductRow(int(r[0]), str(r[1]), int(r[2])) for r in rows])
+
+        server_fake = FakeQueryClient(name="server")
+        server_fake.on_query(
+            FETCH_DELTA,
+            ProductBatch(rows=[ProductRow(10, "Only", 99)], deleted_ids=[], cursor="snap-1"),
+        )
+        spec = TableSyncSpec(
+            dataset="products",
+            query=FETCH_DELTA,
+            apply_worker_mutation=APPLY_SYNC,
+            mode="replace",
+            params_factory=lambda c: CursorParams(cursor=c),
+            invalidates_tags=("products",),
+        )
+
+        @define_component()
+        def ReplaceHost(context: ComponentContext[None]):
+            return html.DIV({}, "host")
+
+        with TestRenderer.render(ReplaceHost, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
+            r.worker_port.register(db_worker)
+            local_ds = WorkerDataSource(db_worker, name="local", pin=True)
+            with r._scope:
+                provide_data_source(server_fake, name="server")
+                provide_data_source(local_ds, name="local")
+                engine = SyncEngine()
+                res = await engine.sync(spec)
+                assert res.cursor == "snap-1"
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())) == ProductList(
+                    items=[ProductRow(10, "Only", 99)]
+                )
+
+                bad_batch = ProductBatch(
+                    rows=[ProductRow(10, "Dup", 1), ProductRow(10, "Dup2", 2)], deleted_ids=[], cursor="snap-2"
+                )
+                server_fake.on_query(FETCH_DELTA, bad_batch)
+                with pytest.raises(RpcError):
+                    await engine.sync(spec)
+
+                assert await db_conn.get_sync_cursor("products") == "snap-1"
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())) == ProductList(
+                    items=[ProductRow(10, "Only", 99)]
+                )
+
+        db_conn.close()
+
+    @pytest.mark.asyncio
+    async def test_sqlite_test_harness_reset_and_dump_to(self, tmp_path: Path) -> None:
+        seed_bytes = build_seed_bytes(
+            _PRODUCTS_SCHEMA,
+            lambda conn: conn.execute("INSERT INTO products (id, name, price) VALUES (1, 'SeedItem', 50)"),
+        )
+        db_worker = WebWorker("harness-db")
+        db_conn = SqliteWorkerConnection(db_worker, storage_key="harness.db", schema_sql=_PRODUCTS_SCHEMA)
+
+        @db_conn.bind_mutation(ADD_LOCAL_PRODUCT)
+        def _add(conn: Any, params: AddProductParams) -> SyncAck:
+            conn.execute(
+                "INSERT INTO products (id, name, price) VALUES (?, ?, ?)", (params.id, params.name, params.price)
+            )
+            return SyncAck(applied=1)
+
+        @db_conn.bind_query(LIST_LOCAL_PRODUCTS)
+        def _list(conn: Any, _params: EmptyParams) -> ProductList:
+            rows = conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+            return ProductList(items=[ProductRow(int(r[0]), str(r[1]), int(r[2])) for r in rows])
+
+        @define_component()
+        def HarnessHost(context: ComponentContext[None]):
+            return html.DIV({}, "host")
+
+        with TestRenderer.render(HarnessHost) as r:
+            r.worker_port.register(db_worker)
+            local_ds = WorkerDataSource(db_worker, name="local", pin=True)
+            harness = SqliteTestHarness(local_ds, seed_bytes)
+            with r._scope:
+                provide_data_source(local_ds, name="local")
+                await harness.reset()
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())) == ProductList(
+                    items=[ProductRow(1, "SeedItem", 50)]
+                )
+
+                await local_ds.call_mutation(ADD_LOCAL_PRODUCT, AddProductParams(2, "Mutated", 99))
+                dump_path = await harness.dump_to(tmp_path / "failed.db")
+                assert dump_path.is_file()
+                check_conn = sqlite3.connect(dump_path)
+                try:
+                    dumped_rows = check_conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+                    assert dumped_rows == [(1, "SeedItem", 50), (2, "Mutated", 99)]
+                finally:
+                    check_conn.close()
+
+                await harness.reset()
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())) == ProductList(
+                    items=[ProductRow(1, "SeedItem", 50)]
+                )
+
+        db_conn.close()
+
+    def test_dependency_resolver_classifies_webcompy_data_as_local_pure_python(self) -> None:
+        classified, _unresolved, _warnings = classify_dependencies(["webcompy-data"], {"packages": {}})
+        by_name = {d.name: d for d in classified}
+        assert "webcompy-data" in by_name
+        assert by_name["webcompy-data"].kind == PackageKind.LOCAL_PURE_PYTHON

@@ -7,9 +7,11 @@ import contextlib
 import dataclasses
 import inspect
 import os
+import re
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from webcompy.aio._aio import _aio_run_task
@@ -19,6 +21,13 @@ from webcompy.rpc import Procedure
 from webcompy.worker import WebWorker, leaf_worker_guard
 from webcompy_data.contracts import INTERNAL_CONTROL_PREFIX, MutationContract, QueryContract
 from webcompy_data.datasource import _ControlAckResult, _ControlEmptyParams
+from webcompy_data.sync import (
+    _GET_SYNC_CURSOR_PROC,
+    SYNC_META_TABLE_SQL,
+    SyncMode,
+    _GetSyncCursorParams,
+    _GetSyncCursorResult,
+)
 
 if TYPE_CHECKING:
     import sqlite3
@@ -295,10 +304,15 @@ class SqliteWorkerConnection:
             await self.reset_seed(params.data, persist=params.persist)
             return _ControlAckResult(ok=True)
 
+        async def _handle_get_sync_cursor(params: _GetSyncCursorParams) -> _GetSyncCursorResult:
+            cursor = await self.get_sync_cursor(params.dataset)
+            return _GetSyncCursorResult(cursor=cursor)
+
         self._worker.bind(_FLUSH_PROC, _handle_flush)
         self._worker.bind(_EXPORT_DB_PROC, _handle_export)
         self._worker.bind(_IMPORT_DB_PROC, _handle_import)
         self._worker.bind(_RESET_SEED_PROC, _handle_reset_seed)
+        self._worker.bind(_GET_SYNC_CURSOR_PROC, _handle_get_sync_cursor)
 
     async def _ensure_open_locked(self) -> sqlite3.Connection:
         if self._conn is not None:
@@ -501,10 +515,12 @@ class SqliteWorkerConnection:
     async def flush(self) -> None:
         """Cancel any pending debounce timer and await full IndexedDB persistence."""
         if self._debounce_task is not None and not self._debounce_task.done():
-            self._debounce_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._debounce_task
+            task = self._debounce_task
             self._debounce_task = None
+            task.cancel()
+            if inspect.isawaitable(task):
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         async with self._get_conn_lock():
             conn = await self._ensure_open_locked()
             if self._latest_snapshot is None:
@@ -597,6 +613,145 @@ class SqliteWorkerConnection:
 
         if persist:
             await self._persist_latest_coalesced(target_gen)
+
+    async def get_sync_cursor(self, dataset: str) -> str | None:
+        """Read the persisted watermark cursor for ``dataset`` from ``_webcompy_sync_meta``.
+
+        Args:
+            dataset: Logical dataset name.
+
+        Returns:
+            The stored cursor string, or ``None`` if the dataset has not synced
+            yet.
+
+        """
+        async with self._get_conn_lock():
+            conn = await self._ensure_open_locked()
+            table_exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_webcompy_sync_meta'"
+            ).fetchone()
+            if table_exists is None:
+                return None
+            row = conn.execute("SELECT cursor FROM _webcompy_sync_meta WHERE dataset = ?", (dataset,)).fetchone()
+            return str(row[0]) if row is not None else None
+
+    def bind_table_sync(
+        self,
+        contract: MutationContract[P, R],
+        *,
+        dataset: str,
+        table: str,
+        columns: Sequence[str],
+        mode: SyncMode = "replace",
+        primary_key: str = "id",
+        rows_getter: Callable[[P], Sequence[Any]] | None = None,
+        tombstones_getter: Callable[[P], Sequence[Any]] | None = None,
+        cursor_getter: Callable[[P], str | None] | None = None,
+        result_factory: Callable[[int, str | None], R] | None = None,
+        durability: DurabilityMode = "debounced",
+    ) -> None:
+        """Bind an atomic ``replace`` or watermark ``upsert`` table-sync mutation handler.
+
+        Auto-creates ``_webcompy_sync_meta(dataset, cursor, synced_at)`` and
+        executes row updates, tombstone deletions, and cursor advancement inside
+        one ``BEGIN IMMEDIATE ... COMMIT`` transaction.
+
+        Args:
+            contract: Local :class:`MutationContract` receiving sync batches.
+            dataset: Logical dataset identifier stored in
+                ``_webcompy_sync_meta``.
+            table: Target SQLite table name (must be a valid SQL identifier).
+            columns: Ordered column names written for each row.
+            mode: ``"replace"`` (default) or ``"upsert"``.
+            primary_key: Primary key column name used for ``ON CONFLICT`` and
+                tombstone deletes in ``mode="upsert"``. Defaults to ``"id"``.
+            rows_getter: Optional callable extracting rows from ``params``.
+                Defaults to reading ``params.rows``.
+            tombstones_getter: Optional callable extracting deleted primary keys
+                from ``params``. Defaults to reading ``params.deleted_ids`` if
+                present.
+            cursor_getter: Optional callable extracting the watermark cursor
+                from ``params``. Defaults to reading ``params.cursor`` or
+                ``params.next_cursor``.
+            result_factory: Optional callable ``(row_count, cursor) -> R``
+                constructing the mutation response.
+            durability: Durability mode for each sync batch. Defaults to
+                ``"debounced"`` so ``SyncEngine`` persists via ``flush()``.
+
+        Raises:
+            ValueError: If ``table``, ``primary_key``, ``columns``, ``dataset``,
+                or ``mode`` is invalid.
+
+        """
+        ident_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+        if not isinstance(dataset, str) or not dataset.strip():
+            raise ValueError("dataset must be a non-empty string")
+        if not ident_re.match(table):
+            raise ValueError(f"Invalid SQLite table identifier: {table!r}")
+        if not ident_re.match(primary_key):
+            raise ValueError(f"Invalid SQLite primary_key identifier: {primary_key!r}")
+        col_list = list(columns)
+        if not col_list or any(not ident_re.match(col) for col in col_list):
+            raise ValueError("columns must be a non-empty sequence of valid SQLite identifiers")
+        if mode not in ("replace", "upsert"):
+            raise ValueError(f"Unsupported sync mode {mode!r}; expected 'replace' or 'upsert'")
+        if mode == "upsert" and primary_key not in col_list:
+            raise ValueError(f"primary_key {primary_key!r} must be included in columns for mode='upsert'")
+
+        cols_sql = ", ".join(col_list)
+        placeholders_sql = ", ".join("?" for _ in col_list)
+        if mode == "upsert":
+            update_cols = [c for c in col_list if c != primary_key]
+            if update_cols:
+                set_clause = ", ".join(f"{c} = excluded.{c}" for c in update_cols)
+                insert_sql = (
+                    f"INSERT INTO {table} ({cols_sql}) VALUES ({placeholders_sql}) "
+                    f"ON CONFLICT({primary_key}) DO UPDATE SET {set_clause}"
+                )
+            else:
+                insert_sql = f"INSERT INTO {table} ({cols_sql}) VALUES ({placeholders_sql}) ON CONFLICT({primary_key}) DO NOTHING"
+        else:
+            insert_sql = f"INSERT INTO {table} ({cols_sql}) VALUES ({placeholders_sql})"
+
+        def _row_values(row: Any) -> tuple[Any, ...]:
+            if isinstance(row, dict):
+                return tuple(row[c] for c in col_list)
+            if dataclasses.is_dataclass(row) and not isinstance(row, type):
+                return tuple(getattr(row, c) for c in col_list)
+            raw_row: Any = row
+            return tuple(raw_row)
+
+        def _apply(conn: sqlite3.Connection, params: P) -> R:
+            conn.execute(SYNC_META_TABLE_SQL.strip())
+            rows = rows_getter(params) if rows_getter is not None else getattr(params, "rows", ())
+            tombstones = (
+                tombstones_getter(params) if tombstones_getter is not None else getattr(params, "deleted_ids", ())
+            )
+            cursor = (
+                cursor_getter(params)
+                if cursor_getter is not None
+                else getattr(params, "cursor", getattr(params, "next_cursor", None))
+            )
+
+            if mode == "replace":
+                conn.execute(f"DELETE FROM {table}")
+            if rows:
+                conn.executemany(insert_sql, [_row_values(r) for r in rows])
+            if mode == "upsert" and tombstones:
+                conn.executemany(f"DELETE FROM {table} WHERE {primary_key} = ?", [(pk,) for pk in tombstones])
+            if cursor is not None:
+                synced_at = datetime.now(UTC).isoformat()
+                conn.execute(
+                    "INSERT INTO _webcompy_sync_meta (dataset, cursor, synced_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(dataset) DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at",
+                    (dataset, cursor, synced_at),
+                )
+
+            if result_factory is not None:
+                return result_factory(len(rows), cursor)
+            return contract.result_type()  # type: ignore[call-arg]
+
+        self.bind_mutation(contract, _apply, durability=durability)
 
     def close(self) -> None:
         """Cancel any pending debounce timer and close the SQLite connection."""
