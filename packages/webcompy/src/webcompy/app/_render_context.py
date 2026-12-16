@@ -655,7 +655,7 @@ class RenderContext(ABC):
         if di_scope._token is not None:
             di_scope._token = None
         from webcompy.di._keys import _STORAGE_SYNC_REGISTRY_KEY
-        from webcompy.ports._keys import STORAGE_PORT_KEY
+        from webcompy.ports._keys import INDEXED_DB_PORT_KEY, STORAGE_PORT_KEY
 
         raw_worker_pool = di_scope._providers.get(_WORKER_CLIENT_POOL_KEY)
         if raw_worker_pool is not None and not callable(raw_worker_pool):
@@ -668,6 +668,11 @@ class RenderContext(ABC):
                 dispose_fn = getattr(raw_provider, "dispose", None)
                 if callable(dispose_fn):
                     dispose_fn()
+        raw_idb = di_scope._providers.get(INDEXED_DB_PORT_KEY)
+        if raw_idb is not None and not callable(raw_idb):
+            close_fn = getattr(raw_idb, "close", None)
+            if callable(close_fn):
+                close_fn()
         di_scope.__exit__(None, None, None)
         di_scope.dispose()
         self._post_hydration_callbacks.clear()
@@ -778,6 +783,7 @@ class BrowserRenderContext(RenderContext):
             FILE_PORT_KEY,
             HISTORY_PORT_KEY,
             HOST_PORT_KEY,
+            INDEXED_DB_PORT_KEY,
             MARKDOWN_PORT_KEY,
             MEDIA_QUERY_PORT_KEY,
             RESOURCE_PORT_KEY,
@@ -877,6 +883,11 @@ class BrowserRenderContext(RenderContext):
 
             return BrowserDownloadPort()
 
+        def _make_indexed_db_port():
+            from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
+
+            return BrowserIndexedDBPort()
+
         def _make_fetch_middleware():
             from webcompy.ports._middleware import FetchMiddlewareRegistry
 
@@ -901,6 +912,7 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
+        self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 

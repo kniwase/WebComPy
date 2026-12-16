@@ -7,7 +7,7 @@ import contextlib
 import logging
 import re
 from collections import deque
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 from unittest.mock import MagicMock
@@ -24,6 +24,7 @@ from webcompy.ports._ffi import FFIPort
 from webcompy.ports._file import FilePort
 from webcompy.ports._history import HistoryPort
 from webcompy.ports._host import HostPort
+from webcompy.ports._indexed_db import BufferLike, IndexedDBPort, StorageQuotaError
 from webcompy.ports._media_query import MediaQueryPort
 from webcompy.ports._storage import StorageArea, StoragePort
 from webcompy.ports._transition import TransitionPort, TransitionStyle
@@ -1822,3 +1823,104 @@ class FakeDownloadPort(DownloadPort):
         """
         raw_bytes = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         self.downloads.append(DownloadRecord(filename=filename, data=raw_bytes, mime_type=mime_type))
+
+
+class FakeIndexedDBPort(IndexedDBPort):
+    """In-memory ``IndexedDBPort`` with optional byte-quota simulation for tests.
+
+    Args:
+        initial: Optional mapping of initial key-to-bytes entries.
+        quota_bytes: Optional maximum total stored byte size enforced on
+            :meth:`put`. Exceeding this limit raises :class:`StorageQuotaError`
+            without mutating stored entries.
+
+    Attributes:
+        store: Instance-local dictionary mapping keys to stored ``bytes``.
+        quota_bytes: Configured byte quota, or ``None`` when unlimited.
+        closed: ``True`` after :meth:`close` has been called.
+        noop: Always ``False`` unless explicitly overridden for testing.
+
+    """
+
+    def __init__(
+        self,
+        initial: Mapping[str, bytes] | None = None,
+        *,
+        quota_bytes: int | None = None,
+    ) -> None:
+        self.noop: bool = False
+        self.store: dict[str, bytes] = {str(k): bytes(v) for k, v in (initial or {}).items()}
+        self.quota_bytes: int | None = quota_bytes
+        self.closed: bool = False
+
+    async def get(self, key: str) -> bytes | None:
+        """Read stored bytes for ``key``, or ``None`` if absent.
+
+        Args:
+            key: Storage key name.
+
+        Returns:
+            Stored ``bytes`` or ``None``.
+
+        """
+        return self.store.get(key)
+
+    async def put(self, key: str, value: BufferLike) -> None:
+        """Store binary ``value`` under ``key``, enforcing :attr:`quota_bytes`.
+
+        Args:
+            key: Storage key name.
+            value: Binary payload (``bytes``, ``bytearray``, or ``memoryview``).
+
+        Raises:
+            StorageQuotaError: When writing ``value`` would cause total stored
+                bytes to exceed :attr:`quota_bytes`.
+
+        """
+        raw = bytes(value)
+        if self.quota_bytes is not None:
+            existing_len = len(self.store.get(key, b""))
+            projected = sum(len(v) for v in self.store.values()) - existing_len + len(raw)
+            if projected > self.quota_bytes:
+                raise StorageQuotaError(f"FakeIndexedDBPort quota exceeded ({projected} > {self.quota_bytes} bytes)")
+        self.store[key] = raw
+
+    async def delete(self, key: str) -> None:
+        """Delete ``key`` from :attr:`store` if present.
+
+        Args:
+            key: Storage key name.
+
+        """
+        self.store.pop(key, None)
+
+    async def keys(self, prefix: str = "") -> list[str]:
+        """Return sorted keys matching ``prefix``.
+
+        Args:
+            prefix: Optional exact prefix filter.
+
+        Returns:
+            Sorted list of matching keys.
+
+        """
+        if not prefix:
+            return sorted(self.store.keys())
+        return sorted(k for k in self.store if k.startswith(prefix))
+
+    async def clear(self, prefix: str = "") -> None:
+        """Remove all keys matching ``prefix`` from :attr:`store`.
+
+        Args:
+            prefix: Optional exact prefix filter. Empty string clears all keys.
+
+        """
+        if not prefix:
+            self.store.clear()
+            return
+        for key in [k for k in self.store if k.startswith(prefix)]:
+            del self.store[key]
+
+    def close(self) -> None:
+        """Mark this fake port as closed."""
+        self.closed = True

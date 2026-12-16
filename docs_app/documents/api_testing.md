@@ -1061,6 +1061,113 @@ Record a replace navigation.
 - `path`: Path to replace the current entry with.
 - `state`: Optional navigation state.
 
+### FakeIndexedDBPort
+
+```python
+class FakeIndexedDBPort(IndexedDBPort):
+    def __init__(
+        self,
+        initial: Mapping[str, bytes] | None = None,
+        *,
+        quota_bytes: int | None = None,
+    ) -> None
+```
+
+Key: `webcompy_testing._ports:FakeIndexedDBPort` · Exports: `from webcompy_testing import FakeIndexedDBPort`
+
+In-memory `IndexedDBPort` with optional byte-quota simulation for tests.
+
+**Args:**
+
+- `initial`: Optional mapping of initial key-to-bytes entries.
+- `quota_bytes`: Optional maximum total stored byte size enforced on `put`. Exceeding this limit raises `StorageQuotaError` without mutating stored entries.
+
+**Attributes:**
+
+- `store`: Instance-local dictionary mapping keys to stored `bytes`.
+- `quota_bytes`: Configured byte quota, or `None` when unlimited.
+- `closed`: `True` after `close` has been called.
+- `noop`: Always `False` unless explicitly overridden for testing.
+
+#### Members
+
+**`clear`** (async_method)
+
+```python
+async def clear(self, prefix: str = '') -> None
+```
+
+Remove all keys matching `prefix` from `store`.
+
+**Args:**
+
+- `prefix`: Optional exact prefix filter. Empty string clears all keys.
+
+**`close`** (method)
+
+```python
+def close(self) -> None
+```
+
+Mark this fake port as closed.
+
+**`delete`** (async_method)
+
+```python
+async def delete(self, key: str) -> None
+```
+
+Delete `key` from `store` if present.
+
+**Args:**
+
+- `key`: Storage key name.
+
+**`get`** (async_method)
+
+```python
+async def get(self, key: str) -> bytes | None
+```
+
+Read stored bytes for `key`, or `None` if absent.
+
+**Args:**
+
+- `key`: Storage key name.
+
+**Returns:** Stored `bytes` or `None`.
+
+**`keys`** (async_method)
+
+```python
+async def keys(self, prefix: str = '') -> list[str]
+```
+
+Return sorted keys matching `prefix`.
+
+**Args:**
+
+- `prefix`: Optional exact prefix filter.
+
+**Returns:** Sorted list of matching keys.
+
+**`put`** (async_method)
+
+```python
+async def put(self, key: str, value: BufferLike) -> None
+```
+
+Store binary `value` under `key`, enforcing `quota_bytes`.
+
+**Args:**
+
+- `key`: Storage key name.
+- `value`: Binary payload (`bytes`, `bytearray`, or `memoryview`).
+
+**Raises:**
+
+- `StorageQuotaError`: When writing `value` would cause total stored bytes to exceed `quota_bytes`.
+
 ### FakeMediaQueryPort
 
 ```python
@@ -2166,6 +2273,15 @@ Find a node by exact text content.
 - `text`: Text to match against `textContent`.
 
 **Returns:** The first matching node or `None`.
+
+**`indexed_db_port`** (property)
+
+```python
+@property
+def indexed_db_port(self) -> FakeIndexedDBPort | None
+```
+
+Return the `FakeIndexedDBPort` installed for the render.
 
 **`media_query_port`** (property)
 

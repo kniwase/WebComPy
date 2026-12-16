@@ -504,6 +504,17 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
     peer_pool = _PeerClientPool(worker.name, bridge)
     server.di_scope.provide(_WORKER_PEER_POOL_KEY, peer_pool)
 
+    from webcompy.ports._keys import INDEXED_DB_PORT_KEY
+
+    def _make_indexed_db_port() -> Any:
+        from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
+
+        port = BrowserIndexedDBPort()
+        server._add_close_hook(port.close)
+        return port
+
+    server.di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
+
     installed_app_scope = False
     prev_app_scope: DIScope | None = None
     if not is_live_client():

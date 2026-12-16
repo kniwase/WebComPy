@@ -54,7 +54,14 @@ if TYPE_CHECKING:
     from .resources import load_bytes, load_text
     from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
     from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
-    from .storage import use_local_storage, use_session_storage
+    from .storage import (
+        IndexedDBState,
+        StorageQuotaError,
+        get_indexed_db_port,
+        use_indexed_db,
+        use_local_storage,
+        use_session_storage,
+    )
     from .worker import (
         WebWorker,
         WorkerClient,
@@ -97,6 +104,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "CloseInfo": (".realtime", "CloseInfo"),
     "ConnectionState": (".realtime", "ConnectionState"),
     "DIScope": (".di", "DIScope"),
+    "IndexedDBState": (".storage", "IndexedDBState"),
     "InjectKey": (".di", "InjectKey"),
     "InjectionError": (".di", "InjectionError"),
     "LocalFile": (".files", "LocalFile"),
@@ -104,6 +112,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "RpcSubscriptionState": (".rpc", "RpcSubscriptionState"),
     "RpcWsClient": (".rpc", "RpcWsClient"),
     "SSEvent": (".realtime", "SSEvent"),
+    "StorageQuotaError": (".storage", "StorageQuotaError"),
     "TypedWebSocketHandle": (".realtime", "TypedWebSocketHandle"),
     "WebComPyAppConfig": (".app._config", "WebComPyAppConfig"),
     "WebWorker": (".worker", "WebWorker"),
@@ -118,6 +127,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "download_bytes": (".files", "download_bytes"),
     "download_text": (".files", "download_text"),
     "extract_files": (".files", "extract_files"),
+    "get_indexed_db_port": (".storage", "get_indexed_db_port"),
     "inject": (".di", "inject"),
     "inject_worker_peer": (".worker", "inject_worker_peer"),
     "load_bytes": (".resources", "load_bytes"),
@@ -130,6 +140,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "use_computed": (".signal", "use_computed"),
     "use_document_event": (".events", "use_document_event"),
     "use_event_source": (".realtime", "use_event_source"),
+    "use_indexed_db": (".storage", "use_indexed_db"),
     "use_local_storage": (".storage", "use_local_storage"),
     "use_reactive_dict": (".signal", "use_reactive_dict"),
     "use_reactive_list": (".signal", "use_reactive_list"),
@@ -165,6 +176,7 @@ __all__ = [
     "CloseInfo",
     "ConnectionState",
     "DIScope",
+    "IndexedDBState",
     "InjectKey",
     "InjectionError",
     "LocalFile",
@@ -172,6 +184,7 @@ __all__ = [
     "RpcSubscriptionState",
     "RpcWsClient",
     "SSEvent",
+    "StorageQuotaError",
     "TypedWebSocketHandle",
     "WebComPyAppConfig",
     "WebWorker",
@@ -195,6 +208,7 @@ __all__ = [
     "exception",
     "extract_files",
     "files",
+    "get_indexed_db_port",
     "inject",
     "inject_worker_peer",
     "load_bytes",
@@ -214,6 +228,7 @@ __all__ = [
     "use_computed",
     "use_document_event",
     "use_event_source",
+    "use_indexed_db",
     "use_local_storage",
     "use_reactive_dict",
     "use_reactive_list",

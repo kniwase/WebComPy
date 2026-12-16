@@ -576,3 +576,11 @@ The `Advanced Usage` category SHALL include `hybrid-runtime` at `/documents/adva
 #### Scenario: worker_matplotlib renders a blob: image URL and triggers PNG download
 - **WHEN** the `/documents/examples/worker-matplotlib` demo renders a chart in the browser
 - **THEN** the chart `<img>` `src` attribute SHALL start with `"blob:"` rather than `"data:image/png;base64,"` and clicking the download action SHALL invoke `download_bytes` with a `.png` filename
+
+### Requirement: Documentation site shall cover IndexedDBPort and use_indexed_db
+
+`docs_app/` SHALL document `use_indexed_db`, `IndexedDBState`, `get_indexed_db_port`, `IndexedDBPort`, and `StorageQuotaError`—including main-thread reactive usage, worker-side `inject(INDEXED_DB_PORT_KEY)` binary persistence, and when to choose `use_indexed_db` vs `use_local_storage`—with synchronized API reference and `llms.txt` entries.
+
+#### Scenario: Storage documentation builds and passes link/llms checks
+- **WHEN** `webcompy generate` and `python3 scripts/check_llms_docs.py` run on `docs_app`
+- **THEN** all storage cross-links, API reference entries, and `llms*.txt` budgets SHALL validate without error
