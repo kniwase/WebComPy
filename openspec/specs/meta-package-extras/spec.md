@@ -8,13 +8,12 @@ The `webcompy` core package provides `[project.optional-dependencies]` extras so
 
 ### Requirement: webcompy[full] shall install all packages
 
-`pip install webcompy[full]` SHALL install `webcompy-server`, `webcompy-cli`, and `webcompy-testing` in addition to core.
+`pip install webcompy[full]` SHALL install `webcompy-server`, `webcompy-cli`, `webcompy-testing`, and `webcompy-data` in lockstep with `webcompy` core.
 
 #### Scenario: One-command full install
+
 - **WHEN** a user runs `pip install webcompy[full]`
-- **THEN** `python -m webcompy start --dev` SHALL work
-- **AND** `from webcompy_testing import TestRenderer` SHALL work
-- **AND** `from webcompy_server.ports import VirtualDOMNode` SHALL work
+- **THEN** `python -m webcompy start --dev`, `from webcompy_testing import TestRenderer`, `from webcompy_server.ports import VirtualDOMNode`, and `from webcompy_data import QueryContract, use_query` SHALL all work
 
 ### Requirement: webcompy[server] shall install server package
 
@@ -42,3 +41,12 @@ The `webcompy` core package provides `[project.optional-dependencies]` extras so
 - **WHEN** a user runs `pip install webcompy[testing]`
 - **THEN** `webcompy-testing` SHALL be installed
 - **AND** `from webcompy_testing import TestRenderer` SHALL work
+
+### Requirement: webcompy[data] SHALL install the pure-Python data client package
+
+`pip install webcompy[data]` SHALL install only `webcompy-data` (and `webcompy` core) without pulling `webcompy-server`, `webcompy-cli`, `webcompy-testing`, or any external database drivers.
+
+#### Scenario: Data-only client extra install
+
+- **WHEN** a user runs `pip install webcompy[data]`
+- **THEN** `webcompy-data` SHALL be installed and `webcompy-server`, `webcompy-cli`, and `webcompy-testing` SHALL NOT be installed

@@ -28,6 +28,11 @@ The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core
 - **WHEN** a user runs `pip install webcompy[server]`
 - **THEN** only `webcompy-server` and `webcompy` core SHALL be installed (not `webcompy-cli`, `webcompy-testing`, `webcompy-data`, or `webcompy-data-server`)
 
+#### Scenario: Installing data subset via extras
+
+- **WHEN** a user runs `pip install webcompy[data]`
+- **THEN** only `webcompy-data` and `webcompy` core SHALL be installed (not `webcompy-server`, `webcompy-cli`, `webcompy-testing`, or `webcompy-data-server`)
+
 #### Scenario: Installing data and data-server subsets via extras
 
 - **WHEN** a user runs `pip install webcompy[data-server]`
