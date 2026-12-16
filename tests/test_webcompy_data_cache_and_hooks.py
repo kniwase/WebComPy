@@ -384,8 +384,7 @@ class TestCacheAndHooks:
     @pytest.mark.asyncio
     async def test_ssr_generic_list_transfer_and_sync_stream_error_handling(self) -> None:
         from webcompy.rpc import RpcStreamState
-        from webcompy.worker import WebWorker
-        from webcompy_data import StreamingQueryContract, WorkerDataSource
+        from webcompy_data import StreamingQueryContract
         from webcompy_data.testing import FakeQueryClient
 
         list_contract = QueryContract("orders.list_items", OrderFilter, list, tags=("orders",))
