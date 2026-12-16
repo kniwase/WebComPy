@@ -536,6 +536,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "path": "/documents/api/testing",
                 "source": "documents/api_testing.md",
             },
+            {
+                "label": "Data Packages",
+                "path": "/documents/api/data-packages",
+                "source": "documents/api_data_packages.md",
+            },
         ],
     },
 ]
