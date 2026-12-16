@@ -15,9 +15,9 @@
 
 ## 3. SWR `ClientQueryCache`, `IndexedDBCachePersistence` & Reactive Hooks (`cache.py`, `cache_persistence.py`, `hooks.py`)
 
-- [ ] 3.1 Implement per-`DIScope` `ClientQueryCache` in `cache.py` supporting SHA-256-safe canonical parameter keying, singleflight in-flight deduplication, `stale_time` SWR, `gc_time` cleanup, tag and contract `invalidate()`, `get_query_data`/`set_query_data`, and SSR hydration coordination.
-- [ ] 3.2 Implement `IndexedDBCachePersistence` (`provide_cache_persistence`) in `cache_persistence.py` storing `persist=True` entries as raw `WCPB` binary frames via `inject(INDEXED_DB_PORT_KEY)` with prefix isolation, cold-start L2 hydration before network SWR, and graceful `StorageQuotaError` eviction/degradation.
-- [ ] 3.3 Implement `use_query`, `use_mutation`, and `use_streaming_query` in `hooks.py` supporting reactive `Signal`/`Computed`/callable `params` and `enabled` inputs, `keep_previous_data`, automatic post-mutation tag/contract invalidation, and deterministic `on_before_destroy` listener and stream cleanup, backed by unit tests with `FakeIndexedDBPort`.
+- [x] 3.1 Implement per-`DIScope` `ClientQueryCache` in `cache.py` supporting SHA-256-safe canonical parameter keying, singleflight in-flight deduplication, `stale_time` SWR, `gc_time` cleanup, tag and contract `invalidate()`, `get_query_data`/`set_query_data`, and SSR hydration coordination.
+- [x] 3.2 Implement `IndexedDBCachePersistence` (`provide_cache_persistence`) in `cache_persistence.py` storing `persist=True` entries as raw `WCPB` binary frames via `inject(INDEXED_DB_PORT_KEY)` with prefix isolation, cold-start L2 hydration before network SWR, and graceful `StorageQuotaError` eviction/degradation.
+- [x] 3.3 Implement `use_query`, `use_mutation`, and `use_streaming_query` in `hooks.py` supporting reactive `Signal`/`Computed`/callable `params` and `enabled` inputs, `keep_previous_data`, automatic post-mutation tag/contract invalidation, and deterministic `on_before_destroy` listener and stream cleanup, backed by unit tests with `FakeIndexedDBPort`.
 
 ## 4. `SqliteWorkerConnection`: 3-Layer Defense, 2-Tier Durability & Sync Snapshot (`sqlite_worker.py`)
 

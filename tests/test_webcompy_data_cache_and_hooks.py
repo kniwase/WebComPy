@@ -1,0 +1,253 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from webcompy.aio import AsyncState
+from webcompy.components import ComponentContext, define_component
+from webcompy.di import DIScope
+from webcompy.elements import html
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcStream, RpcStreamState
+from webcompy.signal import use_state
+from webcompy_data import (
+    ArrowTableBytes,
+    DataSource,
+    IndexedDBCachePersistence,
+    MutationContract,
+    QueryContract,
+    StreamingQueryContract,
+    canonical_params_key,
+    get_query_cache,
+    provide_cache_persistence,
+    provide_data_source,
+    use_mutation,
+    use_query,
+    use_streaming_query,
+)
+from webcompy_testing import FakeIndexedDBPort, TestRenderer
+
+
+@dataclass(frozen=True)
+class OrderFilter:
+    status: str
+
+
+@dataclass(frozen=True)
+class OrderSummary:
+    status: str
+    count: int
+
+
+@dataclass(frozen=True)
+class AddOrderParams:
+    status: str
+
+
+@dataclass(frozen=True)
+class ArrowParams:
+    dataset: str
+
+
+@dataclass(frozen=True)
+class BinaryParams:
+    blob: bytes
+
+
+@dataclass(frozen=True)
+class StreamChunk:
+    status: str
+    seq: int
+
+
+LIST_ORDERS = QueryContract("orders.list", OrderFilter, OrderSummary, stale_time=60.0, tags=("orders",))
+LIST_ORDERS_PERSIST = QueryContract(
+    "orders.list_persist",
+    OrderFilter,
+    OrderSummary,
+    stale_time=0.0,
+    tags=("orders",),
+    persist=True,
+)
+ARROW_QUERY = QueryContract("analytics.arrow", ArrowParams, ArrowTableBytes, stale_time=60.0, persist=True)
+ADD_ORDER = MutationContract("orders.add", AddOrderParams, OrderSummary, invalidates_tags=("orders",))
+STREAM_ORDERS = StreamingQueryContract("orders.stream", OrderFilter, StreamChunk, tags=("orders",))
+
+
+class _CountingDataSource(DataSource):
+    def __init__(self, *, name: str = "default") -> None:
+        super().__init__(name=name)
+        self.query_calls: list[tuple[str, Any]] = []
+        self.mutation_calls: list[tuple[str, Any]] = []
+        self.stream_calls: list[tuple[str, Any]] = []
+        self.counts: dict[str, int] = {"open": 1, "closed": 5}
+        self.arrow_payload = b"ARROW-IPC-RAW-BYTES-0123456789"
+        self.active_streams: list[RpcStream[Any]] = []
+        self.delay: float = 0.0
+        self.keep_streams_open: bool = False
+
+    async def call_query(self, contract: QueryContract[Any, Any], params: Any) -> Any:
+        self.query_calls.append((contract.name, params))
+        if self.delay > 0:
+            await asyncio.sleep(self.delay)
+        if contract.name == ARROW_QUERY.name:
+            return ArrowTableBytes(data=self.arrow_payload, schema_hint="x:int64", row_count=3)
+        return OrderSummary(status=params.status, count=self.counts.get(params.status, 0))
+
+    async def call_mutation(self, contract: MutationContract[Any, Any], params: Any) -> Any:
+        self.mutation_calls.append((contract.name, params))
+        self.counts[params.status] = self.counts.get(params.status, 0) + 1
+        return OrderSummary(status=params.status, count=self.counts[params.status])
+
+    def stream_query(self, contract: StreamingQueryContract[Any, Any], params: Any) -> RpcStream[Any]:
+        self.stream_calls.append((contract.name, params))
+        stream: RpcStream[Any] = RpcStream()
+        self.active_streams.append(stream)
+        stream._deliver(StreamChunk(status=params.status, seq=1))
+        if not self.keep_streams_open:
+            stream._finish()
+        return stream
+
+
+class TestCacheAndHooks:
+    def test_canonical_params_key_hashes_bytes_without_base64_bloat(self) -> None:
+        large = b"\xab" * 100_000
+        key = canonical_params_key(BinaryParams(blob=large))
+        assert len(key) < 200
+        assert key == canonical_params_key(BinaryParams(blob=large))
+        assert key != canonical_params_key(BinaryParams(blob=b"\xcd" * 100_000))
+
+    @pytest.mark.asyncio
+    async def test_singleflight_deduplication_and_mutation_tag_invalidation(self) -> None:
+        ds = _CountingDataSource()
+        ds.delay = 0.02
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def SiblingA(context: ComponentContext[None]):
+            q = use_query(LIST_ORDERS, OrderFilter("open"))
+            holder["a"] = q
+            return html.DIV({}, "a")
+
+        @define_component()
+        def SiblingB(context: ComponentContext[None]):
+            q = use_query(LIST_ORDERS, OrderFilter("open"))
+            m = use_mutation(ADD_ORDER)
+            holder["b"] = q
+            holder["mut"] = m
+            return html.DIV({}, "b")
+
+        @define_component()
+        def RootView(context: ComponentContext[None]):
+            provide_data_source(ds)
+            return html.DIV({}, SiblingA(None), SiblingB(None))
+
+        with TestRenderer.render(RootView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert len(ds.query_calls) == 1
+            assert holder["a"].data.value == OrderSummary(status="open", count=1)
+            assert holder["b"].data.value == OrderSummary(status="open", count=1)
+
+            with r._scope:
+                await holder["mut"].mutate(AddOrderParams(status="open"))
+            await scheduler.await_pending()
+            assert len(ds.query_calls) == 2
+            assert holder["a"].data.value == OrderSummary(status="open", count=2)
+            assert holder["b"].data.value == OrderSummary(status="open", count=2)
+
+    @pytest.mark.asyncio
+    async def test_l2_indexeddb_persistence_hydrates_typed_and_binary_and_survives_quota_error(self) -> None:
+        idb = FakeIndexedDBPort()
+        ds1 = _CountingDataSource()
+        persistence = IndexedDBCachePersistence(prefix="test-cache:", max_entries=8)
+
+        parent1 = DIScope({INDEXED_DB_PORT_KEY: idb})
+        with parent1:
+            provide_data_source(ds1)
+            provide_cache_persistence(persistence)
+            cache1 = get_query_cache()
+            arrow_res = await cache1.fetch_query(ARROW_QUERY, ArrowParams("sales"))
+            assert isinstance(arrow_res, ArrowTableBytes)
+            assert arrow_res.data == ds1.arrow_payload
+
+            order_res = await cache1.fetch_query(LIST_ORDERS_PERSIST, OrderFilter("open"))
+            assert order_res == OrderSummary(status="open", count=1)
+
+        stored_values = list(idb.store.values())
+        assert any(ds1.arrow_payload in blob for blob in stored_values)
+
+        ds2 = _CountingDataSource()
+        ds2.counts["open"] = 99
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def ReloadedView(context: ComponentContext[None]):
+            provide_data_source(ds2)
+            provide_cache_persistence(persistence)
+            q_arrow = use_query(ARROW_QUERY, ArrowParams("sales"))
+            q_order = use_query(LIST_ORDERS_PERSIST, OrderFilter("open"))
+            holder["arrow"] = q_arrow
+            holder["order"] = q_order
+            return html.DIV({}, "reloaded")
+
+        with TestRenderer.render(ReloadedView, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r2:
+            scheduler = r2._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert isinstance(holder["arrow"].data.value, ArrowTableBytes)
+            assert holder["arrow"].data.value.data == ds1.arrow_payload
+            assert holder["arrow"].from_cache.value is True
+            assert len([c for c in ds2.query_calls if c[0] == ARROW_QUERY.name]) == 0
+            assert holder["order"].data.value == OrderSummary(status="open", count=99)
+
+        tiny_idb = FakeIndexedDBPort(quota_bytes=16)
+        scope_quota = DIScope({INDEXED_DB_PORT_KEY: tiny_idb})
+        with scope_quota, pytest.warns(RuntimeWarning, match="quota exceeded"):
+            provide_data_source(ds1)
+            provide_cache_persistence(IndexedDBCachePersistence(prefix="tiny:"))
+            res = await get_query_cache().fetch_query(ARROW_QUERY, ArrowParams("sales"))
+            assert isinstance(res, ArrowTableBytes)
+
+    @pytest.mark.asyncio
+    async def test_reactive_signal_params_stream_cancellation_and_unmount_cleanup(self) -> None:
+        ds = _CountingDataSource()
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def ReactiveView(context: ComponentContext[None]):
+            provide_data_source(ds)
+            status_sig = use_state(lambda: OrderFilter("open"))
+            q = use_query(LIST_ORDERS, status_sig, keep_previous_data=True)
+            s = use_streaming_query(STREAM_ORDERS, status_sig)
+            holder["sig"] = status_sig
+            holder["q"] = q
+            holder["s"] = s
+            return html.DIV({}, "reactive")
+
+        with TestRenderer.render(ReactiveView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            assert holder["q"].data.value == OrderSummary(status="open", count=1)
+            assert holder["q"].state.value == AsyncState.SUCCESS
+            assert len(ds.active_streams) == 1
+            assert holder["s"].latest.value == StreamChunk(status="open", seq=1)
+
+            ds.keep_streams_open = True
+            holder["sig"].value = OrderFilter("closed")
+            assert holder["q"].data.value == OrderSummary(status="open", count=1)
+            open_stream_1 = ds.active_streams[1]
+            assert open_stream_1.state.value == RpcStreamState.OPEN
+
+            holder["sig"].value = OrderFilter("pending")
+            assert open_stream_1.state.value == RpcStreamState.CLOSED
+            open_stream_2 = ds.active_streams[2]
+            assert open_stream_2.state.value == RpcStreamState.OPEN
+
+            r._instance._remove_element()
+            assert open_stream_2.state.value == RpcStreamState.CLOSED
+            await scheduler.await_pending()
+            with r._scope:
+                c = get_query_cache()
+                assert all(len(subs) == 0 for subs in c._subscribers.values())

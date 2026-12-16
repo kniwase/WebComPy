@@ -170,13 +170,15 @@ def _schedule_effect(effect_node: EffectNode) -> None:
     global _scheduling_scheduled
     _pending_effects.append(effect_node)
     if not _scheduling_scheduled:
+        _scheduling_scheduled = True
         try:
             inject(HOST_PORT_KEY).schedule_macro_task(_flush_pending_effects)
         except InjectionError:
             _scheduling_scheduled = False
             _run_effect_synchronously(effect_node)
-        else:
-            _scheduling_scheduled = True
+        except Exception:
+            _scheduling_scheduled = False
+            raise
 
 
 def _flush_pending_effects() -> None:

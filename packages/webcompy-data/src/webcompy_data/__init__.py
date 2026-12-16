@@ -2,6 +2,17 @@
 
 from __future__ import annotations
 
+from webcompy_data.cache import (
+    CacheKey,
+    ClientQueryCache,
+    canonical_params_key,
+    get_query_cache,
+)
+from webcompy_data.cache_persistence import (
+    IndexedDBCachePersistence,
+    get_cache_persistence,
+    provide_cache_persistence,
+)
 from webcompy_data.contracts import (
     INTERNAL_CONTROL_PREFIX,
     MutationContract,
@@ -15,21 +26,42 @@ from webcompy_data.datasource import (
     inject_data_source,
     provide_data_source,
 )
+from webcompy_data.hooks import (
+    MutationResult,
+    QueryResult,
+    StreamingQueryResult,
+    use_mutation,
+    use_query,
+    use_streaming_query,
+)
 from webcompy_data.tickets import DatasetFormat, DatasetTicket
 from webcompy_data.types import ArrowTableBytes, ParquetBytes
 
 __all__ = [
     "INTERNAL_CONTROL_PREFIX",
     "ArrowTableBytes",
+    "CacheKey",
+    "ClientQueryCache",
     "DataSource",
     "DatasetFormat",
     "DatasetTicket",
+    "IndexedDBCachePersistence",
     "MutationContract",
+    "MutationResult",
     "ParquetBytes",
     "QueryContract",
+    "QueryResult",
     "ServerDataSource",
     "StreamingQueryContract",
+    "StreamingQueryResult",
     "WorkerDataSource",
+    "canonical_params_key",
+    "get_cache_persistence",
+    "get_query_cache",
     "inject_data_source",
+    "provide_cache_persistence",
     "provide_data_source",
+    "use_mutation",
+    "use_query",
+    "use_streaming_query",
 ]
