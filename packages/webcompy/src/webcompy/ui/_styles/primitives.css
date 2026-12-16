@@ -698,7 +698,7 @@
     transition: border-color 150ms ease, background-color 150ms ease;
   }
 
-  .webcompy-headless-file-input-button {
+  .webcompy-file-input .webcompy-headless-file-input-button {
     display: inline-flex;
     align-items: center;
     padding: var(--space-1) var(--space-3);
@@ -771,12 +771,12 @@
     background-color: var(--color-bg-elevated);
   }
 
-  .webcompy-headless-file-dropzone-prompt {
+  .webcompy-file-dropzone .webcompy-headless-file-dropzone-prompt {
     font-weight: 600;
     color: var(--color-fg);
   }
 
-  .webcompy-headless-file-dropzone-hint {
+  .webcompy-file-dropzone .webcompy-headless-file-dropzone-hint {
     font-size: var(--font-size-sm);
     color: var(--color-fg-muted);
   }

@@ -350,10 +350,19 @@ class TestExportsAndStyles:
     """3.x: Three import paths and primitives.css styling rules."""
 
     def test_three_import_paths_resolve_distinct_headless_and_themed(self) -> None:
+        import webcompy.ui as ui_pkg
+        import webcompy.ui.components as ui_components
+        import webcompy.ui.headless as ui_headless
+
         assert TopFileInput is ThemedFileInput
         assert TopFileDropzone is ThemedFileDropzone
         assert FileInput is not ThemedFileInput
         assert FileDropzone is not ThemedFileDropzone
+        for mod in (ui_pkg, ui_components, ui_headless):
+            exported = dir(mod)
+            for name in ("FileInput", "FileInputProps", "FileDropzone", "FileDropzoneProps"):
+                assert name in exported
+                assert getattr(mod, name) is not None
 
     def test_primitives_css_contains_file_control_tokens_and_reduced_motion(self) -> None:
         css = (STYLES_DIR / "primitives.css").read_text(encoding="utf-8")
