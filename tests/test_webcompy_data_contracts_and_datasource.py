@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import sys
+from dataclasses import dataclass
+
+import pytest
+
+from webcompy.di import DIScope
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.rpc import decode_wcpb, encode_wcpb
+from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer
+from webcompy.worker._codec import pack_frame, unpack_frame
+from webcompy_data import (
+    ArrowTableBytes,
+    DatasetTicket,
+    DataSource,
+    MutationContract,
+    ParquetBytes,
+    QueryContract,
+    ServerDataSource,
+    StreamingQueryContract,
+    WorkerDataSource,
+    inject_data_source,
+    provide_data_source,
+)
+from webcompy_testing import InProcessWorkerPort
+
+
+@dataclass(frozen=True)
+class PingParams:
+    value: int
+
+
+@dataclass(frozen=True)
+class PingResult:
+    doubled: int
+
+
+@dataclass(frozen=True)
+class ChunkResult:
+    seq: int
+
+
+PING_QUERY = QueryContract("demo.ping", PingParams, PingResult, stale_time=10.0, tags=("demo",))
+PING_MUTATION = MutationContract(
+    "demo.bump",
+    PingParams,
+    PingResult,
+    invalidates_tags=("demo",),
+    invalidates_contracts=(PING_QUERY,),
+)
+PING_STREAM = StreamingQueryContract("demo.stream", PingParams, ChunkResult, tags=("demo",))
+
+_SHARED_PIN_WORKER = WebWorker("test-pinned-db")
+
+
+@_SHARED_PIN_WORKER.bind(PING_QUERY.procedure)
+def _handle_ping(params: PingParams) -> PingResult:
+    return PingResult(doubled=params.value * 2)
+
+
+async def _executor_peer_task(value: int) -> int:
+    peer = inject_worker_peer(_SHARED_PIN_WORKER, shared=True)
+    res = await PING_QUERY.procedure(peer, PingParams(value=value))
+    return res.doubled
+
+
+async def _executor_slow_peer_task(value: int) -> int:
+    peer = inject_worker_peer(_SHARED_PIN_WORKER, shared=True)
+    res = await PING_QUERY.procedure(peer, PingParams(value=value))
+    await asyncio.sleep(5.0)
+    return res.doubled
+
+
+class TestLazyImportAndContracts:
+    def test_import_webcompy_data_does_not_import_sqlite3_or_pyarrow(self) -> None:
+        code = (
+            "import sys\n"
+            "import webcompy_data\n"
+            "from dataclasses import dataclass\n"
+            "@dataclass(frozen=True)\n"
+            "class P:\n"
+            "    x: int\n"
+            "q = webcompy_data.QueryContract('a.b', P, int)\n"
+            "m = webcompy_data.MutationContract('a.c', P, int)\n"
+            "s = webcompy_data.StreamingQueryContract('a.d', P, int)\n"
+            "a = webcompy_data.ArrowTableBytes(data=b'arrow')\n"
+            "p = webcompy_data.ParquetBytes(data=b'parquet')\n"
+            "t = webcompy_data.DatasetTicket(url='https://example.test/d.parquet', format='parquet')\n"
+            "assert 'sqlite3' not in sys.modules\n"
+            "assert 'pyarrow' not in sys.modules\n"
+        )
+        res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        assert res.returncode == 0, res.stderr
+
+    def test_reserved_prefixes_are_rejected(self) -> None:
+        with pytest.raises(ValueError, match=r"__wcp_data__\."):
+            QueryContract("__wcp_data__.flush", PingParams, PingResult)
+        with pytest.raises(ValueError, match=r"_webcompy\."):
+            MutationContract("_webcompy.exec", PingParams, PingResult)
+        with pytest.raises(ValueError, match=r"__wcp_data__\."):
+            StreamingQueryContract("__wcp_data__.stream", PingParams, ChunkResult)
+
+    def test_arrow_and_parquet_bytes_roundtrip_zero_base64_in_wcpb_and_worker_codec(self) -> None:
+        arrow_payload = b"\x00\x01\x02ARROW1" * 16
+        parquet_payload = b"PAR1\x00\xff\xfePAR1" * 16
+        arrow = ArrowTableBytes(data=arrow_payload, schema_hint="id:int64", row_count=42)
+        parquet = ParquetBytes(data=parquet_payload, row_count=10, compression="zstd")
+
+        frame = encode_wcpb({"arrow": arrow, "parquet": parquet})
+        assert arrow_payload in frame
+        assert parquet_payload in frame
+        decoded = decode_wcpb(frame)
+        assert decoded["arrow"]["data"] == arrow_payload
+        assert decoded["parquet"]["data"] == parquet_payload
+
+        from webcompy.worker._codec import _FrameBuilder
+
+        builder = _FrameBuilder()
+        extracted = builder.extract({"arrow": arrow, "parquet": parquet})
+        packed, buffers = pack_frame(extracted, builder)
+        assert len(buffers) == 2
+        assert buffers[0] == arrow_payload
+        assert buffers[1] == parquet_payload
+        unpacked = unpack_frame(packed, buffers)
+        assert unpacked["arrow"]["data"] == arrow_payload
+        assert unpacked["parquet"]["data"] == parquet_payload
+
+    def test_dataset_ticket_validation(self) -> None:
+        ticket = DatasetTicket(
+            url="https://storage.example.test/extract.parquet",
+            format="parquet",
+            row_count=1000,
+            byte_size=4096,
+            headers=(("Authorization", "Bearer tok"),),
+        )
+        assert ticket.format == "parquet"
+        with pytest.raises(ValueError, match=r"Unsupported DatasetTicket\.format"):
+            DatasetTicket(url="https://example.test/x", format="invalid")  # type: ignore[arg-type]
+
+
+class TestDataSourceDIAndPinning:
+    def test_default_inject_creates_server_datasource_and_child_scope_shadows(self) -> None:
+        root = DIScope()
+        with root:
+            default_src = inject_data_source()
+            assert isinstance(default_src, ServerDataSource)
+            assert default_src.name == "default"
+            assert inject_data_source("default") is default_src
+
+            server_src = ServerDataSource(name="server", transport="http")
+            provide_data_source(server_src)
+            assert inject_data_source("server") is server_src
+
+            child = root.create_child()
+            with child:
+                override = ServerDataSource(name="server", transport="http")
+                provide_data_source(override)
+                assert inject_data_source("server") is override
+                assert inject_data_source("default") is default_src
+
+            assert inject_data_source("server") is server_src
+
+        with root, pytest.raises(LookupError):
+            inject_data_source("missing")
+
+    def test_worker_datasource_rejects_non_webworker(self) -> None:
+        with pytest.raises(TypeError, match="WebWorker"):
+            WorkerDataSource("not-a-worker")  # type: ignore[arg-type]
+
+    @pytest.mark.asyncio
+    async def test_root_worker_datasource_pinning_survives_executor_idle_shutdown_and_force_cancel(self) -> None:
+        from webcompy.ports._keys import WORKER_PORT_KEY
+        from webcompy.worker._composable import _WorkerClientPool
+
+        scope = DIScope()
+        port = InProcessWorkerPort(parent_scope=scope)
+        port.register(_SHARED_PIN_WORKER)
+        pool = _WorkerClientPool(di_scope=scope)
+        scope.provide(WORKER_PORT_KEY, port)
+        scope.provide(_WORKER_CLIENT_POOL_KEY, pool)
+
+        with scope:
+            source = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
+            provide_data_source(source)
+            assert isinstance(inject_data_source("local"), DataSource)
+
+            res = await source.call_query(PING_QUERY, PingParams(value=21))
+            assert res == PingResult(doubled=42)
+
+            entry_before = pool._shared[_SHARED_PIN_WORKER.name]
+            assert entry_before[2] >= 1
+
+            async with WorkerPoolExecutor(max_workers=2, min_workers=0, idle_timeout=0.05) as executor:
+                fut1 = executor.submit(_executor_peer_task, 7)
+                assert await fut1 == 14
+
+                slow_fut = executor.submit(_executor_slow_peer_task, 9)
+                await asyncio.sleep(0.05)
+                assert slow_fut.cancel(force=True) is True
+                await asyncio.sleep(0.1)
+
+            assert _SHARED_PIN_WORKER.name in pool._shared
+            assert pool._shared[_SHARED_PIN_WORKER.name][2] >= 1
+
+            res_after = await source.call_query(PING_QUERY, PingParams(value=50))
+            assert res_after == PingResult(doubled=100)
+
+            await source.close()
+            assert _SHARED_PIN_WORKER.name not in pool._shared
+
+        pool.dispose()
+        scope.dispose()
