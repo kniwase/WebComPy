@@ -35,7 +35,7 @@ from webcompy.ui.components import Spinner  # themed (explicit)
 from webcompy.ui.headless import Spinner    # headless (full control)
 ```
 
-Importing a name from `webcompy.ui` always yields the themed variant. Use `webcompy.ui.headless` when you want to supply every visual decision yourself. Both namespaces expose the same 21 component names across overlays, disclosure, feedback, and form controls.
+Importing a name from `webcompy.ui` always yields the themed variant. Use `webcompy.ui.headless` when you want to supply every visual decision yourself. Both namespaces expose the same 23 component names across overlays, disclosure, feedback, and form controls.
 
 ## Stylesheet delivery and cascade
 

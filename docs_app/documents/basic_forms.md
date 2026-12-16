@@ -137,9 +137,50 @@ html.INPUT({":bind": username, "type": "text", "placeholder": "Username"})
 | `Switch` | Accessible toggle switch (`role="switch"`) | `field`, `value`, `on_change`, `label`, `disabled`, `required` |
 | `Radio` | Single radio button bound to one `option_value` | `field`, `value`, `on_change`, `option_value`, `name`, `disabled` |
 | `RadioGroup` | Fieldset radio group with `<legend>` | `field`, `value`, `on_change`, `options`, `legend`, `disabled`, `required` |
+| `FileInput` | Compact native-label file picker (`list[LocalFile]`) | `field`, `value`, `on_change`, `on_reject`, `accept`, `multiple`, `clearable`, `disabled` |
+| `FileDropzone` | Drag-and-drop and click/keyboard file surface (`list[LocalFile]`) | `field`, `value`, `on_change`, `on_reject`, `accept`, `multiple`, `clearable`, `hint`, `disabled` |
 | `FormField` | Wrapper pairing `<label>`, slotted control, and error region | `field`, `label`, `control_id`, `error_id` (`default` slot) |
 
 Inside `FormField`, validation error messages stay hidden until `field.touched.value` is `True` (so new forms never flash red errors on initial load) and link automatically via `aria-invalid` and `aria-describedby`. For `RadioGroup`, the group renders its own `<legend>` via `legend=`, so omit `label` on the outer `FormField`.
+
+### File selection controls (`FileInput` and `FileDropzone`)
+
+Browser security rules forbid writing non-empty paths to `<input type="file">.value`, so file controls do not use `:bind`. Instead, both `FileInput` and `FileDropzone` bind to a `list[LocalFile]` (normalized to at most one item `[files[0]]` when `multiple=False`, or `[]` when cleared):
+
+```python
+from webcompy.files import LocalFile
+from webcompy.forms import min_length, use_field
+from webcompy.signal import use_state
+from webcompy.ui import FileDropzone, FormField
+
+dataset_field = use_field(
+    use_state(lambda: []),
+    validators=[min_length(1, "Please select a CSV file")],
+    name="dataset",
+)
+rejected = use_state(lambda: "")
+
+
+def on_reject(files: list[LocalFile]) -> None:
+    rejected.value = f"Unsupported: {', '.join(f.name for f in files)}"
+
+
+FormField(
+    {"field": dataset_field, "label": "Dataset"},
+    slots={
+        "default": lambda: FileDropzone(
+            {
+                "field": dataset_field,
+                "accept": ".csv,text/csv",
+                "hint": "Drop a .csv file or click to browse",
+                "on_reject": on_reject,
+            }
+        )
+    },
+)
+```
+
+Use `min_length(1, ...)` (rather than `required()`, which treats `[]` as present) when requiring at least one selected file, and consume selected `LocalFile` instances via `await file.read_text()`, `await file.read_bytes()`, or `file.read_chunks()` as described in [Files & Blobs](/documents/basic/files-and-blobs).
 
 ## Notes & caveats
 
