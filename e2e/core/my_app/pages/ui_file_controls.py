@@ -88,7 +88,10 @@ def UiFileControlsPage(context: ComponentContext[None]) -> Any:
             ),
             html.DIV(
                 {"class": "ufc-actions"},
-                html.BUTTON({"type": "submit", "data-testid": "ufc-file-submit"}, "Submit"),
+                html.BUTTON(
+                    {"type": "button", "data-testid": "ufc-file-submit", "@click": form.submit(_on_submit)},
+                    "Submit",
+                ),
                 html.BUTTON({"type": "button", "data-testid": "ufc-file-reset", "@click": _on_reset}, "Reset"),
             ),
         ),

@@ -94,6 +94,10 @@ def test_form_validation_submit_reset_and_theme_contrast(page_on) -> None:
     assert light_bg != light_fg
 
     page.locator("[data-testid='ufc-theme-toggle']").click()
+    expect(page.locator("[data-testid='ufc-theme-toggle']")).to_have_text("Theme: dark")
+    page.wait_for_function(
+        f"getComputedStyle(document.querySelector('.ufc-file-dropzone-field .webcompy-file-dropzone-surface')).backgroundColor !== {light_bg!r}"
+    )
     dark_bg = page.evaluate(
         "getComputedStyle(document.querySelector('.ufc-file-dropzone-field .webcompy-file-dropzone-surface')).backgroundColor"
     )
