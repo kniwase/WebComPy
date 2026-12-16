@@ -109,7 +109,7 @@ async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_br
         await conn1._ensure_open_locked()
         add_handler = worker1.rpc.get(_ADD_ROW.name)
         assert add_handler is not None
-        await add_handler.impl(_AddRowParams(1, "hello-browser"))
+        await add_handler.func(_AddRowParams(1, "hello-browser"))
         await conn1.flush()
 
         exported = await conn1.export_bytes()
@@ -148,7 +148,7 @@ async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_br
             async def call_mutation(self, contract: Any, params: Any) -> Any:
                 entry = worker1.rpc.get(contract.name)
                 assert entry is not None
-                return await entry.impl(params)
+                return await entry.func(params)
 
             async def flush(self) -> None:
                 await conn1.flush()
@@ -171,7 +171,7 @@ async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_br
 
         list_handler = worker1.rpc.get(_LIST_ROWS.name)
         assert list_handler is not None
-        rows_res = await list_handler.impl(_EmptyParams())
+        rows_res = await list_handler.func(_EmptyParams())
         assert rows_res == _RowList(items=[_RowItem(2, "synced")])
 
         arrow = ArrowTableBytes(data=b"ARROW-BROWSER-OK", row_count=1)
