@@ -57,3 +57,12 @@ def _resolve_single(data: Any, result_type: type[T] | None, registry: ProcedureR
         return from_json(result_type, result)
     except (TypeError, ValueError) as err:
         raise RpcError(INTERNAL_ERROR, f"RPC result does not match schema: {err}") from err
+
+
+def _decode_error_data(data: Any, meta: Any, registry: ProcedureRegistry) -> Any:
+    if meta is None or not isinstance(meta, Mapping):
+        return data
+    try:
+        return apply_transfer_meta(data, meta, strict=False, decoders=registry.meta_decoders)
+    except ValueError:
+        return data

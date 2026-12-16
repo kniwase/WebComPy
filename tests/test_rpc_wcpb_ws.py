@@ -113,9 +113,16 @@ def test_ws_endpoint_adaptive_text_and_wcpb_binary_framing() -> None:
         assert json.loads(txt) == {"jsonrpc": "2.0", "result": {"n": 5}, "id": 1}
 
         # Binary call uses WCPB binary frame
-        builder = _FrameBuilder()
-        enc_params, _ = builder.encode_value(WsBinReq(tag="b", payload=b"\x00\x01\xff"), {})
-        ws.send_bytes(encode_wcpb({"jsonrpc": "2.0", "method": "ws_echo_bin", "params": enc_params, "id": 2}, builder))
+        ws.send_bytes(
+            encode_wcpb(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "ws_echo_bin",
+                    "params": WsBinReq(tag="b", payload=b"\x00\x01\xff"),
+                    "id": 2,
+                }
+            )
+        )
         raw = ws.receive_bytes()
         decoded = decode_wcpb(raw)
         assert decoded["id"] == 2
@@ -123,9 +130,15 @@ def test_ws_endpoint_adaptive_text_and_wcpb_binary_framing() -> None:
         assert isinstance(decoded["result"]["mutable"], bytearray)
 
         # Binary notification
-        nb = _FrameBuilder()
-        n_params, _ = nb.encode_value(WsBinReq(tag="n", payload=b"\x10\x20"), {})
-        ws.send_bytes(encode_wcpb({"jsonrpc": "2.0", "method": "ws_notify_bin", "params": n_params}, nb))
+        ws.send_bytes(
+            encode_wcpb(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "ws_notify_bin",
+                    "params": WsBinReq(tag="n", payload=b"\x10\x20"),
+                }
+            )
+        )
 
         # Binary streaming procedure
         ws.send_text(
@@ -337,9 +350,11 @@ async def test_rpc_ws_client_adaptive_send_and_receive_with_fake_port() -> None:
         decoded_req = decode_wcpb(sent_bin)
         assert decoded_req["params"]["payload"] == b"\x00\xff"
 
+        from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
+
         res_builder = _FrameBuilder()
         res_enc, res_meta = res_builder.encode_value(WsBinRes(tag="x", data=b"\x00\xff!", mutable=bytearray(b"ok")), {})
-        res_wire = encode_wcpb(
+        res_wire = _encode_wcpb_with_builder(
             {"jsonrpc": "2.0", "result": res_enc, "meta": res_meta, "id": decoded_req["id"]}, res_builder
         )
         ws_port.emit_binary(reg.endpoint_url, res_wire)
@@ -363,7 +378,7 @@ async def test_rpc_ws_client_adaptive_send_and_receive_with_fake_port() -> None:
         be, bm = rb.encode_value(WsBinRes(tag="b", data=b"\x01!", mutable=bytearray(b"m")), {})
         ws_port.emit_binary(
             reg.endpoint_url,
-            encode_wcpb(
+            _encode_wcpb_with_builder(
                 [
                     {"jsonrpc": "2.0", "result": be, "meta": bm, "id": b_id_0},
                     {"jsonrpc": "2.0", "result": {"n": 3}, "id": b_id_1},
@@ -467,9 +482,11 @@ async def test_ws_binary_subscription_params_rejoin_and_type_separation() -> Non
                 inbound.put_nowait({"type": "websocket.disconnect", "code": 1000})
             await asyncio.wait_for(task, timeout=2.0)
 
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
+
     b1 = _FrameBuilder()
     p1, m1 = b1.encode_value(WsSubBinParams(label="a", token=b"\x01\x02"), {})
-    sub1_wire = encode_wcpb(
+    sub1_wire = _encode_wcpb_with_builder(
         {
             "jsonrpc": "2.0",
             "method": "_webcompy.subscribe",
@@ -488,7 +505,7 @@ async def test_ws_binary_subscription_params_rejoin_and_type_separation() -> Non
 
     b2 = _FrameBuilder()
     p2, m2 = b2.encode_value(WsSubBinParams(label="a", token=b"\x01\x02"), {})
-    sub2_wire = encode_wcpb(
+    sub2_wire = _encode_wcpb_with_builder(
         {
             "jsonrpc": "2.0",
             "method": "_webcompy.subscribe",
@@ -505,7 +522,7 @@ async def test_ws_binary_subscription_params_rejoin_and_type_separation() -> Non
 
     b3 = _FrameBuilder()
     p3, m3 = b3.encode_value(WsSubBinParams(label="a", token=bytearray(b"\x01\x02")), {})
-    sub3_wire = encode_wcpb(
+    sub3_wire = _encode_wcpb_with_builder(
         {
             "jsonrpc": "2.0",
             "method": "_webcompy.subscribe",
@@ -523,13 +540,15 @@ async def test_ws_binary_subscription_params_rejoin_and_type_separation() -> Non
 
 
 def test_ws_mixed_batch_binary_notify_and_validation() -> None:
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
+
     reg, app, _ = _build_ws_app()
     client = TestClient(app)
     with client.websocket_connect(reg.endpoint_url) as ws:
         b1 = _FrameBuilder()
         p1, _ = b1.encode_value(WsBinReq(tag="n", payload=b"\x01\x02"), {})
         ws.send_bytes(
-            encode_wcpb(
+            _encode_wcpb_with_builder(
                 [
                     {"jsonrpc": "2.0", "method": "ws_echo_bin", "params": p1},
                     {"jsonrpc": "2.0", "method": "ws_add_one", "params": {"n": 7}, "id": 1},
@@ -543,7 +562,7 @@ def test_ws_mixed_batch_binary_notify_and_validation() -> None:
         p2a, _ = b2.encode_value(WsBinReq(tag="n2", payload=b"\x03"), {})
         p2b, _ = b2.encode_value(WsBinReq(tag="c2", payload=b"\x04\x05"), {})
         ws.send_bytes(
-            encode_wcpb(
+            _encode_wcpb_with_builder(
                 [
                     {"jsonrpc": "2.0", "method": "ws_echo_bin", "params": p2a},
                     {"jsonrpc": "2.0", "method": "ws_echo_bin", "params": p2b, "id": 2},
@@ -621,3 +640,78 @@ def test_ws_stream_error_data_encoding_and_sanitize_fallback() -> None:
         assert err_frame_2["params"]["code"] == -32011
         assert err_frame_2["params"]["message"] == "ws unserializable"
         assert err_frame_2["params"]["data"] is None
+
+
+@pytest.mark.asyncio
+async def test_ws_stream_error_preserves_typed_transfer_meta() -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from starlette.applications import Starlette
+    from starlette.routing import WebSocketRoute
+
+    from webcompy.rpc import RpcError
+
+    typed_when = datetime(2026, 12, 15, 9, 15, tzinfo=UTC)
+    ws_err_typed = StreamingProcedure("ws_err_typed", WsScalarReq, WsBinEvent)
+    reg = ProcedureRegistry()
+
+    @reg.bind(ws_err_typed)
+    async def _err_typed(req: WsScalarReq) -> AsyncIterator[WsBinEvent]:
+        if req.n < 0:
+            yield WsBinEvent(seq=0, chunk=b"")
+        raise RpcError(
+            -32013,
+            "ws typed err",
+            {
+                "amount": Decimal("45.67"),
+                "when": typed_when,
+                "blob": b"\xaa\xbb",
+                "mut": bytearray(b"\xcc\xdd"),
+            },
+        )
+
+    app = Starlette(routes=[WebSocketRoute(reg.endpoint_url, create_rpc_ws_endpoint(reg))])
+    with TestClient(app).websocket_connect(reg.endpoint_url) as ws:
+        ws.send_text(
+            json.dumps({"jsonrpc": "2.0", "method": "ws_err_typed", "params": {"n": 1}, "id": 1, "stream": True})
+        )
+        ack = json.loads(ws.receive_text())
+        emitted_err_bytes = ws.receive_bytes()
+
+    ws_port = FakeWebSocketPort()
+    scope = DIScope()
+    scope.provide(RPC_REGISTRY_KEY, reg)
+    scope.provide(WEBSOCKET_PORT_KEY, ws_port)
+    token = _active_di_scope.set(scope)
+    client: RpcWsClient | None = None
+    try:
+        client = RpcWsClient(heartbeat_interval=None)
+        ws_port.emit_open(reg.endpoint_url)
+        stream = ws_err_typed(client, WsScalarReq(n=1))
+        task = asyncio.create_task(stream.__anext__())
+        await asyncio.sleep(0)
+        sent_req = json.loads(str(ws_port.sent_frames(reg.endpoint_url)[-1]))
+        ws_port.emit_message(
+            reg.endpoint_url,
+            json.dumps({"jsonrpc": "2.0", "result": {"stream_id": ack["result"]["stream_id"]}, "id": sent_req["id"]}),
+        )
+        ws_port.emit_binary(reg.endpoint_url, emitted_err_bytes)
+        with pytest.raises(RpcError) as exc_info:
+            await task
+        assert exc_info.value.code == -32013
+        assert exc_info.value.message == "ws typed err"
+        assert exc_info.value.data == {
+            "amount": Decimal("45.67"),
+            "when": typed_when,
+            "blob": b"\xaa\xbb",
+            "mut": bytearray(b"\xcc\xdd"),
+        }
+        assert isinstance(exc_info.value.data["amount"], Decimal)
+        assert isinstance(exc_info.value.data["when"], datetime)
+        assert isinstance(exc_info.value.data["mut"], bytearray)
+    finally:
+        if client is not None:
+            client.close()
+        _active_di_scope.reset(token)
+        scope.dispose()

@@ -325,23 +325,31 @@ After the package split, `webcompy_testing` (PEP 660-compliant namespace) SHALL 
 
 ### Requirement: FakeFetchPort shall implement stream with scripted chunks
 
-`FakeFetchPort` SHALL implement `stream(url, *, method="GET", headers=None, body=None)` returning a `FetchStream` whose `status_code`, `headers`, and `ok` are those of the canned response matched by the existing `(method, url)` response key, and whose iteration yields a scripted sequence of chunks in order. The constructor SHALL accept an optional `streams` parameter — a `dict` mapping `(method, url)` tuples to `list[str]` chunks. When a scripted stream is registered for the key, `stream()` SHALL yield exactly those chunks in order and then finish. When no scripted stream is registered but a canned `Response` is registered for the key, `stream()` SHALL yield the canned response body text as a single chunk. When neither is registered, `stream()` SHALL raise `KeyError` listing available keys, matching the existing `fetch()` behavior. `close()` SHALL be idempotent and SHALL record that the stream was aborted, and subsequent iteration SHALL finish.
+`FakeFetchPort` SHALL implement `stream(url, *, method="GET", headers=None, body=None)` returning a `FetchStream` and `stream_bytes(url, *, method="GET", headers=None, body=None)` returning a `ByteFetchStream`, whose `status_code`, `headers`, and `ok` are those of the canned response matched by the existing `(method, url)` response key (defaulting to `200` `text/event-stream` for `stream` and `200` `application/vnd.webcompy.rpc-stream+bin` for `stream_bytes` when no response is registered), and whose iteration yields a scripted sequence of chunks in order. The constructor SHALL accept optional `streams: dict[tuple[str, str], list[str]]` and `byte_streams: dict[tuple[str, str], list[bytes]]` parameters. When a scripted stream (or byte stream) is registered for the key, `stream()` (or `stream_bytes()`) SHALL yield exactly those chunks in order and then finish. When no scripted stream is registered for that variant but a canned `Response` is registered for the key, `stream()` SHALL yield the canned response body text as a single chunk and `stream_bytes()` SHALL yield `response.content` (or UTF-8 encoded `response.text` if empty) as a single chunk (or finish immediately when empty). When neither is registered, both SHALL raise `KeyError` listing available keys, matching the existing `fetch()` behavior. `close()` SHALL be idempotent and SHALL record that the stream was aborted in `aborted_streams` for both text and binary streams, and subsequent iteration SHALL finish.
 
 #### Scenario: Scripted chunks are yielded in order
 - **WHEN** `FakeFetchPort(streams={("GET", "/s"): ["a", "b"]}).stream("/s")` is iterated
 - **THEN** the iterator SHALL yield `"a"` then `"b"` and then finish
 
+#### Scenario: Scripted byte_streams chunks are yielded in order
+- **WHEN** `FakeFetchPort(byte_streams={("POST", "/s"): [b"\x01\x02", b"\x03"]}).stream_bytes("/s", method="POST")` is iterated
+- **THEN** the iterator SHALL yield `b"\x01\x02"` then `b"\x03"` and then finish
+
 #### Scenario: Canned response degrades to a single chunk
 - **WHEN** `FakeFetchPort(responses={("GET", "/s"): Response(text="xyz", ...)}).stream("/s")` is iterated
 - **THEN** the iterator SHALL yield exactly one chunk equal to `"xyz"`
 
+#### Scenario: Canned response degrades to a single binary chunk for stream_bytes
+- **WHEN** `FakeFetchPort(responses={("GET", "/b"): Response(text="", content=b"\xfe\xff", ...)}).stream_bytes("/b")` is iterated
+- **THEN** the iterator SHALL yield `b"\xfe\xff"` and then finish
+
 #### Scenario: Unregistered stream raises KeyError
-- **WHEN** `FakeFetchPort().stream("/unknown")` is called
+- **WHEN** `FakeFetchPort().stream("/unknown")` or `FakeFetchPort().stream_bytes("/unknown")` is called
 - **THEN** a `KeyError` SHALL be raised
 
 #### Scenario: close records the abort
-- **WHEN** `close()` is called on a `FakeFetchPort` `FetchStream`
-- **THEN** the abort SHALL be recorded for later assertion
+- **WHEN** `close()` is called on a `FakeFetchPort` `FetchStream` or `ByteFetchStream`
+- **THEN** the `(method, url)` abort SHALL be recorded in `aborted_streams` for later assertion
 - **AND** subsequent iteration SHALL finish without yielding further chunks
 
 ### Requirement: InProcessWorkerPort shall execute WebWorker handlers in-process

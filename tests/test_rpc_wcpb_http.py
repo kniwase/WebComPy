@@ -325,12 +325,12 @@ async def test_http_binary_stream_prestream_json_error_raises_rpc_error() -> Non
 
 @pytest.mark.asyncio
 async def test_http_wcpb_request_with_json_accept_returns_json_base64() -> None:
-    from webcompy.rpc import encode_wcpb
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
 
     reg, app, _ = _build_registry_and_app()
     builder = _FrameBuilder()
     params_val, params_meta = builder.encode_value(BinaryReq(name="w", payload=b"\x01\x02\x03"), {})
-    wire_req = encode_wcpb(
+    wire_req = _encode_wcpb_with_builder(
         {"jsonrpc": "2.0", "method": "echo_bytes", "params": params_val, "meta": params_meta, "id": 11},
         builder,
     )
@@ -351,12 +351,12 @@ async def test_http_wcpb_request_with_json_accept_returns_json_base64() -> None:
 
 @pytest.mark.asyncio
 async def test_http_mixed_batch_with_binary_returning_notification() -> None:
-    from webcompy.rpc import encode_wcpb
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
 
     reg, app, _ = _build_registry_and_app()
     b1 = _FrameBuilder()
     p1, _ = b1.encode_value(BinaryReq(name="n", payload=b"\x01\x02"), {})
-    notify_scalar_wire = encode_wcpb(
+    notify_scalar_wire = _encode_wcpb_with_builder(
         [
             {"jsonrpc": "2.0", "method": "echo_bytes", "params": p1},
             {"jsonrpc": "2.0", "method": "add_one", "params": {"x": 10}, "id": 1},
@@ -378,7 +378,7 @@ async def test_http_mixed_batch_with_binary_returning_notification() -> None:
         b2 = _FrameBuilder()
         p2a, _ = b2.encode_value(BinaryReq(name="n2", payload=b"\x03"), {})
         p2b, _ = b2.encode_value(BinaryReq(name="c2", payload=b"\x04\x05"), {})
-        notify_bin_wire = encode_wcpb(
+        notify_bin_wire = _encode_wcpb_with_builder(
             [
                 {"jsonrpc": "2.0", "method": "echo_bytes", "params": p2a},
                 {"jsonrpc": "2.0", "method": "echo_bytes", "params": p2b, "id": 2},
@@ -515,3 +515,116 @@ async def test_http_byte_fetch_stream_sse_fallback_and_split_utf8() -> None:
             assert exc_sse_obj.value.data is None
     finally:
         await err_fetch.close()
+
+
+@dataclass(frozen=True)
+class StreamMutableChunk:
+    seq: int
+    buf: bytearray
+
+
+@pytest.mark.asyncio
+async def test_http_json_and_sse_fallback_preserve_bytearray_and_typed_error_data() -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from webcompy.rpc import RpcError, RpcMiddlewareRegistry
+
+    reg, _, _ = _build_registry_and_app()
+    stream_mut = StreamingProcedure("stream_mut", ScalarReq, StreamMutableChunk)
+    err_typed = StreamingProcedure("err_typed", ScalarReq, StreamBinaryChunk)
+    typed_when = datetime(2026, 12, 15, 8, 30, tzinfo=UTC)
+
+    @reg.bind(stream_mut)
+    async def _stream_mut(req: ScalarReq) -> AsyncIterator[StreamMutableChunk]:
+        for idx in range(req.x):
+            yield StreamMutableChunk(seq=idx, buf=bytearray([idx, 0xFE, 0xFF]))
+
+    @reg.bind(err_typed)
+    async def _err_typed(req: ScalarReq) -> AsyncIterator[StreamBinaryChunk]:
+        if req.x < 0:
+            yield StreamBinaryChunk(seq=0, raw=b"")
+        raise RpcError(
+            -32012,
+            "typed stream err",
+            {
+                "amount": Decimal("12.34"),
+                "when": typed_when,
+                "blob": b"\xde\xad",
+                "mut": bytearray(b"\xfe\xff"),
+            },
+        )
+
+    app_with_new = create_dispatcher_app(reg)
+
+    transport = httpx.ASGITransport(app=app_with_new)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        json_res = await http_client.post(
+            reg.endpoint_url,
+            json={
+                "jsonrpc": "2.0",
+                "method": "echo_bin",
+                "params": {"name": "j", "payload": "AQI="},
+                "meta": {"/payload": "bytes"},
+                "id": 7,
+            },
+            headers={"Accept": "application/json"},
+        )
+        assert json_res.status_code == 200
+        assert json_res.headers["content-type"].startswith("application/json")
+        json_payload = json_res.json()
+        assert json_payload["meta"]["/mutable"] == "bytearray"
+
+    fetch_port = ServerFetchPort()
+    fetch_port.noop = False  # type: ignore[misc]
+    fetch_port.configure(app_with_new)
+
+    mw_json = RpcMiddlewareRegistry()
+
+    async def _force_json_or_sse(ctx: Any, nxt: Any) -> Any:
+        ctx.headers["Accept"] = "text/event-stream, application/json"
+        return await nxt(ctx)
+
+    mw_json.use(_force_json_or_sse)
+    client = RpcHttpClient()
+    try:
+        with _rpc_scope(reg, fetch_port, mw_json):
+            fallback_unary = await echo_bin(client, BinaryReq(name="fb", payload=b"\x01\x02"))
+            assert fallback_unary == BinaryRes(name="fb", data=b"\x01\x02!", mutable=bytearray(b"\x00\xff"))
+            assert isinstance(fallback_unary.mutable, bytearray)
+
+            sse_mut_items = [item async for item in stream_mut(client, ScalarReq(x=2))]
+            assert sse_mut_items == [
+                StreamMutableChunk(seq=0, buf=bytearray(b"\x00\xfe\xff")),
+                StreamMutableChunk(seq=1, buf=bytearray(b"\x01\xfe\xff")),
+            ]
+            assert isinstance(sse_mut_items[0].buf, bytearray)
+
+            with pytest.raises(RpcError) as sse_exc:
+                await err_typed(client, ScalarReq(x=1)).__anext__()
+            assert sse_exc.value.code == -32012
+            assert sse_exc.value.data == {
+                "amount": Decimal("12.34"),
+                "when": typed_when,
+                "blob": b"\xde\xad",
+                "mut": bytearray(b"\xfe\xff"),
+            }
+            assert isinstance(sse_exc.value.data["amount"], Decimal)
+            assert isinstance(sse_exc.value.data["when"], datetime)
+            assert isinstance(sse_exc.value.data["mut"], bytearray)
+
+        with _rpc_scope(reg, fetch_port):
+            with pytest.raises(RpcError) as wcpb_exc:
+                await err_typed(client, ScalarReq(x=1)).__anext__()
+            assert wcpb_exc.value.code == -32012
+            assert wcpb_exc.value.data == {
+                "amount": Decimal("12.34"),
+                "when": typed_when,
+                "blob": b"\xde\xad",
+                "mut": bytearray(b"\xfe\xff"),
+            }
+            assert isinstance(wcpb_exc.value.data["amount"], Decimal)
+            assert isinstance(wcpb_exc.value.data["when"], datetime)
+            assert isinstance(wcpb_exc.value.data["mut"], bytearray)
+    finally:
+        await fetch_port.close()

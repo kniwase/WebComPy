@@ -17,9 +17,9 @@ from webcompy.hydration._transfer_meta import apply_transfer_meta
 from webcompy.ports._keys import WEBSOCKET_PORT_KEY
 from webcompy.realtime import ConnectionState
 from webcompy.realtime._ws import _BinaryWebSocketHandle, _use_websocket_binary
-from webcompy.rpc._binary_codec import WcpbDecodeError, _FrameBuilder, decode_wcpb, encode_wcpb
+from webcompy.rpc._binary_codec import WcpbDecodeError, _encode_wcpb_with_builder, _FrameBuilder, decode_wcpb
 from webcompy.rpc._client import _registry_or_error
-from webcompy.rpc._envelope import _encode_params, _resolve_single
+from webcompy.rpc._envelope import _decode_error_data, _encode_params, _resolve_single
 from webcompy.rpc._errors import SERVER_ERROR, RpcError
 from webcompy.rpc._stream import (
     STREAM_CANCEL_METHOD,
@@ -287,7 +287,7 @@ class RpcWsClient:
         builder: _FrameBuilder | None = None,
     ) -> None:
         if builder is not None and builder.buffers:
-            handle.send(encode_wcpb(payload, builder))
+            handle.send(_encode_wcpb_with_builder(payload, builder))
             return
         handle.send(json.dumps(payload))
 
@@ -680,7 +680,8 @@ class RpcWsClient:
             return
         stream = self._streams.pop(stream_id, None)
         if stream is not None:
-            stream._fail(RpcError(code, message, params.get("data")))
+            err_data = _decode_error_data(params.get("data"), params.get("meta"), self._registry)
+            stream._fail(RpcError(code, message, err_data))
 
     async def _heartbeat_loop(self) -> None:
         try:

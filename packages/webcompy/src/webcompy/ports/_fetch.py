@@ -121,20 +121,50 @@ class _BufferedFetchStream(FetchStream):
         return self._text
 
 
+_TEXTUAL_APPLICATION_TYPES: frozenset[str] = frozenset(
+    {
+        "application/json",
+        "application/xml",
+        "application/javascript",
+        "application/x-javascript",
+        "application/ecmascript",
+        "application/x-www-form-urlencoded",
+        "application/x-ndjson",
+        "application/ndjson",
+        "application/jsonl",
+        "application/yaml",
+        "application/x-yaml",
+        "application/toml",
+        "application/x-toml",
+        "application/graphql",
+        "application/sql",
+        "application/csv",
+        "application/rtf",
+        "application/xhtml+xml",
+    }
+)
+_TEXTUAL_MEDIA_SUFFIXES: tuple[str, ...] = (
+    "+json",
+    "+xml",
+    "+yaml",
+    "+toml",
+    "+ndjson",
+    "+jsonl",
+    "+text",
+    "+txt",
+    "+csv",
+)
+
+
 def _is_textual_media_type(content_type: str) -> bool:
     mime = content_type.split(";", 1)[0].strip().lower()
     if not mime:
         return True
     if mime.startswith("text/"):
         return True
-    if mime in (
-        "application/json",
-        "application/xml",
-        "application/javascript",
-        "application/x-www-form-urlencoded",
-    ):
+    if mime in _TEXTUAL_APPLICATION_TYPES:
         return True
-    return mime.endswith(("+json", "+xml"))
+    return mime.endswith(_TEXTUAL_MEDIA_SUFFIXES)
 
 
 class ByteFetchStream(ABC):

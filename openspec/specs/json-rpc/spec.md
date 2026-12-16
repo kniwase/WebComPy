@@ -158,12 +158,12 @@ The framework SHALL provide a typed HTTP client for JSON-RPC via the `RpcHttpCli
 
 ### Requirement: The dispatcher shall support a WebSocket transport
 
-The dispatcher's core logic (envelope validation, batch handling, procedure invocation, error mapping, `meta` handling) SHALL be transport-neutral, shared by the HTTP endpoint and a WebSocket endpoint, with the contract-bound single object param rule per the `rpc-contracts` capability (array-form `params` SHALL answer `-32602`). The framework SHALL provide a Starlette WebSocket endpoint mounted through the same mount mechanism as the HTTP dispatcher, which SHALL feed each incoming text frame through the shared dispatch logic and SHALL write each response back as a text frame. The HTTP POST behavior SHALL be unchanged. The WebSocket endpoint SHALL additionally support server→client notification frames for subscription streams and SHALL clean up all per-connection subscription state when the socket closes.
+The dispatcher's core logic (envelope validation, batch handling, procedure invocation, error mapping, `meta` handling) SHALL be transport-neutral, shared by the HTTP endpoint and a WebSocket endpoint, with the contract-bound single object param rule per the `rpc-contracts` capability (array-form `params` SHALL answer `-32602`). The framework SHALL provide a Starlette WebSocket endpoint mounted through the same mount mechanism as the HTTP dispatcher, which SHALL feed each incoming text frame or `WCPB` v1 binary frame through the shared dispatch logic and SHALL write each response back as a UTF-8 JSON text frame when zero binary buffers are extracted and as a `WCPB` v1 binary frame when one or more binary buffers exist. The HTTP POST behavior SHALL remain backwards-compatible for JSON clients alongside opt-in WCPB content negotiation. The WebSocket endpoint SHALL additionally support server→client notification frames for subscription streams and SHALL clean up all per-connection subscription state when the socket closes.
 
 #### Scenario: WebSocket single call
 
-- **WHEN** a client sends `{"jsonrpc": "2.0", "method": "add", "params": {"a": 1, "b": 2}, "id": 1}` as a text frame for a bound contract procedure
-- **THEN** the endpoint SHALL respond with `{"jsonrpc": "2.0", "result": 3, "id": 1}` as a text frame
+- **WHEN** a client sends a scalar call `{"jsonrpc": "2.0", "method": "add", "params": {"a": 1, "b": 2}, "id": 1}` as a text frame for a bound contract procedure
+- **THEN** the endpoint SHALL respond with `{"jsonrpc": "2.0", "result": 3, "id": 1}` as a text frame (and with a `WCPB` v1 binary frame when binary buffers are present)
 
 #### Scenario: WebSocket array params are rejected
 

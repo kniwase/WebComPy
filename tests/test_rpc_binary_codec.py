@@ -63,6 +63,8 @@ def test_public_exports_and_media_types() -> None:
 
 
 def test_wcpb_roundtrip_nested_bytes_bytearray_memoryview() -> None:
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
+
     builder = _FrameBuilder()
     payload = NestedChunk(
         name="orders",
@@ -75,7 +77,7 @@ def test_wcpb_roundtrip_nested_bytes_bytearray_memoryview() -> None:
     if meta:
         envelope["meta"] = meta
 
-    wire = encode_wcpb(envelope, builder)
+    wire = _encode_wcpb_with_builder(envelope, builder)
     assert wire[:4] == b"WCPB"
     assert wire[4] == 1
     assert wire[5] == 0
@@ -98,9 +100,11 @@ def test_wcpb_roundtrip_zero_buffers() -> None:
 
 
 def test_decode_wcpb_fail_closed_validation() -> None:
+    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
+
     builder = _FrameBuilder()
     encoded, _ = builder.encode_value({"b": b"abc"}, {})
-    valid = encode_wcpb({"jsonrpc": "2.0", "result": encoded, "id": 1}, builder)
+    valid = _encode_wcpb_with_builder({"jsonrpc": "2.0", "result": encoded, "id": 1}, builder)
 
     with pytest.raises(WcpbDecodeError, match="Truncated"):
         decode_wcpb(b"WCPB")
@@ -238,3 +242,29 @@ def test_frame_builder_defers_nonce_for_scalar_values() -> None:
     assert builder._nonce is not None
     assert builder.buffers == (b"\x01",)
     assert isinstance(bin_val["raw"], str)
+
+
+def test_encode_wcpb_public_single_arg_extracts_nested_binary() -> None:
+    payload = NestedChunk(
+        name="direct",
+        raw=b"\x00\xfe\xff",
+        mutable=bytearray(b"mut"),
+        view_field=memoryview(b"\x89PNG"),
+    )
+    wire = encode_wcpb({"jsonrpc": "2.0", "result": {"chunk": payload}, "id": 9})
+    decoded = decode_wcpb(wire)
+
+    assert decoded["id"] == 9
+    assert decoded["result"]["chunk"]["raw"] == b"\x00\xfe\xff"
+    assert isinstance(decoded["result"]["chunk"]["mutable"], bytearray)
+    assert decoded["result"]["chunk"]["mutable"] == bytearray(b"mut")
+    assert isinstance(decoded["result"]["chunk"]["view_field"], bytes)
+    assert decoded["result"]["chunk"]["view_field"] == b"\x89PNG"
+
+
+def test_decode_wcpb_error_wording_is_transport_neutral() -> None:
+    json_bytes = b'{"rpc":{"id":1},"bin":["bad"]}'
+    bad_frame = struct.pack(">4sBBI", b"WCPB", 1, 0, len(json_bytes)) + json_bytes + struct.pack(">I", 0)
+    with pytest.raises(WcpbDecodeError, match="Malformed binary sidecar frame") as exc_info:
+        decode_wcpb(bad_frame)
+    assert "worker" not in str(exc_info.value).lower()

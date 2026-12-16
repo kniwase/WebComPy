@@ -18,10 +18,10 @@ from webcompy.rpc._binary_codec import (
     WCPB_FRAME_MEDIA_TYPE,
     WCPB_STREAM_MEDIA_TYPE,
     WcpbDecodeError,
+    _encode_wcpb_with_builder,
     _FrameBuilder,
     _schema_has_binary,
     decode_wcpb,
-    encode_wcpb,
     encode_wcpb_stream_chunk,
 )
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta, RpcTransportKind
@@ -325,27 +325,31 @@ async def _run_http_stream(
         if binary_wcpb:
             err_builder: _FrameBuilder | None = None
             enc_data: Any = None
+            err_meta: dict[str, str] | None = None
             if data is not None:
                 try:
                     err_builder = _FrameBuilder()
-                    enc_data, _ = err_builder.encode_value(data, registry.meta_encoders)
+                    enc_data, err_meta = err_builder.encode_value(data, registry.meta_encoders)
                 except Exception:
                     err_builder = None
                     enc_data = None
+                    err_meta = None
+            err_payload: dict[str, Any] = {"type": "error", "code": code, "message": message, "data": enc_data}
+            if err_meta:
+                err_payload["meta"] = err_meta
             try:
-                chunk = encode_wcpb_stream_chunk(
-                    {"type": "error", "code": code, "message": message, "data": enc_data},
-                    err_builder,
-                )
+                chunk = encode_wcpb_stream_chunk(err_payload, err_builder)
             except Exception:
                 chunk = encode_wcpb_stream_chunk({"type": "error", "code": code, "message": message, "data": None})
             await send({"type": "http.response.body", "body": chunk, "more_body": True})
             return
-        sse_data: Any = None
         if data is not None:
             try:
-                sse_data, _ = encode_with_meta(data, type_handlers=registry.meta_encoders)
-                encoded_body = json.dumps({"code": code, "message": message, "data": sse_data})
+                sse_data, sse_meta = encode_with_meta(data, type_handlers=registry.meta_encoders)
+                err_obj: dict[str, Any] = {"code": code, "message": message, "data": sse_data}
+                if sse_meta:
+                    err_obj["meta"] = sse_meta
+                encoded_body = json.dumps(err_obj)
             except Exception:
                 encoded_body = json.dumps({"code": code, "message": message, "data": None})
         else:
@@ -520,7 +524,7 @@ class _DispatcherASGIApp:
             await _send_response(
                 send,
                 200,
-                encode_wcpb(response, res_builder),
+                _encode_wcpb_with_builder(response, res_builder),
                 media_type=WCPB_FRAME_MEDIA_TYPE,
                 extra_headers=extra_headers,
             )

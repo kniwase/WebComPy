@@ -22,12 +22,12 @@ from webcompy.rpc._binary_codec import (
     WCPB_STREAM_MEDIA_TYPE,
     WcpbDecodeError,
     WcpbStreamDecoder,
+    _encode_wcpb_with_builder,
     _FrameBuilder,
     _schema_has_binary,
     decode_wcpb,
-    encode_wcpb,
 )
-from webcompy.rpc._envelope import _encode_params, _resolve_single
+from webcompy.rpc._envelope import _decode_error_data, _encode_params, _resolve_single
 from webcompy.rpc._errors import SERVER_ERROR, RpcError
 from webcompy.rpc._middleware import (
     RpcContext,
@@ -75,7 +75,7 @@ async def _post_envelope(
         raise RpcError(SERVER_ERROR, "FetchPort is not available in the current DI scope")
     has_buffers = builder is not None and bool(builder.buffers)
     if has_buffers:
-        body: str | bytes = encode_wcpb(payload, builder)
+        body: str | bytes = _encode_wcpb_with_builder(payload, builder)
         content_type = WCPB_FRAME_MEDIA_TYPE
     else:
         body = json_dumps(payload, ensure_ascii=True)
@@ -160,7 +160,7 @@ def _is_wcpb_stream(headers: Mapping[str, str]) -> bool:
     return _response_media_type(headers) == WCPB_STREAM_MEDIA_TYPE
 
 
-def _dispatch_sse_event(event: Any, rpc_stream: RpcStream[Any]) -> bool:
+def _dispatch_sse_event(event: Any, rpc_stream: RpcStream[Any], registry: ProcedureRegistry) -> bool:
     if event.event_type == "item":
         try:
             payload = json_loads(event.data)
@@ -189,12 +189,17 @@ def _dispatch_sse_event(event: Any, rpc_stream: RpcStream[Any]) -> bool:
         if not isinstance(code, int) or not isinstance(message, str):
             rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed RPC stream error frame"))
             return True
-        rpc_stream._fail(RpcError(code, message, payload.get("data")))
+        err_data = _decode_error_data(payload.get("data"), payload.get("meta"), registry)
+        rpc_stream._fail(RpcError(code, message, err_data))
         return True
     return False
 
 
-async def _pump_sse(fetch_stream: FetchStream | ByteFetchStream, rpc_stream: RpcStream[Any]) -> None:
+async def _pump_sse(
+    fetch_stream: FetchStream | ByteFetchStream,
+    rpc_stream: RpcStream[Any],
+    registry: ProcedureRegistry,
+) -> None:
     parser = _SSEParser()
     utf8_decoder = (
         codecs.getincrementaldecoder("utf-8")(errors="replace") if isinstance(fetch_stream, ByteFetchStream) else None
@@ -209,13 +214,13 @@ async def _pump_sse(fetch_stream: FetchStream | ByteFetchStream, rpc_stream: Rpc
             if not text_chunk:
                 continue
             for event in parser.feed(text_chunk):
-                if _dispatch_sse_event(event, rpc_stream):
+                if _dispatch_sse_event(event, rpc_stream, registry):
                     return
         if utf8_decoder is not None:
             tail = utf8_decoder.decode(b"", final=True)
             if tail:
                 for event in parser.feed(tail):
-                    if _dispatch_sse_event(event, rpc_stream):
+                    if _dispatch_sse_event(event, rpc_stream, registry):
                         return
         rpc_stream._fail(RpcError(SERVER_ERROR, "RPC stream ended unexpectedly"))
     except asyncio.CancelledError:
@@ -226,7 +231,11 @@ async def _pump_sse(fetch_stream: FetchStream | ByteFetchStream, rpc_stream: Rpc
         await fetch_stream.aclose()
 
 
-async def _pump_wcpb_stream(byte_stream: ByteFetchStream, rpc_stream: RpcStream[Any]) -> None:
+async def _pump_wcpb_stream(
+    byte_stream: ByteFetchStream,
+    rpc_stream: RpcStream[Any],
+    registry: ProcedureRegistry,
+) -> None:
     decoder = WcpbStreamDecoder()
     try:
         async for chunk in byte_stream:
@@ -257,7 +266,8 @@ async def _pump_wcpb_stream(byte_stream: ByteFetchStream, rpc_stream: RpcStream[
                     if not isinstance(code, int) or not isinstance(message, str):
                         rpc_stream._fail(RpcError(SERVER_ERROR, "Malformed WCPB stream error frame"))
                         return
-                    rpc_stream._fail(RpcError(code, message, event.get("data")))
+                    err_data = _decode_error_data(event.get("data"), event.get("meta"), registry)
+                    rpc_stream._fail(RpcError(code, message, err_data))
                     return
                 else:
                     rpc_stream._fail(RpcError(SERVER_ERROR, f"Unknown WCPB stream event type: {event_type!r}"))
@@ -321,7 +331,9 @@ def _stream_impl(
                         body=json_dumps(envelope, ensure_ascii=True),
                     )
                 req_body: str | bytes = (
-                    encode_wcpb(envelope, builder) if builder.buffers else json_dumps(envelope, ensure_ascii=True)
+                    _encode_wcpb_with_builder(envelope, builder)
+                    if builder.buffers
+                    else json_dumps(envelope, ensure_ascii=True)
                 )
                 req_ct = WCPB_FRAME_MEDIA_TYPE if builder.buffers else "application/json"
                 return await fetch_port.stream_bytes(  # type: ignore[union-attr]
@@ -349,17 +361,17 @@ def _stream_impl(
                 return
             if isinstance(fetch_stream, ByteFetchStream):
                 if _is_wcpb_stream(fetch_stream.headers):
-                    await _pump_wcpb_stream(fetch_stream, rpc_stream)
+                    await _pump_wcpb_stream(fetch_stream, rpc_stream, registry)
                     return
                 if _is_event_stream(fetch_stream.headers):
-                    await _pump_sse(fetch_stream, rpc_stream)
+                    await _pump_sse(fetch_stream, rpc_stream, registry)
                     return
                 byte_chunks = [chunk async for chunk in fetch_stream]
                 await fetch_stream.aclose()
                 raw_text = b"".join(byte_chunks).decode("utf-8", errors="replace")
             else:
                 if _is_event_stream(fetch_stream.headers):
-                    await _pump_sse(fetch_stream, rpc_stream)
+                    await _pump_sse(fetch_stream, rpc_stream, registry)
                     return
                 text_chunks = [chunk async for chunk in fetch_stream]
                 await fetch_stream.aclose()

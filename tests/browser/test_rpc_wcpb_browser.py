@@ -22,7 +22,6 @@ from webcompy.rpc import (
     decode_wcpb,
     encode_wcpb,
 )
-from webcompy.rpc._binary_codec import _FrameBuilder
 from webcompy.rpc._middleware import RpcContext, RpcNext, add_rpc_middleware
 from webcompy.worker import WorkerPoolExecutor
 
@@ -97,11 +96,13 @@ async def test_wcpb_http_real_browser_ports_and_worker_relay(app: Any) -> None:
     assert isinstance(inner_port, BrowserFetchPort)
     assert getattr(inner_port._browser, "Uint8Array", None) is not None
 
-    fb = _FrameBuilder()
-    fp, fm = fb.encode_value(_BinReq(label="fast", payload=b"\x00\x01\xff"), {})
     wire_req = encode_wcpb(
-        {"jsonrpc": "2.0", "method": "harness_echo_bin", "params": fp, "meta": fm, "id": 1},
-        fb,
+        {
+            "jsonrpc": "2.0",
+            "method": "harness_echo_bin",
+            "params": _BinReq(label="fast", payload=b"\x00\x01\xff"),
+            "id": 1,
+        }
     )
     raw_res = await fetch_port.fetch(
         reg.endpoint_url,

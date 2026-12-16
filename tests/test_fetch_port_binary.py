@@ -410,3 +410,205 @@ def test_fake_websocket_port_emit_binary_legacy_positional_protocols() -> None:
 
     ws_port.emit_binary("/ws", b"\x01\x02", protocols=("v2",))
     assert got_v2 == [b"\x01\x02"]
+
+
+@pytest.mark.asyncio
+async def test_textual_media_types_preserve_response_text_and_transfer_eligibility() -> None:
+    from webcompy.ports._fetch import _is_textual_media_type
+
+    for ct in (
+        "application/x-ndjson; charset=utf-8",
+        "application/ndjson",
+        "application/jsonl",
+        "application/yaml",
+        "application/x-yaml",
+        "application/toml",
+        "application/graphql",
+        "application/ecmascript",
+        "application/vnd.custom+yaml",
+        "text/plain",
+    ):
+        assert _is_textual_media_type(ct) is True
+
+    for ct in (
+        "application/octet-stream",
+        WCPB_FRAME_MEDIA_TYPE,
+        WCPB_STREAM_MEDIA_TYPE,
+        "image/png",
+        "application/pdf",
+    ):
+        assert _is_textual_media_type(ct) is False
+
+    async def app(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        path = scope["path"]
+        if path == "/events.ndjson":
+            ct = b"application/x-ndjson"
+            body = b'{"a":1}\n{"a":2}\n'
+        elif path == "/config.yaml":
+            ct = b"application/yaml"
+            body = b"key: value\n"
+        else:
+            ct = b"application/octet-stream"
+            body = b"\x00\xff\xfe"
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", ct)]})
+        await send({"type": "http.response.body", "body": body})
+
+    port = ServerFetchPort()
+    port.configure(app)
+    try:
+        ndjson_res = await port.fetch("/events.ndjson")
+        yaml_res = await port.fetch("/config.yaml")
+        bin_res = await port.fetch("/blob.bin")
+
+        assert ndjson_res.text == '{"a":1}\n{"a":2}\n'
+        assert yaml_res.text == "key: value\n"
+        assert bin_res.text == ""
+        assert bin_res.content == b"\x00\xff\xfe"
+
+        transfer = port.get_transfer_data()
+        assert "/events.ndjson" in transfer
+        assert "/config.yaml" in transfer
+        assert "/blob.bin" not in transfer
+    finally:
+        await port.close()
+
+
+@pytest.mark.asyncio
+async def test_server_fetch_cache_isolates_accept_headers_under_content_negotiation() -> None:
+    calls: list[str] = []
+
+    async def negotiated_app(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        accept = ""
+        for k, v in scope.get("headers") or ():
+            if k.lower() == b"accept":
+                accept = v.decode("latin-1")
+        calls.append(accept)
+        if WCPB_FRAME_MEDIA_TYPE in accept:
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"content-type", WCPB_FRAME_MEDIA_TYPE.encode("latin-1"))],
+                }
+            )
+            await send({"type": "http.response.body", "body": b"\x89WCPB"})
+            return
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b'{"format":"json"}'})
+
+    port_a = ServerFetchPort()
+    port_a.configure(negotiated_app)
+    try:
+        r_wcpb = await port_a.fetch(
+            "/rpc",
+            method="POST",
+            headers={"Accept": f"{WCPB_FRAME_MEDIA_TYPE}, application/json"},
+            body='{"id":1}',
+        )
+        r_json = await port_a.fetch(
+            "/rpc",
+            method="POST",
+            headers={"Accept": "application/json"},
+            body='{"id":1}',
+        )
+        assert r_wcpb.content == b"\x89WCPB"
+        assert r_wcpb.text == ""
+        assert r_json.text == '{"format":"json"}'
+        assert len(calls) == 2
+
+        await port_a.fetch(
+            "/rpc",
+            method="POST",
+            headers={"Accept": "application/json"},
+            body='{"id":1}',
+        )
+        assert len(calls) == 2
+
+        transfer = port_a.get_transfer_data()
+        assert transfer == {
+            'POST:/rpc:{"id":1}': transfer['POST:/rpc:{"id":1}'],
+        }
+        assert transfer['POST:/rpc:{"id":1}'].body == '{"format":"json"}'
+    finally:
+        await port_a.close()
+
+    calls.clear()
+    port_b = ServerFetchPort()
+    port_b.configure(negotiated_app)
+    try:
+        r_json_first = await port_b.fetch(
+            "/rpc",
+            method="POST",
+            headers={"Accept": "application/json"},
+            body='{"id":2}',
+        )
+        r_wcpb_second = await port_b.fetch(
+            "/rpc",
+            method="POST",
+            headers={"Accept": f"{WCPB_FRAME_MEDIA_TYPE}, application/json"},
+            body='{"id":2}',
+        )
+        assert r_json_first.text == '{"format":"json"}'
+        assert r_wcpb_second.content == b"\x89WCPB"
+        assert len(calls) == 2
+        port_b.clear_cache()
+        assert port_b._accept_cache == {}
+    finally:
+        await port_b.close()
+
+
+@pytest.mark.asyncio
+async def test_server_byte_fetch_stream_avoids_bare_task_scheduling_and_routes_via_scheduler_port() -> None:
+    import ast
+    import asyncio
+    from collections.abc import AsyncIterator
+    from pathlib import Path
+
+    from webcompy.di._scope import DIScope, _active_di_scope
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+    from webcompy_server.ports._async_scheduler import ServerAsyncSchedulerPort
+    from webcompy_server.ports._fetch import _ServerByteFetchStream
+
+    source_path = (
+        Path(__file__).resolve().parent.parent
+        / "packages"
+        / "webcompy-server"
+        / "src"
+        / "webcompy_server"
+        / "ports"
+        / "_fetch.py"
+    )
+    tree = ast.parse(source_path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            assert node.attr not in {"create_task", "ensure_future"}
+
+    released = asyncio.Event()
+
+    class _FakeCM:
+        async def __aexit__(self, *_args: Any) -> None:
+            released.set()
+
+    class _FakeResponse:
+        async def aiter_bytes(self) -> AsyncIterator[bytes]:
+            yield b"chunk"
+
+    scheduler = ServerAsyncSchedulerPort()
+    scope = DIScope()
+    scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+    token = _active_di_scope.set(scope)
+    try:
+        stream = _ServerByteFetchStream(200, {}, True, _FakeCM(), _FakeResponse())  # type: ignore[arg-type]
+        stream.close()
+        assert not released.is_set()
+        await scheduler.await_pending()
+        assert released.is_set()
+    finally:
+        _active_di_scope.reset(token)
+        scope.dispose()

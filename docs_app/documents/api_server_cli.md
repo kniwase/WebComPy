@@ -1250,17 +1250,18 @@ Dispatch a parsed JSON-RPC payload (transport-neutral).
 ### encode_wcpb
 
 ```python
-def encode_wcpb(rpc_payload: Any, builder: _FrameBuilder | None = None) -> bytes
+def encode_wcpb(rpc_payload: Any) -> bytes
 ```
 
 Key: `webcompy.rpc._binary_codec:encode_wcpb` · Exports: `from webcompy.rpc import encode_wcpb`
 
-Encode `rpc_payload` and extracted buffers into a `WCPB` v1 binary frame.
+Encode `rpc_payload` into a `WCPB` v1 binary frame.
+
+Automatically extracts nested `bytes`, `bytearray`, and `memoryview` leaves into sidecar buffers without Base64 expansion.
 
 **Args:**
 
 - `rpc_payload`: JSON-RPC request, batch array, response, or stream event object.
-- `builder`: Optional pre-populated `_FrameBuilder`. When `None`, serializes `rpc_payload` with zero binary buffers.
 
 **Returns:** Self-delimiting `WCPB` v1 binary frame bytes.
 

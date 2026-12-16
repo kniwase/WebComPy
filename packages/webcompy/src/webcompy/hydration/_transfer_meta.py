@@ -213,6 +213,12 @@ def _encode_value(
         if isinstance(value, bytes):
             meta[path] = "bytes"
             return base64.b64encode(value).decode("ascii")
+        if isinstance(value, bytearray):
+            meta[path] = "bytearray"
+            return base64.b64encode(bytes(value)).decode("ascii")
+        if isinstance(value, memoryview):
+            meta[path] = "bytes"
+            return base64.b64encode(value.tobytes()).decode("ascii")
         if isinstance(value, Decimal):
             meta[path] = "decimal"
             return str(value)
@@ -301,6 +307,12 @@ def _decode_bytes(value: Any) -> Any:
     return base64.b64decode(value)
 
 
+def _decode_bytearray(value: Any) -> Any:
+    if not isinstance(value, str):
+        raise TypeError("expected base64 string")
+    return bytearray(base64.b64decode(value))
+
+
 def _decode_set(value: Any) -> Any:
     if not isinstance(value, list):
         raise TypeError("expected array")
@@ -353,6 +365,7 @@ _DECODERS: dict[str, Callable[[Any], Any]] = {
     "set": _decode_set,
     "frozenset": _decode_frozenset,
     "bytes": _decode_bytes,
+    "bytearray": _decode_bytearray,
     "decimal": _decode_decimal,
     "tuple": _decode_tuple,
     "path": _decode_path,

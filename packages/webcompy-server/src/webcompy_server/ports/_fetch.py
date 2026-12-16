@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from webcompy.aio._aio import _aio_run_task
 from webcompy.exception import WebComPyException
 from webcompy.hydration._payload import TransferFetchEntry
 from webcompy.ports._fetch import (
@@ -41,6 +42,16 @@ def _response_content_type(headers: Mapping[str, str]) -> str:
     return ""
 
 
+def _normalize_accept_header(headers: Mapping[str, str] | None) -> str:
+    if not headers:
+        return ""
+    for key, value in headers.items():
+        if key.lower() == "accept":
+            parts = [part.strip().lower() for part in str(value).split(",") if part.strip()]
+            return ",".join(parts)
+    return ""
+
+
 class _ServerByteFetchStream(ByteFetchStream):
     def __init__(
         self,
@@ -54,8 +65,9 @@ class _ServerByteFetchStream(ByteFetchStream):
         self._stream_cm = stream_cm
         self._response = response
         self._iter: AsyncIterator[bytes] | None = response.aiter_bytes()
-        self._release_task: asyncio.Task[None] | None = None
-        self._pending_next: asyncio.Task[bytes] | None = None
+        self._release_task: asyncio.Task[Any] | None = None
+        self._reader_task: asyncio.Task[Any] | None = None
+        self._close_cancelled_reader = False
 
     async def _release(self) -> None:
         cm = self._stream_cm
@@ -65,28 +77,36 @@ class _ServerByteFetchStream(ByteFetchStream):
             with contextlib.suppress(Exception):
                 await cm.__aexit__(None, None, None)
 
-    def _ensure_release_task(self) -> asyncio.Task[None] | None:
+    def _mark_closed(self) -> None:
+        if self._closed:
+            return
+        super().close()
+        self._iter = None
+        reader = self._reader_task
+        if reader is not None and not reader.done() and reader is not asyncio.current_task():
+            self._close_cancelled_reader = True
+            reader.cancel()
+
+    def _ensure_release_task(self) -> asyncio.Task[Any] | None:
         if self._release_task is None and self._stream_cm is not None:
-            with contextlib.suppress(RuntimeError):
-                self._release_task = asyncio.get_running_loop().create_task(self._release())
+            coro = self._release()
+            task = _aio_run_task(coro)
+            if task is None:
+                coro.close()
+                return None
+            self._release_task = task
         return self._release_task
 
     def close(self) -> None:
         if self._closed:
             return
-        super().close()
-        self._iter = None
-        pending = self._pending_next
-        if pending is not None:
-            self._pending_next = None
-            if not pending.done():
-                pending.cancel()
+        self._mark_closed()
         self._ensure_release_task()
 
     async def aclose(self) -> None:
-        self.close()
+        self._mark_closed()
         task = self._release_task
-        if task is not None:
+        if isinstance(task, asyncio.Task):
             try:
                 await task
             finally:
@@ -100,22 +120,22 @@ class _ServerByteFetchStream(ByteFetchStream):
             await self.aclose()
             raise StopAsyncIteration
         it = self._iter
-
-        async def _pull() -> bytes:
-            return await it.__anext__()
-
-        next_task: asyncio.Task[bytes] = asyncio.create_task(_pull())
-        self._pending_next = next_task
+        current = asyncio.current_task()
+        self._reader_task = current
         try:
-            chunk = await next_task
+            chunk = await it.__anext__()
         except asyncio.CancelledError:
+            if self._close_cancelled_reader:
+                self._close_cancelled_reader = False
+                if current is not None:
+                    current.uncancel()
+                await self.aclose()
+                if current is not None and current.cancelling() > 0:
+                    raise
+                raise StopAsyncIteration from None
             if self._closed:
                 await self.aclose()
                 raise StopAsyncIteration from None
-            if not next_task.done():
-                next_task.cancel()
-                with contextlib.suppress(BaseException):
-                    await next_task
             raise
         except StopAsyncIteration:
             await self._release()
@@ -126,8 +146,8 @@ class _ServerByteFetchStream(ByteFetchStream):
                 raise StopAsyncIteration from None
             raise
         finally:
-            if self._pending_next is next_task:
-                self._pending_next = None
+            if self._reader_task is current:
+                self._reader_task = None
         if self._closed:
             await self.aclose()
             raise StopAsyncIteration
@@ -156,6 +176,7 @@ class ServerFetchPort(FetchPort):
         self._base_url: str = "/"
         self._embedded: bool = False
         self._response_cache: dict[str, Response] = {}
+        self._accept_cache: dict[tuple[str, str], Response] = {}
         self._forwarded_headers: dict[str, str] = {}
 
     def is_self_site_url(self, url: str) -> bool:
@@ -340,7 +361,10 @@ class ServerFetchPort(FetchPort):
 
         resolved_path = self._resolve_self_site_path(url)
         cache_key = self._cache_key(resolved_path, method, body)
-        if cache_key in self._response_cache:
+        accept_key = _normalize_accept_header(headers)
+        if (cache_key, accept_key) in self._accept_cache:
+            return self._accept_cache[(cache_key, accept_key)]
+        if not accept_key and cache_key in self._response_cache:
             return self._response_cache[cache_key]
 
         if not self._is_mount_path(resolved_path) and self._is_blocked(resolved_path):
@@ -366,7 +390,9 @@ class ServerFetchPort(FetchPort):
             content=body,
         )
         response = self._build_response(res)
-        self._response_cache[cache_key] = response
+        self._accept_cache[(cache_key, accept_key)] = response
+        if _is_textual_media_type(_response_content_type(response.headers)):
+            self._response_cache[cache_key] = response
         return response
 
     async def stream_bytes(
@@ -483,6 +509,7 @@ class ServerFetchPort(FetchPort):
 
         """
         self._response_cache.clear()
+        self._accept_cache.clear()
 
     async def close(self) -> None:
         """Close underlying HTTP clients.

@@ -111,17 +111,21 @@ class StreamCallHub:
                 if data is not None:
                     try:
                         err_builder = _FrameBuilder()
-                        enc_data, _ = err_builder.encode_value(data, self.registry.meta_encoders)
+                        enc_data, err_meta = err_builder.encode_value(data, self.registry.meta_encoders)
                         params["data"] = enc_data
+                        if err_meta:
+                            params["meta"] = err_meta
                     except Exception:
                         err_builder = None
                         params["data"] = None
+                        params.pop("meta", None)
                 else:
                     params["data"] = None
             try:
                 conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params}, builder=err_builder)
             except Exception:
                 params["data"] = None
+                params.pop("meta", None)
                 conn.send({"jsonrpc": "2.0", "method": STREAM_ERROR_METHOD, "params": params})
 
         req_ctx = conn.request_context or RpcRequestContext(transport="ws")

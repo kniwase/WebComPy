@@ -120,7 +120,7 @@ class _FrameBuilder:
         seen = _seen if _seen is not None else set()
         obj_id = id(value)
         if obj_id in seen:
-            raise WebComPyException("Circular reference detected while extracting binary worker buffers")
+            raise WebComPyException("Circular reference detected while extracting binary buffers")
         seen.add(obj_id)
         try:
             if isinstance(value, dict):
@@ -272,11 +272,11 @@ def _rehydrate_bin_map(
             raise ValueError("Unreferenced binary buffer(s) in frame")
         return rpc_payload
     if not isinstance(bin_map, Mapping):
-        raise ValueError("Malformed worker frame: 'bin' must be a mapping")
+        raise ValueError("Malformed binary sidecar frame: 'bin' must be a mapping")
     referenced: set[int] = set()
     for path, spec in sorted(bin_map.items(), key=lambda item: item[0].count("/"), reverse=True):
         if not isinstance(path, str):
-            raise ValueError("Malformed worker frame: binary pointer keys must be strings")
+            raise ValueError("Malformed binary sidecar frame: binary pointer keys must be strings")
         if not isinstance(spec, list) or len(spec) != 2:
             raise ValueError(f"Malformed binary descriptor at {path!r}")
         buf_idx, kind = spec
@@ -322,18 +322,7 @@ def unpack_frame(raw_frame: str, buffers: Sequence[bytes] = ()) -> Any:
     return _rehydrate_bin_map(frame["rpc"], frame.get("bin"), buffers)
 
 
-def encode_wcpb(rpc_payload: Any, builder: _FrameBuilder | None = None) -> bytes:
-    """Encode ``rpc_payload`` and extracted buffers into a ``WCPB`` v1 binary frame.
-
-    Args:
-        rpc_payload: JSON-RPC request, batch array, response, or stream event object.
-        builder: Optional pre-populated :class:`_FrameBuilder`. When ``None``,
-            serializes ``rpc_payload`` with zero binary buffers.
-
-    Returns:
-        Self-delimiting ``WCPB`` v1 binary frame bytes.
-
-    """
+def _encode_wcpb_with_builder(rpc_payload: Any, builder: _FrameBuilder | None = None) -> bytes:
     frame_json, buffers = pack_frame(rpc_payload, builder)
     json_bytes = frame_json.encode("utf-8")
     parts: list[bytes] = [
@@ -345,6 +334,24 @@ def encode_wcpb(rpc_payload: Any, builder: _FrameBuilder | None = None) -> bytes
         parts.append(_UINT32_STRUCT.pack(len(buf)))
         parts.append(buf)
     return b"".join(parts)
+
+
+def encode_wcpb(rpc_payload: Any) -> bytes:
+    """Encode ``rpc_payload`` into a ``WCPB`` v1 binary frame.
+
+    Automatically extracts nested ``bytes``, ``bytearray``, and ``memoryview``
+    leaves into sidecar buffers without Base64 expansion.
+
+    Args:
+        rpc_payload: JSON-RPC request, batch array, response, or stream event object.
+
+    Returns:
+        Self-delimiting ``WCPB`` v1 binary frame bytes.
+
+    """
+    builder = _FrameBuilder()
+    prepared = builder.extract(rpc_payload)
+    return _encode_wcpb_with_builder(prepared, builder)
 
 
 def decode_wcpb(
@@ -437,7 +444,7 @@ def encode_wcpb_stream_chunk(event_payload: dict[str, Any], builder: _FrameBuild
         Length-prefixed WCPB v1 stream chunk bytes.
 
     """
-    frame = encode_wcpb(event_payload, builder)
+    frame = _encode_wcpb_with_builder(event_payload, builder) if builder is not None else encode_wcpb(event_payload)
     return _UINT32_STRUCT.pack(len(frame)) + frame
 
 
@@ -574,6 +581,7 @@ __all__ = [
     "WcpbDecodeError",
     "WcpbStreamDecoder",
     "_FrameBuilder",
+    "_encode_wcpb_with_builder",
     "_schema_has_binary",
     "decode_wcpb",
     "encode_wcpb",

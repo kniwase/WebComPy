@@ -15,7 +15,7 @@ from typing import Any
 
 from webcompy.di._scope import DIScope
 from webcompy.hydration._transfer_meta import _escape_token, encode_with_meta
-from webcompy.rpc._binary_codec import _FrameBuilder, encode_wcpb
+from webcompy.rpc._binary_codec import _encode_wcpb_with_builder, _FrameBuilder
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta
 from webcompy.rpc._dispatch import _decode_params, _error_body, _ParamError
 from webcompy.rpc._errors import (
@@ -166,7 +166,9 @@ class _Stream:
                         for sub_id, queue in list(self.subscribers.items()):
                             frame = _event_frame(sub_id, self.cursor, json_data, meta or None)
                             wire: str | bytes = (
-                                encode_wcpb(frame, active_builder) if active_builder is not None else json.dumps(frame)
+                                _encode_wcpb_with_builder(frame, active_builder)
+                                if active_builder is not None
+                                else json.dumps(frame)
                             )
                             queue.put_nowait((wire, None))
             except asyncio.CancelledError:
@@ -498,7 +500,7 @@ class _Connection:
         on_sent: Callable[[], None] | None = None,
     ) -> None:
         wire: str | bytes = (
-            encode_wcpb(frame, builder) if builder is not None and builder.buffers else json.dumps(frame)
+            _encode_wcpb_with_builder(frame, builder) if builder is not None and builder.buffers else json.dumps(frame)
         )
         self.queue.put_nowait((wire, on_sent))
 
