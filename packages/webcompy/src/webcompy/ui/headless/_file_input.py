@@ -64,18 +64,16 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
     Renders a native ``<label for>`` trigger paired with a visually hidden
     ``<input type="file">`` so clicks and keyboard activation open the OS
     file picker synchronously on the main thread. Binds to ``list[LocalFile]``
-    via ``field`` or ``value``/``on_change`` without ``:bind``, clears the
-    underlying input value after selection and on empty-list resets, and
-    places an optional Clear ``<button type="button">`` outside the label.
+    via ``field`` or ``value``/``on_change`` (supplying both raises
+    ``WebComPyException``) without ``:bind``, clears the underlying input
+    value after selection and on empty-list resets, and places an optional
+    Clear ``<button type="button">`` outside the label.
 
     Args:
         context: Component context carrying the file input props.
 
     Returns:
         The rendered headless file input element.
-
-    Raises:
-        WebComPyException: When both ``field`` and ``value`` are supplied.
 
     """
     props = context.props or {}
