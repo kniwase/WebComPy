@@ -781,3 +781,119 @@ class TestSuspenseAsyncSetupFailureCleanup:
         with pytest.raises(RuntimeError, match="boom"):
             TestRenderer.render(TestRoot)
         assert order == ["user"]
+
+
+class TestAsyncComponentDIScope:
+    def test_async_child_resolves_parent_provide(self):
+        from webcompy.di import InjectKey, inject, provide
+
+        key = InjectKey[str]("async-di-root")
+        seen: dict[str, str] = {}
+
+        @define_component()
+        async def AsyncChild(context):
+            await asyncio.sleep(0)
+            seen["value"] = inject(key)
+            return html.DIV({}, "child")
+
+        @define_component()
+        def RootView(context):
+            provide(key, "root-value")
+            return html.DIV({}, AsyncChild(None))
+
+        with TestRenderer.render(RootView):
+            assert seen["value"] == "root-value"
+
+    def test_async_child_shadowing_does_not_leak_to_sibling(self):
+        from webcompy.di import InjectKey, inject, provide
+
+        key = InjectKey[str]("async-di-shadow")
+        seen: dict[str, str] = {}
+
+        @define_component()
+        async def AsyncShadow(context):
+            await asyncio.sleep(0)
+            provide(key, "child-value")
+            seen["shadow"] = inject(key)
+            return html.DIV({}, "shadow")
+
+        @define_component()
+        async def AsyncSibling(context):
+            await asyncio.sleep(0)
+            seen["sibling"] = inject(key)
+            return html.DIV({}, "sibling")
+
+        @define_component()
+        def RootView(context):
+            provide(key, "root-value")
+            return html.DIV({}, AsyncShadow(None), AsyncSibling(None))
+
+        with TestRenderer.render(RootView):
+            assert seen["shadow"] == "child-value"
+            assert seen["sibling"] == "root-value"
+
+    def test_async_child_scope_disposed_on_unmount(self):
+        from webcompy.di import InjectKey, provide
+
+        key = InjectKey[str]("async-di-dispose")
+        holder: list = []
+
+        @define_component()
+        async def AsyncProvider(context):
+            await asyncio.sleep(0)
+            provide(key, "child-value")
+            return html.DIV({}, "provider")
+
+        @define_component()
+        def RootView(context):
+            child = AsyncProvider(None)
+            holder.append(child)
+            return html.DIV({}, child)
+
+        with TestRenderer.render(RootView):
+            child_scope = holder[0]._child_di_scope
+            assert child_scope is not None
+            assert child_scope._disposed is False
+            holder[0]._remove_element()
+            assert child_scope._disposed is True
+
+    def test_parallel_suspense_async_children_do_not_cross_provide(self):
+        from webcompy.di import InjectKey, inject, provide
+
+        key_a = InjectKey[str]("async-di-suspense-a")
+        key_b = InjectKey[str]("async-di-suspense-b")
+        seen: dict[str, object] = {}
+
+        @define_component()
+        async def ChildA(context):
+            await asyncio.sleep(0)
+            provide(key_a, "A")
+            await asyncio.sleep(0)
+            seen["A"] = inject(key_a, default=None)
+            seen["A_b"] = inject(key_b, default=None)
+            return html.DIV({}, "A")
+
+        @define_component()
+        async def ChildB(context):
+            await asyncio.sleep(0)
+            provide(key_b, "B")
+            await asyncio.sleep(0)
+            seen["B"] = inject(key_b, default=None)
+            seen["B_a"] = inject(key_a, default=None)
+            return html.DIV({}, "B")
+
+        @define_component()
+        def SuspenseWrapper(context):
+            return html.DIV(
+                {},
+                suspense(
+                    fallback=lambda: html.P({}, "loading"),
+                    children=lambda: html.DIV({}, ChildA(None), ChildB(None)),
+                ),
+            )
+
+        with TestRenderer.render(SuspenseWrapper):
+            assert seen["A"] == "A"
+            assert seen["A_b"] is None
+            assert seen["B"] == "B"
+            assert seen["B_a"] is None

@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import warnings
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from webcompy.aio import AsyncState
 from webcompy.aio._aio import _aio_run_task
@@ -20,6 +20,9 @@ from webcompy_data.cache import CacheKey, get_query_cache
 from webcompy_data.cache_persistence import get_cache_persistence
 from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract, _normalize_tags
 from webcompy_data.datasource import ServerDataSource, inject_data_source
+
+if TYPE_CHECKING:
+    from webcompy_data.sync import SyncRunResult, TableSyncSpec
 
 P = TypeVar("P")
 R = TypeVar("R")
@@ -207,8 +210,11 @@ def use_query[P, R](
             is_stale_sig.value = True
             force_network = True
 
+        error_sig.value = None
         if data_sig._value is None:
             state_sig.value = AsyncState.LOADING
+            is_stale_sig.value = False
+            from_cache_sig.value = False
         is_fetching_sig.value = True
 
         try:
@@ -271,7 +277,10 @@ def use_query[P, R](
 
         if not keep_previous_data and cache._get_entry(key) is None:
             data_sig.value = None
+            error_sig.value = None
             state_sig.value = AsyncState.PENDING
+            is_stale_sig.value = False
+            from_cache_sig.value = False
 
         transfer_sig = _try_ssr_transfer_signal(key)
         if transfer_sig is not None and transfer_sig._value is not None and cache._get_entry(key) is None:
@@ -449,7 +458,13 @@ def use_mutation[P, R](
         invalidates_tags: Additional cache tags to invalidate on success beyond
             ``contract.invalidates_tags``.
         on_success: Optional callback invoked with the resolved result.
+            Exceptions raised by the callback are isolated: a
+            ``RuntimeWarning`` is emitted and the successful result is still
+            returned without changing the ``SUCCESS`` state.
         on_error: Optional callback invoked when the mutation raises.
+            Exceptions raised by the callback are isolated: a
+            ``RuntimeWarning`` is emitted and the original mutation
+            exception is re-raised to the caller.
 
     Returns:
         A reactive :class:`MutationResult` handle.
@@ -471,7 +486,14 @@ def use_mutation[P, R](
             error_sig.value = err
             state_sig.value = AsyncState.ERROR
             if on_error is not None:
-                on_error(err)
+                try:
+                    on_error(err)
+                except Exception as callback_err:
+                    warnings.warn(
+                        f"use_mutation on_error callback raised: {callback_err!r}",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
             raise
 
         data_sig.value = result
@@ -480,7 +502,14 @@ def use_mutation[P, R](
         if all_tags or contract.invalidates_contracts:
             cache.invalidate(tags=all_tags, contracts=contract.invalidates_contracts)
         if on_success is not None:
-            on_success(result)
+            try:
+                on_success(result)
+            except Exception as callback_err:
+                warnings.warn(
+                    f"use_mutation on_success callback raised: {callback_err!r}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
         return result
 
     return MutationResult(
@@ -678,7 +707,7 @@ class TableSyncResult:
         cursor: Signal[str | None],
         error: Signal[Exception | None],
         last_batches: Signal[int],
-        sync_fn: Callable[[], Awaitable[Any]],
+        sync_fn: Callable[[], Awaitable[SyncRunResult | None]],
     ) -> None:
         self.state = state
         self.cursor = cursor
@@ -687,18 +716,19 @@ class TableSyncResult:
         self.is_syncing: Computed[bool] = Computed(lambda: self.state.value == AsyncState.LOADING)
         self._sync_fn = sync_fn
 
-    async def sync(self) -> Any:
+    async def sync(self) -> SyncRunResult | None:
         """Execute a synchronization pass and update reactive status signals.
 
         Returns:
-            The :class:`~webcompy_data.SyncRunResult` produced by ``SyncEngine``.
+            The :class:`~webcompy_data.SyncRunResult` produced by ``SyncEngine``,
+            or ``None`` if the owning component has been destroyed.
 
         """
         return await self._sync_fn()
 
 
 def use_table_sync(
-    spec: Any,
+    spec: TableSyncSpec[Any, Any, Any, Any],
     *,
     server_source: str = "server",
     local_source: str = "local",
@@ -738,7 +768,7 @@ def use_table_sync(
     last_batches_sig: Signal[int] = Signal(0)
     disposed = False
 
-    async def _run_sync() -> Any:
+    async def _run_sync() -> SyncRunResult | None:
         if disposed:
             return None
         state_sig.value = AsyncState.LOADING

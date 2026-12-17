@@ -213,6 +213,14 @@ class SqliteWorkerConnection:
     releasing the lock, and supports ``"immediate"`` and ``"debounced"``
     persistence with an explicit ``flush()`` barrier.
 
+    ``sqlite3`` is imported lazily inside the worker. In Pyodide browser
+    deployments the ``sqlite3`` package is not bundled by default, so the
+    worker deployment must make it available, for example with
+    ``WebWorker(..., config={"packages": ["sqlite3"]})`` or an inherited
+    runtime configuration that already includes ``"sqlite3"`` in its
+    package list. In-process and CPython test transports provide ``sqlite3``
+    from the standard library.
+
     Args:
         worker: Target :class:`~webcompy.worker.WebWorker` where handlers and
             internal control procedures are bound.

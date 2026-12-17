@@ -528,6 +528,14 @@ def provide_data_source(
     :class:`WorkerDataSource` with ``pin=True`` when a non-noop worker port is
     available.
 
+    Registering under the same logical ``name`` in a subtree shadows the
+    parent registration for new fetches in that subtree, but the
+    ``ClientQueryCache`` keys entries by logical
+    ``(source_name, contract.name, params_key)``, so identical queries under
+    the same name still share L1/L2 cache entries and singleflight fetches
+    across the shadow boundary. Use a distinct ``name`` for an independent
+    cache namespace.
+
     Args:
         source: :class:`DataSource` instance to register.
         name: Optional logical name override. Defaults to ``source.name``.

@@ -99,6 +99,14 @@ class ClientQueryCache:
 
     Every ``RenderContext`` / ``DIScope`` owns its own isolated
     :class:`ClientQueryCache` instance (zero module-level globals).
+
+    Cache keys are logical: ``(source_name, contract.name, params_key)``.
+    A subtree that shadows a logical source name with a different
+    ``DataSource`` instance therefore shares L1 entries, singleflight
+    fetches, and L2 persistence keys with the parent/sibling for identical
+    contract and params under that name; shadowing changes which transport
+    serves new fetches, not the cache namespace. Use a distinct logical
+    source name when a subtree needs an independent cache namespace.
     """
 
     def __init__(self) -> None:

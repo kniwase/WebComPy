@@ -132,6 +132,8 @@ Per-DIScope L1 SWR query cache with singleflight deduplication and tag invalidat
 
 Every `RenderContext` / `DIScope` owns its own isolated `ClientQueryCache` instance (zero module-level globals).
 
+Cache keys are logical: `(source_name, contract.name, params_key)`. A subtree that shadows a logical source name with a different `DataSource` instance therefore shares L1 entries, singleflight fetches, and L2 persistence keys with the parent/sibling for identical contract and params under that name; shadowing changes which transport serves new fetches, not the cache namespace. Use a distinct logical source name when a subtree needs an independent cache namespace.
+
 #### Members
 
 **`clear`** (method)
@@ -841,6 +843,8 @@ Register a `DataSource` in the active DI scope or on a `WebComPyApp`.
 
 When `app` is supplied, registers a context-init hook so every new `RenderContext` receives its own per-context registry entry and pins any `WorkerDataSource` with `pin=True` immediately on live-client startup. When `app` is omitted, registers `source` in the active `DIScope` (creating a child registry on component shadowing) and pins `WorkerDataSource` with `pin=True` when a non-noop worker port is available.
 
+Registering under the same logical `name` in a subtree shadows the parent registration for new fetches in that subtree, but the `ClientQueryCache` keys entries by logical `(source_name, contract.name, params_key)`, so identical queries under the same name still share L1/L2 cache entries and singleflight fetches across the shadow boundary. Use a distinct `name` for an independent cache namespace.
+
 **Args:**
 
 - `source`: `DataSource` instance to register.
@@ -1152,6 +1156,8 @@ Key: `webcompy_data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webc
 Single-Writer SQLite connection isolated inside a `webcompy.worker.WebWorker`.
 
 Imports `sqlite3` lazily inside the worker, restores persisted bytes from `IndexedDBPort` before running `schema_sql`, enforces engine-level read-only queries via `set_authorizer` + `PRAGMA query_only = ON`, guards against nested `WorkerPoolExecutor` calls via `webcompy.worker.leaf_worker_guard`, serializes SQLite execution under `_conn_lock`, captures synchronous `COMMIT`-turn snapshots before releasing the lock, and supports `"immediate"` and `"debounced"` persistence with an explicit `flush()` barrier.
+
+`sqlite3` is imported lazily inside the worker. In Pyodide browser deployments the `sqlite3` package is not bundled by default, so the worker deployment must make it available, for example with `WebWorker(..., config={"packages": ["sqlite3"]})` or an inherited runtime configuration that already includes `"sqlite3"` in its package list. In-process and CPython test transports provide `sqlite3` from the standard library.
 
 **Args:**
 
@@ -1636,7 +1642,7 @@ class TableSyncResult:
         cursor: Signal[str | None],
         error: Signal[Exception | None],
         last_batches: Signal[int],
-        sync_fn: Callable[[], Awaitable[Any]],
+        sync_fn: Callable[[], Awaitable[SyncRunResult | None]],
     ) -> None
 ```
 
@@ -1665,12 +1671,12 @@ Reactive table synchronization handle returned by `use_table_sync`.
 **`sync`** (async_method)
 
 ```python
-async def sync(self) -> Any
+async def sync(self) -> SyncRunResult | None
 ```
 
 Execute a synchronization pass and update reactive status signals.
 
-**Returns:** The `webcompy_data.SyncRunResult` produced by `SyncEngine`.
+**Returns:** The `webcompy_data.SyncRunResult` produced by `SyncEngine`, or `None` if the owning component has been destroyed.
 
 ### TableSyncSpec
 
@@ -1745,8 +1751,8 @@ Create a reactive mutation handle with automatic post-success cache invalidation
 - `contract`: Mutation contract declaration.
 - `source`: Logical `webcompy_data.DataSource` name. Defaults to `"default"`.
 - `invalidates_tags`: Additional cache tags to invalidate on success beyond `contract.invalidates_tags`.
-- `on_success`: Optional callback invoked with the resolved result.
-- `on_error`: Optional callback invoked when the mutation raises.
+- `on_success`: Optional callback invoked with the resolved result. Exceptions raised by the callback are isolated: a `RuntimeWarning` is emitted and the successful result is still returned without changing the `SUCCESS` state.
+- `on_error`: Optional callback invoked when the mutation raises. Exceptions raised by the callback are isolated: a `RuntimeWarning` is emitted and the original mutation exception is re-raised to the caller.
 
 **Returns:** A reactive `MutationResult` handle.
 
@@ -1812,7 +1818,7 @@ Cancels any active stream when `params` or `enabled` changes or when the owning 
 
 ```python
 def use_table_sync(
-    spec: Any,
+    spec: TableSyncSpec[Any, Any, Any, Any],
     *,
     server_source: str = 'server',
     local_source: str = 'local',
@@ -1980,11 +1986,11 @@ class FakeQueryClient(DataSource):
     def __init__(self, *, name: str = 'default') -> None
 ```
 
-Key: `webcompy_data.testing:FakeQueryClient` · Exports: `from webcompy_data.testing import FakeQueryClient`
+Key: `webcompy_data.testing:FakeQueryClient` · Exports: `from webcompy_data.testing import FakeDataSource`, `from webcompy_data.testing import FakeQueryClient`
 
 Zero-worker in-memory `DataSource` fake for Layer 3 `TestRenderer` unit tests.
 
-Records every query, mutation, and streaming invocation in `calls` and resolves responses from registered handlers or static values without spawning Web Workers or ASGI servers.
+Records every query, mutation, and streaming invocation in `calls` and resolves responses from registered handlers or static values without spawning Web Workers or ASGI servers. The module also exports this class under the alias `FakeDataSource`.
 
 **Args:**
 

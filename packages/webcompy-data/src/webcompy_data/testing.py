@@ -55,7 +55,8 @@ class FakeQueryClient(DataSource):
 
     Records every query, mutation, and streaming invocation in :attr:`calls`
     and resolves responses from registered handlers or static values without
-    spawning Web Workers or ASGI servers.
+    spawning Web Workers or ASGI servers. The module also exports this class
+    under the alias ``FakeDataSource``.
 
     Args:
         name: Logical data source name. Defaults to ``"default"``.

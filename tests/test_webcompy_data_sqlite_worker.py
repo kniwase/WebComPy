@@ -11,7 +11,7 @@ from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
 from webcompy.ports._keys import INDEXED_DB_PORT_KEY, WORKER_PORT_KEY
 from webcompy.rpc import RpcError
 from webcompy.storage import StorageQuotaError
-from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer, leaf_worker_guard
+from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer, leaf_worker_guard, use_worker_executor
 from webcompy.worker._composable import _WorkerClientPool
 from webcompy_data import (
     MutationContract,
@@ -97,6 +97,10 @@ async def _executor_insert_batch(prefix: str, count: int) -> int:
         res = await ADD_ITEM.procedure(peer, AddItemParams(name=f"{prefix}-{idx}", qty=1))
         last = res.total
     return last
+
+
+def _executor_double(value: int) -> int:
+    return value * 2
 
 
 def _make_scope_and_worker(
@@ -231,6 +235,28 @@ class TestSqliteWorkerDefenseAndDurability:
             assert len(caught) == 1
             assert isinstance(caught[0], RuntimeError)
             assert "SqliteWorkerConnection" in str(caught[0])
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()
+
+    @pytest.mark.asyncio
+    async def test_leaf_worker_guard_blocks_preexisting_submit_and_use_worker_executor(self) -> None:
+        scope, _idb, pool, _worker, conn, _ds = _make_scope_and_worker("sqlite-leaf-guard-submit")
+        with scope:
+            preexisting = WorkerPoolExecutor(max_workers=1)
+            with (
+                leaf_worker_guard("SqliteWorkerConnection"),
+                pytest.raises(RuntimeError, match="SqliteWorkerConnection"),
+            ):
+                preexisting.submit(_executor_double, 21)
+            with (
+                leaf_worker_guard("SqliteWorkerConnection"),
+                pytest.raises(RuntimeError, match="SqliteWorkerConnection"),
+            ):
+                use_worker_executor()
+            assert await preexisting.submit(_executor_double, 21) == 42
+            await preexisting.shutdown()
 
         conn.close()
         pool.dispose()

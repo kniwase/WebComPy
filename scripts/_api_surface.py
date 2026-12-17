@@ -849,6 +849,13 @@ def collect_public_surface(
             resolved = resolve_symbol(registry, index, module, export_name, frozenset())
             if resolved is not None:
                 _record(module, export_name, resolved)
+        if module in public_submodules:
+            for export_name in sorted(_extract_all_names(tree) or ()):
+                if export_name.startswith("_"):
+                    continue
+                resolved = resolve_symbol(registry, index, module, export_name, frozenset())
+                if resolved is not None:
+                    _record(module, export_name, resolved)
 
     for entry in important_internals:
         mod, _, sym = entry.partition(":")

@@ -841,3 +841,198 @@ class TestCacheAndHooks:
             await asyncio.gather(*scheduler.coros)
             assert list(result.chunks) == []
             assert result.state.value == RpcStreamState.CLOSED
+
+    @pytest.mark.asyncio
+    async def test_same_name_shadowing_shares_logical_cache_entry(self) -> None:
+        root_ds = _CountingDataSource(name="default")
+        root_ds.counts["open"] = 10
+        child_ds = _CountingDataSource(name="default")
+        child_ds.counts["open"] = 77
+        seen: dict[str, Any] = {}
+
+        @define_component()
+        def ShadowShareChild(context: ComponentContext[None]):
+            provide_data_source(child_ds, name="default")
+            seen["child_q"] = use_query(LIST_ORDERS, OrderFilter("open"))
+            return html.DIV({}, "child")
+
+        @define_component()
+        def PlainShareSibling(context: ComponentContext[None]):
+            seen["sibling_q"] = use_query(LIST_ORDERS, OrderFilter("open"))
+            return html.DIV({}, "sibling")
+
+        @define_component()
+        def ShareRootView(context: ComponentContext[None]):
+            provide_data_source(root_ds, name="default")
+            return html.DIV({}, ShadowShareChild(None), PlainShareSibling(None))
+
+        with TestRenderer.render(ShareRootView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert len(root_ds.query_calls) + len(child_ds.query_calls) == 1
+            assert seen["child_q"].data.value == seen["sibling_q"].data.value
+            with r._scope:
+                assert get_query_cache().get_query_data(LIST_ORDERS, OrderFilter("open")) == (
+                    seen["child_q"].data.value
+                )
+
+    @pytest.mark.asyncio
+    async def test_use_query_clears_error_and_stale_when_params_change_to_gated_query(self) -> None:
+        gate = asyncio.Event()
+        state = {"fail_open": False}
+
+        class _FlakyGatedSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                if params.status == "slow":
+                    await gate.wait()
+                    return OrderSummary(status="slow", count=42)
+                if params.status == "open" and state["fail_open"]:
+                    raise RuntimeError("boom")
+                return OrderSummary(status=params.status, count=1)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        ds = _FlakyGatedSource()
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def FlakyView(context: ComponentContext[None]):
+            provide_data_source(ds)
+            status_sig = use_state(lambda: OrderFilter("open"))
+            holder["sig"] = status_sig
+            holder["q"] = use_query(LIST_ORDERS, status_sig)
+            return html.DIV({}, "flaky")
+
+        with TestRenderer.render(FlakyView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            q = holder["q"]
+            assert q.data.value == OrderSummary(status="open", count=1)
+            assert q.state.value == AsyncState.SUCCESS
+
+            state["fail_open"] = True
+            with r._scope:
+                get_query_cache().invalidate(tags=("orders",))
+            await scheduler.await_pending()
+            assert isinstance(q.error.value, RuntimeError)
+            assert q.data.value == OrderSummary(status="open", count=1)
+            assert q.is_stale.value is True
+
+            holder["sig"].value = OrderFilter("slow")
+            assert q.data.value is None
+            assert q.error.value is None
+            assert q.is_stale.value is False
+            assert q.from_cache.value is False
+
+            gate.set()
+            await scheduler.await_pending()
+            assert q.data.value == OrderSummary(status="slow", count=42)
+            assert q.error.value is None
+            assert q.state.value == AsyncState.SUCCESS
+
+    @pytest.mark.asyncio
+    async def test_mutation_callback_exceptions_are_isolated(self) -> None:
+        class _CallbackSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                return None
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                if params.status == "bad":
+                    raise RuntimeError("mutation boom")
+                return OrderSummary(status=params.status, count=3)
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        def _bad_success(_result: Any) -> None:
+            raise ValueError("success callback boom")
+
+        def _bad_error(_err: Exception) -> None:
+            raise KeyError("error callback boom")
+
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def CallbackView(context: ComponentContext[None]):
+            provide_data_source(_CallbackSource())
+            holder["ok"] = use_mutation(ADD_ORDER, on_success=_bad_success)
+            holder["err"] = use_mutation(ADD_ORDER, on_error=_bad_error)
+            return html.DIV({}, "callbacks")
+
+        with TestRenderer.render(CallbackView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            with r._scope, pytest.warns(RuntimeWarning, match="on_success callback"):
+                result = await holder["ok"].mutate(AddOrderParams(status="open"))
+            assert result == OrderSummary(status="open", count=3)
+            assert holder["ok"].state.value == AsyncState.SUCCESS
+            assert holder["ok"].data.value == result
+            assert holder["ok"].error.value is None
+
+            with (
+                r._scope,
+                pytest.warns(RuntimeWarning, match="on_error callback"),
+                pytest.raises(RuntimeError, match="mutation boom"),
+            ):
+                await holder["err"].mutate(AddOrderParams(status="bad"))
+            assert holder["err"].state.value == AsyncState.ERROR
+            assert isinstance(holder["err"].error.value, RuntimeError)
+            assert "mutation boom" in str(holder["err"].error.value)
+
+    @pytest.mark.asyncio
+    async def test_use_query_ssr_transfer_restores_without_second_transport_call(self) -> None:
+        from webcompy.di._keys import HYDRATION_SIGNAL_DATA_KEY
+        from webcompy.hydration._collect import collect_transfer_data
+        from webcompy.hydration._payload import deserialize_payload, serialize_payload
+
+        scenarios: list[tuple[Any, Any, Any]] = [
+            (LIST_ORDERS, OrderFilter("open"), OrderSummary(status="open", count=1)),
+            (
+                ARROW_QUERY,
+                ArrowParams("sales"),
+                ArrowTableBytes(data=b"ARROW-IPC-RAW-BYTES-0123456789", schema_hint="x:int64", row_count=3),
+            ),
+        ]
+        for contract, params, expected in scenarios:
+            ssr_ds = _CountingDataSource()
+            ssr_holder: dict[str, Any] = {}
+
+            def _make_ssr_view(ds: Any, holder: dict[str, Any], contract: Any = contract, params: Any = params):
+                @define_component()
+                def SsrQueryView(context: ComponentContext[None]):
+                    provide_data_source(ds)
+                    holder["q"] = use_query(contract, params)
+                    return html.DIV({}, "ssr")
+
+                return SsrQueryView
+
+            ssr_view = _make_ssr_view(ssr_ds, ssr_holder)
+            with TestRenderer.render(ssr_view) as r:
+                scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+                await scheduler.await_pending()
+                assert ssr_holder["q"].data.value == expected
+                assert len(ssr_ds.query_calls) == 1
+                with r._scope:
+                    payload = collect_transfer_data(r._instance)
+            restored = deserialize_payload(serialize_payload(payload))
+            assert restored is not None
+            assert any(
+                any(key.startswith("__wcp_data_q__") for key in signals) for signals in restored.signals.values()
+            )
+
+            client_ds = _CountingDataSource()
+            client_holder: dict[str, Any] = {}
+            client_view = _make_ssr_view(client_ds, client_holder)
+            with TestRenderer.render(
+                client_view,
+                parent_scope=DIScope({HYDRATION_SIGNAL_DATA_KEY: restored.signals}),
+            ) as r2:
+                scheduler2 = r2._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+                await scheduler2.await_pending()
+                assert client_ds.query_calls == []
+                assert client_holder["q"].data.value == expected
+                assert client_holder["q"].state.value == AsyncState.SUCCESS

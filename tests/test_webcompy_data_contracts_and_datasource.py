@@ -413,3 +413,74 @@ class TestDataSourceDIAndPinning:
             assert inject_data_source("api") is ds2
             assert get_cache_persistence() is persistence2
         ctx2.dispose()
+
+    @pytest.mark.asyncio
+    async def test_async_component_child_uses_root_provided_data_source(self) -> None:
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+        from webcompy_data import use_query
+        from webcompy_data.testing import FakeQueryClient
+        from webcompy_testing import TestRenderer
+
+        root_fake = FakeQueryClient(name="default")
+        root_fake.on_query(PING_QUERY, PingResult(doubled=111))
+        seen: dict[str, object] = {}
+
+        @define_component()
+        async def AsyncDataChild(context):
+            await asyncio.sleep(0)
+            seen["q"] = use_query(PING_QUERY, PingParams(value=1))
+            return html.DIV({}, "child")
+
+        @define_component()
+        def AsyncRootView(context):
+            provide_data_source(root_fake)
+            return html.DIV({}, AsyncDataChild(None))
+
+        with TestRenderer.render(AsyncRootView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert seen["q"].data.value == PingResult(doubled=111)  # type: ignore[attr-defined]
+            assert len(root_fake.calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_async_component_shadowing_does_not_leak_to_async_sibling(self) -> None:
+        from webcompy.components import define_component
+        from webcompy.elements import html
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+        from webcompy_data import use_query
+        from webcompy_data.testing import FakeQueryClient
+        from webcompy_testing import TestRenderer
+
+        root_fake = FakeQueryClient(name="default")
+        root_fake.on_query(PING_QUERY, PingResult(doubled=111))
+        child_fake = FakeQueryClient(name="default")
+        child_fake.on_query(PING_QUERY, PingResult(doubled=222))
+        seen: dict[str, object] = {}
+
+        @define_component()
+        async def AsyncShadowChild(context):
+            await asyncio.sleep(0)
+            provide_data_source(child_fake, name="default")
+            seen["child_q"] = use_query(PING_QUERY, PingParams(value=1))
+            return html.DIV({}, "child")
+
+        @define_component()
+        async def AsyncPlainSibling(context):
+            await asyncio.sleep(0)
+            seen["sibling_q"] = use_query(PING_QUERY, PingParams(value=2))
+            return html.DIV({}, "sibling")
+
+        @define_component()
+        def AsyncShadowRootView(context):
+            provide_data_source(root_fake)
+            return html.DIV({}, AsyncShadowChild(None), AsyncPlainSibling(None))
+
+        with TestRenderer.render(AsyncShadowRootView) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert seen["child_q"].data.value == PingResult(doubled=222)  # type: ignore[attr-defined]
+            assert seen["sibling_q"].data.value == PingResult(doubled=111)  # type: ignore[attr-defined]
+            assert len(child_fake.calls) == 1
+            assert len(root_fake.calls) == 1
