@@ -142,8 +142,13 @@ def partition_files_by_accept(
 
     """
     if accept and accept.strip():
-        accepted = [file for file in files if matches_accept(file, accept)]
-        rejected = [file for file in files if not matches_accept(file, accept)]
+        accepted: list[LocalFile] = []
+        rejected: list[LocalFile] = []
+        for file in files:
+            if matches_accept(file, accept):
+                accepted.append(file)
+            else:
+                rejected.append(file)
     else:
         accepted = list(files)
         rejected = []

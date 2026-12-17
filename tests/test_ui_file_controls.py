@@ -540,6 +540,22 @@ class TestFormFieldAssociationAndSiblingIsolation:
             assert _find_by_class(result.body_node, "webcompy-file-dropzone-hint") is not None
             assert _find_by_class(result.body_node, "custom-hint") is not None
 
+    def test_required_prop_uses_aria_required_without_native_required(self) -> None:
+        @define_component(custom_element_name="test-required-aria")
+        def Page(_: ComponentContext) -> Any:
+            return html.DIV(
+                {},
+                FileInput({"required": True}),
+                FileDropzone({"required": True}),
+            )
+
+        with TestRenderer.render(Page) as result:
+            fi_input = _find_tag(_find_by_class(result.body_node, "webcompy-headless-file-input"), "INPUT")
+            fd_input = _find_tag(_find_by_class(result.body_node, "webcompy-headless-file-dropzone"), "INPUT")
+            for node in (fi_input, fd_input):
+                assert node.getAttribute("required") is None
+                assert node.getAttribute("aria-required") == "true"
+
 
 class TestExportsAndStyles:
     """3.x: Three import paths and primitives.css styling rules."""

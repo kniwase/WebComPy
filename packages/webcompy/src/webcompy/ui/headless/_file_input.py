@@ -140,7 +140,7 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
     elif disabled_raw:
         input_attrs["disabled"] = True
     if required:
-        input_attrs["required"] = True
+        input_attrs["aria-required"] = "true"
     name = props.get("name", "")
     if name:
         input_attrs["name"] = name
