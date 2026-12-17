@@ -190,22 +190,6 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         default_see_also="- Concept guides: [CLI Reference](/documents/server/cli-reference), [ASGI Integration](/documents/server/asgi-integration), [RPC Contracts](/documents/advanced/rpc-contracts), and [Hydration & Transfer](/documents/advanced/hydration-and-transfer).",
     ),
     ApiPageSpec(
-        filename="api_testing.md",
-        slug="testing",
-        title="Testing API",
-        description="API reference for webcompy_testing component rendering, ASGI helpers, fake ports, and browser test runner.",
-        clusters=(
-            ApiClusterRule(
-                "Test Renderer, ASGI Client & Fake Ports",
-                ("webcompy_testing",),
-                exclude_prefixes=("webcompy_testing.browser_runner",),
-            ),
-            ApiClusterRule("Browser Test Runner", ("webcompy_testing.browser_runner",)),
-        ),
-        default_intro="Reference for component test rendering, fake environment ports, DI scope helpers, ASGI test clients, and browser test harness utilities.",
-        default_see_also="- Concept guides: [Testing](/documents/server/testing) and [Serving Modes](/documents/server/serving-modes).",
-    ),
-    ApiPageSpec(
         filename="api_data_packages.md",
         slug="data-packages",
         title="Data Packages API",
@@ -220,6 +204,22 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         ),
         default_intro="Reference for the pure-Python `webcompy-data` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, and Layer 3/4 testing utilities.",
         default_see_also="- Concept guides: [RPC Contracts](/documents/advanced/rpc-contracts), [Storage & Sync](/documents/basic/storage), and [Testing](/documents/server/testing).",
+    ),
+    ApiPageSpec(
+        filename="api_testing.md",
+        slug="testing",
+        title="Testing API",
+        description="API reference for webcompy_testing component rendering, ASGI helpers, fake ports, and browser test runner.",
+        clusters=(
+            ApiClusterRule(
+                "Test Renderer, ASGI Client & Fake Ports",
+                ("webcompy_testing",),
+                exclude_prefixes=("webcompy_testing.browser_runner",),
+            ),
+            ApiClusterRule("Browser Test Runner", ("webcompy_testing.browser_runner",)),
+        ),
+        default_intro="Reference for component test rendering, fake environment ports, DI scope helpers, ASGI test clients, and browser test harness utilities.",
+        default_see_also="- Concept guides: [Testing](/documents/server/testing) and [Serving Modes](/documents/server/serving-modes).",
     ),
 )
 

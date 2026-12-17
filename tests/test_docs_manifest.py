@@ -206,7 +206,7 @@ class TestManifestContent:
     def test_boundary_pages(self) -> None:
         paths = [page["path"] for page in flatten_pages()]
         assert paths[0] == "/documents/getting-started/what-is-webcompy"
-        assert paths[-1] == "/documents/api/data-packages"
+        assert paths[-1] == "/documents/api/testing"
 
     def test_migration_pages_in_order(self) -> None:
         migration = next(section for section in DOCS_SECTIONS if section["title"] == "Migration")
@@ -231,14 +231,14 @@ class TestManifestContent:
             "/documents/api/data",
             "/documents/api/ui",
             "/documents/api/server-and-cli",
-            "/documents/api/testing",
             "/documents/api/data-packages",
+            "/documents/api/testing",
         ]
         prev_first, next_first = prev_next("/documents/api/app-and-components")
         assert prev_first is not None and prev_first["path"] == "/documents/migration/compatibility-notes"
         assert next_first is not None and next_first["path"] == "/documents/api/template-and-markdown"
-        prev_last, next_last = prev_next("/documents/api/data-packages")
-        assert prev_last is not None and prev_last["path"] == "/documents/api/testing"
+        prev_last, next_last = prev_next("/documents/api/testing")
+        assert prev_last is not None and prev_last["path"] == "/documents/api/data-packages"
         assert next_last is None
 
     def test_examples_pages_in_order(self) -> None:
