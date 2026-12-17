@@ -366,3 +366,68 @@ class TestSqliteWorkerDefenseAndDurability:
         conn.close()
         pool.dispose()
         scope.dispose()
+
+    @pytest.mark.asyncio
+    async def test_bind_table_sync_missing_rows_rolls_back_and_debounced_flush_persists_before_close(self) -> None:
+        @dataclass(frozen=True)
+        class _ItemsBatch:
+            items: list[str]
+            cursor: str
+
+        @dataclass(frozen=True)
+        class _SyncAck:
+            applied: int = 0
+            cursor: str | None = None
+
+        BAD_APPLY = MutationContract("sqlite.bad_items_apply", _ItemsBatch, _SyncAck)
+        idb = FakeIndexedDBPort()
+        scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker("sqlite-missing-rows", idb=idb)
+        conn._durability = "debounced"
+
+        @conn.bind_mutation(ADD_ITEM)
+        def _add(db: Any, params: AddItemParams) -> ItemCount:
+            db.execute("INSERT INTO items (name, qty) VALUES (?, ?)", (params.name, params.qty))
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        @conn.bind_query(COUNT_ITEMS)
+        def _count(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        conn.bind_table_sync(
+            BAD_APPLY,
+            dataset="items",
+            table="items",
+            columns=("name", "qty"),
+            mode="replace",
+            result_factory=lambda count, cursor: _SyncAck(applied=count, cursor=cursor),
+        )
+
+        with scope:
+            provide_data_source(ds)
+            await ds.call_mutation(ADD_ITEM, AddItemParams("seed", 5))
+            with pytest.raises(RpcError):
+                await ds.call_mutation(BAD_APPLY, _ItemsBatch(items=["x"], cursor="c1"))
+            assert (await ds.call_query(COUNT_ITEMS, EmptyParams())) == ItemCount(total=5)
+            assert await conn.get_sync_cursor("items") is None
+
+            await ds.flush()
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()
+
+        # Reopen over same IDB and verify debounced write persisted via flush() before close()
+        scope2, _idb2, pool2, _w2, conn2, ds2 = _make_scope_and_worker("sqlite-missing-rows-reopen", idb=idb)
+        conn2._storage_key = "sqlite-missing-rows.db"
+
+        @conn2.bind_query(COUNT_ITEMS)
+        def _count2(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        with scope2:
+            provide_data_source(ds2)
+            assert (await ds2.call_query(COUNT_ITEMS, EmptyParams())) == ItemCount(total=5)
+
+        conn2.close()
+        pool2.dispose()
+        scope2.dispose()

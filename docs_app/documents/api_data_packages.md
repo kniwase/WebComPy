@@ -1266,6 +1266,7 @@ Bind an atomic `replace` or watermark `upsert` table-sync mutation handler.
 
 **Raises:**
 
+- `TypeError`: If `result_factory` is omitted when `contract.result_type` requires positional/keyword arguments.
 - `ValueError`: If `table`, `primary_key`, `columns`, `dataset`, or `mode` is invalid.
 
 **`close`** (method)

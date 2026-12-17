@@ -164,14 +164,20 @@ run_worker(worker)
 async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_browser() -> None:
     """Verify real WorkerDataSource RPC, SqliteWorkerConnection durability, .db export/import, and TableSyncSpec."""
     import js
-    from pyodide.ffi import to_js
+
+    try:
+        from pyodide.ffi import to_js
+
+        blob_opts = to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries)
+    except ImportError:
+        blob_opts = js.Object.fromEntries([["type", "text/python"]])
 
     from webcompy_data.sqlite_worker import _EXPORT_DB_PROC, _IMPORT_DB_PROC, _ControlEmptyParams, _ImportDbParams
     from webcompy_data.testing import FakeQueryClient
 
     storage_key = f"browser-sqlite-{uuid.uuid4().hex}.db"
     source = _make_sqlite_worker_script(storage_key)
-    blob = js.Blob.new([source], to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries))
+    blob = js.Blob.new([source], blob_opts)
     blob_url = str(js.URL.createObjectURL(blob))
 
     db_worker = WebWorker(f"browser-sqlite-{uuid.uuid4().hex[:8]}", script=blob_url)

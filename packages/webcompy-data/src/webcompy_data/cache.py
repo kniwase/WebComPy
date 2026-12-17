@@ -103,7 +103,7 @@ class ClientQueryCache:
 
     def __init__(self) -> None:
         self._entries: dict[CacheKey, _CacheEntry] = {}
-        self._in_flight: dict[CacheKey, tuple[asyncio.Task[Any], int, tuple[str, ...]]] = {}
+        self._in_flight: dict[CacheKey, tuple[asyncio.Task[Any], int, tuple[str, ...], list[int]]] = {}
         self._key_epochs: dict[CacheKey, int] = {}
         self._tag_index: dict[str, set[CacheKey]] = {}
         self._subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
@@ -308,16 +308,27 @@ class ClientQueryCache:
         key_epoch = self._key_epochs.get(key, 0)
         existing = self._in_flight.get(key)
         if existing is not None:
-            existing_task, task_epoch, _tags = existing
+            existing_task, task_epoch, _tags, waiter_count = existing
             if not existing_task.done():
                 if task_epoch >= key_epoch:
-                    return await asyncio.shield(existing_task)
+                    waiter_count[0] += 1
+                    try:
+                        return await asyncio.shield(existing_task)
+                    except asyncio.CancelledError:
+                        waiter_count[0] -= 1
+                        if waiter_count[0] <= 0 and not existing_task.done():
+                            existing_task.cancel()
+                        raise
+                    finally:
+                        if waiter_count[0] > 0:
+                            waiter_count[0] -= 1
                 with contextlib.suppress(Exception):
                     await asyncio.shield(existing_task)
                 key_epoch = self._key_epochs.get(key, 0)
 
         resolved_source = data_source if data_source is not None else inject_data_source(source)
         launch_epoch = key_epoch
+        waiter_count = [1]
 
         async def _execute() -> R:
             try:
@@ -340,8 +351,17 @@ class ClientQueryCache:
                     self._in_flight.pop(key, None)
 
         task: asyncio.Task[R] = asyncio.create_task(_execute())
-        self._in_flight[key] = (task, launch_epoch, contract.tags)
-        return await asyncio.shield(task)
+        self._in_flight[key] = (task, launch_epoch, contract.tags, waiter_count)
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            waiter_count[0] -= 1
+            if waiter_count[0] <= 0 and not task.done():
+                task.cancel()
+            raise
+        finally:
+            if waiter_count[0] > 0:
+                waiter_count[0] -= 1
 
     def invalidate(
         self,
@@ -369,7 +389,7 @@ class ClientQueryCache:
             matched.update(self._subscriber_tag_index.get(tag, ()))
         if normalized_tags:
             tag_set = set(normalized_tags)
-            for key, (_task, _epoch, flight_tags) in self._in_flight.items():
+            for key, (_task, _epoch, flight_tags, _waiters) in self._in_flight.items():
                 if any(t in tag_set for t in flight_tags):
                     matched.add(key)
 

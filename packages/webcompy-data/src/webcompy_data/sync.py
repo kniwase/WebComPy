@@ -321,6 +321,31 @@ def _merge_replace_batches(batches: list[Any]) -> Any:
     raise TypeError(f"Cannot merge multi-chunk replace batches of type {type(first).__name__}")
 
 
+def _empty_value_for_field(field_name: str, field_type: Any) -> tuple[bool, Any]:
+    from typing import get_args
+
+    origin = get_origin(field_type) or field_type
+    if origin is list or (field_name in ("rows", "deleted_ids") and origin is not tuple):
+        return True, []
+    if origin is tuple:
+        return True, ()
+    if origin is dict:
+        return True, {}
+    if origin is set:
+        return True, set()
+    if field_type is str or field_name in ("cursor", "next_cursor"):
+        return True, ""
+    if field_type is bool:
+        return True, False
+    if field_type is int:
+        return True, 0
+    if field_type is float:
+        return True, 0.0
+    if type(None) in get_args(field_type):
+        return True, None
+    return False, None
+
+
 def _build_empty_replace_batch(spec: TableSyncSpec[Any, Any, Any, Any]) -> Any:
     if spec.apply_params_factory is not None:
         return []
@@ -331,18 +356,28 @@ def _build_empty_replace_batch(spec: TableSyncSpec[Any, Any, Any, Any]) -> Any:
     if origin is tuple:
         return ()
     if dataclasses.is_dataclass(ptype) and isinstance(ptype, type):
-        fields_map = {f.name: f for f in dataclasses.fields(ptype)}
-        if "rows" in fields_map:
-            row_origin = get_origin(fields_map["rows"].type) or fields_map["rows"].type
-            empty_rows: Any = () if row_origin is tuple else []
+        from typing import get_type_hints
+
+        try:
+            hints = get_type_hints(ptype)
+        except Exception:
+            hints = {}
+        kwargs: dict[str, Any] = {}
+        can_build = True
+        for f in dataclasses.fields(ptype):
+            if f.default is not dataclasses.MISSING or f.default_factory is not dataclasses.MISSING:
+                continue
+            ftype = hints.get(f.name, f.type)
+            ok, empty_val = _empty_value_for_field(f.name, ftype)
+            if not ok:
+                can_build = False
+                break
+            kwargs[f.name] = empty_val
+        if can_build:
             try:
-                return cast("Any", ptype)(rows=empty_rows)
+                return cast("Any", ptype)(**kwargs)
             except TypeError:
                 pass
-        try:
-            return cast("Any", ptype)()
-        except TypeError:
-            pass
     raise TypeError(
         f"Empty streaming replace sync for {spec.dataset!r} cannot construct empty payload for {ptype!r}; "
         "provide apply_params_factory or use a list/tuple/rows-dataclass params type"

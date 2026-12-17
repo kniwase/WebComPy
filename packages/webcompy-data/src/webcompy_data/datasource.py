@@ -239,14 +239,20 @@ class _DataSourceRegistry:
             return self._parent.get(name)
         return None
 
+    def _root(self) -> _DataSourceRegistry:
+        cur = self
+        while cur._parent is not None:
+            cur = cur._parent
+        return cur
+
     def get_pinned_lease(self, worker_name: str) -> WorkerClient | None:
-        return self._pinned_leases.get(worker_name)
+        return self._root()._pinned_leases.get(worker_name)
 
     def set_pinned_lease(self, worker_name: str, client: WorkerClient) -> None:
-        self._pinned_leases[worker_name] = client
+        self._root()._pinned_leases[worker_name] = client
 
     def pop_pinned_lease(self, worker_name: str) -> WorkerClient | None:
-        return self._pinned_leases.pop(worker_name, None)
+        return self._root()._pinned_leases.pop(worker_name, None)
 
 
 _DATA_SOURCE_REGISTRY_KEY: InjectKey[_DataSourceRegistry] = InjectKey("webcompy-data-sources")

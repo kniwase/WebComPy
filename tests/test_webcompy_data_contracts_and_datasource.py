@@ -234,7 +234,7 @@ class TestDataSourceDIAndPinning:
         assert ticket.headers == (("Authorization", "Bearer tok"),)
 
     @pytest.mark.asyncio
-    async def test_child_worker_datasource_close_does_not_terminate_parent_lease(self) -> None:
+    async def test_root_pinned_lease_stays_at_one_across_siblings_and_closes_from_child_scope(self) -> None:
         from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
         from webcompy.ports._keys import WORKER_PORT_KEY
         from webcompy.worker._composable import _WorkerClientPool
@@ -247,23 +247,29 @@ class TestDataSourceDIAndPinning:
         scope.provide(_WORKER_CLIENT_POOL_KEY, pool)
 
         parent_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
-        child_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
+        sibling_a_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
+        sibling_b_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
 
         with scope:
             provide_data_source(parent_ds, name="local")
-            child_scope = scope.create_child()
-            with child_scope:
-                provide_data_source(child_ds, name="local")
-                assert _SHARED_PIN_WORKER.name in pool._shared
-                assert pool._shared[_SHARED_PIN_WORKER.name][2] == 2
-                await child_ds.close()
-                assert _SHARED_PIN_WORKER.name in pool._shared
-                assert pool._shared[_SHARED_PIN_WORKER.name][2] == 1
+            assert pool._shared[_SHARED_PIN_WORKER.name][2] == 1
 
-            res = await parent_ds.call_query(PING_QUERY, PingParams(value=7))
-            assert res == PingResult(doubled=14)
-            await parent_ds.close()
-            assert _SHARED_PIN_WORKER.name not in pool._shared
+            child_a = scope.create_child()
+            with child_a:
+                provide_data_source(sibling_a_ds, name="local")
+                assert pool._shared[_SHARED_PIN_WORKER.name][2] == 1
+            child_a.dispose()
+            assert pool._shared[_SHARED_PIN_WORKER.name][2] == 1
+
+            child_b = scope.create_child()
+            with child_b:
+                provide_data_source(sibling_b_ds, name="local")
+                assert pool._shared[_SHARED_PIN_WORKER.name][2] == 1
+                res = await sibling_b_ds.call_query(PING_QUERY, PingParams(value=7))
+                assert res == PingResult(doubled=14)
+                await sibling_b_ds.close()
+                assert _SHARED_PIN_WORKER.name not in pool._shared
+            child_b.dispose()
 
         pool.dispose()
         scope.dispose()

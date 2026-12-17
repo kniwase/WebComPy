@@ -9,6 +9,7 @@ import inspect
 import os
 import re
 import tempfile
+import warnings
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -705,6 +706,8 @@ class SqliteWorkerConnection:
                 ``"debounced"`` so ``SyncEngine`` persists via ``flush()``.
 
         Raises:
+            TypeError: If ``result_factory`` is omitted when
+                ``contract.result_type`` requires positional/keyword arguments.
             ValueError: If ``table``, ``primary_key``, ``columns``, ``dataset``,
                 or ``mode`` is invalid.
 
@@ -723,6 +726,28 @@ class SqliteWorkerConnection:
             raise ValueError(f"Unsupported sync mode {mode!r}; expected 'replace' or 'upsert'")
         if mode == "upsert" and primary_key not in col_list:
             raise ValueError(f"primary_key {primary_key!r} must be included in columns for mode='upsert'")
+        if result_factory is None:
+            try:
+                sig = inspect.signature(contract.result_type)
+            except (TypeError, ValueError):
+                sig = None
+            if sig is not None:
+                missing_req = [
+                    p.name
+                    for p in sig.parameters.values()
+                    if p.kind
+                    in (
+                        inspect.Parameter.POSITIONAL_ONLY,
+                        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                        inspect.Parameter.KEYWORD_ONLY,
+                    )
+                    and p.default is inspect.Parameter.empty
+                ]
+                if missing_req:
+                    raise TypeError(
+                        f"bind_table_sync({contract.name!r}) requires result_factory because "
+                        f"{contract.result_type.__name__} has required parameters {missing_req}"
+                    )
 
         cols_sql = ", ".join(col_list)
         placeholders_sql = ", ".join("?" for _ in col_list)
@@ -748,8 +773,16 @@ class SqliteWorkerConnection:
             return tuple(raw_row)
 
         def _apply(conn: sqlite3.Connection, params: P) -> R:
+            if rows_getter is not None:
+                rows = rows_getter(params)
+            elif hasattr(params, "rows"):
+                rows = params.rows  # type: ignore[attr-defined]
+            else:
+                raise TypeError(
+                    f"bind_table_sync({contract.name!r}) requires a 'rows' attribute on "
+                    f"{type(params).__name__} or an explicit rows_getter"
+                )
             conn.execute(SYNC_META_TABLE_SQL.strip())
-            rows = rows_getter(params) if rows_getter is not None else getattr(params, "rows", ())
             tombstones = (
                 tombstones_getter(params) if tombstones_getter is not None else getattr(params, "deleted_ids", ())
             )
@@ -780,7 +813,19 @@ class SqliteWorkerConnection:
         self.bind_mutation(contract, _apply, durability=durability)
 
     def close(self) -> None:
-        """Cancel any pending debounce timer and close the SQLite connection."""
+        """Cancel any pending debounce timer and close the SQLite connection.
+
+        When ``durability="debounced"`` is used, callers should await
+        ``conn.flush()`` (or ``source.flush()``) before calling ``close()`` to
+        persist pending in-memory snapshots to ``IndexedDBPort``.
+        """
+        if self._snapshot_gen > self._persisted_gen and self._latest_snapshot is not None:
+            warnings.warn(
+                "SqliteWorkerConnection.close() called with unpersisted debounced writes; "
+                "call await conn.flush() before close()",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         self._closed = True
         if self._debounce_task is not None and not self._debounce_task.done():
             self._debounce_task.cancel()

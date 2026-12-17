@@ -437,9 +437,6 @@ class TestTableSyncAndHarnesses:
                     apply_worker_mutation=APPLY_SYNC,
                     mode="replace",
                     params_factory=lambda _c: CursorParams(cursor=None),
-                    apply_params_factory=lambda b: (
-                        ProductBatch(rows=b, deleted_ids=[], cursor="") if isinstance(b, list) else b
-                    ),
                     invalidates_tags=("products",),
                 )
                 await engine.sync(spec)

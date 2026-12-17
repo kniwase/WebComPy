@@ -64,6 +64,7 @@ class IndexedDBCachePersistence:
             raise ValueError(f"max_entries must be a positive int, got {max_entries!r}")
         self._prefix = prefix
         self._max_entries = max_entries
+        self._ts_index: dict[str, int] = {}
 
     @property
     def prefix(self) -> str:
@@ -110,8 +111,10 @@ class IndexedDBCachePersistence:
         port = self._get_port()
         if port is None:
             return None
-        raw = await port.get(self.storage_key(key))
+        skey = self.storage_key(key)
+        raw = await port.get(skey)
         if raw is None:
+            self._ts_index.pop(skey, None)
             return None
         try:
             envelope = decode_wcpb(raw)
@@ -131,6 +134,7 @@ class IndexedDBCachePersistence:
         except (TypeError, ValueError):
             return None
         updated_at_ms = _safe_int(envelope.get("updated_at_ms", 0), 0)
+        self._ts_index[skey] = updated_at_ms
         return reconstructed, updated_at_ms
 
     async def _evict_oldest(self, port: IndexedDBPort, count: int) -> int:
@@ -139,20 +143,24 @@ class IndexedDBCachePersistence:
             return 0
         stamped: list[tuple[int, str]] = []
         for k in keys:
-            raw = await port.get(k)
-            ts = 0
-            if raw is not None:
-                try:
-                    env = decode_wcpb(raw)
-                    if isinstance(env, Mapping):
-                        ts = _safe_int(env.get("updated_at_ms", 0), 0)
-                except (WcpbDecodeError, TypeError, ValueError):
-                    ts = 0
+            ts = self._ts_index.get(k)
+            if ts is None:
+                raw = await port.get(k)
+                ts = 0
+                if raw is not None:
+                    try:
+                        env = decode_wcpb(raw)
+                        if isinstance(env, Mapping):
+                            ts = _safe_int(env.get("updated_at_ms", 0), 0)
+                    except (WcpbDecodeError, TypeError, ValueError):
+                        ts = 0
+                self._ts_index[k] = ts
             stamped.append((ts, k))
         stamped.sort(key=lambda pair: pair[0])
         removed = 0
         for _, k in stamped[:count]:
             await port.delete(k)
+            self._ts_index.pop(k, None)
             removed += 1
         return removed
 
@@ -217,6 +225,7 @@ class IndexedDBCachePersistence:
                 )
                 return False
 
+        self._ts_index[skey] = updated_at_ms
         all_keys = await port.keys(self._prefix)
         overflow = len(all_keys) - self._max_entries
         if overflow > 0:
@@ -225,6 +234,7 @@ class IndexedDBCachePersistence:
 
     async def clear(self) -> None:
         """Delete all L2 cache entries stored under ``self.prefix``."""
+        self._ts_index.clear()
         port = self._get_port()
         if port is not None:
             await port.clear(self._prefix)
