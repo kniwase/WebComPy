@@ -9,7 +9,7 @@ import pytest
 
 from webcompy.di import DIScope
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
-from webcompy.rpc import decode_wcpb, encode_wcpb
+from webcompy.rpc import RpcError, decode_wcpb, encode_wcpb
 from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer
 from webcompy.worker._codec import pack_frame, unpack_frame
 from webcompy_data import (
@@ -25,6 +25,7 @@ from webcompy_data import (
     inject_data_source,
     provide_data_source,
 )
+from webcompy_data.datasource import _FLUSH_PROCEDURE, _ControlAckResult, _ControlEmptyParams
 from webcompy_testing import InProcessWorkerPort
 
 
@@ -316,6 +317,52 @@ class TestDataSourceDIAndPinning:
 
         pool.dispose()
         scope.dispose()
+
+    @pytest.mark.asyncio
+    async def test_worker_flush_is_noop_without_flush_procedure_and_propagates_real_errors(self) -> None:
+        from webcompy.ports._keys import WORKER_PORT_KEY
+        from webcompy.rpc._errors import SERVER_ERROR
+        from webcompy.worker._composable import _WorkerClientPool
+
+        failing_worker = WebWorker("test-flush-failing")
+
+        @failing_worker.bind(_FLUSH_PROCEDURE)
+        def _fail_flush(_params: _ControlEmptyParams) -> _ControlAckResult:
+            raise RpcError(SERVER_ERROR, "flush boom")
+
+        scope = DIScope()
+        port = InProcessWorkerPort(parent_scope=scope)
+        port.register(_SHARED_PIN_WORKER)
+        port.register(failing_worker)
+        pool = _WorkerClientPool(di_scope=scope)
+        scope.provide(WORKER_PORT_KEY, port)
+        scope.provide(_WORKER_CLIENT_POOL_KEY, pool)
+
+        with scope:
+            plain_source = WorkerDataSource(_SHARED_PIN_WORKER, name="local", pin=True)
+            provide_data_source(plain_source, name="plain")
+            await plain_source.flush()
+
+            failing_source = WorkerDataSource(failing_worker, name="failing", pin=True)
+            provide_data_source(failing_source, name="failing")
+            with pytest.raises(RpcError, match="flush boom"):
+                await failing_source.flush()
+
+        pool.dispose()
+        scope.dispose()
+
+    def test_pinned_registries_are_weakly_held(self) -> None:
+        import gc
+
+        from webcompy_data.datasource import _DataSourceRegistry
+
+        source = WorkerDataSource(_SHARED_PIN_WORKER, name="local")
+        registry = _DataSourceRegistry()
+        source._pinned_registries.add(registry)
+        assert registry in source._pinned_registries
+        del registry
+        gc.collect()
+        assert len(source._pinned_registries) == 0
 
     def test_app_level_provide_data_source_and_persistence_across_contexts(self) -> None:
         from typing import Any

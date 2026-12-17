@@ -8,13 +8,15 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar
+from weakref import WeakSet
 
 from webcompy.aio._aio import _aio_run_task
 from webcompy.di import DIScope, InjectKey, inject, provide
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY, _WORKER_PEER_POOL_KEY
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, WORKER_PORT_KEY
-from webcompy.rpc import Procedure, RpcHttpClient, RpcStream, RpcTransport, RpcWsClient
+from webcompy.rpc import Procedure, RpcError, RpcHttpClient, RpcStream, RpcTransport, RpcWsClient
+from webcompy.rpc._errors import METHOD_NOT_FOUND
 from webcompy.worker import WebWorker, WorkerClient, inject_worker_peer
 from webcompy.worker._composable import _WorkerClientPool
 from webcompy.worker._peer import _PeerClientPool
@@ -370,7 +372,7 @@ class WorkerDataSource(DataSource):
         self._worker = worker
         self._pin = pin
         self._lease_token: object = object()
-        self._pinned_registries: set[_DataSourceRegistry] = set()
+        self._pinned_registries: WeakSet[_DataSourceRegistry] = WeakSet()
 
     @property
     def worker(self) -> WebWorker:
@@ -469,9 +471,22 @@ class WorkerDataSource(DataSource):
         return contract.procedure(client, params)
 
     async def flush(self) -> None:
-        """Await the worker's internal durability flush barrier."""
+        """Await the worker's internal durability flush barrier.
+
+        When the worker does not expose the flush procedure (for example a
+        plain :class:`~webcompy.worker.WebWorker` with manual handlers and no
+        :class:`~webcompy_data.SqliteWorkerConnection` bound), this is a
+        no-op, matching the base :meth:`DataSource.flush` contract of
+        flushing only when supported by the transport. Any other RPC failure
+        from the worker propagates to the caller.
+        """
         client = self._resolve_client()
-        await _FLUSH_PROCEDURE(client, _ControlEmptyParams())
+        try:
+            await _FLUSH_PROCEDURE(client, _ControlEmptyParams())
+        except RpcError as err:
+            if err.code == METHOD_NOT_FOUND:
+                return
+            raise
 
     async def close(self) -> None:
         """Release any pinned shared worker lease held by this data source.

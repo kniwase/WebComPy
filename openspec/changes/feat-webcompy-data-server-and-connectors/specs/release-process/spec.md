@@ -38,7 +38,7 @@ All published workspace distributions (`webcompy`, `webcompy-server`, `webcompy-
 - **WHEN** `CHANGELOG.md` contains two `## [0.0.14]` headings, or a single `## [0.0.14] - 2026-12-03` heading whose body has only `### Added` with no entries
 - **THEN** `scripts/changelog_section.py 0.0.14 --strict` SHALL exit non-zero
 
-#### Scenario: Built distribution smoke check validates all four distributions
+#### Scenario: Built distribution smoke check validates all five distributions
 
 - **WHEN** `scripts/verify_built_distributions.py --version <v> --dist-dir <dir>` runs against built artifacts for all workspace distributions (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`, `webcompy-data`, and `webcompy-data-server`)
 - **THEN** it SHALL verify wheel and sdist metadata, required non-Python assets, and clean-venv imports and CLI invocation, exiting non-zero on any defect
@@ -47,7 +47,7 @@ All published workspace distributions (`webcompy`, `webcompy-server`, `webcompy-
 
 `.github/workflows/release.yml` SHALL use `permissions: {}` and serialized concurrency across `prepare-and-build`, per-package OIDC `publish-testpypi-<package>` / `publish-pypi-<package>` jobs ordered by dependency DAG (`webcompy` → `webcompy-server`, `webcompy-data` → `webcompy-data-server`, `webcompy-cli`, `webcompy-testing`) with `uv publish --check-url` and PEP 740 attestations, and `finalize-release` pushing `v<VERSION>` and advancing `refs/heads/release` without `gh release create`.
 
-#### Scenario: Release PR merge publishes all four distributions and tags without creating a GitHub Release
+#### Scenario: Release PR merge publishes all five distributions and tags without creating a GitHub Release
 
 - **WHEN** a `chore/release-*` PR with a valid `CHANGELOG.md` section merges into `main`
 - **THEN** `release.yml` SHALL build, smoke-test, and publish all workspace distributions (including `webcompy-data` and `webcompy-data-server`) in dependency order via OIDC, push `v<VERSION>`, advance `refs/heads/release`, and NOT call `gh release create`

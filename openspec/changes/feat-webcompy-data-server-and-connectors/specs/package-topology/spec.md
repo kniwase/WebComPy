@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: The workspace shall contain four packages
+### Requirement: The workspace shall contain five packages
 
 The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core), `webcompy-server` (server-side rendering and RPC), `webcompy-cli` (command-line and build tools), `webcompy-testing` (test utilities), `webcompy-data` (pure-Python data contracts, SWR cache, and `SqliteWorkerConnection`), and `webcompy-data-server` (CPython server configuration, cache, and database connectors), all using `{ workspace = true }` sources.
 

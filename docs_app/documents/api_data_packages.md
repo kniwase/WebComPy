@@ -347,7 +347,7 @@ class DataSource(ABC):
     def __init__(self, *, name: str = 'default') -> None
 ```
 
-Key: `webcompy_data.datasource:DataSource` · Exports: `from webcompy_data import DataSource`, `from webcompy_data.testing import DataSource`
+Key: `webcompy_data.datasource:DataSource` · Exports: `from webcompy_data import DataSource`
 
 Abstract transport adapter executing typed data contracts.
 
@@ -632,7 +632,7 @@ class MutationContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:MutationContract` · Exports: `from webcompy_data import MutationContract`, `from webcompy_data.testing import MutationContract`
+Key: `webcompy_data.contracts:MutationContract` · Exports: `from webcompy_data import MutationContract`
 
 Declarative state-changing mutation contract backed by a typed RPC `Procedure`.
 
@@ -871,7 +871,7 @@ class QueryContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:QueryContract` · Exports: `from webcompy_data import QueryContract`, `from webcompy_data.testing import QueryContract`
+Key: `webcompy_data.contracts:QueryContract` · Exports: `from webcompy_data import QueryContract`
 
 Declarative read-only query contract backed by a typed RPC `Procedure`.
 
@@ -1147,7 +1147,7 @@ class SqliteWorkerConnection:
     ) -> None
 ```
 
-Key: `webcompy_data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webcompy_data import SqliteWorkerConnection`, `from webcompy_data.testing import SqliteWorkerConnection`
+Key: `webcompy_data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webcompy_data import SqliteWorkerConnection`
 
 Single-Writer SQLite connection isolated inside a `webcompy.worker.WebWorker`.
 
@@ -1193,7 +1193,7 @@ Bind a transactional `MutationContract` handler or SQL statement onto `worker.rp
 **Args:**
 
 - `contract`: Mutation contract declaration to bind.
-- `handler_or_sql`: SQL statement string, callable `(conn, params) -> R`, or `None` to use as a decorator.
+- `handler_or_sql`: SQL statement string (named `:name` placeholders only), callable `(conn, params) -> R`, or `None` to use as a decorator.
 - `durability`: Optional per-route durability override (`"immediate"` or `"debounced"`).
 - `row_factory`: Optional mapper transforming `cursor.fetchall()` rows when `handler_or_sql` is a SQL string.
 
@@ -1221,7 +1221,7 @@ Bind a read-only `QueryContract` handler or SQL query onto `worker.rpc`.
 **Args:**
 
 - `contract`: Query contract declaration to bind.
-- `handler_or_sql`: SQL query string, callable `(conn, params) -> R`, or `None` to use as a decorator.
+- `handler_or_sql`: SQL query string (named `:name` placeholders only), callable `(conn, params) -> R`, or `None` to use as a decorator.
 - `row_factory`: Optional mapper transforming `cursor.fetchall()` rows into `contract.result_type` when `handler_or_sql` is a SQL string.
 
 **Returns:** `None` when bound directly, or a decorator when `handler_or_sql` is omitted.
@@ -1405,7 +1405,7 @@ class StreamingQueryContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:StreamingQueryContract` · Exports: `from webcompy_data import StreamingQueryContract`, `from webcompy_data.testing import StreamingQueryContract`
+Key: `webcompy_data.contracts:StreamingQueryContract` · Exports: `from webcompy_data import StreamingQueryContract`
 
 Declarative finite-stream query contract backed by `StreamingProcedure`.
 
@@ -1842,7 +1842,7 @@ class WorkerDataSource(DataSource):
     def __init__(self, worker: WebWorker, *, name: str = 'default', pin: bool = True) -> None
 ```
 
-Key: `webcompy_data.datasource:WorkerDataSource` · Exports: `from webcompy_data import WorkerDataSource`, `from webcompy_data.testing import WorkerDataSource`
+Key: `webcompy_data.datasource:WorkerDataSource` · Exports: `from webcompy_data import WorkerDataSource`
 
 DataSource backed by a Single-Writer `webcompy.worker.WebWorker`.
 

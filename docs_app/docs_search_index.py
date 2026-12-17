@@ -1404,7 +1404,6 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "RpcTransport",
             "RpcTransportKind",
             "RpcWsClient",
-            "SERVER_ERROR",
             "StreamingProcedure",
             "Subscription",
             "WCPB_FRAME_MEDIA_TYPE",

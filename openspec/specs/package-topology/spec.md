@@ -2,11 +2,11 @@
 
 ## Purpose
 
-WebComPy is split into four independently-installable packages under a uv workspace, enabling each component to carry only its own dependencies. This separation allows the browser-facing core to be published to PyPI as a zero-dependency package suitable for PyScript's `py-config.packages` consumption, while server-side rendering, CLI tooling, and testing utilities remain installable on demand.
+WebComPy is split into five independently-installable packages under a uv workspace, enabling each component to carry only its own dependencies. This separation allows the browser-facing core to be published to PyPI as a zero-dependency package suitable for PyScript's `py-config.packages` consumption, while server-side rendering, CLI tooling, testing utilities, and the data client remain installable on demand.
 
 ## Requirements
 
-### Requirement: The workspace shall contain four packages
+### Requirement: The workspace shall contain five packages
 
 The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core), `webcompy-server` (server-side rendering and RPC), `webcompy-cli` (command-line and build tools), `webcompy-testing` (test utilities), and `webcompy-data` (pure-Python declarative data contracts, SWR cache, and `SqliteWorkerConnection`), all resolved via `{ workspace = true }` sources.
 

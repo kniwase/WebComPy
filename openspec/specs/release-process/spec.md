@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how merged code becomes a released distribution across all four WebComPy packages: branch and release-pointer roles, lockstep PEP 440 versioning and internal dependency pin governance, release utility scripts, changelog policy and Release Intent Gate, the least-privilege automated PyPI/tag/release-pointer pipeline, and dual-variant documentation builds (`WEBCOMPY_DOCS_VARIANT=dev`).
+Defines how merged code becomes a released distribution across all five WebComPy packages: branch and release-pointer roles, lockstep PEP 440 versioning and internal dependency pin governance, release utility scripts, changelog policy and Release Intent Gate, the least-privilege automated PyPI/tag/release-pointer pipeline, and dual-variant documentation builds (`WEBCOMPY_DOCS_VARIANT=dev`).
 
 ## Requirements
 
@@ -73,14 +73,14 @@ All published workspace distributions (`webcompy`, `webcompy-server`, `webcompy-
 - **WHEN** `CHANGELOG.md` contains two `## [0.0.14]` headings, or a single `## [0.0.14] - 2026-12-03` heading whose body has only `### Added` with no entries
 - **THEN** `scripts/changelog_section.py 0.0.14 --strict` SHALL exit non-zero
 
-#### Scenario: Built distribution smoke check validates all four distributions
+#### Scenario: Built distribution smoke check validates all five distributions
 
 - **WHEN** `scripts/verify_built_distributions.py --version <v> --dist-dir <dir>` runs against built artifacts for all workspace distributions (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`, and `webcompy-data`)
 - **THEN** it SHALL verify wheel and sdist metadata, required non-Python assets, and clean-venv imports and CLI invocation, exiting non-zero on any defect
 
 ### Requirement: CI shall cover script/test changes and gate release PRs before merge
 
-`.github/workflows/ci.yml` SHALL run on pull requests targeting `main`, `support/*.x`, and `release` (failing fast on any PR targeting the workflow-managed `release` pointer branch). Its `detect-scope` job SHALL detect changes under `scripts/` and `tests/` so `lint`, `typecheck`, and `test` always execute for script and test PRs, and SHALL detect release PRs (`is-release-pr`). Every PR SHALL run a fast `bump_version.py --check` consistency validation. Release PRs SHALL run the `release-guards` job (wired into `review.needs`) verifying branch prefix, version increase and pin parity, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` validation, and full four-package `uv build` + `verify_built_distributions.py` smoke verification prior to merge.
+`.github/workflows/ci.yml` SHALL run on pull requests targeting `main`, `support/*.x`, and `release` (failing fast on any PR targeting the workflow-managed `release` pointer branch). Its `detect-scope` job SHALL detect changes under `scripts/` and `tests/` so `lint`, `typecheck`, and `test` always execute for script and test PRs, and SHALL detect release PRs (`is-release-pr`). Every PR SHALL run a fast `bump_version.py --check` consistency validation. Release PRs SHALL run the `release-guards` job (wired into `review.needs`) verifying branch prefix, version increase and pin parity, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` validation, and full five-package `uv build` + `verify_built_distributions.py` smoke verification prior to merge.
 
 #### Scenario: Script-only PR runs lint, typecheck, and unit tests
 
@@ -96,7 +96,7 @@ All published workspace distributions (`webcompy`, `webcompy-server`, `webcompy-
 
 `.github/workflows/release.yml` SHALL use `permissions: {}` and serialized concurrency across `prepare-and-build`, per-package OIDC `publish-testpypi-<package>` / `publish-pypi-<package>` jobs ordered by dependency DAG (`webcompy` → `webcompy-server`, `webcompy-data` → `webcompy-cli`, `webcompy-testing`) with `uv publish --check-url` and PEP 740 attestations, and `finalize-release` pushing `v<VERSION>` and advancing `refs/heads/release` without `gh release create`.
 
-#### Scenario: Release PR merge publishes all four distributions and tags without creating a GitHub Release
+#### Scenario: Release PR merge publishes all five distributions and tags without creating a GitHub Release
 
 - **WHEN** a `chore/release-*` PR with a valid `CHANGELOG.md` section merges into `main`
 - **THEN** `release.yml` SHALL build, smoke-test, and publish all workspace distributions (including `webcompy-data`) in dependency order via OIDC, push `v<VERSION>`, advance `refs/heads/release`, and NOT call `gh release create`

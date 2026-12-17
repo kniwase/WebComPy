@@ -739,6 +739,26 @@ class _SymbolAccumulator:
     is_internal: bool = False
 
 
+def _extract_all_names(tree: ast.Module) -> set[str] | None:
+    """Return the literal ``__all__`` names declared in a module, if any.
+
+    Args:
+        tree: Parsed module AST.
+
+    Returns:
+        Set of names from a literal ``__all__`` list/tuple assignment, or
+        ``None`` when the module declares no literal ``__all__``.
+
+    """
+    for stmt in tree.body:
+        if assignment_target(stmt, "__all__") != "__all__":
+            continue
+        value = getattr(stmt, "value", None)
+        if isinstance(value, (ast.List, ast.Tuple)):
+            return {elt.value for elt in value.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)}
+    return None
+
+
 def _extract_pep562_all_names(tree: ast.Module) -> list[str]:
     if not any(isinstance(stmt, ast.FunctionDef) and stmt.name == "__getattr__" for stmt in tree.body):
         return []
@@ -800,6 +820,7 @@ def collect_public_surface(
         if path.name != "__init__.py" and module not in public_submodules:
             continue
         tree = index.tree(path)
+        import_allowlist = _extract_all_names(tree) if module in public_submodules else None
         for stmt in tree.body:
             if isinstance(stmt, ast.ImportFrom) and stmt.module is not None:
                 target = import_target(module, True, stmt)
@@ -810,6 +831,8 @@ def collect_public_surface(
                         continue
                     export_name = alias.asname or alias.name
                     if export_name.startswith("_"):
+                        continue
+                    if import_allowlist is not None and export_name not in import_allowlist:
                         continue
                     resolved = resolve_symbol(registry, index, target, alias.name, frozenset())
                     if resolved is not None:

@@ -35,6 +35,11 @@ class AddItemParams:
 
 
 @dataclass(frozen=True)
+class NameParams:
+    name: str
+
+
+@dataclass(frozen=True)
 class ItemCount:
     total: int
 
@@ -46,6 +51,8 @@ class RecursiveSumResult:
 
 ADD_ITEM = MutationContract("items.add", AddItemParams, ItemCount, invalidates_tags=("items",))
 COUNT_ITEMS = QueryContract("items.count", EmptyParams, ItemCount, tags=("items",))
+COUNT_BY_NAME = QueryContract("items.count_by_name", NameParams, ItemCount, tags=("items",))
+ADD_ITEM_SQL = MutationContract("items.add_sql", AddItemParams, ItemCount, invalidates_tags=("items",))
 RECURSIVE_QUERY = QueryContract("items.recursive", EmptyParams, RecursiveSumResult)
 BAD_INSERT_QUERY = QueryContract("items.bad_insert", EmptyParams, ItemCount)
 BAD_DDL_QUERY = QueryContract("items.bad_ddl", EmptyParams, ItemCount)
@@ -478,3 +485,49 @@ class TestSqliteWorkerDefenseAndDurability:
         conn2.close()
         pool2.dispose()
         scope2.dispose()
+
+    def test_readonly_authorizer_denies_denied_functions_passed_in_arg2(self) -> None:
+        import sqlite3
+
+        from webcompy_data.sqlite_worker import _DENIED_READONLY_FUNCTIONS, _make_readonly_authorizer
+
+        authorizer = _make_readonly_authorizer(sqlite3)
+        for func_name in sorted(_DENIED_READONLY_FUNCTIONS):
+            assert authorizer(sqlite3.SQLITE_FUNCTION, None, func_name, None, None) == sqlite3.SQLITE_DENY
+            assert authorizer(sqlite3.SQLITE_FUNCTION, None, func_name.upper(), None, None) == sqlite3.SQLITE_DENY
+        assert authorizer(sqlite3.SQLITE_FUNCTION, None, "abs", None, None) == sqlite3.SQLITE_OK
+        assert authorizer(sqlite3.SQLITE_FUNCTION, "writefile", None, None, None) == sqlite3.SQLITE_OK
+        assert authorizer(sqlite3.SQLITE_SELECT, None, None, None, None) == sqlite3.SQLITE_OK
+
+    @pytest.mark.asyncio
+    async def test_sql_string_binds_named_placeholders_with_row_factory(self) -> None:
+        scope, idb, pool, _worker, conn, ds = _make_scope_and_worker("sqlite-sql-string")
+        conn.bind_mutation(
+            ADD_ITEM_SQL,
+            "INSERT INTO items (name, qty) VALUES (:name, :qty) RETURNING qty",
+            row_factory=lambda rows: ItemCount(total=sum(int(row[0]) for row in rows)),
+        )
+        conn.bind_query(
+            COUNT_BY_NAME,
+            "SELECT COUNT(*) FROM items WHERE name = :name",
+            row_factory=lambda rows: ItemCount(total=int(rows[0][0])),
+        )
+
+        @conn.bind_query(COUNT_ITEMS)
+        def _count(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COUNT(*) FROM items").fetchone()[0]))
+
+        with scope:
+            provide_data_source(ds)
+            assert await ds.call_mutation(ADD_ITEM_SQL, AddItemParams("apple", 3)) == ItemCount(total=3)
+            assert await ds.call_query(COUNT_BY_NAME, NameParams(name="apple")) == ItemCount(total=1)
+            assert await ds.call_query(COUNT_BY_NAME, NameParams(name="pear")) == ItemCount(total=0)
+            assert await ds.call_query(COUNT_ITEMS, EmptyParams()) == ItemCount(total=1)
+            assert conn._latest_snapshot is not None
+            persisted = await idb.get("sqlite-sql-string.db")
+            assert persisted is not None
+            assert persisted[:16] == b"SQLite format 3\x00"
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()

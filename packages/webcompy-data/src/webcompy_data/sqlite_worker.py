@@ -145,7 +145,7 @@ def _make_readonly_authorizer(sqlite3_mod: Any) -> Callable[[int, str | None, st
         if action_code in allowed_actions:
             return ok
         if action_code == function_action:
-            if arg1 is not None and arg1.lower() in _DENIED_READONLY_FUNCTIONS:
+            if arg2 is not None and arg2.lower() in _DENIED_READONLY_FUNCTIONS:
                 return deny
             return ok
         if action_code == pragma_action and arg1 is not None:
@@ -411,10 +411,17 @@ class SqliteWorkerConnection:
         re-entrant RPC calls back into this same SQLite worker because
         ``_conn_lock`` is non-reentrant.
 
+        When ``handler_or_sql`` is a SQL string, parameters are bound by name
+        from ``params`` fields, so the SQL MUST use named ``:name``
+        placeholders matching the params dataclass fields; positional ``?``
+        placeholders are not supported in the SQL-string form (callable
+        handlers may use ``?`` freely).
+
         Args:
             contract: Query contract declaration to bind.
-            handler_or_sql: SQL query string, callable ``(conn, params) -> R``,
-                or ``None`` to use as a decorator.
+            handler_or_sql: SQL query string (named ``:name`` placeholders
+                only), callable ``(conn, params) -> R``, or ``None`` to use
+                as a decorator.
             row_factory: Optional mapper transforming ``cursor.fetchall()``
                 rows into ``contract.result_type`` when ``handler_or_sql`` is a
                 SQL string.
@@ -480,10 +487,17 @@ class SqliteWorkerConnection:
         NOT issue re-entrant RPC calls back into this same SQLite worker
         because ``_conn_lock`` is non-reentrant.
 
+        When ``handler_or_sql`` is a SQL string, parameters are bound by name
+        from ``params`` fields, so the SQL MUST use named ``:name``
+        placeholders matching the params dataclass fields; positional ``?``
+        placeholders are not supported in the SQL-string form (callable
+        handlers may use ``?`` freely).
+
         Args:
             contract: Mutation contract declaration to bind.
-            handler_or_sql: SQL statement string, callable
-                ``(conn, params) -> R``, or ``None`` to use as a decorator.
+            handler_or_sql: SQL statement string (named ``:name``
+                placeholders only), callable ``(conn, params) -> R``, or
+                ``None`` to use as a decorator.
             durability: Optional per-route durability override
                 (``"immediate"`` or ``"debounced"``).
             row_factory: Optional mapper transforming ``cursor.fetchall()``

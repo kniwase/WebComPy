@@ -188,7 +188,7 @@
   "tests/test_use_indexed_db.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 22",
   "tests/test_use_worker_lifecycle.py": "pragma 'browser-dualrun: skip'",
   "tests/test_webcompy_data_cache_and_hooks.py": "top-level import of 'webcompy_testing.FakeIndexedDBPort' at line 31",
-  "tests/test_webcompy_data_contracts_and_datasource.py": "module-scope side-effecting call at line 31",
+  "tests/test_webcompy_data_contracts_and_datasource.py": "module-scope side-effecting call at line 32",
   "tests/test_webcompy_data_sqlite_worker.py": "top-level import of 'webcompy_testing.FakeIndexedDBPort' at line 23",
   "tests/test_webcompy_data_sync_and_testing.py": "top-level import from 'webcompy_cli._dependency_resolver' at line 16",
   "tests/test_websocket_composable.py": "top-level import of 'webcompy_testing.FakeWebSocketPort' at line 20",
