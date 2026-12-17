@@ -6,7 +6,7 @@ WebComPy is split into five independently-installable packages under a uv worksp
 
 ## Requirements
 
-### Requirement: The workspace shall contain five packages
+### Requirement: The workspace shall contain all published packages
 
 The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core), `webcompy-server` (server-side rendering and RPC), `webcompy-cli` (command-line and build tools), `webcompy-testing` (test utilities), and `webcompy-data` (pure-Python declarative data contracts, SWR cache, and `SqliteWorkerConnection`), all resolved via `{ workspace = true }` sources.
 

@@ -138,6 +138,10 @@ class TestLazyImportAndContracts:
             headers=(("Authorization", "Bearer tok"),),
         )
         assert ticket.format == "parquet"
+        rendered = repr(ticket)
+        assert "Authorization" not in rendered
+        assert "tok" not in rendered
+        assert ticket.headers == (("Authorization", "Bearer tok"),)
         with pytest.raises(ValueError, match=r"Unsupported DatasetTicket\.format"):
             DatasetTicket(url="https://example.test/x", format="invalid")  # type: ignore[arg-type]
 

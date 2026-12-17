@@ -49,6 +49,13 @@ class ProductBatch:
 
 
 @dataclass(frozen=True)
+class ProductBatchWithNextCursor:
+    rows: list[ProductRow]
+    cursor: str | None = None
+    next_cursor: str | None = "c2"
+
+
+@dataclass(frozen=True)
 class SyncAck:
     applied: int = 0
     cursor: str | None = None
@@ -73,6 +80,7 @@ class AddProductParams:
 
 FETCH_DELTA = QueryContract("products.delta", CursorParams, ProductBatch)
 APPLY_SYNC = MutationContract("products.apply_sync", ProductBatch, SyncAck)
+APPLY_SYNC_NEXT_CURSOR = MutationContract("products.apply_sync_next_cursor", ProductBatchWithNextCursor, SyncAck)
 LIST_LOCAL_PRODUCTS = QueryContract("products.local_list", EmptyParams, ProductList, tags=("products",))
 ADD_LOCAL_PRODUCT = MutationContract("products.local_add", AddProductParams, SyncAck, invalidates_tags=("products",))
 
@@ -494,6 +502,55 @@ class TestTableSyncAndHarnesses:
             assert holder["sync"].state.value == AsyncState.ERROR
             assert isinstance(holder["sync"].error.value, RuntimeError)
 
+        db_conn.close()
+
+    @pytest.mark.asyncio
+    async def test_bind_table_sync_falls_back_to_next_cursor_when_cursor_attribute_is_none(self) -> None:
+        db_worker = WebWorker("sync-next-cursor-db")
+        db_conn = SqliteWorkerConnection(
+            db_worker,
+            storage_key="sync-next-cursor.db",
+            schema_sql=_PRODUCTS_SCHEMA,
+            durability="immediate",
+        )
+        db_conn.bind_table_sync(
+            APPLY_SYNC_NEXT_CURSOR,
+            dataset="products",
+            table="products",
+            columns=("id", "name", "price"),
+            mode="upsert",
+            primary_key="id",
+            result_factory=lambda count, cursor: SyncAck(applied=count, cursor=cursor),
+            durability="immediate",
+        )
+        with TestRenderer.render(
+            define_component("test-sync-next-cursor")(lambda _ctx: html.DIV({}, "sync")),
+            parent_scope=DIScope({INDEXED_DB_PORT_KEY: FakeIndexedDBPort()}),
+        ) as r:
+            r.worker_port.register(db_worker)
+            local_ds = WorkerDataSource(db_worker, name="local", pin=True)
+            with r._scope:
+                res = await local_ds.call_mutation(
+                    APPLY_SYNC_NEXT_CURSOR,
+                    ProductBatchWithNextCursor(
+                        rows=[ProductRow(1, "Pen", 100)],
+                        cursor=None,
+                        next_cursor="c2",
+                    ),
+                )
+                assert res == SyncAck(applied=1, cursor="c2")
+                assert await db_conn.get_sync_cursor("products") == "c2"
+
+                res_explicit = await local_ds.call_mutation(
+                    APPLY_SYNC_NEXT_CURSOR,
+                    ProductBatchWithNextCursor(
+                        rows=[ProductRow(2, "Pencil", 50)],
+                        cursor="c3",
+                        next_cursor="c2",
+                    ),
+                )
+                assert res_explicit == SyncAck(applied=1, cursor="c3")
+                assert await db_conn.get_sync_cursor("products") == "c3"
         db_conn.close()
 
     @pytest.mark.asyncio

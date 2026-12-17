@@ -396,6 +396,16 @@ class SqliteWorkerConnection:
 
         self._debounce_task = _aio_run_task(_delayed())
 
+    async def _cancel_pending_debounce(self) -> None:
+        task = self._debounce_task
+        if task is None or task.done():
+            return
+        self._debounce_task = None
+        task.cancel()
+        if inspect.isawaitable(task):
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
     def bind_query(
         self,
         contract: QueryContract[P, R],
@@ -562,13 +572,7 @@ class SqliteWorkerConnection:
 
     async def flush(self) -> None:
         """Cancel any pending debounce timer and await full IndexedDB persistence."""
-        if self._debounce_task is not None and not self._debounce_task.done():
-            task = self._debounce_task
-            self._debounce_task = None
-            task.cancel()
-            if inspect.isawaitable(task):
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
+        await self._cancel_pending_debounce()
         async with self._get_conn_lock():
             conn = await self._ensure_open_locked()
             if self._latest_snapshot is None:
@@ -593,7 +597,9 @@ class SqliteWorkerConnection:
 
         Validates the 16-byte SQLite 3 header and verifies
         ``PRAGMA quick_check(1) == "ok"`` on a temporary in-memory connection
-        before replacing active database state.
+        before replacing active database state. Any pending debounced persist
+        timer is cancelled so an earlier mutation cannot overwrite or bypass
+        the imported snapshot.
 
         Args:
             data: Raw SQLite 3 database bytes.
@@ -611,6 +617,7 @@ class SqliteWorkerConnection:
         except ValueError:
             raise
 
+        await self._cancel_pending_debounce()
         async with self._get_conn_lock():
             conn = await self._ensure_open_locked()
             sqlite3_mod = self._sqlite3
@@ -637,6 +644,9 @@ class SqliteWorkerConnection:
     async def reset_seed(self, data: bytes | bytearray | memoryview, *, persist: bool = False) -> None:
         """Fast in-memory database reset from pre-built seed bytes via ``deserialize()``.
 
+        Any pending debounced persist timer is cancelled before applying the
+        seed so an earlier mutation is not persisted over the reset state.
+
         Args:
             data: Pre-built valid SQLite 3 seed bytes.
             persist: Whether to also persist the reset image to
@@ -652,6 +662,7 @@ class SqliteWorkerConnection:
         except ValueError:
             raise
 
+        await self._cancel_pending_debounce()
         async with self._get_conn_lock():
             conn = await self._ensure_open_locked()
             _restore_snapshot_sync(conn, raw, self._sqlite3)
@@ -814,7 +825,7 @@ class SqliteWorkerConnection:
             cursor = (
                 cursor_getter(params)
                 if cursor_getter is not None
-                else getattr(params, "cursor", getattr(params, "next_cursor", None))
+                else getattr(params, "cursor", None) or getattr(params, "next_cursor", None)
             )
             if cursor == "":
                 cursor = None

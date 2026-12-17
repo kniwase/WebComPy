@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 DatasetFormat = Literal["arrow_ipc", "parquet", "csv", "jsonl", "sqlite_db"]
@@ -44,7 +44,7 @@ class DatasetTicket:
     row_count: int | None = None
     byte_size: int | None = None
     expires_at: str | None = None
-    headers: tuple[tuple[str, str], ...] = ()
+    headers: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.url, str) or not self.url:

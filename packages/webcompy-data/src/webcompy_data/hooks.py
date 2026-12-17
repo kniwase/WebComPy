@@ -581,7 +581,8 @@ def use_streaming_query[P, Chunk](
         _schedule_coro(coro, render=False)
 
     def _close_active() -> None:
-        nonlocal active_stream
+        nonlocal active_stream, generation
+        generation += 1
         stream, active_stream = active_stream, None
         if stream is not None:
             stream.close()

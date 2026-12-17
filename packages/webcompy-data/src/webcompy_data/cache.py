@@ -109,6 +109,7 @@ class ClientQueryCache:
         self._subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
         self._update_subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
         self._subscriber_tag_index: dict[str, set[CacheKey]] = {}
+        self._subscriber_tags: dict[tuple[CacheKey, Callable[[], None]], tuple[str, ...]] = {}
 
     def make_key(self, contract: QueryContract[P, R], params: P, *, source: str = "default") -> CacheKey:
         """Build a :class:`CacheKey` for ``(source, contract, params)``.
@@ -187,21 +188,35 @@ class ClientQueryCache:
         if on_update is not None:
             self._update_subscribers.setdefault(key, set()).add(on_update)
         tag_tuple = tuple(tags)
-        for tag in tag_tuple:
+        listener_key = (key, listener)
+        merged_tags = tuple(dict.fromkeys((*self._subscriber_tags.get(listener_key, ()), *tag_tuple)))
+        self._subscriber_tags[listener_key] = merged_tags
+        for tag in merged_tags:
             self._subscriber_tag_index.setdefault(tag, set()).add(key)
 
         def _unsubscribe() -> None:
             current = self._subscribers.get(key)
+            was_subscribed = current is not None and listener in current
             if current is not None:
                 current.discard(listener)
                 if not current:
                     self._subscribers.pop(key, None)
-                    for tag in tag_tuple:
-                        sub_keys = self._subscriber_tag_index.get(tag)
-                        if sub_keys is not None:
-                            sub_keys.discard(key)
-                            if not sub_keys:
-                                self._subscriber_tag_index.pop(tag, None)
+            removed_tags = self._subscriber_tags.pop(listener_key, ())
+            if was_subscribed and removed_tags:
+                remaining_tags = {
+                    tag
+                    for (tag_key, _tag_listener), tag_set in self._subscriber_tags.items()
+                    if tag_key == key
+                    for tag in tag_set
+                }
+                for tag in removed_tags:
+                    if tag in remaining_tags:
+                        continue
+                    sub_keys = self._subscriber_tag_index.get(tag)
+                    if sub_keys is not None:
+                        sub_keys.discard(key)
+                        if not sub_keys:
+                            self._subscriber_tag_index.pop(tag, None)
             if on_update is not None:
                 upd_current = self._update_subscribers.get(key)
                 if upd_current is not None:
@@ -545,7 +560,15 @@ class ClientQueryCache:
         return len(expired)
 
     def clear(self) -> None:
-        """Remove all L1 cache entries without cancelling in-flight tasks."""
+        """Remove all L1 cache entries without cancelling in-flight tasks or notifying subscribers.
+
+        This method is storage-only: it neither bumps key epochs nor notifies
+        mounted subscribers such as ``use_query`` hooks, so active hooks keep
+        displaying their last data until their parameters change or
+        :meth:`invalidate` is called, and in-flight fetches may repopulate
+        entries. Use :meth:`invalidate` when active subscribers should be
+        notified and revalidated.
+        """
         self._entries.clear()
         self._tag_index.clear()
 

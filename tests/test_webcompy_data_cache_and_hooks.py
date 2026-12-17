@@ -8,7 +8,7 @@ import pytest
 
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
-from webcompy.di import DIScope
+from webcompy.di import DIScope, provide
 from webcompy.elements import html
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
 from webcompy.rpc import RpcStream, RpcStreamState
@@ -749,3 +749,95 @@ class TestCacheAndHooks:
             assert fresh_cache.get_query_data(stale_contract, OrderFilter("open")) == OrderSummary(
                 status="open", count=88
             )
+
+    def test_subscribe_tag_cleanup_is_per_listener_and_clear_is_storage_only(self) -> None:
+        from webcompy_data import ClientQueryCache
+
+        cache = ClientQueryCache()
+        key = cache.make_key(LIST_ORDERS, OrderFilter("open"))
+        a_calls: list[int] = []
+        b_calls: list[int] = []
+        unsub_a = cache.subscribe(key, lambda: a_calls.append(1), tags=("orders", "alpha"))
+        unsub_b = cache.subscribe(key, lambda: b_calls.append(1), tags=("beta",))
+        assert "alpha" in cache._subscriber_tag_index
+        assert "orders" in cache._subscriber_tag_index
+        assert "beta" in cache._subscriber_tag_index
+
+        unsub_a()
+        assert "alpha" not in cache._subscriber_tag_index
+        assert "orders" not in cache._subscriber_tag_index
+        assert "beta" in cache._subscriber_tag_index
+        assert cache.invalidate(tags=("alpha",)) == 0
+        assert cache.invalidate(tags=("beta",)) == 1
+        assert b_calls == [1]
+
+        cache.set_query_data(LIST_ORDERS, OrderFilter("open"), OrderSummary(status="open", count=9))
+        a_calls.clear()
+        b_calls.clear()
+        cache.clear()
+        assert cache.get_query_data(LIST_ORDERS, OrderFilter("open")) is None
+        assert a_calls == []
+        assert b_calls == []
+        assert cache.invalidate(tags=("beta",)) == 1
+        assert b_calls == [1]
+        unsub_b()
+
+    @pytest.mark.asyncio
+    async def test_streaming_query_close_invalidates_buffered_consume_loop(self) -> None:
+        class _ManualScheduler:
+            def __init__(self) -> None:
+                self.coros: list[Any] = []
+
+            def schedule(self, coro: Any, *, render: bool = False) -> Any:
+                self.coros.append(coro)
+                return None
+
+        class _BufferedNoopCloseStream:
+            def __init__(self) -> None:
+                self.items = [StreamChunk(status="open", seq=1)]
+                self.closed = False
+
+            def __aiter__(self) -> Any:
+                return self
+
+            async def __anext__(self) -> StreamChunk:
+                if self.items:
+                    return self.items.pop(0)
+                raise StopAsyncIteration
+
+            def close(self) -> None:
+                self.closed = True
+
+        class _BufferedStreamSource(DataSource):
+            def __init__(self) -> None:
+                super().__init__()
+                self.stream = _BufferedNoopCloseStream()
+
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                return None
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                return self.stream
+
+        scheduler = _ManualScheduler()
+        source = _BufferedStreamSource()
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def CloseView(_ctx: Any):
+            provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
+            provide_data_source(source)
+            holder["result"] = use_streaming_query(STREAM_ORDERS, OrderFilter("open"))
+            return html.DIV({}, "close")
+
+        with TestRenderer.render(CloseView):
+            result = holder["result"]
+            assert len(scheduler.coros) == 1
+            result.close()
+            assert source.stream.closed is True
+            await asyncio.gather(*scheduler.coros)
+            assert list(result.chunks) == []
+            assert result.state.value == RpcStreamState.CLOSED

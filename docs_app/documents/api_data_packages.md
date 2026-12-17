@@ -140,7 +140,7 @@ Every `RenderContext` / `DIScope` owns its own isolated `ClientQueryCache` insta
 def clear(self) -> None
 ```
 
-Remove all L1 cache entries without cancelling in-flight tasks.
+Remove all L1 cache entries without cancelling in-flight tasks or notifying subscribers.
 
 **`fetch_query`** (async_method)
 
@@ -313,7 +313,7 @@ class DatasetTicket:
     row_count: int | None = None
     byte_size: int | None = None
     expires_at: str | None = None
-    headers: tuple[tuple[str, str], ...] = ()
+    headers: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 ```
 
 Key: `webcompy_data.tickets:DatasetTicket` · Exports: `from webcompy_data import DatasetTicket`

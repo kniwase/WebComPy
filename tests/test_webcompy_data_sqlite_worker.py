@@ -531,3 +531,46 @@ class TestSqliteWorkerDefenseAndDurability:
         conn.close()
         pool.dispose()
         scope.dispose()
+
+    @pytest.mark.asyncio
+    async def test_reset_seed_and_import_bytes_cancel_pending_debounced_persist(self) -> None:
+        from webcompy_data.testing import build_seed_bytes
+
+        idb = FakeIndexedDBPort()
+        worker_name = "sqlite-cancel-debounce"
+        scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker(
+            worker_name, idb=idb, durability="debounced", debounce_ms=80
+        )
+
+        @conn.bind_mutation(ADD_ITEM)
+        def _add(db: Any, params: AddItemParams) -> ItemCount:
+            db.execute("INSERT INTO items (name, qty) VALUES (?, ?)", (params.name, params.qty))
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        @conn.bind_query(COUNT_ITEMS)
+        def _count(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        storage_key = f"{worker_name}.db"
+        with scope:
+            provide_data_source(ds)
+            await ds.call_mutation(ADD_ITEM, AddItemParams("baseline", 1))
+            await ds.flush()
+            baseline = await idb.get(storage_key)
+            assert baseline is not None
+
+            await ds.call_mutation(ADD_ITEM, AddItemParams("pending-reset", 5))
+            await conn.reset_seed(build_seed_bytes(_SCHEMA), persist=False)
+            await asyncio.sleep(0.18)
+            assert await idb.get(storage_key) == baseline
+            assert await ds.call_query(COUNT_ITEMS, EmptyParams()) == ItemCount(total=0)
+
+            await ds.call_mutation(ADD_ITEM, AddItemParams("pending-import", 7))
+            await conn.import_bytes(baseline, persist=False)
+            await asyncio.sleep(0.18)
+            assert await idb.get(storage_key) == baseline
+            assert await ds.call_query(COUNT_ITEMS, EmptyParams()) == ItemCount(total=1)
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()
