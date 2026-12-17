@@ -110,6 +110,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
 - **Overlay Instance Identity & Toggle Ownership** — `ui-overlay/spec.md`
 - **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`
+- **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`
 - **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-primitives/spec.md`
 - **Transition Sequence Contract** — `transition/spec.md`
 - **FragmentElement** — `elements/spec.md`

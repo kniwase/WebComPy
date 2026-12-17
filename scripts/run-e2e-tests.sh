@@ -47,6 +47,7 @@ declare -A E2E_GROUPS=(
   ["router"]="e2e/core/test_router.py e2e/core/test_async_nav.py e2e/core/test_nested_routes.py e2e/core/test_route_guards.py e2e/core/test_scroll_restoration.py"
   ["interaction"]="e2e/core/test_event.py e2e/core/test_event_source.py e2e/core/test_event_source_post.py e2e/core/test_websocket.py e2e/core/test_rpc_ws.py e2e/core/test_rpc_stream.py e2e/core/test_rpc_mock.py e2e/core/test_di.py e2e/core/test_two_way_binding.py e2e/core/test_form_fields.py e2e/core/test_storage.py e2e/core/test_storage_tab_sync.py e2e/core/test_readonly_signal.py"
   ["ui-form-controls"]="e2e/core/test_ui_form_controls.py"
+  ["ui-file-controls"]="e2e/core/test_ui_file_controls.py"
   ["bundled-deps"]="e2e/core/test_bundled_deps.py e2e/core/test_bundled_deps_browser.py"
   ["runtime-local"]="e2e/core/test_runtime_local.py"
   ["standalone"]="e2e/core/test_standalone.py"
