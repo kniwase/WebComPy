@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: Complete form built with use_field, use_form, validators, and accessible first-party WebComPy UI form controls (Input, Select, Textarea, Checkbox, Switch, RadioGroup, FormField).
+description: Complete form built with use_field, use_form, validators, and accessible first-party WebComPy UI form controls (Input, Select, Textarea, Checkbox, Switch, RadioGroup, FileDropzone, FormField).
 ---
 
 # Forms
@@ -12,7 +12,7 @@ Use this pattern for multi-field workflows requiring blur-gated error display, A
 ## What this demonstrates
 
 - **Reactive fields and validators**: Each `use_field(use_state(...), validators=[...])` tracks `value`, `touched`, `dirty`, and `errors` automatically while built-in `required()`, `min_length()`, `email()`, and custom lambdas validate live as the user edits.
-- **Accessible `FormField` wiring**: `FormField` injects DI-scoped association IDs into its slotted control (`Input`, `Select`, `Textarea`, `Checkbox`, `RadioGroup`), toggling `aria-invalid`, `aria-describedby`, and `data-state="invalid"` only after a field is touched or the form submits.
+- **Accessible `FormField` wiring**: `FormField` injects DI-scoped association IDs into its slotted control (`Input`, `Select`, `Textarea`, `Checkbox`, `RadioGroup`, `FileDropzone`), toggling `aria-invalid`, `aria-describedby`, and `data-state="invalid"` only after a field is touched or the form submits.
 - **Independent switches alongside validated fields**: `Switch` binds standalone preference booleans (`updates_field`, `marketing_field`) via `:bind` even when they do not carry validation rules.
 - **Submit & reset orchestration**: `form.submit(handler)` prevents default form submission, touches all registered fields, aborts on validation errors, or passes a typed snapshot dictionary to `_on_submit(values)`; `form.reset()` clears touched/dirty flags and restores defaults.
 

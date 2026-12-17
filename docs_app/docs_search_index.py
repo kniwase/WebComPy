@@ -851,7 +851,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/examples/forms": {
         "description": "Complete form built with use_field, use_form, validators, and "
         "accessible first-party WebComPy UI form controls (Input, Select, "
-        "Textarea, Checkbox, Switch, RadioGroup, FormField).",
+        "Textarea, Checkbox, Switch, RadioGroup, FileDropzone, FormField).",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
     "/documents/examples/routing": {
