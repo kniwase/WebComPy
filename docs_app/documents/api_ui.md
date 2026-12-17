@@ -155,6 +155,62 @@ The menu is anchored to the trigger by default: the framework measures the trigg
 
 **Returns:** The themed dropdown element.
 
+### components.FileDropzone
+
+```python
+def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any
+```
+
+Key: `webcompy.ui.components._file_dropzone:FileDropzone` · Exports: `from webcompy.ui import FileDropzone`, `from webcompy.ui.components import FileDropzone`
+
+Render a themed file dropzone control.
+
+Composes the headless `FileDropzone` and supplies token-based default classes; all drag-depth tracking, `has_file_payload` filtering, `accept` matching, User Activation preservation, reset, and accessibility behavior is inherited from the headless component. User class props are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the dropzone props and optional default slot content.
+
+**Returns:** The rendered themed file dropzone element.
+
+### components.FileDropzoneProps
+
+```python
+class FileDropzoneProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._file_dropzone:FileDropzoneProps` · Exports: `from webcompy.ui import FileDropzoneProps`, `from webcompy.ui.components import FileDropzoneProps`
+
+Props for the themed `FileDropzone` component.
+
+### components.FileInput
+
+```python
+def FileInput(context: ComponentContext[FileInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._file_input:FileInput` · Exports: `from webcompy.ui import FileInput`, `from webcompy.ui.components import FileInput`
+
+Render a themed file input control.
+
+Composes the headless `FileInput` and supplies token-based default classes; all binding, User Activation, `accept` filtering, reset, and accessibility behavior is inherited from the headless component. User class props are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the file input props.
+
+**Returns:** The rendered themed file input element.
+
+### components.FileInputProps
+
+```python
+class FileInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._file_input:FileInputProps` · Exports: `from webcompy.ui import FileInputProps`, `from webcompy.ui.components import FileInputProps`
+
+Props for the themed `FileInput` component.
+
 ### components.FormField
 
 ```python
@@ -530,6 +586,62 @@ The trigger is a button and the menu is a `role="menu"` list whose items carry `
 - `context`: Component context with dropdown props and named slots `trigger` and `default`. `align` (`"start"` or `"end"`) picks the horizontal anchor edge; `positioning` (`"anchor"` or `"none"`) disables the built-in anchoring when set to `"none"`.
 
 **Returns:** The rendered dropdown element.
+
+### headless.FileDropzone
+
+```python
+def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._file_dropzone:FileDropzone` · Exports: `from webcompy.ui.headless import FileDropzone`
+
+Render an accessible drag-and-drop and click/keyboard file dropzone.
+
+Tracks nested `dragenter` / `dragleave` balance via `drag_depth` to prevent child-crossing flicker, ignores non-file drags using `FilePort.has_file_payload`, filters both `@change` and `@drop` against `accept` via `matches_accept`, and preserves browser User Activation using a native `<label for>` paired with a visually hidden `<input type="file">`. Providing a `default` slot replaces the built-in prompt, hint, and file summary. Passing a plain list to `value` seeds initial state only; pass a `Signal` or `Field` for live updates. Supplying both `field` and `value` raises `WebComPyException`.
+
+**Args:**
+
+- `context`: Component context carrying dropzone props and optional default slot content.
+
+**Returns:** The rendered headless file dropzone element.
+
+### headless.FileDropzoneProps
+
+```python
+class FileDropzoneProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._file_dropzone:FileDropzoneProps` · Exports: `from webcompy.ui.headless import FileDropzoneProps`
+
+Props for the headless `FileDropzone` component.
+
+### headless.FileInput
+
+```python
+def FileInput(context: ComponentContext[FileInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._file_input:FileInput` · Exports: `from webcompy.ui.headless import FileInput`
+
+Render an accessible file input preserving native User Activation.
+
+Renders a native `<label for>` trigger paired with a visually hidden `<input type="file">` so clicks and keyboard activation open the OS file picker synchronously on the main thread. Binds to `list[LocalFile]` via `field` or `value`/`on_change` (supplying both raises `WebComPyException`) without `:bind`, clears the underlying input value after selection and on empty-list resets, and places an optional Clear `<button type="button">` outside the label. Passing a plain list to `value` seeds initial state only; pass a `Signal` or `Field` for live updates.
+
+**Args:**
+
+- `context`: Component context carrying the file input props.
+
+**Returns:** The rendered headless file input element.
+
+### headless.FileInputProps
+
+```python
+class FileInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._file_input:FileInputProps` · Exports: `from webcompy.ui.headless import FileInputProps`
+
+Props for the headless `FileInput` component.
 
 ### headless.FormField
 

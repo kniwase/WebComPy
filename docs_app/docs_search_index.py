@@ -186,6 +186,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Grouping fields with use_form()",
             "Native two-way :bind wiring",
             "First-party UI form controls",
+            "File selection controls (FileInput and FileDropzone)",
         ),
     },
     "/documents/basic/http-and-async": {
@@ -850,7 +851,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/examples/forms": {
         "description": "Complete form built with use_field, use_form, validators, and "
         "accessible first-party WebComPy UI form controls (Input, Select, "
-        "Textarea, Checkbox, Switch, RadioGroup, FormField).",
+        "Textarea, Checkbox, Switch, RadioGroup, FileDropzone, FormField).",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
     "/documents/examples/routing": {
@@ -1264,6 +1265,10 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "components.Collapse",
             "components.Drawer",
             "components.Dropdown",
+            "components.FileDropzone",
+            "components.FileDropzoneProps",
+            "components.FileInput",
+            "components.FileInputProps",
             "components.FormField",
             "components.Input",
             "components.Modal",
@@ -1286,6 +1291,10 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "headless.Collapse",
             "headless.Drawer",
             "headless.Dropdown",
+            "headless.FileDropzone",
+            "headless.FileDropzoneProps",
+            "headless.FileInput",
+            "headless.FileInputProps",
             "headless.FormField",
             "headless.Input",
             "headless.Modal",

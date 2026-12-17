@@ -15,7 +15,7 @@ Every first-party widget in `webcompy.ui` splits into two clean layers: a behavi
 
 ## Setup
 
-All 21 primitives expose consistent modules across three import paths (`Spinner`, `Modal`, `Drawer`, `Dropdown`, `ToastHost`, `Tabs`, `Collapse`, `Accordion`, `Alert`, `Progress`, `Badge`, `Skeleton`, `Card`, `FormField`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Radio`, `RadioGroup`):
+All 23 primitives expose consistent modules across three import paths (`Spinner`, `Modal`, `Drawer`, `Dropdown`, `ToastHost`, `Tabs`, `Collapse`, `Accordion`, `Alert`, `Progress`, `Badge`, `Skeleton`, `Card`, `FormField`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Radio`, `RadioGroup`, `FileInput`, `FileDropzone`):
 
 ```python
 from webcompy.ui.headless import Input as HeadlessInput   # behavior-only (<headless-input>), no visual CSS
@@ -39,6 +39,7 @@ Style any state transition and inner part without JavaScript polling using `[dat
 | `Collapse`, `Accordion` | `"open"` \| `"closed"` (trigger), `"open"` (mounted content) | `class_name`, `class_trigger`, `class_content` | `aria-expanded`, `aria-controls`, `Transition`-animated panel, single-open or multi-open policy |
 | `Alert`, `Badge`, `Skeleton`, `Card`, `Progress` | `Progress`: `"determinate"` \| `"indeterminate"` | `class_name`, `class_dismiss` (`Alert`), `class_fill` (`Progress`), `class_header`/`class_body`/`class_footer` (`Card`) | `Alert`: `role="alert"` \| `"status"`; `Skeleton`: `aria-hidden="true"`; `Progress`: clamped `aria-valuenow` |
 | `FormField`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Radio`, `RadioGroup` | `"valid"` \| `"invalid"` (gated on `touched and invalid`) | `class_name`, `class_label` (`FormField`/`Checkbox`/`Switch`), `class_control`/`class_error` (`FormField`), `class_legend` (`RadioGroup`) | Native inputs (`<input>`, `<select>`, `<textarea>`), `Switch`: `role="switch"` + `aria-checked`, `aria-invalid="true"` + `aria-describedby` |
+| `FileInput`, `FileDropzone` | `"valid"` \| `"invalid"` (gated on `touched and invalid`), plus orthogonal `data-has-files="true"`, `data-disabled="true"`, `data-dragging="true"` (`FileDropzone`) | `class_name`, `class_file_list`, `class_clear_button`, `class_trigger`/`class_button` (`FileInput`), `class_dropzone`/`class_prompt`/`class_hint` (`FileDropzone`) | Native `<label for>` + sr-only `<input type="file">` (omits `for` + sets `aria-disabled="true"` when disabled), sibling Clear `<button>`, `aria-invalid="true"` + `aria-describedby` |
 
 ## Recipes
 
@@ -143,15 +144,15 @@ Card(
 
 ## Behavior notes
 
-- **Hydration-stable generated IDs**: Multi-part widgets (`Tabs`, `Collapse`, `Dropdown`, `Modal`, `Drawer`, `RadioGroup`, `FormField`) compute `id`, `aria-controls`, `aria-labelledby`, `aria-describedby`, and radio group `name` from per-instance transfer IDs so SSR markup matches client hydration without ID collisions when multiple instances appear on the same page.
-- **`Field` vs. raw value mode on form controls**: Supplying `field=` connects a native input via `:bind` (`dirty` on edit, `touched` on blur, `data-state` validation gating). Omitting `field=` allows raw `value=` + `on_change=`: a plain scalar `value` seeds the control once, whereas passing a `Signal` synchronizes bidirectionally (`data-state` stays `"valid"` in raw mode).
+- **Hydration-stable generated IDs**: Multi-part widgets (`Tabs`, `Collapse`, `Dropdown`, `Modal`, `Drawer`, `RadioGroup`, `FormField`, `FileInput`, `FileDropzone`) compute `id`, `aria-controls`, `aria-labelledby`, `aria-describedby`, and radio group `name` from per-instance transfer IDs so SSR markup matches client hydration without ID collisions when multiple instances appear on the same page.
+- **`Field` vs. raw value mode on form controls**: Supplying `field=` connects a native input via `:bind` (`dirty` on edit, `touched` on blur, `data-state` validation gating). Omitting `field=` allows raw `value=` + `on_change=`: a plain scalar `value` seeds the control once, whereas passing a `Signal` synchronizes bidirectionally (`data-state` stays `"valid"` in raw mode). `FileInput` and `FileDropzone` follow the same `field=` vs. raw `value=` + `on_change=` contract using `list[LocalFile]` without `:bind`.
 - **Capture-phase outside click on `Dropdown`**: Opening a `Dropdown` attaches a capture-phase document click listener (stopping trigger click propagation cleanly) so clicking a second `Dropdown` closes the first without toggle races, and listeners clean up automatically on close or unmount.
 - **Toast timer lifecycle**: `use_toast()` clears auto-dismiss timers (`float` seconds, default `3.0`, or `None` to disable) on manual dismissal, timeout completion, and component destruction.
 
 ## Pitfalls
 
-- **Passing both `field=` and `value=` on a form control**: Supplying both props on `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, or `RadioGroup` raises an explicit conflict error. Choose either `:bind` via `field=` or raw controlled props.
-- **Expecting raw plain `value="abc"` strings to react externally**: Passing a non-`Signal` plain value seeds initial control state only; pass a `Signal[str]` / `Signal[bool]` as `value=` when programmatic updates must reflect inside the widget.
+- **Passing both `field=` and `value=` on a form control**: Supplying both props on `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `RadioGroup`, `FileInput`, or `FileDropzone` raises an explicit conflict error. Choose either `field=` or raw controlled props.
+- **Expecting raw plain `value="abc"` strings to react externally**: Passing a non-`Signal` plain value seeds initial control state only; pass a `Signal[str]` / `Signal[bool]` / `Signal[list[LocalFile]]` as `value=` when programmatic updates must reflect inside the widget.
 - **Using `class` instead of `class_name` on components**: Because `class` is a reserved Python keyword in signatures and TypedDicts (though `"class"` works on raw HTML element attribute dicts), headless and themed primitives use `class_name` for the root class hook.
 - **Placing an `Input` outside `FormField`'s slot**: `FormField` confines its `FormFieldContext` DI provision strictly to its own slot render pass, so inputs rendered outside `slots={"default": ...}` stay independent.
 - **Passing bare `class` or mutating `Tabs`/`Accordion` items in place**: Keep `Tabs` / `Accordion` definitions structural and put mutable per-panel signals inside each item's content generator.

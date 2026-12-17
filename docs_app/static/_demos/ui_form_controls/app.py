@@ -7,7 +7,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.elements import html
 from webcompy.forms import email, min_length, required, use_field, use_form
 from webcompy.signal import use_computed, use_state
-from webcompy.ui import Checkbox, FormField, Input, RadioGroup, Select, Switch, Textarea
+from webcompy.ui import Checkbox, FileDropzone, FormField, Input, RadioGroup, Select, Switch, Textarea
 
 
 @define_component("ui-form-controls-demo-app")
@@ -18,6 +18,7 @@ def UiFormControlsDemo(_: ComponentContext[None]) -> Any:
     email_field = use_field(use_state(lambda: ""), validators=[required(), email()], name="email")
     country_field = use_field(use_state(lambda: ""), validators=[required()], name="country")
     notes_field = use_field(use_state(lambda: ""), name="notes")
+    attachment_field = use_field(use_state(lambda: []), name="attachment")
     updates_field = use_field(use_state(lambda: True), name="updates")
     marketing_field = use_field(use_state(lambda: False), name="marketing")
     plan_field = use_field(use_state(lambda: "free"), validators=[required()], name="plan")
@@ -29,6 +30,7 @@ def UiFormControlsDemo(_: ComponentContext[None]) -> Any:
         name=name_field,
         email=email_field,
         country=country_field,
+        attachment=attachment_field,
         plan=plan_field,
         agree=agree_field,
     )
@@ -79,6 +81,18 @@ def UiFormControlsDemo(_: ComponentContext[None]) -> Any:
             FormField(
                 {"field": notes_field, "label": "Notes"},
                 slots={"default": lambda: Textarea({"field": notes_field, "rows": 3, "placeholder": "Anything else?"})},
+            ),
+            FormField(
+                {"field": attachment_field, "label": "Attachment (optional)"},
+                slots={
+                    "default": lambda: FileDropzone(
+                        {
+                            "field": attachment_field,
+                            "accept": ".csv,.txt",
+                            "hint": "Drop a .csv or .txt file, or click to browse",
+                        }
+                    )
+                },
             ),
             FormField(
                 {"field": plan_field},
