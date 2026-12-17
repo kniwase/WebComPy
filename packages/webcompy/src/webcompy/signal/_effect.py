@@ -175,9 +175,13 @@ def _schedule_effect(effect_node: EffectNode) -> None:
             inject(HOST_PORT_KEY).schedule_macro_task(_flush_pending_effects)
         except InjectionError:
             _scheduling_scheduled = False
+            with contextlib.suppress(ValueError):
+                _pending_effects.remove(effect_node)
             _run_effect_synchronously(effect_node)
         except Exception:
             _scheduling_scheduled = False
+            with contextlib.suppress(ValueError):
+                _pending_effects.remove(effect_node)
             raise
 
 

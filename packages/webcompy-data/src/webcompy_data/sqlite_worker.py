@@ -345,11 +345,14 @@ class SqliteWorkerConnection:
         self._sqlite3 = sqlite3
         conn = sqlite3.connect(":memory:", isolation_level=None)
         try:
-            port = self._get_idb_port()
-            if port is not None:
-                saved = await port.get(self._storage_key)
-                if saved:
-                    _restore_snapshot_sync(conn, bytes(saved), sqlite3)
+            if self._snapshot_gen > self._persisted_gen and self._latest_snapshot is not None:
+                _restore_snapshot_sync(conn, self._latest_snapshot, sqlite3)
+            else:
+                port = self._get_idb_port()
+                if port is not None:
+                    saved = await port.get(self._storage_key)
+                    if saved:
+                        _restore_snapshot_sync(conn, bytes(saved), sqlite3)
             if self._schema_sql.strip():
                 conn.executescript(self._schema_sql)
             self._latest_snapshot = _capture_snapshot_sync(conn, sqlite3)
@@ -404,7 +407,9 @@ class SqliteWorkerConnection:
 
         Every invocation executes inside ``_conn_lock`` with
         ``sqlite3.Connection.set_authorizer`` + ``PRAGMA query_only = ON`` and
-        :func:`~webcompy.worker.leaf_worker_guard`.
+        :func:`~webcompy.worker.leaf_worker_guard`. Handlers MUST NOT issue
+        re-entrant RPC calls back into this same SQLite worker because
+        ``_conn_lock`` is non-reentrant.
 
         Args:
             contract: Query contract declaration to bind.
@@ -471,7 +476,9 @@ class SqliteWorkerConnection:
         Executes inside ``_conn_lock`` within an explicit ``BEGIN IMMEDIATE``
         transaction (rolling back on any exception), captures a synchronous
         post-``COMMIT`` snapshot before releasing ``_conn_lock``, and persists
-        according to ``durability`` (or the connection default).
+        according to ``durability`` (or the connection default). Handlers MUST
+        NOT issue re-entrant RPC calls back into this same SQLite worker
+        because ``_conn_lock`` is non-reentrant.
 
         Args:
             contract: Mutation contract declaration to bind.
@@ -791,6 +798,8 @@ class SqliteWorkerConnection:
                 if cursor_getter is not None
                 else getattr(params, "cursor", getattr(params, "next_cursor", None))
             )
+            if cursor == "":
+                cursor = None
 
             if mode == "replace":
                 conn.execute(f"DELETE FROM {table}")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 import warnings
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -98,6 +99,9 @@ class IndexedDBCachePersistence:
     async def load(self, key: CacheKey, result_type: type[R]) -> tuple[R, int] | None:
         """Load and reconstruct a typed cached value from L2 IndexedDB.
 
+        Degrades fail-open to ``None`` with a ``RuntimeWarning`` if the
+        underlying ``IndexedDBPort`` raises an unexpected error.
+
         Args:
             key: Composite cache key to look up.
             result_type: Declared ``QueryContract.result_type`` used for
@@ -105,14 +109,22 @@ class IndexedDBCachePersistence:
 
         Returns:
             ``(decoded_value, updated_at_ms)`` on cache hit, or ``None`` on
-            miss or decode failure.
+            miss, decode failure, or storage error.
 
         """
         port = self._get_port()
         if port is None:
             return None
         skey = self.storage_key(key)
-        raw = await port.get(skey)
+        try:
+            raw = await port.get(skey)
+        except Exception as err:
+            warnings.warn(
+                f"IndexedDBCachePersistence load failed for {key.contract_name!r}: {err}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return None
         if raw is None:
             self._ts_index.pop(skey, None)
             return None
@@ -137,12 +149,20 @@ class IndexedDBCachePersistence:
         self._ts_index[skey] = updated_at_ms
         return reconstructed, updated_at_ms
 
-    async def _evict_oldest(self, port: IndexedDBPort, count: int) -> int:
+    async def _evict_oldest(
+        self,
+        port: IndexedDBPort,
+        count: int,
+        *,
+        exclude_keys: set[str] | None = None,
+    ) -> int:
         keys = await port.keys(self._prefix)
         if not keys or count <= 0:
             return 0
         stamped: list[tuple[int, str]] = []
         for k in keys:
+            if exclude_keys is not None and k in exclude_keys:
+                continue
             ts = self._ts_index.get(k)
             if ts is None:
                 raw = await port.get(k)
@@ -174,62 +194,97 @@ class IndexedDBCachePersistence:
     ) -> bool:
         """Persist a query result into L2 IndexedDB as a raw WCPB v1 frame.
 
+        Degrades fail-open to ``False`` with a ``RuntimeWarning`` on
+        serialization, quota, or storage errors so L1/network query execution
+        is never disrupted.
+
         Args:
             key: Composite cache key.
             value: Query result value to persist.
             tags: Invalidation tags associated with the entry.
-            updated_at_ms: Wall-clock epoch millisecond timestamp.
+            updated_at_ms: Wall-clock epoch millisecond timestamp. When ``0``
+                (default), uses the current wall-clock time.
 
         Returns:
             ``True`` when persisted, or ``False`` when skipped or degraded due
-            to no-op port or persistent ``StorageQuotaError``.
+            to no-op port, persistent ``StorageQuotaError``, or storage error.
 
         """
         port = self._get_port()
         if port is None:
             return False
 
-        builder = _FrameBuilder()
-        extracted = builder.extract(value)
-        encoded_data, meta = encode_with_meta(extracted)
-        envelope = {
-            "updated_at_ms": updated_at_ms,
-            "tags": list(tags),
-            "data": encoded_data,
-            "meta": meta,
-        }
-        frame = _encode_wcpb_with_builder(envelope, builder)
+        effective_ts = updated_at_ms if updated_at_ms > 0 else int(time.time() * 1000)
         skey = self.storage_key(key)
+        try:
+            builder = _FrameBuilder()
+            extracted = builder.extract(value)
+            encoded_data, meta = encode_with_meta(extracted)
+            envelope = {
+                "updated_at_ms": effective_ts,
+                "tags": list(tags),
+                "data": encoded_data,
+                "meta": meta,
+            }
+            frame = _encode_wcpb_with_builder(envelope, builder)
+        except Exception as err:
+            warnings.warn(
+                f"IndexedDBCachePersistence encode failed for {key.contract_name!r}: {err}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return False
 
         try:
             await port.put(skey, frame)
         except StorageQuotaError:
-            existing_keys = await port.keys(self._prefix)
-            evict_n = max(1, len(existing_keys) // 2)
-            evicted = await self._evict_oldest(port, evict_n)
-            if evicted > 0:
-                try:
+            try:
+                existing_keys = await port.keys(self._prefix)
+                evict_n = max(1, len(existing_keys) // 2)
+                evicted = await self._evict_oldest(port, evict_n, exclude_keys={skey})
+                if evicted > 0:
                     await port.put(skey, frame)
-                except StorageQuotaError:
+                else:
                     warnings.warn(
                         f"IndexedDBCachePersistence quota exceeded for {key.contract_name!r}; degrading to L1-only",
                         RuntimeWarning,
                         stacklevel=2,
                     )
                     return False
-            else:
+            except StorageQuotaError:
                 warnings.warn(
                     f"IndexedDBCachePersistence quota exceeded for {key.contract_name!r}; degrading to L1-only",
                     RuntimeWarning,
                     stacklevel=2,
                 )
                 return False
+            except Exception as err:
+                warnings.warn(
+                    f"IndexedDBCachePersistence quota recovery failed for {key.contract_name!r}: {err}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                return False
+        except Exception as err:
+            warnings.warn(
+                f"IndexedDBCachePersistence save failed for {key.contract_name!r}: {err}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return False
 
-        self._ts_index[skey] = updated_at_ms
-        all_keys = await port.keys(self._prefix)
-        overflow = len(all_keys) - self._max_entries
-        if overflow > 0:
-            await self._evict_oldest(port, overflow)
+        self._ts_index[skey] = effective_ts
+        try:
+            all_keys = await port.keys(self._prefix)
+            overflow = len(all_keys) - self._max_entries
+            if overflow > 0:
+                await self._evict_oldest(port, overflow, exclude_keys={skey})
+        except Exception as err:
+            warnings.warn(
+                f"IndexedDBCachePersistence overflow eviction failed for {key.contract_name!r}: {err}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         return True
 
     async def clear(self) -> None:

@@ -418,3 +418,151 @@ class TestCacheAndHooks:
             assert holder["q"].data.value == [OrderSummary(status="open", count=3)]
             assert holder["s"].state.value == RpcStreamState.FAILED
             assert isinstance(holder["s"].error.value, RuntimeError)
+
+    @pytest.mark.asyncio
+    async def test_singleflight_cancelling_joiners_does_not_cancel_creator(self) -> None:
+        from webcompy_data import ClientQueryCache
+
+        gate = asyncio.Event()
+        calls = [0]
+
+        class _SlowSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                calls[0] += 1
+                await gate.wait()
+                return OrderSummary(status=params.status, count=calls[0] * 100)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        scope = DIScope()
+        cache = ClientQueryCache()
+        with scope:
+            provide_data_source(_SlowSource(name="default"))
+            creator = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            await asyncio.sleep(0)
+            joiner1 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            joiner2 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            await asyncio.sleep(0)
+
+            joiner1.cancel()
+            joiner2.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await joiner1
+            with pytest.raises(asyncio.CancelledError):
+                await joiner2
+
+            gate.set()
+            result = await creator
+            assert result == OrderSummary(status="open", count=100)
+            assert calls[0] == 1
+            assert cache.get_query_data(LIST_ORDERS, OrderFilter("open")) == OrderSummary(status="open", count=100)
+
+        # Creator cancels first, then joiner1 cancels; joiner2 must still receive the result
+        gate2 = asyncio.Event()
+        calls2 = [0]
+
+        class _SlowSource2(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                calls2[0] += 1
+                await gate2.wait()
+                return OrderSummary(status=params.status, count=calls2[0] * 50)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        cache2 = ClientQueryCache()
+        with DIScope():
+            provide_data_source(_SlowSource2(name="default"))
+            c_task = asyncio.create_task(cache2.fetch_query(LIST_ORDERS, OrderFilter("closed")))
+            await asyncio.sleep(0)
+            j1_task = asyncio.create_task(cache2.fetch_query(LIST_ORDERS, OrderFilter("closed")))
+            j2_task = asyncio.create_task(cache2.fetch_query(LIST_ORDERS, OrderFilter("closed")))
+            await asyncio.sleep(0)
+
+            c_task.cancel()
+            j1_task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await c_task
+            with pytest.raises(asyncio.CancelledError):
+                await j1_task
+
+            gate2.set()
+            assert (await j2_task) == OrderSummary(status="closed", count=50)
+            assert calls2[0] == 1
+
+    @pytest.mark.asyncio
+    async def test_l2_persistence_fail_open_on_non_quota_get_and_put_errors(self) -> None:
+        from webcompy.aio import AsyncState
+        from webcompy_data.testing import FakeQueryClient
+
+        class _BrokenIndexedDBPort(FakeIndexedDBPort):
+            async def get(self, key: str) -> bytes | None:
+                raise RuntimeError("IndexedDB unavailable on get")
+
+            async def put(self, key: str, data: bytes) -> None:
+                raise RuntimeError("IndexedDB unavailable on put")
+
+        broken_idb = _BrokenIndexedDBPort()
+        persistence = IndexedDBCachePersistence(prefix="broken:")
+        persisted_orders = QueryContract("orders.fail_open", OrderFilter, OrderSummary, persist=True)
+        fake = FakeQueryClient()
+        fake.on_query(persisted_orders, lambda p: OrderSummary(status=p.status, count=42))
+
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def FailOpenView(context: ComponentContext[None]):
+            provide_data_source(fake)
+            provide_cache_persistence(persistence)
+            holder["q"] = use_query(persisted_orders, OrderFilter("open"))
+            return html.DIV({}, "fail-open")
+
+        with (
+            pytest.warns(RuntimeWarning, match="IndexedDBCachePersistence") as recorded,
+            TestRenderer.render(FailOpenView, parent_scope=DIScope({INDEXED_DB_PORT_KEY: broken_idb})) as r,
+        ):
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert holder["q"].state.value == AsyncState.SUCCESS
+            assert holder["q"].data.value == OrderSummary(status="open", count=42)
+            assert holder["q"].error.value is None
+        messages = [str(w.message) for w in recorded]
+        assert any("load failed" in m for m in messages)
+        assert any("save failed" in m for m in messages)
+
+    @pytest.mark.asyncio
+    async def test_l2_persistence_save_never_evicts_just_saved_entry(self) -> None:
+        idb = FakeIndexedDBPort()
+        persistence = IndexedDBCachePersistence(prefix="evict-self:", max_entries=2)
+        scope = DIScope({INDEXED_DB_PORT_KEY: idb})
+
+        with scope:
+            cache = get_query_cache()
+            k1 = cache.make_key(LIST_ORDERS, OrderFilter("a"))
+            k2 = cache.make_key(LIST_ORDERS, OrderFilter("b"))
+            k3 = cache.make_key(LIST_ORDERS, OrderFilter("c"))
+
+            assert await persistence.save(k1, OrderSummary(status="a", count=1), updated_at_ms=1000) is True
+            assert await persistence.save(k2, OrderSummary(status="b", count=2), updated_at_ms=1000) is True
+            # Default updated_at_ms=0 must not be treated as oldest and evicted immediately
+            assert await persistence.save(k3, OrderSummary(status="c", count=3)) is True
+
+            loaded_k3 = await persistence.load(k3, OrderSummary)
+            assert loaded_k3 is not None
+            assert loaded_k3[0] == OrderSummary(status="c", count=3)
+            assert loaded_k3[1] > 0
+            assert len(await idb.keys("evict-self:")) == 2
+
+            # Equal timestamp tie must also retain the just-saved entry
+            k4 = cache.make_key(LIST_ORDERS, OrderFilter("d"))
+            assert await persistence.save(k4, OrderSummary(status="d", count=4), updated_at_ms=1000) is True
+            loaded_k4 = await persistence.load(k4, OrderSummary)
+            assert loaded_k4 == (OrderSummary(status="d", count=4), 1000)
+            assert len(await idb.keys("evict-self:")) == 2

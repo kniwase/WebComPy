@@ -154,7 +154,7 @@ def _extract_cursor(
     for obj in (result, batch):
         for attr in ("cursor", "next_cursor"):
             val = getattr(obj, attr, None)
-            if isinstance(val, str):
+            if isinstance(val, str) and val != "":
                 return val
     return current
 
@@ -333,7 +333,9 @@ def _empty_value_for_field(field_name: str, field_type: Any) -> tuple[bool, Any]
         return True, {}
     if origin is set:
         return True, set()
-    if field_type is str or field_name in ("cursor", "next_cursor"):
+    if type(None) in get_args(field_type):
+        return True, None
+    if field_type is str:
         return True, ""
     if field_type is bool:
         return True, False
@@ -341,8 +343,6 @@ def _empty_value_for_field(field_name: str, field_type: Any) -> tuple[bool, Any]
         return True, 0
     if field_type is float:
         return True, 0.0
-    if type(None) in get_args(field_type):
-        return True, None
     return False, None
 
 

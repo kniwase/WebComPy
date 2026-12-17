@@ -268,8 +268,43 @@ class TestDataSourceDIAndPinning:
                 res = await sibling_b_ds.call_query(PING_QUERY, PingParams(value=7))
                 assert res == PingResult(doubled=14)
                 await sibling_b_ds.close()
-                assert _SHARED_PIN_WORKER.name not in pool._shared
+                assert _SHARED_PIN_WORKER.name in pool._shared
             child_b.dispose()
+
+            await sibling_a_ds.close()
+            assert _SHARED_PIN_WORKER.name in pool._shared
+            await parent_ds.close()
+            assert _SHARED_PIN_WORKER.name not in pool._shared
+
+        pool.dispose()
+        scope.dispose()
+
+    @pytest.mark.asyncio
+    async def test_pin_false_skips_eager_lease_and_close_is_scope_tolerant_and_idempotent(self) -> None:
+        from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+        from webcompy.ports._keys import WORKER_PORT_KEY
+        from webcompy.worker._composable import _WorkerClientPool
+
+        scope = DIScope()
+        port = InProcessWorkerPort(parent_scope=scope)
+        port.register(_SHARED_PIN_WORKER)
+        pool = _WorkerClientPool(di_scope=scope)
+        scope.provide(WORKER_PORT_KEY, port)
+        scope.provide(_WORKER_CLIENT_POOL_KEY, pool)
+
+        lazy_ds = WorkerDataSource(_SHARED_PIN_WORKER, name="lazy", pin=False)
+        with scope:
+            provide_data_source(lazy_ds, name="lazy")
+            assert _SHARED_PIN_WORKER.name not in pool._shared
+            res = await lazy_ds.call_query(PING_QUERY, PingParams(value=9))
+            assert res == PingResult(doubled=18)
+            assert _SHARED_PIN_WORKER.name in pool._shared
+
+        # Calling close() outside the exited DI scope must not raise and must release the lease
+        await lazy_ds.close()
+        assert _SHARED_PIN_WORKER.name not in pool._shared
+        # Calling close() a second time is idempotent
+        await lazy_ds.close()
 
         pool.dispose()
         scope.dispose()

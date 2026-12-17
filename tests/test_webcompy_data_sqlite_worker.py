@@ -431,3 +431,50 @@ class TestSqliteWorkerDefenseAndDurability:
         conn2.close()
         pool2.dispose()
         scope2.dispose()
+
+    @pytest.mark.asyncio
+    async def test_debounced_close_then_reopen_preserves_retained_snapshot(self) -> None:
+        idb = FakeIndexedDBPort()
+        scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker("sqlite-reopen-debounced", idb=idb)
+        conn._durability = "debounced"
+        conn._debounce_ms = 60_000
+
+        @conn.bind_mutation(ADD_ITEM)
+        def _add(db: Any, params: AddItemParams) -> ItemCount:
+            db.execute("INSERT INTO items (name, qty) VALUES (?, ?)", (params.name, params.qty))
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        @conn.bind_query(COUNT_ITEMS)
+        def _count(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        with scope:
+            provide_data_source(ds)
+            await ds.call_mutation(ADD_ITEM, AddItemParams("persisted", 2))
+            await ds.flush()
+
+            await ds.call_mutation(ADD_ITEM, AddItemParams("unpersisted", 5))
+            with pytest.warns(RuntimeWarning, match="unpersisted debounced writes"):
+                conn.close()
+
+            assert (await ds.call_query(COUNT_ITEMS, EmptyParams())) == ItemCount(total=7)
+            await ds.flush()
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()
+
+        scope2, _idb2, pool2, _w2, conn2, ds2 = _make_scope_and_worker("sqlite-reopen-debounced-verify", idb=idb)
+        conn2._storage_key = "sqlite-reopen-debounced.db"
+
+        @conn2.bind_query(COUNT_ITEMS)
+        def _count2(db: Any, _params: EmptyParams) -> ItemCount:
+            return ItemCount(total=int(db.execute("SELECT COALESCE(SUM(qty), 0) FROM items").fetchone()[0]))
+
+        with scope2:
+            provide_data_source(ds2)
+            assert (await ds2.call_query(COUNT_ITEMS, EmptyParams())) == ItemCount(total=7)
+
+        conn2.close()
+        pool2.dispose()
+        scope2.dispose()

@@ -208,7 +208,15 @@ def use_query[P, R](
             is_stale_sig.value = True
             force_network = True
         elif not force and contract.persist and persistence is not None:
-            loaded = await persistence.load(key, contract.result_type)
+            try:
+                loaded = await persistence.load(key, contract.result_type)
+            except Exception as err:
+                warnings.warn(
+                    f"L2 cache persistence load failed for {contract.name!r}: {err}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                loaded = None
             if disposed or gen != generation:
                 return None
             if loaded is not None:

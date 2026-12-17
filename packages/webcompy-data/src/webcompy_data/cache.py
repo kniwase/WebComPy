@@ -8,6 +8,7 @@ import dataclasses
 import hashlib
 import json
 import time
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -314,19 +315,20 @@ class ClientQueryCache:
                     waiter_count[0] += 1
                     try:
                         return await asyncio.shield(existing_task)
-                    except asyncio.CancelledError:
+                    finally:
                         waiter_count[0] -= 1
                         if waiter_count[0] <= 0 and not existing_task.done():
                             existing_task.cancel()
-                        raise
-                    finally:
-                        if waiter_count[0] > 0:
-                            waiter_count[0] -= 1
                 with contextlib.suppress(Exception):
                     await asyncio.shield(existing_task)
                 key_epoch = self._key_epochs.get(key, 0)
 
         resolved_source = data_source if data_source is not None else inject_data_source(source)
+        resolved_persistence = persistence
+        if contract.persist and resolved_persistence is None:
+            from webcompy_data.cache_persistence import get_cache_persistence
+
+            resolved_persistence = get_cache_persistence()
         launch_epoch = key_epoch
         waiter_count = [1]
 
@@ -336,14 +338,15 @@ class ClientQueryCache:
                 if self._key_epochs.get(key, 0) == launch_epoch:
                     now_ms = int(time.time() * 1000)
                     self.set_query_data(contract, params, result, source=source, from_cache=False, updated_at_ms=now_ms)
-                    if contract.persist:
-                        resolved_persistence = persistence
-                        if resolved_persistence is None:
-                            from webcompy_data.cache_persistence import get_cache_persistence
-
-                            resolved_persistence = get_cache_persistence()
-                        if resolved_persistence is not None:
+                    if contract.persist and resolved_persistence is not None:
+                        try:
                             await resolved_persistence.save(key, result, tags=contract.tags, updated_at_ms=now_ms)
+                        except Exception as err:
+                            warnings.warn(
+                                f"L2 cache persistence save failed for {contract.name!r}: {err}",
+                                RuntimeWarning,
+                                stacklevel=2,
+                            )
                 return result
             finally:
                 current = self._in_flight.get(key)
@@ -354,14 +357,10 @@ class ClientQueryCache:
         self._in_flight[key] = (task, launch_epoch, contract.tags, waiter_count)
         try:
             return await asyncio.shield(task)
-        except asyncio.CancelledError:
+        finally:
             waiter_count[0] -= 1
             if waiter_count[0] <= 0 and not task.done():
                 task.cancel()
-            raise
-        finally:
-            if waiter_count[0] > 0:
-                waiter_count[0] -= 1
 
     def invalidate(
         self,

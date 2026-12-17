@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar
 
@@ -227,7 +228,7 @@ class _DataSourceRegistry:
     def __init__(self, *, parent: _DataSourceRegistry | None = None) -> None:
         self._parent = parent
         self._sources: dict[str, DataSource] = {}
-        self._pinned_leases: dict[str, WorkerClient] = {}
+        self._pinned_leases: dict[str, tuple[WorkerClient, set[object]]] = {}
 
     def register(self, name: str, source: DataSource) -> None:
         self._sources[name] = source
@@ -245,14 +246,33 @@ class _DataSourceRegistry:
             cur = cur._parent
         return cur
 
-    def get_pinned_lease(self, worker_name: str) -> WorkerClient | None:
-        return self._root()._pinned_leases.get(worker_name)
+    def acquire_pinned_lease(
+        self,
+        worker_name: str,
+        owner: object,
+        factory: Callable[[], WorkerClient],
+    ) -> tuple[WorkerClient, bool]:
+        root = self._root()
+        entry = root._pinned_leases.get(worker_name)
+        if entry is not None and not entry[0]._closed:
+            client, owners = entry
+            owners.add(owner)
+            return client, False
+        client = factory()
+        root._pinned_leases[worker_name] = (client, {owner})
+        return client, True
 
-    def set_pinned_lease(self, worker_name: str, client: WorkerClient) -> None:
-        self._root()._pinned_leases[worker_name] = client
-
-    def pop_pinned_lease(self, worker_name: str) -> WorkerClient | None:
-        return self._root()._pinned_leases.pop(worker_name, None)
+    def release_pinned_lease(self, worker_name: str, owner: object) -> WorkerClient | None:
+        root = self._root()
+        entry = root._pinned_leases.get(worker_name)
+        if entry is None:
+            return None
+        client, owners = entry
+        owners.discard(owner)
+        if not owners:
+            root._pinned_leases.pop(worker_name, None)
+            return client
+        return None
 
 
 _DATA_SOURCE_REGISTRY_KEY: InjectKey[_DataSourceRegistry] = InjectKey("webcompy-data-sources")
@@ -312,23 +332,28 @@ class WorkerDataSource(DataSource):
     """DataSource backed by a Single-Writer :class:`~webcompy.worker.WebWorker`.
 
     Always acquires the target worker with ``shared=True`` to prevent split-writer
-    races. When provided on a live-client ``RenderContext`` (or test scope with
-    ``InProcessWorkerPort``), acquires a context-lifetime pinned ``shared=True``
-    lease on ``_WorkerClientPool`` so ephemeral ``WorkerPoolExecutor`` slots
-    cannot collaterally terminate the worker on idle reclamation, shutdown, or
-    ``cancel(force=True)``. Inside another Web Worker or ``WorkerPoolExecutor``
-    task, routes automatically via ``inject_worker_peer(worker, shared=True)``.
+    races. When ``pin=True`` (default) and provided on a live-client
+    ``RenderContext`` (or test scope with ``InProcessWorkerPort``), eagerly
+    acquires a context-lifetime refcounted pinned ``shared=True`` lease on
+    ``_WorkerClientPool`` and schedules background connection warming so
+    ephemeral ``WorkerPoolExecutor`` slots cannot collaterally terminate the
+    worker on idle reclamation, shutdown, or ``cancel(force=True)``. When
+    ``pin=False``, registration does not eagerly acquire a lease or warm the
+    worker; a refcounted ``shared=True`` lease is acquired lazily on first call.
+    Inside another Web Worker or ``WorkerPoolExecutor`` task, routes
+    automatically via ``inject_worker_peer(worker, shared=True)``.
 
     Args:
         worker: Target :class:`~webcompy.worker.WebWorker` descriptor.
         name: Logical registration name. Defaults to ``"default"``.
-        pin: Whether to eagerly schedule background connection warming when
-            pinned on a live-client context. Defaults to ``True``.
+        pin: Whether to eagerly acquire a pinned shared worker lease and
+            schedule background connection warming when provided on a
+            live-client context. Defaults to ``True``.
 
     Attributes:
         name: Logical registration name of this data source.
         worker: Target :class:`~webcompy.worker.WebWorker` instance.
-        pin: Whether eager background connection warming is enabled.
+        pin: Whether eager worker pinning and background warming is enabled.
 
     Raises:
         TypeError: If ``worker`` is not a :class:`~webcompy.worker.WebWorker` or
@@ -344,6 +369,8 @@ class WorkerDataSource(DataSource):
             raise TypeError(f"WorkerDataSource pin must be a bool, got {pin!r}")
         self._worker = worker
         self._pin = pin
+        self._lease_token: object = object()
+        self._pinned_registries: set[_DataSourceRegistry] = set()
 
     @property
     def worker(self) -> WebWorker:
@@ -352,17 +379,19 @@ class WorkerDataSource(DataSource):
 
     @property
     def pin(self) -> bool:
-        """Return whether eager background connection pinning is enabled."""
+        """Return whether eager worker pinning and background warming is enabled."""
         return self._pin
 
-    def _pin_on_scope(self, scope: DIScope, registry: _DataSourceRegistry) -> WorkerClient | None:
+    def _pin_on_scope(
+        self,
+        scope: DIScope,
+        registry: _DataSourceRegistry,
+        *,
+        warm: bool | None = None,
+    ) -> WorkerClient | None:
         peer_pool = scope.inject(_WORKER_PEER_POOL_KEY, default=None)
         if isinstance(peer_pool, _PeerClientPool):
             return None
-
-        existing = registry.get_pinned_lease(self._worker.name)
-        if existing is not None and not existing._closed:
-            return existing
 
         port = scope.inject(WORKER_PORT_KEY, default=None)
         if port is None or getattr(port, "noop", False):
@@ -372,9 +401,14 @@ class WorkerDataSource(DataSource):
         if not isinstance(pool, _WorkerClientPool):
             return None
 
-        client = pool.acquire_shared(self._worker, port)
-        registry.set_pinned_lease(self._worker.name, client)
-        if self._pin:
+        client, created = registry.acquire_pinned_lease(
+            self._worker.name,
+            self._lease_token,
+            lambda: pool.acquire_shared(self._worker, port),
+        )
+        self._pinned_registries.add(registry._root())
+        should_warm = self._pin if warm is None else warm
+        if created and should_warm:
             _schedule_background_connect(client, scope)
         return client
 
@@ -385,7 +419,7 @@ class WorkerDataSource(DataSource):
 
         scope = _get_current_scope()
         registry = _get_or_create_registry(scope)
-        client = self._pin_on_scope(scope, registry)
+        client = self._pin_on_scope(scope, registry, warm=self._pin)
         if client is not None:
             return client
         raise RuntimeError(
@@ -440,14 +474,27 @@ class WorkerDataSource(DataSource):
         await _FLUSH_PROCEDURE(client, _ControlEmptyParams())
 
     async def close(self) -> None:
-        """Release the pinned shared worker lease held in the active scope."""
-        scope = _get_current_scope()
-        registry = scope.inject(_DATA_SOURCE_REGISTRY_KEY, default=None)
-        if not isinstance(registry, _DataSourceRegistry):
-            return
-        lease = registry.pop_pinned_lease(self._worker.name)
-        if lease is not None:
-            await lease.close()
+        """Release any pinned shared worker lease held by this data source.
+
+        Safe to call after the DI scope has exited and idempotent across
+        repeated calls. When multiple :class:`WorkerDataSource` instances
+        pin the same worker in a context, the underlying shared lease is
+        closed only after the last owner closes.
+        """
+        roots: set[_DataSourceRegistry] = set(self._pinned_registries)
+        self._pinned_registries.clear()
+        try:
+            scope = _get_current_scope()
+        except RuntimeError:
+            scope = None
+        if scope is not None:
+            active_reg = scope.inject(_DATA_SOURCE_REGISTRY_KEY, default=None)
+            if isinstance(active_reg, _DataSourceRegistry):
+                roots.add(active_reg._root())
+        for root_reg in roots:
+            lease = root_reg.release_pinned_lease(self._worker.name, self._lease_token)
+            if lease is not None:
+                await lease.close()
 
 
 def provide_data_source(
@@ -460,10 +507,11 @@ def provide_data_source(
 
     When ``app`` is supplied, registers a context-init hook so every new
     ``RenderContext`` receives its own per-context registry entry and pins any
-    :class:`WorkerDataSource` immediately on live-client startup. When ``app``
-    is omitted, registers ``source`` in the active ``DIScope`` (creating a
-    child registry on component shadowing) and pins :class:`WorkerDataSource`
-    when a non-noop worker port is available.
+    :class:`WorkerDataSource` with ``pin=True`` immediately on live-client
+    startup. When ``app`` is omitted, registers ``source`` in the active
+    ``DIScope`` (creating a child registry on component shadowing) and pins
+    :class:`WorkerDataSource` with ``pin=True`` when a non-noop worker port is
+    available.
 
     Args:
         source: :class:`DataSource` instance to register.
@@ -490,7 +538,7 @@ def provide_data_source(
         def _init_on_context(ctx: RenderContext) -> None:
             registry = _get_or_create_registry(ctx.di_scope)
             registry.register(reg_name, source)
-            if isinstance(source, WorkerDataSource) and ctx.is_live_client:
+            if isinstance(source, WorkerDataSource) and source.pin and ctx.is_live_client:
                 source._pin_on_scope(ctx.di_scope, registry)
 
         app._add_context_init_hook(_init_on_context)
@@ -498,7 +546,7 @@ def provide_data_source(
 
     registry = _get_or_create_registry()
     registry.register(reg_name, source)
-    if isinstance(source, WorkerDataSource):
+    if isinstance(source, WorkerDataSource) and source.pin:
         active_scope = _get_current_scope()
         source._pin_on_scope(active_scope, registry)
     return source

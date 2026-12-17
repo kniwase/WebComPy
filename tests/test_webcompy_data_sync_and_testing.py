@@ -447,13 +447,20 @@ class TestTableSyncAndHarnesses:
                 server_fake.on_stream(stream_contract, lambda _p: [])
                 res_empty = await engine.sync(spec)
                 assert res_empty.batches_applied == 0
+                assert res_empty.cursor is None
                 assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())).items == []
 
-                # Authoritative None cursor from DB overrides stale in-memory _cursors
+                # Empty streaming replace on a fresh DB must not write "" into _webcompy_sync_meta
                 from webcompy_data.testing import build_seed_bytes
 
                 empty_seed = build_seed_bytes(_PRODUCTS_SCHEMA)
                 await db_conn.import_bytes(empty_seed, persist=False)
+                res_empty_fresh = await engine.sync(spec)
+                assert res_empty_fresh.batches_applied == 0
+                assert res_empty_fresh.cursor is None
+                assert await db_conn.get_sync_cursor("products") is None
+
+                # Authoritative None cursor from DB overrides stale in-memory _cursors
                 engine._cursors["products"] = "stale-mem-cursor"
                 assert await engine._read_cursor(local_ds, "products") is None
                 assert engine._cursors["products"] is None
