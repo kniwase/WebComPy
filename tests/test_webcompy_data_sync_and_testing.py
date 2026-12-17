@@ -495,3 +495,79 @@ class TestTableSyncAndHarnesses:
             assert isinstance(holder["sync"].error.value, RuntimeError)
 
         db_conn.close()
+
+    @pytest.mark.asyncio
+    async def test_bind_table_sync_list_tuple_params_and_streaming_list_replace(self) -> None:
+        from webcompy_data import StreamingQueryContract
+
+        idb = FakeIndexedDBPort()
+        db_worker = WebWorker("sync-seq-params-db")
+        db_conn = SqliteWorkerConnection(db_worker, storage_key="sync-seq-params.db", schema_sql=_PRODUCTS_SCHEMA)
+        db_conn.bind_table_sync(
+            APPLY_SYNC,
+            dataset="products",
+            table="products",
+            columns=("id", "name", "price"),
+            mode="replace",
+            result_factory=lambda count, cursor: SyncAck(applied=count, cursor=cursor),
+        )
+
+        @db_conn.bind_query(LIST_LOCAL_PRODUCTS)
+        def _list_local(conn: Any, _params: EmptyParams) -> ProductList:
+            rows = conn.execute("SELECT id, name, price FROM products ORDER BY id").fetchall()
+            return ProductList(items=[ProductRow(int(r[0]), str(r[1]), int(r[2])) for r in rows])
+
+        scope = DIScope({INDEXED_DB_PORT_KEY: idb})
+        with scope:
+            bound_handler = db_worker.rpc._procedures[APPLY_SYNC.name].func
+
+            # Direct list and tuple params accepted by bind_table_sync default row extraction
+            ack_list = await bound_handler([ProductRow(1, "ListA", 10), ProductRow(2, "ListB", 20)])
+            assert ack_list == SyncAck(applied=2, cursor=None)
+            ack_tuple = await bound_handler((ProductRow(3, "TupleC", 30),))
+            assert ack_tuple == SyncAck(applied=1, cursor=None)
+            ack_clear = await bound_handler([])
+            assert ack_clear == SyncAck(applied=0, cursor=None)
+
+        stream_lists = StreamingQueryContract("products.stream_lists", CursorParams, list)
+        server_fake = FakeQueryClient(name="server")
+        server_fake.on_stream(
+            stream_lists,
+            lambda _p: [
+                [ProductRow(1, "ChunkA", 10)],
+                [ProductRow(2, "ChunkB", 20), ProductRow(3, "ChunkC", 30)],
+            ],
+        )
+
+        with TestRenderer.render(
+            define_component("test-sync-list-stream")(lambda _ctx: html.DIV({}, "list-sync")),
+            parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb}),
+        ) as r:
+            r.worker_port.register(db_worker)
+            local_ds = WorkerDataSource(db_worker, name="local", pin=True)
+            with r._scope:
+                provide_data_source(server_fake, name="server")
+                provide_data_source(local_ds, name="local")
+                engine = SyncEngine(server_source=server_fake, local_source=local_ds)
+                spec = TableSyncSpec(
+                    dataset="products",
+                    query=stream_lists,
+                    apply_worker_mutation=APPLY_SYNC,
+                    mode="replace",
+                    params_factory=lambda _c: CursorParams(cursor=None),
+                    apply_params_factory=lambda rows: ProductBatch(rows=rows, deleted_ids=[], cursor=""),
+                )
+                res_filled = await engine.sync(spec)
+                assert res_filled.batches_applied == 2
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())).items == [
+                    ProductRow(1, "ChunkA", 10),
+                    ProductRow(2, "ChunkB", 20),
+                    ProductRow(3, "ChunkC", 30),
+                ]
+
+                server_fake.on_stream(stream_lists, lambda _p: [])
+                res_empty = await engine.sync(spec)
+                assert res_empty.batches_applied == 0
+                assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())).items == []
+
+        db_conn.close()

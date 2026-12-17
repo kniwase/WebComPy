@@ -36,8 +36,11 @@ class ArrowTableBytes:
             raise TypeError(f"ArrowTableBytes.data must be bytes, got {type(self.data).__name__}")
         if not isinstance(self.schema_hint, str):
             raise TypeError(f"ArrowTableBytes.schema_hint must be str, got {type(self.schema_hint).__name__}")
-        if self.row_count is not None and (isinstance(self.row_count, bool) or not isinstance(self.row_count, int)):
-            raise TypeError(f"ArrowTableBytes.row_count must be int or None, got {type(self.row_count).__name__}")
+        if self.row_count is not None:
+            if isinstance(self.row_count, bool) or not isinstance(self.row_count, int):
+                raise TypeError(f"ArrowTableBytes.row_count must be int or None, got {type(self.row_count).__name__}")
+            if self.row_count < 0:
+                raise ValueError(f"ArrowTableBytes.row_count must be non-negative, got {self.row_count}")
 
     @classmethod
     def from_pyarrow(cls, table: Any, *, schema_hint: str = "") -> ArrowTableBytes:
@@ -124,8 +127,11 @@ class ParquetBytes:
     def __post_init__(self) -> None:
         if not isinstance(self.data, bytes):
             raise TypeError(f"ParquetBytes.data must be bytes, got {type(self.data).__name__}")
-        if self.row_count is not None and (isinstance(self.row_count, bool) or not isinstance(self.row_count, int)):
-            raise TypeError(f"ParquetBytes.row_count must be int or None, got {type(self.row_count).__name__}")
+        if self.row_count is not None:
+            if isinstance(self.row_count, bool) or not isinstance(self.row_count, int):
+                raise TypeError(f"ParquetBytes.row_count must be int or None, got {type(self.row_count).__name__}")
+            if self.row_count < 0:
+                raise ValueError(f"ParquetBytes.row_count must be non-negative, got {self.row_count}")
         if not isinstance(self.compression, str):
             raise TypeError(f"ParquetBytes.compression must be str, got {type(self.compression).__name__}")
 

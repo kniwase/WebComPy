@@ -700,7 +700,8 @@ class SqliteWorkerConnection:
             primary_key: Primary key column name used for ``ON CONFLICT`` and
                 tombstone deletes in ``mode="upsert"``. Defaults to ``"id"``.
             rows_getter: Optional callable extracting rows from ``params``.
-                Defaults to reading ``params.rows``.
+                Defaults to treating ``list``/``tuple`` ``params`` directly as
+                rows, or reading ``params.rows``.
             tombstones_getter: Optional callable extracting deleted primary keys
                 from ``params``. Defaults to reading ``params.deleted_ids`` if
                 present.
@@ -780,14 +781,17 @@ class SqliteWorkerConnection:
             return tuple(raw_row)
 
         def _apply(conn: sqlite3.Connection, params: P) -> R:
+            rows: Sequence[Any]
             if rows_getter is not None:
                 rows = rows_getter(params)
+            elif isinstance(params, (list, tuple)):
+                rows = params
             elif hasattr(params, "rows"):
                 rows = params.rows  # type: ignore[attr-defined]
             else:
                 raise TypeError(
-                    f"bind_table_sync({contract.name!r}) requires a 'rows' attribute on "
-                    f"{type(params).__name__} or an explicit rows_getter"
+                    f"bind_table_sync({contract.name!r}) requires list/tuple params, a 'rows' attribute on "
+                    f"{type(params).__name__}, or an explicit rows_getter"
                 )
             conn.execute(SYNC_META_TABLE_SQL.strip())
             tombstones = (

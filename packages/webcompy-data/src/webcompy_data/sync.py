@@ -77,6 +77,14 @@ class SyncRunResult:
 class TableSyncSpec[P, BatchT, ApplyP, ApplyR]:
     """Declarative specification for synchronizing a server dataset into local SQLite.
 
+    Note:
+        When ``query`` is a :class:`StreamingQueryContract` and ``mode="replace"``,
+        :class:`SyncEngine` stages all streamed chunks in memory before calling
+        ``apply_worker_mutation`` inside a single atomic transaction. For large
+        datasets, prefer ``mode="upsert"`` watermark delta syncs or bulk
+        snapshot downloads via :class:`DatasetTicket` and
+        ``SqliteWorkerConnection.import_bytes()``.
+
     Args:
         dataset: Unique logical dataset identifier (key in
             ``_webcompy_sync_meta``).
@@ -215,6 +223,11 @@ class SyncEngine:
         ``await local_source.flush()``, and invalidates ``spec.invalidates_tags``
         on :class:`ClientQueryCache`.
 
+        For streaming ``mode="replace"`` specs, all streamed chunks are staged
+        in memory before applying so cross-chunk replacement remains atomic in
+        one transaction; large datasets should use ``mode="upsert"`` or
+        ``DatasetTicket`` + ``import_bytes()``.
+
         Args:
             spec: :class:`TableSyncSpec` describing the dataset sync.
             is_cancelled: Optional zero-argument predicate checked between
@@ -346,25 +359,22 @@ def _empty_value_for_field(field_name: str, field_type: Any) -> tuple[bool, Any]
     return False, None
 
 
-def _build_empty_replace_batch(spec: TableSyncSpec[Any, Any, Any, Any]) -> Any:
-    if spec.apply_params_factory is not None:
-        return []
-    ptype = spec.apply_worker_mutation.params_type
-    origin = get_origin(ptype) or ptype
+def _build_empty_for_type(target_type: Any) -> tuple[bool, Any]:
+    origin = get_origin(target_type) or target_type
     if origin is list:
-        return []
+        return True, []
     if origin is tuple:
-        return ()
-    if dataclasses.is_dataclass(ptype) and isinstance(ptype, type):
+        return True, ()
+    if dataclasses.is_dataclass(target_type) and isinstance(target_type, type):
         from typing import get_type_hints
 
         try:
-            hints = get_type_hints(ptype)
+            hints = get_type_hints(target_type)
         except Exception:
             hints = {}
         kwargs: dict[str, Any] = {}
         can_build = True
-        for f in dataclasses.fields(ptype):
+        for f in dataclasses.fields(target_type):
             if f.default is not dataclasses.MISSING or f.default_factory is not dataclasses.MISSING:
                 continue
             ftype = hints.get(f.name, f.type)
@@ -375,9 +385,23 @@ def _build_empty_replace_batch(spec: TableSyncSpec[Any, Any, Any, Any]) -> Any:
             kwargs[f.name] = empty_val
         if can_build:
             try:
-                return cast("Any", ptype)(**kwargs)
+                return True, cast("Any", target_type)(**kwargs)
             except TypeError:
                 pass
+    return False, None
+
+
+def _build_empty_replace_batch(spec: TableSyncSpec[Any, Any, Any, Any]) -> Any:
+    if spec.apply_params_factory is not None:
+        if isinstance(spec.query, StreamingQueryContract):
+            ok, empty_chunk = _build_empty_for_type(spec.query.chunk_type)
+            if ok:
+                return empty_chunk
+        return []
+    ptype = spec.apply_worker_mutation.params_type
+    ok, empty_payload = _build_empty_for_type(ptype)
+    if ok:
+        return empty_payload
     raise TypeError(
         f"Empty streaming replace sync for {spec.dataset!r} cannot construct empty payload for {ptype!r}; "
         "provide apply_params_factory or use a list/tuple/rows-dataclass params type"

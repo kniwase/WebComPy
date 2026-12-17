@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import dataclasses
 import hashlib
 import json
@@ -108,6 +107,7 @@ class ClientQueryCache:
         self._key_epochs: dict[CacheKey, int] = {}
         self._tag_index: dict[str, set[CacheKey]] = {}
         self._subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
+        self._update_subscribers: dict[CacheKey, set[Callable[[], None]]] = {}
         self._subscriber_tag_index: dict[str, set[CacheKey]] = {}
 
     def make_key(self, contract: QueryContract[P, R], params: P, *, source: str = "default") -> CacheKey:
@@ -139,11 +139,14 @@ class ClientQueryCache:
                 if not keys:
                     self._tag_index.pop(tag, None)
 
+    def _has_subscribers(self, key: CacheKey) -> bool:
+        return bool(self._subscribers.get(key) or self._update_subscribers.get(key))
+
     def _get_entry(self, key: CacheKey) -> _CacheEntry | None:
         entry = self._entries.get(key)
         if entry is None:
             return None
-        if not self._subscribers.get(key) and (time.monotonic() - entry.updated_at) > entry.gc_time:
+        if not self._has_subscribers(key) and (time.monotonic() - entry.updated_at) > entry.gc_time:
             self._remove_entry(key)
             return None
         return entry
@@ -161,8 +164,9 @@ class ClientQueryCache:
         listener: Callable[[], None],
         *,
         tags: Iterable[str] = (),
+        on_update: Callable[[], None] | None = None,
     ) -> Callable[[], None]:
-        """Register an invalidation/update listener for ``key``.
+        """Register an invalidation and optional update listener for ``key``.
 
         Args:
             key: Target :class:`CacheKey`.
@@ -170,6 +174,9 @@ class ClientQueryCache:
             tags: Optional invalidation tags associated with the subscribed
                 query so tag invalidation notifies active subscribers even
                 before a cached entry exists.
+            on_update: Optional zero-argument callback invoked when ``key`` is
+                updated via :meth:`set_query_data` or fetch completion without
+                forcing a refetch.
 
         Returns:
             An idempotent unsubscribe callback.
@@ -177,6 +184,8 @@ class ClientQueryCache:
         """
         listeners = self._subscribers.setdefault(key, set())
         listeners.add(listener)
+        if on_update is not None:
+            self._update_subscribers.setdefault(key, set()).add(on_update)
         tag_tuple = tuple(tags)
         for tag in tag_tuple:
             self._subscriber_tag_index.setdefault(tag, set()).add(key)
@@ -193,9 +202,16 @@ class ClientQueryCache:
                             sub_keys.discard(key)
                             if not sub_keys:
                                 self._subscriber_tag_index.pop(tag, None)
-                    entry = self._entries.get(key)
-                    if entry is not None and (time.monotonic() - entry.updated_at) > entry.gc_time:
-                        self._remove_entry(key)
+            if on_update is not None:
+                upd_current = self._update_subscribers.get(key)
+                if upd_current is not None:
+                    upd_current.discard(on_update)
+                    if not upd_current:
+                        self._update_subscribers.pop(key, None)
+            if not self._has_subscribers(key):
+                entry = self._entries.get(key)
+                if entry is not None and (time.monotonic() - entry.updated_at) > entry.gc_time:
+                    self._remove_entry(key)
 
         return _unsubscribe
 
@@ -214,7 +230,7 @@ class ClientQueryCache:
         entry = self._get_entry(self.make_key(contract, params, source=source))
         return entry.value if entry is not None else None
 
-    def set_query_data(
+    def _set_entry_internal(
         self,
         contract: QueryContract[P, R],
         params: P,
@@ -223,18 +239,9 @@ class ClientQueryCache:
         source: str = "default",
         from_cache: bool = False,
         updated_at_ms: int | None = None,
-    ) -> None:
-        """Insert or update cached data for ``(source, contract, params)``.
-
-        Args:
-            contract: Query contract declaration.
-            params: Query parameter dataclass instance.
-            value: Result value to cache.
-            source: Logical data source name. Defaults to ``"default"``.
-            from_cache: Whether ``value`` was hydrated from L2 persistence.
-            updated_at_ms: Optional wall-clock epoch millisecond timestamp.
-
-        """
+        bump_epoch: bool = True,
+        notify: bool = True,
+    ) -> _CacheEntry:
         key = self.make_key(contract, params, source=source)
         now_mono = time.monotonic()
         now_wall_ms = int(time.time() * 1000)
@@ -245,6 +252,8 @@ class ClientQueryCache:
             now_ms = updated_at_ms
             age_s = max(0.0, (now_wall_ms - updated_at_ms) / 1000.0)
             entry_mono = now_mono - age_s
+        if bump_epoch:
+            self._key_epochs[key] = self._key_epochs.get(key, 0) + 1
         entry = _CacheEntry(
             key=key,
             value=value,
@@ -257,6 +266,46 @@ class ClientQueryCache:
         )
         self._entries[key] = entry
         self._index_entry(entry)
+        if notify:
+            upd_listeners = tuple(self._update_subscribers.get(key, ()))
+            for listener in upd_listeners:
+                listener()
+        return entry
+
+    def set_query_data(
+        self,
+        contract: QueryContract[P, R],
+        params: P,
+        value: R,
+        *,
+        source: str = "default",
+        from_cache: bool = False,
+        updated_at_ms: int | None = None,
+    ) -> None:
+        """Insert or update cached data for ``(source, contract, params)``.
+
+        Advances the key epoch so superseded in-flight fetches do not overwrite
+        this value on completion, and notifies active update subscribers.
+
+        Args:
+            contract: Query contract declaration.
+            params: Query parameter dataclass instance.
+            value: Result value to cache.
+            source: Logical data source name. Defaults to ``"default"``.
+            from_cache: Whether ``value`` was hydrated from L2 persistence.
+            updated_at_ms: Optional wall-clock epoch millisecond timestamp.
+
+        """
+        self._set_entry_internal(
+            contract,
+            params,
+            value,
+            source=source,
+            from_cache=from_cache,
+            updated_at_ms=updated_at_ms,
+            bump_epoch=True,
+            notify=True,
+        )
 
     async def fetch_query(
         self,
@@ -301,30 +350,80 @@ class ClientQueryCache:
     ) -> R:
         key = self.make_key(contract, params, source=source)
         effective_stale = contract.stale_time if stale_time is None else stale_time
-        if not force:
-            entry = self._get_entry(key)
-            if entry is not None and self._is_fresh(entry, effective_stale):
-                return entry.value
+        resolved_persistence = persistence
+        l2_checked = False
 
-        key_epoch = self._key_epochs.get(key, 0)
-        existing = self._in_flight.get(key)
-        if existing is not None:
-            existing_task, task_epoch, _tags, waiter_count = existing
-            if not existing_task.done():
-                if task_epoch >= key_epoch:
-                    waiter_count[0] += 1
+        while True:
+            if not force:
+                entry = self._get_entry(key)
+                if entry is not None and self._is_fresh(entry, effective_stale):
+                    return entry.value
+
+            key_epoch = self._key_epochs.get(key, 0)
+            existing = self._in_flight.get(key)
+            if existing is not None:
+                existing_task, task_epoch, _tags, waiter_count = existing
+                if not existing_task.done():
+                    if task_epoch >= key_epoch:
+                        waiter_count[0] += 1
+                        try:
+                            return await asyncio.shield(existing_task)
+                        finally:
+                            waiter_count[0] -= 1
+                            if waiter_count[0] <= 0 and not existing_task.done():
+                                existing_task.cancel()
                     try:
-                        return await asyncio.shield(existing_task)
-                    finally:
-                        waiter_count[0] -= 1
-                        if waiter_count[0] <= 0 and not existing_task.done():
-                            existing_task.cancel()
-                with contextlib.suppress(Exception):
-                    await asyncio.shield(existing_task)
-                key_epoch = self._key_epochs.get(key, 0)
+                        await asyncio.shield(existing_task)
+                    except asyncio.CancelledError:
+                        current = asyncio.current_task()
+                        cancelling_fn = getattr(current, "cancelling", None) if current is not None else None
+                        is_self_cancelling = bool(cancelling_fn()) if callable(cancelling_fn) else False
+                        if is_self_cancelling or not existing_task.cancelled():
+                            raise
+                    except Exception:
+                        pass
+                    continue
+
+            if not force and not l2_checked and contract.persist and self._get_entry(key) is None:
+                l2_checked = True
+                if resolved_persistence is None:
+                    from webcompy_data.cache_persistence import get_cache_persistence
+
+                    resolved_persistence = get_cache_persistence()
+                if resolved_persistence is not None:
+                    pre_l2_epoch = key_epoch
+                    try:
+                        loaded = await resolved_persistence.load(key, contract.result_type)
+                    except Exception as err:
+                        warnings.warn(
+                            f"L2 cache persistence load failed for {contract.name!r}: {err}",
+                            RuntimeWarning,
+                            stacklevel=2,
+                        )
+                        loaded = None
+                    if (
+                        loaded is not None
+                        and self._key_epochs.get(key, 0) == pre_l2_epoch
+                        and self._get_entry(key) is None
+                    ):
+                        cached_val, cached_ms = loaded
+                        hydrated = self._set_entry_internal(
+                            contract,
+                            params,
+                            cached_val,
+                            source=source,
+                            from_cache=True,
+                            updated_at_ms=cached_ms,
+                            bump_epoch=False,
+                            notify=True,
+                        )
+                        if self._is_fresh(hydrated, effective_stale):
+                            return cached_val
+                    continue
+
+            break
 
         resolved_source = data_source if data_source is not None else inject_data_source(source)
-        resolved_persistence = persistence
         if contract.persist and resolved_persistence is None:
             from webcompy_data.cache_persistence import get_cache_persistence
 
@@ -337,7 +436,16 @@ class ClientQueryCache:
                 result = await resolved_source.call_query(contract, params)
                 if self._key_epochs.get(key, 0) == launch_epoch:
                     now_ms = int(time.time() * 1000)
-                    self.set_query_data(contract, params, result, source=source, from_cache=False, updated_at_ms=now_ms)
+                    self._set_entry_internal(
+                        contract,
+                        params,
+                        result,
+                        source=source,
+                        from_cache=False,
+                        updated_at_ms=now_ms,
+                        bump_epoch=False,
+                        notify=True,
+                    )
                     if contract.persist and resolved_persistence is not None:
                         try:
                             await resolved_persistence.save(key, result, tags=contract.tags, updated_at_ms=now_ms)
@@ -430,7 +538,7 @@ class ClientQueryCache:
         expired = [
             key
             for key, entry in self._entries.items()
-            if not self._subscribers.get(key) and (now - entry.updated_at) > entry.gc_time
+            if not self._has_subscribers(key) and (now - entry.updated_at) > entry.gc_time
         ]
         for key in expired:
             self._remove_entry(key)

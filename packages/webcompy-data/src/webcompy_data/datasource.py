@@ -541,7 +541,7 @@ def provide_data_source(
             if isinstance(source, WorkerDataSource) and source.pin and ctx.is_live_client:
                 source._pin_on_scope(ctx.di_scope, registry)
 
-        app._add_context_init_hook(_init_on_context)
+        app._add_context_init_hook(_init_on_context, key=("webcompy_data.data_source", reg_name))
         return source
 
     registry = _get_or_create_registry()

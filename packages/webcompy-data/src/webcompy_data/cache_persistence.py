@@ -324,7 +324,7 @@ def provide_cache_persistence(
         def _init_on_context(ctx: RenderContext) -> None:
             ctx.di_scope.provide(_CACHE_PERSISTENCE_KEY, persistence)
 
-        app._add_context_init_hook(_init_on_context)
+        app._add_context_init_hook(_init_on_context, key="webcompy_data.cache_persistence")
         return persistence
 
     provide(_CACHE_PERSISTENCE_KEY, persistence)

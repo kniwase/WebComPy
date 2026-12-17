@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import time
 import warnings
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from typing import Any, TypeVar, cast
@@ -207,39 +206,6 @@ def use_query[P, R](
                 return entry.value
             is_stale_sig.value = True
             force_network = True
-        elif not force and contract.persist and persistence is not None:
-            try:
-                loaded = await persistence.load(key, contract.result_type)
-            except Exception as err:
-                warnings.warn(
-                    f"L2 cache persistence load failed for {contract.name!r}: {err}",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-                loaded = None
-            if disposed or gen != generation:
-                return None
-            if loaded is not None:
-                cached_val, cached_ms = loaded
-                cache.set_query_data(
-                    contract,
-                    current_params,
-                    cached_val,
-                    source=source,
-                    from_cache=True,
-                    updated_at_ms=cached_ms,
-                )
-                data_sig.value = cached_val
-                error_sig.value = None
-                state_sig.value = AsyncState.SUCCESS
-                from_cache_sig.value = True
-                age_s = max(0.0, (time.time() * 1000.0 - cached_ms) / 1000.0)
-                if effective_stale > 0.0 and age_s < effective_stale:
-                    is_stale_sig.value = False
-                    is_fetching_sig.value = False
-                    return cached_val
-                is_stale_sig.value = True
-                force_network = True
 
         if data_sig._value is None:
             state_sig.value = AsyncState.LOADING
@@ -266,11 +232,12 @@ def use_query[P, R](
 
         if disposed or gen != generation:
             return None
+        entry_after = cache._get_entry(key)
         data_sig.value = result
         error_sig.value = None
         state_sig.value = AsyncState.SUCCESS
         is_stale_sig.value = False
-        from_cache_sig.value = False
+        from_cache_sig.value = entry_after.from_cache if entry_after is not None else False
         is_fetching_sig.value = False
         if transfer_sig is not None and not is_live_client():
             transfer_sig.value = {"__wcp_data_ssr__": True, "value": result}
@@ -330,13 +297,39 @@ def use_query[P, R](
             if restore_ok:
                 cache.set_query_data(contract, current_params, restored, source=source, from_cache=False)
 
+        last_seen_epoch = [cache._key_epochs.get(key, 0)]
+
         def _on_invalidate() -> None:
+            nonlocal generation
             if disposed or not active_enabled[0]:
                 return
+            last_seen_epoch[0] = cache._key_epochs.get(key, 0)
+            generation += 1
+            next_gen = generation
             is_stale_sig.value = True
-            _schedule_local(_run_fetch(current_params, key, gen, force=True), render=False)
+            _schedule_local(_run_fetch(current_params, key, next_gen, force=True), render=False)
 
-        unsubscribe_cache = cache.subscribe(key, _on_invalidate, tags=contract.tags)
+        def _on_update() -> None:
+            nonlocal generation
+            if disposed or not active_enabled[0]:
+                return
+            entry_now = cache._get_entry(key)
+            if entry_now is None:
+                return
+            cur_epoch = cache._key_epochs.get(key, 0)
+            data_sig.value = entry_now.value
+            error_sig.value = None
+            state_sig.value = AsyncState.SUCCESS
+            from_cache_sig.value = entry_now.from_cache
+            is_stale_sig.value = (
+                not cache._is_fresh(entry_now, effective_stale) if entry_now.from_cache else entry_now.invalidated
+            )
+            if cur_epoch != last_seen_epoch[0]:
+                last_seen_epoch[0] = cur_epoch
+                generation += 1
+                is_fetching_sig.value = False
+
+        unsubscribe_cache = cache.subscribe(key, _on_invalidate, tags=contract.tags, on_update=_on_update)
 
         entry = cache._get_entry(key)
         if not force and entry is not None:
@@ -357,11 +350,14 @@ def use_query[P, R](
         )
 
     async def _refetch() -> R | None:
+        nonlocal generation
         if disposed or not active_enabled[0] or active_params[0] is None:
             return None
         current_params = active_params[0]
         key = cache.make_key(contract, current_params, source=source)
-        return await _run_fetch(current_params, key, generation, force=True)
+        generation += 1
+        next_gen = generation
+        return await _run_fetch(current_params, key, next_gen, force=True)
 
     handle = effect(lambda: _trigger(force=False))
 

@@ -90,17 +90,14 @@ class QueryContract[P, R]:
         tags: Sequence[str] = (),
         persist: bool = False,
     ) -> None:
-        try:
-            _validate_data_contract_name(name)
-            if not isinstance(persist, bool):
-                raise TypeError(f"persist must be a bool, got {persist!r}")
-            self._stale_time = _validate_non_negative_seconds(stale_time, "stale_time")
-            self._gc_time = _validate_non_negative_seconds(gc_time, "gc_time")
-            self._tags = _normalize_tags(tags)
-            self._persist = persist
-            self._procedure: Procedure[P, R] = Procedure(name, params_type, result_type)
-        except (TypeError, ValueError):
-            raise
+        _validate_data_contract_name(name)
+        if not isinstance(persist, bool):
+            raise TypeError(f"persist must be a bool, got {persist!r}")
+        self._stale_time = _validate_non_negative_seconds(stale_time, "stale_time")
+        self._gc_time = _validate_non_negative_seconds(gc_time, "gc_time")
+        self._tags = _normalize_tags(tags)
+        self._persist = persist
+        self._procedure: Procedure[P, R] = Procedure(name, params_type, result_type)
 
     @property
     def name(self) -> str:
@@ -190,18 +187,15 @@ class MutationContract[P, R]:
         invalidates_tags: Sequence[str] = (),
         invalidates_contracts: Sequence[QueryContract[Any, Any]] = (),
     ) -> None:
-        try:
-            _validate_data_contract_name(name)
-            self._invalidates_tags = _normalize_tags(invalidates_tags)
-            contracts: list[QueryContract[Any, Any]] = []
-            for contract in invalidates_contracts:
-                if not isinstance(contract, QueryContract):
-                    raise TypeError(f"invalidates_contracts entries must be QueryContract instances, got {contract!r}")
-                contracts.append(contract)
-            self._invalidates_contracts: tuple[QueryContract[Any, Any], ...] = tuple(contracts)
-            self._procedure: Procedure[P, R] = Procedure(name, params_type, result_type)
-        except (TypeError, ValueError):
-            raise
+        _validate_data_contract_name(name)
+        self._invalidates_tags = _normalize_tags(invalidates_tags)
+        contracts: list[QueryContract[Any, Any]] = []
+        for contract in invalidates_contracts:
+            if not isinstance(contract, QueryContract):
+                raise TypeError(f"invalidates_contracts entries must be QueryContract instances, got {contract!r}")
+            contracts.append(contract)
+        self._invalidates_contracts: tuple[QueryContract[Any, Any], ...] = tuple(contracts)
+        self._procedure: Procedure[P, R] = Procedure(name, params_type, result_type)
 
     @property
     def name(self) -> str:
@@ -272,12 +266,9 @@ class StreamingQueryContract[P, Chunk]:
         *,
         tags: Sequence[str] = (),
     ) -> None:
-        try:
-            _validate_data_contract_name(name)
-            self._tags = _normalize_tags(tags)
-            self._procedure: StreamingProcedure[P, Chunk] = StreamingProcedure(name, params_type, chunk_type)
-        except (TypeError, ValueError):
-            raise
+        _validate_data_contract_name(name)
+        self._tags = _normalize_tags(tags)
+        self._procedure: StreamingProcedure[P, Chunk] = StreamingProcedure(name, params_type, chunk_type)
 
     @property
     def name(self) -> str:

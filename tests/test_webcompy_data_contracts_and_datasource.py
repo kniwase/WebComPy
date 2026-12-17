@@ -140,6 +140,14 @@ class TestLazyImportAndContracts:
         with pytest.raises(ValueError, match=r"Unsupported DatasetTicket\.format"):
             DatasetTicket(url="https://example.test/x", format="invalid")  # type: ignore[arg-type]
 
+    def test_binary_wrappers_reject_negative_row_count(self) -> None:
+        assert ArrowTableBytes(data=b"", row_count=0).row_count == 0
+        assert ParquetBytes(data=b"", row_count=0).row_count == 0
+        with pytest.raises(ValueError, match=r"ArrowTableBytes\.row_count must be non-negative"):
+            ArrowTableBytes(data=b"", row_count=-1)
+        with pytest.raises(ValueError, match=r"ParquetBytes\.row_count must be non-negative"):
+            ParquetBytes(data=b"", row_count=-5)
+
 
 class TestDataSourceDIAndPinning:
     def test_default_inject_creates_server_datasource_and_child_scope_shadows(self) -> None:
@@ -329,6 +337,7 @@ class TestDataSourceDIAndPinning:
 
         provide_data_source(ds, name="api", app=app)
         provide_cache_persistence(persistence, app=app)
+        assert len(app._context_init_hooks) == 2
 
         ctx1 = app.create_render_context("/")
         with ctx1.di_scope:
@@ -336,11 +345,20 @@ class TestDataSourceDIAndPinning:
             assert get_cache_persistence() is persistence
         ctx1.dispose()
 
-        # Re-registering between disposed contexts must not raise
+        # Re-registering between disposed contexts must dedupe instead of accumulating hooks
         provide_data_source(ds, name="api", app=app)
+        provide_cache_persistence(persistence, app=app)
+        assert len(app._context_init_hooks) == 2
+
+        # Replacing with new instances under the same logical key updates the hook in place
+        ds2 = ServerDataSource(name="api")
+        persistence2 = IndexedDBCachePersistence(prefix="app-test-2:")
+        provide_data_source(ds2, name="api", app=app)
+        provide_cache_persistence(persistence2, app=app)
+        assert len(app._context_init_hooks) == 2
 
         ctx2 = app.create_render_context("/next")
         with ctx2.di_scope:
-            assert inject_data_source("api") is ds
-            assert get_cache_persistence() is persistence
+            assert inject_data_source("api") is ds2
+            assert get_cache_persistence() is persistence2
         ctx2.dispose()

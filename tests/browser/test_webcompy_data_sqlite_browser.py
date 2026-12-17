@@ -234,3 +234,111 @@ async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_br
         idb_cleanup = inject(INDEXED_DB_PORT_KEY, default=None)
         if idb_cleanup is not None and not getattr(idb_cleanup, "noop", False):
             await idb_cleanup.delete(storage_key)
+
+
+async def test_query_cache_singleflight_and_use_query_in_browser(app, dom_root) -> None:
+    """Verify ClientQueryCache singleflight after invalidation and use_query lifecycle inside PyScript."""
+    import asyncio
+    from typing import Any
+
+    from webcompy import use_computed
+    from webcompy.aio import AsyncState
+    from webcompy.components import ComponentContext, define_component
+    from webcompy.di import DIScope
+    from webcompy.elements.types._element import Element
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
+    from webcompy.template import render_template
+    from webcompy_data import ClientQueryCache, DataSource, get_query_cache, use_query
+    from webcompy_data.testing import FakeQueryClient
+
+    gate = asyncio.Event()
+    calls = [0]
+
+    class _BrowserRaceSource(DataSource):
+        async def call_query(self, contract: Any, params: Any) -> Any:
+            calls[0] += 1
+            num = calls[0]
+            if num == 1:
+                await gate.wait()
+            return _RowItem(id=num, label=f"v{num}")
+
+        async def call_mutation(self, contract: Any, params: Any) -> Any:
+            return None
+
+        def stream_query(self, contract: Any, params: Any) -> Any:
+            raise NotImplementedError
+
+    q_contract = QueryContract("browser_cache.item", _EmptyParams, _RowItem, stale_time=60.0, tags=("browser_q",))
+    cache = ClientQueryCache()
+    with DIScope():
+        provide_data_source(_BrowserRaceSource(name="default"))
+        t1 = asyncio.create_task(cache.fetch_query(q_contract, _EmptyParams()))
+        await asyncio.sleep(0)
+        cache.invalidate(tags=("browser_q",))
+        t2 = asyncio.create_task(cache.fetch_query(q_contract, _EmptyParams(), force=True))
+        t3 = asyncio.create_task(cache.fetch_query(q_contract, _EmptyParams(), force=True))
+        await asyncio.sleep(0)
+        gate.set()
+        r1, r2, r3 = await asyncio.gather(t1, t2, t3)
+        assert calls[0] == 2
+        assert r1 == _RowItem(id=1, label="v1")
+        assert r2 == _RowItem(id=2, label="v2")
+        assert r3 == r2
+
+    class _BrowserRootHost(Element):
+        def _get_belonging_component(self) -> str:
+            return ""
+
+        def _get_belonging_components(self) -> tuple[()]:
+            return ()
+
+    fake = FakeQueryClient(name="default")
+    seq = [0]
+
+    def _next_item(_params: _EmptyParams) -> _RowItem:
+        seq[0] += 1
+        return _RowItem(id=seq[0], label=f"item-{seq[0]}")
+
+    fake.on_query(q_contract, _next_item)
+    holder: dict[str, Any] = {}
+
+    @define_component()
+    def QueryView(context: ComponentContext[None]):
+        provide_data_source(fake, name="default")
+        q = use_query(q_contract, _EmptyParams())
+        label = use_computed(lambda: q.data.value.label if q.data.value else "loading")
+        holder["q"] = q
+        holder["cache"] = get_query_cache()
+        return render_template("<div class='q-box'>{{ label }}</div>", {"label": label})
+
+    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
+    dom_port = inject(DOM_PORT_KEY)
+    host = _BrowserRootHost("div")
+    host._node_cache = dom_port.query_selector("[data-webcompy-test-root]")
+    host._mounted = True
+
+    comp = QueryView(None)
+    comp._parent = host
+    comp._node_idx = 0
+    await comp._render()
+    await scheduler.await_pending()
+
+    assert holder["q"].state.value == AsyncState.SUCCESS
+    assert holder["q"].data.value == _RowItem(id=1, label="item-1")
+    assert "item-1" in str(dom_root.textContent)
+
+    holder["cache"].set_query_data(q_contract, _EmptyParams(), _RowItem(id=99, label="optimistic"))
+    await scheduler.await_pending()
+    assert holder["q"].data.value == _RowItem(id=99, label="optimistic")
+    assert "optimistic" in str(dom_root.textContent)
+    assert seq[0] == 1
+
+    holder["cache"].invalidate(tags=("browser_q",))
+    await scheduler.await_pending()
+    assert holder["q"].data.value == _RowItem(id=2, label="item-2")
+    assert "item-2" in str(dom_root.textContent)
+    assert seq[0] == 2
+
+    comp._remove_element()
+    assert all(len(subs) == 0 for subs in holder["cache"]._subscribers.values())
+    assert all(len(subs) == 0 for subs in holder["cache"]._update_subscribers.values())

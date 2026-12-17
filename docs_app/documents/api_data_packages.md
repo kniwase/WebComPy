@@ -279,16 +279,18 @@ def subscribe(
     listener: Callable[[], None],
     *,
     tags: Iterable[str] = (),
+    on_update: Callable[[], None] | None = None,
 ) -> Callable[[], None]
 ```
 
-Register an invalidation/update listener for `key`.
+Register an invalidation and optional update listener for `key`.
 
 **Args:**
 
 - `key`: Target `CacheKey`.
 - `listener`: Zero-argument callback invoked when `key` is invalidated.
 - `tags`: Optional invalidation tags associated with the subscribed query so tag invalidation notifies active subscribers even before a cached entry exists.
+- `on_update`: Optional zero-argument callback invoked when `key` is updated via `set_query_data` or fetch completion without forcing a refetch.
 
 **Returns:** An idempotent unsubscribe callback.
 
@@ -1258,7 +1260,7 @@ Bind an atomic `replace` or watermark `upsert` table-sync mutation handler.
 - `columns`: Ordered column names written for each row.
 - `mode`: `"replace"` (default) or `"upsert"`.
 - `primary_key`: Primary key column name used for `ON CONFLICT` and tombstone deletes in `mode="upsert"`. Defaults to `"id"`.
-- `rows_getter`: Optional callable extracting rows from `params`. Defaults to reading `params.rows`.
+- `rows_getter`: Optional callable extracting rows from `params`. Defaults to treating `list`/`tuple` `params` directly as rows, or reading `params.rows`.
 - `tombstones_getter`: Optional callable extracting deleted primary keys from `params`. Defaults to reading `params.deleted_ids` if present.
 - `cursor_getter`: Optional callable extracting the watermark cursor from `params`. Defaults to reading `params.cursor` or `params.next_cursor`.
 - `result_factory`: Optional callable `(row_count, cursor) -> R` constructing the mutation response.
@@ -1691,6 +1693,8 @@ class TableSyncSpec:
 Key: `webcompy_data.sync:TableSyncSpec` · Exports: `from webcompy_data import TableSyncSpec`
 
 Declarative specification for synchronizing a server dataset into local SQLite.
+
+**Note:** When `query` is a `StreamingQueryContract` and `mode="replace"`, `SyncEngine` stages all streamed chunks in memory before calling `apply_worker_mutation` inside a single atomic transaction. For large datasets, prefer `mode="upsert"` watermark delta syncs or bulk snapshot downloads via `DatasetTicket` and `SqliteWorkerConnection.import_bytes()`.
 
 **Args:**
 

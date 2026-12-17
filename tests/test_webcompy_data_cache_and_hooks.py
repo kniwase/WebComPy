@@ -251,6 +251,7 @@ class TestCacheAndHooks:
             with r._scope:
                 c = get_query_cache()
                 assert all(len(subs) == 0 for subs in c._subscribers.values())
+                assert all(len(subs) == 0 for subs in c._update_subscribers.values())
 
     @pytest.mark.asyncio
     async def test_child_provide_data_source_shadows_without_leaking_to_sibling_and_cache_is_shared(self) -> None:
@@ -345,7 +346,7 @@ class TestCacheAndHooks:
             loaded = await persistence.load(key, OrderSummary)
             assert loaded == (OrderSummary(status="open", count=9), 0)
 
-        # Verify forced refetch after invalidation does not join pre-invalidation in-flight task
+        # Verify concurrent forced refetches after invalidation singleflight properly and do not join old epoch
         gate = asyncio.Event()
         call_counter = [0]
 
@@ -373,12 +374,14 @@ class TestCacheAndHooks:
             await asyncio.sleep(0)
             cache.invalidate(tags=("orders",))
             t2 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open"), force=True))
+            t3 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open"), force=True))
             await asyncio.sleep(0)
             gate.set()
-            r1 = await t1
-            r2 = await t2
+            r1, r2, r3 = await asyncio.gather(t1, t2, t3)
+            assert call_counter[0] == 2
             assert r1 == OrderSummary(status="open", count=10)
             assert r2 == OrderSummary(status="open", count=20)
+            assert r3 == r2
             assert cache.get_query_data(LIST_ORDERS, OrderFilter("open")) == OrderSummary(status="open", count=20)
 
     @pytest.mark.asyncio
@@ -566,3 +569,183 @@ class TestCacheAndHooks:
             loaded_k4 = await persistence.load(k4, OrderSummary)
             assert loaded_k4 == (OrderSummary(status="d", count=4), 1000)
             assert len(await idb.keys("evict-self:")) == 2
+
+    @pytest.mark.asyncio
+    async def test_superseded_waiter_cancellation_propagates_without_extra_fetch(self) -> None:
+        from webcompy_data import ClientQueryCache
+
+        gate = asyncio.Event()
+        calls = [0]
+
+        class _GatedSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                calls[0] += 1
+                await gate.wait()
+                return OrderSummary(status=params.status, count=calls[0] * 10)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        cache = ClientQueryCache()
+        with DIScope():
+            provide_data_source(_GatedSource(name="default"))
+            t1 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            await asyncio.sleep(0)
+            cache.invalidate(tags=("orders",))
+            t2 = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open"), force=True))
+            await asyncio.sleep(0)
+
+            t2.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await t2
+
+            gate.set()
+            r1 = await t1
+            assert r1 == OrderSummary(status="open", count=10)
+            assert calls[0] == 1
+
+    @pytest.mark.asyncio
+    async def test_set_query_data_notifies_mounted_hooks_and_blocks_stale_inflight_overwrite(self) -> None:
+        ds = _CountingDataSource()
+        seen: dict[str, Any] = {}
+
+        @define_component()
+        def SiblingA(context: ComponentContext[None]):
+            seen["a"] = use_query(LIST_ORDERS, OrderFilter("open"))
+            return html.DIV({}, "a")
+
+        @define_component()
+        def SiblingB(context: ComponentContext[None]):
+            seen["b"] = use_query(LIST_ORDERS, OrderFilter("open"))
+            return html.DIV({}, "b")
+
+        @define_component()
+        def PairRoot(context: ComponentContext[None]):
+            provide_data_source(ds)
+            return html.DIV({}, SiblingA(None), SiblingB(None))
+
+        with TestRenderer.render(PairRoot) as r:
+            scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            await scheduler.await_pending()
+            assert seen["a"].data.value == OrderSummary(status="open", count=1)
+            assert seen["b"].data.value == OrderSummary(status="open", count=1)
+            assert len(ds.query_calls) == 1
+
+            with r._scope:
+                get_query_cache().set_query_data(
+                    LIST_ORDERS,
+                    OrderFilter("open"),
+                    OrderSummary(status="open", count=999),
+                )
+            assert seen["a"].data.value == OrderSummary(status="open", count=999)
+            assert seen["b"].data.value == OrderSummary(status="open", count=999)
+            assert seen["a"].state.value == AsyncState.SUCCESS
+            assert seen["a"].is_stale.value is False
+            assert len(ds.query_calls) == 1
+
+        started = asyncio.Event()
+        gate = asyncio.Event()
+        slow_calls = [0]
+
+        class _SlowOverwriteSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                slow_calls[0] += 1
+                started.set()
+                await gate.wait()
+                return OrderSummary(status=params.status, count=111)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        holder: dict[str, Any] = {}
+
+        @define_component()
+        def InFlightView(context: ComponentContext[None]):
+            provide_data_source(_SlowOverwriteSource())
+            enabled_sig = use_state(lambda: False)
+            holder["enabled"] = enabled_sig
+            holder["q"] = use_query(LIST_ORDERS, OrderFilter("open"), enabled=enabled_sig)
+            return html.DIV({}, "inflight")
+
+        with TestRenderer.render(InFlightView) as r2:
+            scheduler2 = r2._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            holder["enabled"].value = True
+            drain_task = asyncio.create_task(scheduler2.await_pending())
+            await started.wait()
+            assert holder["q"].is_fetching.value is True
+
+            with r2._scope:
+                cache2 = get_query_cache()
+                cache2.set_query_data(
+                    LIST_ORDERS,
+                    OrderFilter("open"),
+                    OrderSummary(status="open", count=777),
+                )
+            assert holder["q"].data.value == OrderSummary(status="open", count=777)
+            assert holder["q"].is_fetching.value is False
+
+            gate.set()
+            await drain_task
+            assert slow_calls[0] == 1
+            assert holder["q"].data.value == OrderSummary(status="open", count=777)
+            assert cache2.get_query_data(LIST_ORDERS, OrderFilter("open")) == OrderSummary(status="open", count=777)
+
+    @pytest.mark.asyncio
+    async def test_direct_fetch_query_hydrates_from_l2_and_revalidates_stale(self) -> None:
+        import time
+
+        idb = FakeIndexedDBPort()
+        persistence = IndexedDBCachePersistence(prefix="direct-l2:")
+        fresh_contract = QueryContract(
+            "orders.direct_fresh",
+            OrderFilter,
+            OrderSummary,
+            stale_time=60.0,
+            persist=True,
+        )
+        stale_contract = QueryContract(
+            "orders.direct_stale",
+            OrderFilter,
+            OrderSummary,
+            stale_time=30.0,
+            persist=True,
+        )
+
+        with DIScope({INDEXED_DB_PORT_KEY: idb}):
+            c = get_query_cache()
+            now_ms = int(time.time() * 1000)
+            old_ms = int((time.time() - 120.0) * 1000)
+            await persistence.save(
+                c.make_key(fresh_contract, OrderFilter("open")),
+                OrderSummary(status="open", count=55),
+                updated_at_ms=now_ms,
+            )
+            await persistence.save(
+                c.make_key(stale_contract, OrderFilter("open")),
+                OrderSummary(status="open", count=5),
+                updated_at_ms=old_ms,
+            )
+
+        ds = _CountingDataSource()
+        ds.counts["open"] = 88
+        with DIScope({INDEXED_DB_PORT_KEY: idb}):
+            provide_data_source(ds)
+            provide_cache_persistence(persistence)
+            fresh_cache = get_query_cache()
+
+            res_fresh = await fresh_cache.fetch_query(fresh_contract, OrderFilter("open"))
+            assert res_fresh == OrderSummary(status="open", count=55)
+            assert len(ds.query_calls) == 0
+
+            res_stale = await fresh_cache.fetch_query(stale_contract, OrderFilter("open"))
+            assert res_stale == OrderSummary(status="open", count=88)
+            assert len(ds.query_calls) == 1
+            assert fresh_cache.get_query_data(stale_contract, OrderFilter("open")) == OrderSummary(
+                status="open", count=88
+            )
