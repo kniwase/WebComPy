@@ -525,7 +525,7 @@ Load and reconstruct a typed cached value from L2 IndexedDB.
 - `key`: Composite cache key to look up.
 - `result_type`: Declared `QueryContract.result_type` used for schema-driven reconstruction.
 
-**Returns:** `(decoded_value, updated_at_ms)` on cache hit, or `None` on miss or decode failure.
+**Returns:** `(decoded_value, updated_at_ms)` on cache hit, or `None` on miss, decode failure, or storage error.
 
 **`max_entries`** (property)
 
@@ -565,9 +565,9 @@ Persist a query result into L2 IndexedDB as a raw WCPB v1 frame.
 - `key`: Composite cache key.
 - `value`: Query result value to persist.
 - `tags`: Invalidation tags associated with the entry.
-- `updated_at_ms`: Wall-clock epoch millisecond timestamp.
+- `updated_at_ms`: Wall-clock epoch millisecond timestamp. When `0` (default), uses the current wall-clock time.
 
-**Returns:** `True` when persisted, or `False` when skipped or degraded due to no-op port or persistent `StorageQuotaError`.
+**Returns:** `True` when persisted, or `False` when skipped or degraded due to no-op port, persistent `StorageQuotaError`, or storage error.
 
 **`storage_key`** (method)
 
@@ -837,7 +837,7 @@ Key: `webcompy_data.datasource:provide_data_source` · Exports: `from webcompy_d
 
 Register a `DataSource` in the active DI scope or on a `WebComPyApp`.
 
-When `app` is supplied, registers a context-init hook so every new `RenderContext` receives its own per-context registry entry and pins any `WorkerDataSource` immediately on live-client startup. When `app` is omitted, registers `source` in the active `DIScope` (creating a child registry on component shadowing) and pins `WorkerDataSource` when a non-noop worker port is available.
+When `app` is supplied, registers a context-init hook so every new `RenderContext` receives its own per-context registry entry and pins any `WorkerDataSource` with `pin=True` immediately on live-client startup. When `app` is omitted, registers `source` in the active `DIScope` (creating a child registry on component shadowing) and pins `WorkerDataSource` with `pin=True` when a non-noop worker port is available.
 
 **Args:**
 
@@ -1842,19 +1842,19 @@ Key: `webcompy_data.datasource:WorkerDataSource` · Exports: `from webcompy_data
 
 DataSource backed by a Single-Writer `webcompy.worker.WebWorker`.
 
-Always acquires the target worker with `shared=True` to prevent split-writer races. When provided on a live-client `RenderContext` (or test scope with `InProcessWorkerPort`), acquires a context-lifetime pinned `shared=True` lease on `_WorkerClientPool` so ephemeral `WorkerPoolExecutor` slots cannot collaterally terminate the worker on idle reclamation, shutdown, or `cancel(force=True)`. Inside another Web Worker or `WorkerPoolExecutor` task, routes automatically via `inject_worker_peer(worker, shared=True)`.
+Always acquires the target worker with `shared=True` to prevent split-writer races. When `pin=True` (default) and provided on a live-client `RenderContext` (or test scope with `InProcessWorkerPort`), eagerly acquires a context-lifetime refcounted pinned `shared=True` lease on `_WorkerClientPool` and schedules background connection warming so ephemeral `WorkerPoolExecutor` slots cannot collaterally terminate the worker on idle reclamation, shutdown, or `cancel(force=True)`. When `pin=False`, registration does not eagerly acquire a lease or warm the worker; a refcounted `shared=True` lease is acquired lazily on first call. Inside another Web Worker or `WorkerPoolExecutor` task, routes automatically via `inject_worker_peer(worker, shared=True)`.
 
 **Args:**
 
 - `worker`: Target `webcompy.worker.WebWorker` descriptor.
 - `name`: Logical registration name. Defaults to `"default"`.
-- `pin`: Whether to eagerly schedule background connection warming when pinned on a live-client context. Defaults to `True`.
+- `pin`: Whether to eagerly acquire a pinned shared worker lease and schedule background connection warming when provided on a live-client context. Defaults to `True`.
 
 **Attributes:**
 
 - `name`: Logical registration name of this data source.
 - `worker`: Target `webcompy.worker.WebWorker` instance.
-- `pin`: Whether eager background connection warming is enabled.
+- `pin`: Whether eager worker pinning and background warming is enabled.
 
 **Raises:**
 
@@ -1898,7 +1898,7 @@ Execute a query contract against the shared worker.
 async def close(self) -> None
 ```
 
-Release the pinned shared worker lease held in the active scope.
+Release any pinned shared worker lease held by this data source.
 
 **`flush`** (async_method)
 
@@ -1915,7 +1915,7 @@ Await the worker's internal durability flush barrier.
 def pin(self) -> bool
 ```
 
-Return whether eager background connection pinning is enabled.
+Return whether eager worker pinning and background warming is enabled.
 
 **`stream_query`** (method)
 
