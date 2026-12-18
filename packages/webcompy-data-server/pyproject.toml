@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "webcompy-data-server"
 version = "0.0.18"
-description = "CPython server configuration, fail-closed query caching, DataServerPlugin, and standard database connectors for WebComPy"
+description = "CPython server data glue, optional connections.toml config, fail-closed caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection for WebComPy"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.12"
 authors = [
     { name = "Kento Niwase", email = "kento.niwase@gmail.com" },
 ]
-keywords = ["server", "data", "database", "sqlalchemy", "d1", "duckdb", "snowflake", "webcompy"]
+keywords = ["server", "data", "database", "dbapi", "pep249", "sqlite", "webcompy"]
 classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -27,18 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-sql = ["sqlalchemy[asyncio]>=2.0"]
-d1 = ["httpx>=0.27"]
-duckdb = ["duckdb>=1.1"]
-snowflake = ["snowflake-connector-python>=3.12"]
-arrow = ["pyarrow>=18.0"]
-all = [
-    "sqlalchemy[asyncio]>=2.0",
-    "httpx>=0.27",
-    "duckdb>=1.1",
-    "snowflake-connector-python>=3.12",
-    "pyarrow>=18.0",
-]
+arrow = ["pyarrow>=17.0"]
 
 [project.urls]
 Homepage = "https://github.com/kniwase/WebComPy"

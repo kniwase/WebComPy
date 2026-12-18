@@ -123,15 +123,13 @@ stubPath = "packages/webcompy/src/webcompy/ports"
 
 [dependency-groups]
 dev = [
-    "aiosqlite>=0.20.0",
     "beautifulsoup4>=4.14.1",
-    "duckdb>=1.1.0",
     "fastapi>=0.141.1",
     "nest-asyncio2>=1.7.4",
     "nodeenv>=1.10.0",
     "playwright>=1.61.0",
     "pre-commit>=4.5.1",
-    "pyarrow>=18.0.0",
+    "pyarrow>=17.0",
     "pydoclint>=0.9.1",
     "pyright>=1.1.408",
     "pytest>=9.0.3",
@@ -139,7 +137,6 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-playwright>=0.7.2",
     "ruff>=0.15.10",
-    "sqlalchemy[asyncio]>=2.0.0",
     "websockets>=17.0.1",
 ]
 docs = [

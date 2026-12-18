@@ -15,8 +15,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from dataclasses import dataclass
 from typing import Any, ClassVar, Generic, Literal, TypeVar
 
-from webcompy.di import InjectKey, inject
-from webcompy.rpc._context import RpcRequestContext
+from webcompy.di import InjectionError, InjectKey, inject
 from webcompy.rpc._registry import ProcedureRegistry
 from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract
 from webcompy_data_server.cache import ServerCacheStore
@@ -104,7 +103,7 @@ def inject_connection(name: str = "default") -> BaseConnection[Any]:
     """
     try:
         connections = inject(DATA_CONNECTIONS_KEY)
-    except LookupError as err:
+    except (LookupError, InjectionError) as err:
         raise ConnectionConfigError(
             f"No DataServerPlugin connections are available in the active DI scope when resolving {name!r}"
         ) from err
@@ -125,7 +124,7 @@ def get_server_cache_store() -> ServerCacheStore | None:
     """
     try:
         return inject(SERVER_CACHE_STORE_KEY)
-    except LookupError:
+    except (LookupError, InjectionError):
         return None
 
 
@@ -244,7 +243,7 @@ def coerce_rows_to_result_type(
 
 
 class BaseConnection(ABC, Generic[TClient]):
-    """Abstract base class for server-side database connectors.
+    """Abstract base class for server-side database adapters and connectors.
 
     Manages connection metadata, ``singleton`` vs ``request`` lifecycle leasing
     via ``contextlib.AsyncExitStack``, ``cache_scope`` validation, timeout
@@ -257,9 +256,7 @@ class BaseConnection(ABC, Generic[TClient]):
         cache_scope: Default query cache scope (``"global"``, ``"user"``, or
             ``"none"``). Defaults to ``"user"``.
         timeout_seconds: Per-call timeout in seconds. Defaults to ``30.0``.
-        max_retries: Maximum retry attempts for idempotent queries.
         strict_permissions: Whether strict POSIX secret-file permissions apply.
-        external_config_fallback: Whether opt-in external standard config is enabled.
 
     Attributes:
         name: Logical connection name.
@@ -267,13 +264,11 @@ class BaseConnection(ABC, Generic[TClient]):
         default_ttl: Default query cache TTL in seconds.
         cache_scope: Default query cache scope.
         timeout_seconds: Per-call timeout in seconds.
-        max_retries: Maximum retry attempts for idempotent queries.
         strict_permissions: Strict POSIX secret-file permission flag.
-        external_config_fallback: Opt-in external configuration fallback flag.
 
     Raises:
-        ConnectionConfigError: If any lifecycle, timeout, retry, or
-            ``cache_scope`` invariant is violated.
+        ConnectionConfigError: If any lifecycle, timeout, or ``cache_scope``
+            invariant is violated.
 
     """
 
@@ -288,9 +283,7 @@ class BaseConnection(ABC, Generic[TClient]):
         default_ttl: float = 0.0,
         cache_scope: CacheScope = "user",
         timeout_seconds: float = 30.0,
-        max_retries: int = 0,
         strict_permissions: bool = False,
-        external_config_fallback: bool = False,
     ) -> None:
         if not isinstance(name, str) or not name.strip():
             raise ConnectionConfigError("Connection name must be a non-empty string")
@@ -302,17 +295,13 @@ class BaseConnection(ABC, Generic[TClient]):
             raise ConnectionConfigError(f"default_ttl must be finite and >= 0, got {default_ttl!r}")
         if isinstance(timeout_seconds, bool) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ConnectionConfigError(f"timeout_seconds must be finite and > 0, got {timeout_seconds!r}")
-        if isinstance(max_retries, bool) or max_retries < 0:
-            raise ConnectionConfigError(f"max_retries must be a non-negative integer, got {max_retries!r}")
 
         self.name: str = name
         self.scope: ConnectionScope = scope
         self.default_ttl: float = float(default_ttl)
         self.cache_scope: CacheScope = cache_scope
         self.timeout_seconds: float = float(timeout_seconds)
-        self.max_retries: int = int(max_retries)
         self.strict_permissions: bool = bool(strict_permissions)
-        self.external_config_fallback: bool = bool(external_config_fallback)
         self._request_clients: weakref.WeakKeyDictionary[contextlib.AsyncExitStack, TClient] = (
             weakref.WeakKeyDictionary()
         )
@@ -325,7 +314,7 @@ class BaseConnection(ABC, Generic[TClient]):
 
         Returns:
             ``True`` when ``scope == "request"`` or a subclass enforces
-            per-request isolation (such as RLS or SPCS Caller's Rights).
+            per-request isolation.
 
         """
         return self.scope == "request"
@@ -354,22 +343,6 @@ class BaseConnection(ABC, Generic[TClient]):
                 f"Connection {self.name!r} forbids cache_scope='global' because it requires per-user isolation"
                 + (f" ({context})" if context else "")
             )
-
-    def resolve_fallback_principal(self, req_ctx: RpcRequestContext) -> str | None:
-        """Return an optional connector-specific principal key derived from ``req_ctx``.
-
-        Subclasses such as :class:`SnowflakeConnection` override this hook to
-        derive a per-caller hash from SPCS caller tokens when no explicit
-        ``principal_resolver`` is configured on :class:`DataServerPlugin`.
-
-        Args:
-            req_ctx: Active :class:`~webcompy.rpc.RpcRequestContext`.
-
-        Returns:
-            A non-empty principal identifier string, or ``None``.
-
-        """
-        return None
 
     def collect_secrets(self) -> tuple[SecretValue, ...]:
         """Return any :class:`SecretValue` instances held by this connection for log redaction.
@@ -425,7 +398,7 @@ class BaseConnection(ABC, Generic[TClient]):
 
         try:
             stack = inject(contextlib.AsyncExitStack)
-        except LookupError as err:
+        except (LookupError, InjectionError) as err:
             raise ConnectionConfigError(
                 f"Request-scoped connection {self.name!r} requires an active AsyncExitStack in DI"
             ) from err
@@ -456,11 +429,11 @@ class BaseConnection(ABC, Generic[TClient]):
         """Execute a read-only SQL query string for :meth:`bind_query`.
 
         Args:
-            sql: Parameterized SQL template using named ``:param`` placeholders.
-            params: Mapping of parameter names to values.
+            sql: SQL query string passed through to the underlying driver.
+            params: Parameter mapping derived from contract params.
             result_type: Target Python result type declared on the contract.
             row_factory: Optional callable converting ``(columns, rows)`` to ``result_type``.
-            **kwargs: Connector-specific options (for example, ``use_writer``).
+            **kwargs: Connector-specific options.
 
         Returns:
             Query result coerced to ``result_type``.
@@ -483,8 +456,8 @@ class BaseConnection(ABC, Generic[TClient]):
         """Execute a transactional SQL mutation string for :meth:`bind_mutation`.
 
         Args:
-            sql: Parameterized SQL template using named ``:param`` placeholders.
-            params: Mapping of parameter names to values.
+            sql: SQL statement string passed through to the underlying driver.
+            params: Parameter mapping derived from contract params.
             result_type: Target Python result type declared on the contract.
             row_factory: Optional callable converting ``(columns, rows)`` to ``result_type``.
             **kwargs: Connector-specific options.
@@ -510,8 +483,8 @@ class BaseConnection(ABC, Generic[TClient]):
         """Stream results of a SQL query string for :meth:`bind_streaming_query`.
 
         Args:
-            sql: Parameterized SQL template using named ``:param`` placeholders.
-            params: Mapping of parameter names to values.
+            sql: SQL query string passed through to the underlying driver.
+            params: Parameter mapping derived from contract params.
             chunk_type: Target Python chunk type declared on the contract.
             chunk_size: Optional maximum rows per emitted chunk.
             **kwargs: Connector-specific options.
@@ -549,11 +522,17 @@ class BaseConnection(ABC, Generic[TClient]):
                     **dict(sql_kwargs or {}),
                 )
                 return await asyncio.wait_for(coro, timeout=self.timeout_seconds)
-            client = await self.acquire_client()
-            maybe = target(client, params)
-            if inspect.isawaitable(maybe):
-                return await asyncio.wait_for(maybe, timeout=self.timeout_seconds)
-            return maybe
+
+            callable_target = target
+
+            async def _run_callable() -> R:
+                client = await self.acquire_client()
+                maybe = callable_target(client, params)
+                if inspect.isawaitable(maybe):
+                    return await maybe
+                return maybe
+
+            return await asyncio.wait_for(_run_callable(), timeout=self.timeout_seconds)
 
         cache_store = get_server_cache_store()
         if cache_store is None:
@@ -589,12 +568,16 @@ class BaseConnection(ABC, Generic[TClient]):
                 timeout=self.timeout_seconds,
             )
         else:
-            client = await self.acquire_client()
-            maybe = target(client, params)
-            if inspect.isawaitable(maybe):
-                result = await asyncio.wait_for(maybe, timeout=self.timeout_seconds)
-            else:
-                result = maybe
+            callable_target = target
+
+            async def _run_callable() -> R:
+                client = await self.acquire_client()
+                maybe = callable_target(client, params)
+                if inspect.isawaitable(maybe):
+                    return await maybe
+                return maybe
+
+            result = await asyncio.wait_for(_run_callable(), timeout=self.timeout_seconds)
 
         cache_store = get_server_cache_store()
         if cache_store is not None:
@@ -625,12 +608,15 @@ class BaseConnection(ABC, Generic[TClient]):
                 **dict(sql_kwargs or {}),
             )
         else:
-            client = await self.acquire_client()
-            maybe_iter = target(client, params)
-            if inspect.isawaitable(maybe_iter):
-                aiter = await asyncio.wait_for(maybe_iter, timeout=self.timeout_seconds)
-            else:
-                aiter = maybe_iter
+
+            async def _open_stream() -> AsyncIterator[Chunk]:
+                client = await self.acquire_client()
+                maybe_iter = target(client, params)
+                if inspect.isawaitable(maybe_iter):
+                    return await maybe_iter
+                return maybe_iter
+
+            aiter = await asyncio.wait_for(_open_stream(), timeout=self.timeout_seconds)
 
         try:
             while True:

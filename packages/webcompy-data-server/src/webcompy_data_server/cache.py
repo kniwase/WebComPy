@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import time
 from collections import OrderedDict
@@ -10,7 +11,8 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar
 
-from webcompy.di import inject
+from webcompy.di import InjectionError, inject
+from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.rpc._context import RpcRequestContext
 from webcompy_data.cache import canonical_params_key
 from webcompy_data_server.config import CacheScope
@@ -24,9 +26,6 @@ R = TypeVar("R")
 
 GLOBAL_PRINCIPAL_KEY: Final[str] = "__global__"
 """Synthetic principal key used exclusively for explicitly ``cache_scope="global"`` entries."""
-
-SPCS_CALLER_TOKEN_HEADER: Final[str] = "sf-context-current-user-token"
-"""Lowercased HTTP header name carrying Snowflake SPCS Restricted Caller's Rights token."""
 
 PrincipalResolver = Callable[[RpcRequestContext], str | None]
 """Callable extracting an authenticated principal identifier from :class:`RpcRequestContext`."""
@@ -75,6 +74,12 @@ class CacheEntry:
     value: Any
     expires_at: float
     tags: tuple[str, ...] = ()
+
+
+@dataclass(slots=True)
+class _InFlightEntry:
+    task: asyncio.Task[Any]
+    waiters: int = 0
 
 
 class ServerCacheBackend(Protocol):
@@ -228,7 +233,7 @@ def _hash_params(params: Any) -> str:
 def _current_request_context() -> RpcRequestContext | None:
     try:
         ctx = inject(RpcRequestContext)
-    except LookupError:
+    except (LookupError, InjectionError):
         return None
     return ctx if isinstance(ctx, RpcRequestContext) else None
 
@@ -237,10 +242,9 @@ class ServerCacheStore:
     """Fail-closed per-app server query cache with singleflight deduplication.
 
     Enforces strict principal partitioning when ``cache_scope == "user"`` (the
-    default, and mandatory for ``scope="request"`` or RLS/SPCS connections): if
-    no active :class:`RpcRequestContext` or verified non-empty principal key is
-    available, queries bypass the cache entirely instead of sharing an anonymous
-    bucket.
+    default, and mandatory for ``scope="request"``): if no active
+    :class:`RpcRequestContext` or verified non-empty principal key is available,
+    queries bypass the cache entirely instead of sharing an anonymous bucket.
 
     Args:
         backend: Optional :class:`ServerCacheBackend` implementation. Defaults
@@ -261,7 +265,7 @@ class ServerCacheStore:
         self._backend: ServerCacheBackend = backend if backend is not None else InMemoryServerCacheBackend()
         self._principal_resolver = principal_resolver
         self._clock: Callable[[], float] = clock if clock is not None else time.monotonic
-        self._inflight: dict[ServerCacheKey, asyncio.Task[Any]] = {}
+        self._inflight: dict[ServerCacheKey, _InFlightEntry] = {}
 
     @property
     def principal_resolver(self) -> PrincipalResolver | None:
@@ -274,31 +278,22 @@ class ServerCacheStore:
         effective_scope: CacheScope,
         req_ctx: RpcRequestContext | None,
     ) -> str | None:
-        has_spcs_caller_token = bool(req_ctx is not None and req_ctx.headers.get(SPCS_CALLER_TOKEN_HEADER))
         if effective_scope == "global":
             if conn.requires_user_scoped_cache:
                 raise ConnectionConfigError(
                     f"Connection {conn.name!r} requires per-user cache isolation and cannot use cache_scope='global'"
                 )
-            if not has_spcs_caller_token:
-                return GLOBAL_PRINCIPAL_KEY
-            effective_scope = "user"
+            return GLOBAL_PRINCIPAL_KEY
 
         if effective_scope != "user":
             return None
 
-        if req_ctx is None:
+        if req_ctx is None or self._principal_resolver is None:
             return None
 
-        if self._principal_resolver is not None:
-            resolved = self._principal_resolver(req_ctx)
-            if isinstance(resolved, str) and resolved:
-                return resolved
-            return None
-
-        fallback = conn.resolve_fallback_principal(req_ctx)
-        if isinstance(fallback, str) and fallback:
-            return fallback
+        resolved = self._principal_resolver(req_ctx)
+        if isinstance(resolved, str) and resolved:
+            return f"user:{resolved}"
         return None
 
     async def get_or_execute(
@@ -358,31 +353,56 @@ class ServerCacheStore:
         if cached is not None:
             return cached.value
 
-        existing_task = self._inflight.get(key)
-        if existing_task is not None and not existing_task.done():
-            return await asyncio.shield(existing_task)
+        entry = self._inflight.get(key)
+        if entry is None or entry.task.done():
+            tags = tuple(dict.fromkeys((*contract.tags, *extra_tags)))
+            isolate_stack = conn.scope == "request" or conn.requires_user_scoped_cache
+            parent_scope = _active_di_scope.get() if isolate_stack else None
 
-        tags = tuple(dict.fromkeys((*contract.tags, *extra_tags)))
+            async def _run() -> R:
+                if isolate_stack:
+                    task_scope = parent_scope.create_child() if parent_scope is not None else DIScope()
+                    task_stack = contextlib.AsyncExitStack()
+                    task_scope.provide(contextlib.AsyncExitStack, task_stack)
+                    if req_ctx is not None:
+                        task_scope.provide(RpcRequestContext, req_ctx)
+                    try:
+                        with task_scope:
+                            value = await fetcher()
+                    finally:
+                        try:
+                            with task_scope:
+                                await task_stack.aclose()
+                        finally:
+                            task_scope.dispose()
+                else:
+                    value = await fetcher()
+                self._backend.set(
+                    key,
+                    CacheEntry(value=value, expires_at=self._clock() + effective_ttl, tags=tags),
+                )
+                return value
 
-        async def _run() -> R:
-            value = await fetcher()
-            self._backend.set(
-                key,
-                CacheEntry(value=value, expires_at=self._clock() + effective_ttl, tags=tags),
-            )
-            return value
+            task = asyncio.create_task(_run())
+            entry = _InFlightEntry(task=task, waiters=0)
+            self._inflight[key] = entry
 
-        task = asyncio.create_task(_run())
-        self._inflight[key] = task
+            def _cleanup(done_task: asyncio.Task[Any]) -> None:
+                current = self._inflight.get(key)
+                if current is not None and current.task is done_task:
+                    self._inflight.pop(key, None)
+                if not done_task.cancelled():
+                    done_task.exception()
 
-        def _cleanup(done_task: asyncio.Task[Any]) -> None:
-            if self._inflight.get(key) is done_task:
-                self._inflight.pop(key, None)
-            if not done_task.cancelled():
-                done_task.exception()
+            task.add_done_callback(_cleanup)
 
-        task.add_done_callback(_cleanup)
-        return await asyncio.shield(task)
+        entry.waiters += 1
+        try:
+            return await asyncio.shield(entry.task)
+        finally:
+            entry.waiters -= 1
+            if entry.waiters <= 0 and not entry.task.done():
+                entry.task.cancel()
 
     def invalidate(
         self,
@@ -405,14 +425,16 @@ class ServerCacheStore:
         return self._backend.invalidate(tags=tags, contracts=contracts, conn_name=conn_name)
 
     def clear(self) -> None:
-        """Clear all cached entries and forget tracked in-flight keys."""
+        """Clear all cached entries and cancel tracked in-flight tasks."""
+        for entry in list(self._inflight.values()):
+            if not entry.task.done():
+                entry.task.cancel()
         self._inflight.clear()
         self._backend.clear()
 
 
 __all__ = [
     "GLOBAL_PRINCIPAL_KEY",
-    "SPCS_CALLER_TOKEN_HEADER",
     "CacheEntry",
     "InMemoryServerCacheBackend",
     "PrincipalResolver",

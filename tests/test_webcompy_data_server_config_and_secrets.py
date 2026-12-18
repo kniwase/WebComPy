@@ -72,7 +72,7 @@ class TestSecretValueAndRedaction:
         assert is_secret_field("signing_key")
         assert not is_secret_field("storage_key")
         assert not is_secret_field("partition_key")
-        assert not is_secret_field("pool_size")
+        assert not is_secret_field("timeout_seconds")
 
     @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions check only")
     def test_load_secret_file_posix_permissions_and_newlines(self, tmp_path: Path) -> None:
@@ -100,31 +100,23 @@ class TestSecretValueAndRedaction:
 
 
 class TestConnectionsConfigLoader:
-    def test_discovery_order_and_empty_env_disables_file(self, tmp_path: Path) -> None:
-        dot_dir = tmp_path / ".webcompy"
-        dot_dir.mkdir()
-        (dot_dir / "connections.toml").write_text(
-            '[connections.fallback_db]\ntype = "duckdb"\npath = ":memory:"\n',
-            encoding="utf-8",
-        )
-
-        cfg_dot = load_connections_config(base_dir=tmp_path, environ={})
-        assert cfg_dot.source_file == (dot_dir / "connections.toml").resolve()
-        assert "fallback_db" in cfg_dot.connections
+    def test_optional_discovery_and_empty_env_disables_file(self, tmp_path: Path) -> None:
+        cfg_absent = load_connections_config(base_dir=tmp_path, environ={})
+        assert cfg_absent.source_file is None
+        assert cfg_absent.connections == {}
 
         root_toml = tmp_path / "connections.toml"
         root_toml.write_text(
-            '[connections.root_db]\ntype = "duckdb"\npath = ":memory:"\n',
+            '[connections.root_db]\ntype = "sqlite"\npath = ":memory:"\n',
             encoding="utf-8",
         )
         cfg_root = load_connections_config(base_dir=tmp_path, environ={})
         assert cfg_root.source_file == root_toml.resolve()
         assert "root_db" in cfg_root.connections
-        assert "fallback_db" not in cfg_root.connections
 
         explicit_toml = tmp_path / "custom.toml"
         explicit_toml.write_text(
-            '[connections.env_db]\ntype = "duckdb"\npath = ":memory:"\n',
+            '[connections.env_db]\ntype = "sqlite"\npath = ":memory:"\n',
             encoding="utf-8",
         )
         cfg_env = load_connections_config(
@@ -151,64 +143,52 @@ class TestConnectionsConfigLoader:
                 environ={CONNECTIONS_FILE_ENV: str(tmp_path / "missing.toml")},
             )
 
-    def test_five_tier_precedence_nested_env_and_fileless_startup(self, tmp_path: Path) -> None:
+    def test_three_tier_precedence_uppercase_merge_env_interpolation_and_fileless_startup(self, tmp_path: Path) -> None:
         (tmp_path / "connections.toml").write_text(
             "[defaults]\n"
             "default_ttl = 15.0\n"
             'cache_scope = "user"\n'
-            "timeout_seconds = 25.0\n\n"
-            "[connections.app_db]\n"
-            'type = "sql"\n'
-            'url = "postgresql+asyncpg://u:${DB_PASS:-fallback}@localhost/app"\n'
-            "pool_size = 10\n\n"
-            "[connections.local_olap]\n"
-            'type = "duckdb"\n'
-            'path = "./data/olap.duckdb"\n'
-            "[connections.local_olap.pragmas]\n"
-            "threads = 2\n",
+            'timeout_seconds = "${DEFAULT_TIMEOUT:-30}"\n\n'
+            "[connections.AppDB]\n"
+            'type = "sqlite"\n'
+            'path = "./data/${DB_NAME:-app.db}"\n'
+            "timeout_seconds = 30.0\n"
+            'max_workers = "${APP_WORKERS:-4}"\n',
             encoding="utf-8",
         )
 
         env = {
-            "DB_PASS": "from_env",
-            "WEBCOMPY_CONN_APP_DB__POOL_SIZE": "20",
-            "WEBCOMPY_CONN_LOCAL_OLAP__PRAGMAS__MEMORY_LIMIT": "4GB",
-            "WEBCOMPY_CONN_EDGE_DB__TYPE": "d1",
-            "WEBCOMPY_CONN_EDGE_DB__MODE": "worker_proxy",
-            "WEBCOMPY_CONN_EDGE_DB__ENDPOINT_URL": "https://d1.example.com",
-            "WEBCOMPY_CONN_EDGE_DB__API_TOKEN": "tok_edge_123",
-            "WEBCOMPY_CONN_EDGE_DB__RETRY_MUTATIONS": "yes",
+            "APP_WORKERS": "6",
+            "WEBCOMPY_CONN_APPDB__TIMEOUT_SECONDS": "15",
+            "WEBCOMPY_CONN_LOCAL__TYPE": "sqlite",
+            "WEBCOMPY_CONN_LOCAL__PATH": ":memory:",
+            "WEBCOMPY_CONN_LOCAL__READ_ONLY": "false",
         }
         cfg = load_connections_config(
             base_dir=tmp_path,
             environ=env,
-            overrides={"app_db": {"pool_size": 30}},
+            overrides={"AppDB": {"timeout_seconds": 10.0}},
         )
 
-        app_db = cfg.connections["app_db"]
-        assert app_db.options["pool_size"] == 30
+        app_db = cfg.connections["AppDB"]
+        assert app_db.options["timeout_seconds"] == 10.0
         assert app_db.options["default_ttl"] == 15.0
-        assert app_db.options["url"] == "postgresql+asyncpg://u:from_env@localhost/app"
-        assert "from_env" not in repr(app_db)
+        assert app_db.options["max_workers"] == 6
+        assert app_db.options["path"] == str((tmp_path / "data" / "app.db").resolve())
 
         cfg_no_kwargs = load_connections_config(base_dir=tmp_path, environ=env)
-        assert cfg_no_kwargs.connections["app_db"].options["pool_size"] == 20
+        assert cfg_no_kwargs.connections["AppDB"].options["timeout_seconds"] == 15.0
 
-        local_olap = cfg.connections["local_olap"]
-        assert local_olap.options["path"] == str((tmp_path / "data" / "olap.duckdb").resolve())
-        assert local_olap.options["pragmas"] == {"threads": 2, "memory_limit": "4GB"}
-
-        edge_db = cfg.connections["edge_db"]
-        assert edge_db.type == "d1"
-        assert isinstance(edge_db.options["api_token"], SecretValue)
-        assert edge_db.options["api_token"].get_secret_value() == "tok_edge_123"
-        assert edge_db.options["retry_mutations"] is True
+        local_db = cfg.connections["local"]
+        assert local_db.type == "sqlite"
+        assert local_db.options["path"] == ":memory:"
+        assert local_db.options["read_only"] is False
 
         fileless = load_connections_config(
             file_path=None,
             base_dir=tmp_path,
             environ={
-                "WEBCOMPY_CONN_ONLY_ENV__TYPE": "duckdb",
+                "WEBCOMPY_CONN_ONLY_ENV__TYPE": "sqlite",
                 "WEBCOMPY_CONN_ONLY_ENV__PATH": ":memory:",
                 "WEBCOMPY_CONN_ONLY_ENV__READ_ONLY": "false",
             },
@@ -216,18 +196,18 @@ class TestConnectionsConfigLoader:
         assert fileless.source_file is None
         assert fileless.connections["only_env"].options["read_only"] is False
 
-    def test_unknown_key_missing_env_and_invalid_name_fail_closed(self, tmp_path: Path) -> None:
+    def test_unknown_key_missing_env_nested_env_and_invalid_name_fail_closed(self, tmp_path: Path) -> None:
         bad_key_toml = tmp_path / "bad_key.toml"
         bad_key_toml.write_text(
-            '[connections.app_db]\ntype = "sql"\nurl = "sqlite+aiosqlite:///:memory:"\npool_recyle = 3300\n',
+            '[connections.app_db]\ntype = "sqlite"\npath = ":memory:"\ntimeot_seconds = 10\n',
             encoding="utf-8",
         )
-        with pytest.raises(ConnectionConfigError, match="pool_recyle"):
+        with pytest.raises(ConnectionConfigError, match="timeot_seconds"):
             load_connections_config(file_path=bad_key_toml, environ={})
 
         missing_env_toml = tmp_path / "missing_env.toml"
         missing_env_toml.write_text(
-            '[connections.app_db]\ntype = "sql"\nurl = "postgresql+asyncpg://u:${UNSET_DB_PASSWORD}@host/db"\n',
+            '[connections.app_db]\ntype = "sqlite"\npath = "${UNSET_DB_PASSWORD}"\n',
             encoding="utf-8",
         )
         with pytest.raises(ConnectionConfigError, match="UNSET_DB_PASSWORD"):
@@ -235,56 +215,66 @@ class TestConnectionsConfigLoader:
 
         bad_name_toml = tmp_path / "bad_name.toml"
         bad_name_toml.write_text(
-            '[connections.app__db]\ntype = "duckdb"\n',
+            '[connections.app__db]\ntype = "sqlite"\n',
             encoding="utf-8",
         )
         with pytest.raises(ConnectionConfigError, match="app__db"):
             load_connections_config(file_path=bad_name_toml, environ={})
 
+        with pytest.raises(ConnectionConfigError, match="expected flat"):
+            load_connections_config(
+                file_path=None,
+                environ={
+                    "WEBCOMPY_CONN_OLAP__TYPE": "sqlite",
+                    "WEBCOMPY_CONN_OLAP__PRAGMAS__JOURNAL_MODE": "WAL",
+                },
+            )
+
         with pytest.raises(ConnectionConfigError, match="Invalid boolean"):
             load_connections_config(
                 file_path=None,
                 environ={
-                    "WEBCOMPY_CONN_OLAP__TYPE": "duckdb",
+                    "WEBCOMPY_CONN_OLAP__TYPE": "sqlite",
                     "WEBCOMPY_CONN_OLAP__READ_ONLY": "maybe",
                 },
             )
 
     @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions check only")
     def test_secret_file_conflict_and_strict_permissions_in_toml(self, tmp_path: Path) -> None:
-        tok_path = tmp_path / "d1.token"
-        tok_path.write_text("my-d1-token\n", encoding="utf-8")
+        tok_path = tmp_path / "api.token"
+        tok_path.write_text("my-secret-token\n", encoding="utf-8")
         tok_path.chmod(0o644)
+
+        custom_schemas = {"custom_http": {"api_token": SecretValue, "endpoint": str}}
 
         strict_toml = tmp_path / "strict.toml"
         strict_toml.write_text(
             "[defaults]\n"
             "strict_permissions = true\n\n"
             "[connections.edge]\n"
-            'type = "d1"\n'
-            'mode = "rest_api"\n'
-            'account_id = "acc"\n'
-            'database_id = "db"\n'
-            'api_token_file = "./d1.token"\n',
+            'type = "custom_http"\n'
+            'endpoint = "https://db.example.com"\n'
+            'api_token_file = "./api.token"\n',
             encoding="utf-8",
         )
         with pytest.raises(ConnectionConfigError, match="0o644"):
-            load_connections_config(file_path=strict_toml, environ={})
+            load_connections_config(file_path=strict_toml, environ={}, schemas=custom_schemas)
 
         tok_path.chmod(0o600)
-        cfg = load_connections_config(file_path=strict_toml, environ={})
-        assert cfg.connections["edge"].options["api_token"].get_secret_value() == "my-d1-token"
+        cfg = load_connections_config(file_path=strict_toml, environ={}, schemas=custom_schemas)
+        assert cfg.connections["edge"].options["api_token"].get_secret_value() == "my-secret-token"
 
         conflict_toml = tmp_path / "conflict.toml"
         conflict_toml.write_text(
-            '[connections.edge]\ntype = "d1"\napi_token = "inline"\napi_token_file = "./d1.token"\n',
+            '[connections.edge]\ntype = "custom_http"\napi_token = "inline"\napi_token_file = "./api.token"\n',
             encoding="utf-8",
         )
         with pytest.raises(ConnectionConfigError, match="api_token"):
-            load_connections_config(file_path=conflict_toml, environ={})
+            load_connections_config(file_path=conflict_toml, environ={}, schemas=custom_schemas)
 
         override_cfg = load_connections_config(
             file_path=strict_toml,
             environ={"WEBCOMPY_CONN_EDGE__API_TOKEN": "env-override-token"},
+            schemas=custom_schemas,
         )
         assert override_cfg.connections["edge"].options["api_token"].get_secret_value() == "env-override-token"

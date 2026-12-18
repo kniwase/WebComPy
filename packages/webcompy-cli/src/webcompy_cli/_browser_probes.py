@@ -46,7 +46,7 @@ PRAGMA_ELIGIBLE = "browser-dualrun: eligible"
 PRAGMA_SKIP = "browser-dualrun: skip"
 
 _BROWSER_ONLY_MODULES = frozenset({"js", "pyscript", "pyodide"})
-_UNMOUNTED_IN_PAGE_MODULES = frozenset({"webcompy_cli", "docs_app"})
+_UNMOUNTED_IN_PAGE_MODULES = frozenset({"webcompy_cli", "webcompy_data_server", "docs_app"})
 _DISQUALIFYING_IMPORT_ROOTS = _BROWSER_ONLY_MODULES | _UNMOUNTED_IN_PAGE_MODULES
 _FAKE_SOURCE_MODULE = "webcompy_testing"
 _FAKE_SYMBOL_PREFIXES = ("Fake", "_")

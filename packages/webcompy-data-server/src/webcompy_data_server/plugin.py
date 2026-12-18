@@ -140,7 +140,6 @@ class DataServerPlugin(ServerPlugin):
         self._environ = environ
         self._registry: ConnectorRegistry = registry if registry is not None else get_default_registry()
         self._rpc_registries: list[ProcedureRegistry] = list(rpc_registries)
-        self._declarative_bindings: list[DeclarativeBinding] = []
         self._verify_on_startup = verify_on_startup
         self.cache_store: ServerCacheStore = ServerCacheStore(
             backend=cache_backend,
@@ -163,7 +162,7 @@ class DataServerPlugin(ServerPlugin):
         return tuple(secrets)
 
     def _collect_bindings(self) -> list[DeclarativeBinding]:
-        bindings = list(self._declarative_bindings)
+        bindings: list[DeclarativeBinding] = []
         seen_ids: set[int] = set()
         for reg in self._rpc_registries:
             reg_id = id(reg)

@@ -410,6 +410,8 @@ class TestClassifyWorkerDependencies:
         [
             "webcompy-data-server",
             "webcompy_data_server",
+            "webcompy-data-server[arrow]",
+            "webcompy-data-server>=0.0.18",
             "webcompy-server",
             "webcompy_server",
             "webcompy-cli",

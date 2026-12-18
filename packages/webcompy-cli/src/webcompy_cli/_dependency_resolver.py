@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import pathlib
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -153,8 +154,12 @@ _SERVER_ONLY_WORKSPACE_PACKAGES: frozenset[str] = frozenset(
 )
 
 
+_PEP508_SPLIT_RE = re.compile(r"[\s\[<>=!~;@]")
+
+
 def _normalize_workspace_name(name: str) -> str:
-    return name.strip().lower().replace("-", "_").replace(".", "_")
+    base = _PEP508_SPLIT_RE.split(name.strip(), maxsplit=1)[0]
+    return base.lower().replace("-", "_").replace(".", "_")
 
 
 def _server_only_error(dep_name: str, config_hint: str) -> str:
@@ -278,7 +283,7 @@ def _resolve_all_transitives(
     _config_hint: str = "WebComPyBuildConfig.dependencies",
 ) -> None:
     all_deps_to_process = list(classified)
-    visited_for_transitive: set[str] = {d.name.replace("-", "_") for d in classified}
+    visited_for_transitive: set[str] = {_normalize_workspace_name(d.name) for d in classified}
 
     while all_deps_to_process:
         dep = all_deps_to_process.pop(0)

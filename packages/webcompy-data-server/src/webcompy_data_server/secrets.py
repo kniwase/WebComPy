@@ -156,9 +156,6 @@ def is_secret_field(field_name: str) -> bool:
     return any(lowered.endswith(suffix) for suffix in _SECRET_FIELD_SUFFIXES)
 
 
-_NON_SECRET_FILE_FIELDS: Final[frozenset[str]] = frozenset({"spcs_token_file"})
-
-
 def secret_field_for_file_field(field_name: str) -> str | None:
     """Return the companion secret field name for a ``*_file`` key, if applicable.
 
@@ -171,7 +168,7 @@ def secret_field_for_file_field(field_name: str) -> str | None:
 
     """
     lowered = field_name.lower()
-    if lowered in _NON_SECRET_FILE_FIELDS or not lowered.endswith("_file"):
+    if not lowered.endswith("_file"):
         return None
     base = lowered[:-5]
     if base and is_secret_field(base):

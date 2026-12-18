@@ -1,4 +1,4 @@
-"""TOML configuration loader, 5-tier precedence resolver, and env-var overrides."""
+"""Minimal optional TOML configuration loader with 3-tier precedence and env-var overrides."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ CONNECTIONS_FILE_ENV: Final[str] = "WEBCOMPY_CONNECTIONS_FILE"
 """Environment variable overriding the ``connections.toml`` discovery path."""
 
 CONN_ENV_PREFIX: Final[str] = "WEBCOMPY_CONN_"
-"""Environment variable prefix for per-connection overrides."""
+"""Environment variable prefix for per-connection flat overrides."""
 
 CacheScope = Literal["global", "user", "none"]
 """Server-side query cache isolation scope."""
@@ -46,7 +46,6 @@ _DEFAULTS_FIELDS: Final[dict[str, type[Any]]] = {
     "default_ttl": float,
     "cache_scope": str,
     "timeout_seconds": float,
-    "max_retries": int,
     "strict_permissions": bool,
 }
 
@@ -56,64 +55,26 @@ _COMMON_CONNECTION_FIELDS: Final[dict[str, type[Any]]] = {
     "default_ttl": float,
     "cache_scope": str,
     "timeout_seconds": float,
-    "max_retries": int,
     "strict_permissions": bool,
-    "external_config_fallback": bool,
 }
 
 _BOOL_TRUE_VALUES: Final[frozenset[str]] = frozenset({"true", "1", "yes", "on"})
 _BOOL_FALSE_VALUES: Final[frozenset[str]] = frozenset({"false", "0", "no", "off"})
 
 _BUILTIN_FALLBACK_SCHEMAS: Final[dict[str, dict[str, type[Any]]]] = {
-    "sql": {
-        "url": str,
-        "read_url": str,
-        "pool_size": int,
-        "max_overflow": int,
-        "pool_recycle": int,
-        "pool_pre_ping": bool,
-        "isolation_level": str,
-        "echo": bool,
-        "connect_args": dict,
-        "chunk_size": int,
-        "password": SecretValue,
-    },
-    "d1": {
-        "mode": str,
-        "account_id": str,
-        "database_id": str,
-        "api_token": SecretValue,
-        "api_base_url": str,
-        "endpoint_url": str,
-        "headers": dict,
-        "retry_mutations": bool,
-        "backoff_base_seconds": float,
-    },
-    "duckdb": {
+    "sqlite": {
         "path": str,
         "read_only": bool,
         "pragmas": dict,
         "max_workers": int,
         "chunk_size": int,
+        "schema_sql": str,
     },
-    "snowflake": {
-        "auth_mode": str,
-        "account": str,
-        "user": str,
-        "role": str,
-        "warehouse": str,
-        "database": str,
-        "schema": str,
-        "host": str,
-        "password": SecretValue,
-        "token": SecretValue,
-        "private_key": SecretValue,
-        "private_key_passphrase": SecretValue,
-        "spcs_token_file": str,
-        "connection_name": str,
+    "dbapi": {
         "max_workers": int,
-        "session_parameters": dict,
+        "chunk_size": int,
     },
+    "async_client": {},
 }
 
 
@@ -125,14 +86,12 @@ class ConnectionsDefaults:
         default_ttl: Default query cache TTL in seconds. Defaults to ``0.0``.
         cache_scope: Default cache scope (``"global"``, ``"user"``, or ``"none"``).
         timeout_seconds: Default per-call timeout in seconds. Defaults to ``30.0``.
-        max_retries: Default retry limit for transient query errors. Defaults to ``0``.
         strict_permissions: Whether overly permissive POSIX secret files fail startup.
 
     Attributes:
         default_ttl: Default query cache TTL in seconds.
         cache_scope: Default cache scope literal.
         timeout_seconds: Default per-call timeout in seconds.
-        max_retries: Default maximum retry count.
         strict_permissions: Strict POSIX permission enforcement flag.
 
     """
@@ -140,7 +99,6 @@ class ConnectionsDefaults:
     default_ttl: float = 0.0
     cache_scope: CacheScope = "user"
     timeout_seconds: float = 30.0
-    max_retries: int = 0
     strict_permissions: bool = False
 
     def __post_init__(self) -> None:
@@ -158,8 +116,6 @@ class ConnectionsDefaults:
             raise ConnectionConfigError(
                 f"timeout_seconds must be a finite positive number, got {self.timeout_seconds!r}"
             )
-        if isinstance(self.max_retries, bool) or self.max_retries < 0:
-            raise ConnectionConfigError(f"max_retries must be a non-negative integer, got {self.max_retries!r}")
 
 
 @dataclass(frozen=True)
@@ -168,7 +124,7 @@ class ConnectionEntryConfig:
 
     Args:
         name: Logical connection name.
-        type: Registered connector type identifier (for example, ``"sql"``).
+        type: Registered connector type identifier (for example, ``"sqlite"``).
         options: Resolved connector options with secrets wrapped in :class:`SecretValue`.
         source_dir: Base directory used to resolve relative paths.
 
@@ -228,8 +184,12 @@ def _validate_connection_name(name: str) -> None:
         )
 
 
-def _expand_env_string(value: str, environ: Mapping[str, str], *, context: str) -> str:
+def _expand_env_string(value: str, environ: Mapping[str, str], *, context: str) -> tuple[str, bool]:
+    interpolated = False
+
     def _replace(match: re.Match[str]) -> str:
+        nonlocal interpolated
+        interpolated = True
         var_name = match.group(1)
         default_val = match.group(2)
         env_val = environ.get(var_name)
@@ -239,17 +199,29 @@ def _expand_env_string(value: str, environ: Mapping[str, str], *, context: str) 
             return default_val
         raise ConnectionConfigError(f"Missing required environment variable '{var_name}' referenced in {context}")
 
-    return _ENV_PLACEHOLDER_RE.sub(_replace, value)
+    return _ENV_PLACEHOLDER_RE.sub(_replace, value), interpolated
 
 
-def _expand_env_value(value: Any, environ: Mapping[str, str], *, context: str) -> Any:
+def _expand_env_value(value: Any, environ: Mapping[str, str], *, context: str) -> tuple[Any, bool]:
     if isinstance(value, str):
         return _expand_env_string(value, environ, context=context)
     if isinstance(value, list):
-        return [_expand_env_value(item, environ, context=context) for item in value]
+        items: list[Any] = []
+        any_interp = False
+        for item in value:
+            expanded, interp = _expand_env_value(item, environ, context=context)
+            items.append(expanded)
+            any_interp = any_interp or interp
+        return items, any_interp
     if isinstance(value, Mapping):
-        return {k: _expand_env_value(v, environ, context=f"{context}.{k}") for k, v in value.items()}
-    return value
+        out: dict[str, Any] = {}
+        any_interp = False
+        for k, v in value.items():
+            expanded, interp = _expand_env_value(v, environ, context=f"{context}.{k}")
+            out[k] = expanded
+            any_interp = any_interp or interp
+        return out, any_interp
+    return value, False
 
 
 def _coerce_env_scalar(raw: str, expected_type: type[Any], *, context: str) -> Any:
@@ -285,13 +257,6 @@ def _coerce_env_scalar(raw: str, expected_type: type[Any], *, context: str) -> A
         return parsed_obj
     if expected_type is SecretValue:
         return SecretValue(raw)
-    return raw
-
-
-def _coerce_nested_env_value(raw: str) -> Any:
-    lowered = raw.strip().lower()
-    if lowered in ("true", "false"):
-        return lowered == "true"
     return raw
 
 
@@ -359,46 +324,28 @@ def _discover_toml_path(
             )
         return candidate.resolve()
 
-    for rel in ("connections.toml", ".webcompy/connections.toml"):
-        candidate = base_dir / rel
-        if candidate.is_file():
-            return candidate.resolve()
+    candidate = base_dir / "connections.toml"
+    if candidate.is_file():
+        return candidate.resolve()
     return None
 
 
-def _parse_env_overrides(environ: Mapping[str, str]) -> dict[str, dict[str, Any]]:
-    overrides: dict[str, dict[str, Any]] = {}
+def _parse_env_overrides(environ: Mapping[str, str]) -> dict[str, dict[str, str]]:
+    overrides: dict[str, dict[str, str]] = {}
     for env_key, env_val in sorted(environ.items()):
         if not env_key.startswith(CONN_ENV_PREFIX):
             continue
         remainder = env_key[len(CONN_ENV_PREFIX) :]
         parts = remainder.split("__")
-        if len(parts) < 2 or any(not p for p in parts):
+        if len(parts) != 2 or any(not p for p in parts):
             raise ConnectionConfigError(
                 f"Malformed connection override environment variable {env_key!r}; "
-                "expected WEBCOMPY_CONN_<NAME>__<FIELD>[__<SUBFIELD>]"
+                "expected flat WEBCOMPY_CONN_<NAME>__<FIELD>"
             )
-        conn_name = parts[0].lower()
-        _validate_connection_name(conn_name)
+        conn_key = parts[0].lower()
+        _validate_connection_name(conn_key)
         field_name = parts[1].lower()
-        entry = overrides.setdefault(conn_name, {})
-        if len(parts) == 2:
-            entry[field_name] = env_val
-        elif len(parts) == 3:
-            sub_name = parts[2].lower()
-            existing = entry.get(field_name)
-            if existing is None:
-                entry[field_name] = {sub_name: env_val}
-            elif isinstance(existing, dict):
-                existing[sub_name] = env_val
-            else:
-                raise ConnectionConfigError(
-                    f"Conflicting scalar and nested environment overrides for connection {conn_name!r} field {field_name!r}"
-                )
-        else:
-            raise ConnectionConfigError(
-                f"Unsupported nesting depth in environment variable {env_key!r}; at most one subfield level is supported"
-            )
+        overrides.setdefault(conn_key, {})[field_name] = env_val
     return overrides
 
 
@@ -487,26 +434,25 @@ def load_connections_config(
     registry: ConnectorRegistry | None = None,
     schemas: Mapping[str, Mapping[str, type[Any]]] | None = None,
 ) -> ConnectionsConfig:
-    """Load and validate connection configurations using 5-tier precedence.
+    """Load and validate connection configurations using 3-tier precedence.
 
-    Discovery order when ``file_path`` is omitted (``...``):
+    Optional discovery order when ``file_path`` is omitted (``...``):
 
     1. ``WEBCOMPY_CONNECTIONS_FILE`` environment variable (empty string disables
        file loading; nonexistent explicit path raises
        :class:`ConnectionConfigError`).
-    2. ``./connections.toml`` relative to ``base_dir``.
-    3. ``./.webcompy/connections.toml`` relative to ``base_dir``.
+    2. ``./connections.toml`` relative to ``base_dir`` (if absent, starts
+       cleanly in programmatic/env-only mode).
 
     Passing ``file_path=None`` disables file discovery completely.
 
     Precedence order from highest to lowest:
 
     1. Explicit Python keyword overrides (``overrides``).
-    2. ``WEBCOMPY_CONN_<NAME>__<FIELD>[__<SUBFIELD>]`` environment variables
+    2. ``WEBCOMPY_CONN_<NAME_UPPER>__<FIELD_UPPER>`` flat environment variables
        (when ``load_env=True``).
-    3. ``[connections.<name>]`` merged over ``[defaults]`` in ``connections.toml``.
-    4. Opt-in external connector configuration (``external_config_fallback=True``).
-    5. Connector schema defaults.
+    3. ``[connections.<name>]`` merged over ``[defaults]`` in ``connections.toml``,
+       falling back to connector schema defaults.
 
     Args:
         file_path: Explicit TOML file path, ``None`` to disable file loading, or
@@ -544,7 +490,10 @@ def load_connections_config(
     toml_path = _discover_toml_path(file_path, base_dir=resolved_base_dir, environ=effective_env_for_discovery)
 
     raw_defaults: dict[str, Any] = {}
+    canonical_names: dict[str, str] = {}
     raw_toml_connections: dict[str, dict[str, Any]] = {}
+    interpolated_toml_fields: dict[str, set[str]] = {}
+
     if toml_path is not None:
         try:
             parsed = tomllib.loads(toml_path.read_text(encoding="utf-8"))
@@ -562,62 +511,84 @@ def load_connections_config(
         for key, raw_val in defaults_table.items():
             if key not in _DEFAULTS_FIELDS:
                 raise ConnectionConfigError(f"Unknown key {key!r} in [defaults] of '{toml_path}'")
-            expanded = _expand_env_value(raw_val, env_map, context=f"defaults.{key}")
-            raw_defaults[key] = _coerce_typed_value(expanded, _DEFAULTS_FIELDS[key], context=f"defaults.{key}")
+            expanded, was_interp = _expand_env_value(raw_val, env_map, context=f"defaults.{key}")
+            if was_interp and isinstance(expanded, str):
+                raw_defaults[key] = _coerce_env_scalar(expanded, _DEFAULTS_FIELDS[key], context=f"defaults.{key}")
+            else:
+                raw_defaults[key] = _coerce_typed_value(expanded, _DEFAULTS_FIELDS[key], context=f"defaults.{key}")
 
         conns_table = parsed.get("connections", {})
         if not isinstance(conns_table, dict):
             raise ConnectionConfigError(f"[connections] in '{toml_path}' must be a TOML table")
         for conn_name, entry_table in conns_table.items():
             _validate_connection_name(conn_name)
+            lower_key = conn_name.lower()
+            if lower_key in canonical_names and canonical_names[lower_key] != conn_name:
+                raise ConnectionConfigError(
+                    f"Case-colliding connection names {canonical_names[lower_key]!r} and {conn_name!r} in '{toml_path}'"
+                )
+            canonical_names[lower_key] = conn_name
             if not isinstance(entry_table, dict):
                 raise ConnectionConfigError(f"[connections.{conn_name}] in '{toml_path}' must be a TOML table")
-            expanded_entry = {
-                k: _expand_env_value(v, env_map, context=f"connections.{conn_name}.{k}") for k, v in entry_table.items()
-            }
+            expanded_entry: dict[str, Any] = {}
+            interp_keys: set[str] = set()
+            for k, v in entry_table.items():
+                expanded, was_interp = _expand_env_value(v, env_map, context=f"connections.{conn_name}.{k}")
+                expanded_entry[k] = expanded
+                if was_interp:
+                    interp_keys.add(k)
             _check_tier_secret_file_conflicts(expanded_entry, conn_name=conn_name, tier_label="connections.toml")
-            raw_toml_connections[conn_name] = expanded_entry
+            raw_toml_connections[lower_key] = expanded_entry
+            interpolated_toml_fields[lower_key] = interp_keys
 
     defaults = ConnectionsDefaults(
         default_ttl=cast("float", raw_defaults.get("default_ttl", 0.0)),
         cache_scope=cast("CacheScope", raw_defaults.get("cache_scope", "user")),
         timeout_seconds=cast("float", raw_defaults.get("timeout_seconds", 30.0)),
-        max_retries=cast("int", raw_defaults.get("max_retries", 0)),
         strict_permissions=cast("bool", raw_defaults.get("strict_permissions", False)),
     )
 
     env_overrides = _parse_env_overrides(env_map) if load_env else {}
-    for conn_name, env_fields in env_overrides.items():
-        _check_tier_secret_file_conflicts(env_fields, conn_name=conn_name, tier_label="environment")
+    for lower_key, env_fields in env_overrides.items():
+        display_name = canonical_names.get(lower_key, lower_key)
+        _check_tier_secret_file_conflicts(env_fields, conn_name=display_name, tier_label="environment")
 
     kwarg_overrides: dict[str, dict[str, Any]] = {}
     if overrides:
+        seen_kw_lower: dict[str, str] = {}
         for conn_name, kw_fields in overrides.items():
             _validate_connection_name(conn_name)
+            lower_key = conn_name.lower()
+            if lower_key in seen_kw_lower and seen_kw_lower[lower_key] != conn_name:
+                raise ConnectionConfigError(
+                    f"Case-colliding connection override names {seen_kw_lower[lower_key]!r} and {conn_name!r}"
+                )
+            seen_kw_lower[lower_key] = conn_name
+            canonical_names.setdefault(lower_key, conn_name)
             kw_dict = dict(kw_fields)
             _check_tier_secret_file_conflicts(kw_dict, conn_name=conn_name, tier_label="kwargs")
-            kwarg_overrides[conn_name] = kw_dict
+            kwarg_overrides[lower_key] = kw_dict
 
-    all_names = sorted(set(raw_toml_connections) | set(env_overrides) | set(kwarg_overrides))
+    all_lower_keys = sorted(set(raw_toml_connections) | set(env_overrides) | set(kwarg_overrides))
     toml_anchor_dir = toml_path.parent if toml_path is not None else resolved_base_dir
     resolved_connections: dict[str, ConnectionEntryConfig] = {}
 
-    for conn_name in all_names:
+    for lower_key in all_lower_keys:
+        conn_name = canonical_names.get(lower_key, lower_key)
         merged: dict[str, Any] = {
             "default_ttl": defaults.default_ttl,
             "cache_scope": defaults.cache_scope,
             "timeout_seconds": defaults.timeout_seconds,
-            "max_retries": defaults.max_retries,
             "strict_permissions": defaults.strict_permissions,
         }
         sources: dict[str, str] = dict.fromkeys(merged, "defaults")
 
-        if conn_name in raw_toml_connections:
-            _merge_tier(merged, sources, raw_toml_connections[conn_name], tier_label="toml")
-        if conn_name in env_overrides:
-            _merge_tier(merged, sources, env_overrides[conn_name], tier_label="env")
-        if conn_name in kwarg_overrides:
-            _merge_tier(merged, sources, kwarg_overrides[conn_name], tier_label="kwargs")
+        if lower_key in raw_toml_connections:
+            _merge_tier(merged, sources, raw_toml_connections[lower_key], tier_label="toml")
+        if lower_key in env_overrides:
+            _merge_tier(merged, sources, env_overrides[lower_key], tier_label="env")
+        if lower_key in kwarg_overrides:
+            _merge_tier(merged, sources, kwarg_overrides[lower_key], tier_label="kwargs")
 
         conn_type = merged.get("type")
         if not isinstance(conn_type, str) or not conn_type.strip():
@@ -638,6 +609,7 @@ def load_connections_config(
                     f"Unknown configuration key {key!r} for connection {conn_name!r} (type={conn_type!r})"
                 )
 
+        interp_keys = interpolated_toml_fields.get(lower_key, set())
         typed_options: dict[str, Any] = {}
         for key, value in merged.items():
             if key == "type":
@@ -647,17 +619,9 @@ def load_connections_config(
             context = f"connections.{conn_name}.{key}"
 
             if source_tier == "env":
-                if isinstance(value, dict):
-                    if expected_type is not dict:
-                        raise ConnectionConfigError(
-                            f"Nested environment override is not valid for non-mapping field {context}"
-                        )
-                    coerced_dict: dict[str, Any] = {}
-                    for sub_k, sub_v in value.items():
-                        coerced_dict[sub_k] = _coerce_nested_env_value(sub_v) if isinstance(sub_v, str) else sub_v
-                    coerced_val: Any = coerced_dict
-                else:
-                    coerced_val = _coerce_env_scalar(str(value), expected_type, context=context)
+                coerced_val = _coerce_env_scalar(str(value), expected_type, context=context)
+            elif source_tier == "toml" and key in interp_keys and isinstance(value, str):
+                coerced_val = _coerce_env_scalar(value, expected_type, context=context)
             else:
                 coerced_val = _coerce_typed_value(value, expected_type, context=context)
 
@@ -699,7 +663,7 @@ def load_connections_config(
             name=conn_name,
             type=conn_type,
             options=typed_options,
-            source_dir=toml_anchor_dir if conn_name in raw_toml_connections else resolved_base_dir,
+            source_dir=toml_anchor_dir if lower_key in raw_toml_connections else resolved_base_dir,
         )
 
     return ConnectionsConfig(

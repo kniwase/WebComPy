@@ -207,6 +207,49 @@ class TestFailClosedServerCacheStore:
         with pytest.raises(ConnectionConfigError, match="cache_scope='global'"):
             FakeConnection(name="req", scope="request", cache_scope="global")
 
+    @pytest.mark.asyncio
+    async def test_singleflight_request_scoped_cancellation_cleans_up_without_leak(self) -> None:
+        store = ServerCacheStore(principal_resolver=lambda ctx: ctx.headers.get("x-user-id"))
+        conn = FakeConnection(name="req_sf", scope="request", default_ttl=60.0, cache_scope="user")
+        contract = QueryContract("req.slow", EmptyParams, int)
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _slow_fetch() -> int:
+            await conn.acquire_client()
+            started.set()
+            await release.wait()
+            return 99
+
+        async with test_rpc_context(headers={"x-user-id": "alice"}):
+            t1 = asyncio.create_task(store.get_or_execute(conn, contract, EmptyParams(), _slow_fetch))
+            await started.wait()
+            t1.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await t1
+            await asyncio.sleep(0)
+
+        assert conn.request_opens == 1
+        assert conn.request_closes == 1
+
+        started.clear()
+        release.clear()
+
+        async with test_rpc_context(headers={"x-user-id": "alice"}):
+            t2 = asyncio.create_task(store.get_or_execute(conn, contract, EmptyParams(), _slow_fetch))
+            await started.wait()
+            t3 = asyncio.create_task(store.get_or_execute(conn, contract, EmptyParams(), _slow_fetch))
+            await asyncio.sleep(0)
+            t2.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await t2
+            release.set()
+            assert await t3 == 99
+
+        assert conn.request_opens == 2
+        assert conn.request_closes == 2
+
 
 class TestDataServerPluginAsgiWcpbAndTestingDoubles:
     @pytest.mark.asyncio

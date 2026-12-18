@@ -16,10 +16,9 @@ CONNECTOR_ENTRY_POINT_GROUP: Final[str] = "webcompy_data.connectors"
 """Python packaging entry-point group name for third-party database connectors."""
 
 _BUILTIN_CONNECTOR_PATHS: Final[dict[str, str]] = {
-    "sql": "webcompy_data_server.connectors.sql:SQLConnection",
-    "d1": "webcompy_data_server.connectors.d1:D1Connection",
-    "duckdb": "webcompy_data_server.connectors.duckdb:DuckDBConnection",
-    "snowflake": "webcompy_data_server.connectors.snowflake:SnowflakeConnection",
+    "sqlite": "webcompy_data_server.dbapi:SQLiteConnection",
+    "dbapi": "webcompy_data_server.dbapi:DBAPIConnection",
+    "async_client": "webcompy_data_server.async_client:AsyncClientConnection",
 }
 
 
@@ -37,9 +36,9 @@ def _load_dotted_class(spec: str) -> type[BaseConnection[Any]]:
 class ConnectorRegistry:
     """Registry mapping connector type names to :class:`BaseConnection` subclasses.
 
-    Built-in connectors (``"sql"``, ``"d1"``, ``"duckdb"``, ``"snowflake"``) are
+    Built-in connectors (``"sqlite"``, ``"dbapi"``, ``"async_client"``) are
     registered by lazy dotted import path so importing ``webcompy_data_server``
-    does not load optional third-party database drivers. Third-party connectors
+    does not load optional third-party libraries. Third-party connectors
     are discovered lazily via ``importlib.metadata.entry_points`` under the
     ``webcompy_data.connectors`` group or registered programmatically.
 

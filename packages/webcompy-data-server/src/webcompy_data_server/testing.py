@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from webcompy.di import inject
+from webcompy.di import InjectionError, inject
 from webcompy.rpc._context import RpcRequestContext
 from webcompy.rpc._registry import ProcedureRegistry
 from webcompy_data.types import ArrowTableBytes
@@ -49,7 +49,7 @@ class RecordedCall:
 def _snapshot_request_headers() -> dict[str, str]:
     try:
         ctx = inject(RpcRequestContext)
-    except LookupError:
+    except (LookupError, InjectionError):
         return {}
     return dict(ctx.headers) if isinstance(ctx, RpcRequestContext) else {}
 
