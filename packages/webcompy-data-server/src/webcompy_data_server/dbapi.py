@@ -302,6 +302,11 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
             strict_permissions=strict_permissions,
         )
 
+    @property
+    def uses_request_exit_stack(self) -> bool:
+        """Return ``True`` when ``scope="request"`` or ``borrow`` is configured."""
+        return self.scope == "request" or self._borrow is not None
+
     def _ensure_executor(self) -> concurrent.futures.ThreadPoolExecutor:
         if self._closed:
             raise ConnectionConfigError(f"DBAPIConnection {self.name!r} is closed")

@@ -3842,6 +3842,15 @@ Stream PEP 249 query results off-loop via duck-typed Arrow batches or `fetchmany
 
 **Yields:** Any: Streamed `webcompy_data.ArrowTableBytes` batches or chunks coerced to `chunk_type`.
 
+**`uses_request_exit_stack`** (property)
+
+```python
+@property
+def uses_request_exit_stack(self) -> bool
+```
+
+Return `True` when `scope="request"` or `borrow` is configured.
+
 ### DBAPIConnectionProto
 
 ```python

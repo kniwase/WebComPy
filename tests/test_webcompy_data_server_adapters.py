@@ -232,6 +232,72 @@ class TestDBAPIConnectionAndSQLiteConnection:
             await req_db.close()
 
     @pytest.mark.asyncio
+    async def test_borrow_singleton_singleflight_cancellation_preserves_borrowed_conn(self) -> None:
+        borrowed = 0
+        returned = 0
+        entered = asyncio.Event()
+        proceed = asyncio.Event()
+        mock_conn = _MockArrowConn()
+
+        @contextlib.contextmanager
+        def _borrow_pool() -> Iterator[Any]:
+            nonlocal borrowed, returned
+            borrowed += 1
+            try:
+                yield mock_conn
+            finally:
+                returned += 1
+
+        pool_db = DBAPIConnection(
+            name="borrow_sf",
+            borrow=_borrow_pool,
+            scope="singleton",
+            default_ttl=60.0,
+            cache_scope="user",
+        )
+        assert pool_db.uses_request_exit_stack is True
+
+        plugin = create_test_data_plugin(
+            connections={"borrow_sf": pool_db},
+            principal_resolver=lambda ctx: ctx.headers.get("x-user"),
+        )
+        runner = ServerPluginRunner([plugin])
+        await runner.startup()
+        try:
+            contract = QueryContract("borrow.slow", EmptyParams, str)
+
+            async def _fetch() -> str:
+                conn = await pool_db.acquire_client()
+                assert conn is mock_conn
+                entered.set()
+                await proceed.wait()
+                assert returned == 0
+                return "ok"
+
+            async def _req1() -> str:
+                async with test_rpc_context(headers={"x-user": "u1"}, parent_scope=runner.server_scope):
+                    return await plugin.cache_store.get_or_execute(pool_db, contract, EmptyParams(), _fetch)
+
+            async def _req2() -> str:
+                async with test_rpc_context(headers={"x-user": "u1"}, parent_scope=runner.server_scope):
+                    return await plugin.cache_store.get_or_execute(pool_db, contract, EmptyParams(), _fetch)
+
+            t1 = asyncio.create_task(_req1())
+            await entered.wait()
+            t2 = asyncio.create_task(_req2())
+            await asyncio.sleep(0)
+            t1.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await t1
+            assert returned == 0
+            proceed.set()
+            assert await t2 == "ok"
+            assert borrowed == 1
+            assert returned == 1
+        finally:
+            await runner.shutdown()
+
+    @pytest.mark.asyncio
     async def test_duck_typed_arrow_ipc_over_wcpb_and_transparent_passthrough(self) -> None:
         mock_conn = _MockArrowConn()
         assert isinstance(mock_conn, DBAPIConnectionProto)
