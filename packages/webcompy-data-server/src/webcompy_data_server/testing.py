@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
-import dataclasses
 import inspect
-import sqlite3
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -13,10 +10,10 @@ from typing import Any
 from webcompy.di import InjectionError, inject
 from webcompy.rpc._context import RpcRequestContext
 from webcompy.rpc._registry import ProcedureRegistry
-from webcompy_data.types import ArrowTableBytes
 from webcompy_data_server.cache import PrincipalResolver, ServerCacheBackend
 from webcompy_data_server.config import CacheScope, ConnectionScope
-from webcompy_data_server.connection import BaseConnection, coerce_rows_to_result_type
+from webcompy_data_server.connection import BaseConnection
+from webcompy_data_server.dbapi import SQLiteConnection
 from webcompy_data_server.plugin import DataServerPlugin
 from webcompy_data_server.registry import ConnectorRegistry
 
@@ -286,31 +283,13 @@ class FakeConnection(BaseConnection["FakeConnection"]):
                 yield chunk
 
 
-def _rows_to_arrow_bytes(columns: Sequence[str], rows: Sequence[Sequence[Any]]) -> ArrowTableBytes:
-    try:
-        import pyarrow as pa
-    except ImportError as err:
-        raise ImportError(
-            'pyarrow is required for ArrowTableBytes output; install via pip install "webcompy-data-server[arrow]"'
-        ) from err
-    col_data: dict[str, list[Any]] = {col: [] for col in columns}
-    for row in rows:
-        for col, val in zip(columns, row, strict=False):
-            col_data[col].append(val)
-    table = pa.table(col_data)
-    return ArrowTableBytes.from_pyarrow(table)
-
-
-class InMemorySQLiteConnection(BaseConnection[sqlite3.Connection]):
-    """Async stdlib ``sqlite3`` in-memory :class:`BaseConnection` for Layer 1 and Layer 2 tests.
-
-    Supports named ``:param`` SQL queries, transactional mutations, chunked
-    streaming queries, and optional ``ArrowTableBytes`` output when ``pyarrow``
-    is installed.
+class InMemorySQLiteConnection(SQLiteConnection):
+    """In-memory preset of :class:`SQLiteConnection` for Layer 1 and Layer 2 server tests.
 
     Args:
         name: Logical connection name. Defaults to ``"default"``.
         schema_sql: Optional SQL DDL/seed script executed on :meth:`open`.
+        pragmas: Optional validated SQLite pragmas.
         scope: Connection lifecycle scope. Defaults to ``"singleton"``.
         default_ttl: Default query cache TTL in seconds. Defaults to ``0.0``.
         cache_scope: Default cache scope. Defaults to ``"user"``.
@@ -325,6 +304,7 @@ class InMemorySQLiteConnection(BaseConnection[sqlite3.Connection]):
         *,
         name: str = "default",
         schema_sql: str = "",
+        pragmas: Mapping[str, Any] | None = None,
         scope: ConnectionScope = "singleton",
         default_ttl: float = 0.0,
         cache_scope: CacheScope = "user",
@@ -332,175 +312,15 @@ class InMemorySQLiteConnection(BaseConnection[sqlite3.Connection]):
     ) -> None:
         super().__init__(
             name=name,
+            path=":memory:",
+            read_only=False,
+            pragmas=pragmas,
+            schema_sql=schema_sql,
             scope=scope,
             default_ttl=default_ttl,
             cache_scope=cache_scope,
             timeout_seconds=timeout_seconds,
         )
-        self._schema_sql = schema_sql
-        self._conn: sqlite3.Connection | None = None
-        self._lock = asyncio.Lock()
-
-    def _ensure_conn(self) -> sqlite3.Connection:
-        if self._conn is None:
-            conn = sqlite3.connect(":memory:", check_same_thread=False)
-            if self._schema_sql.strip():
-                conn.executescript(self._schema_sql)
-                conn.commit()
-            self._conn = conn
-        return self._conn
-
-    async def open(self) -> None:
-        """Open the in-memory SQLite database and apply ``schema_sql``."""
-        async with self._lock:
-            self._ensure_conn()
-
-    async def close(self) -> None:
-        """Close the in-memory SQLite connection."""
-        async with self._lock:
-            if self._conn is not None:
-                self._conn.close()
-                self._conn = None
-
-    async def healthcheck(self) -> bool:
-        """Verify the in-memory SQLite database responds to ``SELECT 1``.
-
-        Returns:
-            ``True`` when ``SELECT 1`` succeeds.
-
-        """
-        async with self._lock:
-            conn = self._ensure_conn()
-            cur = conn.execute("SELECT 1")
-            row = cur.fetchone()
-            return bool(row and row[0] == 1)
-
-    async def _get_singleton_client(self) -> sqlite3.Connection:
-        async with self._lock:
-            return self._ensure_conn()
-
-    async def execute_query_sql(
-        self,
-        sql: str,
-        params: Mapping[str, Any],
-        result_type: Any,
-        *,
-        row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], Any] | None = None,
-        **kwargs: Any,
-    ) -> Any:
-        """Execute a named ``:param`` SQL query against in-memory SQLite.
-
-        Args:
-            sql: Parameterized SQL query string.
-            params: Named parameter mapping.
-            result_type: Declared contract result type.
-            row_factory: Optional custom row converter.
-            **kwargs: Unused connector options.
-
-        Returns:
-            Query result coerced to ``result_type``.
-
-        """
-        async with self._lock:
-            conn = self._ensure_conn()
-            cur = conn.execute(sql, dict(params))
-            columns = [desc[0] for desc in (cur.description or ())]
-            rows = cur.fetchall()
-        if row_factory is not None:
-            return row_factory(columns, rows)
-        if result_type is ArrowTableBytes:
-            return _rows_to_arrow_bytes(columns, rows)
-        return coerce_rows_to_result_type(columns, rows, result_type)
-
-    def _run_mutation_sync(
-        self, conn: sqlite3.Connection, sql: str, params: dict[str, Any]
-    ) -> tuple[list[str], list[tuple[Any, ...]], int]:
-        try:
-            cur = conn.execute(sql, params)
-            columns = [desc[0] for desc in (cur.description or ())]
-            rows = cur.fetchall() if columns else []
-            rowcount = cur.rowcount
-            conn.commit()
-            return columns, rows, rowcount
-        except Exception:
-            conn.rollback()
-            raise
-
-    async def execute_mutation_sql(
-        self,
-        sql: str,
-        params: Mapping[str, Any],
-        result_type: Any,
-        *,
-        row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], Any] | None = None,
-        **kwargs: Any,
-    ) -> Any:
-        """Execute a transactional named ``:param`` SQL mutation against in-memory SQLite.
-
-        Args:
-            sql: Parameterized SQL statement.
-            params: Named parameter mapping.
-            result_type: Declared contract result type.
-            row_factory: Optional custom row converter.
-            **kwargs: Unused connector options.
-
-        Returns:
-            Mutation result coerced to ``result_type`` (or ``rowcount`` for ``int``).
-
-        """
-        async with self._lock:
-            conn = self._ensure_conn()
-            columns, rows, rowcount = self._run_mutation_sync(conn, sql, dict(params))
-        if row_factory is not None:
-            return row_factory(columns, rows)
-        if not columns:
-            if result_type is int:
-                return int(rowcount)
-            if result_type is type(None) or result_type is None:
-                return None
-            if dataclasses.is_dataclass(result_type) and isinstance(result_type, type):
-                fields = dataclasses.fields(result_type)
-                if len(fields) == 1:
-                    ctor: Any = result_type
-                    return ctor(rowcount)
-            return rowcount
-        return coerce_rows_to_result_type(columns, rows, result_type)
-
-    async def stream_query_sql(
-        self,
-        sql: str,
-        params: Mapping[str, Any],
-        chunk_type: Any,
-        *,
-        chunk_size: int | None = None,
-        **kwargs: Any,
-    ) -> AsyncIterator[Any]:
-        """Stream rows from in-memory SQLite in fixed-size chunks.
-
-        Args:
-            sql: Parameterized SQL query string.
-            params: Named parameter mapping.
-            chunk_type: Declared contract chunk type.
-            chunk_size: Rows per chunk. Defaults to ``100``.
-            **kwargs: Unused connector options.
-
-        Yields:
-            Any: Streamed chunks coerced to ``chunk_type``.
-
-        """
-        batch_size = max(1, chunk_size or 100)
-        async with self._lock:
-            conn = self._ensure_conn()
-            cur = conn.execute(sql, dict(params))
-            columns = [desc[0] for desc in (cur.description or ())]
-            all_rows = cur.fetchall()
-
-        for offset in range(0, len(all_rows), batch_size):
-            batch = all_rows[offset : offset + batch_size]
-            if chunk_type is ArrowTableBytes:
-                yield _rows_to_arrow_bytes(columns, batch)
-            else:
-                yield coerce_rows_to_result_type(columns, batch, chunk_type)
 
 
 def create_test_data_plugin(

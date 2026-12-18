@@ -22,9 +22,9 @@
 
 ## 4. Universal PEP 249 `DBAPIConnection` & `AsyncClientConnection` (`dbapi.py`, `async_client.py`)
 
-- [ ] 4.1 Implement `DBAPIConnectionProto`, `DBAPICursorProto`, `DBAPIConnection` (`type = "dbapi"`), and stdlib `SQLiteConnection` (`type = "sqlite"`) in `dbapi.py` supporting `factory` or pool `borrow` context managers, bounded `ThreadPoolExecutor` off-loop execution, transparent SQL/param passthrough, `cursor.description` row/dataclass mapping, commit/rollback on `bind_mutation`, `fetchmany(chunk_size)` streaming, and duck-typed Arrow IPC (`fetch_arrow_table` / `fetch_arrow_all` / `fetch_record_batch` / `fetch_arrow_batches` → `ArrowTableBytes` with lazy `pyarrow` import).
-- [ ] 4.2 Implement `AsyncClientConnection[TClient]` (`type = "async_client"`) in `async_client.py` supporting `open_fn`, `close_fn`, `healthcheck_fn`, and optional per-request `request_scope_fn(client, ctx, exit_stack)` bound to `AsyncExitStack`.
-- [ ] 4.3 Add unit and integration tests for `DBAPIConnection` / `SQLiteConnection` (factory, pool `borrow`, commit/rollback, chunk streaming, mock Arrow cursor → `WCPB` `ArrowTableBytes`, missing `pyarrow` error message) and `AsyncClientConnection` (async pool startup/shutdown, per-request `AsyncExitStack` teardown, `ServerCacheStore`, error sanitization).
+- [x] 4.1 Implement `DBAPIConnectionProto`, `DBAPICursorProto`, `DBAPIConnection` (`type = "dbapi"`), and stdlib `SQLiteConnection` (`type = "sqlite"`) in `dbapi.py` supporting `factory` or pool `borrow` context managers, bounded `ThreadPoolExecutor` off-loop execution, transparent SQL/param passthrough, `cursor.description` row/dataclass mapping, commit/rollback on `bind_mutation`, `fetchmany(chunk_size)` streaming, and duck-typed Arrow IPC (`fetch_arrow_table` / `fetch_arrow_all` / `fetch_record_batch` / `fetch_arrow_batches` → `ArrowTableBytes` with lazy `pyarrow` import).
+- [x] 4.2 Implement `AsyncClientConnection[TClient]` (`type = "async_client"`) in `async_client.py` supporting `open_fn`, `close_fn`, `healthcheck_fn`, and optional per-request `request_scope_fn(client, ctx, exit_stack)` bound to `AsyncExitStack`.
+- [x] 4.3 Add unit and integration tests for `DBAPIConnection` / `SQLiteConnection` (factory, pool `borrow`, commit/rollback, chunk streaming, mock Arrow cursor → `WCPB` `ArrowTableBytes`, missing `pyarrow` error message) and `AsyncClientConnection` (async pool startup/shutdown, per-request `AsyncExitStack` teardown, `ServerCacheStore`, error sanitization).
 
 ## 5. Documentation, Spec Index Sync & Quality Verification
 
