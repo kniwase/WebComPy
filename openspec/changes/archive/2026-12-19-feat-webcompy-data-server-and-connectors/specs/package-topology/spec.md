@@ -2,7 +2,7 @@
 
 ### Requirement: The workspace shall contain all published packages
 
-The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core), `webcompy-server` (server-side rendering and RPC), `webcompy-cli` (command-line and build tools), `webcompy-testing` (test utilities), `webcompy-data` (pure-Python data contracts, SWR cache, and `SqliteWorkerConnection`), and `webcompy-data-server` (CPython server configuration, cache, and database connectors), all using `{ workspace = true }` sources.
+The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core), `webcompy-server` (server-side rendering and RPC), `webcompy-cli` (command-line and build tools), `webcompy-testing` (test utilities), `webcompy-data` (pure-Python data contracts, SWR cache, and `SqliteWorkerConnection`), and `webcompy-data-server` (CPython server data glue, caching, and PEP 249 / async client adapters), all using `{ workspace = true }` sources.
 
 #### Scenario: Workspace structure discovery
 
@@ -40,11 +40,11 @@ The uv workspace under `packages/` SHALL contain `webcompy` (browser-facing core
 
 ## ADDED Requirements
 
-### Requirement: webcompy-data-server package SHALL depend on lockstep core, server, and data packages with optional driver extras
+### Requirement: webcompy-data-server package SHALL depend only on lockstep core, server, and data packages with an optional arrow extra
 
-`packages/webcompy-data-server` SHALL declare only lockstep `webcompy`, `webcompy-server`, and `webcompy-data` in base `[project].dependencies` and isolate database drivers under `[project.optional-dependencies]` extras (`sql`, `d1`, `duckdb`, `snowflake`, `arrow`, and `all`).
+`packages/webcompy-data-server` SHALL declare only lockstep `webcompy`, `webcompy-server`, and `webcompy-data` in base `[project].dependencies` with zero third-party database driver dependencies, exposing only `[project.optional-dependencies]` extra `arrow = ["pyarrow>=17.0"]`.
 
-#### Scenario: Base webcompy-data-server install pulls zero database C drivers
+#### Scenario: Base webcompy-data-server install pulls zero third-party database drivers
 
 - **WHEN** a user runs `pip install webcompy-data-server` without extras
-- **THEN** `webcompy`, `webcompy-server` (including `httpx` and `starlette`), and `webcompy-data` SHALL be installed while `sqlalchemy`, `duckdb`, `snowflake-connector-python`, and `pyarrow` SHALL NOT be installed unless requested via extras
+- **THEN** `webcompy`, `webcompy-server`, and `webcompy-data` SHALL be installed while `sqlalchemy`, `duckdb`, `snowflake-connector-python`, and `pyarrow` SHALL NOT be installed

@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import pathlib
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -143,6 +144,33 @@ def _resolve_transitive_deps_local(package_name: str) -> set[str]:
     return result
 
 
+_SERVER_ONLY_WORKSPACE_PACKAGES: frozenset[str] = frozenset(
+    {
+        "webcompy_server",
+        "webcompy_cli",
+        "webcompy_testing",
+        "webcompy_data_server",
+    }
+)
+
+
+_PEP508_SPLIT_RE = re.compile(r"[\s\[<>=!~;@]")
+
+
+def _normalize_workspace_name(name: str) -> str:
+    base = _PEP508_SPLIT_RE.split(name.strip(), maxsplit=1)[0]
+    return base.lower().replace("-", "_").replace(".", "_")
+
+
+def _server_only_error(dep_name: str, config_hint: str) -> str:
+    dist_name = _normalize_workspace_name(dep_name).replace("_", "-")
+    return (
+        f"Package '{dep_name}' ({dist_name}) is a server-only CPython package and cannot be bundled "
+        f"into browser or Web Worker environments ({config_hint}). "
+        "Use 'webcompy-data' in browser/worker dependencies instead."
+    )
+
+
 def classify_dependencies(
     dependencies: list[str],
     pyodide_lock: dict,
@@ -155,7 +183,10 @@ def classify_dependencies(
     seen: dict[str, ClassifiedDependency] = {}
 
     for dep_name in dependencies:
-        norm_name = dep_name.replace("-", "_")
+        norm_name = _normalize_workspace_name(dep_name)
+        if norm_name in _SERVER_ONLY_WORKSPACE_PACKAGES:
+            errors.append(_server_only_error(dep_name, _config_hint))
+            continue
         if norm_name in seen:
             continue
         pkg_info = pyodide_lock.get("packages", {}).get(dep_name)
@@ -252,7 +283,7 @@ def _resolve_all_transitives(
     _config_hint: str = "WebComPyBuildConfig.dependencies",
 ) -> None:
     all_deps_to_process = list(classified)
-    visited_for_transitive: set[str] = {d.name.replace("-", "_") for d in classified}
+    visited_for_transitive: set[str] = {_normalize_workspace_name(d.name) for d in classified}
 
     while all_deps_to_process:
         dep = all_deps_to_process.pop(0)
@@ -267,7 +298,12 @@ def _resolve_all_transitives(
                     transitive_names.append(lt)
 
         for trans_name in transitive_names:
-            trans_norm = trans_name.replace("-", "_")
+            trans_norm = _normalize_workspace_name(trans_name)
+            if trans_norm in _SERVER_ONLY_WORKSPACE_PACKAGES:
+                if trans_norm not in visited_for_transitive:
+                    visited_for_transitive.add(trans_norm)
+                    errors.append(_server_only_error(trans_name, _config_hint))
+                continue
             if trans_norm in seen:
                 continue
             if trans_norm in visited_for_transitive:

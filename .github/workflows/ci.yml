@@ -94,7 +94,7 @@ jobs:
         run: python3 scripts/changelog_section.py "${{ steps.version-check.outputs.version }}" --strict >/dev/null
       - name: Build and smoke-test all distributions
         run: |
-          for p in webcompy webcompy-server webcompy-cli webcompy-testing webcompy-data; do
+          for p in webcompy webcompy-server webcompy-cli webcompy-testing webcompy-data webcompy-data-server; do
             uv build --package "$p" --out-dir "dist/$p"
           done
           python3 scripts/verify_built_distributions.py --version "${{ steps.version-check.outputs.version }}" --dist-dir dist
@@ -178,7 +178,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Run pydoclint
         run: |
-          uv run pydoclint packages/webcompy/src/webcompy packages/webcompy-server/src/webcompy_server packages/webcompy-cli/src/webcompy_cli packages/webcompy-testing/src/webcompy_testing packages/webcompy-data/src/webcompy_data 2>&1 | tee ci-lint-pydoclint.log
+          uv run pydoclint packages/webcompy/src/webcompy packages/webcompy-server/src/webcompy_server packages/webcompy-cli/src/webcompy_cli packages/webcompy-testing/src/webcompy_testing packages/webcompy-data/src/webcompy_data packages/webcompy-data-server/src/webcompy_data_server 2>&1 | tee ci-lint-pydoclint.log
           exit "${PIPESTATUS[0]}"
       - name: Check browser test import invariant
         run: |
@@ -244,7 +244,7 @@ jobs:
           uv-sync-args: --all-groups
       - name: Run unit tests
         run: |
-          uv run python -m pytest tests/ --tb=short --cov=webcompy --cov=webcompy_server --cov=webcompy_cli --cov=webcompy_testing --cov=webcompy_data --cov-report=xml --cov-report=term-missing 2>&1 | tee ci-test-results.log
+          uv run python -m pytest tests/ --tb=short --cov=webcompy --cov=webcompy_server --cov=webcompy_cli --cov=webcompy_testing --cov=webcompy_data --cov=webcompy_data_server --cov-report=xml --cov-report=term-missing 2>&1 | tee ci-test-results.log
           exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@v4
         if: always()

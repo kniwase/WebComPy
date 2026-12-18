@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from webcompy_cli._dependency_resolver import (
     PackageKind,
     _classify_from_pyodide_lock,
@@ -402,3 +404,32 @@ class TestClassifyWorkerDependencies:
         _, errors, _ = classify_worker_dependencies({"analytics": ["nonexistent_worker_pkg_xyz"]}, lock)
         assert len(errors) == 1
         assert "[worker 'analytics']" in errors[0]
+
+    @pytest.mark.parametrize(
+        "server_pkg",
+        [
+            "webcompy-data-server",
+            "webcompy_data_server",
+            "webcompy-data-server[arrow]",
+            "webcompy-data-server>=0.0.18",
+            "webcompy-server",
+            "webcompy_server",
+            "webcompy-cli",
+            "webcompy_testing",
+        ],
+    )
+    def test_server_only_workspace_packages_rejected_in_browser_and_worker(self, server_pkg: str):
+        from webcompy_cli._dependency_resolver import classify_worker_dependencies
+
+        lock = {"packages": {}}
+        classified, errors, _ = classify_dependencies([server_pkg], lock)
+        assert classified == []
+        assert len(errors) == 1
+        assert "server-only CPython package" in errors[0]
+        assert "webcompy-data" in errors[0]
+
+        w_classified, w_errors, _ = classify_worker_dependencies({"db": [server_pkg]}, lock)
+        assert w_classified == {"db": []}
+        assert len(w_errors) == 1
+        assert "[worker 'db']" in w_errors[0]
+        assert "webcompy-data" in w_errors[0]
