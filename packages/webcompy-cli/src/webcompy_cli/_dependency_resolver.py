@@ -300,7 +300,9 @@ def _resolve_all_transitives(
         for trans_name in transitive_names:
             trans_norm = _normalize_workspace_name(trans_name)
             if trans_norm in _SERVER_ONLY_WORKSPACE_PACKAGES:
-                errors.append(_server_only_error(trans_name, _config_hint))
+                if trans_norm not in visited_for_transitive:
+                    visited_for_transitive.add(trans_norm)
+                    errors.append(_server_only_error(trans_name, _config_hint))
                 continue
             if trans_norm in seen:
                 continue

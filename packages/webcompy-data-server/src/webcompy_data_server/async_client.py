@@ -60,6 +60,10 @@ class AsyncClientConnection(BaseConnection[TClient], Generic[TClient]):
         timeout_seconds: Per-call timeout in seconds. Defaults to ``30.0``.
         strict_permissions: Strict POSIX secret-file permission flag.
 
+    Attributes:
+        client: Initialized base async client handle (available after
+            :meth:`open`).
+
     Raises:
         ConnectionConfigError: If ``open_fn`` is not callable or base
             connection invariants fail.
@@ -101,6 +105,11 @@ class AsyncClientConnection(BaseConnection[TClient], Generic[TClient]):
             timeout_seconds=timeout_seconds,
             strict_permissions=strict_permissions,
         )
+
+    @property
+    def uses_request_exit_stack(self) -> bool:
+        """Return ``True`` when ``scope="request"`` or ``request_scope_fn`` is configured."""
+        return self.scope == "request" or self._request_scope_fn is not None
 
     @property
     def client(self) -> TClient:

@@ -203,11 +203,14 @@ def sanitize_error_message(message: str, secrets: Iterable[SecretValue | str] = 
 
     """
     result = redact_dsn(message)
+    candidates: set[str] = set()
     for item in secrets:
         raw = item.get_secret_value() if isinstance(item, SecretValue) else item
         text = raw.decode("utf-8", errors="ignore") if isinstance(raw, bytes) else raw
         if text:
-            result = result.replace(text, _MASK)
+            candidates.add(text)
+    for text in sorted(candidates, key=len, reverse=True):
+        result = result.replace(text, _MASK)
     return result
 
 

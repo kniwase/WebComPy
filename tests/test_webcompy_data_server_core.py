@@ -250,6 +250,62 @@ class TestFailClosedServerCacheStore:
         assert conn.request_opens == 2
         assert conn.request_closes == 2
 
+    @pytest.mark.asyncio
+    async def test_singleflight_survives_request1_scope_disposal_and_skips_stale_write_on_invalidate(self) -> None:
+        conn = FakeConnection(name="req_sf2", scope="request", default_ttl=60.0, cache_scope="user")
+        plugin = create_test_data_plugin(
+            connections={"req_sf2": conn},
+            principal_resolver=lambda ctx: ctx.headers.get("x-user-id"),
+        )
+        runner = ServerPluginRunner([plugin])
+        await runner.startup()
+        try:
+            store = plugin.cache_store
+            contract = QueryContract("req.multi", EmptyParams, int, tags=("multi",))
+
+            entered = asyncio.Event()
+            proceed = asyncio.Event()
+            calls = 0
+
+            async def _fetch() -> int:
+                nonlocal calls
+                calls += 1
+                await conn.acquire_client()
+                entered.set()
+                await proceed.wait()
+                assert inject_connection("req_sf2") is conn
+                return calls
+
+            async def _run_req1() -> int:
+                async with test_rpc_context(headers={"x-user-id": "alice"}, parent_scope=runner.server_scope):
+                    return await store.get_or_execute(conn, contract, EmptyParams(), _fetch)
+
+            async def _run_req2() -> int:
+                async with test_rpc_context(headers={"x-user-id": "alice"}, parent_scope=runner.server_scope):
+                    return await store.get_or_execute(conn, contract, EmptyParams(), _fetch)
+
+            t1 = asyncio.create_task(_run_req1())
+            await entered.wait()
+            t2 = asyncio.create_task(_run_req2())
+            await asyncio.sleep(0)
+
+            t1.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await t1
+
+            store.invalidate(tags=("multi",))
+            proceed.set()
+            assert await t2 == 1
+            assert conn.request_opens == 1
+            assert conn.request_closes == 1
+
+            async with test_rpc_context(headers={"x-user-id": "alice"}, parent_scope=runner.server_scope):
+                proceed.set()
+                fresh = await store.get_or_execute(conn, contract, EmptyParams(), _fetch)
+                assert fresh == 2
+        finally:
+            await runner.shutdown()
+
 
 class TestDataServerPluginAsgiWcpbAndTestingDoubles:
     @pytest.mark.asyncio

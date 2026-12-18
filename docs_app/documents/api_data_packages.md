@@ -1,6 +1,6 @@
 ---
 title: Data Packages API
-description: API reference for webcompy_data declarative contracts, DataSource DI, SWR cache, SqliteWorkerConnection, table sync, and testing harnesses.
+description: API reference for webcompy_data client contracts, DataSource DI, SWR cache, local SQLite sync, and webcompy_data_server Pure Glue configuration, caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection.
 ---
 
 # Data Packages API
@@ -2082,6 +2082,7 @@ Bind a `webcompy_data.QueryContract` onto `registry` backed by this connection.
 **Raises:**
 
 - `TypeError`: If `contract` is not a `webcompy_data.QueryContract`.
+- `ConnectionConfigError`: If `cache_scope` is invalid or forbidden on this connection.
 
 **`bind_streaming_query`** (method)
 
@@ -2249,6 +2250,17 @@ Stream results of a SQL query string for `bind_streaming_query`.
 **Raises:**
 
 - `NotImplementedError`: If the connector does not implement SQL streaming.
+
+**`uses_request_exit_stack`** (property)
+
+```python
+@property
+def uses_request_exit_stack(self) -> bool
+```
+
+Return whether this connection registers per-request cleanup on `AsyncExitStack`.
+
+**Returns:** `True` when `scope == "request"` or a subclass attaches cleanup callbacks to the active request `AsyncExitStack`.
 
 **`validate_cache_scope`** (method)
 
@@ -3429,7 +3441,23 @@ Enforces strict principal partitioning when `cache_scope == "user"` (the default
 - `principal_resolver`: Optional callable mapping `RpcRequestContext` to an authenticated principal key string (or `None`).
 - `clock`: Optional monotonic clock function returning seconds as `float`.
 
+**Attributes:**
+
+- `principal_resolver`: Configured principal resolver callable, or `None`.
+
 #### Members
+
+**`bind_server_scope`** (method)
+
+```python
+def bind_server_scope(self, scope: DIScope | None) -> None
+```
+
+Associate the long-lived server `DIScope` used to parent singleflight task scopes.
+
+**Args:**
+
+- `scope`: Application-owned server `webcompy.di.DIScope`, or `None` to detach on shutdown.
 
 **`clear`** (method)
 
@@ -3545,6 +3573,10 @@ Integrates libraries such as `SQLAlchemy AsyncEngine`, `asyncpg`, `psycopg.Async
 - `timeout_seconds`: Per-call timeout in seconds. Defaults to `30.0`.
 - `strict_permissions`: Strict POSIX secret-file permission flag.
 
+**Attributes:**
+
+- `client`: Initialized base async client handle (available after `open`).
+
 **Raises:**
 
 - `ConnectionConfigError`: If `open_fn` is not callable or base connection invariants fail.
@@ -3601,6 +3633,15 @@ async def open(self) -> None
 ```
 
 Initialize the wrapped async client via `open_fn`.
+
+**`uses_request_exit_stack`** (property)
+
+```python
+@property
+def uses_request_exit_stack(self) -> bool
+```
+
+Return `True` when `scope="request"` or `request_scope_fn` is configured.
 
 ### AsyncCloseFn
 
@@ -3765,7 +3806,7 @@ async def healthcheck(self) -> bool
 
 Execute `SELECT 1` off-loop to verify database reachability.
 
-**Returns:** `True` when `SELECT 1` succeeds.
+**Returns:** `True` when `SELECT 1` succeeds (or when a context-dependent request factory cannot be instantiated outside a request).
 
 **`open`** (async_method)
 
@@ -3978,6 +4019,12 @@ Thin stdlib `sqlite3` preset of `DBAPIConnection` (`type = "sqlite"`).
 - `cache_scope`: Default query cache scope. Defaults to `"user"`.
 - `timeout_seconds`: Per-call timeout in seconds. Defaults to `30.0`.
 - `strict_permissions`: Strict POSIX secret-file permission flag.
+
+**Attributes:**
+
+- `path`: Configured SQLite database file path or `":memory:"`.
+- `read_only`: Whether the database is opened in read-only mode.
+- `pragmas`: Validated mapping of SQLite `PRAGMA` settings.
 
 ## Data Testing Harnesses & Server Doubles
 

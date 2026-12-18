@@ -1561,9 +1561,10 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/api/data-packages": {
-        "description": "API reference for webcompy_data declarative contracts, "
-        "DataSource DI, SWR cache, SqliteWorkerConnection, table sync, "
-        "and testing harnesses.",
+        "description": "API reference for webcompy_data client contracts, DataSource DI, "
+        "SWR cache, local SQLite sync, and webcompy_data_server Pure Glue "
+        "configuration, caching, DataServerPlugin, PEP 249 "
+        "DBAPIConnection, and AsyncClientConnection.",
         "headings": (
             "Contracts, DataSource DI, SWR Cache & Local SQLite Sync",
             "ArrowTableBytes",

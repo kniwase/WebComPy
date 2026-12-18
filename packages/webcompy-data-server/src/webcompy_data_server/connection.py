@@ -319,6 +319,17 @@ class BaseConnection(ABC, Generic[TClient]):
         """
         return self.scope == "request"
 
+    @property
+    def uses_request_exit_stack(self) -> bool:
+        """Return whether this connection registers per-request cleanup on ``AsyncExitStack``.
+
+        Returns:
+            ``True`` when ``scope == "request"`` or a subclass attaches cleanup
+            callbacks to the active request ``AsyncExitStack``.
+
+        """
+        return self.scope == "request"
+
     def validate_cache_scope(self, cache_scope: CacheScope | None, *, context: str = "") -> None:
         """Validate that ``cache_scope`` is permitted for this connection.
 
@@ -661,11 +672,22 @@ class BaseConnection(ABC, Generic[TClient]):
 
         Raises:
             TypeError: If ``contract`` is not a :class:`~webcompy_data.QueryContract`.
+            ConnectionConfigError: If ``cache_scope`` is invalid or forbidden on
+                this connection.
 
         """
         if not isinstance(contract, QueryContract):
             raise TypeError(f"Expected QueryContract, got {type(contract).__name__}")
-        self.validate_cache_scope(cache_scope, context=contract.name)
+        if cache_scope is not None:
+            if cache_scope not in _VALID_CACHE_SCOPES:
+                raise ConnectionConfigError(
+                    f"Invalid cache_scope {cache_scope!r} for connection {self.name!r} ({contract.name})"
+                )
+            if cache_scope == "global" and self.requires_user_scoped_cache:
+                raise ConnectionConfigError(
+                    f"Connection {self.name!r} forbids cache_scope='global' because it requires per-user isolation "
+                    f"({contract.name})"
+                )
 
         def _register(target: str | Callable[[TClient, P], R | Awaitable[R]]) -> Any:
             async def _rpc_handler(params: P) -> R:

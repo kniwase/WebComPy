@@ -79,6 +79,7 @@ class CacheEntry:
 @dataclass(slots=True)
 class _InFlightEntry:
     task: asyncio.Task[Any]
+    tags: tuple[str, ...]
     waiters: int = 0
 
 
@@ -253,6 +254,9 @@ class ServerCacheStore:
             to an authenticated principal key string (or ``None``).
         clock: Optional monotonic clock function returning seconds as ``float``.
 
+    Attributes:
+        principal_resolver: Configured principal resolver callable, or ``None``.
+
     """
 
     def __init__(
@@ -266,6 +270,18 @@ class ServerCacheStore:
         self._principal_resolver = principal_resolver
         self._clock: Callable[[], float] = clock if clock is not None else time.monotonic
         self._inflight: dict[ServerCacheKey, _InFlightEntry] = {}
+        self._server_scope: DIScope | None = None
+        self._epoch: int = 0
+
+    def bind_server_scope(self, scope: DIScope | None) -> None:
+        """Associate the long-lived server ``DIScope`` used to parent singleflight task scopes.
+
+        Args:
+            scope: Application-owned server :class:`~webcompy.di.DIScope`, or
+                ``None`` to detach on shutdown.
+
+        """
+        self._server_scope = scope
 
     @property
     def principal_resolver(self) -> PrincipalResolver | None:
@@ -356,12 +372,30 @@ class ServerCacheStore:
         entry = self._inflight.get(key)
         if entry is None or entry.task.done():
             tags = tuple(dict.fromkeys((*contract.tags, *extra_tags)))
-            isolate_stack = conn.scope == "request" or conn.requires_user_scoped_cache
-            parent_scope = _active_di_scope.get() if isolate_stack else None
+            isolate_stack = conn.scope == "request" or conn.requires_user_scoped_cache or conn.uses_request_exit_stack
+            start_epoch = self._epoch
+
+            def _build_task_scope() -> DIScope:
+                if self._server_scope is not None:
+                    return self._server_scope.create_child()
+                active = _active_di_scope.get(None)
+                scope = DIScope()
+                if active is not None:
+                    chain: list[DIScope] = []
+                    cur: DIScope | None = active
+                    while cur is not None:
+                        chain.append(cur)
+                        cur = getattr(cur, "_parent", None)
+                    for ancestor in reversed(chain):
+                        for prov_key, prov_val in getattr(ancestor, "_providers", {}).items():
+                            if prov_key is contextlib.AsyncExitStack:
+                                continue
+                            scope.provide(prov_key, prov_val)
+                return scope
 
             async def _run() -> R:
                 if isolate_stack:
-                    task_scope = parent_scope.create_child() if parent_scope is not None else DIScope()
+                    task_scope = _build_task_scope()
                     task_stack = contextlib.AsyncExitStack()
                     task_scope.provide(contextlib.AsyncExitStack, task_stack)
                     if req_ctx is not None:
@@ -377,14 +411,15 @@ class ServerCacheStore:
                             task_scope.dispose()
                 else:
                     value = await fetcher()
-                self._backend.set(
-                    key,
-                    CacheEntry(value=value, expires_at=self._clock() + effective_ttl, tags=tags),
-                )
+                if self._epoch == start_epoch:
+                    self._backend.set(
+                        key,
+                        CacheEntry(value=value, expires_at=self._clock() + effective_ttl, tags=tags),
+                    )
                 return value
 
             task = asyncio.create_task(_run())
-            entry = _InFlightEntry(task=task, waiters=0)
+            entry = _InFlightEntry(task=task, tags=tags, waiters=0)
             self._inflight[key] = entry
 
             def _cleanup(done_task: asyncio.Task[Any]) -> None:
@@ -422,10 +457,24 @@ class ServerCacheStore:
             Number of invalidated entries.
 
         """
-        return self._backend.invalidate(tags=tags, contracts=contracts, conn_name=conn_name)
+        tag_set = set(tags)
+        contract_set = set(contracts)
+        if tag_set or contract_set or conn_name is not None:
+            self._epoch += 1
+            for inflight_key, inflight_entry in list(self._inflight.items()):
+                if conn_name is not None and inflight_key.conn_name != conn_name:
+                    continue
+                if (
+                    (tag_set and any(t in tag_set for t in inflight_entry.tags))
+                    or (contract_set and inflight_key.contract_name in contract_set)
+                    or (not tag_set and not contract_set and conn_name is not None)
+                ):
+                    self._inflight.pop(inflight_key, None)
+        return self._backend.invalidate(tags=tag_set, contracts=contract_set, conn_name=conn_name)
 
     def clear(self) -> None:
         """Clear all cached entries and cancel tracked in-flight tasks."""
+        self._epoch += 1
         for entry in list(self._inflight.values()):
             if not entry.task.done():
                 entry.task.cancel()

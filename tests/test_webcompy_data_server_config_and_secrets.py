@@ -58,9 +58,10 @@ class TestSecretValueAndRedaction:
         assert "s3cr3t" not in redacted
 
         msg = f"Connection failed for {dsn} using token tok_live_999"
-        sanitized = sanitize_error_message(msg, secrets=[SecretValue("tok_live_999")])
+        sanitized = sanitize_error_message(msg, secrets=[SecretValue("tok"), SecretValue("tok_live_999")])
         assert "s3cr3t" not in sanitized
         assert "tok_live_999" not in sanitized
+        assert "_live_999" not in sanitized
         assert "postgresql+asyncpg://app:***@db.internal:5432/prod" in sanitized
 
     def test_is_secret_field_classification(self) -> None:
@@ -188,12 +189,13 @@ class TestConnectionsConfigLoader:
             file_path=None,
             base_dir=tmp_path,
             environ={
-                "WEBCOMPY_CONN_ONLY_ENV__TYPE": "sqlite",
+                "WEBCOMPY_CONN_ONLY_ENV__TYPE": "SQLITE",
                 "WEBCOMPY_CONN_ONLY_ENV__PATH": ":memory:",
                 "WEBCOMPY_CONN_ONLY_ENV__READ_ONLY": "false",
             },
         )
         assert fileless.source_file is None
+        assert fileless.connections["only_env"].type == "sqlite"
         assert fileless.connections["only_env"].options["read_only"] is False
 
     def test_unknown_key_missing_env_nested_env_and_invalid_name_fail_closed(self, tmp_path: Path) -> None:

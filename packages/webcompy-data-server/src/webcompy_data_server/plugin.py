@@ -159,6 +159,11 @@ class DataServerPlugin(ServerPlugin):
         secrets: list[SecretValue] = []
         for conn in self._connections.values():
             secrets.extend(conn.collect_secrets())
+        if self.config is not None:
+            for entry in self.config.connections.values():
+                for val in entry.options.values():
+                    if isinstance(val, SecretValue):
+                        secrets.append(val)
         return tuple(secrets)
 
     def _collect_bindings(self) -> list[DeclarativeBinding]:
@@ -296,8 +301,7 @@ class DataServerPlugin(ServerPlugin):
         opened: list[BaseConnection[Any]] = []
         try:
             for conn in built_connections.values():
-                if conn.scope == "singleton":
-                    await conn.open()
+                await conn.open()
                 opened.append(conn)
                 if self._verify_on_startup:
                     healthy = await conn.healthcheck()
@@ -364,6 +368,7 @@ class DataServerPlugin(ServerPlugin):
 
         self._connections = built_connections
         self._startup_order = opened
+        self.cache_store.bind_server_scope(scope)
         scope.provide(DATA_CONNECTIONS_KEY, self._connections)
         scope.provide(SERVER_CACHE_STORE_KEY, self.cache_store)
 
@@ -381,6 +386,7 @@ class DataServerPlugin(ServerPlugin):
                 _logger.exception("Failed closing connection %r during shutdown", conn.name)
         self._startup_order.clear()
         self._connections.clear()
+        self.cache_store.bind_server_scope(None)
         self.cache_store.clear()
 
     def get_server_rpc_middlewares(self) -> Sequence[ServerRpcMiddleware]:

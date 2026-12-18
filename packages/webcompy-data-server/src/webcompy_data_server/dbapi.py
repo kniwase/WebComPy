@@ -432,11 +432,54 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
     async def healthcheck(self) -> bool:
         """Execute ``SELECT 1`` off-loop to verify database reachability.
 
+        When ``scope="request"`` and no request ``AsyncExitStack`` is active
+        (for example, during ``DataServerPlugin`` startup with
+        ``verify_on_startup=True``), executes a self-contained ping using
+        ``borrow()`` or a temporary zero-argument ``factory()`` connection.
+
         Returns:
-            ``True`` when ``SELECT 1`` succeeds.
+            ``True`` when ``SELECT 1`` succeeds (or when a context-dependent
+            request factory cannot be instantiated outside a request).
 
         """
-        leased = await self._maybe_acquire_request_conn()
+        leased: DBAPIConnectionProto | None = None
+        ephemeral_request_ping = False
+        if self.scope == "request":
+            try:
+                inject(contextlib.AsyncExitStack)
+            except (LookupError, InjectionError):
+                ephemeral_request_ping = True
+            else:
+                leased = await self.acquire_client()
+
+        if ephemeral_request_ping:
+            if self._factory is not None and self._factory_takes_ctx:
+                self._ensure_executor()
+                return True
+
+            def _ping_ephemeral() -> bool:
+                if self._borrow is not None:
+                    with self._borrow() as conn:
+                        cur = conn.cursor()
+                        try:
+                            cur.execute("SELECT 1")
+                            row = cur.fetchone()
+                            return bool(row and row[0] == 1)
+                        finally:
+                            cur.close()
+                conn = self._invoke_factory_sync(None)
+                try:
+                    cur = conn.cursor()
+                    try:
+                        cur.execute("SELECT 1")
+                        row = cur.fetchone()
+                        return bool(row and row[0] == 1)
+                    finally:
+                        cur.close()
+                finally:
+                    conn.close()
+
+            return bool(await self._run_off_loop(_ping_ephemeral))
 
         def _ping() -> bool:
             with self._checkout_sync(leased) as conn:
@@ -629,17 +672,19 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
 
                 while True:
 
-                    def _next_singleton_rows() -> Sequence[Sequence[Any]]:
+                    def _next_singleton_chunk() -> Any:
                         with self._conn_lock:
-                            return cur.fetchmany(size)
+                            batch_rows = cur.fetchmany(size)
+                        if not batch_rows:
+                            return None
+                        if chunk_type is ArrowTableBytes:
+                            return _rows_to_arrow_bytes(columns, batch_rows)
+                        return coerce_rows_to_result_type(columns, batch_rows, chunk_type)
 
-                    batch_rows = await self._run_off_loop(_next_singleton_rows)
-                    if not batch_rows:
+                    chunk_val = await self._run_off_loop(_next_singleton_chunk)
+                    if chunk_val is None:
                         break
-                    if chunk_type is ArrowTableBytes:
-                        yield _rows_to_arrow_bytes(columns, batch_rows)
-                    else:
-                        yield coerce_rows_to_result_type(columns, batch_rows, chunk_type)
+                    yield chunk_val
             finally:
 
                 def _close_singleton_cur() -> None:
@@ -649,17 +694,21 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
                 await self._run_cleanup_off_loop(_close_singleton_cur)
             return
 
+        stream_lock = threading.Lock()
+
         def _open_stream() -> tuple[Any, Any, list[str], Any | None, AbstractContextManager[Any]]:
             cm = self._checkout_sync(leased)
             conn = cm.__enter__()
-            cur = conn.cursor()
+            cur: Any = None
             try:
+                cur = conn.cursor()
                 _execute_cursor(cur, sql, param_arg)
                 arrow_iter = _open_duck_typed_arrow_batches(cur, size) if chunk_type is ArrowTableBytes else None
                 columns = _cursor_columns(cur)
             except BaseException:
-                with contextlib.suppress(Exception):
-                    cur.close()
+                if cur is not None:
+                    with contextlib.suppress(Exception):
+                        cur.close()
                 cm.__exit__(None, None, None)
                 raise
             return conn, cur, columns, arrow_iter, cm
@@ -670,15 +719,16 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
                 while True:
 
                     def _next_arrow() -> ArrowTableBytes | None:
-                        try:
-                            batch = (
-                                arrow_iter.read_next_batch()
-                                if hasattr(arrow_iter, "read_next_batch")
-                                else next(arrow_iter)
-                            )
-                        except StopIteration:
-                            return None
-                        return _table_or_batch_to_arrow_bytes(batch)
+                        with stream_lock:
+                            try:
+                                batch = (
+                                    arrow_iter.read_next_batch()
+                                    if hasattr(arrow_iter, "read_next_batch")
+                                    else next(arrow_iter)
+                                )
+                            except StopIteration:
+                                return None
+                            return _table_or_batch_to_arrow_bytes(batch)
 
                     chunk = await self._run_off_loop(_next_arrow)
                     if chunk is None:
@@ -687,20 +737,28 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
                 return
 
             while True:
-                batch_rows = await self._run_off_loop(lambda: cur.fetchmany(size))
-                if not batch_rows:
+
+                def _next_stream_chunk() -> Any:
+                    with stream_lock:
+                        batch_rows = cur.fetchmany(size)
+                    if not batch_rows:
+                        return None
+                    if chunk_type is ArrowTableBytes:
+                        return _rows_to_arrow_bytes(columns, batch_rows)
+                    return coerce_rows_to_result_type(columns, batch_rows, chunk_type)
+
+                chunk_val = await self._run_off_loop(_next_stream_chunk)
+                if chunk_val is None:
                     break
-                if chunk_type is ArrowTableBytes:
-                    yield _rows_to_arrow_bytes(columns, batch_rows)
-                else:
-                    yield coerce_rows_to_result_type(columns, batch_rows, chunk_type)
+                yield chunk_val
         finally:
 
             def _close_stream() -> None:
-                try:
-                    cur.close()
-                finally:
-                    cm.__exit__(None, None, None)
+                with stream_lock:
+                    try:
+                        cur.close()
+                    finally:
+                        cm.__exit__(None, None, None)
 
             await self._run_cleanup_off_loop(_close_stream)
 
@@ -723,6 +781,11 @@ class SQLiteConnection(DBAPIConnection):
         cache_scope: Default query cache scope. Defaults to ``"user"``.
         timeout_seconds: Per-call timeout in seconds. Defaults to ``30.0``.
         strict_permissions: Strict POSIX secret-file permission flag.
+
+    Attributes:
+        path: Configured SQLite database file path or ``":memory:"``.
+        read_only: Whether the database is opened in read-only mode.
+        pragmas: Validated mapping of SQLite ``PRAGMA`` settings.
 
     """
 
@@ -764,7 +827,7 @@ class SQLiteConnection(DBAPIConnection):
                 uri = self.path if self.path.startswith("file:") else f"file:{self.path}?mode=ro"
                 conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
             else:
-                conn = sqlite3.connect(self.path, check_same_thread=False)
+                conn = sqlite3.connect(self.path, uri=self.path.startswith("file:"), check_same_thread=False)
             try:
                 if self.read_only:
                     conn.execute("PRAGMA query_only = ON")

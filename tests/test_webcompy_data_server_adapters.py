@@ -343,6 +343,24 @@ class TestDBAPIConnectionAndSQLiteConnection:
         with pytest.raises(ConnectionConfigError, match="pragma"):
             SQLiteConnection(name="bad_pragma", pragmas={"journal_mode; DROP TABLE x": "WAL"})
 
+        uri_conn = SQLiteConnection(
+            name="uri_mem",
+            path="file:wcp_shared_uri_test?mode=memory&cache=shared",
+            read_only=False,
+        )
+        await uri_conn.open()
+        try:
+            assert await uri_conn.healthcheck() is True
+            assert not (Path.cwd() / "file:wcp_shared_uri_test?mode=memory&cache=shared").exists()
+        finally:
+            await uri_conn.close()
+
+        req_sqlite = SQLiteConnection(name="req_sqlite", path=":memory:", scope="request", cache_scope="user")
+        req_plugin = create_test_data_plugin(connections={"req_sqlite": req_sqlite}, verify_on_startup=True)
+        req_runner = ServerPluginRunner([req_plugin])
+        await req_runner.startup()
+        await req_runner.shutdown()
+
     def test_dbapi_constructor_validation_and_zero_optional_imports(self) -> None:
         with pytest.raises(ConnectionConfigError, match="exactly one"):
             DBAPIConnection(name="neither")
@@ -478,3 +496,80 @@ class TestAsyncClientConnection:
         assert events[-1] == "pool_closed"
         assert events.count("enter:acme") == events.count("exit:acme")
         assert events.count("enter:acme") >= 3
+
+    @pytest.mark.asyncio
+    async def test_request_scoped_async_client_opens_without_verify_and_singleflight_isolates_stack(self) -> None:
+        opened = 0
+        exited = 0
+        entered_event = asyncio.Event()
+        proceed_event = asyncio.Event()
+
+        async def _open() -> str:
+            nonlocal opened
+            opened += 1
+            return "base-pool"
+
+        async def _scope(
+            base: str,
+            _ctx: RpcRequestContext,
+            stack: contextlib.AsyncExitStack,
+        ) -> str:
+            async def _cleanup() -> None:
+                nonlocal exited
+                exited += 1
+
+            stack.push_async_callback(_cleanup)
+            return f"{base}:scoped"
+
+        conn = AsyncClientConnection(
+            open_fn=_open,
+            request_scope_fn=_scope,
+            scope="singleton",
+            default_ttl=60.0,
+            cache_scope="user",
+        )
+        req_conn = AsyncClientConnection(
+            open_fn=_open,
+            request_scope_fn=_scope,
+            scope="request",
+            cache_scope="user",
+        )
+        assert conn.uses_request_exit_stack is True
+        plugin = create_test_data_plugin(
+            connections={"singleton_scoped": conn, "req_scoped": req_conn},
+            principal_resolver=lambda ctx: ctx.headers.get("x-user"),
+            verify_on_startup=False,
+        )
+        runner = ServerPluginRunner([plugin])
+        await runner.startup()
+        try:
+            assert opened == 2
+            contract = QueryContract("scoped.q", EmptyParams, str)
+
+            async def _fetch() -> str:
+                client = await conn.acquire_client()
+                entered_event.set()
+                await proceed_event.wait()
+                return client
+
+            async def _c1() -> str:
+                async with test_rpc_context(headers={"x-user": "u1"}, parent_scope=runner.server_scope):
+                    return await plugin.cache_store.get_or_execute(conn, contract, EmptyParams(), _fetch)
+
+            async def _c2() -> str:
+                async with test_rpc_context(headers={"x-user": "u1"}, parent_scope=runner.server_scope):
+                    return await plugin.cache_store.get_or_execute(conn, contract, EmptyParams(), _fetch)
+
+            t1 = asyncio.create_task(_c1())
+            await entered_event.wait()
+            t2 = asyncio.create_task(_c2())
+            await asyncio.sleep(0)
+            t1.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await t1
+            assert exited == 0
+            proceed_event.set()
+            assert await t2 == "base-pool:scoped"
+            assert exited == 1
+        finally:
+            await runner.shutdown()

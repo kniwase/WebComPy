@@ -593,7 +593,7 @@ def load_connections_config(
         conn_type = merged.get("type")
         if not isinstance(conn_type, str) or not conn_type.strip():
             raise ConnectionConfigError(f"Connection {conn_name!r} is missing required 'type' field")
-        conn_type = conn_type.strip()
+        conn_type = conn_type.strip().lower()
 
         connector_schema = _resolve_schema_for_type(conn_type, registry=registry, schemas=schemas)
         allowed_fields: dict[str, type[Any]] = dict(_COMMON_CONNECTION_FIELDS)
