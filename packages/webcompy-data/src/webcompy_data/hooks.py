@@ -739,7 +739,9 @@ def use_table_sync(
     Pulls datasets from ``server_source`` into ``local_source`` via
     :class:`~webcompy_data.SyncEngine`, flushes local durability, and
     invalidates declared cache tags. Cancels pending updates cleanly on
-    component destruction.
+    component destruction. Create at most one ``use_table_sync`` handle per
+    dataset per screen: serialization is per engine, so handles for the same
+    dataset from separate calls are not coordinated with each other.
 
     Args:
         spec: :class:`~webcompy_data.TableSyncSpec` describing the dataset sync.
@@ -768,21 +770,43 @@ def use_table_sync(
     last_batches_sig: Signal[int] = Signal(0)
     disposed = False
 
+    active_runs = 0
+    last_settled_state = AsyncState.PENDING
+    last_settled_error: Exception | None = None
+
     async def _run_sync() -> SyncRunResult | None:
+        nonlocal active_runs, last_settled_state, last_settled_error
         if disposed:
             return None
+        active_runs += 1
         state_sig.value = AsyncState.LOADING
         error_sig.value = None
         try:
             res = await engine.sync(spec, is_cancelled=lambda: disposed)
-        except Exception as err:
-            if not disposed:
-                error_sig.value = err
-                state_sig.value = AsyncState.ERROR
+        except asyncio.CancelledError:
+            active_runs -= 1
+            if not disposed and active_runs == 0:
+                state_sig.value = last_settled_state
+                error_sig.value = last_settled_error
             raise
-        if not disposed:
-            cursor_sig.value = res.cursor
-            last_batches_sig.value = res.batches_applied
+        except Exception as err:
+            active_runs -= 1
+            if not disposed:
+                last_settled_state = AsyncState.ERROR
+                last_settled_error = err
+                if active_runs == 0:
+                    error_sig.value = err
+                    state_sig.value = AsyncState.ERROR
+            raise
+        active_runs -= 1
+        if disposed:
+            return None
+        cursor_sig.value = res.cursor
+        last_batches_sig.value = res.batches_applied
+        last_settled_state = AsyncState.SUCCESS
+        last_settled_error = None
+        if active_runs == 0:
+            error_sig.value = None
             state_sig.value = AsyncState.SUCCESS
         return res
 

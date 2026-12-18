@@ -22,6 +22,11 @@ P = TypeVar("P")
 R = TypeVar("R")
 
 
+def _retrieve_task_exception(task: asyncio.Task[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
+
+
 def _canonicalize_value(value: Any) -> Any:
     if isinstance(value, (bytes, bytearray, memoryview)):
         digest = hashlib.sha256(bytes(value)).hexdigest()
@@ -292,7 +297,12 @@ class ClientQueryCache:
         if notify:
             upd_listeners = tuple(self._update_subscribers.get(key, ()))
             for listener in upd_listeners:
-                listener()
+                try:
+                    listener()
+                except Exception as err:
+                    warnings.warn(
+                        f"webcompy_data: cache update subscriber raised: {err!r}", RuntimeWarning, stacklevel=2
+                    )
         return entry
 
     def set_query_data(
@@ -394,6 +404,7 @@ class ClientQueryCache:
                         finally:
                             waiter_count[0] -= 1
                             if waiter_count[0] <= 0 and not existing_task.done():
+                                existing_task.add_done_callback(_retrieve_task_exception)
                                 existing_task.cancel()
                     try:
                         await asyncio.shield(existing_task)
@@ -491,6 +502,7 @@ class ClientQueryCache:
         finally:
             waiter_count[0] -= 1
             if waiter_count[0] <= 0 and not task.done():
+                task.add_done_callback(_retrieve_task_exception)
                 task.cancel()
 
     def invalidate(
@@ -545,7 +557,10 @@ class ClientQueryCache:
                 entry.invalidated = True
             listeners = tuple(self._subscribers.get(key, ()))
             for listener in listeners:
-                listener()
+                try:
+                    listener()
+                except Exception as err:
+                    warnings.warn(f"webcompy_data: cache subscriber raised: {err!r}", RuntimeWarning, stacklevel=2)
 
         self.gc()
         return len(matched)

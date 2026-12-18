@@ -1036,3 +1036,89 @@ class TestCacheAndHooks:
                 assert client_ds.query_calls == []
                 assert client_holder["q"].data.value == expected
                 assert client_holder["q"].state.value == AsyncState.SUCCESS
+
+    def test_cache_subscriber_exceptions_are_isolated(self) -> None:
+        import warnings as warnings_mod
+
+        from webcompy_data import ClientQueryCache
+
+        cache = ClientQueryCache()
+        key = cache.make_key(LIST_ORDERS, OrderFilter("open"))
+        calls: list[str] = []
+
+        def _bad() -> None:
+            raise ValueError("listener boom")
+
+        def _good() -> None:
+            calls.append("good")
+
+        def _bad_update() -> None:
+            raise KeyError("update boom")
+
+        def _good_update() -> None:
+            calls.append("good-update")
+
+        cache.subscribe(key, _bad)
+        cache.subscribe(key, _good)
+        cache.subscribe(key, lambda: None, on_update=_bad_update)
+        cache.subscribe(key, lambda: None, on_update=_good_update)
+
+        with warnings_mod.catch_warnings(record=True) as caught:
+            warnings_mod.simplefilter("always")
+            cache.set_query_data(LIST_ORDERS, OrderFilter("open"), OrderSummary(status="open", count=5))
+        assert "good-update" in calls
+        assert any("cache update subscriber raised" in str(w.message) for w in caught)
+
+        calls.clear()
+        with warnings_mod.catch_warnings(record=True) as caught:
+            warnings_mod.simplefilter("always")
+            invalidated = cache.invalidate(tags=("orders",))
+        assert invalidated == 1
+        assert "good" in calls
+        assert any("cache subscriber raised" in str(w.message) for w in caught)
+        assert cache.get_query_data(LIST_ORDERS, OrderFilter("open")) == OrderSummary(status="open", count=5)
+
+    @pytest.mark.asyncio
+    async def test_cache_joiner_cancellation_retrieves_shared_task_exception(self) -> None:
+        import gc
+
+        from webcompy_data import ClientQueryCache
+
+        loop_handler_contexts: list[dict[str, Any]] = []
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_handler_contexts.append(ctx))
+        gate = asyncio.Event()
+        started = asyncio.Event()
+
+        class _CancelConvertingSource(DataSource):
+            async def call_query(self, contract: Any, params: Any) -> Any:
+                started.set()
+                try:
+                    await gate.wait()
+                except asyncio.CancelledError:
+                    raise RuntimeError("late boom") from None
+                return OrderSummary(status=params.status, count=1)
+
+            async def call_mutation(self, contract: Any, params: Any) -> Any:
+                return None
+
+            def stream_query(self, contract: Any, params: Any) -> Any:
+                raise NotImplementedError
+
+        cache = ClientQueryCache()
+        with DIScope():
+            provide_data_source(_CancelConvertingSource())
+            owner = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            await started.wait()
+            joiner = asyncio.create_task(cache.fetch_query(LIST_ORDERS, OrderFilter("open")))
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            owner.cancel()
+            joiner.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await owner
+            with pytest.raises(asyncio.CancelledError):
+                await joiner
+            gc.collect()
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not [ctx for ctx in loop_handler_contexts if "never retrieved" in str(ctx.get("message", ""))]

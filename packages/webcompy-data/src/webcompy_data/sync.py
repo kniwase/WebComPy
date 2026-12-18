@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -198,6 +199,7 @@ class SyncEngine:
         self._local_source_name = local_source_name
         self._cache = cache
         self._cursors: dict[str, str | None] = {}
+        self._dataset_locks: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Lock] = {}
 
     async def _read_cursor(self, local_ds: DataSource, dataset: str) -> str | None:
         if isinstance(local_ds, WorkerDataSource):
@@ -223,6 +225,11 @@ class SyncEngine:
         ``await local_source.flush()``, and invalidates ``spec.invalidates_tags``
         on :class:`ClientQueryCache`.
 
+        Executions for the same dataset on this engine are serialized: a
+        concurrent call waits for the in-flight pass and then reads the
+        updated watermark cursor, so batches and cursor updates cannot
+        interleave out of order.
+
         For streaming ``mode="replace"`` specs, all streamed chunks are staged
         in memory before applying so cross-chunk replacement remains atomic in
         one transaction; large datasets should use ``mode="upsert"`` or
@@ -238,16 +245,35 @@ class SyncEngine:
             count.
 
         """
+        loop = asyncio.get_running_loop()
+        for stale_key in [key for key in self._dataset_locks if key[0].is_closed()]:
+            del self._dataset_locks[stale_key]
+        lock_key = (loop, spec.dataset)
+        lock = self._dataset_locks.get(lock_key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._dataset_locks[lock_key] = lock
+        async with lock:
+            return await self._sync_locked(spec, is_cancelled=is_cancelled)
+
+    async def _sync_locked(
+        self,
+        spec: TableSyncSpec[P, BatchT, ApplyP, ApplyR],
+        *,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> SyncRunResult:
         server_ds = (
             self._server_source if self._server_source is not None else inject_data_source(self._server_source_name)
         )
         local_ds = self._local_source if self._local_source is not None else inject_data_source(self._local_source_name)
 
         cursor = await self._read_cursor(local_ds, spec.dataset) if spec.mode == "upsert" else None
+        latest_cursor = cursor
+        if is_cancelled is not None and is_cancelled():
+            return SyncRunResult(dataset=spec.dataset, cursor=latest_cursor, batches_applied=0)
         params = spec.params_factory(cursor)
 
         batches_applied = 0
-        latest_cursor = cursor
 
         if isinstance(spec.query, QueryContract):
             batch = await server_ds.call_query(spec.query, params)

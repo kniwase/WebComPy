@@ -263,6 +263,99 @@ class TestSqliteWorkerDefenseAndDurability:
         scope.dispose()
 
     @pytest.mark.asyncio
+    async def test_reset_seed_and_import_bytes_recover_from_corrupt_persisted_snapshot(self) -> None:
+        from webcompy_data.testing import build_seed_bytes
+
+        corrupt = b"SQLite format 3\x00" + b"\xff" * 200
+
+        def _bind(conn: SqliteWorkerConnection) -> None:
+            @conn.bind_mutation(ADD_ITEM)
+            def _add(db: Any, params: AddItemParams) -> ItemCount:
+                db.execute("INSERT INTO items (name, qty) VALUES (?, ?)", (params.name, params.qty))
+                return ItemCount(total=int(db.execute("SELECT COUNT(*) FROM items").fetchone()[0]))
+
+            @conn.bind_query(COUNT_ITEMS)
+            def _count(db: Any, _params: EmptyParams) -> ItemCount:
+                return ItemCount(total=int(db.execute("SELECT COUNT(*) FROM items").fetchone()[0]))
+
+        seed = build_seed_bytes(_SCHEMA)
+
+        idb_reset = FakeIndexedDBPort()
+        scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker("sqlite-corrupt-reset", idb=idb_reset)
+        _bind(conn)
+        with scope:
+            await idb_reset.put("sqlite-corrupt-reset.db", corrupt)
+            with pytest.raises(ValueError, match="Corrupt SQLite database image"):
+                await conn.reset_seed(corrupt, persist=False)
+            await conn.reset_seed(seed, persist=False)
+            provide_data_source(ds)
+            assert await ds.call_mutation(ADD_ITEM, AddItemParams("recovered", 1)) == ItemCount(total=1)
+            assert await ds.call_query(COUNT_ITEMS, EmptyParams()) == ItemCount(total=1)
+        conn.close()
+        pool.dispose()
+        scope.dispose()
+
+        idb_import = FakeIndexedDBPort()
+        scope2, _idb2, pool2, _worker2, conn2, ds2 = _make_scope_and_worker("sqlite-corrupt-import", idb=idb_import)
+        _bind(conn2)
+        with scope2:
+            await idb_import.put("sqlite-corrupt-import.db", corrupt)
+            await conn2.import_bytes(seed, persist=True)
+            provide_data_source(ds2)
+            assert await ds2.call_mutation(ADD_ITEM, AddItemParams("imported", 1)) == ItemCount(total=1)
+            persisted = await idb_import.get("sqlite-corrupt-import.db")
+            assert persisted is not None
+            assert persisted[:16] == b"SQLite format 3\x00"
+        conn2.close()
+        pool2.dispose()
+        scope2.dispose()
+
+    @pytest.mark.asyncio
+    async def test_debounced_persist_failure_warns_and_flush_retries(self) -> None:
+        import warnings as warnings_mod
+
+        class _TogglePutPort(FakeIndexedDBPort):
+            def __init__(self) -> None:
+                super().__init__()
+                self.fail_put = True
+
+            async def put(self, key: str, value: Any) -> None:
+                if self.fail_put:
+                    raise StorageQuotaError("quota exceeded")
+                await super().put(key, value)
+
+        idb = _TogglePutPort()
+        scope, _idb, pool, _worker, conn, ds = _make_scope_and_worker(
+            "sqlite-debounce-fail-warn", idb=idb, durability="debounced", debounce_ms=20
+        )
+
+        @conn.bind_mutation(ADD_ITEM)
+        def _add(db: Any, params: AddItemParams) -> ItemCount:
+            db.execute("INSERT INTO items (name, qty) VALUES (?, ?)", (params.name, params.qty))
+            return ItemCount(total=int(db.execute("SELECT COUNT(*) FROM items").fetchone()[0]))
+
+        with scope:
+            provide_data_source(ds)
+            assert await ds.call_mutation(ADD_ITEM, AddItemParams("apple", 1)) == ItemCount(total=1)
+            with warnings_mod.catch_warnings(record=True) as caught:
+                warnings_mod.simplefilter("always")
+                await asyncio.sleep(0.15)
+            assert any(
+                issubclass(w.category, RuntimeWarning) and "sqlite-debounce-fail-warn.db" in str(w.message)
+                for w in caught
+            )
+            assert conn._persisted_gen < conn._snapshot_gen
+
+            idb.fail_put = False
+            await conn.flush()
+            assert conn._persisted_gen == conn._snapshot_gen
+            assert await idb.get("sqlite-debounce-fail-warn.db") is not None
+
+        conn.close()
+        pool.dispose()
+        scope.dispose()
+
+    @pytest.mark.asyncio
     async def test_concurrent_executor_p2p_writes_debounced_and_flush_durability_barrier(self) -> None:
         scope = DIScope()
         idb = FakeIndexedDBPort()

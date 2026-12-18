@@ -1377,7 +1377,7 @@ Fast in-memory database reset from pre-built seed bytes via `deserialize()`.
 
 **Raises:**
 
-- `ValueError`: If `data` lacks the 16-byte SQLite 3 header.
+- `ValueError`: If `data` lacks the 16-byte SQLite 3 header or fails `PRAGMA quick_check(1)`.
 
 **`storage_key`** (property)
 
@@ -1830,7 +1830,7 @@ Key: `webcompy_data.hooks:use_table_sync` · Exports: `from webcompy_data import
 
 Bind a `webcompy_data.TableSyncSpec` to reactive component signals.
 
-Pulls datasets from `server_source` into `local_source` via `webcompy_data.SyncEngine`, flushes local durability, and invalidates declared cache tags. Cancels pending updates cleanly on component destruction.
+Pulls datasets from `server_source` into `local_source` via `webcompy_data.SyncEngine`, flushes local durability, and invalidates declared cache tags. Cancels pending updates cleanly on component destruction. Create at most one `use_table_sync` handle per dataset per screen: serialization is per engine, so handles for the same dataset from separate calls are not coordinated with each other.
 
 **Args:**
 

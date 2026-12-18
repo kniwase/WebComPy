@@ -344,7 +344,7 @@ class SqliteWorkerConnection:
         self._worker.bind(_RESET_SEED_PROC, _handle_reset_seed)
         self._worker.bind(_GET_SYNC_CURSOR_PROC, _handle_get_sync_cursor)
 
-    async def _ensure_open_locked(self) -> sqlite3.Connection:
+    async def _ensure_open_locked(self, *, restore_persisted: bool = True) -> sqlite3.Connection:
         if self._conn is not None:
             return self._conn
 
@@ -353,16 +353,17 @@ class SqliteWorkerConnection:
         self._sqlite3 = sqlite3
         conn = sqlite3.connect(":memory:", isolation_level=None)
         try:
-            if self._snapshot_gen > self._persisted_gen and self._latest_snapshot is not None:
-                _restore_snapshot_sync(conn, self._latest_snapshot, sqlite3)
-            else:
-                port = self._get_idb_port()
-                if port is not None:
-                    saved = await port.get(self._storage_key)
-                    if saved:
-                        _restore_snapshot_sync(conn, bytes(saved), sqlite3)
-            if self._schema_sql.strip():
-                conn.executescript(self._schema_sql)
+            if restore_persisted:
+                if self._snapshot_gen > self._persisted_gen and self._latest_snapshot is not None:
+                    _restore_snapshot_sync(conn, self._latest_snapshot, sqlite3)
+                else:
+                    port = self._get_idb_port()
+                    if port is not None:
+                        saved = await port.get(self._storage_key)
+                        if saved:
+                            _restore_snapshot_sync(conn, bytes(saved), sqlite3)
+                if self._schema_sql.strip():
+                    conn.executescript(self._schema_sql)
             self._latest_snapshot = _capture_snapshot_sync(conn, sqlite3)
         except BaseException:
             conn.close()
@@ -401,6 +402,13 @@ class SqliteWorkerConnection:
                     await self._persist_latest_coalesced(max(target_gen, self._snapshot_gen))
             except asyncio.CancelledError:
                 return
+            except Exception as err:
+                if not self._closed:
+                    warnings.warn(
+                        f"webcompy_data: debounced SQLite persist failed for storage key {self._storage_key!r}: {err}",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
 
         self._debounce_task = _aio_run_task(_delayed())
 
@@ -600,6 +608,19 @@ class SqliteWorkerConnection:
             conn = await self._ensure_open_locked()
             return _capture_snapshot_sync(conn, self._sqlite3)
 
+    def _probe_sqlite_image(self, raw: bytes, sqlite3_mod: Any) -> None:
+        probe_conn = sqlite3_mod.connect(":memory:", isolation_level=None)
+        try:
+            try:
+                _restore_snapshot_sync(probe_conn, raw, sqlite3_mod)
+                row = probe_conn.execute("PRAGMA quick_check(1)").fetchone()
+            except Exception as err:
+                raise ValueError(f"Corrupt SQLite database image: {err}") from err
+            if row is None or row[0] != "ok":
+                raise ValueError(f"SQLite quick_check failed: {row!r}")
+        finally:
+            probe_conn.close()
+
     async def import_bytes(self, data: bytes | bytearray | memoryview, *, persist: bool = True) -> None:
         """Validate and import a ``.db`` byte image into the live SQLite connection.
 
@@ -607,7 +628,11 @@ class SqliteWorkerConnection:
         ``PRAGMA quick_check(1) == "ok"`` on a temporary in-memory connection
         before replacing active database state. Any pending debounced persist
         timer is cancelled so an earlier mutation cannot overwrite or bypass
-        the imported snapshot.
+        the imported snapshot. When no connection is open yet, the imported
+        bytes are applied to a fresh connection without restoring the
+        persisted snapshot first, so a corrupt persisted snapshot cannot
+        block recovery. The imported image must already contain the full
+        schema: ``schema_sql`` is not executed on this path.
 
         Args:
             data: Raw SQLite 3 database bytes.
@@ -627,20 +652,10 @@ class SqliteWorkerConnection:
 
         await self._cancel_pending_debounce()
         async with self._get_conn_lock():
-            conn = await self._ensure_open_locked()
-            sqlite3_mod = self._sqlite3
-            probe_conn = sqlite3_mod.connect(":memory:", isolation_level=None)
-            try:
-                try:
-                    _restore_snapshot_sync(probe_conn, raw, sqlite3_mod)
-                    row = probe_conn.execute("PRAGMA quick_check(1)").fetchone()
-                except Exception as err:
-                    raise ValueError(f"Corrupt SQLite database image: {err}") from err
-                if row is None or row[0] != "ok":
-                    raise ValueError(f"SQLite quick_check failed: {row!r}")
-            finally:
-                probe_conn.close()
+            import sqlite3 as sqlite3_mod
 
+            self._probe_sqlite_image(raw, sqlite3_mod)
+            conn = await self._ensure_open_locked(restore_persisted=False)
             _restore_snapshot_sync(conn, raw, sqlite3_mod)
             self._latest_snapshot = _capture_snapshot_sync(conn, sqlite3_mod)
             self._snapshot_gen += 1
@@ -654,6 +669,12 @@ class SqliteWorkerConnection:
 
         Any pending debounced persist timer is cancelled before applying the
         seed so an earlier mutation is not persisted over the reset state.
+        When no connection is open yet, the seed bytes are applied to a fresh
+        connection without restoring the persisted snapshot first, so a
+        corrupt persisted snapshot cannot block recovery. The seed image is
+        probed with ``PRAGMA quick_check(1)`` before any live state is
+        touched, and it must already contain the full schema:
+        ``schema_sql`` is not executed on this path.
 
         Args:
             data: Pre-built valid SQLite 3 seed bytes.
@@ -661,7 +682,8 @@ class SqliteWorkerConnection:
                 ``IndexedDBPort``. Defaults to ``False``.
 
         Raises:
-            ValueError: If ``data`` lacks the 16-byte SQLite 3 header.
+            ValueError: If ``data`` lacks the 16-byte SQLite 3 header or
+                fails ``PRAGMA quick_check(1)``.
 
         """
         raw = bytes(data)
@@ -672,9 +694,12 @@ class SqliteWorkerConnection:
 
         await self._cancel_pending_debounce()
         async with self._get_conn_lock():
-            conn = await self._ensure_open_locked()
-            _restore_snapshot_sync(conn, raw, self._sqlite3)
-            self._latest_snapshot = _capture_snapshot_sync(conn, self._sqlite3)
+            import sqlite3 as sqlite3_mod
+
+            self._probe_sqlite_image(raw, sqlite3_mod)
+            conn = await self._ensure_open_locked(restore_persisted=False)
+            _restore_snapshot_sync(conn, raw, sqlite3_mod)
+            self._latest_snapshot = _capture_snapshot_sync(conn, sqlite3_mod)
             self._snapshot_gen += 1
             target_gen = self._snapshot_gen
 

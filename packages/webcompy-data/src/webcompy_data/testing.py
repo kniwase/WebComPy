@@ -359,7 +359,7 @@ class SqliteTestHarness:
         dest.parent.mkdir(parents=True, exist_ok=True)
         data = await self.export_bytes()
         dest.write_bytes(data)
-        return dest
+        return dest.resolve()
 
 
 __all__ = [
