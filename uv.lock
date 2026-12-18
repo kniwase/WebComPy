@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 members = [
     "webcompy",
     "webcompy-cli",
+    "webcompy-data",
     "webcompy-server",
     "webcompy-testing",
 ]
@@ -1361,8 +1362,12 @@ source = { editable = "packages/webcompy" }
 cli = [
     { name = "webcompy-cli" },
 ]
+data = [
+    { name = "webcompy-data" },
+]
 full = [
     { name = "webcompy-cli" },
+    { name = "webcompy-data" },
     { name = "webcompy-server" },
     { name = "webcompy-testing" },
 ]
@@ -1377,12 +1382,14 @@ testing = [
 requires-dist = [
     { name = "webcompy-cli", marker = "extra == 'cli'", editable = "packages/webcompy-cli" },
     { name = "webcompy-cli", marker = "extra == 'full'", editable = "packages/webcompy-cli" },
+    { name = "webcompy-data", marker = "extra == 'data'", editable = "packages/webcompy-data" },
+    { name = "webcompy-data", marker = "extra == 'full'", editable = "packages/webcompy-data" },
     { name = "webcompy-server", marker = "extra == 'full'", editable = "packages/webcompy-server" },
     { name = "webcompy-server", marker = "extra == 'server'", editable = "packages/webcompy-server" },
     { name = "webcompy-testing", marker = "extra == 'full'", editable = "packages/webcompy-testing" },
     { name = "webcompy-testing", marker = "extra == 'testing'", editable = "packages/webcompy-testing" },
 ]
-provides-extras = ["server", "cli", "testing", "full"]
+provides-extras = ["server", "cli", "testing", "data", "full"]
 
 [[package]]
 name = "webcompy-cli"
@@ -1417,6 +1424,17 @@ requires-dist = [
     { name = "webcompy-server", editable = "packages/webcompy-server" },
 ]
 provides-extras = ["inspect", "lock"]
+
+[[package]]
+name = "webcompy-data"
+version = "0.0.18"
+source = { editable = "packages/webcompy-data" }
+dependencies = [
+    { name = "webcompy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "webcompy", editable = "packages/webcompy" }]
 
 [[package]]
 name = "webcompy-server"

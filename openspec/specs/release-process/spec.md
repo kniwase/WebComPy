@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how merged code becomes a released distribution across all four WebComPy packages: branch and release-pointer roles, lockstep PEP 440 versioning and internal dependency pin governance, release utility scripts, changelog policy and Release Intent Gate, the least-privilege automated PyPI/tag/release-pointer pipeline, and dual-variant documentation builds (`WEBCOMPY_DOCS_VARIANT=dev`).
+Defines how merged code becomes a released distribution across all five WebComPy packages: branch and release-pointer roles, lockstep PEP 440 versioning and internal dependency pin governance, release utility scripts, changelog policy and Release Intent Gate, the least-privilege automated PyPI/tag/release-pointer pipeline, and dual-variant documentation builds (`WEBCOMPY_DOCS_VARIANT=dev`).
 
 ## Requirements
 
@@ -37,11 +37,11 @@ The repository SHALL maintain `main` as its single permanent default integration
 
 ### Requirement: Releases shall version all published packages and internal pins in lockstep PEP 440 order
 
-The four published distributions (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`) SHALL share one PEP 440 version across all four `packages/*/pyproject.toml` `[project].version` fields, `packages/webcompy/src/webcompy/_version.py`, and all inter-package dependency and optional-dependency pins (`==<version>`). Supported release versions SHALL be strict `X.Y.Z` finals and `X.Y.ZaN`, `X.Y.ZbN`, `X.Y.ZrcN` pre-releases (`N >= 1`), ordered strictly by PEP 440 precedence (`aN < bN < rcN < final`). Every release pull request SHALL strictly increase the version relative to its base branch, keep `uv.lock` synchronized (`uv lock --check`), and target a version with no existing `v<version>` tag on `origin`.
+The five published distributions (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`, `webcompy-data`) SHALL share one PEP 440 version across all five `packages/*/pyproject.toml` `[project].version` fields, `packages/webcompy/src/webcompy/_version.py`, and all inter-package dependency and optional-dependency pins (`==<version>`). Supported release versions SHALL be strict `X.Y.Z` finals and `X.Y.ZaN`, `X.Y.ZbN`, `X.Y.ZrcN` pre-releases (`N >= 1`), ordered strictly by PEP 440 precedence (`aN < bN < rcN < final`). Every release pull request SHALL strictly increase the version relative to its base branch, keep `uv.lock` synchronized (`uv lock --check`), and target a version with no existing `v<version>` tag on `origin`.
 
 #### Scenario: Consistent bumped version and internal pins pass
 
-- **WHEN** a release PR updates all five version declarations, all inter-package `==<version>` pins, and `uv.lock` to a valid PEP 440 version strictly greater than the base branch with no existing `v<version>` tag
+- **WHEN** a release PR updates all six version declarations, all inter-package `==<version>` pins, and `uv.lock` to a valid PEP 440 version strictly greater than the base branch with no existing `v<version>` tag
 - **THEN** the version, lockfile, and tag-uniqueness CI checks SHALL pass
 
 #### Scenario: Pre-release to final promotion passes strict ordering
@@ -62,9 +62,9 @@ The four published distributions (`webcompy`, `webcompy-server`, `webcompy-cli`,
 ### Requirement: Repository scripts shall manage versions, changelog validation, and built distribution verification
 
 The repository SHALL provide three stdlib-only utilities:
-1. `scripts/bump_version.py` SHALL rewrite and validate the five version declarations (scoped to `[project]` in each `pyproject.toml`) and all inter-package lockstep pins, support explicit versions, `--next major|minor|patch|a|b|rc`, `--check [--base-ref <ref>]`, `--ephemeral-dev <run_number>` (for CI dry runs only), `--list-changes [--since-tag <tag>]` (listing changes since the latest `v*` tag grouped by Conventional Commit type), `--is-prerelease <version>`, and `--is-greater <a> <b>`.
+1. `scripts/bump_version.py` SHALL rewrite and validate the six version declarations (scoped to `[project]` in each `pyproject.toml`) and all inter-package lockstep pins, support explicit versions, `--next major|minor|patch|a|b|rc`, `--check [--base-ref <ref>]`, `--ephemeral-dev <run_number>` (for CI dry runs only), `--list-changes [--since-tag <tag>]` (listing changes since the latest `v*` tag grouped by Conventional Commit type), `--is-prerelease <version>`, and `--is-greater <a> <b>`.
 2. `scripts/changelog_section.py` SHALL extract the body for `## [<version>]`, rejecting missing sections, duplicate sections for the same version, empty or heading/comment-only bodies, and (under `--strict`) headings lacking the ` - YYYY-MM-DD` date format.
-3. `scripts/verify_built_distributions.py` SHALL inspect all four built `.whl` and `.tar.gz` artifacts in a dist directory (version, non-empty README description, `License-Expression: MIT`, `LICENSE`, exact `==<version>` internal `Requires-Dist`, `py.typed`, core `.pyi` stubs, `ui/_styles/*.css`, and `webcompy/template/__init__.py`) and install the built wheels into a clean isolated virtual environment to verify imports, `webcompy.__version__`, CSS asset loading, and `python -m webcompy --help`.
+3. `scripts/verify_built_distributions.py` SHALL inspect all five built `.whl` and `.tar.gz` artifacts in a dist directory (version, non-empty README description, `License-Expression: MIT`, `LICENSE`, exact `==<version>` internal `Requires-Dist`, `py.typed`, core `.pyi` stubs, `ui/_styles/*.css`, and `webcompy/template/__init__.py`) and install the built wheels into a clean isolated virtual environment to verify imports, `webcompy.__version__`, CSS asset loading, and `python -m webcompy --help`.
 
 #### Scenario: Scoped pyproject rewriting ignores tool tables
 
@@ -76,14 +76,14 @@ The repository SHALL provide three stdlib-only utilities:
 - **WHEN** `CHANGELOG.md` contains two `## [0.0.14]` headings, or a single `## [0.0.14] - 2026-12-03` heading whose body has only `### Added` with no entries
 - **THEN** `scripts/changelog_section.py 0.0.14 --strict` SHALL exit non-zero
 
-#### Scenario: Built distribution smoke check validates all four distributions
+#### Scenario: Built distribution smoke check validates all workspace distributions
 
-- **WHEN** `scripts/verify_built_distributions.py --version <v> --dist-dir <dir>` runs against built artifacts for all four packages
+- **WHEN** `scripts/verify_built_distributions.py --version <v> --dist-dir <dir>` runs against built artifacts for all five workspace packages
 - **THEN** it SHALL verify wheel and sdist metadata, required non-Python assets, and clean-venv imports and CLI invocation, exiting non-zero on any defect
 
 ### Requirement: CI shall cover script/test changes and gate release PRs before merge
 
-`.github/workflows/ci.yml` SHALL run on pull requests targeting `main`, `support/*.x`, and `release` (failing fast on any PR targeting the workflow-managed `release` pointer branch). Its `detect-scope` job SHALL detect changes under `scripts/` and `tests/` so `lint`, `typecheck`, and `test` always execute for script and test PRs, and SHALL detect release PRs (`is-release-pr`). Every PR SHALL run a fast `bump_version.py --check` consistency validation. Release PRs SHALL run the `release-guards` job (wired into `review.needs`) verifying branch prefix, version increase and pin parity, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` validation, and full four-package `uv build` + `verify_built_distributions.py` smoke verification prior to merge.
+`.github/workflows/ci.yml` SHALL run on pull requests targeting `main`, `support/*.x`, and `release` (failing fast on any PR targeting the workflow-managed `release` pointer branch). Its `detect-scope` job SHALL detect changes under `scripts/` and `tests/` so `lint`, `typecheck`, and `test` always execute for script and test PRs, and SHALL detect release PRs (`is-release-pr`). Every PR SHALL run a fast `bump_version.py --check` consistency validation. Release PRs SHALL run the `release-guards` job (wired into `review.needs`) verifying branch prefix, version increase and pin parity, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` validation, and full five-package `uv build` + `verify_built_distributions.py` smoke verification prior to merge.
 
 #### Scenario: Script-only PR runs lint, typecheck, and unit tests
 
@@ -98,14 +98,14 @@ The repository SHALL provide three stdlib-only utilities:
 ### Requirement: Merging a release PR shall publish automatically with least-privilege jobs and manual GitHub Releases
 
 `.github/workflows/release.yml` SHALL declare `permissions: {}` at workflow level, serialize runs under a single `concurrency` group (`cancel-in-progress: false`), and separate execution into least-privilege jobs:
-1. `prepare-and-build` (`permissions: contents: read`): evaluates the Release Intent Gate (on `push` to `main` or `support/*.x` filtered to version/changelog paths, proceeds only when `v<VERSION>` tag does NOT exist on `origin` AND `scripts/changelog_section.py "$VERSION" --strict` succeeds; on `workflow_dispatch`, supports `testpypi-dry-run` and `recover-release`), verifies `bump_version.py --check` and `uv lock --check`, stamps an ephemeral `X.Y.Z.dev<run_number>` version on TestPyPI dry runs without committing, builds all four distributions without installing dev dependencies, runs `verify_built_distributions.py`, and uploads built `.whl` and `.tar.gz` artifacts.
-2. Per-package publish jobs `publish-testpypi-<package>` (`environment: testpypi-<package>`, `permissions: id-token: write`) and `publish-pypi-<package>` (`environment: release-<package>`, `permissions: id-token: write`): download built artifacts only and publish in dependency order (`webcompy` → `webcompy-server` → `webcompy-cli`, `webcompy-testing`) via job `needs:` and OIDC Trusted Publishing with `uv publish --check-url` per-file idempotence and PEP 740 digital attestations. Per-package environments scope each OIDC token to a single distribution and satisfy PyPI's pending-publisher uniqueness constraint across monorepo packages.
-3. `finalize-release` (`permissions: contents: write`, gated on all four `publish-pypi-*` jobs): creates and pushes annotated tag `v<VERSION>` (skip if exists), advances `refs/heads/release` only for stable versions strictly newer than `origin/release`, and writes the tag name, extracted changelog section, and artifact reference to `$GITHUB_STEP_SUMMARY`. The workflow SHALL NOT invoke `gh release create`; GitHub Release pages SHALL be created and maintained manually from the pushed tags.
+1. `prepare-and-build` (`permissions: contents: read`): evaluates the Release Intent Gate (on `push` to `main` or `support/*.x` filtered to version/changelog paths, proceeds only when `v<VERSION>` tag does NOT exist on `origin` AND `scripts/changelog_section.py "$VERSION" --strict` succeeds; on `workflow_dispatch`, supports `testpypi-dry-run` and `recover-release`), verifies `bump_version.py --check` and `uv lock --check`, stamps an ephemeral `X.Y.Z.dev<run_number>` version on TestPyPI dry runs without committing, builds all five distributions without installing dev dependencies, runs `verify_built_distributions.py`, and uploads built `.whl` and `.tar.gz` artifacts.
+2. Per-package publish jobs `publish-testpypi-<package>` (`environment: testpypi-<package>`, `permissions: id-token: write`) and `publish-pypi-<package>` (`environment: release-<package>`, `permissions: id-token: write`): download built artifacts only and publish in dependency order (`webcompy`, then `webcompy-server` and `webcompy-data`, then `webcompy-cli` and `webcompy-testing`) via job `needs:` and OIDC Trusted Publishing with `uv publish --check-url` per-file idempotence and PEP 740 digital attestations. Per-package environments scope each OIDC token to a single distribution and satisfy PyPI's pending-publisher uniqueness constraint across monorepo packages.
+3. `finalize-release` (`permissions: contents: write`, gated on all five `publish-pypi-*` jobs): creates and pushes annotated tag `v<VERSION>` (skip if exists), advances `refs/heads/release` only for stable versions strictly newer than `origin/release`, and writes the tag name, extracted changelog section, and artifact reference to `$GITHUB_STEP_SUMMARY`. The workflow SHALL NOT invoke `gh release create`; GitHub Release pages SHALL be created and maintained manually from the pushed tags.
 
-#### Scenario: Release PR merge publishes all four distributions and tags without creating a GitHub Release
+#### Scenario: Release PR merge publishes all workspace distributions and tags without creating a GitHub Release
 
 - **WHEN** a `chore/release-0.0.14` PR with a valid `CHANGELOG.md` section merges into `main`
-- **THEN** `release.yml` SHALL build and smoke-test all four distributions, publish them to PyPI in dependency order via OIDC, push annotated tag `v0.0.14`, advance `refs/heads/release` to the released commit, write release details to `$GITHUB_STEP_SUMMARY`, and NOT call `gh release create`
+- **THEN** `release.yml` SHALL build and smoke-test all five distributions, publish them to PyPI in dependency order via OIDC, push annotated tag `v0.0.14`, advance `refs/heads/release` to the released commit, write release details to `$GITHUB_STEP_SUMMARY`, and NOT call `gh release create`
 
 #### Scenario: Post-release feature merge to main is inert
 

@@ -10,6 +10,7 @@ webcompy = { workspace = true }
 webcompy-server = { workspace = true }
 webcompy-cli = { workspace = true }
 webcompy-testing = { workspace = true }
+webcompy-data = { workspace = true }
 
 [tool.ruff]
 target-version = "py312"
@@ -56,7 +57,7 @@ markers = [
 
 
 [tool.ruff.lint.isort]
-known-first-party = ["webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing"]
+known-first-party = ["webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing", "webcompy_data"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -79,7 +80,9 @@ check-class-attributes = false
 # _get_port; DOC502 only sees direct raise statements.
 # rpc/_middleware.run_rpc_middlewares raises RuntimeError from a nested closure
 # wrapping each middleware layer; DOC502 only sees direct raise statements.
-exclude = "(?x)packages/webcompy/src/webcompy/template/_css_parser\\.py|packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py"
+# webcompy_data/contracts.py raises transitively via validation helpers and
+# Procedure/StreamingProcedure; DOC502 only sees direct raise statements.
+exclude = "(?x)packages/webcompy/src/webcompy/template/_css_parser\\.py|packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py|packages/webcompy-data/src/webcompy_data/contracts\\.py"
 
 [tool.pyright]
 pythonVersion = "3.12"
@@ -102,6 +105,7 @@ include = [
     "packages/webcompy-server/src/webcompy_server",
     "packages/webcompy-cli/src/webcompy_cli",
     "packages/webcompy-testing/src/webcompy_testing",
+    "packages/webcompy-data/src/webcompy_data",
     "docs_app",
     "tests",
 ]
@@ -110,6 +114,7 @@ extraPaths = [
     "packages/webcompy-server/src",
     "packages/webcompy-cli/src",
     "packages/webcompy-testing/src",
+    "packages/webcompy-data/src",
 ]
 stubPath = "packages/webcompy/src/webcompy/ports"
 

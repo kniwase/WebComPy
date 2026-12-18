@@ -27,7 +27,7 @@ _UNSET: Any = object()
 async def _resolve_with_context(component: Component, coro: Coroutine[Any, Any, Any]) -> Any:
     from webcompy.components._context_manager import component_context
 
-    with component_context(component._render_state):
+    with component_context(component._render_state), component._di_setup_scope():
         return await coro
 
 

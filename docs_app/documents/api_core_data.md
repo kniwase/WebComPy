@@ -2081,6 +2081,22 @@ Design peer dependencies as a directed acyclic graph (DAG): direct self-targetin
 - `WebComPyException`: If worker code attempts to target itself.
 - `InjectionError`: If called outside any active DI scope.
 
+### leaf_worker_guard
+
+```python
+def leaf_worker_guard(reason: str = 'leaf worker') -> Iterator[None]
+```
+
+Key: `webcompy.worker._executor:leaf_worker_guard` · Exports: `from webcompy.worker import leaf_worker_guard`
+
+Mark the active execution context as a terminal leaf worker.
+
+While this context manager is active, instantiating or submitting work to `WorkerPoolExecutor` (including via `use_worker_executor`) raises `RuntimeError` immediately to prevent cyclic worker-pool deadlocks.
+
+**Args:**
+
+- `reason`: Human-readable label identifying the active leaf worker in diagnostic error messages. Defaults to `"leaf worker"`.
+
 ### run_worker
 
 ```python
@@ -2159,6 +2175,7 @@ Inside a live-client context (or under an in-process test port), resolves `WORKE
 
 **Raises:**
 
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `ValueError`: If pool sizing or `serializer` parameters are invalid, or if another active `shared=True` handle in this `RenderContext` uses a different `serializer`.
 
 ### WebWorker
@@ -2593,6 +2610,7 @@ Executes top-level functions, staticmethods, classmethods, and `functools.partia
 
 **Raises:**
 
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `ValueError`: If `max_workers`, `min_workers`, `idle_timeout`, or `serializer` are invalid.
 
 #### Members
@@ -2666,6 +2684,7 @@ Map a callable over one or more iterables asynchronously across the pool.
 
 **Raises:**
 
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `RpcError`: If the executor has been shut down.
 - `TypeError`: If `fn` is not a module-importable callable valid for `submit`.
 - `ValueError`: If `iterables` is empty or `max_in_flight` / `timeout` are invalid.
@@ -2741,6 +2760,7 @@ Schedule a callable to run on an exclusive dedicated worker slot.
 **Raises:**
 
 - `RpcError`: If the executor has been shut down or has no live port.
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `TypeError`: If `fn` is not a module-importable callable or an argument cannot be encoded under `serializer="codec"`.
 
 **`warm_up`** (async_method)
@@ -2759,6 +2779,7 @@ Pre-spawn dedicated worker slots before tasks arrive.
 
 **Raises:**
 
+- `RuntimeError`: If invoked inside an active `leaf_worker_guard`.
 - `RpcError`: If the executor has been shut down.
 - `ValueError`: If `count` is negative or not an integer.
 

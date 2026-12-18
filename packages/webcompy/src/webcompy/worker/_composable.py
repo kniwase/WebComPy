@@ -496,15 +496,22 @@ def use_worker_executor(
         A :class:`WorkerPoolExecutor` handle bound to the component lifecycle.
 
     Raises:
+        RuntimeError: If invoked inside an active :func:`leaf_worker_guard`.
         ValueError: If pool sizing or ``serializer`` parameters are invalid, or
             if another active ``shared=True`` handle in this ``RenderContext``
             uses a different ``serializer``.
 
     """
-    from webcompy.worker._executor import WorkerPoolExecutor, _default_max_workers, _validate_serializer
+    from webcompy.worker._executor import (
+        WorkerPoolExecutor,
+        _check_leaf_worker_guard,
+        _default_max_workers,
+        _validate_serializer,
+    )
     from webcompy.worker._pool import _validate_pool_params
 
     try:
+        _check_leaf_worker_guard()
         validated_serializer = _validate_serializer(serializer)
         resolved_max = _default_max_workers() if max_workers is None else max_workers
         _validate_pool_params(resolved_max, min_workers, idle_timeout)
@@ -553,7 +560,7 @@ def use_worker_executor(
                 serializer=validated_serializer,
                 port=port,
             )
-    except ValueError:
+    except (RuntimeError, ValueError):
         raise
 
     _register_before_destroy_chained(executor.shutdown_sync)

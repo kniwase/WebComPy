@@ -15,7 +15,7 @@ from webcompy.router import Router
 from webcompy.utils import ENVIRONMENT, is_live_client
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Hashable, Mapping
 
     from webcompy.app._render_context import RenderContext
     from webcompy.app.styles import PrePaintStyle
@@ -91,6 +91,7 @@ class WebComPyApp:
         self._router_base_url = router.__base_url__ if router else None
         self._component_generators: dict[str, ComponentGenerator[Any]] = {}
         self._deferred_ops: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+        self._context_init_hooks: dict[Hashable, Callable[[RenderContext], None]] = {}
         self._plugin_manager = PluginManager(self)
         if self._config.plugins:
             self._plugin_manager.discover(self._config.plugins)
@@ -235,6 +236,20 @@ class WebComPyApp:
     def _apply_deferred_ops(self, ctx: RenderContext) -> None:
         for method_name, args, kwargs in self._deferred_ops:
             getattr(ctx, method_name)(*args, **kwargs)
+        for hook in self._context_init_hooks.values():
+            hook(ctx)
+
+    def _add_context_init_hook(
+        self,
+        callback: Callable[[RenderContext], None],
+        *,
+        key: Hashable | None = None,
+    ) -> None:
+        hook_key: Hashable = callback if key is None else key
+        self._context_init_hooks[hook_key] = callback
+        ctx = self._render_context_cv.get()
+        if ctx is not None and ctx.di_scope is not None:
+            callback(ctx)
 
     @property
     def di_scope(self):

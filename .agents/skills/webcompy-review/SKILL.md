@@ -156,6 +156,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `port-abstraction/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`
+- **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology/spec.md`
 
 UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture/spec.md` and `theme-system/spec.md`.
 

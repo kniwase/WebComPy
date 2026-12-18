@@ -190,6 +190,22 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         default_see_also="- Concept guides: [CLI Reference](/documents/server/cli-reference), [ASGI Integration](/documents/server/asgi-integration), [RPC Contracts](/documents/advanced/rpc-contracts), and [Hydration & Transfer](/documents/advanced/hydration-and-transfer).",
     ),
     ApiPageSpec(
+        filename="api_data_packages.md",
+        slug="data-packages",
+        title="Data Packages API",
+        description="API reference for webcompy_data declarative contracts, DataSource DI, SWR cache, SqliteWorkerConnection, table sync, and testing harnesses.",
+        clusters=(
+            ApiClusterRule(
+                "Contracts, DataSource DI, SWR Cache & Local SQLite Sync",
+                ("webcompy_data",),
+                exclude_prefixes=("webcompy_data.testing",),
+            ),
+            ApiClusterRule("Data Testing Harnesses", ("webcompy_data.testing",)),
+        ),
+        default_intro="Reference for the pure-Python `webcompy-data` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, and Layer 3/4 testing utilities.",
+        default_see_also="- Concept guides: [RPC Contracts](/documents/advanced/rpc-contracts), [Storage & Sync](/documents/basic/storage), and [Testing](/documents/server/testing).",
+    ),
+    ApiPageSpec(
         filename="api_testing.md",
         slug="testing",
         title="Testing API",
@@ -265,6 +281,15 @@ def assign_symbols_to_pages(
     for page_clusters in assigned.values():
         for symbols in page_clusters.values():
             symbols.sort(key=lambda s: (s.name.lower(), s.name, s.def_module))
+
+    empty_clusters = [
+        f"{page_name}:{cluster_name}"
+        for page_name, page_clusters in assigned.items()
+        for cluster_name, symbols in page_clusters.items()
+        if not symbols
+    ]
+    if empty_clusters:
+        raise ValueError("API surface page mapping error: empty clusters: " + ", ".join(empty_clusters))
 
     return assigned
 

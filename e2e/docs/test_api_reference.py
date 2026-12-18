@@ -19,6 +19,12 @@ _API_REFERENCE_PAGES = [
     ("/documents/api/data", "Data, Forms & i18n", "Data, Forms & i18n API", "HTTP, Async & Resources"),
     ("/documents/api/ui", "UI & Theme", "UI & Theme API", "Themed Components"),
     ("/documents/api/server-and-cli", "Server, CLI, RPC & Ports", "Server, CLI, RPC & Ports API", "Typed RPC"),
+    (
+        "/documents/api/data-packages",
+        "Data Packages",
+        "Data Packages API",
+        "Contracts, DataSource DI, SWR Cache & Local SQLite Sync",
+    ),
     ("/documents/api/testing", "Testing", "Testing API", "Browser Test Runner"),
 ]
 
@@ -62,5 +68,5 @@ def test_api_reference_toc_anchor_and_pager_boundaries(docs_page_on, assert_no_c
     assert page.url.endswith(href)
 
     page = docs_page_on("/documents/api/testing")
-    expect(page.locator(".docs-pager-prev a")).to_have_text("Server, CLI, RPC & Ports")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Data Packages")
     expect(page.locator(".docs-pager-next a")).to_have_count(0)

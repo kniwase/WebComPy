@@ -60,7 +60,7 @@ Execute these commands in order. Stop on the first failure unless instructed oth
 
 9. **Pydoclint (Google-style structure)**
    ```bash
-   uv run pydoclint packages/webcompy/src/webcompy packages/webcompy-server/src/webcompy_server packages/webcompy-cli/src/webcompy_cli packages/webcompy-testing/src/webcompy_testing
+   uv run pydoclint packages/webcompy/src/webcompy packages/webcompy-server/src/webcompy_server packages/webcompy-cli/src/webcompy_cli packages/webcompy-testing/src/webcompy_testing packages/webcompy-data/src/webcompy_data
    ```
    - Validates Args/Returns/Raises sections match signatures (Google style, tuned via `[tool.pydoclint]` in `pyproject.toml`)
    - Run when any file under `packages/*/src` was changed

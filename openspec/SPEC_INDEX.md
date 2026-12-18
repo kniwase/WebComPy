@@ -74,6 +74,7 @@ the per-area reference.
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `remote-dom-protocol/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `port-abstraction/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`
+- **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology/spec.md`
 
 ## File → Spec Mapping
 
@@ -167,6 +168,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `config-separation/spec.md` |
 | `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md` |
 | `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
+| `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology/spec.md` |
 | `tests/` (unit), `e2e/` (E2E) | `test-execution-paths/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
 | `tests/browser/`, `webcompy_testing/browser_runner/` | `browser-test-harness/spec.md`, `test-execution-paths/spec.md` |
 | `webcompy_cli/_browser_test_harness.py` | `browser-test-harness/spec.md`, `cli/spec.md`, `pyscript-bundle/spec.md`, `web-workers/spec.md` |
@@ -303,3 +305,5 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `ui-disclosure` | Disclosure and feedback components (Tabs, Collapse/Accordion, Alert, Progress, Badge, Skeleton, Card) as headless/themed pairs: tablist contract with roving tabindex and hidden persistent panels, key-based `tabs`/`items` props, per-instance hydration-stable DOM ids, Collapse/expand animated through the Transition capability via a CSS natural-height technique, Accordion open policy, variant-to-role Alert mapping, determinate/indeterminate Progress ARIA, decorative Skeleton, structural Card |
 | `syntax-highlight-lexers` | `Lexer` protocol, lexer registry (name/alias/file-extension lookup), built-in Python/Bash/TOML lexers, `LexerInfo` introspection, Pygments adapter skeleton |
 | `file-io` | Public `webcompy.files` namespace (`LocalFile`, `BufferLike`, `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, `download_text`) backed by lazily-provisioned `BlobUrlPort`, `FilePort`, and `DownloadPort` across main-thread Pyodide, hybrid `micropython-worker`, SSR/SSG (`noop=True`), and `webcompy-testing` fakes |
+| `webcompy-data-core` | Pure-Python `webcompy-data` package (`webcompy_data`): declarative `QueryContract`/`MutationContract`/`StreamingQueryContract`, zero-dependency `ArrowTableBytes`/`ParquetBytes`/`DatasetTicket`, transport-agnostic `DataSource` DI (`ServerDataSource`, `WorkerDataSource` with root `shared=True` pinning and worker P2P routing), per-`DIScope` SWR `ClientQueryCache` + L2 `IndexedDBCachePersistence`, reactive hooks (`use_query`, `use_mutation`, `use_streaming_query`), and Layer 3 `FakeQueryClient` |
+| `webcompy-data-local-sync` | Single-Writer `SqliteWorkerConnection` (lazy `sqlite3`, raw-SQL isolation, `set_authorizer` + `PRAGMA query_only = ON` read-only guard, `leaf_worker_guard` DAG check, `_conn_lock` serialization, synchronous `COMMIT`-turn `serialize()`, `"immediate"`/`"debounced"` durability + `flush()` barrier, validated `.db` export/import), atomic `TableSyncSpec`/`SyncEngine`/`use_table_sync` (`replace` & watermark `upsert`), and Layer 4 `SqliteTestHarness` |

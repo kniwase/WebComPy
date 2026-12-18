@@ -10,6 +10,7 @@ from webcompy.worker._executor import (
     WorkerFuture,
     WorkerPoolExecutor,
     as_completed,
+    leaf_worker_guard,
 )
 from webcompy.worker._peer import inject_worker_peer
 from webcompy.worker._runtime import WorkerServer, run_worker
@@ -24,6 +25,7 @@ __all__ = [
     "WorkerServer",
     "as_completed",
     "inject_worker_peer",
+    "leaf_worker_guard",
     "run_worker",
     "use_worker",
     "use_worker_executor",

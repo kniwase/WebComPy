@@ -11,6 +11,7 @@ DISTRIBUTIONS: dict[str, str] = {
     "webcompy-server": "webcompy_server",
     "webcompy-cli": "webcompy_cli",
     "webcompy-testing": "webcompy_testing",
+    "webcompy-data": "webcompy_data",
 }
 DISTRIBUTION_NAMES = frozenset(DISTRIBUTIONS)
 VERSION_MODULE = REPO_ROOT / "packages" / "webcompy" / "src" / "webcompy" / "_version.py"

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from inspect import iscoroutinefunction
 from typing import TYPE_CHECKING, Any, TypeAlias, TypeGuard, cast
@@ -17,7 +18,7 @@ from webcompy.components._libs import (
     WebComPyComponentException,
     generate_id,
 )
-from webcompy.di._scope import DIScope, _active_di_scope
+from webcompy.di._scope import DIScope, _active_di_scope, _get_app_di_scope
 from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.typealias._html_tag_names import HtmlTags
 from webcompy.elements.types._abstract import ElementAbstract
@@ -195,6 +196,8 @@ class Component(ElementBase):
         if generator is not None:
             self._tag_name = cast("HtmlTags", generator.custom_element_name)
         self._pending_async_template: Coroutine[Any, Any, ComponentTemplateResult] | None = None
+        self._parent_di_scope: DIScope | None = None
+        self._child_di_scope: DIScope | None = None
         self._pending_async_cleanup_done: bool = False
         self._async_results: list = []
         self._async_setup_extracted: bool = False
@@ -212,6 +215,30 @@ class Component(ElementBase):
         if self._pending_async_template is None:
             self._init_component(property)
 
+    @contextmanager
+    def _di_setup_scope(self) -> Iterator[None]:
+        from webcompy.di import _pending_di_parent
+
+        parent = self._parent_di_scope
+        if parent is None:
+            yield
+            return
+        pending_token = _pending_di_parent.set(parent)
+        active_scope_token = _active_di_scope.set(parent)
+        try:
+            yield
+        finally:
+            current = _active_di_scope.get(None)
+            if (
+                current is not None
+                and current is not parent
+                and current._parent is parent
+                and self._child_di_scope is None
+            ):
+                self._child_di_scope = current
+            _active_di_scope.reset(active_scope_token)
+            _pending_di_parent.reset(pending_token)
+
     def __setup(
         self,
         component_def: FuncComponentDef,
@@ -219,7 +246,7 @@ class Component(ElementBase):
         slots: dict[str, Callable[[], ElementChildren]],
     ) -> ComponentProperty:
         from webcompy.components._context_manager import ComponentRenderState, component_context
-        from webcompy.di import _pending_di_parent, inject
+        from webcompy.di import inject
         from webcompy.di._keys import _HEAD_PROPS_KEY
         from webcompy.signal._effect import create_effect_scope
 
@@ -243,19 +270,12 @@ class Component(ElementBase):
         )
         scope = create_effect_scope()
 
-        parent_di_scope = _active_di_scope.get(None)
-        pending_token = None
-        existing_children_count = 0
-
-        if parent_di_scope is not None:
-            pending_token = _pending_di_parent.set(parent_di_scope)
-            existing_children_count = len(parent_di_scope._children)
-
-        child_di_scope: DIScope | None = None
+        self._parent_di_scope = _active_di_scope.get(None) or _get_app_di_scope()
+        self._child_di_scope = None
 
         def _framework_cleanup():
-            if child_di_scope is not None:
-                child_di_scope.dispose()
+            if self._child_di_scope is not None:
+                self._child_di_scope.dispose()
             scope.dispose()
 
         self._render_state = ComponentRenderState(
@@ -264,17 +284,13 @@ class Component(ElementBase):
             framework_cleanup=_framework_cleanup,
         )
 
-        try:
-            with component_context(self._render_state):
-                if iscoroutinefunction(component_def):
-                    coro = component_def(context)
-                    self._pending_async_template = coro
-                    template: ComponentTemplateResult | None = None
-                else:
-                    template = cast("ComponentTemplateResult", component_def(context))
-        finally:
-            if pending_token is not None:
-                _pending_di_parent.reset(pending_token)
+        with component_context(self._render_state), self._di_setup_scope():
+            if iscoroutinefunction(component_def):
+                coro = component_def(context)
+                self._pending_async_template = coro
+                template: ComponentTemplateResult | None = None
+            else:
+                template = cast("ComponentTemplateResult", component_def(context))
 
         self._async_results = list(context._async_results)
         self._error_captured_hooks = list(context._error_captured_hooks)
@@ -282,9 +298,6 @@ class Component(ElementBase):
 
         if self._pending_async_template is None:
             self._async_setup_extracted = True
-
-        if parent_di_scope is not None and len(parent_di_scope._children) > existing_children_count:
-            child_di_scope = parent_di_scope._children[-1]
 
         hooks = context.__get_lifecyclehooks__()
         original_on_before_destroy = hooks.get("on_before_destroy", lambda: None)
@@ -430,7 +443,7 @@ class Component(ElementBase):
 
             if not inject(SUSPENSE_RESOLVING_KEY, default=False):
                 try:
-                    with component_context(self._render_state):
+                    with component_context(self._render_state), self._di_setup_scope():
                         template = await self._pending_async_template
                 except (asyncio.CancelledError, Exception):
                     self._cleanup_pending_async()

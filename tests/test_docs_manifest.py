@@ -231,13 +231,14 @@ class TestManifestContent:
             "/documents/api/data",
             "/documents/api/ui",
             "/documents/api/server-and-cli",
+            "/documents/api/data-packages",
             "/documents/api/testing",
         ]
         prev_first, next_first = prev_next("/documents/api/app-and-components")
         assert prev_first is not None and prev_first["path"] == "/documents/migration/compatibility-notes"
         assert next_first is not None and next_first["path"] == "/documents/api/template-and-markdown"
         prev_last, next_last = prev_next("/documents/api/testing")
-        assert prev_last is not None and prev_last["path"] == "/documents/api/server-and-cli"
+        assert prev_last is not None and prev_last["path"] == "/documents/api/data-packages"
         assert next_last is None
 
     def test_examples_pages_in_order(self) -> None:

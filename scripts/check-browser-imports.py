@@ -23,7 +23,7 @@ from pathlib import Path
 
 BROWSER_ONLY_MODULES = frozenset({"js", "pyscript", "pyodide"})
 FORBIDDEN_FAKE_PREFIXES = ("Fake", "_")
-FAKE_SOURCE_MODULES = frozenset({"webcompy_testing"})
+FAKE_SOURCE_MODULES = frozenset({"webcompy_testing", "webcompy_data.testing"})
 
 VIOLATION_MESSAGE = (
     "{path}:{lineno}: top-level import of '{module}' is not allowed in "
