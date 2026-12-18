@@ -28,5 +28,5 @@
 
 ## 5. Documentation, Spec Index Sync & Quality Verification
 
-- [ ] 5.1 Update `scripts/generate_api_reference.py` and `scripts/check_llms_docs.py` to cover `webcompy_data_server`, add `webcompy_data_server` topic clusters to `docs_app/documents/api_data_packages.md`, review and update `docs_app/llms_preamble.md`, and verify `python3 scripts/generate_api_reference.py --check`, `python3 scripts/check_llms_docs.py`, and `python3 scripts/check-docstrings.py` pass.
-- [ ] 5.2 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to register `webcompy-data-server-core` and `webcompy-data-connectors` and update `package-topology`, `meta-package-extras`, `dependency-resolver`, and `release-process` mappings, and run `pytest`, `pyright`, `ruff`, and built-distribution smoke verification.
+- [x] 5.1 Update `scripts/generate_api_reference.py` and `scripts/check_llms_docs.py` to cover `webcompy_data_server`, add `webcompy_data_server` topic clusters to `docs_app/documents/api_data_packages.md`, review and update `docs_app/llms_preamble.md`, and verify `python3 scripts/generate_api_reference.py --check`, `python3 scripts/check_llms_docs.py`, and `python3 scripts/check-docstrings.py` pass.
+- [x] 5.2 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to register `webcompy-data-server-core` and `webcompy-data-connectors` and update `package-topology`, `meta-package-extras`, `dependency-resolver`, and `release-process` mappings, and run `pytest`, `pyright`, `ruff`, and built-distribution smoke verification.

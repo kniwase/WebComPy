@@ -192,7 +192,8 @@ def smoke_test_install(wheels: list[Path], expected_version: str, *, no_deps: bo
                 "from webcompy_server import create_prebuilt_asgi_app\n"
                 "from webcompy_cli import generate_static_site\n"
                 "from webcompy_testing import TestRenderer\n"
-                "for _drv in ('sqlalchemy', 'duckdb', 'pyarrow', 'snowflake'):\n"
+                "from webcompy_data_server import AsyncClientConnection, DBAPIConnection, DataServerPlugin, SQLiteConnection\n"
+                "for _drv in ('pyarrow', 'sqlite3', 'sqlalchemy', 'duckdb', 'snowflake'):\n"
                 "    assert _drv not in sys.modules, f'{_drv} must not be imported eagerly by webcompy_data_server'\n"
             )
         import_res = subprocess.run([str(venv_python), "-c", check_code], capture_output=True, text=True, check=False)

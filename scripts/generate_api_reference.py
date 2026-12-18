@@ -193,16 +193,32 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_data_packages.md",
         slug="data-packages",
         title="Data Packages API",
-        description="API reference for webcompy_data declarative contracts, DataSource DI, SWR cache, SqliteWorkerConnection, table sync, and testing harnesses.",
+        description="API reference for webcompy_data client contracts, DataSource DI, SWR cache, local SQLite sync, and webcompy_data_server Pure Glue configuration, caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection.",
         clusters=(
             ApiClusterRule(
                 "Contracts, DataSource DI, SWR Cache & Local SQLite Sync",
                 ("webcompy_data",),
                 exclude_prefixes=("webcompy_data.testing",),
             ),
-            ApiClusterRule("Data Testing Harnesses", ("webcompy_data.testing",)),
+            ApiClusterRule(
+                "Server Config, Secrets, Registry, Cache & DataServerPlugin",
+                ("webcompy_data_server",),
+                exclude_prefixes=(
+                    "webcompy_data_server.dbapi",
+                    "webcompy_data_server.async_client",
+                    "webcompy_data_server.testing",
+                ),
+            ),
+            ApiClusterRule(
+                "PEP 249 DBAPIConnection & AsyncClientConnection Adapters",
+                ("webcompy_data_server.dbapi", "webcompy_data_server.async_client"),
+            ),
+            ApiClusterRule(
+                "Data Testing Harnesses & Server Doubles",
+                ("webcompy_data.testing", "webcompy_data_server.testing"),
+            ),
         ),
-        default_intro="Reference for the pure-Python `webcompy-data` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, and Layer 3/4 testing utilities.",
+        default_intro="Reference for the pure-Python `webcompy-data` package and the CPython `webcompy-data-server` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, optional 3-tier `connections.toml`, `SecretValue`, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection` / `SQLiteConnection`, `AsyncClientConnection`, and Layer 1-4 testing utilities.",
         default_see_also="- Concept guides: [RPC Contracts](/documents/advanced/rpc-contracts), [Storage & Sync](/documents/basic/storage), and [Testing](/documents/server/testing).",
     ),
     ApiPageSpec(
