@@ -857,6 +857,128 @@ class TestAsyncComponentDIScope:
             holder[0]._remove_element()
             assert child_scope._disposed is True
 
+    def test_staggered_suspense_sibling_scope_not_stolen_by_non_providing_sibling(self):
+        from webcompy.di import InjectKey, inject, provide
+
+        key = InjectKey[str]("async-di-staggered")
+        seen: dict[str, object] = {}
+        holder: dict[str, object] = {}
+
+        @define_component()
+        async def StaggeredSlowSibling(context):
+            await asyncio.sleep(0.02)
+            seen["A"] = inject(key, default=None)
+            return html.DIV({}, "A")
+
+        @define_component()
+        async def StaggeredFastSibling(context):
+            await asyncio.sleep(0)
+            provide(key, "B-value")
+            await asyncio.sleep(0.03)
+            seen["B"] = inject(key, default=None)
+            return html.DIV({}, "B")
+
+        @define_component()
+        def StaggeredWrapper(context):
+            sibling_a = StaggeredSlowSibling(None)
+            sibling_b = StaggeredFastSibling(None)
+            holder["A"] = sibling_a
+            holder["B"] = sibling_b
+            return html.DIV(
+                {},
+                suspense(
+                    fallback=lambda: html.P({}, "loading"),
+                    children=lambda: html.DIV({}, sibling_a, sibling_b),
+                ),
+            )
+
+        with TestRenderer.render(StaggeredWrapper):
+            assert seen["A"] is None
+            assert seen["B"] == "B-value"
+            assert holder["A"]._child_di_scope is None  # type: ignore[attr-defined]
+            b_scope = holder["B"]._child_di_scope  # type: ignore[attr-defined]
+            assert b_scope is not None
+            holder["A"]._remove_element()  # type: ignore[attr-defined]
+            assert b_scope._disposed is False
+
+    def test_non_providing_parent_does_not_steal_sync_child_scope(self):
+        from webcompy.di import InjectKey, inject, provide
+
+        key = InjectKey[str]("async-di-nested-owner")
+        seen: dict[str, str] = {}
+        holder: dict[str, object] = {}
+
+        @define_component()
+        def ProvidingChild(context):
+            provide(key, "child-value")
+            seen["value"] = inject(key)
+            return html.DIV({}, "child")
+
+        @define_component()
+        def NonProvidingParent(context):
+            child = ProvidingChild(None)
+            holder["child"] = child
+            return html.DIV({}, child)
+
+        with TestRenderer.render(NonProvidingParent) as result:
+            assert seen["value"] == "child-value"
+            assert result._instance._child_di_scope is None
+            child_scope = holder["child"]._child_di_scope  # type: ignore[attr-defined]
+            assert child_scope is not None
+            assert child_scope._disposed is False
+            holder["child"]._remove_element()  # type: ignore[attr-defined]
+            assert child_scope._disposed is True
+
+    def test_async_child_falls_back_to_app_di_scope_when_active_missing(self):
+        from webcompy.components._component import HeadPropsStore
+        from webcompy.components._generator import ComponentStore, _register_deferred_components
+        from webcompy.di import InjectKey, inject, provide
+        from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
+        from webcompy.di._scope import DIScope, _active_di_scope, _get_app_di_scope, _set_app_di_scope
+        from webcompy.ports._keys import HOST_PORT_KEY
+        from webcompy_testing import FakeBrowserHostPort
+        from webcompy_testing._utils import run_sync
+
+        key = InjectKey[str]("async-di-app-fallback")
+        seen: dict[str, str] = {}
+
+        @define_component()
+        async def AsyncAppFallbackChild(context):
+            await asyncio.sleep(0)
+            provide(key, "child-value")
+            seen["value"] = inject(key)
+            raise RuntimeError("boom")
+
+        app_scope = DIScope()
+        app_scope.provide(HOST_PORT_KEY, FakeBrowserHostPort())
+        app_scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
+        app_scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
+        app_scope.provide(key, "app-value")
+        prev_app = _get_app_di_scope()
+        token = _active_di_scope.set(None)
+        _set_app_di_scope(app_scope)
+        _register_deferred_components()
+        try:
+            instance = AsyncAppFallbackChild(None)
+
+            class _RealParent:
+                def __init__(self) -> None:
+                    self._children = [instance]
+
+            instance._parent = _RealParent()
+            instance._node_idx = 0
+            with pytest.raises(RuntimeError, match="boom"):
+                run_sync(instance._render())
+            assert instance._parent_di_scope is app_scope
+            assert seen["value"] == "child-value"
+            assert app_scope.inject(key) == "app-value"
+            child_scope = instance._child_di_scope
+            assert child_scope is not None
+            assert child_scope._disposed is True
+        finally:
+            _active_di_scope.reset(token)
+            _set_app_di_scope(prev_app)
+
     def test_parallel_suspense_async_children_do_not_cross_provide(self):
         from webcompy.di import InjectKey, inject, provide
 

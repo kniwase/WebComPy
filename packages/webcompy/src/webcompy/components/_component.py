@@ -18,7 +18,7 @@ from webcompy.components._libs import (
     WebComPyComponentException,
     generate_id,
 )
-from webcompy.di._scope import DIScope, _active_di_scope
+from webcompy.di._scope import DIScope, _active_di_scope, _get_app_di_scope
 from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.typealias._html_tag_names import HtmlTags
 from webcompy.elements.types._abstract import ElementAbstract
@@ -270,7 +270,7 @@ class Component(ElementBase):
         )
         scope = create_effect_scope()
 
-        self._parent_di_scope = _active_di_scope.get(None)
+        self._parent_di_scope = _active_di_scope.get(None) or _get_app_di_scope()
         self._child_di_scope = None
 
         def _framework_cleanup():
