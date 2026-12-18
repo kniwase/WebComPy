@@ -9,14 +9,14 @@
 - **WHEN** `docs_app.docs_manifest` is validated and `/documents/advanced/data-contracts-and-cache` and `/documents/advanced/local-sqlite-and-sync` render
 - **THEN** the sidebar SHALL display a `"Data & Databases"` group sub-header after `"Architecture & Integration"`, Prev/Next SHALL walk the pages in manifest order, and both pages SHALL document `QueryContract`, `DataSource` DI, root `shared=True` Pinning with `WorkerPoolExecutor`, 2-tier durability + `flush()` + sync `COMMIT`-turn `serialize()`, `TableSyncSpec` (`replace`/`upsert`), and Layer 3/4 testing
 
-### Requirement: Server & Tooling SHALL document multi-database connections and secret-guard-verified deployment templates
+### Requirement: Server & Tooling SHALL document database connections, driver recipes, and secret-guard-verified deployment templates
 
 `Server & Tooling` SHALL register `/documents/server/database-connections` (`server_database_connections.md`) and `/documents/server/deployment-templates` (`server_deployment_templates.md`), backed by three reference starter projects under `templates/` (`fastapi-aurora-pg`, `cloudflare-d1-edge`, `closed-network-spcs`) verified by CI to pass `resolve_build_artifacts()` and CLI fail-closed secret guards across both `pyodide` and `micropython-worker` modes.
 
 #### Scenario: Server database and deployment template guides match CLI secret-guard-verified blueprints
 
 - **WHEN** `/documents/server/database-connections`, `/documents/server/deployment-templates`, and `tests/test_deployment_templates.py` are evaluated
-- **THEN** the guides SHALL cover `connections.toml`, `WEBCOMPY_CONN_*` `__` overrides, `SecretValue`/`*_file`, `DataServerPlugin`, fail-closed `ServerCacheStore`, `ConnectorRegistry` `entry_points`, and all four standard connectors (`SQLConnection`, `D1Connection`, `DuckDBConnection`, `SnowflakeConnection`)
+- **THEN** the guides SHALL cover optional `connections.toml` (3-tier precedence), `WEBCOMPY_CONN_*` `__` overrides, `SecretValue`/`*_file`, `DataServerPlugin`, fail-closed `ServerCacheStore`, `ConnectorRegistry` `entry_points`, `DBAPIConnection` (PEP 249) + `SQLiteConnection`, `AsyncClientConnection`, and copy-pasteable connection recipes (SQLite, DuckDB, PostgreSQL/`psycopg`/SQLAlchemy, Cloudflare D1/`httpx`, Snowflake)
 - **AND** all three `templates/` blueprints SHALL pass `resolve_build_artifacts()` and fail closed when a test `connections.toml` or `.p8` key is placed inside their browser app package directory
 
 ### Requirement: Examples category SHALL include a static-hostable Local SQLite & Parallel Analytics live showcase

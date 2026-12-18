@@ -1,125 +1,104 @@
-# Design: CPython `webcompy-data-server` Package — `connections.toml`, `SecretValue`, `ConnectorRegistry`, `ServerCacheStore`, `DataServerPlugin`, and Standard Database Connectors
+# Design: CPython `webcompy-data-server` Package — Pure Glue Core, PEP 249 `DBAPIConnection`, and `AsyncClientConnection`
 
 ## Context
 
 WebComPy splits data access cleanly across two packages:
 
-1. `packages/webcompy-data` (Change 3): Zero-third-party-dependency pure-Python package shared across browser UI, Pyodide Workers, and CPython servers (`QueryContract`, `MutationContract`, `StreamingQueryContract`, `ArrowTableBytes`, `ParquetBytes`, `DatasetTicket`, `DataSource` DI, `SqliteWorkerConnection`).
-2. `packages/webcompy-data-server` (this change): CPython-only server package building on `webcompy-server` (Change 1 `RpcRequestContext`, `AsyncExitStack`, `ServerPlugin`, `ServerRpcMiddleware`; Change 2 `WCPB` v1 binary framing and `StreamingProcedure` binary chunking) and `webcompy-data`.
+1. `packages/webcompy-data` (Change 3, merged): Zero-third-party-dependency pure-Python package shared across browser UI, Pyodide Workers, and CPython servers (`QueryContract`, `MutationContract`, `StreamingQueryContract`, `ArrowTableBytes`, `ParquetBytes`, `DatasetTicket`, `DataSource` DI, `SqliteWorkerConnection`).
+2. `packages/webcompy-data-server` (this change): Lean CPython-only server package building on `webcompy-server` (`RpcRequestContext`, `AsyncExitStack`, `ServerPlugin`, `ServerRpcMiddleware`, `WCPB` v1 binary framing) and `webcompy-data`.
 
-Keeping `webcompy-data-server` base dependencies limited strictly to `webcompy`, `webcompy-server`, and `webcompy-data`—with database drivers isolated behind optional extras (`sql`, `d1`, `duckdb`, `snowflake`, `arrow`, `all`) and lazy imports—lets any backend install only the exact driver it deploys while sharing a unified, vendor-neutral configuration, caching, security, and contract-binding layer.
+Rather than wrapping SQLAlchemy or maintaining four vendor-specific SDK connectors inside WebComPy's lockstep release cycle, `webcompy-data-server` acts as a **Pure Glue layer** with **zero third-party DB driver dependencies**:
+- Synchronous Python database drivers (`sqlite3`, `duckdb`, `psycopg`, `PyMySQL`, `snowflake-connector-python`, `oracledb`, ADBC) are handled uniformly through a single PEP 249 (`DB-API 2.0`) Protocol adapter (`DBAPIConnection`).
+- Asynchronous clients (`SQLAlchemy AsyncEngine`, `asyncpg`, `psycopg.AsyncConnection`, `httpx.AsyncClient` for Cloudflare D1, etc.) plug in directly via a minimal `AsyncClientConnection[TClient]` wrapper.
+- Vendor-specific convenience presets (such as future optional extras or third-party packages) remain cleanly decoupled behind `BaseConnection` and `entry_points(group="webcompy_data.connectors")`.
 
 ## Goals / Non-Goals
 
 ### Goals
 
-- Provide a deterministic, stdlib-`tomllib` `connections.toml` configuration system with 5-tier precedence, `WEBCOMPY_CONN_<NAME>__<FIELD>` overrides, `${ENV}` / `${ENV:-default}` interpolation, fileless env-only mode, `SecretValue` masking, and `*_file` mounted-secret resolution.
+- Provide a minimal, optional stdlib-`tomllib` `connections.toml` loader with 3-tier precedence (`kwargs > WEBCOMPY_CONN_<NAME>__<FIELD> > connections.toml`), `${ENV}` / `${ENV:-default}` expansion, `SecretValue` masking, and `*_file` mounted-secret resolution.
 - Define an open `BaseConnection[TClient]` abstraction and `entry_points(group="webcompy_data.connectors")` `ConnectorRegistry` supporting arbitrary databases without modifying WebComPy core.
-- Enforce fail-closed multi-tenant/per-user query caching (`ServerCacheStore`) and automatic DSN/credential sanitization across all RPC execution paths (`DataServerPlugin`).
-- Ship four production-grade connectors (`SQLConnection`, `D1Connection`, `DuckDBConnection`, `SnowflakeConnection`) plus zero-external-DB Layer 1/2 test doubles (`FakeConnection`, `InMemorySQLiteConnection`).
+- Enforce fail-closed multi-tenant/per-user query caching (`ServerCacheStore`) and automatic DSN/credential/SQL sanitization across all RPC execution paths (`DataServerPlugin`).
+- Ship two universal, zero-driver-dependency adapters (`DBAPIConnection` for PEP 249 including stdlib `SQLiteConnection`, and `AsyncClientConnection` for async-native clients) plus zero-external-DB Layer 1/2 test doubles (`FakeConnection`, `InMemorySQLiteConnection`).
 
 ### Non-Goals
 
 - Shipping `webcompy-data-server` to browsers or Web Workers (explicitly rejected by `webcompy-cli` dependency resolution).
+- Bundling third-party DB driver wrappers (`SQLAlchemy`, `duckdb`, `snowflake-connector-python`, `D1` REST/Worker proxy) or reimplementing SQL lexers, connection pools, or cloud IAM/SPCS auth flows inside base `webcompy-data-server`.
 - Replacing user migration tools (Alembic, Atlas, dbt, D1 migrations) or enforcing a proprietary ORM.
 
 ## Architecture & Decisions
 
-### 1. `connections.toml`, 5-Tier Precedence, and `SecretValue` (`config.py`, `secrets.py`)
+### 1. Simplified `connections.toml` (3-Tier Precedence) and `SecretValue` (`config.py`, `secrets.py`)
 
-- **Discovery order**:
-  1. `file_path` argument when explicitly passed (`file_path=None` disables file discovery in isolated unit tests).
-  2. `WEBCOMPY_CONNECTIONS_FILE` environment variable: if set to `""` (empty string), file loading is disabled (pure env/programmatic mode); if set to a non-empty path that does not exist, startup fails closed with `ConnectionConfigError`.
-  3. `./connections.toml` relative to `base_dir` (default `Path.cwd()`).
-  4. `./.webcompy/connections.toml` relative to `base_dir`.
-  - Relative file paths inside `connections.toml` (such as `private_key_file = "./keys/rsa.p8"` or `path = "./analytics.duckdb"`) resolve relative to the **parent directory of `connections.toml`** (or `base_dir` when configured via environment variables).
-- **5-Tier Precedence**:
-  1. Explicit Python constructor keyword arguments (`DataServerPlugin(connections={...})` or `SQLConnection(..., pool_size=20)`).
-  2. `WEBCOMPY_CONN_<NAME_UPPER>__<FIELD_UPPER>[__<SUBFIELD_UPPER>]` environment variables (double-underscore `__` hierarchy, e.g. `WEBCOMPY_CONN_MAIN_AURORA_PG__POOL_SIZE=20`, `WEBCOMPY_CONN_LOCAL_OLAP__PRAGMAS__MEMORY_LIMIT=4GB`). Connection names in `[connections.<name>]` MUST match `^[A-Za-z0-9_]+$` and MUST NOT contain `__` (validated at startup with `ConnectionConfigError`) so every TOML connection key maps cleanly to valid POSIX environment variable names and override splitting is unambiguous. Environment-variable string values are coerced according to the connector's `config_schema` field types (`int`/`float` parsing, case-insensitive boolean literals `true`/`1`/`yes`/`on` vs `false`/`0`/`no`/`off`, and raising `ConnectionConfigError` fail-closed on invalid type literals). Allows defining connections **entirely via environment variables** (`WEBCOMPY_CONN_APP_DB__TYPE=sql`, `WEBCOMPY_CONN_APP_DB__URL=...`) with no `connections.toml` on disk.
-  3. `[connections.<name>]` merged over `[defaults]` (`default_ttl`, `cache_scope`, `timeout_seconds`, `max_retries`, `strict_permissions`) in `connections.toml`.
-  4. Opt-in connector-specific external standard configuration (`external_config_fallback=True`, default `False`), such as standard `PG*` / `AWS_*` variables or `~/.snowflake/connections.toml`. Keeping `external_config_fallback=False` by default prevents ambient developer workstation credentials from silently leaking into tests or local runs.
-  5. Connector schema field defaults.
-- **Safe `${ENV}` / `${ENV:-default}` string interpolation & strict schema validation**:
-  - Uses a regex scanner (`\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}`) with **zero `eval` or shell expansion**; referencing an unset variable with no `:-default` raises `ConnectionConfigError` naming the missing variable and connection field.
-  - Each registered connector class declares a typed `config_schema` (frozen dataclass / allowed field map). Any unknown key in `[defaults]` or `[connections.<name>]` (or via `WEBCOMPY_CONN_*` for a configured connection) raises `ConnectionConfigError` at startup so typos like `pool_recyle = 3300` or `cahe_scope = "user"` never fail silently.
+- **Completely optional file discovery**:
+  1. Explicit `file_path` argument (`file_path=None` disables file discovery in unit tests and programmatic apps).
+  2. `WEBCOMPY_CONNECTIONS_FILE` environment variable: `""` disables file loading; a non-empty missing path fails closed with `ConnectionConfigError`.
+  3. `./connections.toml` relative to `base_dir` (default `Path.cwd()`). If absent, starts cleanly in programmatic/env-only mode.
+  - Relative file paths inside `connections.toml` (such as `path = "./app.db"` or `token_file = "./secrets/token"`) resolve relative to the parent directory of `connections.toml` (or `base_dir` for env-only mode).
+- **3-Tier Precedence**:
+  1. Explicit Python constructor keyword arguments (`DataServerPlugin(connections={...})` or `DBAPIConnection(...)`).
+  2. `WEBCOMPY_CONN_<NAME_UPPER>__<FIELD_UPPER>` flat environment variable overrides (coerced by connector `config_schema` field types; connection names MUST match `^[A-Za-z0-9_]+$` without `__`). Allows fileless env-only configuration when desired.
+  3. `[connections.<name>]` merged over `[defaults]` (`default_ttl`, `cache_scope`, `timeout_seconds`, `strict_permissions`) in `connections.toml`, falling back to connector schema defaults.
+- **Safe `${ENV}` / `${ENV:-default}` expansion & unknown-key rejection**:
+  - Regex scanner (`\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}`) with zero `eval` or shell expansion; unset variables without `:-default` raise `ConnectionConfigError`.
+  - Each registered connector declares a typed `config_schema` (allowed field map); unknown keys in `[defaults]`, `[connections.<name>]`, or `WEBCOMPY_CONN_*` raise `ConnectionConfigError` at startup.
 - **`SecretValue` & `*_file` secret loading**:
-  - `SecretValue(raw: str | bytes)`: `__repr__` and `__str__` always return `"SecretValue('***')"` / `"***"`, `__format__` returns `"***"`, equality compares via `hmac.compare_digest`, and raw contents are exposed only via `.get_secret_value()`. Passing a `SecretValue` to `json.dumps` raises `TypeError` immediately.
-  - Automatic secret classification: fields named `password`, `token`, `api_token`, `secret`, `private_key`, `private_key_passphrase`, `*_secret`, `*_token`, or `*_key` (excluding non-secret schema keys like `storage_key` or `partition_key`) are wrapped in `SecretValue`, and URL credentials (`postgresql+asyncpg://user:secret@host/db`) are scrubbed via `redact_dsn(url)` (`postgresql+asyncpg://user:***@host/db`) in all logs, reprs, and error messages.
-  - `*_file` companion convention: for every secret field `<field>` (e.g., `password`, `api_token`, `private_key`), `<field>_file` reads the secret bytes/UTF-8 text (stripping trailing `\r\n` on single-line tokens while preserving PEM block structure for `private_key_file`). Specifying both `<field>` and `<field>_file` at the same precedence tier raises `ConnectionConfigError`. On POSIX (`os.name == "posix"`), if `(st_mode & 0o077) != 0` (group/world-accessible), `load_secret_file` emits a `SecurityWarning` log by default and raises `ConnectionConfigError` when `strict_permissions = true`.
+  - `SecretValue(raw: str | bytes)`: `__repr__` / `__str__` / `__format__` always return `"SecretValue('***')"` / `"***"`, equality uses `hmac.compare_digest`, `json.dumps` raises `TypeError`, and raw contents are exposed only via `.get_secret_value()`.
+  - Fields named `password`, `token`, `api_token`, `secret`, `private_key`, `private_key_passphrase`, `*_secret`, `*_token`, or `*_key` (excluding non-secret keys like `storage_key` / `partition_key`) are wrapped in `SecretValue`, and URL credentials are scrubbed via `redact_dsn(url)`.
+  - `<field>_file` companion convention loads mounted secrets (raising `ConnectionConfigError` if both `<field>` and `<field>_file` appear at the same tier), emitting a `SecurityWarning` on POSIX when `(st_mode & 0o077) != 0` and raising `ConnectionConfigError` when `strict_permissions=True`.
 
 ### 2. `BaseConnection[TClient]`, `ConnectorRegistry`, Fail-Closed `ServerCacheStore` & `DataServerPlugin`
 
 - **`ConnectorRegistry` (`registry.py`)**:
-  - Built-in connectors (`"sql"`, `"d1"`, `"duckdb"`, `"snowflake"`) are registered lazily by dotted import path so `import webcompy_data_server` imports zero optional third-party drivers until a connection of that `type` is instantiated.
-  - Third-party packages register custom connectors either programmatically via `register_connector("clickhouse", ClickHouseConnection)` or declaratively via `pyproject.toml`:
+  - Built-in connectors (`"sqlite"`, `"dbapi"`, `"async_client"`) are registered lazily with zero third-party imports.
+  - External packages register custom connectors programmatically via `register_connector("snowflake", SnowflakeConnection)` or declaratively via `pyproject.toml`:
     ```toml
     [project.entry-points."webcompy_data.connectors"]
-    clickhouse = "my_pkg.clickhouse:ClickHouseConnection"
+    snowflake = "my_pkg.snowflake:SnowflakeConnection"
     ```
     discovered lazily via `importlib.metadata.entry_points(group="webcompy_data.connectors")`.
 - **`BaseConnection[TClient]` (`connection.py`)**:
-  - Common metadata: `name: str`, `scope: Literal["singleton", "request"] = "singleton"`, `default_ttl: float = 0.0`, `cache_scope: Literal["global", "user", "none"] = "user"`, `timeout_seconds: float = 30.0`, `max_retries: int = 0`.
-  - Invariant: `scope == "request"` **or** any connection with per-request row-level security (such as `SQLConnection` with `rls_setup is not None`, even though its pool uses `scope == "singleton"`) **cannot** use `cache_scope == "global"`; attempting to set `cache_scope="global"` either on the connection config or on `bind_query(..., cache_scope="global")` raises `ConnectionConfigError` at startup/bind time because caller-specific credentials/RLS would otherwise leak rows across users/tenants!
-  - Contract binding helpers on `BaseConnection` **and** declarative import-time binding:
-    - Instance methods on `BaseConnection`:
-      - `conn.bind_query(registry, contract, handler_or_sql, *, ttl: float | None = None, cache_scope: Literal["global", "user", "none"] | None = None)`
-      - `conn.bind_mutation(registry, contract, handler_or_sql, *, invalidates_tags: Sequence[str] = ())`
-      - `conn.bind_streaming_query(registry, contract, handler_or_sql)`
-    - Declarative import-time helpers (`webcompy_data_server.bind_query` / `bind_mutation` / `bind_streaming_query`, plus equivalent `DataServerPlugin.bind_*` convenience methods) accepting `connection: str = "default"` so apps configured via `connections.toml` or `WEBCOMPY_CONN_*` (where `BaseConnection` instances are created asynchronously in `DataServerPlugin.on_startup`) can bind contracts synchronously onto `ProcedureRegistry` at module import time. Each declarative handler resolves `inject_connection(connection)` at call time, while `DataServerPlugin.on_startup` validates that every declaratively bound `connection` name exists and satisfies `cache_scope` invariants (`ConnectionConfigError` fail-closed at startup).
-    - Handlers receive `(client_or_conn, params: P)` with active `DIScope` (`inject(RpcRequestContext)`, `inject(AsyncExitStack)`), automatic `asyncio.wait_for(..., timeout=conn.timeout_seconds)`, `ServerCacheStore` lookup/storage on `bind_query`, and automatic `ServerCacheStore.invalidate(tags=...)` on `bind_mutation` success!
+  - Common metadata: `name: str`, `scope: Literal["singleton", "request"] = "singleton"`, `default_ttl: float = 0.0`, `cache_scope: Literal["global", "user", "none"] = "user"`, `timeout_seconds: float = 30.0`.
+  - Invariant: `scope == "request"` **cannot** use `cache_scope == "global"`; configuring `cache_scope="global"` either on the connection or on `bind_query(..., cache_scope="global")` raises `ConnectionConfigError` at startup/bind time.
+  - Instance binding methods (`conn.bind_query`, `conn.bind_mutation`, `conn.bind_streaming_query`) **and** declarative import-time helpers (`webcompy_data_server.bind_query` / `bind_mutation` / `bind_streaming_query(..., connection="default")`, plus `DataServerPlugin.bind_*`) binding synchronously onto `ProcedureRegistry` and validating connection existence and `cache_scope` invariants in `DataServerPlugin.on_startup`.
+  - Handlers execute with active `DIScope` (`inject(RpcRequestContext)`, `inject(AsyncExitStack)`), `asyncio.wait_for(..., timeout=conn.timeout_seconds)`, `ServerCacheStore` lookup/storage on `bind_query`, and automatic `ServerCacheStore.invalidate(tags=...)` on `bind_mutation` success.
 - **Fail-Closed `ServerCacheStore` (`cache.py`)**:
   - Cache key: `ServerCacheKey(conn_name: str, contract_name: str, principal_key: str, params_hash: str)`.
-  - Principal resolution & Fail-Closed rule:
-    - `DataServerPlugin(..., principal_resolver: Callable[[RpcRequestContext], str | None] | None = None)` (defaulting to reading an authenticated principal `InjectKey` if configured; **never** trusting unverified raw client headers as a cache key unless explicitly configured by the app's auth middleware/resolver!).
-    - When effective `cache_scope == "none"` or `effective_ttl <= 0`: bypasses cache.
-    - When effective `cache_scope == "global"` (permitted only on `scope == "singleton"` without per-request RLS): uses `principal_key = "__global__"`.
-    - When effective `cache_scope == "user"` (default, and mandatory for `scope == "request"` or RLS-enabled connections): invokes `principal_resolver(inject(RpcRequestContext))`. If there is no active `RpcRequestContext`, or `principal_resolver` is unset, or it returns `None` or `""`, `ServerCacheStore` **fails closed to uncached execution** (executes the query directly against the database without reading from or writing to any shared `"anonymous"` bucket!).
-  - Singleflight deduplication on identical `ServerCacheKey` prevents thundering-herd cache stampedes on expensive analytical queries while cloning/immutably storing results (`ArrowTableBytes` `bytes` are immutable and zero-copy safe to share across cache hits!).
+  - `DataServerPlugin(..., principal_resolver: Callable[[RpcRequestContext], str | None] | None = None)` never trusts unverified raw client headers by default.
+  - `cache_scope == "none"` or `effective_ttl <= 0` bypasses cache; `cache_scope == "global"` (only on `scope == "singleton"`) uses `principal_key = "__global__"`; `cache_scope == "user"` (default, mandatory for `scope == "request"`) fails closed to **uncached execution** whenever `RpcRequestContext` is absent, `principal_resolver` is unset, or it returns `None` / `""`.
+  - Singleflight deduplication prevents thundering-herd cache stampedes while safely sharing immutable `ArrowTableBytes` payloads.
 - **`DataServerPlugin(ServerPlugin)` & Error Sanitization (`plugin.py`, `tickets.py`)**:
-  - `on_startup(server_scope)`: Loads `ConnectionsConfig`, instantiates configured `BaseConnection` objects via `ConnectorRegistry`, validates all declaratively bound connection names and `cache_scope` invariants, registers connections in `server_scope` (`inject_connection(name: str = "default")`), opens `"singleton"` pools, optionally runs `await conn.healthcheck()` when `verify_on_startup=True`, and provides `ServerCacheStore`.
-  - `get_server_rpc_middlewares()`: Installs `_DataServerRpcMiddleware`:
-    1. Enters/tracks per-request connection leases on `inject(contextlib.AsyncExitStack)` when `inject_connection(name)` resolves a `scope="request"` connection, guaranteeing deterministic session/transaction close on unary return, batch entry completion, or SSE/WS stream cancellation.
-    2. Catches non-`RpcError` exceptions escaping database handlers, scrubs any DSNs / `SecretValue` values via `sanitize_error_message(...)` in server logs, and raises sanitized `RpcError(INTERNAL_ERROR, "Database operation failed")` (never leaking SQL text, table names, hostnames, or credentials to the client). Explicit `RpcError` raised intentionally by application domain logic passes through untouched.
-  - `on_shutdown(server_scope)`: Closes all registered connections in reverse initialization order (`await conn.close()`) and clears `ServerCacheStore`.
-  - `tickets.py`: Provides `build_dataset_ticket(url, *, format, row_count=None, byte_size=None, ttl_seconds=300, headers=()) -> DatasetTicket` and `PresignedUrlProvider` protocol so server handlers exporting large Parquet/Arrow extracts to S3, Cloudflare R2, GCS, or Snowflake stages can return short-lived `DatasetTicket`s cleanly.
+  - `on_startup(server_scope)`: Loads optional `ConnectionsConfig`, instantiates configured `BaseConnection` objects, validates declaratively bound names and `cache_scope` invariants, provides `inject_connection(name: str = "default")` in `server_scope`, opens `"singleton"` connections, optionally runs `await conn.healthcheck()` when `verify_on_startup=True`, and provides `ServerCacheStore`.
+  - `get_server_rpc_middlewares()`: Installs `_DataServerRpcMiddleware` to bind `scope="request"` leases to `inject(contextlib.AsyncExitStack)` and catch non-`RpcError` exceptions escaping data handlers, scrubbing DSNs / `SecretValue`s / SQL text in logs and raising sanitized `RpcError(INTERNAL_ERROR, "Database operation failed")` (passing intentional application `RpcError`s through untouched).
+  - `on_shutdown(server_scope)`: Closes registered connections in reverse initialization order (`await conn.close()`) and clears `ServerCacheStore`.
+  - `tickets.py`: Provides `build_dataset_ticket(url, *, format, row_count=None, byte_size=None, ttl_seconds=300, headers=()) -> DatasetTicket` and `PresignedUrlProvider` protocol.
 
-### 3. Standard 4 Connectors (`connectors/`)
+### 3. Universal Zero-Driver Adapters (`dbapi.py`, `async_client.py`)
 
-1. **`SQLConnection` (`connectors/sql.py`, extra `sql = ["sqlalchemy[asyncio]>=2.0"]`)**:
-   - Wraps SQLAlchemy 2.x `AsyncEngine` (`create_async_engine`).
-   - **Writer / Reader automatic split**: Configures `_write_engine` from `url` and `_read_engine` from `read_url` (defaulting to `_write_engine` when `read_url` is omitted). `bind_query` and `bind_streaming_query` execute against `_read_engine` by default (`use_writer=True` opt-in for read-your-own-writes), while `bind_mutation` always executes inside a transaction (`async with write_engine.begin() as conn:`) on `_write_engine`.
-   - **Dynamic IAM / OAuth token injection (`token_provider`)**: Attaches a SQLAlchemy `@event.listens_for(engine.sync_engine, "do_connect")` listener (or async creator wrapper) invoking `token_provider()` whenever a new physical connection is established—supporting short-lived AWS Aurora / RDS IAM authentication tokens, Aurora DSQL tokens (`auroradsql+psycopg`), and Cloud SQL IAM tokens—paired with `pool_pre_ping=True`, `pool_recycle` (default `3300`), `pool_size`, `max_overflow`, and `isolation_level`.
-   - **Multi-tenant RLS (`rls_setup`) & Escape Hatches**: When `rls_setup: Callable[[AsyncConnection, RpcRequestContext], Awaitable[None]]` is configured (e.g., executing `SET LOCAL app.current_tenant = :tenant`), every query and mutation opens a transaction bound to `AsyncExitStack` and awaits `rls_setup(conn, inject(RpcRequestContext))` before executing user SQL (failing closed if `rls_setup` raises!), and `cache_scope="global"` is rejected with `ConnectionConfigError` on both the connection config and `bind_query(...)`. Exposes `.engine`, `.read_engine`, and `@asynccontextmanager async def session(*, readonly: bool = False) -> AsyncIterator[AsyncSession]` for teams with existing SQLAlchemy ORM models.
-   - **Server-side cursor streaming**: `bind_streaming_query` uses `conn.stream(text(sql), params)` (`execution_options={"stream_results": True}`) with configurable `chunk_size`, yielding typed batch dataclasses or `ArrowTableBytes` (when `pyarrow` is installed).
-2. **`D1Connection` (`connectors/d1.py`, uses `httpx` already in `webcompy-server`, extra `d1 = ["httpx>=0.27"]`)**:
-   - Pure async HTTP connector requiring zero C extensions.
-   - **Two modes**:
-     - `mode = "rest_api"`: Calls `POST {api_base_url}/accounts/{account_id}/d1/database/{database_id}/query` with `Authorization: Bearer <token>` and JSON `{"sql": sql, "params": positional_params}` (converting named `:param` placeholders via a SQL-lexer-aware pass that skips single-quoted string literals such as `'12:30:00'`, quoted identifiers, and `--`/`/* ... */` SQL comments into positional `?` + ordered `params` list so developers can share identical `:param` SQL templates between browser `SqliteWorkerConnection` and server `D1Connection`!).
-     - `mode = "worker_proxy"`: Calls `POST {endpoint_url}` (a Cloudflare Worker binding `env.DB.prepare(sql).bind(...params)`) with `Authorization: Bearer <token>` and custom `headers`, bypassing Cloudflare REST API rate limits for high-concurrency production apps.
-   - **Idempotent retry & batching**: Retries `bind_query` on transient `httpx.TransportError` or HTTP `429`/`502`/`503`/`504` up to `max_retries` (honoring `Retry-After`), never auto-retrying `bind_mutation` unless `retry_mutations=True` is explicitly set.
-3. **`DuckDBConnection` (`connectors/duckdb.py`, extra `duckdb = ["duckdb>=1.1"]`)**:
-   - Opens `:memory:` or file-backed `path` (`read_only: bool = False`, `pragmas: Mapping[str, str | int | bool] = {}` validated against identifier rules).
-   - Executes all DuckDB C++ operations on a dedicated bounded `concurrent.futures.ThreadPoolExecutor` via `loop.run_in_executor` using per-call `conn.cursor()` handles so analytical scans never block the ASGI asyncio event loop.
-   - **Zero-dict columnar fast path**: When a `QueryContract` has `result_type is ArrowTableBytes` (or `StreamingQueryContract` has `chunk_type is ArrowTableBytes`), serializes `cursor.fetch_arrow_table()` / `fetch_record_batch(chunk_size)` directly into Arrow IPC stream `bytes` wrapped in `ArrowTableBytes` and transmits over `WCPB` v1 with zero Python per-row `dict` allocation!
-4. **`SnowflakeConnection` (`connectors/snowflake.py`, extra `snowflake = ["snowflake-connector-python>=3.12"]`)**:
-   - **`auth_mode` resolution (`"auto" | "spcs_caller" | "spcs_oauth" | "keypair" | "pat" | "externalbrowser"`)**:
-     - `"auto"`:
-       1. Checks active `RpcRequestContext` for `sf-context-current-user-token` header AND presence of SPCS service token file (`spcs_token_file`, default `"/snowflake/session/token"`). When present, connects using SPCS Restricted Caller's Rights (`authenticator="oauth"`, combining service token + caller user token) and **forces per-request connection isolation (`scope="request"`) and `cache_scope="user"`** (deriving principal key via SHA-256 of the caller user token if no custom `principal_resolver` is set, and closing the connection on `AsyncExitStack` teardown so caller rights never bleed across requests!).
-       2. **Startup & defensive request-time cache guard**: Whenever `auth_mode == "auto"` and `spcs_token_file` is present on disk, `DataServerPlugin.on_startup` and `bind_query` **reject `cache_scope="global"` with `ConnectionConfigError`** (requiring explicit `auth_mode="spcs_oauth"` if a shared service-level global cache is intentionally desired). Defensively at request time, whenever `sf-context-current-user-token` is present on `RpcRequestContext`, `ServerCacheStore` enforces user-scoped or uncached execution even if the connection did not start with `scope="request"`.
-       3. Otherwise, if `spcs_token_file` exists, uses SPCS service OAuth (`"spcs_oauth"`).
-       4. Otherwise, if `private_key` / `private_key_file` is configured, uses PKCS#8 key-pair auth (`"keypair"`); else if `token` / `token_file` is configured, uses Programmatic Access Token (`"pat"`).
-       5. Otherwise, if `external_config_fallback=True`, delegates to `~/.snowflake/connections.toml`; otherwise raises an actionable `ConnectionConfigError`.
-     - Explicit `auth_mode="spcs_caller"` automatically forces `scope="request"` and rejects requests missing `sf-context-current-user-token` with `RpcError(-32001, "Missing caller token")` (fail-closed!).
-   - **Direct Arrow IPC & Escape Hatches**: Runs blocking connector calls in a bounded `ThreadPoolExecutor`; uses `cursor.fetch_arrow_all()` / `cursor.fetch_arrow_batches()` to serialize Arrow IPC `ArrowTableBytes` directly (falling back cleanly to row mapping for non-Arrow result types), and exposes `.cursor()` and optional `.snowpark_session()`.
+1. **`DBAPIConnection` & `SQLiteConnection` (`dbapi.py`)**:
+   - Defines PEP 249 structural Protocols (`DBAPIConnectionProto`, `DBAPICursorProto`) with zero third-party imports.
+   - Accepts either:
+     - `factory: Callable[[], DBAPIConnectionProto]` (or `Callable[[RpcRequestContext], DBAPIConnectionProto]` when `scope="request"`), or
+     - `borrow: Callable[[], ContextManager[DBAPIConnectionProto]]` (for external pools such as `psycopg_pool.ConnectionPool.connection`, delegating pooling and token rotation entirely to the user's pool).
+   - Executes all blocking DB-API calls inside a dedicated bounded `concurrent.futures.ThreadPoolExecutor` (`max_workers`, shut down cleanly on `close()`) so synchronous drivers (`sqlite3`, `duckdb`, `psycopg`, `PyMySQL`, `snowflake-connector-python`, `oracledb`) never block the ASGI event loop.
+   - **Transparent SQL & parameter passthrough**: Does not parse or rewrite SQL placeholders (`paramstyle` remains native to the chosen driver).
+   - **Result mapping & streaming**: Maps rows via `cursor.description` to `dict[str, Any]` or target contract `dataclass`es; `bind_mutation` commits on success and rolls back on exception; `bind_streaming_query` streams chunks via `cursor.fetchmany(chunk_size)`.
+   - **Duck-typed Arrow IPC fast path**: When `result_type is ArrowTableBytes` (or `chunk_type is ArrowTableBytes`) and the cursor exposes `fetch_arrow_table()` / `fetch_arrow_all()` / `fetch_record_batch()` / `fetch_arrow_batches()` (as DuckDB, Snowflake, and ADBC cursors do), serializes Arrow tables/batches directly into `ArrowTableBytes` over `WCPB` v1 using a lazy `pyarrow` import (raising `ImportError` instructing `pip install "webcompy-data-server[arrow]"` if absent).
+   - `SQLiteConnection` (`type = "sqlite"`) is a thin preset of `DBAPIConnection` backed by stdlib `sqlite3.connect(path, check_same_thread=False)` with optional `read_only` / `pragmas` support.
+2. **`AsyncClientConnection[TClient]` (`async_client.py`)**:
+   - Thin generic `BaseConnection[TClient]` for async-native clients (`SQLAlchemy AsyncEngine`, `asyncpg.Pool`, `psycopg.AsyncConnection`, `httpx.AsyncClient` for Cloudflare D1, etc.).
+   - Accepts `open_fn: Callable[[], Awaitable[TClient] | TClient]`, optional `close_fn: Callable[[TClient], Awaitable[None] | None]`, optional `healthcheck_fn`, and optional `request_scope_fn: Callable[[TClient, RpcRequestContext, AsyncExitStack], Awaitable[TClient]]` (for per-request sessions/transactions/RLS setups owned by the application).
+   - Handlers registered via `bind_query` / `bind_mutation` / `bind_streaming_query` receive `(client: TClient, params: P)` directly and automatically inherit `ServerCacheStore`, timeout enforcement, `AsyncExitStack` teardown, and error sanitization.
 
 ### 4. CLI Browser-Bundle Guard & Layer 1/2 Test Doubles (`_dependency_resolver.py`, `testing.py`)
 
-- **CLI Server-Only Package Guard**: Add `_SERVER_ONLY_WORKSPACE_PACKAGES = frozenset({"webcompy_server", "webcompy_cli", "webcompy_testing", "webcompy_data_server"})` in `packages/webcompy-cli/src/webcompy_cli/_dependency_resolver.py` so declaring `webcompy-data-server` (or `webcompy-server`) in `WebComPyBuildConfig.dependencies` or `WorkerBuildConfig.dependencies` immediately reports an actionable build error pointing to `webcompy-data`.
+- **CLI Server-Only Package Guard**: Add `_SERVER_ONLY_WORKSPACE_PACKAGES = frozenset({"webcompy_server", "webcompy_cli", "webcompy_testing", "webcompy_data_server"})` in `packages/webcompy-cli/src/webcompy_cli/_dependency_resolver.py` so declaring `webcompy-data-server` in browser/worker `dependencies` reports an actionable build error pointing to `webcompy-data`.
 - **Layer 1 & Layer 2 Test Doubles (`webcompy_data_server.testing`)**:
-  - `FakeConnection`: In-memory scriptable `BaseConnection` recording bound calls, parameters, and active `RpcRequestContext` headers for fast unit tests without SQL.
-  - `InMemorySQLiteConnection`: Async stdlib-`sqlite3`-backed `BaseConnection` supporting `bind_query`, `bind_mutation`, `bind_streaming_query`, named `:param` SQL, and `ArrowTableBytes` (when `pyarrow` is installed), plus `create_test_data_plugin(..., file_path=None, load_env=False)` so Layer 1/2 `pytest` and `create_test_asgi_app` + `test_rpc_context` suites run hermetically without reading host `connections.toml` or `WEBCOMPY_CONN_*` environment variables.
+  - `FakeConnection`: Scriptable in-memory `BaseConnection` recording bound calls, parameters, and active `RpcRequestContext` headers.
+  - `InMemorySQLiteConnection`: Thin preset of `SQLiteConnection` (`":memory:"`), paired with `create_test_data_plugin(..., file_path=None, load_env=False)` so Layer 1/2 `pytest` and `create_test_asgi_app` + `test_rpc_context` suites run hermetically without reading host `connections.toml` or `WEBCOMPY_CONN_*`.
 
 ## Risks / Trade-offs
 
-- **[Risk] Optional driver packages (`sqlalchemy`, `duckdb`, `snowflake-connector-python`, `pyarrow`) bloating base installs or CI** → Base `webcompy-data-server` has zero third-party DB driver dependencies; optional drivers live strictly in `[project.optional-dependencies]` (`sql`, `d1`, `duckdb`, `snowflake`, `arrow`, `all`), use `TYPE_CHECKING` / lazy runtime imports with clear install instructions, and test connector wire/auth boundaries via lightweight fakes alongside real `aiosqlite` / `duckdb` / `httpx.MockTransport` tests in CI.
-- **[Risk] Accidental cross-user cache hit on SPCS Caller's Rights or RLS connections** → Prevented structurally in three places: (1) `scope="request"`, RLS-enabled connections (`rls_setup is not None`), and `SnowflakeConnection(auth_mode="auto")` when `spcs_token_file` exists all reject `cache_scope="global"` at startup/bind validation time, (2) requests carrying `sf-context-current-user-token` defensively enforce user-scoped/uncached execution, and (3) `ServerCacheStore` fails closed to uncached execution whenever `cache_scope="user"` has no verified non-empty `principal_key`.
+- **[Trade-off] No built-in vendor-specific connectors (`sql`/`d1`/`duckdb`/`snowflake`) in this change** → Deliberately keeps `webcompy-data-server` free of third-party DB driver lock-in and SDK churn. Users connect any PEP 249 driver via `DBAPIConnection` or any async driver via `AsyncClientConnection` in a few lines, and optional thin extras (e.g., `[snowflake,duckdb,sqlalchemy]`) or external `entry_points` packages can be layered on later without breaking core contracts.
+- **[Risk] Accidental cross-user cache hit on request-scoped connections** → Prevented structurally in two places: (1) `scope="request"` rejects `cache_scope="global"` at startup and bind time with `ConnectionConfigError`, and (2) `ServerCacheStore` fails closed to uncached execution whenever `cache_scope="user"` has no verified non-empty `principal_key`.
