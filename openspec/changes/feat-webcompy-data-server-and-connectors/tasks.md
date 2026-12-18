@@ -10,9 +10,9 @@
 
 ## 2. `connections.toml` Loader, Env Overrides & `SecretValue` (`config.py`, `secrets.py`)
 
-- [ ] 2.1 Implement `SecretValue`, `redact_dsn()`, and `load_secret_file()` in `packages/webcompy-data-server/src/webcompy_data_server/secrets.py` enforcing `"***"` `repr`/`str`/`format` masking, `TypeError` on `json.dumps`, constant-time equality, `*_file` mounted-secret loading, and POSIX group/world permission warnings (`strict_permissions=True` error escalation).
-- [ ] 2.2 Implement `ConnectionsConfig` and `load_connections_config()` in `config.py` using stdlib `tomllib` with discovery order (`WEBCOMPY_CONNECTIONS_FILE` → `./connections.toml` → `./.webcompy/connections.toml`), parent-relative path resolution, 5-tier precedence, `WEBCOMPY_CONN_<NAME>__<FIELD>[__<SUBFIELD>]` overrides (including fileless env-only startup), safe `${ENV}` / `${ENV:-default}` expansion, and fail-closed unknown-key validation.
-- [ ] 2.3 Add unit tests for `secrets.py` and `config.py` covering discovery precedence, fileless env-only startup, `__` nested overrides, `${ENV:-default}` and missing-env errors, unknown-key rejection, `SecretValue` log/JSON non-exposure, DSN password redaction, and POSIX `*_file` permission checks.
+- [x] 2.1 Implement `SecretValue`, `redact_dsn()`, and `load_secret_file()` in `packages/webcompy-data-server/src/webcompy_data_server/secrets.py` enforcing `"***"` `repr`/`str`/`format` masking, `TypeError` on `json.dumps`, constant-time equality, `*_file` mounted-secret loading, and POSIX group/world permission warnings (`strict_permissions=True` error escalation).
+- [x] 2.2 Implement `ConnectionsConfig` and `load_connections_config()` in `config.py` using stdlib `tomllib` with discovery order (`WEBCOMPY_CONNECTIONS_FILE` → `./connections.toml` → `./.webcompy/connections.toml`), parent-relative path resolution, 5-tier precedence, `WEBCOMPY_CONN_<NAME>__<FIELD>[__<SUBFIELD>]` overrides (including fileless env-only startup), safe `${ENV}` / `${ENV:-default}` expansion, and fail-closed unknown-key validation.
+- [x] 2.3 Add unit tests for `secrets.py` and `config.py` covering discovery precedence, fileless env-only startup, `__` nested overrides, `${ENV:-default}` and missing-env errors, unknown-key rejection, `SecretValue` log/JSON non-exposure, DSN password redaction, and POSIX `*_file` permission checks.
 
 ## 3. `BaseConnection`, `ConnectorRegistry`, `ServerCacheStore`, `DataServerPlugin` & Test Doubles (`registry.py`, `connection.py`, `cache.py`, `plugin.py`, `tickets.py`, `testing.py`)
 
