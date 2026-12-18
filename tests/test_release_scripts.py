@@ -34,7 +34,8 @@ def _make_tree(root: Path, version: str = "0.0.13", *, extra_tool_version: bool 
             f'[project.optional-dependencies]\nserver = ["webcompy-server=={version}"]\n'
             f'cli = ["webcompy-cli=={version}"]\n'
             f'data = ["webcompy-data=={version}"]\n'
-            f'full = [\n    "webcompy-server=={version}",\n    "webcompy-cli=={version}",\n    "webcompy-testing=={version}",\n    "webcompy-data=={version}",\n]\n'
+            f'data-server = ["webcompy-data-server=={version}"]\n'
+            f'full = [\n    "webcompy-server=={version}",\n    "webcompy-cli=={version}",\n    "webcompy-testing=={version}",\n    "webcompy-data=={version}",\n    "webcompy-data-server=={version}",\n]\n'
             f"{tool_block}"
         ),
         "webcompy-server": (
@@ -55,6 +56,11 @@ def _make_tree(root: Path, version: str = "0.0.13", *, extra_tool_version: bool 
         "webcompy-data": (
             f'[project]\nname = "webcompy-data"\nversion = "{version}"\n'
             f'dependencies = [\n    "webcompy=={version}",\n]\n'
+            f"{tool_block}"
+        ),
+        "webcompy-data-server": (
+            f'[project]\nname = "webcompy-data-server"\nversion = "{version}"\n'
+            f'dependencies = [\n    "webcompy=={version}",\n    "webcompy-server=={version}",\n    "webcompy-data=={version}",\n]\n'
             f"{tool_block}"
         ),
     }
@@ -187,7 +193,7 @@ class TestConsistencyAndScopedWrite:
         _make_tree(tmp_path, version="0.0.13", extra_tool_version=True)
         _point_at(bump_version, tmp_path, monkeypatch)
         written = bump_version.write_versions("0.0.14rc1")
-        assert len(written) == 6
+        assert len(written) == 7
         problems, current = bump_version.consistency_problems(bump_version.read_tree_versions())
         assert problems == []
         assert current == "0.0.14rc1"
@@ -358,6 +364,10 @@ def _build_synthetic_dists(
         ),
         "webcompy-testing": ("webcompy_testing", [f"webcompy=={version}", f"webcompy-server=={version}"]),
         "webcompy-data": ("webcompy_data", [f"webcompy=={version}"]),
+        "webcompy-data-server": (
+            "webcompy_data_server",
+            [f"webcompy=={version}", f"webcompy-server=={version}", f"webcompy-data=={version}"],
+        ),
     }
     for dist_name, (import_name, requires) in pkgs.items():
         pkg_dir = root / dist_name
@@ -424,7 +434,7 @@ class TestVerifyBuiltDistributions:
         _build_synthetic_dists(tmp_path, "0.0.14")
         wheels, errors = verify_dists.verify_archives(tmp_path, "0.0.14")
         assert errors == []
-        assert len(wheels) == 5
+        assert len(wheels) == 6
         assert verify_dists.main(["--version", "0.0.14", "--dist-dir", str(tmp_path), "--skip-install"]) == 0
 
     def test_detects_mismatched_internal_pin_and_missing_py_typed(

@@ -30,7 +30,14 @@ from pathlib import Path
 from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGE_DISTRIBUTIONS = ("webcompy", "webcompy-server", "webcompy-cli", "webcompy-testing", "webcompy-data")
+PACKAGE_DISTRIBUTIONS = (
+    "webcompy",
+    "webcompy-server",
+    "webcompy-cli",
+    "webcompy-testing",
+    "webcompy-data",
+    "webcompy-data-server",
+)
 DISTRIBUTION_SET = frozenset(PACKAGE_DISTRIBUTIONS)
 PYPROJECT_FILES = [ROOT / "packages" / name / "pyproject.toml" for name in PACKAGE_DISTRIBUTIONS]
 VERSION_MODULE = ROOT / "packages" / "webcompy" / "src" / "webcompy" / "_version.py"
@@ -42,7 +49,7 @@ _TABLE_HEADER_RE = re.compile(r"(?m)^\[([^\[\]]+)\]\s*(?:#.*)?$")
 _PYPROJECT_VERSION_RE = re.compile(r'(?m)^version = "([^"]*)"$')
 _MODULE_VERSION_RE = re.compile(r'(?m)^__version__ = "([^"]*)"$')
 _DEP_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
-_INTERNAL_PIN_RE = re.compile(r'"(webcompy(?:-(?:server|cli|testing|data))?)==([^";]*)(;[^"]*)?"')
+_INTERNAL_PIN_RE = re.compile(r'"(webcompy(?:-(?:server|cli|testing|data-server|data))?)==([^";]*)(;[^"]*)?"')
 _CONVENTIONAL_RE = re.compile(r"^([a-z]+)(?:\([^)]+\))?(!)?:\s*(.+)$", re.IGNORECASE)
 
 _CHANGELOG_GROUPS = (
