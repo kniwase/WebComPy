@@ -74,6 +74,37 @@ Pass one or more route dictionaries (`{"path": ..., "component": ...}`) to `Rout
 
 Place `RouterView()` wherever matched page components should render inside your root layout.
 
+## Decorator-based route registration
+
+Alongside the declarative dictionary table above, `Router` supports FastAPI-style decorators (`@router.page(...)`, `@router.not_found`, and `router.add_page(...)`). Both styles normalize onto the same internal route table and can be freely mixed on one `Router`:
+
+```python
+from webcompy.components import ComponentContext
+from webcompy.elements import html
+from webcompy.router import Router, RouterContext
+
+router = Router(mode="history")
+
+
+@router.page("/")  # -> <home-page>
+def home(context: ComponentContext[RouterContext]):
+    return html.H1({}, "Home")
+
+
+@router.page("/user/status")  # -> <user-status-page>
+def user_status(context: ComponentContext[RouterContext]):
+    return html.P({}, "Status")
+
+
+@router.not_found  # -> <not-found-page>
+def not_found(context: ComponentContext[RouterContext]):
+    return html.H1({}, "Page not found")
+```
+
+- **Path-derived custom element names**: When `custom_element_name` is omitted on a raw function, WebComPy derives a kebab-case tag from the effective path (`/` -> `home-page`, `/user/status` -> `user-status-page`, `/users/{userId}` -> `users-user-id-page`, `/404` -> `page-404`, `@router.not_found` -> `not-found-page`).
+- **Pre-decorated components**: Passing an existing `@define_component()` generator avoids double-wrapping and returns the same `ComponentGenerator`; do not pass `custom_element_name` or `display` alongside an already-decorated component.
+- **When to choose each style**: Prefer decorator registration (`@router.page` / `SubRouter`) when co-locating route metadata with page functions across application modules. Prefer dictionary tables (`Router(*pages)`) for data-driven manifests generated programmatically.
+
 ## Routing modes: hash vs history
 
 - **Hash mode (`mode="hash"`, default)**: URLs look like `#/users/42`. Hash changes stay inside the browser, so hash apps work on any static file host with zero server rewrite configuration.

@@ -880,7 +880,7 @@ Component context of a component rendered by the router with a `RouterContext`.
 ### Router
 
 ```python
-class Router:
+class Router(_RouteCollector):
     def __init__(
         self,
         *pages: RouterPage,
@@ -894,15 +894,15 @@ class Router:
 
 Key: `webcompy.router._router:Router` · Exports: `from webcompy.router import Router`
 
-Route table with nested page chains and navigation hooks.
+Route table with nested page chains, sub-routers, and navigation hooks.
 
-Builds flat route matchers from nested `RouterPage` declarations, resolves the current match reactively, and runs an async-capable guard pipeline before committing navigations through the history port.
+Supports both declarative `RouterPage` tables and imperative or decorator-based registration (`page`, `add_page`, `add_lazy_page`, `include_router`, `not_found`) compiled lazily onto a single route table. Resolves the current match reactively and runs an async-capable guard pipeline before committing navigations through the history port.
 
 See https://webcompy.net/llms.txt for LLM-readable routing docs.
 
 **Args:**
 
-- `*pages`: Route page declarations.
+- `*pages`: Initial route page declarations.
 - `default`: Component rendered when no route matches, or `None` for a "Not Found" fallback.
 - `history`: History port driving the current path. When `None`, the port is resolved from the DI scope on first use.
 - `mode`: Routing mode (`"hash"` or `"history"`). Ignored when `history` is provided.
@@ -917,6 +917,110 @@ See https://webcompy.net/llms.txt for LLM-readable routing docs.
 - `current_match`: `Computed[RouteMatch | None]` for the active path; `None` when no route matches.
 
 #### Members
+
+**`add_after_change_hook`** (method)
+
+```python
+def add_after_change_hook(self, callback: AfterHookT) -> AfterHookT
+```
+
+Register a callback invoked after a route change commits.
+
+**Args:**
+
+- `callback`: Callable receiving the committed target path string.
+
+**Returns:** The passed `callback` callable unchanged.
+
+**`add_before_change_hook`** (method)
+
+```python
+def add_before_change_hook(self, guard: BeforeGuardT) -> BeforeGuardT
+```
+
+Register a guard invoked before a route change commits.
+
+**Args:**
+
+- `guard`: Callable receiving `(from_path, to_path)` and returning a `GuardResult` (or awaitable yielding one).
+
+**Returns:** The passed `guard` callable unchanged.
+
+**`add_lazy_page`** (method)
+
+```python
+def add_lazy_page(
+    self,
+    path: str,
+    import_path: str,
+    caller_file: str,
+    *,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]
+```
+
+Register a lazily imported route component on this router.
+
+**Args:**
+
+- `path`: Route URL path pattern.
+- `import_path`: Absolute dotted `"module:Attribute"` import path.
+- `caller_file`: Path of the file declaring the lazy route.
+- `path_params`: Optional SSG variant parameter dicts.
+- `meta`: Optional route metadata.
+- `resources`: Optional package-relative resource paths for preloading.
+- `prerender`: Optional SSG prerender override for this route.
+
+**Returns:** The created `LazyComponentGenerator`.
+
+**`add_page`** (method)
+
+```python
+def add_page(
+    self,
+    path: str,
+    component: ComponentGenerator[RouterContextT],
+    *,
+    custom_element_name: str | None = None,
+    display: ComponentDisplay | None = None,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> ComponentGenerator[RouterContextT]
+```
+
+Register a route component imperatively on this router.
+
+**Args:**
+
+- `path`: Route URL path pattern.
+- `component`: `ComponentGenerator` to associate with `path`.
+- `custom_element_name`: Optional explicit custom element tag name (rejected when `component` is already a generator).
+- `display`: Optional CSS `display` mode (rejected when `component` is already a generator).
+- `path_params`: Optional SSG variant parameter dicts.
+- `meta`: Optional route metadata.
+- `resources`: Optional package-relative resource paths for preloading.
+- `prerender`: Optional SSG prerender override for this route.
+
+**Returns:** The registered `ComponentGenerator`.
+
+**`add_route_error_hook`** (method)
+
+```python
+def add_route_error_hook(self, handler: RouteErrorHookT) -> RouteErrorHookT
+```
+
+Register a handler invoked when routing or guard execution fails.
+
+**Args:**
+
+- `handler`: Callable receiving the raised exception and returning `True` to suppress propagation.
+
+**Returns:** The passed `handler` callable unchanged.
 
 **`current_match`** (method)
 
@@ -945,6 +1049,86 @@ Return the effective per-route prerender override for route *index*.
 - `index`: Index into the flattened route table.
 
 **Returns:** `True` or `False` when an explicit `prerender` setting applies to the route, or `None` when no ancestor or leaf page specified one.
+
+**`include_router`** (method)
+
+```python
+def include_router(
+    self,
+    sub_router: SubRouter,
+    *,
+    prefix: str = '',
+    layout: ComponentGenerator[RouterContextT] | None = None,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> None
+```
+
+Include a `SubRouter` into this router.
+
+**Args:**
+
+- `sub_router`: Sub-router group to expand and append.
+- `prefix`: Additional URL prefix prepended at include time.
+- `layout`: Optional layout override replacing the sub-router's layout.
+- `path_params`: Optional SSG variant parameter dicts merged with group defaults.
+- `meta`: Optional metadata merged with group defaults.
+- `resources`: Optional resource paths merged with group defaults.
+- `prerender`: Optional prerender default overriding the sub-router's group default.
+
+**`not_found`** (method)
+
+```python
+def not_found(
+    self,
+    component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+    *,
+    custom_element_name: str | None = None,
+    display: ComponentDisplay | None = None,
+) -> ComponentGenerator[Any] | _RouteDecorator
+```
+
+Register the fallback component rendered when no route matches.
+
+**Args:**
+
+- `component`: Raw setup function or existing `ComponentGenerator` when used without parentheses, or `None` when used as a decorator factory.
+- `custom_element_name`: Optional explicit custom element tag name.
+- `display`: Optional CSS `display` mode for a raw setup function.
+
+**Returns:** The registered `ComponentGenerator`, or a decorator accepting a setup function or `ComponentGenerator`.
+
+**`page`** (method)
+
+```python
+def page(
+    self,
+    path: str,
+    *,
+    custom_element_name: str | None = None,
+    display: ComponentDisplay | None = None,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> _RouteDecorator
+```
+
+Register a route component on this router via decorator syntax.
+
+**Args:**
+
+- `path`: Route URL path pattern.
+- `custom_element_name`: Optional explicit custom element tag name.
+- `display`: Optional CSS `display` mode for a raw setup function.
+- `path_params`: Optional SSG variant parameter dicts.
+- `meta`: Optional route metadata.
+- `resources`: Optional package-relative resource paths for preloading.
+- `prerender`: Optional SSG prerender override for this route.
+
+**Returns:** A decorator registering a setup function or existing `ComponentGenerator` and returning the `ComponentGenerator`.
 
 **`preload_lazy_routes`** (method)
 
@@ -1012,6 +1196,186 @@ Key: `webcompy.router._view:RouterView` · Exports: `from webcompy.router import
 Dynamic element rendering the component for the currently matched route level.
 
 Each `RouterView` renders one level of the matched route chain and reuses the mounted component while that level's identity is unchanged across navigations.
+
+### SubRouter
+
+```python
+class SubRouter(_RouteCollector):
+    def __init__(
+        self,
+        *pages: RouterPage,
+        prefix: str = '',
+        layout: ComponentGenerator[RouterContextT] | None = None,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
+    ) -> None
+```
+
+Key: `webcompy.router._sub_router:SubRouter` · Exports: `from webcompy.router import SubRouter`
+
+Modular route group with optional prefix, layout, and group defaults.
+
+Collects `RouterPage` declarations via dictionary tables, decorators (`@sub.page`, `@sub.layout`), imperative helpers, or nested `include_router` calls. When included into a `Router` or another `SubRouter`, groups with a layout expand as a parent `RouterPage` with `children`; groups without a layout expand flat with the effective prefix prepended and defaults inherited.
+
+**Args:**
+
+- `*pages`: Initial `RouterPage` declarations.
+- `prefix`: URL path prefix applied to routes in this group.
+- `layout`: Optional layout component wrapping child routes via a nested `RouterView`.
+- `path_params`: Default SSG variant parameter dicts for this group.
+- `meta`: Default route metadata merged into child routes.
+- `resources`: Default package-relative resource paths for preloading.
+- `prerender`: Default SSG prerender flag inherited when children do not specify one.
+
+#### Members
+
+**`add_lazy_page`** (method)
+
+```python
+def add_lazy_page(
+    self,
+    path: str,
+    import_path: str,
+    caller_file: str,
+    *,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]
+```
+
+Register a lazily imported route component on this sub-router.
+
+**Args:**
+
+- `path`: Route path relative to this sub-router's prefix.
+- `import_path`: Absolute dotted `"module:Attribute"` import path.
+- `caller_file`: Path of the file declaring the lazy route.
+- `path_params`: Optional SSG variant parameter dicts.
+- `meta`: Optional route metadata.
+- `resources`: Optional package-relative resource paths for preloading.
+- `prerender`: Optional SSG prerender override for this route.
+
+**Returns:** The created `LazyComponentGenerator`.
+
+**`add_page`** (method)
+
+```python
+def add_page(
+    self,
+    path: str,
+    component: ComponentGenerator[RouterContextT],
+    *,
+    custom_element_name: str | None = None,
+    display: ComponentDisplay | None = None,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> ComponentGenerator[RouterContextT]
+```
+
+Register a route component imperatively on this sub-router.
+
+**Args:**
+
+- `path`: Route path relative to this sub-router's prefix.
+- `component`: `ComponentGenerator` to associate with `path`.
+- `custom_element_name`: Optional explicit custom element tag name (rejected when `component` is already a generator).
+- `display`: Optional CSS `display` mode (rejected when `component` is already a generator).
+- `path_params`: Optional SSG variant parameter dicts.
+- `meta`: Optional route metadata.
+- `resources`: Optional package-relative resource paths for preloading.
+- `prerender`: Optional SSG prerender override for this route.
+
+**Returns:** The registered `ComponentGenerator`.
+
+**`include_router`** (method)
+
+```python
+def include_router(
+    self,
+    sub_router: SubRouter,
+    *,
+    prefix: str = '',
+    layout: ComponentGenerator[RouterContextT] | None = None,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> None
+```
+
+Mount a child `SubRouter` inside this sub-router.
+
+**Args:**
+
+- `sub_router`: Child sub-router to merge into this group.
+- `prefix`: Additional URL prefix prepended at include time.
+- `layout`: Optional layout override replacing the child's layout.
+- `path_params`: Optional SSG variant parameter dicts merged with child defaults.
+- `meta`: Optional metadata merged with child defaults.
+- `resources`: Optional resource paths merged with child defaults.
+- `prerender`: Optional prerender default overriding the child's group default.
+
+**Raises:**
+
+- `WebComPyRouterException`: On self-inclusion or circular `SubRouter` graphs.
+
+**`layout`** (method)
+
+```python
+def layout(
+    self,
+    component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+    *,
+    custom_element_name: str | None = None,
+    display: ComponentDisplay | None = None,
+) -> ComponentGenerator[Any] | _RouteDecorator
+```
+
+Attach a layout component wrapping routes in this sub-router.
+
+**Args:**
+
+- `component`: Raw setup function or existing `ComponentGenerator` when used without parentheses, or `None` when used as a decorator factory.
+- `custom_element_name`: Optional explicit custom element tag name.
+- `display`: Optional CSS `display` mode for the generated component.
+
+**Returns:** The registered `ComponentGenerator`, or a decorator accepting a setup function or `ComponentGenerator`.
+
+**`page`** (method)
+
+```python
+def page(
+    self,
+    path: str,
+    *,
+    custom_element_name: str | None = None,
+    display: ComponentDisplay | None = None,
+    path_params: list[dict[str, str]] | None = None,
+    meta: Any = None,
+    resources: Sequence[str] | None = None,
+    prerender: bool | None = None,
+) -> _RouteDecorator
+```
+
+Register a route component via decorator syntax.
+
+**Args:**
+
+- `path`: Route path relative to this sub-router's prefix.
+- `custom_element_name`: Optional explicit custom element tag name.
+- `display`: Optional CSS `display` mode for a raw setup function.
+- `path_params`: Optional SSG variant parameter dicts.
+- `meta`: Optional route metadata.
+- `resources`: Optional package-relative resource paths for preloading.
+- `prerender`: Optional SSG prerender override for this route.
+
+**Returns:** A decorator registering a setup function or existing `ComponentGenerator` and returning the `ComponentGenerator`.
 
 ### use_router
 
