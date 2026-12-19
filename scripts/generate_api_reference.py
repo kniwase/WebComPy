@@ -219,7 +219,14 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
             ),
         ),
         default_intro="Reference for the pure-Python `webcompy-data` package and the CPython `webcompy-data-server` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, optional 3-tier `connections.toml`, `SecretValue`, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection` / `SQLiteConnection`, `AsyncClientConnection`, and Layer 1-4 testing utilities.",
-        default_see_also="- Concept guides: [RPC Contracts](/documents/advanced/rpc-contracts), [Storage & Sync](/documents/basic/storage), and [Testing](/documents/server/testing).",
+        default_see_also=(
+            "- Concept guides: [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), "
+            "[Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync), "
+            "[Database Connections](/documents/server/database-connections), "
+            "[Deployment Templates](/documents/server/deployment-templates), "
+            "[Local SQLite & Parallel Analytics](/documents/examples/local-sqlite-analytics), "
+            "and [Testing](/documents/server/testing)."
+        ),
     ),
     ApiPageSpec(
         filename="api_testing.md",

@@ -221,6 +221,8 @@ class SqliteWorkerConnection:
     package list. In-process and CPython test transports provide ``sqlite3``
     from the standard library.
 
+    See https://webcompy.net/llms.txt for LLM-readable data-layer docs.
+
     Args:
         worker: Target :class:`~webcompy.worker.WebWorker` where handlers and
             internal control procedures are bound.

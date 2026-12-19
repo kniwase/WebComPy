@@ -16,6 +16,7 @@
 - **HTTP Client** — Browser-native fetch wrapper with async/await
 - **Plugin system** — Extend apps via `WebComPyPlugin` base class
 - **UI Toolkit** — Theme system (light/dark), `CodeBlock` component, CSS design tokens
+- **Data Layer & Local-First SQLite** — Declarative `QueryContract`/`MutationContract`/`StreamingQueryContract`, SWR + IndexedDB cache, and browser-resident `SqliteWorkerConnection` (`webcompy-data`), plus CPython PEP 249 `DBAPIConnection`, `AsyncClientConnection`, fail-closed `ServerCacheStore`, and `DataServerPlugin` (`webcompy-data-server`)
 - **Testing module** — `TestRenderer` and fake ports for browserless component testing — requires `webcompy-testing`
 - **Inspector CLI** — Screenshot, console log, DOM query, click, and navigation in headless browser
 - **CLI tools** — Project scaffolding (`init`), dev server (`start`), Static Site Generator (`generate`) — requires `webcompy-cli`
@@ -111,6 +112,7 @@ pip install webcompy-testing
 ## Documents and Demos
 - [webcompy.net](https://webcompy.net/)
     * [Documentation](https://webcompy.net/documents/)
+    * [Data & Local SQLite Guides](https://webcompy.net/documents/advanced/data-contracts-and-cache)
     * [Live Examples](https://webcompy.net/documents/examples/todo)
     * [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) — index only; single-file bundles: [compact (`llms-small.txt`)](https://webcompy.net/llms-small.txt) / [full (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
     * [Source codes](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
