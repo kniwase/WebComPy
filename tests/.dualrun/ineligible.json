@@ -35,6 +35,7 @@
   "tests/test_config_discovery.py": "top-level import from 'webcompy_cli._exception' at line 6",
   "tests/test_custom_element_components.py": "module-scope side-effecting call at line 21",
   "tests/test_dependency_resolver.py": "top-level import from 'webcompy_cli._dependency_resolver' at line 5",
+  "tests/test_deployment_templates.py": "top-level import from 'webcompy_cli._build' at line 11",
   "tests/test_detect_resources.py": "top-level import from 'webcompy_cli._build' at line 3",
   "tests/test_dev_server_reload.py": "top-level import from 'webcompy_cli._server' at line 20",
   "tests/test_docs_api_reference.py": "module-scope side-effecting call at line 8",
