@@ -35,7 +35,7 @@ The authored preamble (`docs_app/llms_preamble.md`) placed before the first `##`
 #### Scenario: Heading-free preamble complies with llmstxt.org parser rules and symbol verification
 
 - **WHEN** `scripts/check_llms_docs.py` validates `docs_app/llms_preamble.md`, `/llms.txt`, `/llms-small.txt`, and `/llms-full.txt`
-- **THEN** no `##` or deeper Markdown heading lines SHALL appear outside fenced code blocks inside the preamble, every public symbol referenced in the essential API cheat sheet (including `is_live_client`, `inject_worker_peer`, `StoragePort`, `FakeStoragePort`, and `BoundingClientRect`) SHALL resolve as an exported member of its row's declared module(s), all 85 manifest pages and 22 demo-backed pages SHALL be included, and `/llms.txt` and `/llms-small.txt` SHALL remain within their byte budgets
+- **THEN** no `##` or deeper Markdown heading lines SHALL appear outside fenced code blocks inside the preamble, every public symbol referenced in the essential API cheat sheet (including `is_live_client`, `inject_worker_peer`, `StoragePort`, `FakeStoragePort`, and `BoundingClientRect`) SHALL resolve as an exported member of its row's declared module(s), all manifest pages and demo-backed pages registered in `DOCS_SECTIONS` SHALL be included, and `/llms.txt` and `/llms-small.txt` SHALL remain within their byte budgets
 
 ### Requirement: Every manifest documentation page SHALL have a normalized mirrored Markdown endpoint
 

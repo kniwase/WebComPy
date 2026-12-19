@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import httpx
 from edge_app.app import app as webcompy_app
@@ -14,7 +13,7 @@ from webcompy_data_server import AsyncClientConnection, DataServerPlugin, load_s
 
 def _open_d1_client() -> httpx.AsyncClient:
     token_file = os.environ.get("D1_PROXY_TOKEN_FILE")
-    if token_file and Path(token_file).is_file():
+    if token_file:
         token = load_secret_file(token_file, strict_permissions=True).get_secret_str()
     else:
         token = os.environ["D1_PROXY_TOKEN"]

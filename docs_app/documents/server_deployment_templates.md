@@ -58,7 +58,7 @@ templates/closed-network-spcs/
 └── warehouse_app/               # standalone=True UI + zero-copy ArrowTableBytes processing
 ```
 
-- **Zero external CDN (`standalone=True`)**: `warehouse_app/webcompy_config.py` sets `standalone=True`, `runtime_serving="local"`, and `wasm_serving="local"` (and passes `serve_all_deps=True`), running `python -m webcompy prebuild` inside `Dockerfile` so zero requests leave the closed SPCS network at runtime.
+- **Zero external CDN (`standalone=True`)**: `warehouse_app/webcompy_config.py` sets `standalone=True` (which automatically resolves `runtime_serving="local"`, `wasm_serving="local"`, and `serve_all_deps=True`), running `python -m webcompy prebuild` inside `Dockerfile` so zero requests leave the closed SPCS network at runtime.
 - **Caller's Rights & `scope="request"`**: `server.py` reads `Sf-Context-Current-User-Token` from `RpcRequestContext` inside a `scope="request"` `DBAPIConnection` factory, forbidding `cache_scope="global"` and tearing down every request connection via `AsyncExitStack`.
 
 ## Security, streaming & CSP checklist

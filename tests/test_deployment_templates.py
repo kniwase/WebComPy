@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import shutil
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ import pytest
 from webcompy_cli._build import resolve_build_artifacts
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._secret_guard import scan_directory_for_secrets
-from webcompy_data_server import load_connections_config
+from webcompy_data_server import ConnectionConfigError, load_connections_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "templates"
@@ -163,3 +164,48 @@ def test_fastapi_template_registers_rpc_via_add_route_not_mount() -> None:
     server_src = (TEMPLATES_DIR / "fastapi-aurora-pg" / "server.py").read_text(encoding="utf-8")
     assert "host.add_route(" in server_src
     assert "host.mount(webcompy_app.rpc.path" not in server_src
+
+
+def test_cloudflare_d1_template_fails_closed_when_token_file_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    copy_dir = tmp_path / "cloudflare-d1-edge"
+    shutil.copytree(TEMPLATES_DIR / "cloudflare-d1-edge", copy_dir)
+    (copy_dir / "edge_app" / "static").mkdir(exist_ok=True)
+
+    for mod_name in list(sys.modules):
+        if mod_name == "edge_app" or mod_name.startswith("edge_app."):
+            del sys.modules[mod_name]
+    monkeypatch.syspath_prepend(str(copy_dir))
+    importlib.invalidate_caches()
+
+    spec = importlib.util.spec_from_file_location("d1_template_server_test", copy_dir / "server.py")
+    assert spec is not None and spec.loader is not None
+    server_mod = importlib.util.module_from_spec(spec)
+    with (
+        patch("webcompy_cli._build.resolve_lockfile", return_value=(None, [], [])),
+        patch("webcompy_cli._build.download_runtime_assets", side_effect=_fake_download_runtime_assets),
+    ):
+        spec.loader.exec_module(server_mod)
+
+    missing_token = tmp_path / "nonexistent-d1-token"
+    monkeypatch.setenv("D1_PROXY_URL", "https://d1-proxy.example.workers.dev")
+    monkeypatch.setenv("D1_PROXY_TOKEN_FILE", str(missing_token))
+    monkeypatch.setenv("D1_PROXY_TOKEN", "should-never-fallback")
+
+    with pytest.raises(ConnectionConfigError, match="Secret file not found"):
+        server_mod._open_d1_client()
+
+    valid_token = tmp_path / "d1-token"
+    valid_token.write_text("file-token-secret\n", encoding="utf-8")
+    valid_token.chmod(0o600)
+    monkeypatch.setenv("D1_PROXY_TOKEN_FILE", str(valid_token))
+
+    import asyncio
+
+    client = server_mod._open_d1_client()
+    try:
+        assert client.headers["authorization"] == "Bearer file-token-secret"
+    finally:
+        asyncio.run(client.aclose())
