@@ -225,6 +225,7 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
             "[Database Connections](/documents/server/database-connections), "
             "[Deployment Templates](/documents/server/deployment-templates), "
             "[Local SQLite & Parallel Analytics](/documents/examples/local-sqlite-analytics), "
+            "[RPC Contracts](/documents/advanced/rpc-contracts), "
             "and [Testing](/documents/server/testing)."
         ),
     ),

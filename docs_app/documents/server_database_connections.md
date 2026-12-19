@@ -141,7 +141,7 @@ def make_pg_connection() -> AsyncClientConnection[tuple]:
         session: AsyncSession = await stack.enter_async_context(session_factory())
         tenant_id = ctx.headers.get("x-tenant-id", "")
         if tenant_id:
-            await session.execute(text("SET LOCAL app.tenant_id = :tid"), {"tid": tenant_id})
+            await session.execute(text("SELECT set_config('app.tenant_id', :tid, true)"), {"tid": tenant_id})
         return session
 
     return AsyncClientConnection(

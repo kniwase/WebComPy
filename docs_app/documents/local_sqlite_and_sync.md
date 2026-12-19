@@ -137,7 +137,7 @@ PyScript's standard library (`python_stdlib.zip` in PyScript `2026.7.3` / Pyodid
 `SqliteWorkerConnection` enforces three independent safeguards:
 
 1. **Worker-isolated SQL & zero raw-SQL RPC**: Only typed `QueryContract` / `MutationContract` handlers bind onto `worker.rpc`.
-2. **Engine-level read-only authorizer**: Every `bind_query()` call enables `PRAGMA query_only = ON` and installs a `sqlite3` `set_authorizer` callback inside `_conn_lock` that denies `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `ALTER`, `ATTACH`, `DETACH`, `VACUUM`, `REINDEX`, write pragmas, and dangerous functions (`load_extension`, `fts3_tokenizer`, `readfile`, `writefile`, `edit`) before restoring normal state in `finally:`.
+2. **Engine-level read-only authorizer**: Every `bind_query()` call enables `PRAGMA query_only = ON` and installs a `sqlite3` `set_authorizer` callback inside `_conn_lock` that denies `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `ALTER`, `ATTACH`, `DETACH`, `VACUUM`, `REINDEX`, write pragmas, and dangerous functions (`load_extension`, `fts3_tokenizer`, `readfile`, `writefile`) before restoring normal state in `finally:`.
 3. **Leaf-Worker DAG rule**: Both `bind_query` and `bind_mutation` execute inside `leaf_worker_guard("SqliteWorkerConnection")`, rejecting nested `WorkerPoolExecutor` or `use_worker_executor()` calls inside SQLite handlers with `RuntimeError` so worker-pool deadlock cycles are impossible.
 
 ### 2. Root `shared=True` Pinning & `WorkerPoolExecutor` P2P aggregation

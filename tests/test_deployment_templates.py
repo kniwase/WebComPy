@@ -11,6 +11,7 @@ import pytest
 from webcompy_cli._build import resolve_build_artifacts
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._secret_guard import scan_directory_for_secrets
+from webcompy_data_server import load_connections_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "templates"
@@ -133,3 +134,32 @@ def test_deployment_template_builds_and_fails_closed_on_secrets_in_both_runtime_
         pytest.raises(WebComPyCliException, match=r"connections\.toml"),
     ):
         resolve_build_artifacts(build_config.app, build_config)
+
+
+@pytest.mark.parametrize(
+    ("template_name", "conn_name", "expected_type"),
+    [
+        ("fastapi-aurora-pg", "aurora", "async_client"),
+        ("cloudflare-d1-edge", "d1", "async_client"),
+        ("closed-network-spcs", "snowflake", "dbapi"),
+    ],
+)
+def test_deployment_template_connections_toml_examples_validate(
+    template_name: str,
+    conn_name: str,
+    expected_type: str,
+) -> None:
+    root = TEMPLATES_DIR / template_name
+    cfg = load_connections_config(
+        file_path=root / "connections.toml.example",
+        base_dir=root,
+        load_env=False,
+    )
+    assert conn_name in cfg.connections
+    assert cfg.connections[conn_name].type == expected_type
+
+
+def test_fastapi_template_registers_rpc_via_add_route_not_mount() -> None:
+    server_src = (TEMPLATES_DIR / "fastapi-aurora-pg" / "server.py").read_text(encoding="utf-8")
+    assert "host.add_route(" in server_src
+    assert "host.mount(webcompy_app.rpc.path" not in server_src

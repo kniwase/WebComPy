@@ -23,18 +23,18 @@ templates/fastapi-aurora-pg/
 ├── pyproject.toml               # sqlalchemy[asyncio], asyncpg, fastapi, webcompy-data-server
 ├── Dockerfile
 ├── compose.yaml                 # App container + postgres:16 service
-├── server.py                    # FastAPI + compose_server_lifespan([data_plugin]) + host.mount
+├── server.py                    # FastAPI + compose_server_lifespan([data_plugin]) + host.add_route
 └── sales_app/                   # Browser/SSR package only (contracts.py, app.py, webcompy_config.py)
 ```
 
-- **Why `server.py` mounts WebComPy**: `server.py` builds `serving = create_asgi_app(app, build_config, mode="prod")` (with `DataServerPlugin`), mounts `serving.asgi` onto a FastAPI `host` wired with `lifespan=compose_server_lifespan([data_plugin])`, mounts `create_dispatcher_app(app.rpc, plugin_runner=lifespan.runner)` (or serves `app.rpc` via `serving.asgi`), and calls `configure_server_context(app, root_app=host)` so SSR self-site fetches dispatch in-process.
+- **Why `server.py` mounts WebComPy**: `server.py` builds `serving = create_asgi_app(app, build_config, mode="prod")` (with `DataServerPlugin`), attaches `lifespan=compose_server_lifespan([data_plugin])` on a FastAPI `host`, registers `create_dispatcher_app(app.rpc, plugin_runner=lifespan.runner)` via `host.add_route(app.rpc.path, ..., methods=["POST"])` (avoiding `host.mount()` trailing-slash `307` redirects on `POST /_webcompy-rpc`), mounts `serving.asgi` at `"/"`, and calls `configure_server_context(app, root_app=host)` so SSR self-site fetches dispatch in-process.
 - **Secret isolation**: `DATABASE_URL` and `connections.toml` live strictly at the container root; `sales_app/` contains only `contracts.py`, UI components, and `webcompy_config.py` (with `dependencies=["webcompy-data"]`).
 
 ## 2. Cloudflare D1 + Edge Proxy (`templates/cloudflare-d1-edge/`)
 
 ```text
 templates/cloudflare-d1-edge/
-├── connections.toml.example     # endpoint_url + api_token_file
+├── connections.toml.example     # Common options (URL/token via D1_PROXY_URL & D1_PROXY_TOKEN_FILE)
 ├── pyproject.toml               # httpx, webcompy-data-server
 ├── d1-proxy-worker/
 │   ├── wrangler.toml            # D1 database binding

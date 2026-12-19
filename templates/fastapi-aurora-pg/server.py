@@ -53,7 +53,7 @@ async def _request_scope_sqlalchemy(
     session = await stack.enter_async_context(session_factory())
     tenant_id = ctx.headers.get("x-tenant-id", "")
     if tenant_id:
-        await session.execute(text("SET LOCAL app.tenant_id = :tid"), {"tid": tenant_id})
+        await session.execute(text("SELECT set_config('app.tenant_id', :tid, true)"), {"tid": tenant_id})
     return session
 
 
@@ -110,6 +110,10 @@ async def health() -> dict[str, Any]:
 
 
 serving = create_asgi_app(webcompy_app, build_config, mode="prod")
-host.mount(webcompy_app.rpc.path, create_dispatcher_app(webcompy_app.rpc, plugin_runner=lifespan.runner))
+host.add_route(
+    webcompy_app.rpc.path,
+    create_dispatcher_app(webcompy_app.rpc, plugin_runner=lifespan.runner),
+    methods=["POST"],
+)
 host.mount("/", serving.asgi)
 configure_server_context(webcompy_app, root_app=host)

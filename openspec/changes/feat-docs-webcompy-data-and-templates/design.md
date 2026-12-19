@@ -68,7 +68,7 @@ templates/
 ├── cloudflare-d1-edge/
 │   ├── README.md
 │   ├── pyproject.toml
-│   ├── connections.toml.example     # endpoint_url + api_token_file
+│   ├── connections.toml.example     # Common options; URL & token via D1_PROXY_URL / D1_PROXY_TOKEN_FILE
 │   ├── d1-proxy-worker/             # Cloudflare Worker (wrangler.toml + src/index.js prepared D1 binding)
 │   ├── server.py                    # WebComPy ASGI server + AsyncClientConnection(httpx.AsyncClient)
 │   └── edge_app/                    # Shared SQLite-dialect contracts + SqliteWorkerConnection offline sync
