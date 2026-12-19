@@ -2,9 +2,9 @@
 
 ## 1. `SubRouter`, `_RouteCollector`, and Path-Derived Custom Element Naming
 
-- [ ] 1.1 Create `packages/webcompy/src/webcompy/router/_sub_router.py` implementing `_derive_custom_element_name()`, `_resolve_route_component()` (preventing double-wrapping of `ComponentGenerator`, rejecting `custom_element_name`/`display` overrides on pre-decorated components, and assigning the derived tag to `_name` to avoid cross-module `def index` collisions), and `_validate_page_fields()`.
-- [ ] 1.2 Implement `_RouteCollector` (`page`, `add_page`, `add_lazy_page`, `include_router`) and `SubRouter` (`*pages`, `prefix`, `layout`, `path_params`, `meta`, `resources`, `prerender`, bare/parameterized `@layout`, two-mode `_build_pages()` expansion for layout-nested vs flat-prefix routes, group default inheritance, include-time overrides, recursive nesting, and cycle/self-inclusion detection) with `ComponentGenerator[RouterContextT]` invariance handling and `pydoclint`-compliant Google-style docstrings.
-- [ ] 1.3 Export `SubRouter` from `packages/webcompy/src/webcompy/router/__init__.py` (`__all__`).
+- [x] 1.1 Create `packages/webcompy/src/webcompy/router/_sub_router.py` implementing `_derive_custom_element_name()`, `_resolve_route_component()` (preventing double-wrapping of `ComponentGenerator`, rejecting `custom_element_name`/`display` overrides on pre-decorated components, and assigning the derived tag to `_name` to avoid cross-module `def index` collisions), and `_validate_page_fields()`.
+- [x] 1.2 Implement `_RouteCollector` (`page`, `add_page`, `add_lazy_page`, `include_router`) and `SubRouter` (`*pages`, `prefix`, `layout`, `path_params`, `meta`, `resources`, `prerender`, bare/parameterized `@layout`, two-mode `_build_pages()` expansion for layout-nested vs flat-prefix routes, group default inheritance, include-time overrides, recursive nesting, and cycle/self-inclusion detection) with `ComponentGenerator[RouterContextT]` invariance handling and `pydoclint`-compliant Google-style docstrings.
+- [x] 1.3 Export `SubRouter` from `packages/webcompy/src/webcompy/router/__init__.py` (`__all__`).
 
 ## 2. `Router` Lazy Compilation, `@not_found`, Verb Hooks, and `WebComPyApp.routes`
 

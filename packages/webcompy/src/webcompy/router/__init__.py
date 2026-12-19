@@ -7,6 +7,7 @@ from webcompy.router._keys import RouterKey
 from webcompy.router._lazy import LazyComponentGenerator, lazy
 from webcompy.router._link import RouterLink
 from webcompy.router._router import Router
+from webcompy.router._sub_router import SubRouter
 from webcompy.router._view import RouterView
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "RouterKey",
     "RouterLink",
     "RouterView",
+    "SubRouter",
     "create_typed_route",
     "lazy",
     "use_router",
