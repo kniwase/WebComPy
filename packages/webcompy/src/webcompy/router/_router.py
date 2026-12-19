@@ -16,14 +16,27 @@ from typing import (
     Any,
     Literal,
     TypeAlias,
+    TypeVar,
+    cast,
+    overload,
 )
 
 from webcompy.aio._aio import _log_error, resolve_async
-from webcompy.components import ComponentGenerator
+from webcompy.components import ComponentDisplay, ComponentGenerator
 from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.ports._history import HistoryPort
 from webcompy.router._context import RouterContext, TypedRouterContext
 from webcompy.router._pages import RouterPage, WebComPyRouterException
+from webcompy.router._sub_router import (
+    RoutedComponentDef,
+    RouterContextT,
+    SubRouter,
+    _assert_no_tag_collision,
+    _resolve_route_component,
+    _RouteCollector,
+    _RouteDecorator,
+    _validate_page_tree,
+)
 from webcompy.signal import computed_property
 
 RouteType: TypeAlias = tuple[
@@ -36,6 +49,9 @@ RouteType: TypeAlias = tuple[
 
 GuardResult: TypeAlias = bool | str | None
 BeforeRouteGuard: TypeAlias = Callable[[str, str], GuardResult | Awaitable[GuardResult]]
+BeforeGuardT = TypeVar("BeforeGuardT", bound=BeforeRouteGuard)
+AfterHookT = TypeVar("AfterHookT", bound=Callable[[str], None])
+RouteErrorHookT = TypeVar("RouteErrorHookT", bound=Callable[[Exception], bool | None])
 
 _REDIRECT_DEPTH_LIMIT = 10
 
@@ -69,18 +85,19 @@ _convert_to_regex_pattern = partial(re_compile(r"\\\{[^\{\}/]+\\\}").sub, r"([^/
 _get_path_params = re_compile(r"{([^\{\}/]+)}").findall
 
 
-class Router:
-    """Route table with nested page chains and navigation hooks.
+class Router(_RouteCollector):
+    """Route table with nested page chains, sub-routers, and navigation hooks.
 
-    Builds flat route matchers from nested ``RouterPage`` declarations,
-    resolves the current match reactively, and runs an async-capable
-    guard pipeline before committing navigations through the history
-    port.
+    Supports both declarative ``RouterPage`` tables and imperative or
+    decorator-based registration (``page``, ``add_page``, ``add_lazy_page``,
+    ``include_router``, ``not_found``) compiled lazily onto a single route
+    table. Resolves the current match reactively and runs an async-capable
+    guard pipeline before committing navigations through the history port.
 
     See https://webcompy.net/llms.txt for LLM-readable routing docs.
 
     Args:
-        *pages: Route page declarations.
+        *pages: Initial route page declarations.
         default: Component rendered when no route matches, or ``None``
             for a "Not Found" fallback.
         history: History port driving the current path. When ``None``,
@@ -104,10 +121,6 @@ class Router:
 
     _history: HistoryPort | None
     __mode__: Literal["hash", "history"]
-    __routes__: list[RouteType]
-    __chains__: list[ChainEntry]
-    __pages__: tuple[RouterPage, ...]
-    __route_variants__: list[list[dict[str, str]] | None]
 
     def __init__(
         self,
@@ -118,14 +131,18 @@ class Router:
         base_url: str = "",
         preload: bool = True,
     ) -> None:
-        self.__pages__ = pages
+        _validate_page_tree(pages)
+        self._pages: list[RouterPage] = list(pages)
+        self._dirty: bool = True
+        self._routes_cache: list[RouteType] = []
+        self._chains_cache: list[ChainEntry] = []
+        self._route_variants_cache: list[list[dict[str, str]] | None] = []
         self._history = history
         self.__mode__ = mode if history is None else history.mode
         if history is not None:
             history.set_navigation_callback(self._on_browser_navigation)
         self.__base_url__ = base_url.strip().strip("/")
         self._base_url_stripper = partial(re_compile("^" + re_escape("/" + self.__base_url__)).sub, "")
-        self.__routes__, self.__chains__, self.__route_variants__ = self._generate_routes(pages)
         self._default = default
         self._preload = preload
         self.before_route_change: list[BeforeRouteGuard] = []
@@ -135,6 +152,323 @@ class Router:
         self._latest_token = 0
         self._pending_view_swaps = 0
         self._post_swap_callbacks: list[Callable[[], None]] = []
+
+    def _mark_dirty(self) -> None:
+        self._dirty = True
+
+    def _ensure_compiled(self) -> None:
+        if getattr(self, "_dirty", False):
+            self._routes_cache, self._chains_cache, self._route_variants_cache = self._generate_routes(self._pages)
+            self._dirty = False
+
+    @property
+    def __pages__(self) -> tuple[RouterPage, ...]:
+        return tuple(getattr(self, "_pages", ()))
+
+    @__pages__.setter
+    def __pages__(self, value: Sequence[RouterPage]) -> None:
+        self._pages = list(value)
+        self._dirty = True
+
+    @property
+    def __routes__(self) -> list[RouteType]:
+        self._ensure_compiled()
+        return getattr(self, "_routes_cache", [])
+
+    @__routes__.setter
+    def __routes__(self, value: list[RouteType]) -> None:
+        self._routes_cache = value
+        self._dirty = False
+
+    @property
+    def __chains__(self) -> list[ChainEntry]:
+        self._ensure_compiled()
+        return getattr(self, "_chains_cache", [])
+
+    @__chains__.setter
+    def __chains__(self, value: list[ChainEntry]) -> None:
+        self._chains_cache = value
+        self._dirty = False
+
+    @property
+    def __route_variants__(self) -> list[list[dict[str, str]] | None]:
+        self._ensure_compiled()
+        return getattr(self, "_route_variants_cache", [])
+
+    @__route_variants__.setter
+    def __route_variants__(self, value: list[list[dict[str, str]] | None]) -> None:
+        self._route_variants_cache = value
+        self._dirty = False
+
+    def page(
+        self,
+        path: str,
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
+    ) -> _RouteDecorator:
+        """Register a route component on this router via decorator syntax.
+
+        Args:
+            path: Route URL path pattern.
+            custom_element_name: Optional explicit custom element tag name.
+            display: Optional CSS ``display`` mode for a raw setup function.
+            path_params: Optional SSG variant parameter dicts.
+            meta: Optional route metadata.
+            resources: Optional package-relative resource paths for preloading.
+            prerender: Optional SSG prerender override for this route.
+
+        Returns:
+            A decorator registering a setup function or existing
+            ``ComponentGenerator`` and returning the ``ComponentGenerator``.
+
+        """
+        return self._make_page_decorator(
+            path,
+            custom_element_name=custom_element_name,
+            display=display,
+            path_params=path_params,
+            meta=meta,
+            resources=resources,
+            prerender=prerender,
+        )
+
+    def add_page(
+        self,
+        path: str,
+        component: ComponentGenerator[RouterContextT],
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
+    ) -> ComponentGenerator[RouterContextT]:
+        """Register a route component imperatively on this router.
+
+        Args:
+            path: Route URL path pattern.
+            component: ``ComponentGenerator`` to associate with ``path``.
+            custom_element_name: Optional explicit custom element tag name
+                (rejected when ``component`` is already a generator).
+            display: Optional CSS ``display`` mode (rejected when ``component``
+                is already a generator).
+            path_params: Optional SSG variant parameter dicts.
+            meta: Optional route metadata.
+            resources: Optional package-relative resource paths for preloading.
+            prerender: Optional SSG prerender override for this route.
+
+        Returns:
+            The registered ``ComponentGenerator``.
+
+        """
+        return self._do_add_page(
+            path,
+            component,
+            custom_element_name=custom_element_name,
+            display=display,
+            path_params=path_params,
+            meta=meta,
+            resources=resources,
+            prerender=prerender,
+        )
+
+    def add_lazy_page(
+        self,
+        path: str,
+        import_path: str,
+        caller_file: str,
+        *,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
+    ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]:
+        """Register a lazily imported route component on this router.
+
+        Args:
+            path: Route URL path pattern.
+            import_path: Absolute dotted ``"module:Attribute"`` import path.
+            caller_file: Path of the file declaring the lazy route.
+            path_params: Optional SSG variant parameter dicts.
+            meta: Optional route metadata.
+            resources: Optional package-relative resource paths for preloading.
+            prerender: Optional SSG prerender override for this route.
+
+        Returns:
+            The created ``LazyComponentGenerator``.
+
+        """
+        return self._do_add_lazy_page(
+            path,
+            import_path,
+            caller_file,
+            path_params=path_params,
+            meta=meta,
+            resources=resources,
+            prerender=prerender,
+        )
+
+    def include_router(
+        self,
+        sub_router: SubRouter,
+        *,
+        prefix: str = "",
+        layout: ComponentGenerator[RouterContextT] | None = None,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
+    ) -> None:
+        """Include a ``SubRouter`` into this router.
+
+        Args:
+            sub_router: Sub-router group to expand and append.
+            prefix: Additional URL prefix prepended at include time.
+            layout: Optional layout override replacing the sub-router's layout.
+            path_params: Optional SSG variant parameter dicts merged with
+                group defaults.
+            meta: Optional metadata merged with group defaults.
+            resources: Optional resource paths merged with group defaults.
+            prerender: Optional prerender default overriding the sub-router's
+                group default.
+
+        """
+        self._do_include_router(
+            sub_router,
+            prefix=prefix,
+            layout=layout,
+            path_params=path_params,
+            meta=meta,
+            resources=resources,
+            prerender=prerender,
+        )
+
+    @overload
+    def not_found(
+        self,
+        component: ComponentGenerator[RouterContextT],
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+    ) -> ComponentGenerator[RouterContextT]: ...
+
+    @overload
+    def not_found(
+        self,
+        component: RoutedComponentDef[RouterContextT],
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+    ) -> ComponentGenerator[RouterContextT]: ...
+
+    @overload
+    def not_found(
+        self,
+        component: None = None,
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+    ) -> _RouteDecorator: ...
+
+    def not_found(
+        self,
+        component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+    ) -> ComponentGenerator[Any] | _RouteDecorator:
+        """Register the fallback component rendered when no route matches.
+
+        Supports both bare (``@router.not_found``) and parameterized
+        (``@router.not_found(custom_element_name=..., display=...)``) syntax.
+        Defaults the custom element tag name to ``"not-found-page"``.
+
+        Args:
+            component: Raw setup function or existing ``ComponentGenerator``
+                when used without parentheses, or ``None`` when used as a
+                decorator factory.
+            custom_element_name: Optional explicit custom element tag name.
+            display: Optional CSS ``display`` mode for a raw setup function.
+
+        Returns:
+            The registered ``ComponentGenerator``, or a decorator accepting
+            a setup function or ``ComponentGenerator``.
+
+        """
+
+        def _register(target: ComponentGenerator[Any] | RoutedComponentDef[Any]) -> ComponentGenerator[Any]:
+            resolved = _resolve_route_component(
+                target,
+                derived_tag="not-found-page",
+                custom_element_name=custom_element_name,
+                display=display,
+            )
+            _assert_no_tag_collision(
+                self._pages,
+                [{"path": "/", "component": resolved}],
+            )
+            self._default = cast("ComponentGenerator[TypedRouterContext[Any, Any, Any]]", resolved)
+            return resolved
+
+        if component is not None:
+            return _register(component)
+        return cast("_RouteDecorator", _register)
+
+    def add_before_change_hook(self, guard: BeforeGuardT) -> BeforeGuardT:
+        """Register a guard invoked before a route change commits.
+
+        Usable both as a decorator (``@router.add_before_change_hook``) and
+        as a direct call (``router.add_before_change_hook(guard)``).
+
+        Args:
+            guard: Callable receiving ``(from_path, to_path)`` and returning
+                a ``GuardResult`` (or awaitable yielding one).
+
+        Returns:
+            The passed ``guard`` callable unchanged.
+
+        """
+        self.before_route_change.append(guard)
+        return guard
+
+    def add_after_change_hook(self, callback: AfterHookT) -> AfterHookT:
+        """Register a callback invoked after a route change commits.
+
+        Usable both as a decorator (``@router.add_after_change_hook``) and
+        as a direct call (``router.add_after_change_hook(callback)``).
+
+        Args:
+            callback: Callable receiving the committed target path string.
+
+        Returns:
+            The passed ``callback`` callable unchanged.
+
+        """
+        self.after_route_change.append(callback)
+        return callback
+
+    def add_route_error_hook(self, handler: RouteErrorHookT) -> RouteErrorHookT:
+        """Register a handler invoked when routing or guard execution fails.
+
+        Usable both as a decorator (``@router.add_route_error_hook``) and
+        as a direct call (``router.add_route_error_hook(handler)``).
+
+        Args:
+            handler: Callable receiving the raised exception and returning
+                ``True`` to suppress propagation.
+
+        Returns:
+            The passed ``handler`` callable unchanged.
+
+        """
+        self.on_route_error.append(handler)
+        return handler
 
     def _begin_view_swap(self) -> Callable[[], None]:
         self._pending_view_swaps += 1

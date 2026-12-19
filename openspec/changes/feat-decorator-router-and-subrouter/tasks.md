@@ -8,9 +8,9 @@
 
 ## 2. `Router` Lazy Compilation, `@not_found`, Verb Hooks, and `WebComPyApp.routes`
 
-- [ ] 2.1 Refactor `packages/webcompy/src/webcompy/router/_router.py` so `Router` inherits `_RouteCollector`, stores `_pages: list[RouterPage]` + `_dirty: bool`, compiles lazily via `_ensure_compiled()`, and exposes `__pages__`, `__routes__`, `__chains__`, and `__route_variants__` as `@property` getters with paired `@*.setter` methods for subclass compatibility.
-- [ ] 2.2 Implement bare/parameterized `@router.not_found` and verb-named hook registration methods (`add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`) on `Router`, and verify `_clone_for_request()` inherits all dynamically registered pages and hooks.
-- [ ] 2.3 Update `packages/webcompy/src/webcompy/app/_app.py` to remove the `self._router_pages` constructor snapshot and have `app.routes` read `self._router.__routes__` dynamically.
+- [x] 2.1 Refactor `packages/webcompy/src/webcompy/router/_router.py` so `Router` inherits `_RouteCollector`, stores `_pages: list[RouterPage]` + `_dirty: bool`, compiles lazily via `_ensure_compiled()`, and exposes `__pages__`, `__routes__`, `__chains__`, and `__route_variants__` as `@property` getters with paired `@*.setter` methods for subclass compatibility.
+- [x] 2.2 Implement bare/parameterized `@router.not_found` and verb-named hook registration methods (`add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`) on `Router`, and verify `_clone_for_request()` inherits all dynamically registered pages and hooks.
+- [x] 2.3 Update `packages/webcompy/src/webcompy/app/_app.py` to remove the `self._router_pages` constructor snapshot and have `app.routes` read `self._router.__routes__` dynamically.
 
 ## 3. Unit, Type-Contract, and SSR/Hydration Tests (`router-testing`)
 

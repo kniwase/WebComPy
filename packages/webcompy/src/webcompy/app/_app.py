@@ -84,7 +84,6 @@ class WebComPyApp:
         self._render_context_cv = ContextVar(f"_render_context_cv_{id(self)}", default=None)
         self._root_component_def = root_component
         self._router = router
-        self._router_pages = router.__routes__ if router else None
         self._router_mode: Literal["hash", "history"] = (
             router.__mode__ if router else "history"  # type: ignore[assignment]
         )
@@ -306,7 +305,7 @@ class WebComPyApp:
         ctx = self._render_context_cv.get()
         if ctx is not None:
             return ctx.routes
-        return self._router_pages
+        return self._router.__routes__ if self._router is not None else None
 
     @property
     def router_mode(self):
