@@ -42,7 +42,7 @@ To preserve the 8-category manifest invariant while giving data integration firs
        - Snowflake (`DBAPIConnection` with `scope="request"` SPCS Caller's Rights factory + Arrow IPC streaming).
   4. `Deployment Templates` (`/documents/server/deployment-templates` → `documents/server_deployment_templates.md`):
      - Architectural comparison table and step-by-step walkthroughs of the three runnable blueprints under `templates/`, covering container layout, secret mounting, reverse-proxy streaming timeouts vs `DatasetTicket`, and strict CSP (`standalone=True`).
-- **`Examples` — live browser showcase** (placed immediately after `Matplotlib in Worker`):
+- **`Examples` — live browser showcase** (placed immediately after `Hybrid Runtime Showcase`):
   5. `Local SQLite & Parallel Analytics` (`/documents/examples/local-sqlite-analytics` → `documents/example_local_sqlite_analytics.md` via `ExampleLocalSqliteAnalyticsPage`):
      - Embeds `docs_app/static/_demos/local_sqlite_analytics/` (`contracts.py`, `db_worker.py`, `compute_tasks.py`, `app.py`).
      - Runs 100% client-side on static hosting: seeds or syncs regional sales records via an in-app mock `ServerDataSource` (`TableSyncSpec` `replace` and watermark `upsert` delta batches), stores and queries them through a Single-Writer `SqliteWorkerConnection` (`packages=["sqlite3"]`) persisted to `IndexedDBPort` (`storage_key="wcp-demo-sales-v1"`), dispatches parallel partition aggregations across `WorkerPoolExecutor` (`inject_worker_peer(db_worker)`), and lets users add/mutate rows or export/import a `.db` snapshot file.
@@ -63,7 +63,7 @@ templates/
 │   ├── connections.toml.example     # Outside app_pkg/; uses ${DATABASE_URL}
 │   ├── Dockerfile
 │   ├── compose.yaml
-│   ├── server.py                    # FastAPI + create_webcompy_lifespan(DataServerPlugin(...)) + AsyncClientConnection(SQLAlchemy AsyncEngine)
+│   ├── server.py                    # FastAPI + compose_server_lifespan([DataServerPlugin(...)]) + AsyncClientConnection(SQLAlchemy AsyncEngine)
 │   └── sales_app/                   # Browser/SSR WebComPy package (contracts.py + UI components only)
 ├── cloudflare-d1-edge/
 │   ├── README.md
@@ -89,9 +89,9 @@ templates/
 - **Framework Dual-Mode Data E2E (`e2e/core/test_data_layer_dual_mode.py`)**:
   - Added to a `data-layer` E2E group in `scripts/run-e2e-tests.sh` and `.github/workflows/ci.yml` running in **both** `--runtime-mode=pyodide` and `--runtime-mode=micropython-worker`.
   - Verifies:
-    1. Server `DataServerPlugin` (`InMemorySQLiteConnection` / `DBAPIConnection`) serving `WCPB` v1 binary payloads (`ArrowTableBytes` + row batches) into browser `SqliteWorkerConnection` via `TableSyncSpec` (`replace` and watermark `upsert`), asserting via a main-thread probe in `micropython-worker` mode that `WCPB` binary responses are **not** baked into SSR `boot_app` JSON and do **not** transit the MicroPython main thread.
-    2. Concurrent `WorkerPoolExecutor` P2P writes/reads against root-pinned `WorkerDataSource(db_worker)` + `await source.flush()` surviving full page reload (`IndexedDBPort`) and `executor.shutdown()` without collateral worker termination.
-    3. Stateful E2E workflow (`create -> filter -> mutate -> re-aggregate`) using `SqliteTestHarness` `<1ms` in-memory `deserialize()` reset between tests and verifying `.db` file dump output via `sqlite3` in CPython.
+    1. In `prod` mode (across both `pyodide` and `micropython-worker`), server `DataServerPlugin` (`InMemorySQLiteConnection` / `DBAPIConnection`) serving `WCPB` v1 binary payloads (`ArrowTableBytes` + row batches) into browser `SqliteWorkerConnection` via `TableSyncSpec` (`replace` and watermark `upsert`), asserting via a main-thread probe in `micropython-worker` mode that `WCPB` binary responses are **not** baked into SSR `boot_app` JSON and do **not** transit the MicroPython main thread.
+    2. Across both `prod` and `static` modes (and both `pyodide` and `micropython-worker`), concurrent `WorkerPoolExecutor` P2P writes/reads against root-pinned `WorkerDataSource(db_worker)` + `await source.flush()` surviving full page reload (`IndexedDBPort`) and `executor.shutdown()` without collateral worker termination.
+    3. Across both `prod` and `static` modes (and both `pyodide` and `micropython-worker`), stateful E2E workflow (`create -> filter -> mutate -> re-aggregate`) using `SqliteTestHarness` `<1ms` in-memory `deserialize()` reset between tests and verifying `.db` file dump output via `sqlite3` in CPython.
 - **Docs E2E Isolation (`e2e/docs/`)**:
   - `e2e/docs/test_data_guides.py` joins `docs-documents` (`prod` and `static` serving modes) to test all 5 new Markdown/API pages.
   - `e2e/docs/test_examples_local_sqlite_analytics.py` runs in a dedicated `docs-data` group (`static` mode) so `docs-fetch` remains untouched (preserving the existing `docs-e2e` invariant on `docs-fetch`).

@@ -7,5 +7,5 @@
 #### Scenario: Dual-mode E2E verifies zero MicroPython main-thread binary relay and stateful SQLite E2E resets
 
 - **WHEN** `scripts/run-e2e-tests.sh data-layer` runs with `--runtime-mode=pyodide` and `--runtime-mode=micropython-worker`
-- **THEN** `WCPB` v1 binary `ArrowTableBytes` and sync batches SHALL exclude SSR `boot_app` baking and flow directly from the Pyodide App Worker to `SqliteWorkerConnection` over P2P `MessageChannel` with zero MicroPython main-thread binary relay in `micropython-worker` mode
-- **AND** concurrent `WorkerPoolExecutor` P2P writes followed by `await source.flush()` SHALL persist across page reloads without collateral worker termination on pool shutdown, while `SqliteTestHarness.reset()` resets SQL state cleanly between stateful `create -> filter -> mutate -> re-aggregate` tests and `dump_to()` produces a valid `.db` file
+- **THEN** in `prod` mode, `WCPB` v1 binary `ArrowTableBytes` and sync batches SHALL exclude SSR `boot_app` baking and flow directly from the Pyodide App Worker to `SqliteWorkerConnection` over P2P `MessageChannel` with zero MicroPython main-thread binary relay in `micropython-worker` mode
+- **AND** in both `prod` and `static` modes, concurrent `WorkerPoolExecutor` P2P writes followed by `await source.flush()` SHALL persist across page reloads without collateral worker termination on pool shutdown, while `SqliteTestHarness.reset()` resets SQL state cleanly between stateful `create -> filter -> mutate -> re-aggregate` tests and `dump_to()` produces a valid `.db` file
