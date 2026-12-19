@@ -186,7 +186,7 @@ async def _list_orders_d1(client: httpx.AsyncClient, params: OrderFilter) -> Ord
 
 ### 4. Snowflake / SPCS Caller's Rights (`DBAPIConnection` + `scope="request"`)
 
-Inside Snowpark Container Services (SPCS), each request delivers an ingress `Sf-Context-Current-User-Token` header. Use `scope="request"` with a `factory(ctx: RpcRequestContext)` callable so every request opens and closes an isolated Caller's Rights connection via `AsyncExitStack` without sharing credentials or `cache_scope="global"` across users:
+Inside Snowpark Container Services (SPCS), each request delivers an ingress `Sf-Context-Current-User-Token` header. Use `scope="request"` with a `factory(ctx: RpcRequestContext)` callable so every request opens and closes an isolated Caller's Rights connection via `AsyncExitStack` without sharing credentials or `cache_scope="global"` across users (indexing `ctx.headers["sf-context-current-user-token"]` fails closed when Caller's Rights is mandatory, whereas `templates/closed-network-spcs/server.py` uses `.get(...)` to allow falling back to the SPCS session token when optional):
 
 ```python
 import os

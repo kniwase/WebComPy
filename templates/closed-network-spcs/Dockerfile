@@ -2,11 +2,9 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY pyproject.toml ./
-RUN pip install --no-cache-dir .
-
-COPY server.py ./
+COPY pyproject.toml server.py ./
 COPY warehouse_app/ ./warehouse_app/
+RUN pip install --no-cache-dir .
 
 RUN python -m webcompy prebuild --config warehouse_app.webcompy_config --out .webcompy-build
 

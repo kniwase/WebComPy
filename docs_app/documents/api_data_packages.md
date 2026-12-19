@@ -1159,7 +1159,7 @@ Single-Writer SQLite connection isolated inside a `webcompy.worker.WebWorker`.
 
 Imports `sqlite3` lazily inside the worker, restores persisted bytes from `IndexedDBPort` before running `schema_sql`, enforces engine-level read-only queries via `set_authorizer` + `PRAGMA query_only = ON`, guards against nested `WorkerPoolExecutor` calls via `webcompy.worker.leaf_worker_guard`, serializes SQLite execution under `_conn_lock`, captures synchronous `COMMIT`-turn snapshots before releasing the lock, and supports `"immediate"` and `"debounced"` persistence with an explicit `flush()` barrier.
 
-`sqlite3` is imported lazily inside the worker. In Pyodide browser deployments the `sqlite3` package is not bundled by default, so the worker deployment must make it available, for example with `WebWorker(..., config={"packages": ["sqlite3"]})` or an inherited runtime configuration that already includes `"sqlite3"` in its package list. In-process and CPython test transports provide `sqlite3` from the standard library.
+`sqlite3` is imported lazily inside the worker. Current PyScript/Pyodide releases (such as PyScript `2026.7.3` / Pyodide `314.0.3`) already bundle `sqlite3` in `python_stdlib.zip`, so browser workers run with zero extra packages. On older unvendored Pyodide runtimes, pass `WebWorker(..., config={"packages": ["sqlite3"]})` or inherit a runtime configuration that already includes `"sqlite3"`. In-process and CPython test transports provide `sqlite3` from the standard library.
 
 See https://webcompy.net/llms.txt for LLM-readable data-layer docs.
 
