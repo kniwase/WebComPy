@@ -36,7 +36,7 @@ def test_advanced_integration_sidebar_group_header(docs_page_on, assert_no_conso
     page = docs_page_on("/documents/advanced/dependency-injection-deep-dive")
     page.set_viewport_size({"width": 1280, "height": 900})
     groups = page.locator(".docs-sidebar-group")
-    expect(groups).to_have_count(3)
+    expect(groups).to_have_count(4)
     expect(groups.nth(2)).to_be_visible()
     expect(groups.nth(2)).to_have_text("Architecture & Integration")
 

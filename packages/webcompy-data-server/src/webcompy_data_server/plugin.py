@@ -72,6 +72,8 @@ class DataServerPlugin(ServerPlugin):
     middleware, and closes all connections in reverse startup order on
     ``on_shutdown``.
 
+    See https://webcompy.net/llms.txt for LLM-readable data-server docs.
+
     Args:
         connections: Optional mapping of logical connection name to either a
             pre-constructed :class:`BaseConnection` instance or an explicit

@@ -176,6 +176,7 @@ In this configuration:
 ## Next steps
 
 - Follow how `create_asgi_app()` isolates each SSR request and builds `blocked_paths` in [SSR & SSG](/documents/advanced/ssr-and-ssg).
+- Wire `DataServerPlugin`, `DBAPIConnection`, and `AsyncClientConnection` alongside FastAPI/Starlette in [Database Connections](/documents/server/database-connections) and [Deployment Templates](/documents/server/deployment-templates).
 - Review `prebuild`, `--emit-python`, and `start --prebuilt` flags in [CLI Reference](/documents/server/cli-reference).
 - Inspect `WebComPyBuildConfig` and `WebComPyServerConfig` fields in [Project Configuration](/documents/server/project-configuration).
 - Run `python -m webcompy start` or `generate` against mounted configs in [CLI Reference](/documents/server/cli-reference).

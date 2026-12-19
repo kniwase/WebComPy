@@ -1,0 +1,14 @@
+[project]
+name = "cloudflare-d1-edge-template"
+version = "0.1.0"
+description = "WebComPy + Cloudflare D1 Proxy Worker + Local SQLite sync template"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28.0",
+    "uvicorn[standard]>=0.32.0",
+    "webcompy>=0.0.18",
+    "webcompy-cli>=0.0.18",
+    "webcompy-data>=0.0.18",
+    "webcompy-data-server>=0.0.18",
+    "webcompy-server>=0.0.18",
+]

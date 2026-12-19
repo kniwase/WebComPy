@@ -35,7 +35,7 @@ The authored preamble (`docs_app/llms_preamble.md`) placed before the first `##`
 #### Scenario: Heading-free preamble complies with llmstxt.org parser rules and symbol verification
 
 - **WHEN** `scripts/check_llms_docs.py` validates `docs_app/llms_preamble.md`, `/llms.txt`, `/llms-small.txt`, and `/llms-full.txt`
-- **THEN** no `##` or deeper Markdown heading lines SHALL appear outside fenced code blocks inside the preamble, every public symbol referenced in the essential API cheat sheet (including `is_live_client`, `inject_worker_peer`, `StoragePort`, `FakeStoragePort`, and `BoundingClientRect`) SHALL resolve as an exported member of its row's declared module(s), all 85 manifest pages and 22 demo-backed pages SHALL be included, and `/llms.txt` and `/llms-small.txt` SHALL remain within their byte budgets
+- **THEN** no `##` or deeper Markdown heading lines SHALL appear outside fenced code blocks inside the preamble, every public symbol referenced in the essential API cheat sheet (including `is_live_client`, `inject_worker_peer`, `StoragePort`, `FakeStoragePort`, and `BoundingClientRect`) SHALL resolve as an exported member of its row's declared module(s), all manifest pages and demo-backed pages registered in `DOCS_SECTIONS` SHALL be included, and `/llms.txt` and `/llms-small.txt` SHALL remain within their byte budgets
 
 ### Requirement: Every manifest documentation page SHALL have a normalized mirrored Markdown endpoint
 
@@ -74,17 +74,17 @@ The docs site SHALL advertise `/llms.txt` in `<head>` via `<link rel="alternate"
 
 ### Requirement: Python packages and CLI help SHALL surface llms.txt discovery references
 
-All four packages (`webcompy`, `webcompy_server`, `webcompy_cli`, `webcompy_testing`) SHALL reference `https://webcompy.net/llms.txt` in their top-level `__init__.py` docstrings, primary entry-point docstrings (`WebComPyApp`, `define_component`, `Router`, `Signal`, `create_asgi_app`, `generate_static_site`, `TestRenderer`), and `[project.urls]` (`Documentation` and `LLM Docs`). `python -m webcompy --help` SHALL display these URLs in its epilog.
+All six published workspace packages (`webcompy`, `webcompy_server`, `webcompy_cli`, `webcompy_testing`, `webcompy_data`, `webcompy_data_server`) SHALL reference `https://webcompy.net/llms.txt` in their top-level `__init__.py` docstrings, primary entry-point docstrings (`WebComPyApp`, `define_component`, `Router`, `Signal`, `create_asgi_app`, `generate_static_site`, `TestRenderer`, `QueryContract`, `SqliteWorkerConnection`, `DataServerPlugin`), and `[project.urls]` (`Documentation` and `LLM Docs`), alongside `python -m webcompy --help` displaying these URLs in its epilog.
 
 #### Scenario: Package and entry-point docstrings preserve docstring conventions
 
-- **WHEN** `scripts/check-docstrings.py` and `uv run pydoclint` run after updating package and entry-point docstrings
+- **WHEN** `scripts/check-docstrings.py` and `uv run pydoclint` run after updating package and entry-point docstrings across all six packages
 - **THEN** all docstring checks SHALL pass with zero violations and no OpenSpec artifact references
-- **AND** `help(webcompy)` and the primary entry-point docstrings SHALL expose `https://webcompy.net/llms.txt`
+- **AND** `help(...)` on each workspace package and primary entry point SHALL expose `https://webcompy.net/llms.txt`
 
 #### Scenario: Package metadata and CLI help surface LLM URLs
 
-- **WHEN** package `[project.urls]` metadata or `python -m webcompy --help` output is inspected
+- **WHEN** `[project.urls]` metadata across all six workspace `pyproject.toml` files or `python -m webcompy --help` output is inspected
 - **THEN** `Documentation` (`https://webcompy.net/documents/`) and `LLM Docs` (`https://webcompy.net/llms.txt`) SHALL be present
 
 ### Requirement: Multi-layer CI and governance checks SHALL keep LLM docs synchronized
@@ -100,3 +100,12 @@ A validation script (`scripts/check_llms_docs.py`) SHALL run in CI and local CI 
 
 - **WHEN** a PR modifies public APIs, core framework idioms, or `docs_app/` structure
 - **THEN** OpenSpec task generation rules (`openspec/config.yaml`) and AI code review rules (`.agents/skills/webcompy-review/SKILL.md`) SHALL require verifying and updating `docs_app/llms_preamble.md` in the same PR
+
+### Requirement: LLM preamble and check_llms_docs.py SHALL cover webcompy_data and webcompy_data_server idioms and guardrails
+
+`docs_app/llms_preamble.md` and `scripts/check_llms_docs.py` SHALL include `webcompy_data` and `webcompy_data_server` in the heading-free architectural overview, anti-hallucination guardrails (no raw-SQL RPC endpoints, root `WorkerDataSource` `shared=True` Pinning, placing `connections.toml` outside `app_package_path`), and essential API cheat-sheet export verification while staying within `/llms.txt` and `/llms-small.txt` byte budgets.
+
+#### Scenario: check_llms_docs.py verifies data-package cheat-sheet exports and inlined SQLite demo sources
+
+- **WHEN** `python3 scripts/check_llms_docs.py` runs
+- **THEN** every `webcompy_data` and `webcompy_data_server` symbol in `docs_app/llms_preamble.md` SHALL resolve on its declared module, `/documents/examples/local-sqlite-analytics.md` and `/llms-full.txt` SHALL inline the demo's `app.py` and `db_worker.py` sources, all 91 manifest pages and 23 demo-backed pages SHALL be included, and all format and byte-budget checks SHALL pass

@@ -25,9 +25,9 @@ class TestLlmsGeneration:
     def test_collects_all_manifest_pages_and_demos(self) -> None:
         pages = collect_llms_pages()
         expected_count = sum(len(section["pages"]) for section in DOCS_SECTIONS)
-        assert len(pages) == expected_count == 86
+        assert len(pages) == expected_count == 91
         demos = [page for page in pages if page.demo_rel is not None]
-        assert len(demos) == 22
+        assert len(demos) == 23
 
     def test_rendered_outputs_strip_markers_and_inline_demos(self) -> None:
         ui_md = render_page_markdown("/documents/basic/ui-primitives")
@@ -37,6 +37,11 @@ class TestLlmsGeneration:
         assert "## Complete demo source" in hello_md
         assert "```python\n" in hello_md
         assert "HelloWorld" in hello_md
+
+        sqlite_md = render_page_markdown("/documents/examples/local-sqlite-analytics")
+        assert "## Complete demo source" in sqlite_md
+        assert "SqliteWorkerConnection" in sqlite_md
+        assert "LocalSqliteAnalyticsDemo" in sqlite_md
 
         api_md = render_page_markdown("/documents/api/app-and-components")
         assert "<!-- author:" not in api_md
@@ -131,7 +136,7 @@ class TestDocsAppLlmsWiring:
         from webcompy_server import configure_server_context
 
         routes = build_llms_static_routes()
-        assert len(routes) == 3 + 86
+        assert len(routes) == 3 + 91
 
         fake_artifacts = BuildArtifacts(
             app_version="test-version",
@@ -162,8 +167,12 @@ class TestDocsAppLlmsWiring:
                 for md_path in (
                     "/documents/getting-started/what-is-webcompy.md",
                     "/documents/basic/ui-primitives.md",
+                    "/documents/advanced/data-contracts-and-cache.md",
+                    "/documents/server/database-connections.md",
                     "/documents/examples/hello-world.md",
+                    "/documents/examples/local-sqlite-analytics.md",
                     "/documents/api/app-and-components.md",
+                    "/documents/api/data-packages.md",
                 ):
                     resp = await client.get(md_path)
                     assert resp.status_code == 200

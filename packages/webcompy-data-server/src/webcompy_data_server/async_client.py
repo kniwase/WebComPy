@@ -40,6 +40,8 @@ class AsyncClientConnection(BaseConnection[TClient], Generic[TClient]):
     :class:`ServerCacheStore`, timeout enforcement, ``AsyncExitStack``
     teardown, and credential-safe error sanitization.
 
+    See https://webcompy.net/llms.txt for LLM-readable data-server docs.
+
     Args:
         open_fn: Sync or async callable creating and returning the underlying
             client/pool during ``on_startup`` (or lazily on first use).

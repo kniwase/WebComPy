@@ -1,0 +1,16 @@
+[project]
+name = "fastapi-aurora-pg-template"
+version = "0.1.0"
+description = "WebComPy + FastAPI + PostgreSQL/Aurora deployment template"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg>=0.30.0",
+    "fastapi>=0.115.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "uvicorn[standard]>=0.32.0",
+    "webcompy>=0.0.18",
+    "webcompy-cli>=0.0.18",
+    "webcompy-data>=0.0.18",
+    "webcompy-data-server>=0.0.18",
+    "webcompy-server>=0.0.18",
+]

@@ -215,7 +215,7 @@ class TestManifestContent:
             "/documents/migration/compatibility-notes",
         ]
         prev_first, next_first = prev_next("/documents/migration/from-jinja2-fastapi")
-        assert prev_first is not None and prev_first["path"] == "/documents/examples/hybrid-runtime"
+        assert prev_first is not None and prev_first["path"] == "/documents/examples/local-sqlite-analytics"
         assert next_first is not None and next_first["path"] == "/documents/migration/compatibility-notes"
         prev_second, next_second = prev_next("/documents/migration/compatibility-notes")
         assert prev_second is not None and prev_second["path"] == "/documents/migration/from-jinja2-fastapi"
@@ -259,9 +259,10 @@ class TestManifestContent:
             "/documents/examples/web-workers",
             "/documents/examples/worker-matplotlib",
             "/documents/examples/hybrid-runtime",
+            "/documents/examples/local-sqlite-analytics",
         ]
         prev_first, next_first = prev_next("/documents/examples/hello-world")
-        assert prev_first is not None and prev_first["path"] == "/documents/server/testing"
+        assert prev_first is not None and prev_first["path"] == "/documents/server/deployment-templates"
         assert next_first is not None and next_first["path"] == "/documents/examples/todo"
 
     def test_server_and_tooling_pages_in_order(self) -> None:
@@ -272,9 +273,11 @@ class TestManifestContent:
             "/documents/server/asgi-integration",
             "/documents/server/serving-modes",
             "/documents/server/testing",
+            "/documents/server/database-connections",
+            "/documents/server/deployment-templates",
         ]
         prev_cli, next_cli = prev_next("/documents/server/cli-reference")
-        assert prev_cli is not None and prev_cli["path"] == "/documents/advanced/i18n"
+        assert prev_cli is not None and prev_cli["path"] == "/documents/advanced/local-sqlite-and-sync"
         assert next_cli is not None and next_cli["path"] == "/documents/server/project-configuration"
 
     def test_realtime_and_rpc_group_order(self) -> None:
@@ -329,6 +332,14 @@ class TestManifestContent:
         assert integration_paths[: len(expected_prefix)] == expected_prefix
         assert integration_paths[-1] == "/documents/advanced/i18n"
 
+    def test_data_and_databases_group_order(self) -> None:
+        advanced = next(section for section in DOCS_SECTIONS if section["title"] == "Advanced Usage")
+        data_paths = [page["path"] for page in advanced["pages"] if page.get("group") == "Data & Databases"]
+        assert data_paths == [
+            "/documents/advanced/data-contracts-and-cache",
+            "/documents/advanced/local-sqlite-and-sync",
+        ]
+
     def test_routes_and_prev_next_ignore_groups(self) -> None:
         children = route_children()
         pages = route_pages()
@@ -378,6 +389,7 @@ class TestManifestContent:
                 "Realtime & RPC",
                 "Rendering & Performance",
                 "Architecture & Integration",
+                "Data & Databases",
             ]
             assert all(li.getAttribute("role") == "presentation" for li in group_items)
 

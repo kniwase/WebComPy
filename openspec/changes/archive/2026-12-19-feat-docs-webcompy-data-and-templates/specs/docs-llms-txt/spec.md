@@ -24,4 +24,4 @@ All six published workspace packages (`webcompy`, `webcompy_server`, `webcompy_c
 #### Scenario: check_llms_docs.py verifies data-package cheat-sheet exports and inlined SQLite demo sources
 
 - **WHEN** `python3 scripts/check_llms_docs.py` runs
-- **THEN** every `webcompy_data` and `webcompy_data_server` symbol in `docs_app/llms_preamble.md` SHALL resolve on its declared module, `/documents/examples/local-sqlite-analytics.md` and `/llms-full.txt` SHALL inline the demo's `app.py` and `db_worker.py` sources, and all format and byte-budget checks SHALL pass
+- **THEN** every `webcompy_data` and `webcompy_data_server` symbol in `docs_app/llms_preamble.md` SHALL resolve on its declared module, `/documents/examples/local-sqlite-analytics.md` and `/llms-full.txt` SHALL inline the demo's `app.py` and `db_worker.py` sources, all 91 manifest pages and 23 demo-backed pages SHALL be included, and all format and byte-budget checks SHALL pass

@@ -48,6 +48,8 @@ class QueryContract[P, R]:
     (``gc_time``), invalidation ``tags``, and optional L2 IndexedDB persistence
     (``persist``) without exposing raw SQL strings over RPC.
 
+    See https://webcompy.net/llms.txt for LLM-readable data-layer docs.
+
     Args:
         name: Unique contract/RPC method name. Cannot start with ``_webcompy.``
             or ``__wcp_data__.``.

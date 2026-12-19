@@ -881,6 +881,8 @@ Declarative read-only query contract backed by a typed RPC `Procedure`.
 
 Encapsulates cache freshness (`stale_time`), garbage-collection retention (`gc_time`), invalidation `tags`, and optional L2 IndexedDB persistence (`persist`) without exposing raw SQL strings over RPC.
 
+See https://webcompy.net/llms.txt for LLM-readable data-layer docs.
+
 **Args:**
 
 - `name`: Unique contract/RPC method name. Cannot start with `_webcompy.` or `__wcp_data__.`.
@@ -1157,7 +1159,9 @@ Single-Writer SQLite connection isolated inside a `webcompy.worker.WebWorker`.
 
 Imports `sqlite3` lazily inside the worker, restores persisted bytes from `IndexedDBPort` before running `schema_sql`, enforces engine-level read-only queries via `set_authorizer` + `PRAGMA query_only = ON`, guards against nested `WorkerPoolExecutor` calls via `webcompy.worker.leaf_worker_guard`, serializes SQLite execution under `_conn_lock`, captures synchronous `COMMIT`-turn snapshots before releasing the lock, and supports `"immediate"` and `"debounced"` persistence with an explicit `flush()` barrier.
 
-`sqlite3` is imported lazily inside the worker. In Pyodide browser deployments the `sqlite3` package is not bundled by default, so the worker deployment must make it available, for example with `WebWorker(..., config={"packages": ["sqlite3"]})` or an inherited runtime configuration that already includes `"sqlite3"` in its package list. In-process and CPython test transports provide `sqlite3` from the standard library.
+`sqlite3` is imported lazily inside the worker. Current PyScript/Pyodide releases (such as PyScript `2026.7.3` / Pyodide `314.0.3`) already bundle `sqlite3` in `python_stdlib.zip`, so browser workers run with zero extra packages. On older unvendored Pyodide runtimes, pass `WebWorker(..., config={"packages": ["sqlite3"]})` or inherit a runtime configuration that already includes `"sqlite3"`. In-process and CPython test transports provide `sqlite3` from the standard library.
+
+See https://webcompy.net/llms.txt for LLM-readable data-layer docs.
 
 **Args:**
 
@@ -2722,6 +2726,8 @@ Server-only lifecycle plugin managing database connections, caching, and error s
 
 Loads `connections.toml` and environment overrides during `on_startup`, instantiates configured `BaseConnection` objects via `ConnectorRegistry`, validates all declarative contract bindings, provisions connections and `ServerCacheStore` into `server_scope`, sanitizes non-`RpcError` database exceptions through server RPC middleware, and closes all connections in reverse startup order on `on_shutdown`.
 
+See https://webcompy.net/llms.txt for LLM-readable data-server docs.
+
 **Args:**
 
 - `connections`: Optional mapping of logical connection name to either a pre-constructed `BaseConnection` instance or an explicit option mapping overriding `connections.toml` / environment values.
@@ -3560,6 +3566,8 @@ Generic `BaseConnection` wrapper for async-native database and HTTP clients.
 
 Integrates libraries such as `SQLAlchemy AsyncEngine`, `asyncpg`, `psycopg.AsyncConnection`, or `httpx.AsyncClient` (for Cloudflare D1 or internal REST services) into `DataServerPlugin` without adding third-party dependencies to `webcompy-data-server`. Bound handlers receive `(client, params)` directly and automatically inherit `ServerCacheStore`, timeout enforcement, `AsyncExitStack` teardown, and credential-safe error sanitization.
 
+See https://webcompy.net/llms.txt for LLM-readable data-server docs.
+
 **Args:**
 
 - `open_fn`: Sync or async callable creating and returning the underlying client/pool during `on_startup` (or lazily on first use).
@@ -3718,6 +3726,8 @@ Key: `webcompy_data_server.dbapi:DBAPIConnection` · Exports: `from webcompy_dat
 Universal off-loop PEP 249 (DB-API 2.0) database adapter with zero driver dependencies.
 
 Executes synchronous PEP 249 drivers (such as `sqlite3`, `duckdb`, `psycopg`, `PyMySQL`, `snowflake-connector-python`, `oracledb`, or ADBC) inside a dedicated bounded `concurrent.futures.ThreadPoolExecutor` so blocking calls never stall the ASGI event loop. SQL strings and parameters pass through verbatim without rewriting driver-native `paramstyle`. When a contract declares `webcompy_data.ArrowTableBytes` and the cursor exposes Arrow methods (`fetch_arrow_table`, `fetch_arrow_all`, `fetch_record_batch`, `fetch_arrow_batches`), extracts Arrow IPC bytes directly via a lazy `pyarrow` import.
+
+See https://webcompy.net/llms.txt for LLM-readable data-server docs.
 
 **Args:**
 
@@ -4625,5 +4635,5 @@ Reset the live SQLite worker state to `seed_bytes` via `deserialize()`.
 ## Next steps
 
 <!-- author:start:see-also -->
-- Concept guides: [RPC Contracts](/documents/advanced/rpc-contracts), [Storage & Sync](/documents/basic/storage), and [Testing](/documents/server/testing).
+- Concept guides: [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync), [Database Connections](/documents/server/database-connections), [Deployment Templates](/documents/server/deployment-templates), [Local SQLite & Parallel Analytics](/documents/examples/local-sqlite-analytics), [RPC Contracts](/documents/advanced/rpc-contracts), and [Testing](/documents/server/testing).
 <!-- author:end:see-also -->

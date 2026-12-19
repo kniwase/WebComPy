@@ -1,0 +1,11 @@
+# Copy to connections.toml at the project root (NEVER inside sales_app/).
+[defaults]
+timeout_seconds = 30.0
+cache_scope = "user"
+strict_permissions = true
+
+[connections.aurora]
+type = "async_client"
+scope = "request"
+cache_scope = "user"
+timeout_seconds = 15.0

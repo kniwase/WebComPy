@@ -230,6 +230,8 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
     ``fetch_arrow_all``, ``fetch_record_batch``, ``fetch_arrow_batches``),
     extracts Arrow IPC bytes directly via a lazy ``pyarrow`` import.
 
+    See https://webcompy.net/llms.txt for LLM-readable data-server docs.
+
     Args:
         name: Logical connection name. Defaults to ``"default"``.
         factory: Callable returning a new PEP 249 connection. Under

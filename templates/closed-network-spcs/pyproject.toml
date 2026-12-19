@@ -1,0 +1,15 @@
+[project]
+name = "closed-network-spcs-template"
+version = "0.1.0"
+description = "WebComPy closed-network SPCS + Snowflake DBAPIConnection Arrow WCPB template"
+requires-python = ">=3.12"
+dependencies = [
+    "pyarrow>=17.0",
+    "snowflake-connector-python>=3.12.0",
+    "uvicorn[standard]>=0.32.0",
+    "webcompy>=0.0.18",
+    "webcompy-cli>=0.0.18",
+    "webcompy-data>=0.0.18",
+    "webcompy-data-server[arrow]>=0.0.18",
+    "webcompy-server>=0.0.18",
+]

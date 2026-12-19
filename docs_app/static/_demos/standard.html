@@ -237,6 +237,7 @@
       web_workers: [],
       worker_matplotlib: [],
       hybrid_runtime: [],
+      local_sqlite_analytics: [],
       migration_users: [],
       matplotlib_sample: ["numpy", "matplotlib"],
       "todo_tutorial/step1": [],
@@ -918,6 +919,22 @@
             packages: [wheel, ...extra],
             experimental_create_proxy: "auto",
           };
+      if (app === "local_sqlite_analytics") {
+        config.files = {
+          ...(config.files || {}),
+          "/_demos/local_sqlite_analytics/webcompy_data.zip": "./*",
+          "/_demos/local_sqlite_analytics/__init__.py": "./local_sqlite_analytics/__init__.py",
+          "/_demos/local_sqlite_analytics/contracts.py": "./local_sqlite_analytics/contracts.py",
+          "/_demos/local_sqlite_analytics/compute_tasks.py": "./local_sqlite_analytics/compute_tasks.py",
+        };
+        const workersMeta = document.createElement("meta");
+        workersMeta.setAttribute("name", "webcompy-workers");
+        workersMeta.setAttribute(
+          "content",
+          JSON.stringify({ __webcompy_executor__: "/_demos/local_sqlite_analytics/_wc_executor.py" })
+        );
+        document.head.appendChild(workersMeta);
+      }
       if (extra.length === 0 && isSafeLocalRuntimeUrl(parentInterpreter) && isSafeLocalRuntimeUrl(parentLockfileUrl)) {
         config.interpreter = parentInterpreter;
         config.lockFileURL = parentLockfileUrl;

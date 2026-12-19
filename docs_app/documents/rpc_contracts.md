@@ -364,5 +364,6 @@ moved = await move_marker(client, MoveParams(target=Point(x=2.0, y=5.0)))
 - Stream finite request-scoped generator outputs in [RPC Streaming](/documents/advanced/rpc-streaming).
 - Run cursor-replayed pub/sub feeds and multiplexed calls over one socket in [RPC over WebSocket](/documents/advanced/rpc-websocket).
 - Call the same `Procedure` and `StreamingProcedure` contracts in a background PyScript worker with `use_worker()` in [Web Workers](/documents/advanced/web-workers).
+- Layer typed SWR caching, `DataSource` DI, and `IndexedDBCachePersistence` on top of RPC in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), and bind server databases with `DataServerPlugin` in [Database Connections](/documents/server/database-connections).
 - Review plain REST fetching and mock middleware in [HTTP & Async](/documents/basic/http-and-async) and [Step 5: Remote Data](/documents/guides/todo-remote-data).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

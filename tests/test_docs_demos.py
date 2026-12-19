@@ -1179,3 +1179,108 @@ def test_docs_app_defaults_to_pyodide_with_hybrid_demo_routes():
     assert "/_demos/hybrid_runtime/micropython/micropython.mjs" in route_paths
     assert "/_demos/hybrid_runtime/micropython/micropython.wasm" in route_paths
     assert "/_demos/hybrid_runtime/_wc_app_worker.py" in route_paths
+    assert "/_demos/local_sqlite_analytics/webcompy_data.zip" in route_paths
+    assert "/_demos/local_sqlite_analytics/_wc_executor.py" in route_paths
+
+
+def test_local_sqlite_analytics_example_lists_complete_db_worker_source():
+    worker_src = (
+        (DOCS_APP_DIR / "static" / "_demos" / "local_sqlite_analytics" / "db_worker.py").read_text().rstrip("\n")
+    )
+    example_md = (DOCS_APP_DIR / "documents" / "example_local_sqlite_analytics.md").read_text()
+    assert f"```python\n{worker_src}\n```" in example_md
+
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert "local_sqlite_analytics: []" in shell_html
+
+
+@pytest.mark.asyncio
+async def test_local_sqlite_analytics_demo_sync_crud_p2p_and_db_export_import():
+    from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY, WORKER_PORT_KEY
+    from webcompy.worker._composable import _WorkerClientPool
+    from webcompy_testing import FakeIndexedDBPort, InProcessWorkerPort
+
+    with mock_app_run():
+        import static._demos.local_sqlite_analytics.db_worker as db_worker_mod  # noqa: F401
+        from static._demos.local_sqlite_analytics.app import (
+            LocalSqliteAnalyticsDemo as App,
+        )
+        from static._demos.local_sqlite_analytics.app import (
+            MockServerSalesSource,
+        )
+        from static._demos.local_sqlite_analytics.contracts import (
+            DbSnapshotBytes,
+            import_db,
+            sales_db_worker,
+        )
+
+        from webcompy_data import WorkerDataSource, provide_data_source
+
+        scope = DIScope()
+        idb = FakeIndexedDBPort()
+        port = InProcessWorkerPort(parent_scope=scope)
+        pool = _WorkerClientPool(di_scope=scope)
+        port.register(sales_db_worker)
+        scope.provide(INDEXED_DB_PORT_KEY, idb)
+        scope.provide(WORKER_PORT_KEY, port)
+        scope.provide(_WORKER_CLIENT_POOL_KEY, pool)
+
+        with scope:
+            provide_data_source(MockServerSalesSource(), name="server")
+            local_src = WorkerDataSource(sales_db_worker, name="local", pin=True)
+            provide_data_source(local_src, name="local")
+
+            with TestRenderer.render(App, parent_scope=scope) as result:
+                assert result.worker_port is port
+                scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+                await scheduler.drain()
+                await asyncio.sleep(0)
+                assert "Rows shown: 0" in result.to_html()
+
+                buttons = {b.textContent: b for b in result.query_selector_all("button")}
+                buttons["Sync Seed (Replace)"].dispatchEvent(VirtualDOMEvent("click"))
+                await scheduler.drain()
+                await asyncio.sleep(0)
+                await scheduler.drain()
+                assert "Rows shown: 4" in result.to_html()
+                assert "Cloud Edge Pro" in result.to_html()
+
+                buttons["Apply Delta Batch (Upsert)"].dispatchEvent(VirtualDOMEvent("click"))
+                await scheduler.drain()
+                await asyncio.sleep(0)
+                await scheduler.drain()
+                assert "Worker Pool Add-on" in result.to_html()
+                assert "Telemetry Kit" not in result.to_html()
+
+                buttons["Run Parallel Aggregation"].dispatchEvent(VirtualDOMEvent("click"))
+                await scheduler.drain()
+                await asyncio.sleep(0.05)
+                await scheduler.drain()
+                assert "Parallel P2P aggregation complete" in result.to_html()
+                assert "AMERICAS: 1 order(s)" in result.to_html()
+
+                from webcompy_data import get_query_cache
+
+                buttons["Export .db"].dispatchEvent(VirtualDOMEvent("click"))
+                await scheduler.drain()
+                await asyncio.sleep(0)
+                assert result.download_port is not None
+                assert len(result.download_port.downloads) == 1
+                assert result.download_port.downloads[0].filename == "sales-snapshot.db"
+                exported_bytes = result.download_port.downloads[0].data
+                assert exported_bytes[:16] == b"SQLite format 3\x00"
+
+                buttons["Add Row"].dispatchEvent(VirtualDOMEvent("click"))
+                await scheduler.drain()
+                await asyncio.sleep(0)
+                await scheduler.drain()
+                assert "Rows shown: 5" in result.to_html()
+
+                await local_src.call_mutation(import_db, DbSnapshotBytes(data=exported_bytes))
+                get_query_cache().invalidate(tags=("sales",))
+                await scheduler.drain()
+                await asyncio.sleep(0)
+                await scheduler.drain()
+                assert "Rows shown: 4" in result.to_html()
+                await local_src.close()

@@ -1,0 +1,13 @@
+# Copy to connections.toml at the project root (NEVER inside edge_app/).
+# Connection credentials and URL are read from D1_PROXY_URL and D1_PROXY_TOKEN_FILE / D1_PROXY_TOKEN
+# by _open_d1_client() in server.py (AsyncClientConnection uses common connection fields only).
+[defaults]
+timeout_seconds = 10.0
+cache_scope = "user"
+strict_permissions = true
+
+[connections.d1]
+type = "async_client"
+scope = "singleton"
+cache_scope = "user"
+timeout_seconds = 10.0

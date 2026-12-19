@@ -519,12 +519,12 @@ The `Advanced Usage` category SHALL include `web-workers` at `/documents/advance
 
 ### Requirement: Examples section shall include a Matplotlib in Worker showcase page
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/worker-matplotlib` (`example_worker_matplotlib.md` via `example_worker_matplotlib.py`) in `Examples` immediately after `/documents/examples/web-workers` and immediately before `/documents/examples/hybrid-runtime` (85 manifest pages, 22 demo-backed pages total across `DOCS_SECTIONS`). The page SHALL embed `worker.py` source, cover in-app split and external `package_path` CLI wiring, and cross-link `web_workers.md`, `example_matplotlib.md`, `example_web_workers.md`, and `example_hybrid_runtime.md`.
+`docs_app/docs_manifest.py` SHALL register `/documents/examples/worker-matplotlib` (`example_worker_matplotlib.md` via `example_worker_matplotlib.py`) in `Examples` immediately after `/documents/examples/web-workers` and immediately before `/documents/examples/hybrid-runtime`. The page SHALL embed `worker.py` source, cover in-app split and external `package_path` CLI wiring, and cross-link `web_workers.md`, `example_matplotlib.md`, `example_web_workers.md`, and `example_hybrid_runtime.md`.
 
 #### Scenario: Manifest order, Prev/Next paging, and LLM counts reflect worker-matplotlib and hybrid-runtime
 - **WHEN** `tests/test_docs_manifest.py`, `tests/test_docs_links.py`, `tests/test_docs_llms.py`, and `scripts/check_llms_docs.py` run
-- **THEN** `/documents/examples/worker-matplotlib` SHALL follow `/documents/examples/web-workers` and precede `/documents/examples/hybrid-runtime`, which in turn precedes `/documents/migration/from-jinja2-fastapi`
-- **AND** `collect_llms_pages()` SHALL report 85 manifest pages and 22 demo-backed pages with valid reciprocal links and zero broken `.md` targets
+- **THEN** `/documents/examples/worker-matplotlib` SHALL follow `/documents/examples/web-workers` and precede `/documents/examples/hybrid-runtime` in `Examples`
+- **AND** `collect_llms_pages()` SHALL include all manifest pages and demo-backed pages in `DOCS_SECTIONS` with valid reciprocal links and zero broken `.md` targets
 
 ### Requirement: Documentation SHALL cover WorkerPoolExecutor usage, constraints, and differentiation from contract-based WebWorker
 
@@ -563,7 +563,7 @@ The `Advanced Usage` category SHALL include `hybrid-runtime` at `/documents/adva
 
 ### Requirement: Examples section shall include a Hybrid Runtime Mode showcase page
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/hybrid-runtime` (`docs_app/documents/example_hybrid_runtime.md` via `docs_app/pages/document/example_hybrid_runtime.py` backed by `docs_app/static/_demos/hybrid_runtime/{app.py,worker.py}`) in `Examples` immediately after `/documents/examples/worker-matplotlib` and preceding `/documents/migration/from-jinja2-fastapi` (bringing the manifest to 85 pages and 22 demo-backed pages). `docs_app/static/_demos/standard.html` SHALL resolve parent Pyodide configuration from either `script[type="py"][config]` or `script#wc-manifest` (`app_worker.config`) and SHALL boot `app=hybrid_runtime` using `<script type="mpy">` (`webcompy._mpy_renderer`) on the iframe main thread paired with a live Pyodide App Worker and P2P Compute Worker served entirely from local runtime assets without external CDN fetches.
+`docs_app/docs_manifest.py` SHALL register `/documents/examples/hybrid-runtime` (`docs_app/documents/example_hybrid_runtime.md` via `docs_app/pages/document/example_hybrid_runtime.py` backed by `docs_app/static/_demos/hybrid_runtime/{app.py,worker.py}`) in `Examples` immediately after `/documents/examples/worker-matplotlib`. `docs_app/static/_demos/standard.html` SHALL resolve parent Pyodide configuration from either `script[type="py"][config]` or `script#wc-manifest` (`app_worker.config`) and SHALL boot `app=hybrid_runtime` using `<script type="mpy">` (`webcompy._mpy_renderer`) on the iframe main thread paired with a live Pyodide App Worker and P2P Compute Worker served entirely from local runtime assets without external CDN fetches.
 
 #### Scenario: Live Hybrid Runtime showcase page renders narrative, live hybrid iframe, and sources
 - **WHEN** `/documents/examples/hybrid-runtime` is opened on the dev/prod server or statically generated site
@@ -592,4 +592,32 @@ The `Advanced Usage` category SHALL include `hybrid-runtime` at `/documents/adva
 #### Scenario: File control documentation and E2E verification succeed
 - **WHEN** `docs_app` is built and Playwright E2E tests exercise `FileInput` and `FileDropzone`
 - **THEN** file selection, drag-and-drop without browser navigation, and clear/re-selection SHALL succeed with zero console errors
+
+### Requirement: Advanced Usage SHALL include a Data & Databases guide group covering contracts, SWR cache, local SQLite, and sync
+
+`docs_app/docs_manifest.py` SHALL register `group: "Data & Databases"` in `Advanced Usage` immediately after `"Architecture & Integration"`, holding `/documents/advanced/data-contracts-and-cache` (`data_contracts_and_cache.md`) and `/documents/advanced/local-sqlite-and-sync` (`local_sqlite_and_sync.md`) structured with standard Advanced H2 sections and reciprocal links to RPC, Web Workers, and Persistence guides.
+
+#### Scenario: Data & Databases guides render in Advanced Usage order with valid cross-links
+
+- **WHEN** `docs_app.docs_manifest` is validated and `/documents/advanced/data-contracts-and-cache` and `/documents/advanced/local-sqlite-and-sync` render
+- **THEN** the sidebar SHALL display a `"Data & Databases"` group sub-header after `"Architecture & Integration"`, Prev/Next SHALL walk the pages in manifest order, and both pages SHALL document `QueryContract`, `DataSource` DI, root `shared=True` Pinning with `WorkerPoolExecutor`, 2-tier durability + `flush()` + sync `COMMIT`-turn `serialize()`, `TableSyncSpec` (`replace`/`upsert`), and Layer 3/4 testing
+
+### Requirement: Server & Tooling SHALL document database connections, driver recipes, and secret-guard-verified deployment templates
+
+`Server & Tooling` SHALL register `/documents/server/database-connections` (`server_database_connections.md`) and `/documents/server/deployment-templates` (`server_deployment_templates.md`), backed by three reference starter projects under `templates/` (`fastapi-aurora-pg`, `cloudflare-d1-edge`, `closed-network-spcs`) verified by CI to pass `resolve_build_artifacts()` and CLI fail-closed secret guards across both `pyodide` and `micropython-worker` modes.
+
+#### Scenario: Server database and deployment template guides match CLI secret-guard-verified blueprints
+
+- **WHEN** `/documents/server/database-connections`, `/documents/server/deployment-templates`, and `tests/test_deployment_templates.py` are evaluated
+- **THEN** the guides SHALL cover optional `connections.toml` (3-tier precedence), `WEBCOMPY_CONN_*` `__` overrides, `SecretValue`/`*_file`, `DataServerPlugin`, fail-closed `ServerCacheStore`, `ConnectorRegistry` `entry_points`, `DBAPIConnection` (PEP 249) + `SQLiteConnection`, `AsyncClientConnection`, and copy-pasteable connection recipes (SQLite, DuckDB, PostgreSQL/`psycopg`/SQLAlchemy, Cloudflare D1/`httpx`, Snowflake)
+- **AND** all three `templates/` blueprints SHALL pass `resolve_build_artifacts()` and fail closed when a test `connections.toml` or `.p8` key is placed inside their browser app package directory
+
+### Requirement: Examples category SHALL include a static-hostable Local SQLite & Parallel Analytics live showcase
+
+`docs_app/docs_manifest.py` SHALL register `/documents/examples/local-sqlite-analytics` (`example_local_sqlite_analytics.md` via `example_local_sqlite_analytics.py`) in `Examples` immediately after `hybrid-runtime` (91 manifest pages, 23 demo-backed pages total across `DOCS_SECTIONS`), embedding an isolated demo iframe (`docs_app/static/_demos/local_sqlite_analytics/`) plus full `app.py` and `db_worker.py` listings without adding user workers to the parent `docs_app` shell.
+
+#### Scenario: Local SQLite & Parallel Analytics showcase runs live on static hosting with theme parity
+
+- **WHEN** `/documents/examples/local-sqlite-analytics` is opened on `webcompy start` or the generated static site in light or dark mode
+- **THEN** the isolated demo iframe SHALL execute live `SqliteWorkerConnection` queries/mutations persisted via `IndexedDBPort`, run simulated `TableSyncSpec` (`replace` and watermark `upsert`), execute parallel `WorkerPoolExecutor` P2P aggregations via `inject_worker_peer` + `flush()`, and export/import `.db` bytes with WCAG AA contrast and zero console errors
 

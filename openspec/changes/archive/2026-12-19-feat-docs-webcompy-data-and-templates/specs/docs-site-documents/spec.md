@@ -21,7 +21,7 @@
 
 ### Requirement: Examples category SHALL include a static-hostable Local SQLite & Parallel Analytics live showcase
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/local-sqlite-analytics` (`example_local_sqlite_analytics.md` via `example_local_sqlite_analytics.py`) in `Examples` immediately after `worker-matplotlib`, embedding an isolated demo iframe (`docs_app/static/_demos/local_sqlite_analytics/`) plus full `app.py` and `db_worker.py` listings without adding user workers to the parent `docs_app` shell.
+`docs_app/docs_manifest.py` SHALL register `/documents/examples/local-sqlite-analytics` (`example_local_sqlite_analytics.md` via `example_local_sqlite_analytics.py`) in `Examples` immediately after `hybrid-runtime` (91 manifest pages, 23 demo-backed pages total across `DOCS_SECTIONS`), embedding an isolated demo iframe (`docs_app/static/_demos/local_sqlite_analytics/`) plus full `app.py` and `db_worker.py` listings without adding user workers to the parent `docs_app` shell.
 
 #### Scenario: Local SQLite & Parallel Analytics showcase runs live on static hosting with theme parity
 

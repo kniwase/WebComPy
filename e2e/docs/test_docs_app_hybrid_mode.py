@@ -336,8 +336,8 @@ def test_docs_app_direct_push_scroll_reset_from_pager_and_sidebar(browser, docs_
         assert scroll_bottom > 1000
 
         page.locator(".docs-pager-next a").first.click()
-        expect(page).to_have_url(re.compile(r"/documents/server/cli-reference/?$"), timeout=15_000)
-        expect(page.locator("article.prose h1")).to_contain_text("CLI Reference", timeout=15_000)
+        expect(page).to_have_url(re.compile(r"/documents/advanced/data-contracts-and-cache/?$"), timeout=15_000)
+        expect(page.locator("article.prose h1")).to_contain_text("Data Contracts & SWR Cache", timeout=15_000)
         page.wait_for_function("() => Math.round(window.scrollY) === 0", timeout=5_000)
 
         # Back restores previous bottom scroll position

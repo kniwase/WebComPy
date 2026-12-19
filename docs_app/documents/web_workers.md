@@ -542,6 +542,7 @@ Inside a worker handler, call `inject_worker_peer(target, *, shared=True)` (`web
 ## Next steps
 
 - Run the entire application off the main thread with MicroPython rendering and P2P worker channels in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
+- Run a Single-Writer SQLite database inside a Pyodide Web Worker with `WorkerPoolExecutor` P2P pinning in [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync).
 - Try the live Unary, streaming, and binary demo in the [Web Worker Showcase](/documents/examples/web-workers) example.
 - Try Matplotlib running only inside a worker, with a zero-`micropip` main thread, in the [Matplotlib in Worker](/documents/examples/worker-matplotlib) example.
 - Review contract definitions, `batch(...)`, and `notify(...)` in [RPC Contracts](/documents/advanced/rpc-contracts).
