@@ -150,8 +150,8 @@ router.include_router(docs_router)
 ```
 
 - **Layout mode (`layout` present)**: Expands into a parent `RouterPage(path=effective_prefix, component=layout, children=[...])` so nested `RouterView` instances stay mounted across sibling navigations.
-- **Flat prefix mode (`layout=None`)**: Prepends the effective prefix to each route and propagates group defaults without overriding explicit child values (`meta` shallow-merges, `path_params` merges via Cartesian product with child keys winning, `resources` deduplicates parent-first, and `prerender` inherits when unset on the child).
-- **Recursive nesting & overrides**: `SubRouter.include_router(child, prefix=..., layout=..., prerender=...)` supports arbitrary nesting and rejects self-inclusion or circular graphs with `WebComPyRouterException`.
+- **Flat prefix mode (`layout=None`)**: Prepends the effective prefix to each route and propagates group defaults without overriding explicit child values (`meta` shallow-merges, `path_params` merges via Cartesian product with child keys winning, `resources` deduplicates parent-first, and `prerender` inherits when unset on the child). Note that defaults resolved when including a child `SubRouter` into a parent become part of those entries for subsequent outer includes.
+- **Recursive nesting & overrides**: `SubRouter.include_router(child, prefix=..., layout=..., prerender=...)` supports arbitrary nesting and rejects self-inclusion or circular graphs with `WebComPyRouterException`. When reusing identical relative paths across multiple prefix-less `SubRouter(prefix="")` groups, set `prefix` on each `SubRouter(...)` (or pass an explicit `custom_element_name`) so derived custom element tags stay unique at decoration time.
 
 ### 2. Defer bundle imports with `lazy()` and control preloading
 

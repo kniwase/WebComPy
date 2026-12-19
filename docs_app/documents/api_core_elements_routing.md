@@ -974,7 +974,7 @@ Register a lazily imported route component on this router.
 - `resources`: Optional package-relative resource paths for preloading.
 - `prerender`: Optional SSG prerender override for this route.
 
-**Returns:** The created `LazyComponentGenerator`.
+**Returns:** The created lazy `ComponentGenerator`.
 
 **`add_page`** (method)
 
@@ -982,7 +982,7 @@ Register a lazily imported route component on this router.
 def add_page(
     self,
     path: str,
-    component: ComponentGenerator[RouterContextT],
+    component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
@@ -998,9 +998,9 @@ Register a route component imperatively on this router.
 **Args:**
 
 - `path`: Route URL path pattern.
-- `component`: `ComponentGenerator` to associate with `path`.
-- `custom_element_name`: Optional explicit custom element tag name (rejected when `component` is already a generator).
-- `display`: Optional CSS `display` mode (rejected when `component` is already a generator).
+- `component`: Raw setup function or `ComponentGenerator` to associate with `path`.
+- `custom_element_name`: Optional explicit custom element tag name for a raw setup function (rejected when `component` is already a generator).
+- `display`: Optional CSS `display` mode for a raw setup function (rejected when `component` is already a generator).
 - `path_params`: Optional SSG variant parameter dicts.
 - `meta`: Optional route metadata.
 - `resources`: Optional package-relative resource paths for preloading.
@@ -1259,7 +1259,7 @@ Register a lazily imported route component on this sub-router.
 - `resources`: Optional package-relative resource paths for preloading.
 - `prerender`: Optional SSG prerender override for this route.
 
-**Returns:** The created `LazyComponentGenerator`.
+**Returns:** The created lazy `ComponentGenerator`.
 
 **`add_page`** (method)
 
@@ -1267,7 +1267,7 @@ Register a lazily imported route component on this sub-router.
 def add_page(
     self,
     path: str,
-    component: ComponentGenerator[RouterContextT],
+    component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
@@ -1283,9 +1283,9 @@ Register a route component imperatively on this sub-router.
 **Args:**
 
 - `path`: Route path relative to this sub-router's prefix.
-- `component`: `ComponentGenerator` to associate with `path`.
-- `custom_element_name`: Optional explicit custom element tag name (rejected when `component` is already a generator).
-- `display`: Optional CSS `display` mode (rejected when `component` is already a generator).
+- `component`: Raw setup function or `ComponentGenerator` to associate with `path`.
+- `custom_element_name`: Optional explicit custom element tag name for a raw setup function (rejected when `component` is already a generator).
+- `display`: Optional CSS `display` mode for a raw setup function (rejected when `component` is already a generator).
 - `path_params`: Optional SSG variant parameter dicts.
 - `meta`: Optional route metadata.
 - `resources`: Optional package-relative resource paths for preloading.
@@ -1343,7 +1343,7 @@ Attach a layout component wrapping routes in this sub-router.
 
 - `component`: Raw setup function or existing `ComponentGenerator` when used without parentheses, or `None` when used as a decorator factory.
 - `custom_element_name`: Optional explicit custom element tag name.
-- `display`: Optional CSS `display` mode for the generated component.
+- `display`: Optional CSS `display` mode for a raw setup function.
 
 **Returns:** The registered `ComponentGenerator`, or a decorator accepting a setup function or `ComponentGenerator`.
 

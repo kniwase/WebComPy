@@ -7,6 +7,7 @@ from re import compile as re_compile
 from typing import Any, Literal, Protocol, TypeAlias, TypeVar, cast, overload
 
 from webcompy.components._generator import (
+    _VALID_DISPLAY_VALUES,
     ComponentDisplay,
     ComponentGenerator,
     FuncComponentDef,
@@ -27,17 +28,6 @@ RoutedComponentDef: TypeAlias = (
 
 _NON_TAG_CHARS_RE = re_compile(r"[^a-z0-9._-]+")
 _MULTI_HYPHEN_RE = re_compile(r"-+")
-_VALID_DISPLAY_NAMES = (
-    "contents",
-    "block",
-    "inline",
-    "inline-block",
-    "flex",
-    "inline-flex",
-    "grid",
-    "inline-grid",
-    "flow-root",
-)
 
 
 class _RouteDecorator(Protocol):
@@ -133,7 +123,7 @@ def _resolve_route_component(
     tag = custom_element_name if custom_element_name is not None else derived_tag
     _validate_custom_element_name(tag)
     if display is not None and (not isinstance(display, str) or not _is_component_display(display)):
-        valid = ", ".join(_VALID_DISPLAY_NAMES)
+        valid = ", ".join(sorted(_VALID_DISPLAY_VALUES))
         raise WebComPyRouterException(f"Invalid display value: {display!r}. Valid values: {valid}")
     if getattr(component, "__webcompy_component_definition__", False):
         raise WebComPyRouterException(
@@ -149,10 +139,13 @@ def _resolve_route_component(
     )
 
 
-def _collect_route_components(pages: Sequence[RouterPage]) -> dict[str, ComponentGenerator[Any]]:
+def _collect_route_components(
+    pages: Sequence[RouterPage],
+    extra: Sequence[ComponentGenerator[Any]] = (),
+) -> dict[str, ComponentGenerator[Any]]:
     collected: dict[str, ComponentGenerator[Any]] = {}
-    for page in pages:
-        comp = page["component"]
+
+    def _record(comp: Any) -> None:
         if isinstance(comp, ComponentGenerator) and not isinstance(comp, LazyComponentGenerator):
             tag = getattr(comp, "_custom_element_name", None)
             if isinstance(tag, str):
@@ -163,6 +156,11 @@ def _collect_route_components(pages: Sequence[RouterPage]) -> dict[str, Componen
                         'Pass an explicit custom_element_name="..." to disambiguate.'
                     )
                 collected[tag] = comp
+
+    for extra_comp in extra:
+        _record(extra_comp)
+    for page in pages:
+        _record(page["component"])
         children = page.get("children")
         if children:
             child_collected = _collect_route_components(children)
@@ -177,8 +175,13 @@ def _collect_route_components(pages: Sequence[RouterPage]) -> dict[str, Componen
     return collected
 
 
-def _assert_no_tag_collision(existing_pages: Sequence[RouterPage], new_pages: Sequence[RouterPage]) -> None:
-    existing = _collect_route_components(existing_pages)
+def _assert_no_tag_collision(
+    existing_pages: Sequence[RouterPage],
+    new_pages: Sequence[RouterPage],
+    *,
+    extra_existing: Sequence[ComponentGenerator[Any]] = (),
+) -> None:
+    existing = _collect_route_components(existing_pages, extra_existing)
     incoming = _collect_route_components(new_pages)
     for tag, comp in incoming.items():
         prev = existing.get(tag)
@@ -187,6 +190,37 @@ def _assert_no_tag_collision(existing_pages: Sequence[RouterPage], new_pages: Se
                 f"Duplicate custom element name {tag!r} across distinct route components. "
                 'Pass an explicit custom_element_name="..." to disambiguate.'
             )
+
+
+def _check_candidate_tag_collision(
+    component: ComponentGenerator[Any] | RoutedComponentDef[Any],
+    *,
+    derived_tag: str,
+    custom_element_name: str | None = None,
+    existing_pages: Sequence[RouterPage],
+    extra_existing: Sequence[ComponentGenerator[Any]] = (),
+) -> None:
+    existing = _collect_route_components(existing_pages, extra_existing)
+    if isinstance(component, ComponentGenerator):
+        if isinstance(component, LazyComponentGenerator):
+            return
+        tag = getattr(component, "_custom_element_name", None)
+        if not isinstance(tag, str):
+            return
+        prev = existing.get(tag)
+        if prev is not None and prev is not component:
+            raise WebComPyRouterException(
+                f"Duplicate custom element name {tag!r} across distinct route components. "
+                'Pass an explicit custom_element_name="..." to disambiguate.'
+            )
+        return
+
+    tag = custom_element_name if custom_element_name is not None else derived_tag
+    if tag in existing:
+        raise WebComPyRouterException(
+            f"Duplicate custom element name {tag!r} across distinct route components. "
+            'Pass an explicit custom_element_name="..." to disambiguate.'
+        )
 
 
 def _merge_meta(parent_meta: Any, child_meta: Any) -> Any:
@@ -260,10 +294,13 @@ class _RouteCollector:
     def _effective_prefix(self) -> str:
         return ""
 
+    def _extra_collision_components(self) -> Sequence[ComponentGenerator[Any]]:
+        return ()
+
     def _do_add_page(
         self,
         path: str,
-        component: ComponentGenerator[RouterContextT],
+        component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -275,6 +312,13 @@ class _RouteCollector:
         _validate_page_fields(path, resources=resources, prerender=prerender)
         effective_path = _join_paths(self._effective_prefix(), path)
         derived_tag = _derive_custom_element_name(effective_path, suffix="page")
+        _check_candidate_tag_collision(
+            component,
+            derived_tag=derived_tag,
+            custom_element_name=custom_element_name,
+            existing_pages=self._pages,
+            extra_existing=self._extra_collision_components(),
+        )
         resolved = _resolve_route_component(
             component,
             derived_tag=derived_tag,
@@ -289,7 +333,6 @@ class _RouteCollector:
             resources=resources,
             prerender=prerender,
         )
-        _assert_no_tag_collision(self._pages, [page])
         self._pages.append(page)
         self._mark_dirty()
         return cast("ComponentGenerator[RouterContextT]", resolved)
@@ -310,6 +353,13 @@ class _RouteCollector:
         def _decorator(component: Any) -> ComponentGenerator[Any]:
             effective_path = _join_paths(self._effective_prefix(), path)
             derived_tag = _derive_custom_element_name(effective_path, suffix="page")
+            _check_candidate_tag_collision(
+                component,
+                derived_tag=derived_tag,
+                custom_element_name=custom_element_name,
+                existing_pages=self._pages,
+                extra_existing=self._extra_collision_components(),
+            )
             resolved = _resolve_route_component(
                 component,
                 derived_tag=derived_tag,
@@ -324,7 +374,6 @@ class _RouteCollector:
                 resources=resources,
                 prerender=prerender,
             )
-            _assert_no_tag_collision(self._pages, [page])
             self._pages.append(page)
             self._mark_dirty()
             return resolved
@@ -376,7 +425,11 @@ class _RouteCollector:
             outer_resources=resources,
             outer_prerender=prerender,
         )
-        _assert_no_tag_collision(self._pages, built)
+        _assert_no_tag_collision(
+            self._pages,
+            built,
+            extra_existing=self._extra_collision_components(),
+        )
         self._pages.extend(built)
         self._mark_dirty()
 
@@ -432,6 +485,9 @@ class SubRouter(_RouteCollector):
 
     def _effective_prefix(self) -> str:
         return self._prefix
+
+    def _extra_collision_components(self) -> Sequence[ComponentGenerator[Any]]:
+        return (self._layout,) if self._layout is not None else ()
 
     def _contains_sub_router(self, target: SubRouter, seen: set[int] | None = None) -> bool:
         visited = set() if seen is None else seen
@@ -490,7 +546,7 @@ class SubRouter(_RouteCollector):
                 when used without parentheses, or ``None`` when used as a
                 decorator factory.
             custom_element_name: Optional explicit custom element tag name.
-            display: Optional CSS ``display`` mode for the generated component.
+            display: Optional CSS ``display`` mode for a raw setup function.
 
         Returns:
             The registered ``ComponentGenerator``, or a decorator accepting
@@ -502,15 +558,17 @@ class SubRouter(_RouteCollector):
             if self._layout is not None:
                 raise WebComPyRouterException("Layout is already registered on this SubRouter.")
             derived_tag = _derive_custom_element_name(self._prefix, suffix="layout")
+            _check_candidate_tag_collision(
+                target,
+                derived_tag=derived_tag,
+                custom_element_name=custom_element_name,
+                existing_pages=self._pages,
+            )
             resolved = _resolve_route_component(
                 target,
                 derived_tag=derived_tag,
                 custom_element_name=custom_element_name,
                 display=display,
-            )
-            _assert_no_tag_collision(
-                self._pages,
-                [{"path": self._prefix or "/", "component": resolved}],
             )
             self._layout = cast("ComponentGenerator[TypedRouterContext[Any, Any, Any]]", resolved)
             return resolved
@@ -556,6 +614,7 @@ class SubRouter(_RouteCollector):
             prerender=prerender,
         )
 
+    @overload
     def add_page(
         self,
         path: str,
@@ -567,16 +626,49 @@ class SubRouter(_RouteCollector):
         meta: Any = None,
         resources: Sequence[str] | None = None,
         prerender: bool | None = None,
+    ) -> ComponentGenerator[RouterContextT]: ...
+
+    @overload
+    def add_page(
+        self,
+        path: str,
+        component: RoutedComponentDef[RouterContextT],
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
+    ) -> ComponentGenerator[RouterContextT]: ...
+
+    def add_page(
+        self,
+        path: str,
+        component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
+        *,
+        custom_element_name: str | None = None,
+        display: ComponentDisplay | None = None,
+        path_params: list[dict[str, str]] | None = None,
+        meta: Any = None,
+        resources: Sequence[str] | None = None,
+        prerender: bool | None = None,
     ) -> ComponentGenerator[RouterContextT]:
         """Register a route component imperatively on this sub-router.
 
+        Accepts either a raw sync/async setup function or an existing
+        ``ComponentGenerator``. Passing an already-decorated generator
+        registers it without double-wrapping.
+
         Args:
             path: Route path relative to this sub-router's prefix.
-            component: ``ComponentGenerator`` to associate with ``path``.
+            component: Raw setup function or ``ComponentGenerator`` to
+                associate with ``path``.
             custom_element_name: Optional explicit custom element tag name
+                for a raw setup function (rejected when ``component`` is
+                already a generator).
+            display: Optional CSS ``display`` mode for a raw setup function
                 (rejected when ``component`` is already a generator).
-            display: Optional CSS ``display`` mode (rejected when ``component``
-                is already a generator).
             path_params: Optional SSG variant parameter dicts.
             meta: Optional route metadata.
             resources: Optional package-relative resource paths for preloading.
@@ -620,7 +712,7 @@ class SubRouter(_RouteCollector):
             prerender: Optional SSG prerender override for this route.
 
         Returns:
-            The created ``LazyComponentGenerator``.
+            The created lazy ``ComponentGenerator``.
 
         """
         return self._do_add_lazy_page(
@@ -645,6 +737,11 @@ class SubRouter(_RouteCollector):
         prerender: bool | None = None,
     ) -> None:
         """Mount a child ``SubRouter`` inside this sub-router.
+
+        In flat prefix mode, group defaults are resolved at include time
+        with precedence ``child > include-override > group-default``; any
+        ``prerender`` value resolved onto child entries becomes part of
+        those entries when this parent is later included elsewhere.
 
         Args:
             sub_router: Child sub-router to merge into this group.

@@ -217,6 +217,24 @@ class TestPageAndLazyContract:
             def bad_page(context: ComponentContext[RouterContext]):
                 return html.DIV({}, "bad")
 
+    def test_direct_add_page_runtime_contract(self):
+        router = Router(history=MockHistoryPort(mode="hash"), preload=False)
+
+        def raw_page(context: ComponentContext[RouterContext]):
+            return html.DIV({}, "direct-raw")
+
+        gen = router.add_page("/direct", raw_page, custom_element_name="direct-raw-page", display="flex")
+        assert isinstance(gen, ComponentGenerator)
+        assert gen.custom_element_name == "direct-raw-page"
+        assert gen.display == "flex"
+
+        with pytest.raises(WebComPyRouterException, match="custom_element_name"):
+            router.add_page("/direct-dup", gen, custom_element_name="other-tag")
+        assert len(router.__pages__) == 1
+
+        assert router.add_page("/direct-same", gen) is gen
+        assert len(router.__pages__) == 2
+
 
 class TestStaticTypeContract:
     def _run_pyright(self, fixture_dir: Path, target_file: Path) -> subprocess.CompletedProcess[str]:
@@ -401,17 +419,49 @@ class TestCustomElementNameDerivationAndCollision:
         assert [r[0] for r in router.__routes__] == ["docs", "blog"]
 
     def test_genuine_tag_collision_raises_with_hint(self):
+        from webcompy.components._generator import _all_component_generators
+
         router = Router(history=MockHistoryPort(mode="hash"), preload=False)
 
         @router.page("/users/id")
         def static_user(context: ComponentContext[RouterContext]):
             return html.DIV({}, "static")
 
+        count_before = len(_all_component_generators)
+
+        def dynamic_user(context: ComponentContext[RouterContext]):
+            return html.DIV({}, "dynamic")
+
+        with pytest.raises(WebComPyRouterException, match="custom_element_name"):
+            router.page("/users/{id}")(dynamic_user)
+
+        assert len(_all_component_generators) == count_before
+        assert not getattr(dynamic_user, "__webcompy_component_definition__", False)
+
+    def test_symmetric_not_found_and_layout_collisions(self):
+        router = Router(history=MockHistoryPort(mode="hash"), preload=False)
+
+        @router.not_found
+        def missing(context: ComponentContext[RouterContext]):
+            return html.DIV({}, "404")
+
         with pytest.raises(WebComPyRouterException, match="custom_element_name"):
 
-            @router.page("/users/{id}")
-            def dynamic_user(context: ComponentContext[RouterContext]):
-                return html.DIV({}, "dynamic")
+            @router.page("/not-found")
+            def conflict_page(context: ComponentContext[RouterContext]):
+                return html.DIV({}, "conflict")
+
+        @define_component(custom_element_name="shared-shell-tag")
+        def ShellLayout(context: ComponentContext[RouterContext]):
+            return html.DIV({}, RouterView())
+
+        @define_component(custom_element_name="shared-shell-tag")
+        def CollidingChild(context: ComponentContext[RouterContext]):
+            return html.DIV({}, "child")
+
+        sub = SubRouter(prefix="/z", layout=ShellLayout)
+        with pytest.raises(WebComPyRouterException, match="custom_element_name"):
+            sub.add_page("/a", CollidingChild)
 
     def test_independent_routers_are_isolated(self):
         r1 = Router(history=MockHistoryPort(mode="hash"), preload=False)
@@ -527,6 +577,57 @@ class TestSubRouterExpansionInheritanceAndCycles:
             {"lang": "ja", "item": "a"},
         ]
 
+        override_sub = SubRouter(
+            prefix="/ov",
+            prerender=True,
+            meta={"source": "group", "keep": True},
+            resources=["group.json"],
+            path_params=[{"env": "group"}, {"shared": "from-group"}],
+        )
+
+        @override_sub.page(
+            "/{id}",
+            meta={"source": "child"},
+            resources=["child.json"],
+            path_params=[{"shared": "from-child"}],
+        )
+        def ov_page(context: ComponentContext[RouterContext]):
+            return html.DIV({}, "ov")
+
+        @define_component(custom_element_name="include-override-layout")
+        def OverrideLayout(context: ComponentContext[RouterContext]):
+            return html.DIV({}, RouterView())
+
+        router2 = Router(history=MockHistoryPort(mode="hash"), preload=False)
+        router2.include_router(
+            override_sub,
+            prefix="/ext",
+            prerender=False,
+            meta={"source": "include", "inc": 1},
+            resources=["include.json"],
+            path_params=[{"shared": "from-include"}],
+        )
+        ov_entry = router2.__routes__[0][4]
+        assert router2.__routes__[0][0] == "ext/ov/{id}"
+        assert router2.get_route_prerender(0) is False
+        assert ov_entry["meta"] == {"source": "child", "keep": True, "inc": 1}
+        assert ov_entry["resources"] == ["group.json", "include.json", "child.json"]
+        assert router2.__route_variants__[0] == [
+            {"env": "group", "shared": "from-child"},
+            {"shared": "from-child"},
+        ]
+
+        flat_with_layout = SubRouter(prefix="/wrapped")
+
+        @flat_with_layout.page("/inner")
+        def inner(context: ComponentContext[RouterContext]):
+            return html.DIV({}, "inner")
+
+        router3 = Router(history=MockHistoryPort(mode="hash"), preload=False)
+        router3.include_router(flat_with_layout, layout=OverrideLayout)
+        assert len(router3.__chains__[0].chain) == 2
+        assert router3.__chains__[0].chain[0].component is OverrideLayout
+
     def test_self_inclusion_and_cycles_raise(self):
         a = SubRouter(prefix="/a")
         with pytest.raises(WebComPyRouterException, match="Circular"):
@@ -564,12 +665,18 @@ class TestNotFoundDecorator:
             return html.H1({}, "custom-404")
 
         assert custom_missing.custom_element_name == "custom-missing-page"
+        with TestRenderer.render(_make_root(), parent_scope=_make_scope(router2)) as rendered:
+            router2.__set_path__("/does-not-exist", None)
+            assert rendered.find_by_text("custom-404") is not None
 
         @define_component(custom_element_name="predecorated-missing")
         def PreMissing(context: ComponentContext[RouterContext]):
             return html.H1({}, "pre-404")
 
         assert router2.not_found(PreMissing) is PreMissing
+        with TestRenderer.render(_make_root(), parent_scope=_make_scope(router2)) as rendered:
+            router2.__set_path__("/still-missing", None)
+            assert rendered.find_by_text("pre-404") is not None
 
 
 class TestSSRAndCLICompatibility:
@@ -711,7 +818,18 @@ class TestVerbHookMethods:
 
         @router.add_before_change_hook
         def parent_guard(from_path: str, to_path: str):
-            seen.append(f"parent:{to_path}")
+            seen.append(f"parent-before:{to_path}")
+            if to_path.startswith("/boom"):
+                raise RuntimeError("parent-boom")
+            return True
+
+        @router.add_after_change_hook
+        def parent_after(to_path: str) -> None:
+            seen.append(f"parent-after:{to_path}")
+
+        @router.add_route_error_hook
+        def parent_error(exc: Exception) -> bool:
+            seen.append(f"parent-error:{exc}")
             return True
 
         clone = router._clone_for_request()
@@ -719,13 +837,35 @@ class TestVerbHookMethods:
 
         @clone.add_before_change_hook
         def clone_guard(from_path: str, to_path: str):
-            seen.append(f"clone:{to_path}")
+            seen.append(f"clone-before:{to_path}")
+            return True
+
+        @clone.add_after_change_hook
+        def clone_after(to_path: str) -> None:
+            seen.append(f"clone-after:{to_path}")
+
+        @clone.add_route_error_hook
+        def clone_error(exc: Exception) -> bool:
+            seen.append(f"clone-error:{exc}")
             return True
 
         clone.__set_path__("/test", None)
-        assert seen == ["parent:/test/", "clone:/test/"]
+        assert seen == [
+            "parent-before:/test/",
+            "clone-before:/test/",
+            "parent-after:/test/",
+            "clone-after:/test/",
+        ]
+
+        seen.clear()
+        clone.__set_path__("/boom", None)
+        assert seen == ["parent-before:/boom/", "parent-error:parent-boom"]
         assert len(router.before_route_change) == 1
+        assert len(router.after_route_change) == 1
+        assert len(router.on_route_error) == 1
         assert len(clone.before_route_change) == 2
+        assert len(clone.after_route_change) == 2
+        assert len(clone.on_route_error) == 2
 
 
 class TestEndToEndMultiModuleFlow:
@@ -774,13 +914,8 @@ class TestEndToEndMultiModuleFlow:
 
         root = _make_root()
         hist = MockHistoryPort(mode="history")
-        client_router = Router(
-            *router.__pages__,
-            default=router._default,
-            history=hist,
-            preload=False,
-        )
-        client_router.before_route_change = list(router.before_route_change)
+        client_router = router._clone_for_request()
+        client_router._history = hist
 
         with TestRenderer.render(root, parent_scope=_make_scope(client_router)) as rendered:
             client_router.__set_path__("/", None)
