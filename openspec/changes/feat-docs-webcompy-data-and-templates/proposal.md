@@ -44,6 +44,7 @@ Once Server RPC request context/security (`feat-server-rpc-context-and-security`
 ### Modified Capabilities
 
 - `docs-site-documents`: Register `Advanced Usage` `"Data & Databases"` guides, `Server & Tooling` database connections (PEP 249 `DBAPIConnection` + `AsyncClientConnection` + recipes) and deployment templates guides, runnable `templates/` blueprints verified by CLI secret guards, and the `/documents/examples/local-sqlite-analytics` live showcase.
+- `demo-iframe-isolation`: Permit `local_sqlite_analytics` to mount `webcompy_data.zip`, shared worker-imported modules, and isolated `<meta name="webcompy-workers">` (`__webcompy_executor__`) inside `standard.html` while keeping the parent `docs_app` shell free of `webcompy_data` and user workers.
 - `docs-api-reference`: Expand API Reference coverage across all six workspace packages by adding `/documents/api/data-packages` for `webcompy_data` and `webcompy_data_server`.
 - `docs-llms-txt`: Surface `https://webcompy.net/llms.txt` in `webcompy_data` and `webcompy_data_server` package metadata/docstrings and add data-layer idioms, anti-hallucination guardrails, and verified cheat-sheet symbols to `docs_app/llms_preamble.md`.
 - `docs-e2e`: Cover the new data guides and API reference in `docs-documents` (`prod` and `static`) and verify the live `/documents/examples/local-sqlite-analytics` showcase in a dedicated `docs-data` E2E group.
