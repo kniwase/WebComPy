@@ -154,7 +154,7 @@ from my_app.db_contracts import RegionFilter, db_worker, list_sales
 
 async def sum_region_cents(region: str) -> int:
     peer = inject_worker_peer(db_worker, shared=True)
-    res = await list_sales(peer, RegionFilter(region=region))
+    res = await list_sales.procedure(peer, RegionFilter(region=region))
     return sum(item.total_cents for item in res.items)
 ```
 
@@ -219,8 +219,9 @@ sync_handle = use_table_sync(
         params_factory=lambda cursor: SyncRequest(cursor=cursor),
         invalidates_tags=("sales",),
     ),
-    server_source_name="server",
-    local_source_name="local",
+    server_source="server",
+    local_source="local",
+    immediate=False,
 )
 # Trigger sync: await sync_handle.sync()
 ```
@@ -283,5 +284,6 @@ await harness.dump_to(".tmp/failed-test.db")
 - Interact with a live browser `SqliteWorkerConnection` + `WorkerPoolExecutor` + `TableSyncSpec` demo in [Local SQLite & Parallel Analytics](/documents/examples/local-sqlite-analytics).
 - Revisit contracts, SWR caching, and L2 `IndexedDBCachePersistence` in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache).
 - Configure server connectors and `connections.toml` secrets in [Database Connections](/documents/server/database-connections).
+- Review testing tiers and headless worker doubles in [Testing](/documents/server/testing).
 - Review worker P2P channels and `WorkerPoolExecutor` internals in [Web Workers](/documents/advanced/web-workers) and storage fundamentals in [Storage](/documents/basic/storage) and [Persistence Patterns](/documents/advanced/persistence-patterns).
 - Full API: [Data Packages API](/documents/api/data-packages).

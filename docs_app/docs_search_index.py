@@ -747,6 +747,45 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             'Missing "other" key or duplicate rule registration',
         ),
     },
+    "/documents/advanced/data-contracts-and-cache": {
+        "description": "Declare typed QueryContract, MutationContract, "
+        "and StreamingQueryContract schemas, transport "
+        "Arrow/Parquet bytes over WCPB v1, decouple "
+        "transports with DataSource DI, and enable L1/L2 "
+        "SWR caching with IndexedDB persistence.",
+        "headings": (
+            "When to use",
+            "Setup",
+            "Recipes",
+            "1. Subscribe with use_query() and mutate with use_mutation()",
+            '2. Multi-source screens (source="server" and source="local")',
+            "3. Stream columnar ArrowTableBytes, ParquetBytes, and DatasetTicket",
+            "Behavior notes",
+            "Testing",
+            "Pitfalls",
+        ),
+    },
+    "/documents/advanced/local-sqlite-and-sync": {
+        "description": "Run a browser-resident Single-Writer SQLite "
+        "database via SqliteWorkerConnection with read-only "
+        "authorizer guards, IndexedDB durability and flush "
+        "barriers, WorkerPoolExecutor P2P pinning, "
+        "TableSyncSpec delta sync, and SqliteTestHarness "
+        "resets.",
+        "headings": (
+            "When to use",
+            "Setup",
+            "Recipes",
+            "1. Three-layer SQLite read-only & DAG isolation",
+            "2. Root shared=True Pinning & WorkerPoolExecutor P2P aggregation",
+            "3. Two-tier durability (immediate / debounced), COMMIT-turn snapshots & flush()",
+            "4. Atomic TableSyncSpec (replace & watermark upsert)",
+            "5. Export and import .db snapshots with webcompy.files",
+            "Testing",
+            "Behavior notes",
+            "Pitfalls",
+        ),
+    },
     "/documents/server/cli-reference": {
         "description": "Complete command and flag reference for python -m webcompy, "
         "exit behavior, lockfile workflows, and browser inspection via "
@@ -834,6 +873,39 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Recipe: testing Web Worker handlers and components",
             "Recipe: testing Hybrid Runtime apps (micropython-worker)",
             "Behavior notes and pitfalls",
+        ),
+    },
+    "/documents/server/database-connections": {
+        "description": "Wire CPython database drivers and async clients on the "
+        "server with webcompy-data-server — optional 3-tier "
+        "connections.toml, SecretValue, DataServerPlugin, "
+        "fail-closed ServerCacheStore, ConnectorRegistry "
+        "entry_points, PEP 249 DBAPIConnection, and "
+        "AsyncClientConnection.",
+        "headings": (
+            "Architecture & Pure Glue core",
+            "Optional connections.toml & 3-tier precedence",
+            "SecretValue, *_file loading, and CLI secret guard",
+            "DataServerPlugin, fail-closed ServerCacheStore, and ConnectorRegistry",
+            "Driver recipes",
+            "1. SQLite (SQLiteConnection) and DuckDB (DBAPIConnection + Arrow fast path)",
+            "2. PostgreSQL / AWS Aurora (psycopg pool or SQLAlchemy AsyncEngine)",
+            "3. Cloudflare D1 (AsyncClientConnection + httpx.AsyncClient)",
+            '4. Snowflake / SPCS Caller\'s Rights (DBAPIConnection + scope="request")',
+            "Testing",
+        ),
+    },
+    "/documents/server/deployment-templates": {
+        "description": "Production blueprints under templates/ for FastAPI + "
+        "PostgreSQL/Aurora, Cloudflare D1 Edge + local SQLite "
+        "sync, and Closed-Network Snowpark Container Services "
+        "(SPCS) with CLI secret-guard verification.",
+        "headings": (
+            "Template comparison",
+            "1. FastAPI + PostgreSQL / AWS Aurora (templates/fastapi-aurora-pg/)",
+            "2. Cloudflare D1 + Edge Proxy (templates/cloudflare-d1-edge/)",
+            "3. Closed-Network / Snowpark Container Services (templates/closed-network-spcs/)",
+            "Security, streaming & CSP checklist",
         ),
     },
     "/documents/examples/hello-world": {
@@ -942,6 +1014,14 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Compute worker (worker.py)",
             "Enabling Hybrid Runtime in your app",
         ),
+    },
+    "/documents/examples/local-sqlite-analytics": {
+        "description": "Live browser showcase executing "
+        "SqliteWorkerConnection with IndexedDB persistence, "
+        "simulated TableSyncSpec replace and watermark "
+        "upsert sync, WorkerPoolExecutor P2P aggregation, "
+        "and .db snapshot export/import on static hosting.",
+        "headings": ("What this demonstrates", "How it works", "Production CLI & WorkerBuildConfig wiring"),
     },
     "/documents/migration/from-jinja2-fastapi": {
         "description": "Architecture guide, ASGI strangler integration, live "

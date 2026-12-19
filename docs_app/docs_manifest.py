@@ -498,6 +498,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "path": "/documents/examples/hybrid-runtime",
                 "source": "documents/example_hybrid_runtime.md",
             },
+            {
+                "label": "Local SQLite & Parallel Analytics",
+                "path": "/documents/examples/local-sqlite-analytics",
+                "source": "documents/example_local_sqlite_analytics.md",
+            },
         ],
     },
     {

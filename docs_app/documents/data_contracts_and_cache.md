@@ -228,6 +228,7 @@ def test_orders_panel_with_fake_query_client() -> None:
 ## Next steps
 
 - Run an in-browser Single-Writer SQLite database inside a Pyodide Web Worker in [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync).
+- Compare client storage and cross-tab sync mechanisms in [Persistence Patterns](/documents/advanced/persistence-patterns).
 - Wire server database connectors (`DBAPIConnection`, `AsyncClientConnection`, `DataServerPlugin`) in [Database Connections](/documents/server/database-connections).
 - See a full live browser showcase in [Local SQLite & Parallel Analytics](/documents/examples/local-sqlite-analytics).
 - Review underlying RPC contracts and binary framing in [RPC Contracts](/documents/advanced/rpc-contracts) and [Web Workers](/documents/advanced/web-workers).
