@@ -22,4 +22,4 @@
 
 - [x] 4.1 Run `uv run python scripts/generate_api_reference.py` to update `docs_app/documents/api_core_elements_routing.md` with `SubRouter` and new `Router` methods, and verify `uv run python scripts/generate_api_reference.py --check` and `uv run pytest tests/test_docs_api_reference.py` pass.
 - [x] 4.2 Update `docs_app/documents/basic_routing.md`, `docs_app/documents/routing_deep_dive.md`, and `docs_app/llms_preamble.md` to document decorator/`SubRouter` patterns alongside dictionary-table registration, and verify `python3 scripts/check_llms_docs.py` passes.
-- [ ] 4.3 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to map `packages/webcompy/src/webcompy/router/_sub_router.py`, register `router-testing`, and sync modified `router`, `router-hooks`, and `docs-api-reference` specs.
+- [x] 4.3 Update `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` to map `packages/webcompy/src/webcompy/router/_sub_router.py`, register `router-testing`, and sync modified `router`, `router-hooks`, and `docs-api-reference` specs.

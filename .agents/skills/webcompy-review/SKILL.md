@@ -105,6 +105,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Payload Compression** — `payload-compression/spec.md`
 - **ResourcePort** — `resource-port/spec.md`
 - **RouterView** — `router/spec.md`
+- **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`
 - **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`
 - **Custom Element Components** — `custom-element-components/spec.md`, `components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
