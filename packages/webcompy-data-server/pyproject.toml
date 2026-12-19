@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "webcompy-data-server"
-version = "0.0.18"
+version = "0.0.19"
 description = "CPython server data glue, optional connections.toml config, fail-closed caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection for WebComPy"
 readme = "README.md"
 license = "MIT"
@@ -21,9 +21,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "webcompy==0.0.18",
-    "webcompy-server==0.0.18",
-    "webcompy-data==0.0.18",
+    "webcompy==0.0.19",
+    "webcompy-server==0.0.19",
+    "webcompy-data==0.0.19",
 ]
 
 [project.optional-dependencies]

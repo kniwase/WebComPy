@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "webcompy-data"
-version = "0.0.18"
+version = "0.0.19"
 description = "Pure-Python declarative data contracts, DataSource DI, SWR cache, SqliteWorkerConnection, and local sync for WebComPy"
 readme = "README.md"
 license = "MIT"
@@ -21,7 +21,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "webcompy==0.0.18",
+    "webcompy==0.0.19",
 ]
 
 [project.urls]

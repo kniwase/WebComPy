@@ -16,6 +16,18 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.19] - 2026-12-19
+
+### Added
+
+- Added the `webcompy-data` package with declarative data contracts, `DataSource` DI, L1/L2 SWR cache, `SqliteWorkerConnection` backed by IndexedDB persistence, `TableSyncSpec`, and fake/test utilities (#369).
+- Added the `webcompy-data-server` package with `connections.toml` 3-tier configuration, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection`, and `AsyncClientConnection` (#370).
+- Added local-first Blob object URL, file reading, and download client ports plus `use_indexed_db` with main-thread and worker-native binary `IndexedDBPort` support (#365, #366).
+- Added WCPB v1 binary RPC transport, binary streaming, and network port extensions (#367).
+- Added server RPC request context, hierarchical DI, subscription isolation, and CLI secret guard support (#364).
+- Added headless and themed `FileInput` and `FileDropzone` components (#368).
+- Added `webcompy-data` and `webcompy-data-server` guides, a live local SQLite analytics showcase, dual-mode E2E coverage, and FastAPI/Aurora, Cloudflare D1, and Snowpark Container Services deployment templates (#371).
+
 ## [0.0.18] - 2026-12-14
 
 ### Added

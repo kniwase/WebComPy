@@ -1412,7 +1412,7 @@ wheels = [
 
 [[package]]
 name = "webcompy"
-version = "0.0.18"
+version = "0.0.19"
 source = { editable = "packages/webcompy" }
 
 [package.optional-dependencies]
@@ -1456,7 +1456,7 @@ provides-extras = ["server", "cli", "testing", "data", "data-server", "full"]
 
 [[package]]
 name = "webcompy-cli"
-version = "0.0.18"
+version = "0.0.19"
 source = { editable = "packages/webcompy-cli" }
 dependencies = [
     { name = "aiofiles" },
@@ -1490,7 +1490,7 @@ provides-extras = ["inspect", "lock"]
 
 [[package]]
 name = "webcompy-data"
-version = "0.0.18"
+version = "0.0.19"
 source = { editable = "packages/webcompy-data" }
 dependencies = [
     { name = "webcompy" },
@@ -1501,7 +1501,7 @@ requires-dist = [{ name = "webcompy", editable = "packages/webcompy" }]
 
 [[package]]
 name = "webcompy-data-server"
-version = "0.0.18"
+version = "0.0.19"
 source = { editable = "packages/webcompy-data-server" }
 dependencies = [
     { name = "webcompy" },
@@ -1525,7 +1525,7 @@ provides-extras = ["arrow"]
 
 [[package]]
 name = "webcompy-server"
-version = "0.0.18"
+version = "0.0.19"
 source = { editable = "packages/webcompy-server" }
 dependencies = [
     { name = "httpx" },
@@ -1544,7 +1544,7 @@ requires-dist = [
 
 [[package]]
 name = "webcompy-testing"
-version = "0.0.18"
+version = "0.0.19"
 source = { editable = "packages/webcompy-testing" }
 dependencies = [
     { name = "beautifulsoup4" },
