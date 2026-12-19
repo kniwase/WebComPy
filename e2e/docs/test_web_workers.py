@@ -38,7 +38,7 @@ def test_web_workers_page_pager_and_group(docs_page_on, assert_no_console_errors
     expect(page.locator(".docs-pager-prev a")).to_have_text("Progressive Web App")
     expect(page.locator(".docs-pager-next a")).to_have_text("Hybrid Runtime Mode")
     groups = page.locator(".docs-sidebar-group")
-    expect(groups).to_have_count(3)
+    expect(groups).to_have_count(4)
     expect(groups.nth(1)).to_have_text("Rendering & Performance")
 
 

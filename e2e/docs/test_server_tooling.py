@@ -37,7 +37,7 @@ def test_server_tooling_page_renders_with_toc_and_code(
 @pytest.mark.e2e
 def test_server_tooling_toc_anchor_and_pager_boundaries(docs_page_on, assert_no_console_errors) -> None:
     page = docs_page_on("/documents/server/cli-reference")
-    expect(page.locator(".docs-pager-prev a")).to_have_text("Internationalization")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Local SQLite Worker & Table Sync")
     expect(page.locator(".docs-pager-next a")).to_have_text("Project Configuration")
 
     toc_link = page.locator('.docs-toc a[href$="#worked-examples"]')
@@ -47,4 +47,4 @@ def test_server_tooling_toc_anchor_and_pager_boundaries(docs_page_on, assert_no_
 
     page = docs_page_on("/documents/server/testing")
     expect(page.locator(".docs-pager-prev a")).to_have_text("Serving Modes")
-    expect(page.locator(".docs-pager-next a")).to_have_text("Hello World")
+    expect(page.locator(".docs-pager-next a")).to_have_text("Database Connections")
