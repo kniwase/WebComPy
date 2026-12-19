@@ -98,16 +98,16 @@ def test_data_and_databases_sidebar_group_and_pager(docs_page_on, assert_no_cons
 @pytest.mark.e2e
 def test_data_guides_client_search_hits(docs_page_on, assert_no_console_errors) -> None:
     page = docs_page_on("/documents/advanced/data-contracts-and-cache")
-    search_trigger = page.locator("button.docs-search-trigger")
+    search_trigger = page.get_by_role("button", name="Search documentation")
     expect(search_trigger).to_be_visible()
     search_trigger.click()
 
-    search_input = page.locator(".docs-search-dialog input[type='search'], .docs-search-dialog input")
+    search_dialog = page.get_by_role("dialog", name="Search documentation")
+    expect(search_dialog).to_be_visible()
+    search_input = search_dialog.locator("#docs-search-input")
     expect(search_input).to_be_visible()
     search_input.fill("SqliteWorkerConnection")
-    expect(
-        page.locator(".docs-search-dialog a[href*='/documents/advanced/local-sqlite-and-sync']").first
-    ).to_be_visible()
+    expect(search_dialog.locator("a[href*='/documents/advanced/local-sqlite-and-sync']").first).to_be_visible()
 
     search_input.fill("DBAPIConnection")
-    expect(page.locator(".docs-search-dialog a[href*='/documents/server/database-connections']").first).to_be_visible()
+    expect(search_dialog.locator("a[href*='/documents/server/database-connections']").first).to_be_visible()
