@@ -18,7 +18,7 @@ This live showcase runs a full relational SQLite 3 database inside a background 
 
 The demo runs inside an isolated iframe (`docs_app/static/_demos/local_sqlite_analytics/`), keeping the parent `docs_app` shell free of `sqlite3` or user-registered workers:
 
-- `contracts.py`: Pure-Python `QueryContract` / `MutationContract` definitions and `WebWorker("sales-db", script=..., config={"packages": ["sqlite3"], ...})`.
+- `contracts.py`: Pure-Python `QueryContract` / `MutationContract` definitions and `WebWorker("sales-db", script=...)`.
 - `db_worker.py`: Binds read-only `bind_query` (`set_authorizer` + `PRAGMA query_only = ON`), transactional `bind_mutation`, `bind_table_sync`, and `export_bytes()` / `import_bytes()` handlers inside the worker.
 - `compute_tasks.py`: Top-level `aggregate_region_via_peer(region)` function submitted to `use_worker_executor()`.
 - `app.py`: Wires `MockServerSalesSource` (`name="server"`), `WorkerDataSource(sales_db_worker, name="local", pin=True)`, and the reactive UI.
@@ -197,7 +197,7 @@ if IS_WORKER:
 
 ## Production CLI & `WorkerBuildConfig` wiring
 
-In a CLI-built application, replace `script=` with `entrypoint=` and declare `"sqlite3"` in `WebComPyBuildConfig.workers` so the main bundle stays fast and `sqlite3` resolves properly even under `wasm_serving="local"` or `standalone=True`:
+In a CLI-built application, replace `script=` with `entrypoint=` and let `webcompy start` / `webcompy generate` emit the worker bootstrap automatically (since `sqlite3` is already bundled in PyScript's `python_stdlib.zip`, no extra worker packages are needed; add `WorkerBuildConfig` only if your worker also uses third-party analytical libraries):
 
 ```python
 # my_app/contracts.py
@@ -205,12 +205,11 @@ sales_db_worker = WebWorker("sales-db", entrypoint="my_app.db_worker:sales_db_wo
 
 # my_app/webcompy_config.py
 import my_app.app as app_module
-from webcompy_cli.config import WebComPyBuildConfig, WorkerBuildConfig
+from webcompy_cli.config import WebComPyBuildConfig
 
 config = WebComPyBuildConfig(
     app_module,
     dependencies=["webcompy-data"],
-    workers={"sales-db": WorkerBuildConfig(dependencies=["sqlite3"])},
 )
 ```
 

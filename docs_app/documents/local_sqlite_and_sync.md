@@ -62,7 +62,6 @@ add_sale = MutationContract("sales.add", AddSaleParams, MutationAck, invalidates
 db_worker = WebWorker(
     "sales-db",
     entrypoint="my_app.db_worker:db_worker",
-    config={"packages": ["sqlite3"]},
 )
 ```
 
@@ -129,7 +128,7 @@ provide_data_source(ServerDataSource(name="server", transport="http"), name="ser
 provide_data_source(WorkerDataSource(db_worker, name="local", pin=True), name="local", app=app)
 ```
 
-If your build uses `wasm_serving="local"` or `standalone=True`, declare `"sqlite3"` via `WebComPyBuildConfig.workers={"sales-db": WorkerBuildConfig(dependencies=["sqlite3"])}` instead of inline `WebWorker.config["packages"]` so the local lockfile bundles SQLite cleanly.
+PyScript's standard library (`python_stdlib.zip` in PyScript `2026.7.3` / Pyodide `314.0.3`) already bundles `sqlite3`, so your SQLite worker needs zero extra PyPI or `micropip` packages and runs cleanly even with `wasm_serving="local"` or `standalone=True`. (On older Pyodide runtimes where `sqlite3` was unvendored from stdlib, pass `config={"packages": ["sqlite3"], "interpreter": None, "lockFileURL": None}` on `WebWorker`.)
 
 ## Recipes
 
@@ -274,7 +273,7 @@ await harness.dump_to(".tmp/failed-test.db")
 
 ## Pitfalls
 
-- **Omitting `"sqlite3"` from Pyodide worker packages**: Pyodide does not bundle `sqlite3` in the default minimal core; always include `"sqlite3"` in `WebWorker(..., config={"packages": ["sqlite3"]})` (or `WorkerBuildConfig(dependencies=["sqlite3"])` for local/standalone builds).
+- **Standard-library `sqlite3` inside PyScript**: `SqliteWorkerConnection` imports `sqlite3` lazily inside the worker. PyScript's `python_stdlib.zip` already includes `sqlite3` with zero `micropip` packages required (older unvendored Pyodide releases require `WebWorker(..., config={"packages": ["sqlite3"]})`).
 - **Spawning `WorkerPoolExecutor` inside a `SqliteWorkerConnection` handler**: Triggering `use_worker_executor()` or `WorkerPoolExecutor` inside `bind_query` / `bind_mutation` hits `leaf_worker_guard` and raises `RuntimeError`. Run pool orchestration from the main thread / App Worker and let pool tasks call `inject_worker_peer(db_worker, shared=True)`.
 - **Using `WorkerPoolExecutor.shutdown()` without root `WorkerDataSource(pin=True)`**: Without a root pinned lease, shutting down an executor pool or hitting `idle_timeout` after P2P calls can drop the shared worker reference count to `0` and terminate the SQLite worker.
 - **Closing `SqliteWorkerConnection` with unpersisted debounced writes**: Calling `db_conn.close()` before `await db_conn.flush()` emits a `RuntimeWarning` and leaves the newest debounced snapshot unpersisted in `IndexedDBPort`.

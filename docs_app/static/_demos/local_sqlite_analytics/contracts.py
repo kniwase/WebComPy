@@ -89,5 +89,4 @@ apply_upsert_sales = MutationContract("demo.local.apply_upsert_sales", SalesSync
 sales_db_worker = WebWorker(
     "sales-db",
     script="/_demos/local_sqlite_analytics/db_worker.py",
-    config={"packages": ["sqlite3"], "interpreter": None, "lockFileURL": None},
 )
