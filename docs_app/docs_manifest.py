@@ -366,6 +366,18 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "source": "documents/i18n.md",
                 "group": "Architecture & Integration",
             },
+            {
+                "label": "Data Contracts & SWR Cache",
+                "path": "/documents/advanced/data-contracts-and-cache",
+                "source": "documents/data_contracts_and_cache.md",
+                "group": "Data & Databases",
+            },
+            {
+                "label": "Local SQLite Worker & Table Sync",
+                "path": "/documents/advanced/local-sqlite-and-sync",
+                "source": "documents/local_sqlite_and_sync.md",
+                "group": "Data & Databases",
+            },
         ],
     },
     {
@@ -395,6 +407,16 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "label": "Testing",
                 "path": "/documents/server/testing",
                 "source": "documents/server_testing.md",
+            },
+            {
+                "label": "Database Connections",
+                "path": "/documents/server/database-connections",
+                "source": "documents/server_database_connections.md",
+            },
+            {
+                "label": "Deployment Templates",
+                "path": "/documents/server/deployment-templates",
+                "source": "documents/server_deployment_templates.md",
             },
         ],
     },

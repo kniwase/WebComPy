@@ -133,6 +133,7 @@ Sibling components inside that tab call `inject(ThemeKey)` and react instantaneo
 ## Next steps
 
 - Test live cross-tab state synchronization across two windows in the [Storage Sync](/documents/examples/storage-sync) example.
+- Persist typed query caches (`IndexedDBCachePersistence`) or full relational tables in a worker (`SqliteWorkerConnection`) in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache) and [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync).
 - Revisit basic `localStorage` / `sessionStorage` usage in [Storage](/documents/basic/storage).
 - Share storage signals across components in the same tab with [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).
 - Compare server-readable cookie persistence in [Internationalization](/documents/advanced/i18n).
