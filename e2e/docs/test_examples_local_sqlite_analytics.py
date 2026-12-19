@@ -45,9 +45,10 @@ def test_examples_local_sqlite_analytics_live_workflow(
     expect(frame.locator(".lsa-count")).to_have_text("Rows shown: 4", timeout=_WORKER_TIMEOUT)
     expect(frame.locator("ul.sales-list")).to_contain_text("Cloud Edge Pro")
 
-    # 2. Watermark upsert delta batch -> updated row #2, deleted #4, added #5 (still 4 rows)
+    # 2. Watermark upsert delta batch -> updated row #2 ($84.00 -> $96.00), deleted #4, added #5 (still 4 rows)
     frame.get_by_role("button", name="Apply Delta Batch (Upsert)").click()
     expect(frame.locator("ul.sales-list")).to_contain_text("Worker Pool Add-on", timeout=_WORKER_TIMEOUT)
+    expect(frame.locator("ul.sales-list")).to_contain_text("SQLite Sync Pack — $96.00", timeout=_WORKER_TIMEOUT)
     expect(frame.locator("ul.sales-list")).not_to_contain_text("Telemetry Kit")
 
     # 3. Create custom row & filter by region

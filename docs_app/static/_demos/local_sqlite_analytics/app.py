@@ -361,7 +361,7 @@ def LocalSqliteAnalyticsDemo(_: ComponentContext[None]):
                                 "+$10",
                             ),
                         ),
-                        key=lambda row: row.id,
+                        key=lambda row: f"{row.id}:{row.region}:{row.product}:{row.amount_cents}:{row.updated_at}",
                     ),
                 ),
             ),
@@ -464,7 +464,7 @@ LocalSqliteAnalyticsDemo.scoped_style = {
         "font-size": "0.875rem",
     },
     ".file-import-label input": {
-        "max-width": "11rem",
+        "max-width": "13.5rem",
         "border": "none",
         "padding": "0",
         "background": "transparent",
