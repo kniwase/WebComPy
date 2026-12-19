@@ -1,0 +1,18 @@
+spec:
+  containers:
+    - name: warehouse-ui
+      image: /analytics_db/apps/webcompy_repo/warehouse-ui:latest
+      env:
+        SNOWFLAKE_WAREHOUSE: ANALYTICS_WH
+        SNOWFLAKE_DATABASE: PROD_DW
+        WEBCOMPY_PREBUILT_DIR: /app/.webcompy-build
+        WEBCOMPY_CONNECTIONS_FILE: ""
+      readinessProbe:
+        port: 8000
+        path: /
+  endpoints:
+    - name: app
+      port: 8000
+      public: true
+  capabilities:
+    - CallerRights: true

@@ -1,0 +1,13 @@
+# Copy to connections.toml at the project root (NEVER inside warehouse_app/).
+[defaults]
+timeout_seconds = 60.0
+cache_scope = "user"
+strict_permissions = true
+
+[connections.snowflake]
+type = "dbapi"
+scope = "request"
+cache_scope = "user"
+max_workers = 4
+chunk_size = 5000
+timeout_seconds = 60.0
