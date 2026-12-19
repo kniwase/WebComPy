@@ -1,0 +1,13 @@
+# Copy to connections.toml at the project root (NEVER inside edge_app/).
+[defaults]
+timeout_seconds = 10.0
+cache_scope = "user"
+strict_permissions = true
+
+[connections.d1]
+type = "async_client"
+scope = "singleton"
+cache_scope = "user"
+timeout_seconds = 10.0
+endpoint_url = "${D1_PROXY_URL}"
+api_token_file = "/run/secrets/d1_proxy_token"
