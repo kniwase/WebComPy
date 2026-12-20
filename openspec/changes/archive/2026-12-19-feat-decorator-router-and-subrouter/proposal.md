@@ -32,7 +32,7 @@ A completed spike on `spike/decorator-router` confirmed that both the existing d
 
 ### New Capabilities
 
-- `router-testing`: Strict 1-to-1 verification matrix (`[TEST-ROUTER-*]` and `[TEST-RHOOK-*]`) tracing every decorator, `SubRouter`, lazy compilation, custom-element derivation, type-contract, and hook registration requirement to concrete boundary classes and environment-independent pass criteria.
+- `router-testing`: Strict 1-to-1 verification matrix tracing every decorator, `SubRouter`, lazy compilation, custom-element derivation, type-contract, and hook registration requirement to concrete boundary classes and environment-independent pass criteria.
 
 ### Modified Capabilities
 

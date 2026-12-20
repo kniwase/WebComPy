@@ -1,6 +1,6 @@
 ## ADDED Requirements
 
-### Requirement: [REQ-RHOOK-001] Verb-Named Hook Registration Methods on `Router`
+### Requirement: Verb-Named Hook Registration Methods on `Router`
 
 `Router` SHALL provide three verb-named hook registration methods that append to the existing public hook lists (`before_route_change`, `after_route_change`, `on_route_error`) without renaming or removing those attributes:
 
@@ -20,7 +20,7 @@ Each method MUST work both as a decorator (`@router.add_before_change_hook`) and
 - **WHEN** callbacks are registered via `@router.add_after_change_hook` and `@router.add_route_error_hook`
 - **THEN** successful navigation SHALL invoke the after-change callback and an exception raised inside a navigation guard SHALL cancel navigation and invoke the route error hook
 
-### Requirement: [REQ-RHOOK-002] Request-Scoped Clones Inherit Verb-Registered Hooks
+### Requirement: Request-Scoped Clones Inherit Verb-Registered Hooks
 
 Hooks registered via `add_before_change_hook`, `add_after_change_hook`, and `add_route_error_hook` MUST be inherited by request-scoped router clones created via `_clone_for_request()` without mutating the parent `Router`'s hook lists when the clone is modified.
 
