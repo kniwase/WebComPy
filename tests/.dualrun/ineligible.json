@@ -127,6 +127,7 @@
   "tests/test_request_isolation.py": "module-scope side-effecting call at line 11",
   "tests/test_router_advanced.py": "top-level import of unmounted module 'tests.conftest' at line 3",
   "tests/test_router_async_guards.py": "top-level import of unmounted module 'tests.conftest' at line 8",
+  "tests/test_router_decorator.py": "module-scope side-effecting call at line 27",
   "tests/test_router_link.py": "top-level import of unmounted module 'tests.conftest' at line 5",
   "tests/test_router_link_active.py": "top-level import of unmounted module 'tests.conftest' at line 3",
   "tests/test_router_nested.py": "top-level import of unmounted module 'tests.conftest' at line 5",

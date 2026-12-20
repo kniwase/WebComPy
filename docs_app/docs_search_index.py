@@ -171,6 +171,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "use_router().",
         "headings": (
             "Flat route table and RouterView",
+            "Decorator-based route registration",
             "Routing modes: hash vs history",
             "Dynamic parameters, query strings, and navigation state",
             "RouterLink and active styling",
@@ -633,6 +634,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Setup",
             "Recipes",
             "1. Guard an admin console with async checks, redirects, and error hooks",
+            "1b. Modularize routes with SubRouter (prefix, @layout, defaults, and add_lazy_page)",
             "2. Defer bundle imports with lazy() and control preloading",
             "3. Configure RouterLink active styling and scroll restoration",
             "Behavior notes",
@@ -1231,6 +1233,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "RouterKey",
             "RouterLink",
             "RouterView",
+            "SubRouter",
             "use_router",
             "Dependency Injection",
             "DIScope",

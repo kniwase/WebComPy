@@ -29,6 +29,7 @@ the per-area reference.
 - **RPC Contract Binding** — `rpc-contracts/spec.md`, `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`
 - **RPC WebSocket Rejoin & Cursor Integrity** — `rpc-websocket/spec.md`, `json-rpc/spec.md`
 - **RouterView Depth and Level Reuse** — `router/spec.md`
+- **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`
 - **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`
 - **Custom Element Components** — `custom-element-components/spec.md`, `components/spec.md`
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
@@ -120,7 +121,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/forms/` | `forms/spec.md` |
 | `webcompy/i18n/` | `i18n/spec.md`, `di-scope/spec.md`, `port-abstraction/spec.md`, `reactive/spec.md`, `template-engine/spec.md` |
 | `webcompy/hydration/` | `hydration-data-transfer/spec.md`, `transfer-codec/spec.md`, `signal-value-transfer/spec.md`, `payload-compression/spec.md`, `typed-api-client/spec.md`, `typed-response/spec.md`, `async-rendering/spec.md` |
-| `webcompy/router/` | `router/spec.md`, `router-hooks/spec.md`, `error-handling/spec.md`, `prebuild/spec.md` |
+| `webcompy/router/` | `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`, `error-handling/spec.md`, `prebuild/spec.md` |
+| `webcompy/router/_sub_router.py` | `router/spec.md`, `router-testing/spec.md`, `custom-element-components/spec.md`, `components/spec.md` |
 | `webcompy/router/_scroll.py` | `scroll-restoration/spec.md` |
 | `webcompy/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-contracts/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy/rpc/_binary_codec.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `web-workers/spec.md` |
@@ -215,8 +217,9 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
 | `forms` | Field wrapper, built-in validators, Form aggregation, `:bind` integration |
 | `head-vdom` | Declarative head element management via `HeadElement` VDOM |
-| `router` | Client-side routing, hash/history modes, path params, RouterLink active state, hover/focus chain & resource preloading |
-| `router-hooks` | Navigation lifecycle callbacks |
+| `router` | Client-side routing, hash/history modes, path params, dual dictionary-table and decorator/imperative registration (`@page`, `add_page`, `add_lazy_page`, `include_router`, `@not_found`), `SubRouter` modular grouping, lazy compilation, RouterLink active state, hover/focus chain & resource preloading |
+| `router-hooks` | Navigation lifecycle callbacks and verb-named registration methods (`add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`) |
+| `router-testing` | Verification specification tracing `router` and `router-hooks` decorator/`SubRouter`/lazy-compilation requirements to concrete boundary classes and pass criteria |
 | `scroll-restoration` | Window scroll management across navigations (`ScrollManager` and `RemoteScrollManager`): scroll-to-top on push, position restore on Back/Forward, `scrollRestoration="manual"`, config opt-out, post-render scheduling with bounded height-clamped retry |
 | `app` | Application bootstrapping, hydration, head management |
 | `app-lifecycle` | App start/run/shutdown across browser and server entry points |

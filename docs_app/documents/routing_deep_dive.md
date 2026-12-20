@@ -95,6 +95,64 @@ router.on_route_error.append(handle_route_error)
 
 Guards receive clean app-internal paths (`base_url` and `#` prefix stripped, trailing slashes normalized) in both `"history"` and `"hash"` modes.
 
+You can also register the same hooks with verb-named methods usable both as decorators and direct calls (they append to `before_route_change`, `after_route_change`, and `on_route_error` and return the original callable):
+
+```python
+@router.add_before_change_hook
+async def require_auth(from_path: str, to_path: str) -> bool | str | None:
+    if to_path.startswith("/admin") and not await is_authenticated():
+        return "/login"
+    return True
+
+
+@router.add_after_change_hook
+def log_navigation(new_path: str) -> None:
+    print("Navigated to:", new_path)
+
+
+@router.add_route_error_hook
+def on_error(err: Exception) -> bool:
+    print("Routing error:", err)
+    return True
+```
+
+### 1b. Modularize routes with `SubRouter` (`prefix`, `@layout`, defaults, and `add_lazy_page`)
+
+Use `SubRouter` to split routes across modules with shared prefixes, optional layouts, and group-level defaults (`prerender`, `meta`, `resources`, `path_params`):
+
+```python
+from webcompy.components import ComponentContext
+from webcompy.elements import html
+from webcompy.router import Router, RouterContext, RouterView, SubRouter
+
+docs_router = SubRouter(prefix="/documents", prerender=True, resources=["index.json"])
+
+
+@docs_router.layout  # -> <documents-layout>
+def docs_layout(context: ComponentContext[RouterContext]):
+    return html.DIV({"class": "docs-layout"}, RouterView())
+
+
+@docs_router.page("")  # /documents -> <documents-page>
+def index(context: ComponentContext[RouterContext]):
+    return html.H1({}, "Documentation")
+
+
+@docs_router.page("/{slug}", path_params=[{"slug": "intro"}, {"slug": "guide"}])
+def article(context: ComponentContext[RouterContext]):
+    return html.ARTICLE({}, context.props.path_params["slug"])
+
+
+docs_router.add_lazy_page("/playground", "my_app.pages.playground:PlaygroundPage", __file__)
+
+router = Router(mode="history")
+router.include_router(docs_router)
+```
+
+- **Layout mode (`layout` present)**: Expands into a parent `RouterPage(path=effective_prefix, component=layout, children=[...])` so nested `RouterView` instances stay mounted across sibling navigations.
+- **Flat prefix mode (`layout=None`)**: Prepends the effective prefix to each route and propagates group defaults without overriding explicit child values (`meta` shallow-merges, `path_params` merges via Cartesian product with child keys winning, `resources` deduplicates parent-first, and `prerender` inherits when unset on the child). Note that defaults resolved when including a child `SubRouter` into a parent become part of those entries for subsequent outer includes.
+- **Recursive nesting & overrides**: `SubRouter.include_router(child, prefix=..., layout=..., prerender=...)` supports arbitrary nesting and rejects self-inclusion or circular graphs with `WebComPyRouterException`. When reusing identical relative paths across multiple prefix-less `SubRouter(prefix="")` groups, set `prefix` on each `SubRouter(...)` (or pass an explicit `custom_element_name`) so derived custom element tags stay unique at decoration time.
+
 ### 2. Defer bundle imports with `lazy()` and control preloading
 
 Wrap heavy route components in `lazy("package.module:AttributeName", __file__)`. Relative import paths (starting with `.`) and missing `:` separators raise `WebComPyRouterException` immediately when `lazy()` is called:
