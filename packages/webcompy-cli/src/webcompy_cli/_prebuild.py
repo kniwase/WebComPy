@@ -28,7 +28,7 @@ from webcompy_cli._output import copy_static_files, materialize_build_assets, wr
 from webcompy_cli._server import _apply_cli_overrides, create_asgi_app
 from webcompy_cli._utils import discover_config
 from webcompy_server._html import (
-    PYSCRIPT_VERSION,
+    PYODIDE_VERSION,
     _resolve_loading_config,
     _resolve_loading_template,
     _validate_loading_template,
@@ -408,7 +408,7 @@ def _emit_python_manifest(
             "PREBUILD: PrebuildManifest = PrebuildManifest(",
             f"    schema_version={manifest.schema_version!r},",
             f"    webcompy_version={manifest.webcompy_version!r},",
-            f"    pyscript_version={manifest.pyscript_version!r},",
+            f"    pyodide_version={manifest.pyodide_version!r},",
             f"    app_package_name={manifest.app_package_name!r},",
             f"    app_version={manifest.app_version!r},",
             f"    base_url={manifest.base_url!r},",
@@ -599,7 +599,7 @@ def prebuild_app(
         manifest = PrebuildManifest(
             schema_version=PREBUILD_SCHEMA_VERSION,
             webcompy_version=importlib.metadata.version("webcompy"),
-            pyscript_version=PYSCRIPT_VERSION,
+            pyodide_version=PYODIDE_VERSION,
             app_package_name=build_config.app_package_path.name,
             app_version=artifacts.app_version,
             base_url=app.config.base_url,

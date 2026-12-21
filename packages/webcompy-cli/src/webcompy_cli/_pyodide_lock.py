@@ -8,27 +8,11 @@ import urllib.error
 import urllib.request
 
 PYODIDE_LOCK_URL_TEMPLATE = "https://cdn.jsdelivr.net/pyodide/v{version}/full/pyodide-lock.json"
-PYSCRIPT_RELEASE_URL_TEMPLATE = "https://pyscript.net/releases/{pyscript_version}/{filename}"
 PYODIDE_RUNTIME_URL_TEMPLATE = "https://cdn.jsdelivr.net/pyodide/v{pyodide_version}/full/{filename}"
-
-PYSCRIPT_TO_PYODIDE: dict[str, str] = {
-    "2026.3.1": "0.29.3",
-    "2026.7.3": "314.0.3",
-}
 
 
 class PyodideLockFetchError(Exception):
     pass
-
-
-def get_pyodide_version(pyscript_version: str) -> str:
-    if pyscript_version not in PYSCRIPT_TO_PYODIDE:
-        raise ValueError(
-            f"Unknown PyScript version '{pyscript_version}'. "
-            f"Known versions: {', '.join(sorted(PYSCRIPT_TO_PYODIDE))}. "
-            f"Update the PYSCRIPT_TO_PYODIDE mapping in webcompy_cli/_pyodide_lock.py."
-        )
-    return PYSCRIPT_TO_PYODIDE[pyscript_version]
 
 
 def _load_cached(cached_path: pathlib.Path) -> dict | None:

@@ -588,7 +588,7 @@ def _build_prebuilt_asset_routes(
 
     if manifest.runtime_serving == "local" and manifest.runtime_asset_files:
         allowed_runtime = set(manifest.runtime_asset_files)
-        runtime_prefix = get_runtime_asset_prefix(manifest.pyscript_version)
+        runtime_prefix = get_runtime_asset_prefix(manifest.pyodide_version)
 
         async def send_runtime_asset(request: Request) -> Response:
             filename = str(request.path_params.get("filename", ""))

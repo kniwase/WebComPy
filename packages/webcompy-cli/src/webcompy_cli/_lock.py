@@ -22,7 +22,7 @@ from webcompy_cli._utils import (
     discover_config,
     ensure_webcompy_modules_dir,
 )
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
 
 
 def lock_command() -> None:
@@ -79,7 +79,7 @@ def lock_command() -> None:
         ensure_webcompy_modules_dir(modules_dir)
         _lockfile, errors, warnings = resolve_lockfile(
             config.dependencies,
-            PYSCRIPT_VERSION,
+            PYODIDE_VERSION,
             lockfile_path,
             modules_dir,
             wasm_serving=config.wasm_serving or "cdn",

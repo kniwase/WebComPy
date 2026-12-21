@@ -38,7 +38,7 @@ from webcompy_cli._pyodide_downloader import (
     download_wasm_wheels,
     extract_wheel,
 )
-from webcompy_cli._pyodide_lock import PYODIDE_LOCK_URL_TEMPLATE, get_pyodide_version
+from webcompy_cli._pyodide_lock import PYODIDE_LOCK_URL_TEMPLATE
 from webcompy_cli._runtime_downloader import RuntimeDownloadError, download_runtime_assets
 from webcompy_cli._utils import (
     ensure_webcompy_modules_dir,
@@ -58,7 +58,7 @@ from webcompy_cli._workers import (
 )
 from webcompy_cli.config._build_config import WebComPyBuildConfig
 from webcompy_server import configure_server_context
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
 from webcompy_server.ports._resource import ServerResourcePort
 
 _DEFAULT_INCLUDE_PATTERNS: list[str] = [
@@ -342,7 +342,7 @@ def resolve_build_artifacts(
         lockfile_kwargs["worker_dependencies"] = worker_dependencies
     lockfile, lockfile_errors, lockfile_warnings = resolve_lockfile(
         build_config.dependencies,
-        PYSCRIPT_VERSION,
+        PYODIDE_VERSION,
         build_config.app_package_path / LOCKFILE_NAME,
         modules_dir,
         **lockfile_kwargs,
@@ -394,8 +394,7 @@ def resolve_build_artifacts(
     if resolved_runtime_serving == "local":
         try:
             runtime_results = download_runtime_assets(
-                lockfile.pyodide_version if lockfile else get_pyodide_version(PYSCRIPT_VERSION),
-                PYSCRIPT_VERSION,
+                lockfile.pyodide_version if lockfile else PYODIDE_VERSION,
                 modules_dir,
                 lock_file=lockfile,
             )
@@ -403,7 +402,6 @@ def resolve_build_artifacts(
                 verify_and_update_runtime_assets(
                     runtime_results,
                     lockfile,
-                    PYSCRIPT_VERSION,
                     build_config.app_package_path / LOCKFILE_NAME,
                 )
             for rel_path, (asset_path, _sha256) in runtime_results.items():
