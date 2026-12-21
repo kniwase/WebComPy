@@ -86,7 +86,6 @@ def lock_command() -> None:
             runtime_serving=config.runtime_serving or "cdn",
             standalone=config.standalone,
             worker_dependencies=worker_dependencies,
-            include_micropython=config.runtime_mode == "micropython-worker",
         )
         for warning in warnings:
             print(f"Warning: {warning}", file=sys.stderr)

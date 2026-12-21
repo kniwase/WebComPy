@@ -21,12 +21,6 @@ PYODIDE_RUNTIME_ASSETS = [
     "pyodide-lock.json",
 ]
 
-MICROPYTHON_RUNTIME_ASSETS: tuple[str, ...] = (
-    "micropython/micropython.mjs",
-    "micropython/micropython.wasm",
-)
-"""Relative bundle paths for MicroPython runtime assets required in hybrid mode."""
-
 
 def get_pyodide_runtime_assets(pyodide_version: str) -> list[str]:
     """Return the Pyodide runtime asset filenames for a given Pyodide version.
@@ -93,15 +87,12 @@ def _download_file(url: str, dest: pathlib.Path) -> bytes:
     return data
 
 
-def _should_extract(member_name: str, *, include_micropython: bool = False) -> bool:
+def _should_extract(member_name: str) -> bool:
     parts = member_name.split("/")
     if len(parts) < 3:
         return False
     if parts[0] != "offline" or parts[1] != "pyscript":
         return False
-    rel = "/".join(parts[2:])
-    if include_micropython and rel in MICROPYTHON_RUNTIME_ASSETS:
-        return True
     filename = parts[2]
     if not filename:
         return False
@@ -115,17 +106,12 @@ def _should_extract(member_name: str, *, include_micropython: bool = False) -> b
 def download_pyscript_bundle(
     pyscript_version: str,
     modules_dir: pathlib.Path,
-    *,
-    include_micropython: bool = False,
 ) -> dict[str, tuple[pathlib.Path, str]]:
     """Download or load cached PyScript offline runtime bundle assets.
 
     Args:
         pyscript_version: Target PyScript release version string.
         modules_dir: Application ``.webcompy_modules`` cache directory.
-        include_micropython: Whether to extract and return
-            ``micropython/micropython.mjs`` and ``micropython/micropython.wasm``
-            alongside core `.js`/`.css` assets.
 
     Returns:
         Mapping of bundle-relative POSIX paths to ``(cached_path, sha256)``.
@@ -136,17 +122,12 @@ def download_pyscript_bundle(
 
     existing_files = list(cache_dir.glob("*.js")) + list(cache_dir.glob("*.css"))
     has_full_bundle = any(f.name not in ("core.js", "core.css") for f in existing_files)
-    has_micropython = all((cache_dir / rel).is_file() for rel in MICROPYTHON_RUNTIME_ASSETS)
-    if has_full_bundle and (not include_micropython or has_micropython):
+    if has_full_bundle:
         results: dict[str, tuple[pathlib.Path, str]] = {}
         for f in existing_files:
             if f.name.endswith(".map") or f.name.endswith(".d.ts"):
                 continue
             results[f.name] = (f, _sha256_of_file(f))
-        if include_micropython:
-            for rel in MICROPYTHON_RUNTIME_ASSETS:
-                mpy_path = cache_dir / rel
-                results[rel] = (mpy_path, _sha256_of_file(mpy_path))
         return results
 
     url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
@@ -158,7 +139,7 @@ def download_pyscript_bundle(
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            if not _should_extract(info.filename, include_micropython=include_micropython):
+            if not _should_extract(info.filename):
                 continue
             rel = "/".join(info.filename.split("/")[2:])
             target_path = cache_dir / rel
@@ -207,8 +188,6 @@ def download_runtime_assets(
     modules_dir: pathlib.Path,
     dest_dir: pathlib.Path | None = None,
     lock_file: object = None,
-    *,
-    include_micropython: bool = False,
 ) -> dict[str, tuple[pathlib.Path, str]]:
     """Download and cache all local PyScript and Pyodide runtime assets.
 
@@ -218,8 +197,6 @@ def download_runtime_assets(
         modules_dir: Application ``.webcompy_modules`` cache directory.
         dest_dir: Optional staging directory receiving copied bundle files.
         lock_file: Optional ``Lockfile`` providing CDN pure-Python wheel entries.
-        include_micropython: Whether to include MicroPython runtime assets
-            for hybrid builds.
 
     Returns:
         Mapping of relative POSIX runtime asset paths to ``(path, sha256)``.
@@ -227,11 +204,7 @@ def download_runtime_assets(
     """
     from webcompy_cli._lockfile import Lockfile
 
-    results = download_pyscript_bundle(
-        pyscript_version,
-        modules_dir,
-        include_micropython=include_micropython,
-    )
+    results = download_pyscript_bundle(pyscript_version, modules_dir)
 
     if dest_dir is not None:
         copied: dict[str, tuple[pathlib.Path, str]] = {}

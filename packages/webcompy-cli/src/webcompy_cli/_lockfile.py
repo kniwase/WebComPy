@@ -249,8 +249,6 @@ def generate_lockfile(
     runtime_serving: str = "cdn",
     standalone: bool = False,
     worker_dependencies: Mapping[str, list[str]] | None = None,
-    *,
-    include_micropython: bool = False,
 ) -> tuple[Lockfile, list[str], list[str]]:
     if pyodide_version is None:
         pyodide_version = get_pyodide_version(pyscript_version)
@@ -280,7 +278,6 @@ def generate_lockfile(
     if runtime_serving == "local":
         from webcompy_cli._pyodide_lock import PYODIDE_RUNTIME_URL_TEMPLATE
         from webcompy_cli._runtime_downloader import (
-            MICROPYTHON_RUNTIME_ASSETS,
             PYSCRIPT_OFFLINE_URL_TEMPLATE,
             get_pyodide_runtime_assets,
         )
@@ -288,10 +285,6 @@ def generate_lockfile(
         offline_url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
         for asset_key in ("core.js", "core.css"):
             runtime_assets[asset_key] = RuntimeAssetEntry(url=offline_url)
-        if include_micropython:
-            for mpy_rel in MICROPYTHON_RUNTIME_ASSETS:
-                mpy_key = mpy_rel.rsplit("/", 1)[-1]
-                runtime_assets[mpy_key] = RuntimeAssetEntry(url=offline_url)
         for asset_key in get_pyodide_runtime_assets(pyodide_version):
             url = PYODIDE_RUNTIME_URL_TEMPLATE.format(pyodide_version=pyodide_version, filename=asset_key)
             runtime_assets[asset_key] = RuntimeAssetEntry(url=url)
@@ -592,8 +585,6 @@ def resolve_lockfile(
     runtime_serving: str = "cdn",
     standalone: bool = False,
     worker_dependencies: Mapping[str, list[str]] | None = None,
-    *,
-    include_micropython: bool = False,
 ) -> tuple[Lockfile | None, list[str], list[str]]:
     existing = load_lockfile(lockfile_path)
     if existing is not None:
@@ -603,18 +594,6 @@ def resolve_lockfile(
         )
         issues = validate_lockfile(existing, dependencies, worker_dependencies=worker_dependencies)
         if version_matches and not issues:
-            if runtime_serving == "local" and include_micropython:
-                from webcompy_cli._runtime_downloader import MICROPYTHON_RUNTIME_ASSETS, PYSCRIPT_OFFLINE_URL_TEMPLATE
-
-                offline_url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
-                updated = False
-                for mpy_rel in MICROPYTHON_RUNTIME_ASSETS:
-                    mpy_key = mpy_rel.rsplit("/", 1)[-1]
-                    if mpy_key not in existing.runtime_assets:
-                        existing.runtime_assets[mpy_key] = RuntimeAssetEntry(url=offline_url)
-                        updated = True
-                if updated:
-                    save_lockfile(existing, lockfile_path)
             return existing, [], []
     try:
         lockfile, errors, warnings = generate_lockfile(
@@ -625,7 +604,6 @@ def resolve_lockfile(
             runtime_serving=runtime_serving,
             standalone=standalone,
             worker_dependencies=worker_dependencies,
-            include_micropython=include_micropython,
         )
     except PyodideLockFetchError as e:
         if existing is not None:

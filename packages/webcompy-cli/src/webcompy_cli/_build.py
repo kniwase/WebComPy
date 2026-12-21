@@ -48,16 +48,12 @@ from webcompy_cli._utils import (
 from webcompy_cli._wheel_builder import (
     make_browser_webcompy_wheel,
     make_browser_webcompy_zip,
-    make_mpy_renderer_zip,
     make_webcompy_app_package,
     make_webcompy_app_zip,
     make_worker_deps_zip,
 )
 from webcompy_cli._workers import (
-    _WORKER_SCRIPT_MEDIA_TYPE,
-    APP_WORKER_SCRIPT_PREFIX,
     _worker_slug,
-    generate_app_worker_bootstrap_source,
     resolve_worker_scripts,
 )
 from webcompy_cli.config._build_config import WebComPyBuildConfig
@@ -236,9 +232,6 @@ class BuildArtifacts:
     dist_dir: pathlib.Path | None = None
     dev_mode: bool = False
     cdn_temp_dir_obj: TemporaryDirectory | None = None
-    runtime_mode: str = "pyodide"
-    mpy_wheel_filename: str | None = None
-    app_worker_script: str | None = None
 
 
 def resolve_build_artifacts(
@@ -347,8 +340,6 @@ def resolve_build_artifacts(
     }
     if worker_dependencies:
         lockfile_kwargs["worker_dependencies"] = worker_dependencies
-    if build_config.runtime_mode == "micropython-worker":
-        lockfile_kwargs["include_micropython"] = True
     lockfile, lockfile_errors, lockfile_warnings = resolve_lockfile(
         build_config.dependencies,
         PYSCRIPT_VERSION,
@@ -402,15 +393,11 @@ def resolve_build_artifacts(
     cdn_temp_dir_obj: TemporaryDirectory | None = None
     if resolved_runtime_serving == "local":
         try:
-            dl_kwargs: dict = {}
-            if build_config.runtime_mode == "micropython-worker":
-                dl_kwargs["include_micropython"] = True
             runtime_results = download_runtime_assets(
                 lockfile.pyodide_version if lockfile else get_pyodide_version(PYSCRIPT_VERSION),
                 PYSCRIPT_VERSION,
                 modules_dir,
                 lock_file=lockfile,
-                **dl_kwargs,
             )
             if lockfile is not None:
                 verify_and_update_runtime_assets(
@@ -430,8 +417,6 @@ def resolve_build_artifacts(
     cdn_pure_python_names: list[str] = []
     cdn_extracted_deps: list[tuple[str, pathlib.Path]] = []
     extracted_cdn_cache: dict[str, list[tuple[str, pathlib.Path]]] = {}
-    mpy_wheel_filename: str | None = None
-    app_worker_script: str | None = None
     try:
         if not build_config.serve_all_deps:
             cdn_pure_python_names = get_cdn_pure_python_package_names(lockfile)
@@ -556,17 +541,6 @@ def resolve_build_artifacts(
                     for f in temp_path.iterdir()
                     if f.is_file() and f.name.endswith((".whl", ".zip")) and f.name != app_wheel_filename
                 )
-
-            if build_config.runtime_mode == "micropython-worker":
-                mpy_dir = temp_path / "_mpy_zip"
-                mpy_dir.mkdir(exist_ok=True)
-                mpy_zip_path = make_mpy_renderer_zip(get_webcompy_packge_dir(), mpy_dir)
-                mpy_wheel_filename = mpy_zip_path.name
-                app_package_files[mpy_wheel_filename] = (
-                    mpy_zip_path.read_bytes(),
-                    mimetypes.guess_type(str(mpy_zip_path))[0] or "application/zip",
-                )
-                app_package_files = dict(sorted(app_package_files.items()))
 
             lockfile_workers = lockfile.workers if lockfile is not None else {}
             all_worker_names = sorted(set(lockfile_workers) | set(worker_layouts))
@@ -694,23 +668,6 @@ def resolve_build_artifacts(
         worker_package_dirs=worker_package_dirs,
     )
 
-    if build_config.runtime_mode == "micropython-worker":
-        app_worker_source = generate_app_worker_bootstrap_source(
-            app_package_name=build_config.app_package_path.name,
-            app_var=build_config.app_var,
-            use_files_zip=app_worker_uses_files_zip,
-            extra_wheel_filenames=extra_wheel_filenames,
-            profile=app.config.profile,
-        )
-        app_worker_bytes = app_worker_source.encode("utf-8")
-        app_worker_digest = hashlib.sha256(app_worker_bytes).hexdigest()[:8]
-        app_worker_script = f"{APP_WORKER_SCRIPT_PREFIX}{app_worker_digest}.py"
-        worker_script_files = dict(worker_script_files) if worker_script_files is not None else {}
-        if app_worker_script in worker_script_files and worker_script_files[app_worker_script][0] != app_worker_bytes:
-            raise WebComPyCliException(f"App Worker bootstrap filename collision {app_worker_script!r}.")
-        worker_script_files[app_worker_script] = (app_worker_bytes, _WORKER_SCRIPT_MEDIA_TYPE)
-        worker_script_files = dict(sorted(worker_script_files.items()))
-
     return BuildArtifacts(
         app_version=app_version,
         wheel_filename=app_wheel_filename,
@@ -735,7 +692,4 @@ def resolve_build_artifacts(
         dist_dir=dist_dir,
         dev_mode=dev_mode,
         cdn_temp_dir_obj=cdn_temp_dir_obj,
-        runtime_mode=build_config.runtime_mode,
-        mpy_wheel_filename=mpy_wheel_filename,
-        app_worker_script=app_worker_script,
     )

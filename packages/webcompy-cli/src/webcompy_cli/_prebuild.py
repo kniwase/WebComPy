@@ -1,4 +1,4 @@
-"""Atomic build-once prebuild pipeline for SSR, hybrid, and SSG deployments."""
+"""Atomic build-once prebuild pipeline for SSR and SSG deployments."""
 
 from __future__ import annotations
 
@@ -443,15 +443,6 @@ def _emit_python_manifest(
                 if manifest.worker_dep_archives
                 else []
             ),
-            *(
-                [
-                    f"    runtime_mode={manifest.runtime_mode!r},",
-                    f"    mpy_wheel_filename={manifest.mpy_wheel_filename!r},",
-                    f"    app_worker_script={manifest.app_worker_script!r},",
-                ]
-                if manifest.runtime_mode != "pyodide" or manifest.mpy_wheel_filename or manifest.app_worker_script
-                else []
-            ),
             f"    embedded_resources={_format_embedded_resources(embedded)},",
             ")",
             "",
@@ -632,9 +623,6 @@ def prebuild_app(
             worker_scripts=dict(artifacts.worker_script_map) if artifacts.worker_script_map else {},
             worker_packages={k: tuple(v) for k, v in (artifacts.worker_packages or {}).items()},
             worker_dep_archives=dict(artifacts.worker_dep_archives) if artifacts.worker_dep_archives else {},
-            runtime_mode=cast("Literal['pyodide', 'micropython-worker']", artifacts.runtime_mode),
-            mpy_wheel_filename=artifacts.mpy_wheel_filename or "",
-            app_worker_script=artifacts.app_worker_script or "",
         )
         (staging_dir / PREBUILD_MANIFEST_FILENAME).write_text(
             json.dumps(manifest.to_dict(), indent=2) + "\n",

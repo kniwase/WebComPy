@@ -3,7 +3,6 @@
 from webcompy_testing.browser_runner._runner import (
     UnknownFixtureError,
     bootstrap,
-    bootstrap_worker,
     evaluate,
     normalize_traceback,
     parse_test_id,
@@ -16,7 +15,6 @@ from webcompy_testing.browser_runner._runner import (
 __all__ = [
     "UnknownFixtureError",
     "bootstrap",
-    "bootstrap_worker",
     "evaluate",
     "normalize_traceback",
     "parse_test_id",
