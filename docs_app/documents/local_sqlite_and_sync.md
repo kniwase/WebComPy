@@ -274,7 +274,7 @@ await harness.dump_to(".tmp/failed-test.db")
 ## Pitfalls
 
 - **Standard-library `sqlite3` inside PyScript**: `SqliteWorkerConnection` imports `sqlite3` lazily inside the worker. PyScript's `python_stdlib.zip` already includes `sqlite3` with zero `micropip` packages required (older unvendored Pyodide releases require `WebWorker(..., config={"packages": ["sqlite3"]})`).
-- **Spawning `WorkerPoolExecutor` inside a `SqliteWorkerConnection` handler**: Triggering `use_worker_executor()` or `WorkerPoolExecutor` inside `bind_query` / `bind_mutation` hits `leaf_worker_guard` and raises `RuntimeError`. Run pool orchestration from the main thread / App Worker and let pool tasks call `inject_worker_peer(db_worker, shared=True)`.
+- **Spawning `WorkerPoolExecutor` inside a `SqliteWorkerConnection` handler**: Triggering `use_worker_executor()` or `WorkerPoolExecutor` inside `bind_query` / `bind_mutation` hits `leaf_worker_guard` and raises `RuntimeError`. Run pool orchestration from the main thread and let pool tasks call `inject_worker_peer(db_worker, shared=True)`.
 - **Using `WorkerPoolExecutor.shutdown()` without root `WorkerDataSource(pin=True)`**: Without a root pinned lease, shutting down an executor pool or hitting `idle_timeout` after P2P calls can drop the shared worker reference count to `0` and terminate the SQLite worker.
 - **Closing `SqliteWorkerConnection` with unpersisted debounced writes**: Calling `db_conn.close()` before `await db_conn.flush()` emits a `RuntimeWarning` and leaves the newest debounced snapshot unpersisted in `IndexedDBPort`.
 

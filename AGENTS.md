@@ -28,9 +28,7 @@ Code in `webcompy/` (core), `webcompy_server/`, `webcompy_cli/`, and `webcompy_t
   - `aio/` — Async utilities (AsyncResult, AsyncWrapper)
   - `ui/` — Theme system, code blocks, UI components
   - `ports/_browser/` — Browser port implementations
-  - `ports/_remote/` — Remote worker port implementations (UI IR / JSONL v1)
   - `ports/` — Port ABCs and DI keys
-  - `_mpy_renderer/` — MicroPython main-thread renderer (`micropython-worker` mode; see `openspec/specs/micropython-renderer/spec.md`)
 - `packages/webcompy-server/` — Server-side package (`webcompy_server` import name)
   - `_html.py` — HTML generation
   - `_context.py` — `ServerRenderContext(RenderContext)`

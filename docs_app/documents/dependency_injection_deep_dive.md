@@ -162,7 +162,6 @@ When the `with` block exits, `_active_di_scope` automatically restores to the pr
 ## Next steps
 
 - Override ports (including `STORAGE_PORT_KEY` / `FakeStoragePort` and `WORKER_PORT_KEY` / `InProcessWorkerPort`) and test components synchronously with `TestRenderer` and `FakeFetchPort` in [Testing](/documents/server/testing).
-- See how `WorkerAppRenderContext`, `StoragePort`, and `WorkerServer.di_scope` swap browser ports for remote transports in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
 - Register request/response interceptors through DI registries in [Middleware](/documents/advanced/middleware).
 - Supply providers, ports, and lifecycle hooks from external modules in [Plugins](/documents/advanced/plugins).
 - Trace per-request `RenderContext` creation and teardown during SSR/SSG in [SSR & SSG](/documents/advanced/ssr-and-ssg).

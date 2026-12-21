@@ -183,7 +183,6 @@ Matching trees produce zero console warnings and an empty `hydration_report`.
 - Choose CDN vs local runtime/WASM delivery and bundled vs split wheels in [Serving Modes](/documents/server/serving-modes).
 - Configure `resource_transfer`, allow-lists, and `webcompy-lock.json` in [Project Configuration](/documents/server/project-configuration).
 - Learn how the pre-rendered pipeline produces `#__webcompy_data__` in [SSR & SSG](/documents/advanced/ssr-and-ssg).
-- See how Phase 2 `WorkerAppRenderContext` adopts SSR snapshots and replays early events in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
 - Handle async boundaries (`Suspense`, `ClientOnly`) during hydration in [Async Rendering & Boundaries](/documents/advanced/async-rendering-and-boundaries).
 - Combine transferred resources with build-time asset precaching and offline fallback in [Progressive Web App](/documents/advanced/pwa).
 - Review reactive primitives and composables in [Reactive State](/documents/basic/reactive-state) and [HTTP & Async](/documents/basic/http-and-async).

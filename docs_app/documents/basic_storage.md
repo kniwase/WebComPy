@@ -48,9 +48,9 @@ All three composables (along with `IndexedDBState`, `get_indexed_db_port`, and `
 
 | Composable | Browser storage backend | Payload & capacity | Availability |
 |---|---|---|---|
-| `use_local_storage(key, default, *, sync_tabs=False)` | `window.localStorage` | Synchronous JSON strings (~5 MB) | Main thread & App Worker (`RemoteStoragePort`) |
-| `use_session_storage(key, default)` | `window.sessionStorage` | Synchronous JSON strings (~5 MB, per-tab) | Main thread & App Worker (`RemoteStoragePort`) |
-| `use_indexed_db(key, default, *, auto_save=True, encode=None, decode=None)` | `globalThis.indexedDB` (`"kv"` ObjectStore) | Asynchronous binary `Uint8Array` (tens/hundreds of MB+) | Main thread, App Worker, and Compute Workers |
+| `use_local_storage(key, default, *, sync_tabs=False)` | `window.localStorage` | Synchronous JSON strings (~5 MB) | Main thread |
+| `use_session_storage(key, default)` | `window.sessionStorage` | Synchronous JSON strings (~5 MB, per-tab) | Main thread |
+| `use_indexed_db(key, default, *, auto_save=True, encode=None, decode=None)` | `globalThis.indexedDB` (`"kv"` ObjectStore) | Asynchronous binary `Uint8Array` (tens/hundreds of MB+) | Main thread & Compute Workers |
 
 Key behavior for `use_local_storage()` / `use_session_storage()`:
 
@@ -81,7 +81,7 @@ draft = use_indexed_db("app.draft", {"title": ""})
 
 ## Binary persistence in Web Workers (`IndexedDBPort`)
 
-Compute Workers (`WebWorker`) and App Workers share native access to `globalThis.indexedDB` without `COOP`/`COEP` headers. Resolve `IndexedDBPort` via `inject(INDEXED_DB_PORT_KEY)` or `get_indexed_db_port()` to read and write raw `bytes` / `bytearray` / `memoryview` payloads directly:
+Compute Workers (`WebWorker`) share native access to `globalThis.indexedDB` without `COOP`/`COEP` headers. Resolve `IndexedDBPort` via `inject(INDEXED_DB_PORT_KEY)` or `get_indexed_db_port()` to read and write raw `bytes` / `bytearray` / `memoryview` payloads directly:
 
 ```python
 from webcompy.di import inject
@@ -101,8 +101,8 @@ async def save_snapshot(snapshot: bytes) -> None:
 
 WebComPy runs storage through injected ports:
 
-- **`StoragePort` (`STORAGE_PORT_KEY`)**: `ServerStoragePort` falls back to `default` during SSR/SSG, `RemoteStoragePort` bridges reads/writes/events in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime), and `FakeStoragePort` (`webcompy_testing`) enables browserless tests.
-- **`IndexedDBPort` (`INDEXED_DB_PORT_KEY`)**: `ServerIndexedDBPort` (`noop=True`) skips I/O during SSR/SSG (`state.ready.value` stays `False`), `BrowserIndexedDBPort` runs natively in main-thread PyScript, App Workers, and Compute Workers, and `FakeIndexedDBPort(..., quota_bytes=...)` (`webcompy_testing`) simulates binary storage and `StorageQuotaError` in unit tests (shared automatically with `InProcessWorkerPort` workers).
+- **`StoragePort` (`STORAGE_PORT_KEY`)**: `ServerStoragePort` falls back to `default` during SSR/SSG, and `FakeStoragePort` (`webcompy_testing`) enables browserless tests.
+- **`IndexedDBPort` (`INDEXED_DB_PORT_KEY`)**: `ServerIndexedDBPort` (`noop=True`) skips I/O during SSR/SSG (`state.ready.value` stays `False`), `BrowserIndexedDBPort` runs natively in main-thread PyScript and Compute Workers, and `FakeIndexedDBPort(..., quota_bytes=...)` (`webcompy_testing`) simulates binary storage and `StorageQuotaError` in unit tests (shared automatically with `InProcessWorkerPort` workers).
 
 ## Notes & caveats
 

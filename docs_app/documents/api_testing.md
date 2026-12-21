@@ -2422,37 +2422,6 @@ Key: `webcompy_testing.browser_runner._runner:bootstrap` · Exports: `from webco
 
 Expose `run_one` / `evaluate` on `window` and mark the harness page ready.
 
-### bootstrap_worker
-
-```python
-def bootstrap_worker(
-    *,
-    worker_global: Any = None,
-    js_mod: Any = None,
-    to_js: Any = None,
-    create_proxy: Any = None,
-    eval_fn: Any = None,
-) -> None
-```
-
-Key: `webcompy_testing.browser_runner._runner:bootstrap_worker` · Exports: `from webcompy_testing.browser_runner import bootstrap_worker`
-
-Register the Pyodide harness App Worker control loop over `MessagePort`.
-
-Listens once for `wc_init` carrying the main-thread `MessagePort`, wraps it in `webcompy.ports._remote._transport.MessagePortRemoteTransport`, installs the browser `pytest` shim, subscribes `harness_run_one` and `harness_evaluate` request handlers, and signals `{"type": "__webcompy_ready__"}`.
-
-**Args:**
-
-- `worker_global`: Optional worker global target overriding `xworker` / `js.self` (intended for CPython unit tests).
-- `js_mod`: Optional `js` namespace override for testing.
-- `to_js`: Optional `pyodide.ffi.to_js` override for testing.
-- `create_proxy`: Optional `pyodide.ffi.create_proxy` override for testing.
-- `eval_fn`: Optional async evaluator callable overriding `pyodide.code.eval_code_async` for testing.
-
-**Raises:**
-
-- `RuntimeError`: If called outside a PyScript Web Worker runtime without an explicit `worker_global` override.
-
 ### evaluate
 
 ```python

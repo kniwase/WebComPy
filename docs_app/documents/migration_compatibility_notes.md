@@ -140,7 +140,7 @@ WebComPy provides `index`, `index0`, `revindex`, `revindex0`, `first`, `last`, a
 
 ## Runtime environment detection (`is_live_client()`)
 
-When guarding client-only logic that must run in the browser but not during SSR or `webcompy generate`, prefer `webcompy.utils.is_live_client()` over checking `ENVIRONMENT == "pyscript"`. Under [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime), application code executes inside a PyScript Web Worker where `ENVIRONMENT == "other"` and `IS_WORKER == True`, while `is_live_client()` returns `True` in both main-thread `"pyodide"` and `"micropython-worker"` modes.
+When guarding client-only logic that must run in the browser but not during SSR or `webcompy generate`, prefer `webcompy.utils.is_live_client()` over checking `ENVIRONMENT == "pyscript"`. `is_live_client()` is scoped per `RenderContext` so it accurately distinguishes live browser execution from server-side rendering (including server-side Emscripten/Pyodide ASGI runtimes).
 
 ## Next steps
 

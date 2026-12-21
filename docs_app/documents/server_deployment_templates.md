@@ -5,7 +5,7 @@ description: Production blueprints under templates/ for FastAPI + PostgreSQL/Aur
 
 # Deployment Templates
 
-The repository ships three runnable starter blueprints under `templates/` demonstrating clean separation between server secrets/runtime wiring at the project root and browser-bundled WebComPy code inside the application package. Every template builds cleanly in both `runtime_mode="pyodide"` and `runtime_mode="micropython-worker"` and is verified by CI against the CLI fail-closed secret guard.
+The repository ships three runnable starter blueprints under `templates/` demonstrating clean separation between server secrets/runtime wiring at the project root and browser-bundled WebComPy code inside the application package. Every template is verified by CI against the CLI fail-closed secret guard.
 
 ## Template comparison
 

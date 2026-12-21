@@ -49,6 +49,18 @@ RETIRED_API_NAMES = [
     "__reactive_members__",
     "Reactive(",
     "Reactive[",
+    "WorkerAppRenderContext",
+    "boot_worker_app",
+    "run_app_worker",
+    "InMemoryRemoteTransport",
+    "RemoteTransport",
+    "RemoteDOMError",
+    "RemoteCustomElementPort",
+    "RemoteScrollManager",
+    "RemoteStoragePort",
+    "RemoteDownloadPort",
+    "MessagePortRemoteTransport",
+    "micropython-worker",
 ]
 
 RETIRED_PATTERNS = [
