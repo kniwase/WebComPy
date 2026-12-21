@@ -69,7 +69,7 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `version` | `None` | Application version embedded into generated wheels and service workers (`None` uses `"0.0.0"`) |
 | `serve_all_deps` | `True` | Bundle all pure-Python browser dependencies (including CDN-available ones) into the app wheel |
 | `wasm_serving` | `None` | `"cdn"` or `"local"` for WASM wheels; defaults via `standalone` when `None` |
-| `runtime_serving` | `None` | `"cdn"` or `"local"` for PyScript/Pyodide runtime files; defaults via `standalone` when `None` |
+| `runtime_serving` | `None` | `"cdn"` or `"local"` for Pyodide runtime files; defaults via `standalone` when `None` |
 | `standalone` | `False` | Serve runtime, WASM packages, and pure-Python dependencies locally without external CDNs |
 | `wheel_mode` | `"bundled"` | `"bundled"` (single combined wheel) or `"split"` (separate framework and app wheels) |
 | `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during pre-rendering |
@@ -105,7 +105,7 @@ config = WebComPyBuildConfig(
 )
 ```
 
-Worker packages are kept out of the main bundle: the main page stays in the fast `.zip` bootstrap without `micropip`, and the worker receives its own archive and PyScript configuration when it spawns. `package_path` rejects packages that contain native extensions (`.so`, `.pyd`, `.dylib`), overlap `app_package_path`, or are named `webcompy` or like the application package, and the entrypoint module is validated statically. See [Web Workers](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig) for end-to-end recipes and [Serving Modes](/documents/server/serving-modes#web-worker-bootstrap-scripts) for the generated archives.
+Worker packages are kept out of the main bundle: the main page stays in the fast `.zip` bootstrap without `micropip`, and the worker receives its own archive and Pyodide configuration when it spawns. `package_path` rejects packages that contain native extensions (`.so`, `.pyd`, `.dylib`), overlap `app_package_path`, or are named `webcompy` or like the application package, and the entrypoint module is validated statically. See [Web Workers](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig) for end-to-end recipes and [Serving Modes](/documents/server/serving-modes#web-worker-bootstrap-scripts) for the generated archives.
 
 ## `WebComPyServerConfig` and `LockfileSyncConfig`
 

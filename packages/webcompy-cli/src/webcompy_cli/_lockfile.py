@@ -575,8 +575,15 @@ def resolve_lockfile(
     runtime_serving: str = "cdn",
     standalone: bool = False,
     worker_dependencies: Mapping[str, list[str]] | None = None,
+    *,
+    ignore_legacy_v2: bool = False,
 ) -> tuple[Lockfile | None, list[str], list[str]]:
-    existing = load_lockfile(lockfile_path)
+    try:
+        existing = load_lockfile(lockfile_path)
+    except WebComPyCliException:
+        if not ignore_legacy_v2:
+            raise
+        existing = None
     if existing is not None:
         version_matches = existing.pyodide_version == pyodide_version
         issues = validate_lockfile(existing, dependencies, worker_dependencies=worker_dependencies)

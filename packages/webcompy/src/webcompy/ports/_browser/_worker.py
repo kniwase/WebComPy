@@ -126,7 +126,10 @@ def _normalize_config_layer(
             if value is None:
                 normalized[key] = None
             elif isinstance(value, str):
-                normalized[key] = _abs_url(value, origin)
+                abs_val = _abs_url(value, origin)
+                normalized[key] = abs_val
+                if key == "interpreter" and "index_url" not in raw:
+                    normalized["index_url"] = _interpreter_to_index_url(abs_val)
             else:
                 raise WebComPyException(f"{prefix}config field {key!r} must be a string or None.")
         elif key == "packages":
@@ -226,6 +229,13 @@ def _merge_config_layers(
                 else:
                     existing_pkgs = merged.get("packages", [])
                     merged["packages"] = list(dict.fromkeys([*existing_pkgs, *value]))
+            elif key in ("lockfile_url", "lockFileURL"):
+                other_key = "lockFileURL" if key == "lockfile_url" else "lockfile_url"
+                merged.pop(other_key, None)
+                if value is None:
+                    merged.pop(key, None)
+                else:
+                    merged[key] = value
             elif value is None:
                 merged.pop(key, None)
             else:
@@ -460,7 +470,7 @@ class BrowserWorkerConnection(WorkerConnection):
         _teardown_worker_resources(self._worker, self._port, self._proxies)
 
     async def close(self) -> None:
-        """Close the ``MessagePort`` channel and terminate the ``PyWorker``."""
+        """Close the ``MessagePort`` channel and terminate the worker."""
         self._close_sync()
 
 
@@ -548,7 +558,9 @@ class BrowserWorkerPort(WorkerPort):
 
         Args:
             worker: Worker descriptor providing ``name``, optional ``script``,
-                ``config``, and optional ``inherit_config``.
+                optional ``entrypoint`` (forwarded when neither ``script`` nor
+                a manifest entry provides one), ``config``, and optional
+                ``inherit_config``.
 
         Returns:
             Connected :class:`BrowserWorkerConnection`.
@@ -591,18 +603,68 @@ class BrowserWorkerPort(WorkerPort):
             if worker.config is not None:
                 layers.append(worker.config)
             if layers:
-                merged_cfg = _merge_config_layers(layers, origin, worker_name=worker.name)
+                norm_layers = [
+                    _normalize_config_layer(raw_layer, origin, worker_name=worker.name) for raw_layer in layers
+                ]
+                merged_cfg = _merge_config_layers(norm_layers, origin, worker_name=worker.name)
                 if "index_url" not in merged_cfg:
                     interp = merged_cfg.get("interpreter")
                     if isinstance(interp, str) and interp.strip():
                         merged_cfg["index_url"] = _interpreter_to_index_url(interp)
                 lockfile_cleared: bool | None = None
-                for layer in layers:
+                packages_cleared = False
+                files_cleared = False
+                file_tombstones: set[str] = set()
+                js_modules_cleared = False
+                js_module_tombstones: set[str] = set()
+                for layer in norm_layers:
                     if "lockfile_url" in layer or "lockFileURL" in layer:
                         raw_lock = layer["lockfile_url"] if "lockfile_url" in layer else layer["lockFileURL"]
                         lockfile_cleared = raw_lock is None
+                    if "packages" in layer:
+                        packages_cleared = layer["packages"] is None
+                    if "files" in layer:
+                        raw_files = layer["files"]
+                        if raw_files is None:
+                            files_cleared = True
+                            file_tombstones.clear()
+                        elif isinstance(raw_files, Mapping):
+                            files_cleared = False
+                            for src, dst in raw_files.items():
+                                if dst is None:
+                                    file_tombstones.add(src)
+                                else:
+                                    file_tombstones.discard(src)
+                    if "js_modules" in layer:
+                        raw_js = layer["js_modules"]
+                        if raw_js is None:
+                            js_modules_cleared = True
+                            js_module_tombstones.clear()
+                        elif isinstance(raw_js, Mapping):
+                            js_modules_cleared = False
+                            for mod_key, mod_val in raw_js.items():
+                                if mod_val is None:
+                                    js_module_tombstones.add(mod_key)
+                                else:
+                                    js_module_tombstones.discard(mod_key)
                 if lockfile_cleared:
                     merged_cfg["lockfile_url"] = None
+                if packages_cleared:
+                    merged_cfg["packages"] = None
+                if files_cleared:
+                    merged_cfg["files"] = None
+                elif file_tombstones:
+                    merged_files = dict(merged_cfg.get("files", {}))
+                    for src in file_tombstones:
+                        merged_files[src] = None
+                    merged_cfg["files"] = merged_files
+                if js_modules_cleared:
+                    merged_cfg["js_modules"] = None
+                elif js_module_tombstones:
+                    merged_js = dict(merged_cfg.get("js_modules", {}))
+                    for mod_key in js_module_tombstones:
+                        merged_js[mod_key] = None
+                    merged_cfg["js_modules"] = merged_js
                 spawn_opts["config"] = merged_cfg
         else:
             iso_cfg = _normalize_worker_config(

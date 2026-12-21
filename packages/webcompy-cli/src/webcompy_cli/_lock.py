@@ -86,6 +86,7 @@ def lock_command() -> None:
             runtime_serving=config.runtime_serving or "cdn",
             standalone=config.standalone,
             worker_dependencies=worker_dependencies,
+            ignore_legacy_v2=True,
         )
         for warning in warnings:
             print(f"Warning: {warning}", file=sys.stderr)

@@ -1,4 +1,4 @@
-"""In-page test runner executing browser test functions inside a real PyScript runtime."""
+"""In-page test runner executing browser test functions inside a real Pyodide runtime."""
 
 from __future__ import annotations
 

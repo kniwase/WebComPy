@@ -550,7 +550,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/advanced/web-workers": {
-        "description": "Offload CPU-heavy Python to background PyScript Web Workers "
+        "description": "Offload CPU-heavy Python to background Pyodide Web Workers "
         "with WebWorker, typed RPC contracts, use_worker(), zero-copy "
         "binary transfers, CLI-generated worker bootstrap scripts, and "
         "browserless testing with InProcessWorkerPort.",
@@ -569,7 +569,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Point at a hand-written worker script",
             "Isolate per-worker dependencies (WorkerBuildConfig)",
             "Use an external worker package (package_path & uv workspace)",
-            "Customize or override worker PyScript config",
+            "Customize or override worker Pyodide config",
             "Run ad-hoc functions in parallel (WorkerPoolExecutor)",
             "Behavior notes",
             "Testing",
@@ -980,7 +980,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/examples/worker-matplotlib": {
         "description": "Live demo that loads NumPy and Matplotlib only inside a "
-        "background PyScript Web Worker, keeping the main thread "
+        "background Pyodide Web Worker, keeping the main thread "
         "free of micropip and scientific packages, with "
         "zero-copy PNG transfer and production CLI wiring for "
         "per-worker dependencies.",

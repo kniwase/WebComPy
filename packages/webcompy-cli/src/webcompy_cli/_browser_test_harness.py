@@ -287,29 +287,6 @@ def build_py_config(
     return config
 
 
-def bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
-    """Return the Python bootstrap lines that launch the in-page runner."""
-    lines = ["import sys"]
-    if supply_mode == "source":
-        lines.append(f'sys.path.insert(0, "{_WC_SRC_MOUNT_ROOT}")')
-    lines.append(f'sys.path.insert(0, "{_TESTS_MOUNT_PARENT}")')
-    lines.append("from webcompy_testing.browser_runner import bootstrap")
-    lines.append("bootstrap()")
-    return "\n".join(lines)
-
-
-def executor_worker_bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
-    """Return the built-in executor worker script lines booting ``executor_worker``."""
-    lines = ["import sys"]
-    if supply_mode == "source":
-        lines.append(f'sys.path.insert(0, "{_WC_SRC_MOUNT_ROOT}")')
-    lines.append(f'sys.path.insert(0, "{_TESTS_MOUNT_PARENT}")')
-    lines.append("from webcompy.worker import run_worker")
-    lines.append("from webcompy.worker._executor_worker import executor_worker")
-    lines.append("run_worker(executor_worker)")
-    return "\n".join(lines) + "\n"
-
-
 def generate_harness_html(
     py_config: dict,
     *,
@@ -645,11 +622,6 @@ def create_harness_app(
         return Response(harness_html, media_type="text/html")
 
     runtime_prefix = get_runtime_asset_prefix(version)
-    executor_worker_source = executor_worker_bootstrap_lines(mode)
-
-    async def send_executor_worker(_request: Request):
-        return Response(executor_worker_source, media_type="text/x-python; charset=utf-8")
-
     rpc_registry = _build_harness_rpc_registry()
     routes = [
         Route(f"/{runtime_prefix}/{{filename:path}}", send_runtime_asset),
@@ -658,7 +630,6 @@ def create_harness_app(
         Route("/_webcompy-test/wheels/{filename}", send_wheel),
         Route("/_webcompy-test/config.json", send_config),
         Route("/_webcompy-test/manifest.json", send_manifest),
-        Route("/_webcompy-worker/_wc_executor.py", send_executor_worker),
         Route("/_webcompy-rpc", create_dispatcher_app(rpc_registry), methods=["POST"]),
         WebSocketRoute("/_webcompy-rpc", create_rpc_ws_endpoint(rpc_registry)),
         Route("/testharness", send_testharness),

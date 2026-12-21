@@ -416,48 +416,6 @@ def _build_pre_paint_manifest_json(bindings: dict[int, tuple[PrePaintStyle, str]
     return json.dumps(entries, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--")
 
 
-def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -> str:
-    payload_json = _build_pre_paint_manifest_json(bindings)
-    return (
-        "(()=>{"
-        f"var b={payload_json};"
-        "var cm=null;"
-        "function rc(k){"
-        'if(cm===null){cm=new Map();var c=document.cookie?document.cookie.split(";"):[];'
-        'for(var i=0;i<c.length;i++){var s=c[i].trim();if(!s)continue;var e=s.indexOf("=");'
-        "if(e<0)continue;var n=s.slice(0,e);var v=s.slice(e+1);"
-        "try{n=decodeURIComponent(n)}catch(_){}try{v=decodeURIComponent(v)}catch(_){}"
-        "if(!cm.has(n))cm.set(n,v);}}"
-        "return cm.has(k)?cm.get(k):null;"
-        "}"
-        "function mv(e,raw){"
-        'if(typeof raw!=="string")return null;'
-        'var lw=e.ci?raw.toLowerCase():"";'
-        "var vs=e.v;"
-        "for(var j=0;j<vs.length;j++){"
-        "var k=vs[j][0];"
-        "if(k===raw||(e.ci&&k.toLowerCase()===lw))return vs[j][1];"
-        "}"
-        "return null;"
-        "}"
-        "for(var i=0;i<b.length;i++){"
-        "var e=b[i];var raw=null;"
-        "try{"
-        'if(e.s==="cookie"){raw=rc(e.k);}'
-        'else{var st=e.s==="local_storage"?window.localStorage:window.sessionStorage;'
-        "var v=st?st.getItem(e.k):null;"
-        'if(v!==null){if(mv(e,v)!==null){raw=v;}else{try{var p=JSON.parse(v);if(typeof p==="string")raw=p;}catch(_){raw=v;}}}}'
-        "}catch(_){}"
-        "var css=mv(e,raw);"
-        "if(css!==null){"
-        """var el=document.querySelector('style[data-webcompy-dynamic="'+e.i+'"]');"""
-        "if(el&&el.textContent!==css)el.textContent=css;"
-        "}"
-        "}"
-        "})();"
-    )
-
-
 def use_pre_paint_style(spec: PrePaintStyle) -> Signal[str]:
     """Resolve the per-context reactive ``Signal[str]`` for a registered ``PrePaintStyle``.
 

@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="webcompy-cli._version_sweep",
-        description="Diff probe outcomes across two PyScript versions.",
+        description="Diff probe outcomes across two Pyodide versions.",
     )
     parser.add_argument("pinned_report", type=Path, help="Outcome JSON from the pinned-version run")
     parser.add_argument("candidate_report", type=Path, help="Outcome JSON from the candidate-version run")

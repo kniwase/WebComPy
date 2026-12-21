@@ -178,7 +178,7 @@ app = WebComPyApp(root_component=Root, router=router)
 app.workers.register(worker)
 ```
 
-`webcompy start`, `webcompy generate`, and `webcompy prebuild` then generate `/_webcompy-worker/compute-<hash>.py`, which configures `sys.path` (when packaged as a `.zip` archive), imports `my_app.workers`, and calls `run_worker(worker)`. Every rendered page carries `<meta name="webcompy-workers">`, so `use_worker(worker)` finds the script without a hard-coded URL. Use an explicit `script=` only for standalone pages that the CLI does not build, like this demo.
+`webcompy start`, `webcompy generate`, and `webcompy prebuild` then generate `/_webcompy-worker/compute-<hash>.py`, which configures `sys.path` (when packaged as a `.zip` archive), imports `my_app.workers`, and calls `run_worker(worker)`. Every rendered page embeds the worker mapping inside `<script type="application/json" id="wc-manifest">`, so `use_worker(worker)` finds the script without a hard-coded URL. Use an explicit `script=` only for standalone pages that the CLI does not build, like this demo.
 
 When the handlers depend on heavy packages, split the contracts and the `WebWorker` declaration (imported by the UI) from the implementation module that `entrypoint=` points at, and declare the packages for that worker in `WebComPyBuildConfig.workers`. The [Matplotlib in Worker](/documents/examples/worker-matplotlib) example applies this idea to Matplotlib, and the [Web Workers](/documents/advanced/web-workers#4-split-contracts-from-a-heavy-worker-implementation-optional) guide walks through the layout.
 

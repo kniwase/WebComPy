@@ -4,11 +4,9 @@ import re
 import pytest
 
 from webcompy_cli._browser_test_harness import (
-    bootstrap_lines,
     build_py_config,
     collect_framework_source_files,
     discover_test_modules,
-    executor_worker_bootstrap_lines,
     generate_harness_html,
     report_uninstallable_packages,
     resolve_supply_mode,
@@ -185,35 +183,6 @@ def test_harness_paths_respect_custom_pyodide_version():
     assert py_config["index_url"] == "http://127.0.0.1:8123/_webcompy-assets/0.29.3/pyodide/"
     assert py_config["lockfile_url"] == "http://127.0.0.1:8123/_webcompy-assets/0.29.3/pyodide/pyodide-lock.json"
     assert manifest["pyodide"]["index_url"] == "http://127.0.0.1:8123/_webcompy-assets/0.29.3/pyodide/"
-
-
-def test_bootstrap_lines_wheel_mode():
-    lines = bootstrap_lines("wheel")
-
-    assert 'sys.path.insert(0, "/home/pyodide")' in lines
-    assert "_wc_src" not in lines
-    assert "from webcompy_testing.browser_runner import bootstrap" in lines
-    assert lines.rstrip().endswith("bootstrap()")
-
-
-def test_bootstrap_lines_source_mode():
-    lines = bootstrap_lines("source")
-
-    assert 'sys.path.insert(0, "/home/pyodide/_wc_src")' in lines
-    assert 'sys.path.insert(0, "/home/pyodide")' in lines
-
-
-def test_executor_worker_bootstrap_lines_modes():
-    wheel_lines = executor_worker_bootstrap_lines("wheel")
-    assert 'sys.path.insert(0, "/home/pyodide")' in wheel_lines
-    assert "_wc_src" not in wheel_lines
-    assert "from webcompy.worker._executor_worker import executor_worker" in wheel_lines
-    assert wheel_lines.rstrip().endswith("run_worker(executor_worker)")
-
-    source_lines = executor_worker_bootstrap_lines("source")
-    assert 'sys.path.insert(0, "/home/pyodide/_wc_src")' in source_lines
-    assert 'sys.path.insert(0, "/home/pyodide")' in source_lines
-    assert source_lines.rstrip().endswith("run_worker(executor_worker)")
 
 
 def test_report_uninstallable_packages_warns_only_for_skipped(capsys):

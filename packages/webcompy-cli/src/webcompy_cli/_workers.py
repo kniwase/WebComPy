@@ -364,7 +364,7 @@ def generate_worker_bootstrap_source(
     extra_wheel_filenames: Sequence[str] | None = None,
     has_worker_deps: bool = False,
 ) -> str:
-    """Generate the PyScript worker bootstrap Python script source.
+    """Generate the Pyodide worker bootstrap Python script source.
 
     Args:
         module: Dotted module path containing the target ``WebWorker``.

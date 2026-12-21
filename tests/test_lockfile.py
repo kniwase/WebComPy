@@ -789,3 +789,44 @@ class TestLockfileWorkersV2:
         data = json.loads(lock_path.read_text(encoding="utf-8"))
         assert "workers" not in data
         assert validate_lockfile(lockfile, [], worker_dependencies={"pure_ext": []}) == []
+
+    def test_resolve_lockfile_ignore_legacy_v2(self, tmp_path):
+        from unittest.mock import patch
+
+        from webcompy_cli._exception import WebComPyCliException
+
+        lock_path = tmp_path / "webcompy-lock.json"
+        lock_path.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "pyodide_version": "0.29.3",
+                    "wasm_serving": "cdn",
+                    "wasm_packages": {},
+                    "pure_python_packages": {},
+                }
+            ),
+            encoding="utf-8",
+        )
+        modules_dir = tmp_path / ".webcompy_modules"
+
+        with pytest.raises(WebComPyCliException, match="lockfile"):
+            resolve_lockfile(
+                dependencies=[],
+                pyodide_version="314.0.3",
+                lockfile_path=lock_path,
+                modules_dir=modules_dir,
+            )
+
+        with patch("webcompy_cli._lockfile.fetch_pyodide_lock", return_value={"packages": {}}):
+            lockfile, errors, _warnings = resolve_lockfile(
+                dependencies=[],
+                pyodide_version="314.0.3",
+                lockfile_path=lock_path,
+                modules_dir=modules_dir,
+                ignore_legacy_v2=True,
+            )
+        assert errors == []
+        assert lockfile is not None
+        assert lockfile.pyodide_version == "314.0.3"
+        assert json.loads(lock_path.read_text(encoding="utf-8"))["version"] == 3

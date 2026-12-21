@@ -26,11 +26,70 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function interpreterToIndexUrl(value: string): string {
+  let stripped = value.trim();
+  if (stripped.endsWith("pyodide.mjs")) {
+    stripped = stripped.slice(0, -"pyodide.mjs".length);
+  }
+  return !stripped || stripped.endsWith("/") ? stripped : `${stripped}/`;
+}
+
+function mergePackagesUnion(base: unknown, override: unknown): unknown {
+  if (override === null) {
+    return null;
+  }
+  if (!Array.isArray(override)) {
+    return override;
+  }
+  const merged = new Set<string>();
+  if (Array.isArray(base)) {
+    for (const item of base) {
+      if (typeof item === "string" && item.length > 0) {
+        merged.add(item);
+      }
+    }
+  }
+  for (const item of override) {
+    if (typeof item === "string" && item.length > 0) {
+      merged.add(item);
+    }
+  }
+  return Array.from(merged);
+}
+
+function mergeWorkerConfigForHost(
+  base: Record<string, unknown> | undefined,
+  override: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const merged = mergeWorkerConfig(base, override);
+  if (override !== undefined) {
+    if ("packages" in override) {
+      merged["packages"] = mergePackagesUnion(base?.["packages"], override["packages"]);
+    }
+    if ("lockFileURL" in override && !("lockfile_url" in override)) {
+      delete merged["lockfile_url"];
+      merged["lockFileURL"] = override["lockFileURL"];
+    } else if ("lockfile_url" in override && !("lockFileURL" in override)) {
+      delete merged["lockFileURL"];
+      merged["lockfile_url"] = override["lockfile_url"];
+    }
+    if ("interpreter" in override && !("index_url" in override)) {
+      delete merged["index_url"];
+      merged["interpreter"] = override["interpreter"];
+    } else if ("index_url" in override && !("interpreter" in override)) {
+      delete merged["interpreter"];
+      merged["index_url"] = override["index_url"];
+    }
+  }
+  return merged;
+}
+
 function mergeConfigIntoPyodide(
   base: PyodideConfig,
   config: Record<string, unknown>,
 ): PyodideConfig {
   const rawIndexUrl = config["index_url"];
+  const rawInterpreter = config["interpreter"];
   const rawPackages = config["packages"];
   const rawFiles = config["files"];
   const hasLockfileKey = "lockfile_url" in config || "lockFileURL" in config;
@@ -38,10 +97,16 @@ function mergeConfigIntoPyodide(
   const rawJsModules = config["js_modules"];
 
   const indexUrl =
-    typeof rawIndexUrl === "string" && rawIndexUrl.length > 0 ? rawIndexUrl : base.index_url;
+    typeof rawIndexUrl === "string" && rawIndexUrl.length > 0
+      ? rawIndexUrl
+      : typeof rawInterpreter === "string" && rawInterpreter.trim().length > 0
+        ? interpreterToIndexUrl(rawInterpreter)
+        : base.index_url;
 
   let packages: readonly string[] | undefined = base.packages;
-  if (Array.isArray(rawPackages)) {
+  if (rawPackages === null) {
+    packages = undefined;
+  } else if (Array.isArray(rawPackages)) {
     const mergedSet = new Set<string>(base.packages ?? []);
     for (const item of rawPackages) {
       if (typeof item === "string" && item.length > 0) {
@@ -52,7 +117,9 @@ function mergeConfigIntoPyodide(
   }
 
   let files: Readonly<Record<string, string>> | undefined = base.files;
-  if (isRecord(rawFiles)) {
+  if (rawFiles === null) {
+    files = undefined;
+  } else if (isRecord(rawFiles)) {
     const mergedFiles: Record<string, string> = { ...(base.files ?? {}) };
     for (const [src, dest] of Object.entries(rawFiles)) {
       if (dest === null) {
@@ -73,7 +140,9 @@ function mergeConfigIntoPyodide(
     : base.lockfile_url;
 
   let jsModules: Readonly<Record<string, string>> | undefined = base.js_modules;
-  if (isRecord(rawJsModules)) {
+  if (rawJsModules === null) {
+    jsModules = undefined;
+  } else if (isRecord(rawJsModules)) {
     const mergedModules: Record<string, string> = { ...(base.js_modules ?? {}) };
     for (const [k, v] of Object.entries(rawJsModules)) {
       if (v === null) {
@@ -133,7 +202,7 @@ export class WorkerHost implements WorkerHostLike {
       throw new Error(`No entry_url configured for worker '${options.name}'`);
     }
 
-    const config = mergeWorkerConfig(manifestEntry?.config, options.config);
+    const config = mergeWorkerConfigForHost(manifestEntry?.config, options.config);
     const scriptUrl = options.script_url ?? manifestEntry?.script_url;
     const entrypoint = options.entrypoint ?? manifestEntry?.entrypoint;
     const pyodideConfig =

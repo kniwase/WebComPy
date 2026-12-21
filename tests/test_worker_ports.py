@@ -586,7 +586,7 @@ async def test_browser_worker_port_preserves_lockfile_none_clearing_and_empty_pa
     )
     conn = await port.spawn(worker)
     await conn.close()
-    assert "packages" not in spawn_calls[0]["config"]
+    assert spawn_calls[0]["config"]["packages"] is None
     assert "lockFileURL" not in spawn_calls[0]["config"]
     assert spawn_calls[0]["config"]["lockfile_url"] is None
 
@@ -594,6 +594,67 @@ async def test_browser_worker_port_preserves_lockfile_none_clearing_and_empty_pa
     conn2 = await port.spawn(worker2)
     await conn2.close()
     assert "packages" not in spawn_calls[1]["config"]
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_preserves_file_js_module_tombstones_and_interpreter_precedence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, _channels, _handles, spawn_calls = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        worker_configs_meta=json.dumps(
+            {
+                "override": {
+                    "index_url": "/old/pyodide/",
+                    "files": {"/old.zip": "./old", "/keep.py": "./keep.py"},
+                    "js_modules": {"/old.js": "oldMod", "/keep.js": "keepMod"},
+                },
+                "clear-all": {
+                    "files": {"/a.zip": "./a"},
+                    "js_modules": {"/a.js": "a"},
+                },
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+
+    worker = WebWorker(
+        "override",
+        script="/workers/override.py",
+        config={
+            "interpreter": "/new/pyodide/pyodide.mjs",
+            "files": {"/old.zip": None, "/new.py": "./new.py"},
+            "js_modules": {"/old.js": None},
+        },
+    )
+    conn = await port.spawn(worker)
+    await conn.close()
+    cfg = spawn_calls[0]["config"]
+    assert cfg["index_url"] == "https://example.test/new/pyodide/"
+    assert cfg["files"] == {
+        "https://example.test/keep.py": "./keep.py",
+        "https://example.test/new.py": "./new.py",
+        "https://example.test/old.zip": None,
+    }
+    assert cfg["js_modules"] == {
+        "https://example.test/keep.js": "keepMod",
+        "https://example.test/old.js": None,
+    }
+
+    worker_clear = WebWorker(
+        "clear-all",
+        script="/workers/clear.py",
+        config={"files": None, "js_modules": None},
+    )
+    conn2 = await port.spawn(worker_clear)
+    await conn2.close()
+    cfg2 = spawn_calls[1]["config"]
+    assert cfg2["files"] is None
+    assert cfg2["js_modules"] is None
 
 
 @pytest.mark.asyncio

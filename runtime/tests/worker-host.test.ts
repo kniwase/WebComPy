@@ -288,4 +288,82 @@ describe("WorkerHost", () => {
     fakeChannel.port1.emit({ type: "__webcompy_ready__" });
     await spawnPromise;
   });
+
+  it("unions packages, clears null fields, and honors lockFileURL and interpreter overrides", async () => {
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const host = new WorkerHost({
+      defaultPyodide: {
+        index_url: "/_webcompy-assets/314.0.3/pyodide/",
+        lockfile_url: "/_webcompy-assets/314.0.3/pyodide/pyodide-lock.json",
+        packages: ["micropip"],
+        files: { "/app.zip": "./_wc_app", "/keep.py": "./keep.py" },
+        js_modules: { "/a.js": "modA", "/b.js": "modB" },
+      },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          merged: {
+            role: "compute",
+            config: {
+              index_url: "/old/pyodide/",
+              lockfile_url: "/old/pyodide-lock.json",
+              packages: ["numpy", "scipy"],
+            },
+          },
+        },
+      },
+      workerFactory: () => fakeWorker.worker,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({
+      name: "merged",
+      config: {
+        interpreter: "https://cdn.example/v314/pyodide.mjs",
+        lockFileURL: null,
+        packages: ["scipy", "matplotlib"],
+        files: { "/app.zip": null },
+        js_modules: { "/a.js": null },
+      },
+    });
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    const boot = fakeWorker.postMessage.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(boot["pyodide"]).toEqual({
+      index_url: "https://cdn.example/v314/",
+      packages: ["micropip", "numpy", "scipy", "matplotlib"],
+      files: { "/keep.py": "./keep.py" },
+      js_modules: { "/b.js": "modB" },
+    });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    await spawnPromise;
+
+    const clearedWorker = createFakeWorker();
+    const clearedChannel = createFakeChannel();
+    const clearHost = new WorkerHost({
+      defaultPyodide: {
+        index_url: "/_webcompy-assets/314.0.3/pyodide/",
+        packages: ["numpy"],
+        files: { "/app.zip": "./_wc_app" },
+        js_modules: { "/a.js": "modA" },
+      },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: { clear: { role: "compute" } },
+      },
+      workerFactory: () => clearedWorker.worker,
+      channelFactory: () => clearedChannel.channel,
+    });
+    const clearPromise = clearHost.spawn({
+      name: "clear",
+      config: { packages: null, files: null, js_modules: null },
+    });
+    clearedWorker.emitMessage({ type: "wc_worker_alive" });
+    const clearBoot = clearedWorker.postMessage.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(clearBoot["pyodide"]).toEqual({
+      index_url: "/_webcompy-assets/314.0.3/pyodide/",
+    });
+    clearedChannel.port1.emit({ type: "__webcompy_ready__" });
+    await clearPromise;
+  });
 });
