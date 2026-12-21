@@ -133,6 +133,11 @@ def verify_archives(dist_dir: Path, expected_version: str) -> tuple[list[Path], 
                                 if logical not in manifest:
                                     errors.append(f"{wheel_path.name}: {manifest_entry} missing entry {logical!r}")
                             for logical, hashed in manifest.items():
+                                if not isinstance(logical, str) or not isinstance(hashed, str):
+                                    errors.append(
+                                        f"{wheel_path.name}: {manifest_entry} entries must map strings to strings"
+                                    )
+                                    continue
                                 entry_path = f"webcompy_server/_runtime/{logical}"
                                 if entry_path not in names:
                                     errors.append(

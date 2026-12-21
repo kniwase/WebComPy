@@ -138,6 +138,7 @@ describe("WorkerHost", () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
       workersManifest: {
         entries: {
           jsw: {

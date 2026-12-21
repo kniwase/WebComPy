@@ -63,7 +63,8 @@ export class WorkerHost implements WorkerHostLike {
     const config = mergeWorkerConfig(manifestEntry?.config, options.config);
     const scriptUrl = options.script_url ?? manifestEntry?.script_url;
     const entrypoint = options.entrypoint ?? manifestEntry?.entrypoint;
-    const pyodideConfig = options.pyodide ?? this.defaultPyodide;
+    const pyodideConfig =
+      runtime === "pyodide" ? (options.pyodide ?? this.defaultPyodide) : undefined;
 
     if (runtime === "pyodide" && pyodideConfig === undefined) {
       throw new Error(`No Pyodide configuration available for worker '${options.name}'`);

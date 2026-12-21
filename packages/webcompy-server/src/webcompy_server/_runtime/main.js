@@ -9,13 +9,13 @@ function R(t, e, r, o, i = customElements) {
   class h extends HTMLElement {
     static observedAttributes = y;
     static webcompyDefinitionKey = r;
-    dispatch(l, a, d, s) {
+    dispatch(d, a, l, s) {
       const c = this.__webcompyBinding;
       if (c && typeof c.notify == "function") {
-        l === 3 ? c.notify(l, a, d, s) : c.notify(l);
+        d === 3 ? c.notify(d, a, l, s) : c.notify(d);
         return;
       }
-      typeof o == "function" && (l === 3 ? o(l, a, d, s) : o(l));
+      typeof o == "function" && (d === 3 ? o(d, a, l, s) : o(d));
     }
     connectedCallback() {
       this.dispatch(1);
@@ -23,8 +23,8 @@ function R(t, e, r, o, i = customElements) {
     disconnectedCallback() {
       this.dispatch(2);
     }
-    attributeChangedCallback(l, a, d) {
-      this.dispatch(3, l, a, d);
+    attributeChangedCallback(d, a, l) {
+      this.dispatch(3, d, a, l);
     }
   }
   return i.define(t, h), h;
@@ -207,7 +207,7 @@ async function J(t) {
     indexURL: $(e.index_url)
   };
   e.lockfile_url !== void 0 && (h.lockFileURL = e.lockfile_url);
-  const [u, l] = await Promise.all([
+  const [u, d] = await Promise.all([
     n(e.index_url).then((s) => s.loadPyodide(h)),
     Promise.all(
       y.map(async ([s, c]) => ({
@@ -217,7 +217,7 @@ async function J(t) {
       }))
     )
   ]);
-  for (const s of l)
+  for (const s of d)
     if (z(s.source))
       u.unpackArchive(s.buffer, "zip", { extractDir: s.dest });
     else {
@@ -226,9 +226,9 @@ async function J(t) {
     }
   const a = e.packages ?? [];
   a.length > 0 && (o?.("packages"), await G(u, a, i));
-  const d = t.sysPathPrepend ?? [];
-  if (d.length > 0) {
-    const s = JSON.stringify(d);
+  const l = t.sysPathPrepend ?? [];
+  if (l.length > 0) {
+    const s = JSON.stringify(l);
     await u.runPythonAsync(
       `import sys
 for _p in reversed(${s}):
@@ -239,7 +239,7 @@ for _p in reversed(${s}):
   }
   return o?.("runtime_ready"), u;
 }
-function S(t) {
+function v(t) {
   if (typeof t != "object" || t === null || Array.isArray(t))
     return !1;
   const e = Object.getPrototypeOf(t);
@@ -248,7 +248,7 @@ function S(t) {
 function b(t) {
   if (Array.isArray(t))
     return t.map((e) => b(e));
-  if (S(t)) {
+  if (v(t)) {
     const e = {};
     for (const [r, o] of Object.entries(t))
       e[r] = b(o);
@@ -264,7 +264,7 @@ function D(t, e) {
     if (i === void 0)
       continue;
     const n = r[o];
-    S(n) && S(i) ? r[o] = D(n, i) : r[o] = b(i);
+    v(n) && v(i) ? r[o] = D(n, i) : r[o] = b(i);
   }
   return r;
 }
@@ -296,10 +296,10 @@ class Y {
     const r = this.workersManifest?.entries?.[e.name], o = e.runtime ?? r?.runtime ?? "pyodide", i = e.role ?? r?.role ?? "compute", n = e.entry_url ?? r?.entry_url ?? this.workersManifest?.default_entry_url;
     if (!n)
       throw new Error(`No entry_url configured for worker '${e.name}'`);
-    const y = Z(r?.config, e.config), h = e.script_url ?? r?.script_url, u = e.entrypoint ?? r?.entrypoint, l = e.pyodide ?? this.defaultPyodide;
-    if (o === "pyodide" && l === void 0)
+    const y = Z(r?.config, e.config), h = e.script_url ?? r?.script_url, u = e.entrypoint ?? r?.entrypoint, d = o === "pyodide" ? e.pyodide ?? this.defaultPyodide : void 0;
+    if (o === "pyodide" && d === void 0)
       throw new Error(`No Pyodide configuration available for worker '${e.name}'`);
-    const a = e.aliveTimeoutMs ?? this.defaultAliveTimeoutMs, d = e.readyTimeoutMs ?? this.defaultReadyTimeoutMs, s = this.workerFactory(n, { type: "module" }), c = this.channelFactory(), m = c.port1, v = c.port2;
+    const a = e.aliveTimeoutMs ?? this.defaultAliveTimeoutMs, l = e.readyTimeoutMs ?? this.defaultReadyTimeoutMs, s = this.workerFactory(n, { type: "module" }), c = this.channelFactory(), m = c.port1, S = c.port2;
     let M = !1, _ = !1;
     const P = () => {
       try {
@@ -308,7 +308,7 @@ class Y {
       }
       if (!M)
         try {
-          v.close();
+          S.close();
         } catch {
         }
       try {
@@ -348,18 +348,18 @@ class Y {
             type: "wc_worker_boot",
             role: i,
             name: e.name,
-            ...l !== void 0 ? { pyodide: l } : {},
+            ...d !== void 0 ? { pyodide: d } : {},
             ...h !== void 0 ? { script_url: h } : {},
             ...u !== void 0 ? { entrypoint: u } : {},
             ...Object.keys(y).length > 0 ? { config: y } : {}
           };
-          s.postMessage(p, [v]), M = !0, typeof m.start == "function" && m.start(), E = setTimeout(() => {
+          s.postMessage(p, [S]), M = !0, typeof m.start == "function" && m.start(), E = setTimeout(() => {
             w(
               new Error(
-                `Worker '${e.name}' ready handshake timed out after ${d}ms`
+                `Worker '${e.name}' ready handshake timed out after ${l}ms`
               )
             );
-          }, d);
+          }, l);
         };
         s.onmessage = (p) => {
           const f = p.data;
@@ -431,7 +431,7 @@ async function oe(t = {}) {
       win: r,
       manifest: i.loading,
       appSelector: i.app.selector
-    })), i.pwa && (t.registerServiceWorker ?? ((d, s) => te(d, s, r, e)))(i.pwa.sw_url, i.pwa.scope), i.dev_reload_url && (t.setupDevReload ?? ((d) => re(d, r)))(i.dev_reload_url);
+    })), i.pwa && (t.registerServiceWorker ?? ((l, s) => te(l, s, r, e)))(i.pwa.sw_url, i.pwa.scope), i.dev_reload_url && (t.setupDevReload ?? ((l) => re(l, r)))(i.dev_reload_url);
     const n = await J({
       config: i.pyodide,
       ...i.app.sys_path_prepend !== void 0 ? { sysPathPrepend: i.app.sys_path_prepend } : {},
@@ -451,14 +451,14 @@ async function oe(t = {}) {
       workerHost: y,
       loading: o,
       resourceVersion: i.resource_version,
-      defineCustomElement: (a, d, s, c) => R(a, d, s, c, r.customElements)
+      defineCustomElement: (a, l, s, c) => R(a, l, s, c, r.customElements)
     }, o?.setStage("app_start");
-    const h = JSON.stringify(i.app.module), u = JSON.stringify(i.app.attr), l = JSON.stringify(i.app.selector);
+    const h = JSON.stringify(i.app.module), u = JSON.stringify(i.app.attr), d = JSON.stringify(i.app.selector);
     return await n.runPythonAsync(
       `import importlib
 _wc_mod = importlib.import_module(${h})
 _wc_app = getattr(_wc_mod, ${u})
-_wc_app.run(selector=${l})
+_wc_app.run(selector=${d})
 `
     ), n;
   } catch (i) {
