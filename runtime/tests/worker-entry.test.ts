@@ -115,4 +115,47 @@ describe("startWorkerEntry", () => {
       }),
     );
   });
+
+  it("boots built-in executor_worker when role is executor without script_url or entrypoint", async () => {
+    const scope: WorkerScopeLike = { postMessage: vi.fn(), onmessage: null };
+    const runPythonAsync = vi.fn().mockResolvedValue(undefined);
+    const port = { postMessage: vi.fn() } as unknown as MessagePort;
+
+    startWorkerEntry({
+      scope,
+      importPyodideModule: async () => ({
+        loadPyodide: async () => ({
+          FS: { mkdirTree: vi.fn(), writeFile: vi.fn() },
+          unpackArchive: vi.fn(),
+          loadPackage: vi.fn().mockResolvedValue(undefined),
+          runPythonAsync,
+          pyimport: vi.fn(),
+        }),
+      }),
+    });
+
+    scope.onmessage?.({
+      data: {
+        type: "wc_worker_boot",
+        role: "executor",
+        name: "__webcompy_executor__",
+        pyodide: { index_url: "https://cdn.example/pyodide/" },
+        sys_path_prepend: ["./_wc_app", "./_wc_fw"],
+      },
+      ports: [port],
+    } as unknown as MessageEvent<unknown>);
+
+    await vi.waitFor(() => {
+      expect(runPythonAsync).toHaveBeenCalledTimes(2);
+    });
+
+    expect(runPythonAsync).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('["./_wc_app","./_wc_fw"]'),
+    );
+    expect(runPythonAsync).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("from webcompy.worker._executor_worker import executor_worker"),
+    );
+  });
 });

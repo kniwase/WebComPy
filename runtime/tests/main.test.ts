@@ -112,4 +112,43 @@ describe("bootstrapMain", () => {
     expect(sub.hasAttribute("aria-hidden")).toBe(false);
     expect(consoleErr).toHaveBeenCalled();
   });
+
+  it("records runtime_ready when profile is enabled and supports callable entrypoints", async () => {
+    renderManifest({
+      v: 2,
+      app: {
+        selector: "#webcompy-app",
+        module: "my_app",
+        attr: "bootstrap",
+        profile: true,
+        sys_path_prepend: ["./_wc_app", "./_wc_fw"],
+      },
+      pyodide: { index_url: "https://cdn.example/pyodide/" },
+      loading: { stages: true, timeout_seconds: 10 },
+    });
+
+    const runPythonAsync = vi.fn().mockResolvedValue(undefined);
+    const fakePyodide: PyodideInstance = {
+      FS: { mkdirTree: vi.fn(), writeFile: vi.fn() },
+      unpackArchive: vi.fn(),
+      loadPackage: vi.fn().mockResolvedValue(undefined),
+      runPythonAsync,
+      pyimport: vi.fn(),
+    };
+
+    const result = await bootstrapMain({
+      doc: document,
+      win: window,
+      importPyodideModule: async () => ({
+        loadPyodide: async () => fakePyodide,
+      }),
+    });
+
+    expect(result).toBe(fakePyodide);
+    const startupCall = runPythonAsync.mock.calls.at(-1)?.[0] as string;
+    expect(startupCall).toContain("_wc_runtime_ready = time.perf_counter()");
+    expect(startupCall).toContain('_wc_app._profile_data["runtime_ready"] = _wc_runtime_ready');
+    expect(startupCall).toContain('if hasattr(_wc_app, "run"):');
+    expect(startupCall).toContain("elif callable(_wc_app):");
+  });
 });

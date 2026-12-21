@@ -15,6 +15,7 @@ const DEFAULT_READY_TIMEOUT_MS = 120_000;
 export interface WorkerHostOptions {
   readonly workersManifest?: WorkersManifest;
   readonly defaultPyodide?: PyodideConfig;
+  readonly defaultSysPathPrepend?: readonly string[];
   readonly workerFactory?: (url: string, options: WorkerOptions) => Worker;
   readonly channelFactory?: () => MessageChannel;
   readonly defaultAliveTimeoutMs?: number;
@@ -23,6 +24,65 @@ export interface WorkerHostOptions {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function mergeConfigIntoPyodide(
+  base: PyodideConfig,
+  config: Record<string, unknown>,
+): PyodideConfig {
+  const rawPackages = config["packages"];
+  const rawFiles = config["files"];
+  const rawLockfile = config["lockfile_url"] ?? config["lockFileURL"];
+  const rawJsModules = config["js_modules"];
+
+  let packages: readonly string[] | undefined = base.packages;
+  if (Array.isArray(rawPackages)) {
+    const mergedSet = new Set<string>(base.packages ?? []);
+    for (const item of rawPackages) {
+      if (typeof item === "string" && item.length > 0) {
+        mergedSet.add(item);
+      }
+    }
+    packages = Array.from(mergedSet);
+  }
+
+  let files: Readonly<Record<string, string>> | undefined = base.files;
+  if (isRecord(rawFiles)) {
+    const mergedFiles: Record<string, string> = { ...(base.files ?? {}) };
+    for (const [src, dest] of Object.entries(rawFiles)) {
+      if (dest === null) {
+        delete mergedFiles[src];
+      } else if (typeof dest === "string") {
+        mergedFiles[src] = dest;
+      }
+    }
+    files = mergedFiles;
+  }
+
+  const lockfileUrl = typeof rawLockfile === "string" ? rawLockfile : base.lockfile_url;
+
+  let jsModules: Readonly<Record<string, string>> | undefined = base.js_modules;
+  if (isRecord(rawJsModules)) {
+    const mergedModules: Record<string, string> = { ...(base.js_modules ?? {}) };
+    for (const [k, v] of Object.entries(rawJsModules)) {
+      if (v === null) {
+        delete mergedModules[k];
+      } else if (typeof v === "string") {
+        mergedModules[k] = v;
+      }
+    }
+    jsModules = mergedModules;
+  }
+
+  return {
+    index_url: base.index_url,
+    ...(lockfileUrl !== undefined ? { lockfile_url: lockfileUrl } : {}),
+    ...(packages !== undefined && packages.length > 0 ? { packages } : {}),
+    ...(files !== undefined && Object.keys(files).length > 0 ? { files } : {}),
+    ...(jsModules !== undefined && Object.keys(jsModules).length > 0
+      ? { js_modules: jsModules }
+      : {}),
+  };
 }
 
 function formatWorkerError(name: string, data: Record<string, unknown>): Error {
@@ -35,6 +95,7 @@ function formatWorkerError(name: string, data: Record<string, unknown>): Error {
 export class WorkerHost implements WorkerHostLike {
   private readonly workersManifest: WorkersManifest | undefined;
   private readonly defaultPyodide: PyodideConfig | undefined;
+  private readonly defaultSysPathPrepend: readonly string[] | undefined;
   private readonly workerFactory: (url: string, options: WorkerOptions) => Worker;
   private readonly channelFactory: () => MessageChannel;
   private readonly defaultAliveTimeoutMs: number;
@@ -43,6 +104,7 @@ export class WorkerHost implements WorkerHostLike {
   constructor(options: WorkerHostOptions = {}) {
     this.workersManifest = options.workersManifest;
     this.defaultPyodide = options.defaultPyodide;
+    this.defaultSysPathPrepend = options.defaultSysPathPrepend;
     this.workerFactory =
       options.workerFactory ?? ((url, workerOptions) => new Worker(url, workerOptions));
     this.channelFactory = options.channelFactory ?? (() => new MessageChannel());
@@ -64,7 +126,18 @@ export class WorkerHost implements WorkerHostLike {
     const scriptUrl = options.script_url ?? manifestEntry?.script_url;
     const entrypoint = options.entrypoint ?? manifestEntry?.entrypoint;
     const pyodideConfig =
-      runtime === "pyodide" ? (options.pyodide ?? this.defaultPyodide) : undefined;
+      runtime === "pyodide"
+        ? options.pyodide !== undefined
+          ? options.pyodide
+          : this.defaultPyodide !== undefined
+            ? mergeConfigIntoPyodide(this.defaultPyodide, config)
+            : undefined
+        : undefined;
+    const sysPathPrepend =
+      runtime === "pyodide"
+        ? (options.sys_path_prepend ??
+          (options.pyodide === undefined ? this.defaultSysPathPrepend : undefined))
+        : undefined;
 
     if (runtime === "pyodide" && pyodideConfig === undefined) {
       throw new Error(`No Pyodide configuration available for worker '${options.name}'`);
@@ -176,6 +249,9 @@ export class WorkerHost implements WorkerHostLike {
             role,
             name: options.name,
             ...(pyodideConfig !== undefined ? { pyodide: pyodideConfig } : {}),
+            ...(sysPathPrepend !== undefined && sysPathPrepend.length > 0
+              ? { sys_path_prepend: sysPathPrepend }
+              : {}),
             ...(scriptUrl !== undefined ? { script_url: scriptUrl } : {}),
             ...(entrypoint !== undefined ? { entrypoint } : {}),
             ...(Object.keys(config).length > 0 ? { config } : {}),

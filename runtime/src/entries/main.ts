@@ -141,6 +141,9 @@ export async function bootstrapMain(
     const workerHost = new WorkerHost({
       ...(manifest.workers !== undefined ? { workersManifest: manifest.workers } : {}),
       defaultPyodide: manifest.pyodide,
+      ...(manifest.app.sys_path_prepend !== undefined
+        ? { defaultSysPathPrepend: manifest.app.sys_path_prepend }
+        : {}),
       ...(options.workerFactory !== undefined ? { workerFactory: options.workerFactory } : {}),
       ...(options.channelFactory !== undefined ? { channelFactory: options.channelFactory } : {}),
     });
@@ -157,9 +160,27 @@ export async function bootstrapMain(
     const moduleLiteral = JSON.stringify(manifest.app.module);
     const attrLiteral = JSON.stringify(manifest.app.attr);
     const selectorLiteral = JSON.stringify(manifest.app.selector);
-    await pyodide.runPythonAsync(
-      `import importlib\n_wc_mod = importlib.import_module(${moduleLiteral})\n_wc_app = getattr(_wc_mod, ${attrLiteral})\n_wc_app.run(selector=${selectorLiteral})\n`,
+    const startupLines: string[] = ["import importlib"];
+    if (manifest.app.profile) {
+      startupLines.push("import time", "_wc_runtime_ready = time.perf_counter()");
+    }
+    startupLines.push(
+      `_wc_mod = importlib.import_module(${moduleLiteral})`,
+      `_wc_app = getattr(_wc_mod, ${attrLiteral})`,
     );
+    if (manifest.app.profile) {
+      startupLines.push(
+        'if hasattr(_wc_app, "_profile_data"):',
+        '    _wc_app._profile_data["runtime_ready"] = _wc_runtime_ready',
+      );
+    }
+    startupLines.push(
+      'if hasattr(_wc_app, "run"):',
+      `    _wc_app.run(selector=${selectorLiteral})`,
+      "elif callable(_wc_app):",
+      "    _wc_app()",
+    );
+    await pyodide.runPythonAsync(`${startupLines.join("\n")}\n`);
 
     return pyodide;
   } catch (err) {

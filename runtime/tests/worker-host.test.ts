@@ -178,4 +178,80 @@ describe("WorkerHost", () => {
     await expect(failPromise).rejects.toThrow(/\[worker_script_exec\] boom/);
     expect(failingWorker.terminate).toHaveBeenCalledTimes(1);
   });
+
+  it("merges per-worker config into pyodide and forwards defaultSysPathPrepend", async () => {
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const host = new WorkerHost({
+      defaultPyodide: {
+        index_url: "https://cdn.example/pyodide/",
+        packages: ["numpy"],
+        files: { "/app.zip": "./_wc_app" },
+      },
+      defaultSysPathPrepend: ["./_wc_app", "./_wc_fw"],
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          chart: {
+            role: "compute",
+            script_url: "/_webcompy-worker/chart.py",
+            config: {
+              packages: ["numpy", "matplotlib"],
+              files: { "/worker_deps.zip": "./_wc_worker_deps" },
+              lockFileURL: "/pyodide-lock.json",
+            },
+          },
+        },
+      },
+      workerFactory: () => fakeWorker.worker,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "chart" });
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    expect(fakeWorker.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "wc_worker_boot",
+        role: "compute",
+        name: "chart",
+        sys_path_prepend: ["./_wc_app", "./_wc_fw"],
+        pyodide: {
+          index_url: "https://cdn.example/pyodide/",
+          lockfile_url: "/pyodide-lock.json",
+          packages: ["numpy", "matplotlib"],
+          files: {
+            "/app.zip": "./_wc_app",
+            "/worker_deps.zip": "./_wc_worker_deps",
+          },
+        },
+      }),
+      [fakeChannel.port2],
+    );
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    await spawnPromise;
+
+    const isolatedWorker = createFakeWorker();
+    const isolatedChannel = createFakeChannel();
+    const isoHost = new WorkerHost({
+      defaultPyodide: {
+        index_url: "https://cdn.example/pyodide/",
+        packages: ["numpy"],
+        files: { "/app.zip": "./_wc_app" },
+      },
+      defaultSysPathPrepend: ["./_wc_app"],
+      workerFactory: () => isolatedWorker.worker,
+      channelFactory: () => isolatedChannel.channel,
+    });
+    const isoPromise = isoHost.spawn({
+      name: "iso",
+      entry_url: "/_webcompy-runtime/worker-entry.js",
+      pyodide: { index_url: "https://cdn.example/pyodide/" },
+    });
+    isolatedWorker.emitMessage({ type: "wc_worker_alive" });
+    const isoBoot = isolatedWorker.postMessage.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(isoBoot["pyodide"]).toEqual({ index_url: "https://cdn.example/pyodide/" });
+    expect("sys_path_prepend" in isoBoot).toBe(false);
+    isolatedChannel.port1.emit({ type: "__webcompy_ready__" });
+    await isoPromise;
+  });
 });

@@ -51,7 +51,7 @@ export interface AppManifest {
   readonly selector: string;
   readonly module: string;
   readonly attr: string;
-  readonly profile?: string;
+  readonly profile?: boolean | string;
   readonly sys_path_prepend?: readonly string[];
 }
 
@@ -80,6 +80,7 @@ export interface WorkerBootMessage {
   readonly role: string;
   readonly name: string;
   readonly pyodide?: PyodideConfig;
+  readonly sys_path_prepend?: readonly string[];
   readonly script_url?: string;
   readonly entrypoint?: string;
   readonly config?: WorkerConfigLayer;
@@ -171,6 +172,7 @@ export interface WorkerSpawnOptions {
   readonly entrypoint?: string;
   readonly config?: WorkerConfigLayer;
   readonly pyodide?: PyodideConfig;
+  readonly sys_path_prepend?: readonly string[];
   readonly aliveTimeoutMs?: number;
   readonly readyTimeoutMs?: number;
 }

@@ -18,6 +18,17 @@ function isZipSource(source: string): boolean {
   return clean.toLowerCase().endsWith(".zip");
 }
 
+function normalizeExtractDir(dest: string): string {
+  if (dest === "*" || dest === "/*" || dest === "./*") {
+    return ".";
+  }
+  if (dest.endsWith("/*")) {
+    const trimmed = dest.slice(0, -2);
+    return trimmed || ".";
+  }
+  return dest;
+}
+
 export async function loadAsset(
   source: string,
   resolvers?: Readonly<Record<string, AssetResolver>>,
@@ -125,7 +136,9 @@ export async function loadPyodideRuntime(
 
   for (const file of fetchedFiles) {
     if (isZipSource(file.source)) {
-      pyodide.unpackArchive(file.buffer, "zip", { extractDir: file.dest });
+      pyodide.unpackArchive(file.buffer, "zip", {
+        extractDir: normalizeExtractDir(file.dest),
+      });
     } else {
       const parentDir = dirname(file.dest);
       if (parentDir) {

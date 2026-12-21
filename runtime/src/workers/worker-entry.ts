@@ -113,6 +113,9 @@ export function startWorkerEntry(options: WorkerRuntimeOptions): void {
       try {
         const pyodide = await loadPyodideRuntime({
           config: bootData.pyodide,
+          ...(bootData.sys_path_prepend !== undefined
+            ? { sysPathPrepend: bootData.sys_path_prepend }
+            : {}),
           ...(options.importPyodideModule !== undefined
             ? { importPyodideModule: options.importPyodideModule }
             : {}),
@@ -139,6 +142,11 @@ export function startWorkerEntry(options: WorkerRuntimeOptions): void {
           const epLiteral = JSON.stringify(bootData.entrypoint);
           await pyodide.runPythonAsync(
             `import importlib\n_wc_ep = ${epLiteral}\nif ":" in _wc_ep:\n    _wc_mod_name, _wc_attr = _wc_ep.split(":", 1)\n    _wc_mod = importlib.import_module(_wc_mod_name)\n    _wc_fn = getattr(_wc_mod, _wc_attr)\n    _wc_res = _wc_fn()\nelse:\n    importlib.import_module(_wc_ep)\n`,
+          );
+        } else if (!bootData.script_url && bootData.role === "executor") {
+          phase = "worker_executor";
+          await pyodide.runPythonAsync(
+            "from webcompy.worker._executor_worker import executor_worker\nfrom webcompy.worker._runtime import run_worker\nrun_worker(executor_worker)\n",
           );
         }
       } catch (err) {

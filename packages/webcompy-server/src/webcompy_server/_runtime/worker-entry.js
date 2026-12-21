@@ -3,34 +3,37 @@ function y(e) {
   return e.endsWith("/") ? e : `${e}/`;
 }
 function h(e) {
-  const t = e.replace(/\\/g, "/"), r = t.lastIndexOf("/");
-  return r <= 0 ? "/" : t.slice(0, r);
+  const t = e.replace(/\\/g, "/"), o = t.lastIndexOf("/");
+  return o <= 0 ? "/" : t.slice(0, o);
 }
-function g(e) {
+function k(e) {
   return (e.split(/[?#]/, 1)[0] ?? e).toLowerCase().endsWith(".zip");
+}
+function P(e) {
+  return e === "*" || e === "/*" || e === "./*" ? "." : e.endsWith("/*") ? e.slice(0, -2) || "." : e;
 }
 async function w(e, t) {
   const n = m.exec(e)?.[1]?.toLowerCase();
   if (n && t && Object.prototype.hasOwnProperty.call(t, n)) {
-    const c = t[n];
-    if (c)
-      return c(e);
+    const l = t[n];
+    if (l)
+      return l(e);
   }
-  const o = await fetch(e);
-  if (!o.ok)
-    throw new Error(`Failed to fetch asset '${e}': HTTP ${o.status}`);
-  return o.arrayBuffer();
+  const r = await fetch(e);
+  if (!r.ok)
+    throw new Error(`Failed to fetch asset '${e}': HTTP ${r.status}`);
+  return r.arrayBuffer();
 }
-async function P(e) {
-  const t = `${y(e)}pyodide.mjs`, r = await import(
+async function g(e) {
+  const t = `${y(e)}pyodide.mjs`, o = await import(
     /* @vite-ignore */
     t
   );
-  if (typeof r != "object" || r === null || !("loadPyodide" in r) || typeof r.loadPyodide != "function")
+  if (typeof o != "object" || o === null || !("loadPyodide" in o) || typeof o.loadPyodide != "function")
     throw new Error(`Pyodide module '${t}' does not export loadPyodide()`);
-  return { loadPyodide: r.loadPyodide };
+  return { loadPyodide: o.loadPyodide };
 }
-async function k(e, t, r) {
+async function b(e, t, o) {
   if (t.length === 0) return;
   try {
     await e.loadPackage(t);
@@ -38,54 +41,56 @@ async function k(e, t, r) {
   } catch {
   }
   const n = [];
-  for (const o of t) {
-    r?.(o);
+  for (const r of t) {
+    o?.(r);
     try {
-      await e.loadPackage(o);
+      await e.loadPackage(r);
     } catch {
-      n.push(o);
+      n.push(r);
     }
   }
   if (n.length > 0) {
     await e.loadPackage("micropip");
-    const o = e.pyimport("micropip");
-    if (typeof o != "object" || o === null || !("install" in o) || typeof o.install != "function")
+    const r = e.pyimport("micropip");
+    if (typeof r != "object" || r === null || !("install" in r) || typeof r.install != "function")
       throw new Error("micropip module does not provide an install() function");
-    await o.install(n);
+    await r.install(n);
   }
 }
-async function b(e) {
-  const { config: t, resolvers: r, onStage: n, onSub: o } = e, c = e.importPyodideModule ?? P, p = Object.entries(t.files ?? {});
+async function x(e) {
+  const { config: t, resolvers: o, onStage: n, onSub: r } = e, l = e.importPyodideModule ?? g, p = Object.entries(t.files ?? {});
   n?.("runtime_download");
-  const a = {
+  const i = {
     indexURL: y(t.index_url)
   };
-  t.lockfile_url !== void 0 && (a.lockFileURL = t.lockfile_url);
-  const [s, l] = await Promise.all([
-    c(t.index_url).then((i) => i.loadPyodide(a)),
+  t.lockfile_url !== void 0 && (i.lockFileURL = t.lockfile_url);
+  const [s, c] = await Promise.all([
+    l(t.index_url).then((a) => a.loadPyodide(i)),
     Promise.all(
-      p.map(async ([i, u]) => ({
-        source: i,
+      p.map(async ([a, u]) => ({
+        source: a,
         dest: u,
-        buffer: await w(i, r)
+        buffer: await w(a, o)
       }))
     )
   ]);
-  for (const i of l)
-    if (g(i.source))
-      s.unpackArchive(i.buffer, "zip", { extractDir: i.dest });
+  for (const a of c)
+    if (k(a.source))
+      s.unpackArchive(a.buffer, "zip", {
+        extractDir: P(a.dest)
+      });
     else {
-      const u = h(i.dest);
-      u && s.FS.mkdirTree(u), s.FS.writeFile(i.dest, new Uint8Array(i.buffer));
+      const u = h(a.dest);
+      u && s.FS.mkdirTree(u), s.FS.writeFile(a.dest, new Uint8Array(a.buffer));
     }
   const d = t.packages ?? [];
-  d.length > 0 && (n?.("packages"), await k(s, d, o));
+  d.length > 0 && (n?.("packages"), await b(s, d, r));
   const f = e.sysPathPrepend ?? [];
   if (f.length > 0) {
-    const i = JSON.stringify(f);
+    const a = JSON.stringify(f);
     await s.runPythonAsync(
       `import sys
-for _p in reversed(${i}):
+for _p in reversed(${a}):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 `
@@ -110,15 +115,15 @@ function M(e, t) {
     error: String(t)
   };
 }
-function _(e, t, r, n) {
-  const o = M(r, n);
+function _(e, t, o, n) {
+  const r = M(o, n);
   if (t)
     try {
-      t.postMessage(o);
+      t.postMessage(r);
       return;
     } catch {
     }
-  e.postMessage(o);
+  e.postMessage(r);
 }
 function E(e) {
   if (typeof e.FS.analyzePath == "function")
@@ -129,46 +134,47 @@ function E(e) {
     }
   return !1;
 }
-function x(e) {
+function v(e) {
   const { scope: t } = e;
-  let r = !1, n = null;
-  t.onmessage = (c) => {
-    if (r || !S(c.data))
+  let o = !1, n = null;
+  t.onmessage = (l) => {
+    if (o || !S(l.data))
       return;
-    const p = c.ports?.[0];
+    const p = l.ports?.[0];
     if (!p) {
       _(t, null, "boot", new Error("Missing transferred controlPort"));
       return;
     }
-    r = !0, n = p;
-    const a = c.data;
+    o = !0, n = p;
+    const i = l.data;
     globalThis.__webcompy_worker_host__ = {
       controlPort: p,
-      role: a.role,
-      name: a.name
+      role: i.role,
+      name: i.name
     }, (async () => {
       let s = "pyodide_load";
       try {
-        const l = await b({
-          config: a.pyodide,
+        const c = await x({
+          config: i.pyodide,
+          ...i.sys_path_prepend !== void 0 ? { sysPathPrepend: i.sys_path_prepend } : {},
           ...e.importPyodideModule !== void 0 ? { importPyodideModule: e.importPyodideModule } : {},
           ...e.resolvers !== void 0 ? { resolvers: e.resolvers } : {}
         });
-        if (E(l) && (s = "worker_deps", await l.runPythonAsync(
+        if (E(c) && (s = "worker_deps", await c.runPythonAsync(
           `import os, sys
 _wc_deps = os.path.abspath('./_wc_worker_deps')
 if os.path.isdir(_wc_deps) and _wc_deps not in sys.path:
     sys.path.insert(0, _wc_deps)
 `
-        )), a.script_url) {
+        )), i.script_url) {
           s = "worker_script_fetch";
-          const d = await w(a.script_url, e.resolvers), f = new TextDecoder("utf-8").decode(d);
-          s = "worker_script_exec", await l.runPythonAsync(f);
+          const d = await w(i.script_url, e.resolvers), f = new TextDecoder("utf-8").decode(d);
+          s = "worker_script_exec", await c.runPythonAsync(f);
         }
-        if (a.entrypoint) {
+        if (i.entrypoint) {
           s = "worker_entrypoint";
-          const d = JSON.stringify(a.entrypoint);
-          await l.runPythonAsync(
+          const d = JSON.stringify(i.entrypoint);
+          await c.runPythonAsync(
             `import importlib
 _wc_ep = ${d}
 if ":" in _wc_ep:
@@ -180,16 +186,21 @@ else:
     importlib.import_module(_wc_ep)
 `
           );
-        }
-      } catch (l) {
-        _(t, n, s, l);
+        } else !i.script_url && i.role === "executor" && (s = "worker_executor", await c.runPythonAsync(
+          `from webcompy.worker._executor_worker import executor_worker
+from webcompy.worker._runtime import run_worker
+run_worker(executor_worker)
+`
+        ));
+      } catch (c) {
+        _(t, n, s, c);
       }
     })();
   };
-  const o = { type: "wc_worker_alive" };
-  t.postMessage(o);
+  const r = { type: "wc_worker_alive" };
+  t.postMessage(r);
 }
-function v(e) {
+function A(e) {
   return typeof WorkerGlobalScope < "u" && e instanceof WorkerGlobalScope && "postMessage" in e && typeof e.postMessage == "function";
 }
-typeof self < "u" && v(self) && x({ scope: self });
+typeof self < "u" && A(self) && v({ scope: self });
