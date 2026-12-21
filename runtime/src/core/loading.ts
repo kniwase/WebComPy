@@ -130,7 +130,7 @@ export class LoadingController implements LoadingControllerLike {
     if (typeof MutationObserver !== "undefined") {
       this.observer = new MutationObserver(() => {
         if (this.root?.hasAttribute("data-wc-complete")) {
-          this.stopTimersAndObserver();
+          this.dispose();
         }
       });
       this.observer.observe(this.root, {
@@ -219,6 +219,8 @@ export class LoadingController implements LoadingControllerLike {
 
   setStage(stage: string): void {
     if (this.disposed || !this.root) return;
+    this.resetWatchdog();
+    if (!this.stagesEnabled) return;
     const index = this.stageKeys.indexOf(stage);
     if (index > 0) {
       const prevKey = this.stageKeys[index - 1];
@@ -234,8 +236,6 @@ export class LoadingController implements LoadingControllerLike {
       this.ceiling = nextCeiling;
     }
     this.showSub = stage === "packages";
-    this.resetWatchdog();
-    if (!this.stagesEnabled) return;
     if (this.statusEl) {
       this.statusEl.textContent = this.messages[stage] ?? stage;
     }
@@ -261,6 +261,9 @@ export class LoadingController implements LoadingControllerLike {
     if (this.substatusEl) {
       this.substatusEl.textContent = message;
       this.substatusEl.removeAttribute("aria-hidden");
+    }
+    if (this.timeoutEl && this.reloadEl && this.timeoutEl.contains(this.reloadEl)) {
+      this.timeoutEl.hidden = false;
     }
   }
 

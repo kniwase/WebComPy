@@ -160,4 +160,63 @@ describe("LoadingController", () => {
     expect(raf).not.toHaveBeenCalled();
     ctrl.dispose();
   });
+
+  it("does not jump progress bar or change ceiling when stages is false", () => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    const ctrl = new LoadingController({
+      doc: document,
+      win: window,
+      manifest: { stages: false, timeout_seconds: 10 },
+    });
+    const bar = document.querySelector("[data-wc-bar]") as HTMLElement;
+    const status = document.querySelector("[data-wc-status]") as HTMLElement;
+    const sub = document.querySelector("[data-wc-substatus]") as HTMLElement;
+
+    bar.style.removeProperty("--wc-progress");
+    ctrl.setStage("runtime_download");
+    ctrl.setStage("packages");
+    ctrl.setSub("should stay ignored");
+    ctrl.setStage("runtime_ready");
+
+    expect(bar.style.getPropertyValue("--wc-progress")).toBe("");
+    expect(status.textContent).toBe("");
+    expect(sub.textContent).toBe("");
+    expect(raf).toHaveBeenCalled();
+    ctrl.dispose();
+  });
+
+  it("showError unhides [data-wc-timeout] when it contains [data-wc-reload]", () => {
+    const ctrl = new LoadingController({
+      doc: document,
+      win: window,
+      manifest: { stages: true, timeout_seconds: 10 },
+    });
+    const timeoutEl = document.querySelector("[data-wc-timeout]") as HTMLElement;
+    expect(timeoutEl.hidden).toBe(true);
+
+    ctrl.showError("Fatal boot error");
+    expect(timeoutEl.hidden).toBe(false);
+    ctrl.dispose();
+  });
+
+  it("disposes reload click listener when data-wc-complete is set", async () => {
+    const reload = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: { reload },
+      configurable: true,
+    });
+    const ctrl = new LoadingController({
+      doc: document,
+      win: window,
+      manifest: { stages: true },
+    });
+    const root = document.getElementById("webcompy-loading") as HTMLElement;
+    const btn = document.querySelector("[data-wc-reload]") as HTMLButtonElement;
+
+    root.setAttribute("data-wc-complete", "true");
+    await Promise.resolve();
+    btn.click();
+    expect(reload).not.toHaveBeenCalled();
+    ctrl.dispose();
+  });
 });

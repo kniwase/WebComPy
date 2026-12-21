@@ -1,28 +1,28 @@
-const h = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
-function w(e) {
+const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
+function y(e) {
   return e.endsWith("/") ? e : `${e}/`;
 }
-function g(e) {
+function h(e) {
   const t = e.replace(/\\/g, "/"), r = t.lastIndexOf("/");
   return r <= 0 ? "/" : t.slice(0, r);
 }
-function P(e) {
+function g(e) {
   return (e.split(/[?#]/, 1)[0] ?? e).toLowerCase().endsWith(".zip");
 }
-async function m(e, t) {
-  const n = h.exec(e)?.[1]?.toLowerCase();
+async function w(e, t) {
+  const n = m.exec(e)?.[1]?.toLowerCase();
   if (n && t && Object.prototype.hasOwnProperty.call(t, n)) {
-    const d = t[n];
-    if (d)
-      return d(e);
+    const c = t[n];
+    if (c)
+      return c(e);
   }
   const o = await fetch(e);
   if (!o.ok)
     throw new Error(`Failed to fetch asset '${e}': HTTP ${o.status}`);
   return o.arrayBuffer();
 }
-async function k(e) {
-  const t = `${w(e)}pyodide.mjs`, r = await import(
+async function P(e) {
+  const t = `${y(e)}pyodide.mjs`, r = await import(
     /* @vite-ignore */
     t
   );
@@ -30,7 +30,7 @@ async function k(e) {
     throw new Error(`Pyodide module '${t}' does not export loadPyodide()`);
   return { loadPyodide: r.loadPyodide };
 }
-async function b(e, t, r) {
+async function k(e, t, r) {
   if (t.length === 0) return;
   try {
     await e.loadPackage(t);
@@ -54,35 +54,35 @@ async function b(e, t, r) {
     await o.install(n);
   }
 }
-async function M(e) {
-  const { config: t, resolvers: r, onStage: n, onSub: o } = e, d = e.importPyodideModule ?? k, p = Object.entries(t.files ?? {});
+async function b(e) {
+  const { config: t, resolvers: r, onStage: n, onSub: o } = e, c = e.importPyodideModule ?? P, p = Object.entries(t.files ?? {});
   n?.("runtime_download");
-  const [a, l] = await Promise.all([
-    d(t.index_url),
+  const a = {
+    indexURL: y(t.index_url)
+  };
+  t.lockfile_url !== void 0 && (a.lockFileURL = t.lockfile_url);
+  const [s, l] = await Promise.all([
+    c(t.index_url).then((i) => i.loadPyodide(a)),
     Promise.all(
       p.map(async ([i, u]) => ({
         source: i,
         dest: u,
-        buffer: await m(i, r)
+        buffer: await w(i, r)
       }))
     )
-  ]), c = {
-    indexURL: w(t.index_url)
-  };
-  t.lockfile_url !== void 0 && (c.lockFileURL = t.lockfile_url);
-  const s = await a.loadPyodide(c);
+  ]);
   for (const i of l)
-    if (P(i.source))
+    if (g(i.source))
       s.unpackArchive(i.buffer, "zip", { extractDir: i.dest });
     else {
-      const u = g(i.dest);
+      const u = h(i.dest);
       u && s.FS.mkdirTree(u), s.FS.writeFile(i.dest, new Uint8Array(i.buffer));
     }
-  const f = t.packages ?? [];
-  f.length > 0 && (n?.("packages"), await b(s, f, o));
-  const y = e.sysPathPrepend ?? [];
-  if (y.length > 0) {
-    const i = JSON.stringify(y);
+  const d = t.packages ?? [];
+  d.length > 0 && (n?.("packages"), await k(s, d, o));
+  const f = e.sysPathPrepend ?? [];
+  if (f.length > 0) {
+    const i = JSON.stringify(f);
     await s.runPythonAsync(
       `import sys
 for _p in reversed(${i}):
@@ -98,7 +98,7 @@ function S(e) {
   const t = e;
   return t.type === "wc_worker_boot" && typeof t.role == "string" && typeof t.name == "string" && typeof t.pyodide == "object" && t.pyodide !== null;
 }
-function E(e, t) {
+function M(e, t) {
   return t instanceof Error ? {
     type: "wc_error",
     phase: e,
@@ -111,7 +111,7 @@ function E(e, t) {
   };
 }
 function _(e, t, r, n) {
-  const o = E(r, n);
+  const o = M(r, n);
   if (t)
     try {
       t.postMessage(o);
@@ -120,7 +120,7 @@ function _(e, t, r, n) {
     }
   e.postMessage(o);
 }
-function x(e) {
+function E(e) {
   if (typeof e.FS.analyzePath == "function")
     try {
       return e.FS.analyzePath("./_wc_worker_deps").exists;
@@ -129,48 +129,48 @@ function x(e) {
     }
   return !1;
 }
-function v(e) {
+function x(e) {
   const { scope: t } = e;
   let r = !1, n = null;
-  t.onmessage = (d) => {
-    if (r || !S(d.data))
+  t.onmessage = (c) => {
+    if (r || !S(c.data))
       return;
-    const p = d.ports?.[0];
+    const p = c.ports?.[0];
     if (!p) {
       _(t, null, "boot", new Error("Missing transferred controlPort"));
       return;
     }
     r = !0, n = p;
-    const a = d.data;
+    const a = c.data;
     globalThis.__webcompy_worker_host__ = {
       controlPort: p,
       role: a.role,
       name: a.name
     }, (async () => {
-      let l = "pyodide_load";
+      let s = "pyodide_load";
       try {
-        const c = await M({
+        const l = await b({
           config: a.pyodide,
           ...e.importPyodideModule !== void 0 ? { importPyodideModule: e.importPyodideModule } : {},
           ...e.resolvers !== void 0 ? { resolvers: e.resolvers } : {}
         });
-        if (x(c) && (l = "worker_deps", await c.runPythonAsync(
+        if (E(l) && (s = "worker_deps", await l.runPythonAsync(
           `import os, sys
 _wc_deps = os.path.abspath('./_wc_worker_deps')
 if os.path.isdir(_wc_deps) and _wc_deps not in sys.path:
     sys.path.insert(0, _wc_deps)
 `
         )), a.script_url) {
-          l = "worker_script_fetch";
-          const s = await m(a.script_url, e.resolvers), f = new TextDecoder("utf-8").decode(s);
-          l = "worker_script_exec", await c.runPythonAsync(f);
+          s = "worker_script_fetch";
+          const d = await w(a.script_url, e.resolvers), f = new TextDecoder("utf-8").decode(d);
+          s = "worker_script_exec", await l.runPythonAsync(f);
         }
         if (a.entrypoint) {
-          l = "worker_entrypoint";
-          const s = JSON.stringify(a.entrypoint);
-          await c.runPythonAsync(
+          s = "worker_entrypoint";
+          const d = JSON.stringify(a.entrypoint);
+          await l.runPythonAsync(
             `import importlib
-_wc_ep = ${s}
+_wc_ep = ${d}
 if ":" in _wc_ep:
     _wc_mod_name, _wc_attr = _wc_ep.split(":", 1)
     _wc_mod = importlib.import_module(_wc_mod_name)
@@ -181,15 +181,15 @@ else:
 `
           );
         }
-      } catch (c) {
-        _(t, n, l, c);
+      } catch (l) {
+        _(t, n, s, l);
       }
     })();
   };
   const o = { type: "wc_worker_alive" };
   t.postMessage(o);
 }
-function A(e) {
+function v(e) {
   return typeof WorkerGlobalScope < "u" && e instanceof WorkerGlobalScope && "postMessage" in e && typeof e.postMessage == "function";
 }
-typeof self < "u" && A(self) && v({ scope: self });
+typeof self < "u" && v(self) && x({ scope: self });

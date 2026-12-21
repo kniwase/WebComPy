@@ -737,7 +737,7 @@ jobs:
           [ "$TYPECHECK_STATUS" != "success" ] && ALL_PASSED=false
           [ "$GENERATE_STATUS" != "success" ] && ALL_PASSED=false
           [ "$TEST_STATUS" != "success" ] && ALL_PASSED=false
-          [ "$RUNTIME_STATUS" = "failure" ] && ALL_PASSED=false
+          [ "$RUNTIME_STATUS" != "success" ] && [ "$RUNTIME_STATUS" != "skipped" ] && ALL_PASSED=false
           [ "$E2E_STATUS" != "success" ] && ALL_PASSED=false
 
           if [ "$ALL_PASSED" = true ]; then

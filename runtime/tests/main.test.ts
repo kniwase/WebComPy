@@ -88,4 +88,28 @@ describe("bootstrapMain", () => {
     expect(sub.hasAttribute("aria-hidden")).toBe(false);
     expect(consoleErr).toHaveBeenCalled();
   });
+
+  it("initializes LoadingController even when manifest.loading.dormant is true", async () => {
+    renderManifest({
+      v: 2,
+      app: { selector: "#webcompy-app", module: "my_app", attr: "app" },
+      pyodide: { index_url: "https://cdn.example/pyodide/" },
+      loading: { stages: true, dormant: true, timeout_seconds: 10 },
+    });
+    const consoleErr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await bootstrapMain({
+      doc: document,
+      win: window,
+      importPyodideModule: async () => {
+        throw new Error("boot failed");
+      },
+    });
+
+    expect(result).toBeNull();
+    const sub = document.querySelector("[data-wc-substatus]") as HTMLElement;
+    expect(sub.textContent).toBe("boot failed");
+    expect(sub.hasAttribute("aria-hidden")).toBe(false);
+    expect(consoleErr).toHaveBeenCalled();
+  });
 });

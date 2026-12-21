@@ -118,6 +118,39 @@ describe("loadAsset and loadPyodideRuntime", () => {
     fetchSpy.mockRestore();
   });
 
+  it("starts loadPyodide before pending asset fetch completes", async () => {
+    const fake = createFakePyodide();
+    let resolveFetch: (() => void) | undefined;
+    let loadPyodideStarted = false;
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = () => resolve(new Response(new Uint8Array([1, 2]), { status: 200 }));
+        }),
+    );
+
+    const promise = loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide/",
+        files: { "https://cdn.example/slow.zip": "/app" },
+      },
+      importPyodideModule: async () => ({
+        loadPyodide: async () => {
+          loadPyodideStarted = true;
+          return fake.instance;
+        },
+      }),
+    });
+
+    await vi.waitFor(() => {
+      expect(loadPyodideStarted).toBe(true);
+    });
+    resolveFetch?.();
+    await promise;
+    fetchSpy.mockRestore();
+  });
+
   it("falls back to micropip only for unresolved packages", async () => {
     const fake = createFakePyodide({ failPackages: ["custom-pkg"] });
     const subs: string[] = [];

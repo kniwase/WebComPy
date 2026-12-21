@@ -99,7 +99,7 @@ export async function bootstrapMain(
 
   try {
     const manifest = parseWcManifest(doc);
-    if (manifest.loading && manifest.loading.dormant !== true) {
+    if (manifest.loading) {
       loading = new LoadingController({
         doc,
         win,

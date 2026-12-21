@@ -106,8 +106,14 @@ export async function loadPyodideRuntime(
   const fileEntries = Object.entries(config.files ?? {});
 
   onStage?.("runtime_download");
-  const [pyodideModule, fetchedFiles] = await Promise.all([
-    importMod(config.index_url),
+  const loadOptions: { indexURL: string; lockFileURL?: string } = {
+    indexURL: ensureTrailingSlash(config.index_url),
+  };
+  if (config.lockfile_url !== undefined) {
+    loadOptions.lockFileURL = config.lockfile_url;
+  }
+  const [pyodide, fetchedFiles] = await Promise.all([
+    importMod(config.index_url).then((mod) => mod.loadPyodide(loadOptions)),
     Promise.all(
       fileEntries.map(async ([source, dest]) => ({
         source,
@@ -116,14 +122,6 @@ export async function loadPyodideRuntime(
       })),
     ),
   ]);
-
-  const loadOptions: { indexURL: string; lockFileURL?: string } = {
-    indexURL: ensureTrailingSlash(config.index_url),
-  };
-  if (config.lockfile_url !== undefined) {
-    loadOptions.lockFileURL = config.lockfile_url;
-  }
-  const pyodide = await pyodideModule.loadPyodide(loadOptions);
 
   for (const file of fetchedFiles) {
     if (isZipSource(file.source)) {
