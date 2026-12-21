@@ -292,6 +292,45 @@ class TestPrebuiltAssetAndStaticRoutes:
         assert r_override.headers["cache-control"] == "no-cache"
         assert r_missing_disk.status_code == 404
 
+    @pytest.mark.asyncio
+    async def test_js_runtime_served_from_public_and_falls_back_to_package_data(self, tmp_path: Path) -> None:
+        from webcompy_server._runtime_assets import RUNTIME_CACHE_CONTROL, load_runtime_manifest
+
+        custom_name = "main.deadbeef.js"
+        prebuilt_custom = _write_prebuilt_tree(
+            tmp_path / "prebuilt-custom",
+            manifest_overrides={"js_runtime_files": {"main.js": custom_name}},
+            files={f"_webcompy-runtime/{custom_name}": b"/*custom-runtime*/"},
+        )
+        asgi_custom = create_prebuilt_asgi_app(_build_demo_app(), prebuilt_custom)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=asgi_custom),
+            base_url="http://testserver",
+        ) as client:
+            r_ok = await client.get(f"/_webcompy-runtime/{custom_name}")
+            r_miss = await client.get("/_webcompy-runtime/main.00000000.js")
+
+        assert r_ok.status_code == 200
+        assert r_ok.content == b"/*custom-runtime*/"
+        assert r_ok.headers["cache-control"] == RUNTIME_CACHE_CONTROL
+        assert r_ok.headers["content-type"].startswith("text/javascript")
+        assert r_miss.status_code == 404
+
+        bundled_main = load_runtime_manifest()["main.js"]
+        prebuilt_fallback = _write_prebuilt_tree(tmp_path / "prebuilt-fallback")
+        asgi_fallback = create_prebuilt_asgi_app(_build_demo_app(), prebuilt_fallback)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=asgi_fallback),
+            base_url="http://testserver",
+        ) as client:
+            r_fb = await client.get(f"/_webcompy-runtime/{bundled_main}")
+            r_fb_miss = await client.get("/_webcompy-runtime/unknown.12345678.js")
+
+        assert r_fb.status_code == 200
+        assert r_fb.headers["cache-control"] == RUNTIME_CACHE_CONTROL
+        assert r_fb.headers["content-type"].startswith("text/javascript")
+        assert r_fb_miss.status_code == 404
+
 
 class TestHybridPrerenderAndSsrDisabled:
     @pytest.mark.asyncio

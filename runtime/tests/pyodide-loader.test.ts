@@ -1,0 +1,173 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadAsset, loadPyodideRuntime } from "../src/core/pyodide-loader";
+import type { PyodideInstance } from "../src/core/types";
+
+function createFakePyodide(options?: { failPackages?: readonly string[] }): {
+  instance: PyodideInstance;
+  loadPackage: ReturnType<typeof vi.fn>;
+  unpackArchive: ReturnType<typeof vi.fn>;
+  mkdirTree: ReturnType<typeof vi.fn>;
+  writeFile: ReturnType<typeof vi.fn>;
+  runPythonAsync: ReturnType<typeof vi.fn>;
+  micropipInstall: ReturnType<typeof vi.fn>;
+} {
+  const failSet = new Set(options?.failPackages ?? []);
+  const micropipInstall = vi.fn().mockResolvedValue(undefined);
+  const loadPackage = vi.fn(async (pkgs: string | readonly string[]) => {
+    if (pkgs === "micropip") return undefined;
+    const list = typeof pkgs === "string" ? [pkgs] : pkgs;
+    for (const p of list) {
+      if (failSet.has(p)) {
+        throw new Error(`Unknown package ${p}`);
+      }
+    }
+    return undefined;
+  });
+  const unpackArchive = vi.fn();
+  const mkdirTree = vi.fn();
+  const writeFile = vi.fn();
+  const runPythonAsync = vi.fn().mockResolvedValue(undefined);
+  const pyimport = vi.fn((name: string) => {
+    if (name === "micropip") return { install: micropipInstall };
+    throw new Error(`Unexpected pyimport ${name}`);
+  });
+  return {
+    instance: {
+      FS: { mkdirTree, writeFile },
+      unpackArchive,
+      loadPackage,
+      runPythonAsync,
+      pyimport,
+    },
+    loadPackage,
+    unpackArchive,
+    mkdirTree,
+    writeFile,
+    runPythonAsync,
+    micropipInstall,
+  };
+}
+
+describe("loadAsset and loadPyodideRuntime", () => {
+  it("supports custom scheme resolvers and fetch fallback", async () => {
+    const inlineBuf = new Uint8Array([1, 2, 3]).buffer;
+    const res = await loadAsset("inline:abc", {
+      inline: async () => inlineBuf,
+    });
+    expect(res).toBe(inlineBuf);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(new Uint8Array([4, 5]), { status: 200 }));
+    const fetched = await loadAsset("https://example.com/file.bin");
+    expect(new Uint8Array(fetched)).toEqual(new Uint8Array([4, 5]));
+    expect(fetchSpy).toHaveBeenCalledWith("https://example.com/file.bin");
+  });
+
+  it("fetches files in parallel, mounts zip and single file, skips micropip, and prepends sys.path", async () => {
+    const events: string[] = [];
+    const fake = createFakePyodide();
+    const importMod = vi.fn(async () => {
+      events.push("import-start");
+      await Promise.resolve();
+      events.push("import-done");
+      return {
+        loadPyodide: vi.fn(async () => {
+          events.push("loadPyodide");
+          return fake.instance;
+        }),
+      };
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      events.push(`fetch:${url}`);
+      return new Response(new Uint8Array([9, 8, 7]), { status: 200 });
+    });
+
+    const stages: string[] = [];
+    await loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide",
+        lockfile_url: "https://cdn.example/lock.json",
+        packages: ["numpy"],
+        files: {
+          "https://cdn.example/app.zip": "/app",
+          "https://cdn.example/cfg/settings.toml": "/app/cfg/settings.toml",
+        },
+      },
+      sysPathPrepend: ["/app", "/fw"],
+      importPyodideModule: importMod,
+      onStage: (stage) => stages.push(stage),
+    });
+
+    expect(events.slice(0, 3)).toEqual([
+      "import-start",
+      "fetch:https://cdn.example/app.zip",
+      "fetch:https://cdn.example/cfg/settings.toml",
+    ]);
+    expect(fake.unpackArchive).toHaveBeenCalledWith(expect.any(ArrayBuffer), "zip", {
+      extractDir: "/app",
+    });
+    expect(fake.mkdirTree).toHaveBeenCalledWith("/app/cfg");
+    expect(fake.writeFile).toHaveBeenCalledWith("/app/cfg/settings.toml", expect.any(Uint8Array));
+    expect(fake.loadPackage).toHaveBeenCalledWith(["numpy"]);
+    expect(fake.loadPackage).not.toHaveBeenCalledWith("micropip");
+    expect(fake.micropipInstall).not.toHaveBeenCalled();
+    expect(fake.runPythonAsync).toHaveBeenCalledWith(expect.stringContaining('["/app","/fw"]'));
+    expect(stages).toEqual(["runtime_download", "packages", "runtime_ready"]);
+    fetchSpy.mockRestore();
+  });
+
+  it("starts loadPyodide before pending asset fetch completes", async () => {
+    const fake = createFakePyodide();
+    let resolveFetch: (() => void) | undefined;
+    let loadPyodideStarted = false;
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = () => resolve(new Response(new Uint8Array([1, 2]), { status: 200 }));
+        }),
+    );
+
+    const promise = loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide/",
+        files: { "https://cdn.example/slow.zip": "/app" },
+      },
+      importPyodideModule: async () => ({
+        loadPyodide: async () => {
+          loadPyodideStarted = true;
+          return fake.instance;
+        },
+      }),
+    });
+
+    await vi.waitFor(() => {
+      expect(loadPyodideStarted).toBe(true);
+    });
+    resolveFetch?.();
+    await promise;
+    fetchSpy.mockRestore();
+  });
+
+  it("falls back to micropip only for unresolved packages", async () => {
+    const fake = createFakePyodide({ failPackages: ["custom-pkg"] });
+    const subs: string[] = [];
+
+    await loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide/",
+        packages: ["numpy", "custom-pkg"],
+      },
+      importPyodideModule: async () => ({
+        loadPyodide: async () => fake.instance,
+      }),
+      onSub: (text) => subs.push(text),
+    });
+
+    expect(fake.loadPackage).toHaveBeenCalledWith("micropip");
+    expect(fake.micropipInstall).toHaveBeenCalledWith(["custom-pkg"]);
+    expect(subs).toEqual(["numpy", "custom-pkg"]);
+  });
+});

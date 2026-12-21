@@ -39,6 +39,7 @@ from webcompy_server._prebuild import (
     PrebuildManifest,
     PrebuildStaticRouteMeta,
 )
+from webcompy_server._runtime_assets import load_runtime_manifest
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
@@ -443,6 +444,11 @@ def _emit_python_manifest(
                 if manifest.worker_dep_archives
                 else []
             ),
+            *(
+                [f"    js_runtime_files={_format_str_dict(manifest.js_runtime_files)},"]
+                if manifest.js_runtime_files
+                else []
+            ),
             f"    embedded_resources={_format_embedded_resources(embedded)},",
             ")",
             "",
@@ -623,6 +629,7 @@ def prebuild_app(
             worker_scripts=dict(artifacts.worker_script_map) if artifacts.worker_script_map else {},
             worker_packages={k: tuple(v) for k, v in (artifacts.worker_packages or {}).items()},
             worker_dep_archives=dict(artifacts.worker_dep_archives) if artifacts.worker_dep_archives else {},
+            js_runtime_files=dict(load_runtime_manifest()),
         )
         (staging_dir / PREBUILD_MANIFEST_FILENAME).write_text(
             json.dumps(manifest.to_dict(), indent=2) + "\n",

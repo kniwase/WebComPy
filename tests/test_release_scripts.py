@@ -354,7 +354,12 @@ def _build_synthetic_dists(
     break_pin: bool = False,
     break_sdist_pin: bool = False,
     drop_py_typed: bool = False,
+    break_runtime_hash: bool = False,
+    add_runtime_map: bool = False,
 ) -> None:
+    import hashlib
+    import json
+
     pkgs = {
         "webcompy": ("webcompy", [f"webcompy-cli=={version}; extra == 'cli'"]),
         "webcompy-server": ("webcompy_server", [f"webcompy=={version}", "starlette"]),
@@ -414,6 +419,23 @@ def _build_synthetic_dists(
                 zf.writestr("webcompy/ui/_styles/tokens.css", ":root {}")
                 zf.writestr("webcompy/ports/_browser/_raw.pyi", "")
                 zf.writestr("webcompy/plugin/__init__.pyi", "")
+            if dist_name == "webcompy-server":
+                bundles = {
+                    "main.js": b"export const main = 1;\n",
+                    "pre-paint.js": b"(function(){})();\n",
+                    "worker-entry.js": b"export const worker = 1;\n",
+                }
+                manifest: dict[str, str] = {}
+                for logical, content in bundles.items():
+                    zf.writestr(f"webcompy_server/_runtime/{logical}", content)
+                    digest = hashlib.sha256(content).hexdigest()[:8]
+                    if break_runtime_hash and logical == "main.js":
+                        digest = "00000000"
+                    stem = logical.removesuffix(".js")
+                    manifest[logical] = f"{stem}.{digest}.js"
+                zf.writestr("webcompy_server/_runtime/manifest.json", json.dumps(manifest, indent=2) + "\n")
+                if add_runtime_map:
+                    zf.writestr("webcompy_server/_runtime/main.js.map", "{}")
 
         sdist_path = pkg_dir / f"{dist_norm}-{version}.tar.gz"
         prefix = f"{dist_norm}-{version}"
@@ -449,3 +471,13 @@ class TestVerifyBuiltDistributions:
         _build_synthetic_dists(tmp_path, "0.0.14", break_sdist_pin=True)
         _, errors = verify_dists.verify_archives(tmp_path, "0.0.14")
         assert any("webcompy_cli-0.0.14.tar.gz" in err and "Requires-Dist" in err for err in errors)
+
+    def test_detects_runtime_bundle_hash_mismatch(self, verify_dists: ModuleType, tmp_path: Path) -> None:
+        _build_synthetic_dists(tmp_path, "0.0.14", break_runtime_hash=True)
+        _, errors = verify_dists.verify_archives(tmp_path, "0.0.14")
+        assert any("main.js" in err and ("stale" in err or "hash" in err) for err in errors)
+
+    def test_detects_runtime_source_map_in_wheel(self, verify_dists: ModuleType, tmp_path: Path) -> None:
+        _build_synthetic_dists(tmp_path, "0.0.14", add_runtime_map=True)
+        _, errors = verify_dists.verify_archives(tmp_path, "0.0.14")
+        assert any(".js.map" in err for err in errors)

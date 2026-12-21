@@ -165,3 +165,8 @@ webcompy-lock.json
 
 # Dual-run / sweep artifacts
 /artifacts/
+
+# TypeScript runtime build/deps
+runtime/node_modules/
+runtime/dist/
+

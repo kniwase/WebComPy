@@ -33,6 +33,12 @@ from webcompy_server._prebuild import (
     load_prebuild_manifest,
     validate_prebuild_manifest,
 )
+from webcompy_server._runtime_assets import (
+    RUNTIME_CACHE_CONTROL,
+    RUNTIME_MEDIA_TYPE,
+    RUNTIME_URL_PREFIX,
+    read_runtime_file,
+)
 from webcompy_server._static_route import StaticRoute
 from webcompy_server.ports._resource import InMemoryServerResourcePort, ServerResourcePort
 
@@ -634,6 +640,33 @@ def _build_prebuilt_asset_routes(
         asset_routes.append(Route("/_webcompy-worker/{filename:path}", send_worker_script))
         if base_url_stripped:
             asset_routes.append(Route(f"{base_url_stripped}/_webcompy-worker/{{filename:path}}", send_worker_script))
+
+    allowed_js_runtime = frozenset(manifest.js_runtime_files.values())
+
+    async def send_js_runtime(request: Request) -> Response:
+        filename = str(request.path_params.get("filename", ""))
+        if allowed_js_runtime:
+            if filename not in allowed_js_runtime:
+                raise HTTPException(404)
+            runtime_path = public_dir / RUNTIME_URL_PREFIX / filename
+            return _file_response(
+                runtime_path,
+                media_type=RUNTIME_MEDIA_TYPE,
+                headers={"Cache-Control": RUNTIME_CACHE_CONTROL},
+            )
+        try:
+            content = read_runtime_file(filename)
+        except KeyError:
+            raise HTTPException(404) from None
+        return Response(
+            content,
+            media_type=RUNTIME_MEDIA_TYPE,
+            headers={"Cache-Control": RUNTIME_CACHE_CONTROL},
+        )
+
+    asset_routes.append(Route(f"/{RUNTIME_URL_PREFIX}/{{filename:path}}", send_js_runtime))
+    if base_url_stripped:
+        asset_routes.append(Route(f"{base_url_stripped}/{RUNTIME_URL_PREFIX}/{{filename:path}}", send_js_runtime))
 
     resource_root = public_dir / "_webcompy-resource"
     allow_list = frozenset(manifest.resource_allow_list)

@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import email.parser
+import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -55,7 +57,11 @@ def _check_internal_requires(dist_name: str, requires: list[str], expected_versi
 
 
 def verify_archives(dist_dir: Path, expected_version: str) -> tuple[list[Path], list[str]]:
-    """Inspect wheel and sdist archives for all four distributions.
+    """Inspect wheel and sdist archives for all six distributions.
+
+    Checks metadata, lockstep internal pins, license/README/``py.typed``, core
+    assets, and ``webcompy-server`` TypeScript runtime bundles (manifest
+    existence, SHA-256 checksum parity, and absence of ``.js.map`` files).
 
     Args:
         dist_dir: Directory containing per-package subdirectories ``<dist>/``.
@@ -102,6 +108,51 @@ def verify_archives(dist_dir: Path, expected_version: str) -> tuple[list[Path], 
                 for req_path in required_core:
                     if req_path not in names:
                         errors.append(f"{wheel_path.name}: missing required core asset {req_path}")
+            if dist_name == "webcompy-server":
+                for name in names:
+                    if name.endswith(".js.map"):
+                        errors.append(f"{wheel_path.name}: forbidden source map {name} found in wheel")
+                required_runtime = ("main.js", "pre-paint.js", "worker-entry.js")
+                manifest_entry = "webcompy_server/_runtime/manifest.json"
+                if manifest_entry not in names:
+                    errors.append(f"{wheel_path.name}: missing required runtime asset {manifest_entry}")
+                for logical in required_runtime:
+                    entry_path = f"webcompy_server/_runtime/{logical}"
+                    if entry_path not in names:
+                        errors.append(f"{wheel_path.name}: missing required runtime asset {entry_path}")
+                if manifest_entry in names:
+                    try:
+                        manifest = json.loads(zf.read(manifest_entry).decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        errors.append(f"{wheel_path.name}: invalid {manifest_entry}: {exc}")
+                    else:
+                        if not isinstance(manifest, dict):
+                            errors.append(f"{wheel_path.name}: {manifest_entry} must be a JSON object")
+                        else:
+                            for logical in required_runtime:
+                                if logical not in manifest:
+                                    errors.append(f"{wheel_path.name}: {manifest_entry} missing entry {logical!r}")
+                            for logical, hashed in manifest.items():
+                                if not isinstance(logical, str) or not isinstance(hashed, str):
+                                    errors.append(
+                                        f"{wheel_path.name}: {manifest_entry} entries must map strings to strings"
+                                    )
+                                    continue
+                                entry_path = f"webcompy_server/_runtime/{logical}"
+                                if entry_path not in names:
+                                    errors.append(
+                                        f"{wheel_path.name}: {manifest_entry} references missing {entry_path}"
+                                    )
+                                    continue
+                                data = zf.read(entry_path)
+                                digest = hashlib.sha256(data).hexdigest()[:8]
+                                stem = logical.removesuffix(".js")
+                                expected_hashed = f"{stem}.{digest}.js"
+                                if hashed != expected_hashed:
+                                    errors.append(
+                                        f"{wheel_path.name}: runtime bundle {logical} is stale "
+                                        f"(manifest has {hashed!r}, computed sha256 hash expects {expected_hashed!r})"
+                                    )
             meta_entries = [name for name in names if name.endswith(".dist-info/METADATA")]
             if len(meta_entries) != 1:
                 errors.append(f"{wheel_path.name}: expected 1 METADATA entry, found {len(meta_entries)}")
@@ -119,6 +170,10 @@ def verify_archives(dist_dir: Path, expected_version: str) -> tuple[list[Path], 
 
         with tarfile.open(sdist_path, "r:gz") as tf:
             names = tf.getnames()
+            if dist_name == "webcompy-server":
+                for name in names:
+                    if name.endswith(".js.map"):
+                        errors.append(f"{sdist_path.name}: forbidden source map {name} found in sdist")
             if not any(name.endswith("/README.md") for name in names):
                 errors.append(f"{sdist_path.name}: missing README.md")
             if not any(name.endswith("/LICENSE") for name in names):
