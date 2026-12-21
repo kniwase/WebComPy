@@ -19,6 +19,7 @@ from webcompy_cli._pwa import (
 from webcompy_cli._secret_guard import assert_no_forbidden_secrets, scan_paths_for_secrets
 from webcompy_cli._static_files import get_static_files
 from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest, read_runtime_file
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
@@ -139,6 +140,14 @@ def materialize_build_assets(
         (framework_ui_dir / filename).write_bytes(content)
     if verbose:
         print(framework_ui_dir)
+
+    js_runtime_dir = out_dir / RUNTIME_URL_PREFIX
+    js_runtime_dir.mkdir(exist_ok=True)
+    for _logical_name, hashed_name in sorted(load_runtime_manifest().items()):
+        dst = js_runtime_dir / hashed_name
+        dst.write_bytes(read_runtime_file(hashed_name))
+        if verbose:
+            print(dst)
 
 
 def write_pwa_outputs(

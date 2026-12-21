@@ -49,6 +49,12 @@ from webcompy_server._asgi import (
 )
 from webcompy_server._html import PYSCRIPT_VERSION, generate_html, get_runtime_asset_prefix
 from webcompy_server._prebuild import load_prebuild_manifest
+from webcompy_server._runtime_assets import (
+    RUNTIME_CACHE_CONTROL,
+    RUNTIME_MEDIA_TYPE,
+    RUNTIME_URL_PREFIX,
+    read_runtime_file,
+)
 
 _DEV_SERVER_ARGS_ENV = "_WEBCOMPY_DEV_SERVER_ARGS"
 _logger = logging.getLogger(__name__)
@@ -332,6 +338,24 @@ def create_asgi_app(
                 Route(f"{static_url_prefix}/_webcompy-worker/{{filename:path}}", send_worker_script)
             )
 
+    async def send_js_runtime(request: Request) -> Response:
+        filename = str(request.path_params.get("filename", ""))
+        try:
+            content = read_runtime_file(filename)
+        except KeyError:
+            raise HTTPException(404) from None
+        return Response(
+            content,
+            media_type=RUNTIME_MEDIA_TYPE,
+            headers={"Cache-Control": RUNTIME_CACHE_CONTROL},
+        )
+
+    js_runtime_routes: list[Route] = [
+        Route(f"/{RUNTIME_URL_PREFIX}/{{filename:path}}", send_js_runtime),
+    ]
+    if static_url_prefix:
+        js_runtime_routes.append(Route(f"{static_url_prefix}/{RUNTIME_URL_PREFIX}/{{filename:path}}", send_js_runtime))
+
     pwa_enabled = build_config.pwa.enabled
     pwa_routes: list[Route] = []
     if pwa_enabled:
@@ -419,6 +443,7 @@ def create_asgi_app(
             *wasm_asset_routes,
             *runtime_asset_routes,
             *framework_ui_routes,
+            *js_runtime_routes,
             *worker_script_routes,
             *resource_routes,
             *pwa_routes,

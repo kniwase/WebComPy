@@ -4,6 +4,7 @@ import json
 import logging
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -330,3 +331,55 @@ def test_prebuild_manifest_rejects_non_empty_retired_hybrid_fields(field_name: s
 def test_prebuild_manifest_accepts_pyodide_and_omitted_runtime_mode(legacy_fields: dict[str, object]) -> None:
     manifest = PrebuildManifest.from_dict(_sample_manifest_dict(**legacy_fields))
     assert manifest.schema_version == 1
+
+
+def test_prebuild_manifest_js_runtime_files_default_roundtrip_and_validation(tmp_path: Path) -> None:
+    base = PrebuildManifest.from_dict(_sample_manifest_dict())
+    assert base.schema_version == 1
+    assert isinstance(base.js_runtime_files, MappingProxyType)
+    assert dict(base.js_runtime_files) == {}
+    assert "js_runtime_files" not in base.to_dict()
+
+    mapping = {
+        "main.js": "main.1234abcd.js",
+        "pre-paint.js": "pre-paint.5678ef90.js",
+    }
+    manifest = PrebuildManifest.from_dict(
+        _sample_manifest_dict(js_runtime_files=mapping),
+        prebuilt_dir=tmp_path,
+    )
+    assert dict(manifest.js_runtime_files) == mapping
+    assert isinstance(manifest.js_runtime_files, MappingProxyType)
+    assert manifest.to_dict()["js_runtime_files"] == mapping
+    with pytest.raises(TypeError):
+        manifest.js_runtime_files["x.js"] = "x.11111111.js"  # type: ignore[index]
+
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / manifest.wheel_filename).write_bytes(b"whl")
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuilt JS runtime bundle not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    rt_dir = tmp_path / "public" / "_webcompy-runtime"
+    rt_dir.mkdir(parents=True)
+    for hashed in mapping.values():
+        (rt_dir / hashed).write_bytes(b"console.log(1);")
+    validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+
+@pytest.mark.parametrize(
+    "bad_js_runtime",
+    [
+        "not-a-dict",
+        {"main.js": "../escape.js"},
+        {"main.js": "sub/main.js"},
+        {"../bad.js": "main.1234abcd.js"},
+        {"main.js": "main.css"},
+        {"": "main.1234abcd.js"},
+    ],
+)
+def test_prebuild_manifest_rejects_invalid_js_runtime_files(bad_js_runtime: object) -> None:
+    with pytest.raises(WebComPyException, match=r"JS runtime|js_runtime_files"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(js_runtime_files=bad_js_runtime))

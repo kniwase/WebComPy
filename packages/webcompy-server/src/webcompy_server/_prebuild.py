@@ -153,6 +153,28 @@ def _optional_worker_dep_archives(data: Mapping[str, Any]) -> dict[str, str]:
     return validated
 
 
+def _is_safe_js_runtime_filename(filename: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.js", filename)) and ".." not in filename
+
+
+def _optional_js_runtime_files(data: Mapping[str, Any]) -> dict[str, str]:
+    if "js_runtime_files" not in data or data["js_runtime_files"] is None:
+        return {}
+    raw = data["js_runtime_files"]
+    if not isinstance(raw, Mapping):
+        raise WebComPyException("Invalid prebuild manifest: 'js_runtime_files' must be a mapping")
+    validated: dict[str, str] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not _is_safe_js_runtime_filename(key):
+            raise WebComPyException(f"Invalid prebuild manifest: JS runtime key {key!r} must be a safe '.js' filename")
+        if not isinstance(value, str) or not _is_safe_js_runtime_filename(value):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: JS runtime filename {value!r} for {key!r} must be a safe '.js' filename"
+            )
+        validated[key] = value
+    return validated
+
+
 @dataclass(frozen=True)
 class PrebuildStaticRouteMeta:
     """Serialized metadata for a materialized virtual static route.
@@ -253,6 +275,9 @@ class PrebuildManifest:
         worker_dep_archives: Optional mapping from registered worker name to
             worker dependency archive filename under
             ``public/_webcompy-app-package/``.
+        js_runtime_files: Optional mapping from logical TypeScript runtime bundle
+            filename to its content-hashed filename under
+            ``public/_webcompy-runtime/``.
         prebuilt_dir: Optional directory on disk containing ``prebuild.json`` and ``public/``.
         embedded_resources: Optional in-memory resource bytes for zero-FS deployments.
 
@@ -289,6 +314,9 @@ class PrebuildManifest:
         worker_packages: Immutable mapping from worker name to worker package names.
         worker_dep_archives: Immutable mapping from worker name to dependency archive
             filename under ``public/_webcompy-app-package/``.
+        js_runtime_files: Immutable mapping from logical TypeScript runtime bundle
+            filename to its content-hashed serving filename under
+            ``public/_webcompy-runtime/``.
         prebuilt_dir: Resolved root prebuild directory when loaded from disk, or ``None``.
         embedded_resources: Immutable mapping of embedded resource bytes, or ``None``.
 
@@ -324,6 +352,7 @@ class PrebuildManifest:
     worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     worker_packages: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
     worker_dep_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    js_runtime_files: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
 
@@ -348,6 +377,7 @@ class PrebuildManifest:
             MappingProxyType({k: tuple(v) for k, v in self.worker_packages.items()}),
         )
         object.__setattr__(self, "worker_dep_archives", MappingProxyType(dict(self.worker_dep_archives)))
+        object.__setattr__(self, "js_runtime_files", MappingProxyType(dict(self.js_runtime_files)))
         if self.embedded_resources is not None:
             object.__setattr__(self, "embedded_resources", MappingProxyType(dict(self.embedded_resources)))
 
@@ -355,9 +385,9 @@ class PrebuildManifest:
         """Serialize the manifest to a JSON-compatible dictionary.
 
         Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields
-        and omits ``worker_scripts``, ``worker_packages``, and
-        ``worker_dep_archives`` when empty to preserve compact
-        ``schema_version == 1`` compatibility.
+        and omits ``worker_scripts``, ``worker_packages``,
+        ``worker_dep_archives``, and ``js_runtime_files`` when empty to preserve
+        compact ``schema_version == 1`` compatibility.
 
         Returns:
             JSON-serializable representation conforming to ``schema_version == 1``.
@@ -400,6 +430,8 @@ class PrebuildManifest:
             result["worker_packages"] = {k: list(v) for k, v in self.worker_packages.items()}
         if self.worker_dep_archives:
             result["worker_dep_archives"] = dict(self.worker_dep_archives)
+        if self.js_runtime_files:
+            result["js_runtime_files"] = dict(self.js_runtime_files)
         return result
 
     @classmethod
@@ -506,6 +538,7 @@ class PrebuildManifest:
             worker_scripts=_optional_worker_scripts(data),
             worker_packages=_optional_worker_packages(data),
             worker_dep_archives=_optional_worker_dep_archives(data),
+            js_runtime_files=_optional_js_runtime_files(data),
             prebuilt_dir=prebuilt_dir,
             embedded_resources=embedded_resources,
         )
@@ -628,6 +661,14 @@ def validate_prebuild_manifest(
             archive_path = public_dir / "_webcompy-app-package" / archive_file
             if not archive_path.is_file():
                 raise WebComPyException(f"Prebuilt worker dependency archive not found: {archive_path}")
+        for logical_name, hashed_name in manifest.js_runtime_files.items():
+            if not _is_safe_js_runtime_filename(logical_name) or not _is_safe_js_runtime_filename(hashed_name):
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: unsafe JS runtime filename {hashed_name!r} for {logical_name!r}"
+                )
+            runtime_path = public_dir / "_webcompy-runtime" / hashed_name
+            if not runtime_path.is_file():
+                raise WebComPyException(f"Prebuilt JS runtime bundle not found: {runtime_path}")
 
     if manifest.loading_template_html is not None:
         _validate_loading_template(manifest.loading_template_html)
