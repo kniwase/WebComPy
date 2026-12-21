@@ -478,4 +478,3 @@ async def evaluate(code: str) -> str:
     )
     _console_start_index = console_buffer.length
     return payload
-
