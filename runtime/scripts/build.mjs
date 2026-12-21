@@ -70,11 +70,15 @@ async function buildEntry(entry) {
   const items = outputs[0].output;
   if (items.length !== 1) {
     const names = items.map((item) => item.fileName).join(", ");
-    throw new Error(`Expected exactly 1 bundle item for ${entry.file}, got ${items.length}: ${names}`);
+    throw new Error(
+      `Expected exactly 1 bundle item for ${entry.file}, got ${items.length}: ${names}`,
+    );
   }
   const item = items[0];
   if (item.type !== "chunk") {
-    throw new Error(`Expected chunk output for ${entry.file}, got ${item.type}`);
+    throw new Error(
+      `Expected chunk output for ${entry.file}, got non-chunk asset ${item.fileName}`,
+    );
   }
   return item.code;
 }

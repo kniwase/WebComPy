@@ -5,5 +5,13 @@
     "correctness": "error",
     "suspicious": "warn"
   },
+  "rules": {
+    "no-underscore-dangle": [
+      "warn",
+      {
+        "allow": ["__webcompy_host__", "__webcompy_worker_host__", "__webcompyBinding"]
+      }
+    ]
+  },
   "ignorePatterns": ["node_modules", "dist"]
 }
