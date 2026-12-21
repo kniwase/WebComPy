@@ -47,7 +47,7 @@ def test_web_workers_page_dependency_isolation_sections(docs_page_on, assert_no_
     for heading in (
         "Isolate per-worker dependencies (WorkerBuildConfig)",
         "Use an external worker package (package_path & uv workspace)",
-        "Customize or override worker PyScript config",
+        "Customize or override worker Pyodide config",
         "Test split contract and implementation modules",
     ):
         expect(page.get_by_role("heading", name=heading, level=3)).to_be_visible()

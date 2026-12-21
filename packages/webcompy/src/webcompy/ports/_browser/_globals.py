@@ -1,4 +1,4 @@
-"""Resolve browser Web API globals across PyScript main thread and Web Workers."""
+"""Resolve browser Web API globals across Pyodide main thread and Web Workers."""
 
 from __future__ import annotations
 

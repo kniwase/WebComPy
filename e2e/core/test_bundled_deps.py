@@ -36,9 +36,9 @@ class TestBundledDepsLockfile:
         app_dir = E2E_DIR / app_name
         lockfile_path = app_dir / LOCKFILE_NAME
         data = json.loads(lockfile_path.read_text(encoding="utf-8"))
-        assert data["version"] == 2
+        assert data["version"] == 3
         assert "pyodide_version" in data
-        assert "pyscript_version" in data
+        assert "pyscript_version" not in data
         assert "wasm_packages" in data
         assert "pure_python_packages" in data
 
@@ -90,9 +90,14 @@ class TestBundledDepsHTML:
         dist_dir, wheel_file, _ = static_site
         html_path = dist_dir / "index.html"
         html_content = html_path.read_text(encoding="utf-8")
-        match = re.search(r'config="([^"]+)"', html_content)
+        match = re.search(
+            r'<script type="application/json" id="wc-manifest">(.*?)</script>',
+            html_content,
+            re.DOTALL,
+        )
         assert match is not None
-        config = json.loads(match.group(1).replace("&quot;", '"'))
-        assert "packages" not in config, "Zero-external-dep page should omit py-config.packages"
-        assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
-        assert '"aiofiles"' not in html_content, "aiofiles should not appear in py-config (it is bundled)"
+        manifest = json.loads(match.group(1))
+        pyodide_cfg = manifest["pyodide"]
+        assert "packages" not in pyodide_cfg, "Zero-external-dep page should omit pyodide.packages"
+        assert pyodide_cfg["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./"}
+        assert '"aiofiles"' not in html_content, "aiofiles should not appear in #wc-manifest (it is bundled)"

@@ -63,7 +63,7 @@ function mergeWorkerConfigForHost(
 ): Record<string, unknown> {
   const merged = mergeWorkerConfig(base, override);
   if (override !== undefined) {
-    if ("packages" in override) {
+    if ("packages" in override && override["packages"] !== undefined) {
       merged["packages"] = mergePackagesUnion(base?.["packages"], override["packages"]);
     }
     if ("lockFileURL" in override && !("lockfile_url" in override)) {

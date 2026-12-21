@@ -1,4 +1,4 @@
-"""Browser fetch port on PyScript's ``fetch`` with streaming support."""
+"""Browser fetch port on the browser ``fetch`` API with streaming support."""
 
 from __future__ import annotations
 

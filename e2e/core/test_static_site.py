@@ -26,11 +26,15 @@ class TestStaticSiteWheelFilename:
             f"Archive filename {wheel_file.name!r} not found in HTML. "
             f"Expected URL containing '_webcompy-app-package/{wheel_file.name}'"
         )
-        match = re.search(r'config="([^"]+)"', html_content)
+        match = re.search(
+            r'<script type="application/json" id="wc-manifest">(.*?)</script>',
+            html_content,
+            re.DOTALL,
+        )
         assert match is not None
-        config = json.loads(match.group(1).replace("&quot;", '"'))
-        assert "packages" not in config
-        assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
+        pyodide_cfg = json.loads(match.group(1))["pyodide"]
+        assert "packages" not in pyodide_cfg
+        assert pyodide_cfg["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./"}
 
     def test_wheel_is_valid_zip(self, static_site):
         _, wheel_file, _ = static_site
@@ -66,13 +70,17 @@ class TestSplitModeWheelFilenames:
             f"Framework archive ({fw_url}) at index {fw_idx} should appear before "
             f"app archive ({app_url}) at index {app_idx}"
         )
-        match = re.search(r'config="([^"]+)"', html_content)
+        match = re.search(
+            r'<script type="application/json" id="wc-manifest">(.*?)</script>',
+            html_content,
+            re.DOTALL,
+        )
         assert match is not None
-        config = json.loads(match.group(1).replace("&quot;", '"'))
-        assert "packages" not in config
-        assert config["files"] == {
-            f"/{fw_url}": "./_wc_fw/*",
-            f"/{app_url}": "./_wc_app/*",
+        pyodide_cfg = json.loads(match.group(1))["pyodide"]
+        assert "packages" not in pyodide_cfg
+        assert pyodide_cfg["files"] == {
+            f"/{fw_url}": "./_wc_fw",
+            f"/{app_url}": "./_wc_app",
         }
 
     def test_all_wheels_are_valid_zips(self, split_static_site):

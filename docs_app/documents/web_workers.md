@@ -251,7 +251,7 @@ A dedicated worker is terminated when its component is destroyed.
 
 ### Point at a hand-written worker script
 
-For standalone pages that are not built by the CLI (for example, a plain HTML page loading your app with PyScript), set `script=` to a worker file you serve yourself. That file must import its handlers and call `run_worker(...)` itself, guarded by `IS_WORKER`:
+For standalone pages that are not built by the CLI (for example, a plain HTML page loading your app directly with Pyodide), set `script=` to a worker file you serve yourself. That file must import its handlers and call `run_worker(...)` itself, guarded by `IS_WORKER`:
 
 ```python
 # /static/workers/compute.py

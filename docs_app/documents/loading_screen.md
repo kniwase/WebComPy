@@ -5,7 +5,7 @@ description: Configure the boot-time loading experience — presentation modes, 
 
 # Loading Screen
 
-While the PyScript/Pyodide runtime downloads wheels and boots in the browser, WebComPy renders a framework-owned loading experience before your application hydrates. By default, pre-rendered pages keep their content readable beneath a slim top progress bar while gently waking up once hydration settles; blank shells fall back to a centered spinner overlay. Everything is configurable through `WebComPyAppConfig.loading`.
+While the Pyodide runtime downloads wheels and boots in the browser, WebComPy renders a framework-owned loading experience before your application hydrates. By default, pre-rendered pages keep their content readable beneath a slim top progress bar while gently waking up once hydration settles; blank shells fall back to a centered spinner overlay. Everything is configurable through `WebComPyAppConfig.loading`.
 
 ## Presentation modes and configuration
 
@@ -77,7 +77,7 @@ With `stages=True` (default), the host runtime loading controller drives five fi
 | `runtime_ready` | `Runtime ready…` | `93%` |
 | `app_start` | `Starting app…` | `97%` |
 
-Only these five keys are valid in `messages={...}` (for localization or custom copy). Micropip package log lines emitted during `packages` appear in the visual-only sub-status line (`aria-hidden="true"`). Setting `stages=False` omits stage labels and switches the bar to pure smooth CSS `transform` trickle capped below `97%` until first render reaches `100%`.
+Only these five keys are valid in `messages={...}` (for localization or custom copy). Package names loaded during the `packages` fallback loop appear in the visual-only sub-status line (`aria-hidden="true"`). Setting `stages=False` omits stage labels and switches the bar to pure smooth CSS `transform` trickle capped below `97%` until first render reaches `100%`.
 
 If no boot progress event (or runtime ready signal) arrives within **`timeout_seconds` (default `30 s`)**, the stall watchdog reveals the timeout message (`"Taking longer than usual…"`) with a reload button. Every progress update and runtime ready signal resets the timer; setting `timeout_seconds=0` disables the watchdog.
 

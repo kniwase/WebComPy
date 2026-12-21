@@ -1546,7 +1546,7 @@ Key: `webcompy.storage._composable:use_local_storage` · Exports: `from webcompy
 
 Create a `Signal` persisted to `localStorage`.
 
-Resolves the active `webcompy.ports.StoragePort` via DI when running inside a `RenderContext` or test harness, falling back to direct browser `localStorage` when invoked outside a context in main-thread PyScript. In server/no-op contexts (`StoragePort.noop`) or non-browser environments without an active port, no storage API is accessed and `Signal(default)` is returned.
+Resolves the active `webcompy.ports.StoragePort` via DI when running inside a `RenderContext` or test harness, falling back to direct browser `localStorage` when invoked outside a context in main-thread Pyodide. In server/no-op contexts (`StoragePort.noop`) or non-browser environments without an active port, no storage API is accessed and `Signal(default)` is returned.
 
 When `sync_tabs=True` and an active writable `StoragePort` (or browser app scope) is present, the signal additionally reacts to `storage` events fired by other tabs of the same origin: a write of `key` updates the signal to the incoming JSON-decoded value, and a removal (`removeItem` or `clear()`) resets it to `default`. Concurrent writes follow last-writer-wins; applying a remote value never re-broadcasts.
 

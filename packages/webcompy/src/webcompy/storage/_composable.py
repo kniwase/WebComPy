@@ -271,7 +271,7 @@ def use_local_storage(
 
     Resolves the active :class:`~webcompy.ports.StoragePort` via DI when running
     inside a ``RenderContext`` or test harness, falling back to direct browser
-    ``localStorage`` when invoked outside a context in main-thread PyScript.
+    ``localStorage`` when invoked outside a context in main-thread Pyodide.
     In server/no-op contexts (``StoragePort.noop``) or non-browser environments
     without an active port, no storage API is accessed and ``Signal(default)``
     is returned.
