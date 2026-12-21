@@ -4,31 +4,32 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 from webcompy import logging
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
+from webcompy.ports._browser._raw import is_js_none
 from webcompy.ports._storage import StorageArea, StoragePort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 
 class BrowserStoragePort(StoragePort):
     """Browser ``StoragePort`` wrapping ``window.localStorage`` and ``window.sessionStorage``."""
 
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserStoragePort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
+        self._ffi = import_module("pyodide.ffi")
         self._subscribers: dict[str, list[Callable[[str | None], None]]] = {}
         self._proxy: Any = None
         self._attached: bool = False
 
     def _is_missing(self, raw: Any) -> bool:
-        if raw is None:
-            return True
-        return bool(self._browser.pyscript.ffi.is_none(raw))
+        return is_js_none(raw)
 
     def _get_storage(self, area: StorageArea) -> Any:
         win = self._browser.window
@@ -83,7 +84,7 @@ class BrowserStoragePort(StoragePort):
     def _ensure_attached(self) -> None:
         if self._attached:
             return
-        self._proxy = self._browser.pyscript.ffi.create_proxy(self._dispatch)
+        self._proxy = self._ffi.create_proxy(self._dispatch)
         self._browser.window.addEventListener("storage", self._proxy)
         self._attached = True
 

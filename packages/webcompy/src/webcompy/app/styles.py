@@ -40,7 +40,7 @@ from webcompy.di._keys import _PRE_PAINT_SIGNALS_KEY
 from webcompy.ports._keys import COOKIE_PORT_KEY, DOM_PORT_KEY, STORAGE_PORT_KEY
 from webcompy.ports._storage import StorageArea
 from webcompy.signal import Computed, Signal, SignalBase
-from webcompy.utils import ENVIRONMENT
+from webcompy.utils import IS_BROWSER_MAIN
 
 if TYPE_CHECKING:
     from webcompy.signal._base import CallbackConsumerNode
@@ -210,28 +210,28 @@ def _match_pre_paint_variant(spec: PrePaintStyle, raw: str | None) -> str | None
 
 
 def _local_storage() -> Any:
-    if ENVIRONMENT != "pyscript":
+    if not IS_BROWSER_MAIN:
         return None
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window.localStorage
+    return js.window.localStorage
 
 
 def _session_storage() -> Any:
-    if ENVIRONMENT != "pyscript":
+    if not IS_BROWSER_MAIN:
         return None
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window.sessionStorage
+    return js.window.sessionStorage
 
 
 def _is_storage_missing(raw: Any) -> bool:
     if raw is None:
         return True
-    if ENVIRONMENT == "pyscript":
-        from pyscript import ffi as _pyscript_ffi  # type: ignore[import-untyped]
+    if IS_BROWSER_MAIN:
+        from webcompy.ports._browser._raw import is_js_none
 
-        return bool(_pyscript_ffi.is_none(raw))
+        return is_js_none(raw)
     return False
 
 
@@ -402,7 +402,7 @@ def _register_pre_paint_style(
     return computed_css, ssr_variant, write_consumer
 
 
-def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -> str:
+def _build_pre_paint_manifest_json(bindings: dict[int, tuple[PrePaintStyle, str]]) -> str:
     entries = [
         {
             "i": idx,
@@ -413,7 +413,11 @@ def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -
         }
         for idx, (spec, _ssr_variant) in sorted(bindings.items(), key=lambda item: item[0])
     ]
-    payload_json = json.dumps(entries, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--")
+    return json.dumps(entries, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--")
+
+
+def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -> str:
+    payload_json = _build_pre_paint_manifest_json(bindings)
     return (
         "(()=>{"
         f"var b={payload_json};"

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import sys
 from collections.abc import Callable
 from importlib import import_module
 from typing import Any
@@ -17,19 +16,12 @@ from webcompy.utils._environment import IS_EMSCRIPTEN, IS_WORKER, is_live_client
 def _resolve_indexed_db_runtime() -> tuple[Any, Any, Any, Callable[[Any], bool]]:
     js_mod = import_module("js")
     pyodide_ffi = import_module("pyodide.ffi")
-    is_none_fn: Any = None
-    pyscript_mod = sys.modules.get("pyscript")
-    if pyscript_mod is not None:
-        ps_ffi = getattr(pyscript_mod, "ffi", None)
-        is_none_fn = getattr(ps_ffi, "is_none", None)
     jsnull_val = getattr(pyodide_ffi, "jsnull", None)
     undef_val = getattr(js_mod, "undefined", None)
 
     def _is_none(obj: Any) -> bool:
         if obj is None:
             return True
-        if callable(is_none_fn):
-            return bool(is_none_fn(obj))
         if jsnull_val is not None and obj is jsnull_val:
             return True
         return undef_val is not None and obj is undef_val

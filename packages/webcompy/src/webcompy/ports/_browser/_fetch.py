@@ -35,7 +35,7 @@ def _js_buffer_to_bytes(browser_obj: Any, buf: Any) -> bytes:
 
 
 def _bytes_to_js_uint8array(browser_obj: Any, data: bytes) -> Any:
-    ffi = browser_obj.pyscript.ffi
+    ffi = browser_obj.pyodide.ffi
     js_val = ffi.to_js(data)
     uint8_ctor = getattr(browser_obj, "Uint8Array", None)
     if uint8_ctor is not None:

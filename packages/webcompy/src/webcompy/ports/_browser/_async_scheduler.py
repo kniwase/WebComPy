@@ -1,4 +1,4 @@
-"""Browser async scheduling port on the PyScript page event loop."""
+"""Browser async scheduling port on the browser event loop."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _logger = getLogger(__name__)
 
@@ -18,7 +18,7 @@ _MAX_DRAIN_ITERATIONS = 1000
 
 class BrowserAsyncSchedulerPort(AsyncSchedulerPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserAsyncSchedulerPort is only available in browser environment")
         self._registry: list[tuple[asyncio.Task[Any], bool]] = []
 

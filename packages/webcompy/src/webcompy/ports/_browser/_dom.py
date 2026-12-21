@@ -1,15 +1,16 @@
-"""Browser DOM port backed by PyScript ``document`` and ``window`` proxies."""
+"""Browser DOM port backed by native ``document`` and ``window`` proxies."""
 
 from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode, DOMPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _STATIC_TEMPLATE_CACHE_MAX_SIZE = 2048
 _STATIC_TEMPLATE_MAX_HTML_CHARS = 65_536
@@ -23,7 +24,7 @@ def _apply_static_attrs(node: DOMNode, attrs: dict[str, str | None]) -> None:
 
 class BrowserDOMPort(DOMPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserDOMPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
@@ -95,7 +96,7 @@ class BrowserDOMPort(DOMPort):
     def add_document_event_listener(
         self, event_type: str, handler: Any, *, capture: bool = False
     ) -> Callable[[], None]:
-        proxy = self._browser.pyscript.ffi.create_proxy(handler)
+        proxy = import_module("pyodide.ffi").create_proxy(handler)
         self._browser.document.addEventListener(event_type, proxy, capture)
 
         def _remove() -> None:

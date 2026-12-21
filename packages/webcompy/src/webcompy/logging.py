@@ -3,7 +3,7 @@
 from logging import getLogger as _getLogger
 from typing import Any, Protocol
 
-from webcompy.utils._environment import ENVIRONMENT, IS_WORKER
+from webcompy.utils._environment import IS_BROWSER_MAIN, IS_WORKER
 
 
 class _Handler(Protocol):
@@ -17,11 +17,7 @@ class _Handler(Protocol):
 
 
 _handler: _Handler
-if ENVIRONMENT == "pyscript":
-    from pyscript import context
-
-    _handler = context.window.console
-elif IS_WORKER:
+if IS_BROWSER_MAIN or IS_WORKER:
     import js  # type: ignore[import-not-found]
 
     _handler = js.console

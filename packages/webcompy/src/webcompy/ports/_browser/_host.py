@@ -3,22 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any, TypeVar, overload
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._host import HostPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 T_co = TypeVar("T_co", covariant=True)
 
 
 class BrowserHostPort(HostPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserHostPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
+        self._ffi = import_module("pyodide.ffi")
 
     def schedule_macro_task(self, callback: Callable[..., Any]) -> None:
         proxy: Any = None
@@ -33,11 +35,11 @@ class BrowserHostPort(HostPort):
                 if current is not None and hasattr(current, "destroy"):
                     current.destroy()
 
-        proxy = self._browser.pyscript.ffi.create_proxy(_run)
+        proxy = self._ffi.create_proxy(_run)
         self._browser.window.setTimeout(proxy, 0)
 
     def add_window_event_listener(self, event_type: str, handler: Any) -> Callable[[], None]:
-        proxy = self._browser.pyscript.ffi.create_proxy(handler)
+        proxy = self._ffi.create_proxy(handler)
         self._browser.window.addEventListener(event_type, proxy)
 
         def _remove() -> None:

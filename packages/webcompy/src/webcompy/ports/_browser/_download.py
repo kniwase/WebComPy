@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from importlib import import_module
 from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._download import DownloadPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _DOWNLOAD_REVOKE_DELAY_MS = 60_000
 
@@ -19,7 +20,7 @@ def _trigger_browser_download(
     mime_type: str = "application/octet-stream",
 ) -> None:
     raw_bytes = data.encode("utf-8") if isinstance(data, str) else bytes(data)
-    ffi = raw_browser.pyscript.ffi
+    ffi = import_module("pyodide.ffi")
     js_bytes = ffi.to_js(raw_bytes)
     opts = ffi.to_js({"type": mime_type}, dict_converter=raw_browser.window.Object.fromEntries)
     blob = raw_browser.window.Blob.new([js_bytes], opts)
@@ -53,7 +54,7 @@ class BrowserDownloadPort(DownloadPort):
     """Main-thread browser ``DownloadPort`` using ``<a download>`` with 60 s URL cleanup."""
 
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserDownloadPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser

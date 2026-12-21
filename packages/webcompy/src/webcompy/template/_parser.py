@@ -567,7 +567,10 @@ def _build_static_spec(
     )
 
 
-def _analyze_static_subtree(node: TemplateNode) -> _SerializedNode | None:
+def _analyze_static_subtree(
+    node: TemplateNode,
+    foreign_ns: str | None = None,
+) -> _SerializedNode | None:
     """Annotate static subtrees bottom-up and return serialized metadata when eligible."""
     if isinstance(node, TemplateText):
         if all(isinstance(part, LiteralText) for part in node.parts):
@@ -577,14 +580,27 @@ def _analyze_static_subtree(node: TemplateNode) -> _SerializedNode | None:
     if not isinstance(node, TemplateElement):
         return None
 
+    tag_lower = node.tag_name.lower()
+    if tag_lower == "svg":
+        child_ns: str | None = "svg"
+    elif tag_lower == "math":
+        child_ns = "math"
+    elif foreign_ns == "svg" and tag_lower == "foreignobject":
+        child_ns = None
+    else:
+        child_ns = foreign_ns
+
     child_serialized: list[_SerializedNode] = []
     children_are_static = True
     for child in node.children:
-        child_res = _analyze_static_subtree(child)
+        child_res = _analyze_static_subtree(child, child_ns)
         if child_res is None:
             children_are_static = False
         elif children_are_static:
             child_serialized.append(child_res)
+
+    if foreign_ns is not None:
+        return None
 
     has_boundary = _has_boundary_issue(node)
     static_attrs = _static_attrs_only(node.attrs)

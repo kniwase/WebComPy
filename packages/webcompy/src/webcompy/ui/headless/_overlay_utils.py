@@ -270,15 +270,40 @@ def trap_focus(root: DOMNode) -> Callable[[], None]:
                 last.focus()
             _prevent(event)
 
+    from webcompy.di import inject
+    from webcompy.ports._keys import FFI_PORT_KEY
+
+    ffi_port = inject(FFI_PORT_KEY, default=None)
+    proxy: Any = None
+    listener: Any = _on_keydown
+    if ffi_port is not None:
+        with contextlib.suppress(Exception):
+            proxy = ffi_port.create_proxy(_on_keydown)
+            listener = proxy
+
     try:
-        root.addEventListener("keydown", _on_keydown)
+        root.addEventListener("keydown", listener)
     except Exception:
+        if proxy is not None and ffi_port is not None:
+            with contextlib.suppress(Exception):
+                ffi_port.destroy_proxy(proxy)
         logging.warning("overlay trap_focus addEventListener failed", exc_info=True)
         return lambda: None
 
+    removed = False
+
     def _remove() -> None:
+        nonlocal removed, proxy
+        if removed:
+            return
+        removed = True
         with contextlib.suppress(Exception):
-            root.removeEventListener("keydown", _on_keydown)
+            root.removeEventListener("keydown", listener)
+        if proxy is not None and ffi_port is not None:
+            current = proxy
+            proxy = None
+            with contextlib.suppress(Exception):
+                ffi_port.destroy_proxy(current)
 
     _register_before_destroy_chained(_remove)
     return _remove

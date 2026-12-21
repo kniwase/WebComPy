@@ -8,6 +8,7 @@ from typing import Any
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._globals import _resolve_web_globals, _resolve_worker_url
 from webcompy.ports._browser._raw import browser as _raw_browser
+from webcompy.ports._browser._raw import is_js_none
 from webcompy.ports._event_source import EventSourcePort
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
@@ -43,7 +44,7 @@ class BrowserEventSourcePort(EventSourcePort):
         on_error: Callable[[], None],
         on_close: Callable[[], None],
     ) -> Callable[[], None]:
-        ffi = self._browser.pyscript.ffi
+        ffi = self._browser.pyodide.ffi
         es_ctor = getattr(self._browser, "EventSource", None)
         if es_ctor is None:
             window_obj = getattr(self._browser, "window", None)
@@ -70,8 +71,8 @@ class BrowserEventSourcePort(EventSourcePort):
             last_event_id = event.lastEventId
             on_message(
                 str(event.type),
-                "" if ffi.is_none(data) else str(data),
-                "" if ffi.is_none(last_event_id) else str(last_event_id),
+                "" if is_js_none(data) else str(data),
+                "" if is_js_none(last_event_id) else str(last_event_id),
             )
 
         proxies: list[Any] = []
