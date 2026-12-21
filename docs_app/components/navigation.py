@@ -67,8 +67,6 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
             ev.stopPropagation()
         _mobile_open.value = not _mobile_open.value
 
-    _toggle_mobile.__webcompy_stop_propagation__ = True  # type: ignore[attr-defined]
-
     def _on_click_outside(ev: Any):
         _close_all()
 
