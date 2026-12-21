@@ -15,8 +15,7 @@ class LocalFile(ABC):
 
     Exposes synchronous metadata properties alongside asynchronous whole-file
     and chunked streaming readers so application code works identically across
-    main-thread Pyodide, worker-hosted hybrid runtimes, and browserless unit
-    tests.
+    main-thread Pyodide and browserless unit tests.
 
     Attributes:
         name: Base filename reported by the host (for example ``"data.csv"``).

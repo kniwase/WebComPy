@@ -51,7 +51,6 @@ if TYPE_CHECKING:
         FetchRequest,
         add_fetch_middleware,
     )
-    from webcompy.ports._remote import InMemoryRemoteTransport, RemoteDOMError, RemoteTransport
     from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
     from webcompy.ports._storage import StorageArea, StoragePort
     from webcompy.ports._transition import TransitionPort
@@ -101,13 +100,10 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "FilePort": ("._file", "FilePort"),
     "HistoryPort": ("._history", "HistoryPort"),
     "HostPort": ("._host", "HostPort"),
-    "InMemoryRemoteTransport": ("._remote", "InMemoryRemoteTransport"),
     "IndexedDBPort": ("._indexed_db", "IndexedDBPort"),
     "MarkdownPort": ("._markdown", "MarkdownPort"),
     "MediaQueryPort": ("._media_query", "MediaQueryPort"),
     "PeerChannelRequest": ("._worker", "PeerChannelRequest"),
-    "RemoteDOMError": ("._remote", "RemoteDOMError"),
-    "RemoteTransport": ("._remote", "RemoteTransport"),
     "ResourceNotFoundError": ("._resource", "ResourceNotFoundError"),
     "ResourcePort": ("._resource", "ResourcePort"),
     "Response": ("._fetch", "Response"),
@@ -181,13 +177,10 @@ __all__ = [
     "FilePort",
     "HistoryPort",
     "HostPort",
-    "InMemoryRemoteTransport",
     "IndexedDBPort",
     "MarkdownPort",
     "MediaQueryPort",
     "PeerChannelRequest",
-    "RemoteDOMError",
-    "RemoteTransport",
     "ResourceNotFoundError",
     "ResourcePort",
     "Response",

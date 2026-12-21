@@ -43,7 +43,7 @@ def get_indexed_db_port() -> IndexedDBPort:
 
     Returns:
         The :class:`~webcompy.ports.IndexedDBPort` bound to the active
-        ``DIScope`` (main thread, App Worker, Compute Worker, server, or test).
+        ``DIScope`` (main thread, Compute Worker, server, or test).
 
     Raises:
         WebComPyException: If no DI scope is active or no ``IndexedDBPort`` is

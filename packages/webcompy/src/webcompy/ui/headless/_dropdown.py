@@ -335,8 +335,6 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         if is_open() and on_close is not None:
             on_close()
 
-    _on_trigger_click.__webcompy_stop_propagation__ = True  # type: ignore[attr-defined]
-
     from webcompy.elements import event
 
     trigger_attrs: dict[str, Any] = {
@@ -447,16 +445,6 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
                     event.preventDefault()
         except Exception:
             pass
-
-    _on_menu_keydown.__webcompy_prevent_keys__ = (  # type: ignore[attr-defined]
-        {"key": "ArrowDown"},
-        {"key": "ArrowUp"},
-        {"key": "Home"},
-        {"key": "End"},
-        {"key": "Enter"},
-        {"key": " "},
-        {"key": "Escape"},
-    )
 
     menu_attrs: dict[str, Any] = {
         "id": menu_id,
