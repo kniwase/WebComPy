@@ -102,7 +102,7 @@ def test_teleport_preserves_py_script_in_body_across_toggles(page_on):
         page.locator("[data-testid='toggle-modal']").click()
         expect(page.locator("[data-testid='teleport-modal']")).to_have_count(0)
 
-    script_selector = 'script[type="py"][config]'
+    script_selector = "script#wc-manifest"
     state = page.evaluate(
         "(scriptSelector) => {"
         "  const kids = [...document.body.childNodes];"

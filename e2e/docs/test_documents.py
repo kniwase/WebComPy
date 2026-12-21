@@ -469,7 +469,7 @@ def test_pre_paint_cookie_theme_applies_before_pyscript_loads(page, docs_server_
     page.context.clear_cookies()
     page.context.add_cookies([{"name": "webcompy-theme", "value": cookie_theme, "url": docs_server_url}])
     page.route(
-        "**/core.js",
+        "**/_webcompy-runtime/main*.js",
         lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* blocked */"),
     )
     try:
@@ -481,7 +481,7 @@ def test_pre_paint_cookie_theme_applies_before_pyscript_loads(page, docs_server_
             "})"
         )
     finally:
-        page.unroute("**/core.js")
+        page.unroute("**/_webcompy-runtime/main*.js")
         page.context.clear_cookies()
 
     assert cookie_theme in result["colorScheme"]

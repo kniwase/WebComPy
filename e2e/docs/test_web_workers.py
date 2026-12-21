@@ -17,11 +17,11 @@ def test_web_workers_page_renders_inside_layout(docs_page_on, assert_no_console_
     expect(active_link).to_have_count(1)
     expect(active_link).to_have_text("Web Workers")
     expect(active_link).to_have_attribute("href", re.compile(r"/documents/advanced/web-workers/?$"))
-    workers_meta = page.locator('meta[name="webcompy-workers"]')
-    expect(workers_meta).to_have_count(1)
-    assert list(__import__("json").loads(workers_meta.get_attribute("content") or "{}").keys()) == [
+    manifest = __import__("json").loads(page.locator("#wc-manifest").text_content() or "{}")
+    assert list(manifest.get("workers", {}).get("entries", {}).keys()) == [
         "__webcompy_executor__",
     ]
+    expect(page.locator('meta[name="webcompy-workers"]')).to_have_count(0)
     expect(page.locator('script[src*="/_webcompy-worker/"]')).to_have_count(0)
 
 
