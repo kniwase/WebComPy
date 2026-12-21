@@ -50,20 +50,17 @@ Define the core `webcompy.worker` runtime for declaring dedicated Python Web Wor
 
 ### Requirement: Worker entrypoint runtime shall dispatch single, batch, notify, and stream calls
 
-`webcompy.worker` SHALL expose a worker entrypoint runtime (`run_worker` / `WorkerServer`) that owns a worker-lifetime `DIScope` (`server.di_scope`), supports multiplexing multiple logical channels via `server.attach_channel(send) -> int` and `server.detach_channel(channel_id) -> None` (with optional constructor `send` attached as channel `0`), negotiates the main-thread `MessageChannel` handoff (`wc_init`) and peer `MessagePort` attachments (`wc_peer_attach`) in PyScript workers, processes incoming framed single requests, batch arrays, notifications, streaming calls, and `STREAM_CANCEL_METHOD` notifications per `channel_id` using `webcompy.rpc._dispatch` inside a per-call child `DIScope` providing `contextlib.AsyncExitStack`, keys active streams by `(channel_id, req_id)`, and posts framed responses with extracted transfer buffers back solely to the originating channel's sender.
+`webcompy.worker` SHALL expose a worker entrypoint runtime (`run_worker` / `WorkerServer`) with a worker-lifetime `DIScope`, multi-channel multiplexing via `attach_channel(send)` / `detach_channel(channel_id)`, direct attachment to `globalThis.__webcompy_worker_host__.controlPort` (plus `wc_peer_attach` peer ports) in direct Pyodide workers, and per-call child `DIScope` + `AsyncExitStack` dispatch keyed by `(channel_id, req_id)`.
 
 #### Scenario: Dispatching single, batch, and notification frames in a worker
-
 - **WHEN** the worker runtime receives framed single-request, batch-array, or id-less notification messages on an attached channel
 - **THEN** it SHALL enter a per-call child `DIScope` with an `AsyncExitStack`, invoke `dispatch_payload` against the worker's `ProcedureRegistry`, emit no response for notifications, post framed results with transferables solely to that channel's sender for requests and batches, and await `AsyncExitStack.aclose()` before disposing the child `DIScope`
 
 #### Scenario: Streaming dispatch honors STREAM_CANCEL_METHOD
-
 - **WHEN** a worker starts a `StreamingProcedure` task via `run_stream_call` and subsequently receives `STREAM_CANCEL_METHOD` for that request `id`
 - **THEN** the worker runtime SHALL cancel the active stream task and clean up its tracking entry
 
 #### Scenario: Multi-channel multiplexing isolates overlapping request IDs and stream cancellation
-
 - **WHEN** two independent `WorkerClient` channels attached via `attach_channel` concurrently send unary or `StreamingProcedure` requests sharing the same integer `req_id` (e.g. `1`) and one channel emits `STREAM_CANCEL_METHOD` for `id=1` or detaches via `detach_channel`
 - **THEN** `WorkerServer` SHALL track streams by `(channel_id, req_id)`, deliver responses and stream items exclusively to each requester's channel, and cancel only the cancelling or detaching channel's stream while the other channel's stream continues uninterrupted
 
@@ -101,77 +98,67 @@ When a worker throws an uncaught runtime error, disconnects unexpectedly, or is 
 
 ### Requirement: BrowserWorkerPort SHALL resolve omitted script URLs from HTML worker metadata
 
-When `worker.script` is non-empty, `BrowserWorkerPort.spawn()` SHALL use it directly. When `worker.script` is `None` or empty, `BrowserWorkerPort.spawn()` SHALL parse `<meta name="webcompy-workers">` in the document and resolve the URL for `worker.name`, raising `WebComPyException` if the metadata element or worker entry is absent.
+When `worker.script` is non-empty, `BrowserWorkerPort.spawn()` SHALL use it directly. When `worker.script` is `None` or empty, `BrowserWorkerPort.spawn()` SHALL rely on `WorkerHost` resolving `worker.name` from `#wc-manifest.workers.entries` (falling back to `<meta name="webcompy-workers">` only when present), raising `WebComPyException` if neither supplies a script URL or entrypoint for `worker.name`.
 
 #### Scenario: Auto-resolving script URL from worker metadata on spawn
-
-- **WHEN** `BrowserWorkerPort.spawn(worker)` runs for `WebWorker("math", entrypoint="myapp.workers.math:worker")` where `script=None`
-- **AND** the document includes `<meta name="webcompy-workers" content='{"math": "/_webcompy-worker/math-1234abcd.py"}'>`
-- **THEN** `BrowserWorkerPort.spawn()` SHALL spawn `PyWorker` using that resolved URL
+- **WHEN** `worker.script` is `None`
+- **AND** `#wc-manifest` includes `workers.entries.math.script_url = "/_webcompy-worker/math-1234abcd.py"`
+- **THEN** `BrowserWorkerPort.spawn()` SHALL delegate to `globalThis.__webcompy_host__.workerHost.spawn()` so the worker boots that script URL
 
 #### Scenario: Explicit script overrides metadata and missing metadata fails clearly
-
-- **WHEN** `worker.script` is explicitly set (e.g. `"/custom/worker.py"`)
-- **THEN** `BrowserWorkerPort.spawn()` SHALL spawn using `/custom/worker.py` regardless of `<meta name="webcompy-workers">`
-- **WHEN** `worker.script` is `None` and `<meta name="webcompy-workers">` is missing or lacks `worker.name`
-- **THEN** `BrowserWorkerPort.spawn()` SHALL raise `WebComPyException` naming `worker.name`
+- **WHEN** `worker.script` is `"/custom/worker.py"`
+- **THEN** `BrowserWorkerPort.spawn()` SHALL spawn using `/custom/worker.py` regardless of `#wc-manifest`
+- **WHEN** neither `#wc-manifest` nor `<meta name="webcompy-workers">` provides a script URL or entrypoint for `worker.name`
+- **THEN** spawning SHALL fail with an error naming `worker.name`
 
 ### Requirement: BrowserWorkerPort SHALL merge base, metadata, and explicit worker configurations by default
 
-When spawning a worker whose `inherit_config` is `True` (or omitted on a custom `WorkerDescriptor`), `BrowserWorkerPort.spawn()` SHALL assemble the worker PyScript configuration by merging up to three layers in ascending precedence: (1) the decoupled base runtime configuration discovered from the page, (2) the per-worker entry for `worker.name` in `<meta name="webcompy-worker-configs">` if present, and (3) `worker.config` if not `None`. Before merging, root-relative leading-`/` URLs (excluding protocol-relative `//` URLs) in `interpreter`, `lockFileURL`, `packages` entries, `files` mapping keys, and `js_modules` sub-mapping keys SHALL be resolved against `window.location.origin`. Across layers, `files` mappings SHALL be shallow-merged, nested mappings such as `js_modules` SHALL shallow-merge their sub-mappings, `packages` SHALL form an ordered deduplicated union, scalar keys (`interpreter`, `lockFileURL`, `sync_main_only`, `experimental_create_proxy`, and other scalars) SHALL be overridden by higher layers (with an explicit `None` value clearing an inherited key), empty `packages` lists SHALL be omitted rather than serialized as `[]` so workers without external packages preserve zero-`micropip` startup, and `sync_main_only` / `experimental_create_proxy` SHALL default to `True` / `"auto"` when unset. If `<meta name="webcompy-worker-configs">` is present and non-empty, malformed JSON, non-object top-level JSON, or a non-mapping entry for `worker.name` SHALL raise `WebComPyException` naming `worker.name`.
+When spawning a worker whose `inherit_config` is `True` (or omitted on a custom `WorkerDescriptor`), `BrowserWorkerPort.spawn()` SHALL forward merged config layers (from legacy `<meta name="webcompy-worker-configs">` when present and `worker.config` when non-`None`) to `WorkerHost.spawn()`, which merges them over the page `#wc-manifest.pyodide` base configuration. Root-relative leading-`/` URLs (excluding protocol-relative `//` URLs) in `interpreter`, `index_url`, `lockFileURL`, `lockfile_url`, `packages` entries, `files` mapping keys, and `js_modules` keys/sub-mapping keys SHALL be resolved against `window.location.origin`. Legacy `interpreter` values SHALL normalize to `index_url` (stripping a trailing `pyodide.mjs`), and explicit `None` values for `lockfile_url` / `lockFileURL` SHALL clear the inherited base lockfile URL.
 
 #### Scenario: WebWorker config adds packages while inheriting page files and runtime settings
-
-- **WHEN** the page's `<script type="py" config>` specifies `"interpreter"`, `"lockFileURL"`, and `"files": {"/_webcompy-app-package/app.zip": "./*"}` without `"packages"`
+- **WHEN** the page `#wc-manifest.pyodide` specifies `index_url`, `lockfile_url`, and `files` without `packages`
 - **AND** `WebWorker("compute", script="/workers/compute.py", config={"packages": ["numpy"]})` (with default `inherit_config=True`) is spawned
-- **THEN** `BrowserWorkerPort.spawn()` SHALL pass PyWorker a config retaining the page's normalized `"interpreter"`, `"lockFileURL"`, and `"files"` alongside `"packages": ["numpy"]`
+- **THEN** `WorkerHost` SHALL merge `packages: ["numpy"]` onto the inherited page `index_url`, `lockfile_url`, and `files`
 
 #### Scenario: Worker config metadata layers between page config and WebWorker config
-
-- **WHEN** the document contains `<meta name="webcompy-worker-configs" content='{"compute":{"packages":["numpy","/_webcompy-assets/packages/numpy.whl"],"files":{"/_webcompy-app-package/worker_compute_deps.zip":"./_wc_worker_deps/*"},"lockFileURL":"/_pyscript/worker-lock.json"}}'>`
-- **AND** `WebWorker("compute", script="/workers/compute.py", config={"packages": ["/_webcompy-assets/packages/numpy.whl", "scipy"], "files": {"/extra.py": "./extra.py"}})` is spawned
-- **THEN** `BrowserWorkerPort.spawn()` SHALL pass merged `files` containing base, metadata, and `WebWorker.config` entries, deduplicated normalized `packages` preserving order, the metadata `lockFileURL`, and explicit `worker.script` precedence without requiring `<meta name="webcompy-workers">`
+- **WHEN** a worker specifies `config={"index_url": "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/", "lockFileURL": None}` while the page runs with local runtime assets
+- **THEN** `WorkerHost` SHALL boot the worker from the overridden CDN `index_url` without the inherited local `lockfile_url`
 
 #### Scenario: Malformed worker config metadata fails with worker name while unrelated entries are ignored
-
 - **WHEN** `<meta name="webcompy-worker-configs">` is absent or lacks an entry for `worker.name`
 - **THEN** `BrowserWorkerPort.spawn()` SHALL proceed cleanly using the remaining layers
 - **WHEN** `<meta name="webcompy-worker-configs">` contains invalid JSON, a non-object JSON payload, or a non-object value for `worker.name`
 - **THEN** `BrowserWorkerPort.spawn()` SHALL raise `WebComPyException` naming `worker.name`
 
 #### Scenario: Workers without external packages omit the packages key
-
 - **WHEN** neither the base runtime config, `<meta name="webcompy-worker-configs">`, nor `worker.config` provides non-empty `packages` (or when explicit `packages=[]` yields an empty list)
-- **THEN** the normalized PyWorker config dictionary SHALL NOT contain a `"packages"` key
+- **THEN** the normalized worker config dictionary SHALL NOT contain a `"packages"` key
 
 ### Requirement: BrowserWorkerPort SHALL support full config replacement and decoupled base config discovery
 
-When `inherit_config=False`, `BrowserWorkerPort.spawn()` SHALL skip both base runtime config discovery and `<meta name="webcompy-worker-configs">` lookup, normalizing only `worker.config` (or `{}` when `None`) with origin URL resolution and `sync_main_only=True` / `experimental_create_proxy="auto"` defaults while still resolving omitted `worker.script` via `<meta name="webcompy-workers">`. Base runtime config discovery SHALL query only `script[type="py"][config]` (ignoring non-Pyodide script elements such as `type="mpy"`) and SHALL fall back cleanly to `{}` when absent so workers configured through `<meta name="webcompy-worker-configs">` or `WebWorker.config` continue to spawn.
+When `inherit_config=False`, `BrowserWorkerPort.spawn()` SHALL pass an explicit isolated `pyodide` configuration built only from `worker.config` (plus the page's `index_url` fallback when neither `index_url` nor `interpreter` is supplied in `worker.config`), skipping inherited packages, files, and lockfile URLs from `#wc-manifest.pyodide`.
 
 #### Scenario: inherit_config False replaces page and metadata config while preserving script resolution
-
-- **WHEN** the page contains `<script type="py" config>` and `<meta name="webcompy-worker-configs">` entries for `"isolated"` alongside `<meta name="webcompy-workers">`
-- **AND** `WebWorker("isolated", entrypoint="app.workers:isolated", config={"files": {"/only.py": "./only.py"}}, inherit_config=False)` is spawned
-- **THEN** `BrowserWorkerPort.spawn()` SHALL resolve the script URL from `<meta name="webcompy-workers">`
-- **AND** SHALL pass only the normalized `worker.config` (`files`, `sync_main_only`, `experimental_create_proxy`) to `PyWorker` without inheriting page `files`, `packages`, `interpreter`, `lockFileURL`, or metadata entries
+- **WHEN** `worker.inherit_config` is `False` and `worker.config` specifies only `{"packages": ["numpy"]}`
+- **THEN** `BrowserWorkerPort.spawn()` SHALL pass `spawn_opts["pyodide"]` containing `index_url` and `packages: ["numpy"]` without inheriting page `files` or `lockfile_url`
 
 #### Scenario: Absent Pyodide page config degrades to empty base configuration
-
-- **WHEN** the document contains no `script[type="py"][config]` element (for example, a non-Pyodide page or config-less document)
+- **WHEN** the document contains no `#wc-manifest` element
 - **AND** a worker provides configuration via `<meta name="webcompy-worker-configs">` or `WebWorker.config`
-- **THEN** `BrowserWorkerPort.spawn()` SHALL treat the base config as `{}` and spawn `PyWorker` without raising
+- **THEN** `BrowserWorkerPort.spawn()` SHALL fall back to origin-based defaults and spawn via `WorkerHost` without raising
 
 ### Requirement: Build-isolated worker dependencies shall reach workers without polluting main runtime state
-Resolved worker `packages`, archive `files`, and `lockFileURL` SHALL reach `BrowserWorkerPort.spawn()` via `<meta name="webcompy-worker-configs">`, leaving eligible main builds in zero-`micropip` `.zip` mode. `BrowserWorkerPort.spawn()` SHALL forward resolved `version` or `interpreter` via `pyscript.PyWorker(..., version=...)` so SSR, SSG, prebuilt, and `standalone=True` workers resolve local runtimes and wheels cleanly.
+
+Resolved worker `packages`, archive `files` (using clean extraction dirs such as `"./_wc_worker_deps"` without trailing `/*`), and `lockfile_url` SHALL be emitted inside `#wc-manifest.workers.entries[name].config`, leaving eligible main builds in zero-`micropip` `.zip` mode. `WorkerHost` SHALL pass the merged `pyodide` config to `worker-entry.js` so SSR, SSG, prebuilt, and `standalone=True` workers resolve local runtimes and wheels cleanly.
 
 #### Scenario: End-to-end zero-micropip main thread and lazy worker computation in browser
 - **WHEN** an application uses an isolated worker depending on a third-party package in `WebComPyBuildConfig.workers` while leaving main `dependencies` empty and runs in Chromium (`prod`, `generate`, and `prebuild`)
 - **THEN** page load SHALL initialize the main thread with zero `"micropip"` import in `sys.modules` and without downloading worker WASM/archive files eagerly
-- **THEN** clicking to call `use_worker()` SHALL spawn the worker, import the worker-only dependency inside the worker, and return binary/structured results without error
+- **AND** calling `use_worker()` SHALL spawn the worker and import the worker-only dependency inside the worker
 
 #### Scenario: Standalone offline worker execution with zero external requests
 - **WHEN** the application is built and served with `standalone=True` (`wasm_serving="local"`, `runtime_serving="local"`) and `base_url` configured
-- **THEN** `BrowserWorkerPort.spawn()` SHALL forward the local `interpreter` URL to `PyWorker(..., version=...)` and both initial page load and lazy worker activation with third-party packages SHALL succeed with zero network requests to external CDN origins
+- **THEN** `WorkerHost` SHALL pass the local `index_url` and `lockfile_url` to `worker-entry.js` and worker execution SHALL succeed with zero requests to external CDN origins
 
 ### Requirement: External worker package entrypoints shall run in isolation across deployment modes
 An application registering a `WebWorker(name, entrypoint="<ext_pkg>.<mod>:<attr>")` backed by `WorkerBuildConfig(package_path=...)` SHALL execute the external worker entrypoint inside the browser `PyWorker` across live SSR, `generate` SSG, `prebuild`, and `standalone=True` non-root `base_url` deployments while keeping the main thread free of external worker code and packages.
@@ -198,25 +185,21 @@ An application registering a `WebWorker(name, entrypoint="<ext_pkg>.<mod>:<attr>
 
 ### Requirement: Reserved built-in executor worker SHALL execute top-level callables using the calling runtime's code and dependencies
 
-`webcompy.worker` SHALL define reserved `EXECUTOR_WORKER_NAME = "__webcompy_executor__"` (`webcompy.worker._executor_worker:executor_worker`, `inherit_config=True`), rejected by `WorkerRegistry.register()` with `ValueError`. It SHALL inherit the calling Pyodide runtime's config (`<script type="py" config>`), resolve `(module, qualname)` callables inside a per-call `DIScope` + `AsyncExitStack`, and return results or `WorkerExecutionError`.
+`webcompy.worker` SHALL define reserved `EXECUTOR_WORKER_NAME = "__webcompy_executor__"` (`webcompy.worker._executor_worker:executor_worker`), rejected by `WorkerRegistry.register()` with `ValueError`. `webcompy_server/_html.py` SHALL register `"__webcompy_executor__": {"role": "executor"}` directly in `#wc-manifest.workers.entries`, and `worker-entry.js` SHALL execute the built-in executor entrypoint without emitting a separate `_wc_executor-<hash8>.py` bootstrap file.
 
 #### Scenario: Executing a top-level function and functools.partial in the executor worker
-
-- **WHEN** a caller submits a module-level `def`/`async def` function, `classmethod`, `staticmethod`, or nested `functools.partial` (such as `my_app.compute:score_chunk`) to `WorkerPoolExecutor`
-- **THEN** the executor worker SHALL import `my_app.compute` via `importlib.import_module`, resolve `score_chunk`, invoke it with the unpacked arguments, and resolve the caller's `WorkerFuture` with the return value
+- **WHEN** a caller submits a module-level `def`/`async def` function, `classmethod`, `staticmethod`, or nested `functools.partial` to `WorkerPoolExecutor`
+- **THEN** the executor worker SHALL import the target module, invoke the callable with unpacked arguments, and resolve the caller's `WorkerFuture` with the return value
 
 #### Scenario: Rejecting non-importable callables synchronously at submit time
-
 - **WHEN** a caller passes a `lambda`, nested `<locals>` closure, or `__main__`-defined function to `WorkerPoolExecutor.submit()`
 - **THEN** `submit()` SHALL raise `TypeError` synchronously without enqueueing a task or spawning a worker
 
 #### Scenario: User registration cannot shadow the reserved executor name
-
 - **WHEN** application code calls `app.workers.register(WebWorker("__webcompy_executor__", entrypoint="my_app.w:w"))`
 - **THEN** `WorkerRegistry.register()` SHALL raise `ValueError`
 
 #### Scenario: Remote exceptions surface structured WorkerExecutionError metadata
-
 - **WHEN** a submitted callable raises an unhandled exception inside the executor worker
 - **THEN** the caller's `WorkerFuture` SHALL reject with `WorkerExecutionError` exposing `remote_type`, `remote_message`, and `remote_traceback`
 

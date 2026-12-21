@@ -35,31 +35,27 @@ The framework SHALL ship a Service Worker template implementing precaching, stra
 - **THEN** the emitted `sw.js` SHALL contain the serialized configuration and implement precache install, fetch dispatch, and activate cleanup without external fetches
 
 ### Requirement: Precache shall enumerate build output automatically with runtime precache opt-in
-
-The `precache` setting SHALL accept `"auto"` (the default) and `"none"`. `precache="auto"` SHALL enumerate the build output (generated pages and emitted assets) into the precache manifest, and SHALL include each generated page's clean URL alongside its `index.html` file path so navigation requests match cached entries. `precache="none"` SHALL produce a precache manifest that includes no build output (the output directory SHALL NOT be enumerated); when an offline fallback override is configured, its file SHALL still be the manifest's sole entry so the custom offline page remains served offline. Precaching the Python runtime (interpreter/PyScript bundles) SHALL be opt-in via `precache_runtime`: runtime files SHALL be excluded from automatic enumeration regardless of how the runtime is served, and enabling the option SHALL log a build-time warning stating the approximate storage cost. For local runtime serving, enabling `precache_runtime` SHALL include the runtime files in the precache manifest and the warning SHALL state the summed size of those files. For CDN runtime serving, enabling `precache_runtime` SHALL include the known runtime entry file URLs (PyScript core and the Pyodide lock file) with a warning that offline startup is not guaranteed; transitive CDN runtime enumeration is out of scope. Combining `precache="none"` with `precache_runtime` SHALL be rejected as an invalid configuration. Assets with content-hashed names SHALL be considered cache-first safe by construction.
+`precache` SHALL accept `"auto"` (default) and `"none"` (excluding build output while keeping any offline fallback sole entry). Python runtime precaching SHALL stay opt-in via `precache_runtime` with a size warning (rejecting `precache="none"` + `precache_runtime`). `_pwa.py:32` (`RUNTIME_ASSET_PREFIX`) SHALL use `PYODIDE_VERSION`; `runtime_entry_urls()` (`_pwa.py:305-321`) SHALL return absolute CDN URLs for the 5 Pyodide files (`get_pyodide_runtime_assets()`); `precache_entries_for_artifacts()` (`_pwa.py:433-474`) SHALL ensure the 3 same-origin `_webcompy-runtime/<name>.<hash>.js` bundles are precached under `precache="auto"` in both SSG and dynamic (`dist_dir=None`) modes.
 
 #### Scenario: Auto precache covers build output
-
 - **WHEN** a PWA-enabled SSG build completes
-- **THEN** the precache manifest SHALL include the generated pages and emitted assets
-- **AND** the Python runtime SHALL be excluded unless explicitly opted in
+- **THEN** the precache manifest SHALL include generated pages, clean URLs, emitted assets (including scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles), and SHALL exclude the heavy Python/Pyodide runtime unless `precache_runtime=True`
 
 #### Scenario: Precache disabled
-
 - **WHEN** a PWA-enabled build sets `precache="none"`
-- **THEN** the precache manifest SHALL contain no build-output entries
-- **AND** the build SHALL NOT enumerate the output directory
-- **AND** a configured offline fallback override file SHALL still be included in the manifest
+- **THEN** the precache manifest SHALL contain no build-output entries, SHALL NOT enumerate `dist_dir`, and SHALL still include any configured offline fallback override
 
 #### Scenario: Offline navigation to a generated page serves its cached index
-
 - **WHEN** an offline user navigates to the URL of a generated page (for example `/documents/foo/`)
 - **THEN** the Service Worker SHALL serve the page's precached `index.html` response rather than the offline fallback
 
 #### Scenario: Runtime precache warns about size
+- **WHEN** `precache_runtime=True` is enabled (local or CDN)
+- **THEN** the build SHALL log a warning stating the summed local runtime size (or noting offline startup is not guaranteed for CDN serving)
 
-- **WHEN** runtime precaching is enabled
-- **THEN** the build SHALL log a warning stating the approximate storage cost
+#### Scenario: CDN runtime precache and dynamic server mode exclude PyScript
+- **WHEN** PWA generation runs with `precache_runtime=True` in CDN mode or with `dist_dir=None` in dynamic server mode
+- **THEN** `runtime_entry_urls()` returns the 5 absolute Pyodide CDN URLs (`get_pyodide_runtime_assets(pyodide_version)`), `precache_entries_for_artifacts()` includes the 3 scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles under `precache="auto"`, and zero PyScript URLs appear
 
 ### Requirement: Runtime caching shall follow explicit pattern rules with three strategies
 
@@ -115,4 +111,3 @@ Under `precache="auto"`, `build_precache_entries()` SHALL retain lightweight `/_
 #### Scenario: Including worker payloads and warning cost when precache_runtime is true
 - **WHEN** PWA `precache="auto"` and `precache_runtime=True` are enabled with local runtime/worker assets
 - **THEN** worker-only WASM wheels and `worker_*_deps-*.zip` archives SHALL be included in the precache manifest and counted in the runtime storage size warning
-

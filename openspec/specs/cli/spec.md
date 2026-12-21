@@ -168,17 +168,20 @@ The `webcompy lock` command SHALL support `--export`, `--sync`, and `--install` 
 - **THEN** `uv pip install -r {path}` SHALL be executed if `uv` is available, otherwise `sys.executable -m pip install -r {path}`
 
 ### Requirement: The dev server shall serve runtime assets locally
-When `runtime_serving="local"`, the dev server SHALL serve all PyScript core bundle files and Pyodide runtime files from memory.
+
+When `runtime_serving="local"`, the dev server SHALL serve the 5 Pyodide core runtime files (`pyodide.mjs`, `pyodide.asm.mjs`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json`) under `/_webcompy-assets/{PYODIDE_VERSION}/pyodide/` alongside the packaged hashed host runtime bundles under `/_webcompy-runtime/`.
 
 #### Scenario: Dev server with runtime_serving=local serves all PyScript bundle files
 - **WHEN** a developer starts the dev server with `runtime_serving="local"`
-- **THEN** all PyScript core bundle `.js` and `.css` files SHALL be available at `/_webcompy-assets/{PYSCRIPT_VERSION}/{filename}`
+- **THEN** the 5 Pyodide core files SHALL be available at `/_webcompy-assets/{PYODIDE_VERSION}/pyodide/{filename}`
+- **AND** no `core.js` or `core.css` PyScript bundle files SHALL be served
 
 ### Requirement: The dev server shall serve runtime and WASM assets from disk
+
 When `runtime_serving="local"` or `wasm_serving="local"`, the dev server SHALL serve assets directly from the project-local cache directory using `FileResponse` or equivalent disk-based streaming.
 
 #### Scenario: Serving a local runtime asset
-- **WHEN** a browser requests `/_webcompy-assets/{PYSCRIPT_VERSION}/core.js` and `runtime_serving="local"`
+- **WHEN** a browser requests `/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs` and `runtime_serving="local"`
 - **THEN** the server SHALL stream the file from the project-local cache directory
 - **AND** the file SHALL NOT be fully loaded into memory before the response begins
 
@@ -243,17 +246,19 @@ When `webcompy generate` or `webcompy start` creates temporary directories for C
 - **THEN** any temporary directories created for wheel extraction SHALL be removed
 
 ### Requirement: Runtime-local HTML shall reference local runtime asset URLs and configure PyScript for local Pyodide
-In runtime-local mode, `generate_html()` SHALL replace PyScript and Pyodide CDN URLs with same-origin paths under `/_webcompy-assets/{PYSCRIPT_VERSION}/`. The PyScript `py-config` SHALL include `interpreter` and `lockFileURL` pointing to local Pyodide assets.
+
+In runtime-local mode, `generate_html()` SHALL configure `#wc-manifest.pyodide.index_url` to `{base_url}_webcompy-assets/{PYODIDE_VERSION}/pyodide/` and `#wc-manifest.pyodide.lockfile_url` to `{base_url}_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json`. No `pyscript.net` or `cdn.jsdelivr.net/pyodide` URLs SHALL appear in the generated HTML.
 
 #### Scenario: Runtime-local PyScript script tag
 - **WHEN** runtime-local mode is enabled
-- **THEN** the `<script type="module" src="...">` tag SHALL reference `/_webcompy-assets/{PYSCRIPT_VERSION}/core.js`
-- **AND** the CSS link SHALL reference `/_webcompy-assets/{PYSCRIPT_VERSION}/core.css`
+- **THEN** `#wc-manifest.pyodide.index_url` SHALL equal `/{base_url_prefix}_webcompy-assets/{PYODIDE_VERSION}/pyodide/`
+- **AND** `#wc-manifest.pyodide.lockfile_url` SHALL equal `/{base_url_prefix}_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json`
+- **AND** no `core.js` or `core.css` PyScript tags SHALL be emitted
 
 #### Scenario: Non-runtime-local HTML is unchanged
 - **WHEN** `runtime_serving="cdn"` (default)
-- **THEN** `py-config` SHALL NOT include `interpreter` or `lockFileURL`
-- **AND** script and CSS tags SHALL reference CDN URLs
+- **THEN** `#wc-manifest.pyodide.index_url` SHALL reference the Pyodide CDN URL for `PYODIDE_VERSION`
+- **AND** no `pyscript.net` URLs SHALL appear in the HTML
 
 ### Requirement: CLI --wheel-mode flag shall override WebComPyBuildConfig.wheel_mode
 The `start` and `generate` CLI subcommands SHALL accept `--wheel-mode <mode>` where `<mode>` is `"bundled"` or `"split"`. This SHALL override `WebComPyBuildConfig.wheel_mode`.
@@ -572,23 +577,22 @@ Static file discovery, build artifact resolution (`app_package_files`), and outp
 
 ### Requirement: Builds without external Pyodide packages shall boot via PyScript files zip extraction without micropip
 
-When `pyodide_package_names` is empty, `resolve_build_artifacts()` SHALL emit `.zip` archive(s) (recording split extras in `extra_wheel_filenames`) and `generate_html()` SHALL omit `"packages"` and emit `"files"` extraction targets (distinct subdirectories plus `sys.path[:0]` bootstrap in `split` mode) so `micropip` is skipped. When external packages exist or a `.whl` filename is used, `.whl` and `"packages"` behavior SHALL be preserved.
+When all browser dependencies are pure Python and bundled (so `pyodide_package_names` is empty), `generate_html()` SHALL emit deterministic content-hashed `.zip` archives and configure `#wc-manifest.pyodide.files` with clean extraction directories (`"./"`, `"./_wc_app"`, `"./_wc_fw"`, without trailing `/*`) and omit `packages`, skipping `micropip` initialization. In split mode, `#wc-manifest.app.sys_path_prepend` SHALL list the ordered import directories.
 
 #### Scenario: Bundled zero-external-dep build configures files without packages
 - **WHEN** `resolve_build_artifacts()` and `generate_html()` run with `wheel_mode="bundled"` and empty `pyodide_package_names`
 - **THEN** `_webcompy-app-package/` SHALL contain `{app_name}-0+sha.{hash8}.zip`
-- **AND** `py-config` SHALL set `files` to `{"{base_url}_webcompy-app-package/{app_zip}": "./*"}` and SHALL NOT include `"packages"`
-- **AND** PyScript SHALL execute the application without fetching or initializing `micropip`
+- **AND** `#wc-manifest.pyodide.files` SHALL map the archive URL to `"./"` and omit `"packages"`
 
 #### Scenario: Split zero-external-dep build uses unique extraction directories and prepends sys.path
 - **WHEN** `resolve_build_artifacts()` and `generate_html()` run with `wheel_mode="split"` and empty `pyodide_package_names`
 - **THEN** `_webcompy-app-package/` SHALL contain `webcompy-0+sha.{hash8}.zip` and `{app_name}-0+sha.{hash8}.zip`, with the framework filename tracked in `extra_wheel_filenames`
-- **AND** `py-config["files"]` SHALL map those archives to distinct `"./_wc_fw/*"` and `"./_wc_app/*"` destinations and omit `"packages"`
-- **AND** the inline `<script type="py">` bootstrap SHALL prepend `"./_wc_app"` and `"./_wc_fw"` to `sys.path` before importing `{app_package_name}.app`
+- **AND** `#wc-manifest.pyodide.files` SHALL map those archives to `"./_wc_fw"` and `"./_wc_app"` and omit `"packages"`
+- **AND** `#wc-manifest.app.sys_path_prepend` SHALL list `["./_wc_app", "./_wc_fw"]`
 
 #### Scenario: External Pyodide dependencies preserve wheel and packages boot path
 - **WHEN** `resolve_build_artifacts()` runs with non-empty `pyodide_package_names` (such as `"numpy"`)
-- **THEN** the build SHALL emit PEP 427 `.whl` wheel(s) and `generate_html()` SHALL configure `py-config["packages"]` with the wheel URLs and external package entries
+- **THEN** the build SHALL emit PEP 427 `.whl` wheel(s) and `#wc-manifest.pyodide.packages` SHALL list the wheel URLs and external package entries
 
 ### Requirement: Server and SSG SHALL serve and materialize generated worker scripts under /_webcompy-worker/
 
@@ -609,22 +613,20 @@ Generated worker scripts SHALL be served at `/_webcompy-worker/{filename}` (and 
 
 ### Requirement: Generated HTML SHALL emit worker script metadata when generated workers exist
 
-`generate_html()` SHALL emit `<meta name="webcompy-workers" content="...">` containing a JSON object mapping each generated worker name (including `"__webcompy_executor__"`) to `{base_url}_webcompy-worker/{filename}` whenever `worker_script_map` is non-empty, and SHALL omit the meta element when `worker_script_map` is `None` or empty.
+`generate_html()` SHALL emit `#wc-manifest.workers.entries` containing the built-in `"__webcompy_executor__": {"role": "executor"}` entry plus each registered user worker (`role: "compute"`, optional `script_url`, optional `config`). It SHALL NOT emit legacy `<meta name="webcompy-workers">` or `<meta name="webcompy-worker-configs">` tags.
 
 #### Scenario: Worker metadata injected with base_url prefixing
-
 - **WHEN** `generate_html()` renders a page for an app with generated worker `"math"` mapped to `"math-1234abcd.py"` and `base_url="/sub/"`
-- **THEN** `<head>` SHALL contain `<meta name="webcompy-workers">` whose decoded `content` JSON equals `{"math": "/sub/_webcompy-worker/math-1234abcd.py"}`
+- **THEN** `#wc-manifest.workers.entries["math"]` SHALL equal `{"role": "compute", "script_url": "/sub/_webcompy-worker/math-1234abcd.py"}`
 
 #### Scenario: Non-worker apps omit worker metadata element
-
 - **WHEN** `generate_html()` renders a page with an explicitly empty `worker_script_map` (`None` or `{}`)
 - **THEN** `<meta name="webcompy-workers">` SHALL NOT appear in the generated HTML
+- **AND** `#wc-manifest.workers.entries` SHALL contain only the built-in `"__webcompy_executor__"` entry
 
 #### Scenario: Generated HTML includes reserved executor metadata with base_url prefixing
-
 - **WHEN** `generate_html()` renders a page built with `base_url="/sub/"`
-- **THEN** `<head>` SHALL contain `<meta name="webcompy-workers">` whose decoded `content` JSON includes `"__webcompy_executor__": "/sub/_webcompy-worker/_wc_executor-<hash8>.py"`
+- **THEN** `#wc-manifest.workers.entries["__webcompy_executor__"]` SHALL equal `{"role": "executor"}` and SHALL NOT reference `_wc_executor-*.py`
 
 ### Requirement: Worker dependencies shall remain isolated from main-thread startup archives and micropip
 `resolve_build_artifacts()` SHALL compute main `pyodide_package_names` and `use_files_zip` solely from main `dependencies`. Without main external packages, main startup SHALL retain zero-`micropip` `.zip` mode even when workers require WASM or CDN packages. Worker pure-Python dependencies absent from main assets SHALL be bundled per worker into deterministic content-hashed `_webcompy-app-package/worker_{slug}_deps-0+sha.{hash8}.zip` archives.
@@ -725,27 +727,26 @@ When `run_server()` runs with reload enabled (`dev=True` for importable apps), `
 - **THEN** `fixtures/mock_credentials.json` SHALL be permitted while `prod_key.pem` SHALL still fail closed with `WebComPyCliException`
 
 ### Requirement: Generated HTML shall include PyScript Pyodide bootstrapping
-Every generated HTML page SHALL contain `<script type="py" config="...">` importing `from {package}.app import app` (not `from {package}.bootstrap import app`) and calling `app.run()`. Generated HTML SHALL NOT emit `<script type="mpy">` or `<script type="application/json" id="wc-manifest">`. The mount div SHALL use the ID from `WebComPyAppConfig.selector` (without the `#` prefix).
+
+`generate_html()` SHALL emit `<script type="application/json" id="wc-manifest">` (version `v: 2`) and `<script type="module" src="{base_url}_webcompy-runtime/main.<hash>.js">`, with `<link rel="modulepreload">` for `main.<hash>.js` (and local Pyodide assets when `runtime_serving="local"`). No `<script type="py">`, `core.js`, `core.css`, or inline executable `<script>` blocks SHALL be emitted.
 
 #### Scenario: Inspecting generated HTML
 - **WHEN** a generated `index.html` is examined for an app package named `myapp`
-- **THEN** it SHALL contain `<script type="py">` with `from myapp.app import app`
-- **AND** it SHALL NOT contain `<script type="mpy">` or `<script type="application/json" id="wc-manifest">`
-- **AND** the mount div SHALL use the selector ID from `WebComPyAppConfig.selector`
+- **THEN** it SHALL contain `#wc-manifest` with `"v": 2`, `app.module = "myapp.app"`, and `<script type="module" src=".../_webcompy-runtime/main.<hash>.js">`
+- **AND** it SHALL NOT contain `<script type="py">`, `<script type="mpy">`, `core.js`, or `core.css`
 
 #### Scenario: Inspecting generated HTML with custom selector
 - **WHEN** `WebComPyAppConfig(selector="#my-widget")` is used
-- **THEN** the generated HTML SHALL contain `<div id="my-widget">`
+- **THEN** the generated HTML SHALL contain `<div id="my-widget">` and `#wc-manifest.app.selector = "#my-widget"`
 
 #### Scenario: Inspecting generated HTML with profiling enabled
 - **WHEN** `WebComPyAppConfig(profile=True)` is used and a generated `index.html` is examined
-- **THEN** the `<script type="py">` tag SHALL start with `import time` and `_pyscript_ready = time.perf_counter()`
-- **AND** after the app import, `app._profile_data["pyscript_ready"] = _pyscript_ready` SHALL be present
-- **AND** `app.run()` SHALL follow
+- **THEN** `#wc-manifest.app.profile` SHALL be `true` (or the configured profiling value)
+- **AND** no inline `<script type="py">` profiling block SHALL be emitted
 
 #### Scenario: Inspecting generated HTML with profiling disabled
 - **WHEN** `WebComPyAppConfig(profile=False)` (default) is used and a generated `index.html` is examined
-- **THEN** the `<script type="py">` tag SHALL contain only `from <package>.app import app; app.run()`
+- **THEN** `#wc-manifest.app.profile` SHALL be omitted or `false`
 
 ### Requirement: CLI flags shall override supported build config values
 CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags SHALL be supported: `--dev`, `--port`, `--dist`, `--config`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--standalone`, `--no-standalone`, `--wheel-mode`.
@@ -768,53 +769,45 @@ CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags 
 
 ### Requirement: Generated HTML shall include the main-thread loading controller script
 
-Every generated HTML page SHALL include an inline classic `<script>` (the JavaScript loading controller) immediately after the `#webcompy-loading` element that registers `window` listeners for PyScript progress lifecycle events and drives stage labels, sub-status, progress bar, and the stall watchdog.
+The loading controller logic SHALL execute inside the external hashed host runtime bundle (`/_webcompy-runtime/main.<hash>.js`) driven by `#wc-manifest.loading` configuration (`selector`, `mode`, `interaction`, `stages`, `dormant`, `reveal_delay_ms`, `timeout_seconds`, `fade_out_ms`, `messages`, `stage_ceilings`). No inline executable loading controller `<script>` block SHALL be emitted.
 
 #### Scenario: Controller present in generated HTML
-
 - **WHEN** a generated `index.html` is examined
-- **THEN** an inline classic script implementing the loading controller SHALL appear immediately after the `#webcompy-loading` element
-- **AND** the controller SHALL NOT be a module script
+- **THEN** `#wc-manifest.loading` SHALL contain the resolved loading controller configuration
+- **AND** no inline executable loading controller `<script>` block SHALL appear in the HTML
 
 #### Scenario: Controller present for both dev server and SSG output
-
 - **WHEN** HTML is produced by the dev server SSR handler or by `webcompy generate`
-- **THEN** both outputs SHALL include the loading controller
+- **THEN** both outputs SHALL include `#wc-manifest.loading` and the external `main.<hash>.js` runtime bundle
 
 ### Requirement: Build pipeline SHALL generate deterministic worker bootstrap scripts
 
-`resolve_build_artifacts()` SHALL unconditionally generate `_wc_executor-{hash8}.py` targeting `webcompy.worker._executor_worker:executor_worker` (mirroring split `.zip` `sys.path`) mapped to `"__webcompy_executor__"` without importing `webcompy.worker` on CPython. For `app._worker_registry` workers, it SHALL validate `script`/`entrypoint`, skip codegen for explicit `script`, and validate `<module>:<attr>` sources.
+`resolve_worker_scripts()` SHALL generate deterministic content-hashed bootstrap scripts under `_webcompy-worker/` for user-registered compute workers with dotted `entrypoint` strings and no explicit `script`. The built-in `__webcompy_executor__` worker SHALL be handled by `worker-entry.js` via `role: "executor"` rather than emitting a `_wc_executor-<hash8>.py` file.
 
 #### Scenario: Generating bootstrap scripts for entrypoint workers
-
 - **WHEN** an app registers `WebWorker("math", entrypoint="myapp.workers.math:worker")` with `script=None` and builds with `resolve_build_artifacts()`
 - **THEN** a deterministic `{slug}-{hash8}.py` script SHALL be generated that imports `myapp.workers.math`, resolves `worker`, and calls `run_worker(...)`
 - **AND** worker modules containing browser-only top-level imports SHALL NOT be executed on CPython during build
 
 #### Scenario: Split files-zip mode includes archive sys.path entries in worker bootstrap
-
 - **WHEN** a project builds in `wheel_mode="split"` with `.zip` archives and registers an `entrypoint` worker
 - **THEN** the generated bootstrap script SHALL prepend `["./_wc_app", "./_wc_fw", ...]` to `sys.path` matching the main-thread bootloader before importing the worker module
 
 #### Scenario: Explicit script skips codegen and missing script/entrypoint fails fast
-
 - **WHEN** a registered worker provides an explicit `script` URL
 - **THEN** no bootstrap script SHALL be generated for that worker
 - **WHEN** a registered worker omits both `script` and `entrypoint`, or declares an invalid `<module>:<attr>` syntax or non-existent module source path
 - **THEN** `resolve_build_artifacts()` SHALL raise `WebComPyException`
 
 #### Scenario: Zero-worker applications pay zero worker overhead
-
 - **WHEN** an application never accesses `app.workers` and `app._worker_registry` is `None` or empty
-- **THEN** `resolve_build_artifacts()` SHALL emit only the built-in `"__webcompy_executor__"` bootstrap script `_wc_executor-{hash8}.py` without importing `webcompy.worker` on CPython or instantiating `app._worker_registry`
+- **THEN** `resolve_build_artifacts()` SHALL return empty worker script maps without emitting `_wc_executor-*.py`, importing `webcompy.worker` on CPython, or instantiating `app._worker_registry`
 
 #### Scenario: Build always auto-emits the built-in executor bootstrap script
-
 - **WHEN** an application with no user-registered workers builds
-- **THEN** `resolve_build_artifacts()` SHALL emit a deterministic `_wc_executor-{hash8}.py` bootstrap script mapped to `"__webcompy_executor__"`
+- **THEN** `generate_html()` SHALL expose `"__webcompy_executor__": {"role": "executor"}` in `#wc-manifest.workers.entries` rather than emitting a `_wc_executor-*.py` file
 - **AND** `webcompy.worker` SHALL NOT be imported on CPython during `resolve_build_artifacts()`
 
 #### Scenario: Split files-zip mode includes archive sys.path entries in executor bootstrap
-
 - **WHEN** a project builds in `wheel_mode="split"` with `.zip` archives
-- **THEN** `_wc_executor-{hash8}.py` SHALL prepend `["./_wc_app", "./_wc_fw", ...]` to `sys.path` matching the main-thread bootloader before importing `webcompy.worker._executor_worker`
+- **THEN** `#wc-manifest.app.sys_path_prepend` SHALL provide `["./_wc_app", "./_wc_fw", ...]` so `worker-entry.js` configures the executor worker's `sys.path` cleanly

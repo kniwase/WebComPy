@@ -11,12 +11,12 @@ WebComPy's core promise is **reactivity by default**: when data changes, everyth
 ## Requirements
 
 ### Requirement: WebComPy shall enable building web applications entirely in Python
-Developers SHALL be able to define signal state, compose UIs, handle user events, and manage navigation entirely in Python, without writing JavaScript. The application SHALL run in the browser via PyScript at runtime, and SHALL produce deployable static sites for production.
+Developers SHALL be able to define signal state, compose UIs, handle user events, and manage navigation entirely in Python, without writing JavaScript. The application SHALL run in the browser directly on Pyodide (bootstrapped by WebComPy's minimal TypeScript host runtime) at runtime, and SHALL produce deployable static sites for production.
 
 #### Scenario: Building a signal counter component
 - **WHEN** a developer creates a component with a `Signal(0)` counter and increments it on a button click
 - **THEN** the displayed count SHALL update automatically without manual DOM manipulation
-- **AND** the application runs in the browser via PyScript without a server at runtime
+- **AND** the application runs in the browser directly on Pyodide without a server at runtime
 
 ### Requirement: Signal state changes shall automatically propagate to the UI
 When a signal value changes, all parts of the UI that depend on that value — text content, attributes, computed derivations, list renderings, conditional branches — SHALL update without the developer writing any update logic. This is the foundational guarantee that makes declarative UI possible.
