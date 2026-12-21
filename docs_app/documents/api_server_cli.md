@@ -541,7 +541,7 @@ Deserialize and validate schema fields into a `PrebuildManifest`.
 
 **Raises:**
 
-- `WebComPyException`: If `schema_version` is unsupported or any manifest field has an invalid type or value.
+- `WebComPyException`: If `schema_version` is unsupported, any manifest field has an invalid type or value, or retired hybrid runtime metadata (non-`"pyodide"` `runtime_mode` or non-empty `mpy_wheel_filename` / `app_worker_script`) is present.
 
 **`to_dict`** (method)
 
