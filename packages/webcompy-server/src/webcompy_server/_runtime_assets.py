@@ -31,6 +31,9 @@ def load_runtime_manifest() -> Mapping[str, str]:
         ``"main.js"``) to its content-hashed serving filename (for example
         ``"main.<hash>.js"``).
 
+    Raises:
+        ValueError: If ``manifest.json`` is not a JSON object mapping strings to strings.
+
     """
     raw_text = importlib.resources.files(_RUNTIME_PACKAGE).joinpath(_MANIFEST_FILENAME).read_text(encoding="utf-8")
     parsed = json.loads(raw_text)
@@ -72,7 +75,10 @@ def read_runtime_file(hashed_name: str) -> bytes:
         KeyError: If ``hashed_name`` is not listed in the runtime manifest.
 
     """
-    logical_name = _hashed_to_logical()[hashed_name]
+    mapping = _hashed_to_logical()
+    if hashed_name not in mapping:
+        raise KeyError(hashed_name)
+    logical_name = mapping[hashed_name]
     return importlib.resources.files(_RUNTIME_PACKAGE).joinpath(logical_name).read_bytes()
 
 
@@ -90,7 +96,10 @@ def runtime_asset_url(base_url: str, logical_name: str) -> str:
         KeyError: If ``logical_name`` is not listed in the runtime manifest.
 
     """
-    hashed_name = load_runtime_manifest()[logical_name]
+    manifest = load_runtime_manifest()
+    if logical_name not in manifest:
+        raise KeyError(logical_name)
+    hashed_name = manifest[logical_name]
     prefix = base_url if base_url.endswith("/") else f"{base_url}/"
     return f"{prefix}{RUNTIME_URL_PREFIX}/{hashed_name}"
 

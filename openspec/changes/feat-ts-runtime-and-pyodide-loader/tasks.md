@@ -24,4 +24,4 @@
 
 - [x] 4.1 Write Vitest unit tests covering `pre-paint.ts` (`#wc-pre-paint`), `LoadingController` (5 stages, `[data-wc-substatus]` `aria-hidden`, `[data-wc-reload]`, `MutationObserver`), `defineCustomElement` (codes `1`/`2`/`3`, idempotency, mismatch error), and `main.ts` / `worker-entry.ts`.
 - [x] 4.2 Update `.agents/skills/webcompy-review/SKILL.md`, `openspec/SPEC_INDEX.md`, and `docs_app/llms_preamble.md`.
-- [ ] 4.3 Run `npm test`, `npm run build`, `pytest`, `python3 scripts/check-doc-spec-refs.py`, and `python3 scripts/check_llms_docs.py`.
+- [x] 4.3 Run `npm test`, `npm run build`, `pytest`, `python3 scripts/check-doc-spec-refs.py`, and `python3 scripts/check_llms_docs.py`.
