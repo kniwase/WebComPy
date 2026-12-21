@@ -18,11 +18,12 @@ def test_examples_worker_matplotlib_page_and_zero_micropip_main(page, docs_page_
     expect(page.locator("article.prose h1")).to_have_text("Matplotlib in Worker")
     expect(page.get_by_role("heading", name="Production CLI wiring")).to_be_visible()
     expect(page.get_by_role("heading", name="Next steps")).to_be_visible()
-    workers_meta = page.locator('meta[name="webcompy-workers"]')
-    expect(workers_meta).to_have_count(1)
-    assert list(__import__("json").loads(workers_meta.get_attribute("content") or "{}").keys()) == [
+    manifest_raw = page.locator("#wc-manifest").text_content() or "{}"
+    manifest = __import__("json").loads(manifest_raw)
+    assert list(manifest.get("workers", {}).get("entries", {}).keys()) == [
         "__webcompy_executor__",
     ]
+    expect(page.locator('meta[name="webcompy-workers"]')).to_have_count(0)
     expect(page.locator('script[src*="/_webcompy-worker/"]')).to_have_count(0)
 
     frame = _wait_for_demo_iframe(page, "worker_matplotlib")

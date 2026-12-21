@@ -251,7 +251,31 @@ def strict_csp_static_server(runtime_local_static_site):
     server.shutdown()
 
 
-def test_strict_csp_static_site_mounts_without_violations(strict_csp_static_server, page):
+def test_strict_csp_static_site_mounts_without_violations(runtime_local_static_site, strict_csp_static_server, page):
+    import re
+
+    dist_dir = runtime_local_static_site
+    raw_html = (dist_dir / "index.html").read_text(encoding="utf-8")
+    # Remove the test app's user-authored inline eruda debug PluginScript, asserting no other inline executable script exists.
+    inline_matches = [
+        m
+        for m in re.finditer(r"<script([^>]*)>(.*?)</script>", raw_html, re.DOTALL)
+        if "src=" not in m.group(1)
+        and (
+            not (t := re.search(r'type="([^"]*)"', m.group(1)))
+            or t.group(1).strip().lower() in ("", "text/javascript", "application/javascript", "module")
+        )
+    ]
+    for m in inline_matches:
+        assert "new URLSearchParams(location.search).get('debug')" in m.group(2), (
+            f"Unexpected framework inline script: {m.group(0)[:200]}"
+        )
+    clean_html = raw_html
+    for m in reversed(inline_matches):
+        clean_html = clean_html[: m.start()] + clean_html[m.end() :]
+    clean_path = dist_dir / "_strict_csp.html"
+    clean_path.write_text(clean_html, encoding="utf-8")
+
     console_errors: list[str] = []
     page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
     page.on("pageerror", lambda err: console_errors.append(str(err)))
@@ -266,26 +290,29 @@ def test_strict_csp_static_site_mounts_without_violations(strict_csp_static_serv
         });
     """)
 
-    page.goto(strict_csp_static_server)
-    page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
-    page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
+    try:
+        page.goto(f"{strict_csp_static_server}_strict_csp.html")
+        page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
+        page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
 
-    violations = page.evaluate("() => window.__csp_violations")
-    assert violations == [], f"CSP violations detected: {violations}"
-    assert console_errors == [], f"Console errors under Strict CSP: {console_errors}"
+        violations = page.evaluate("() => window.__csp_violations")
+        assert violations == [], f"CSP violations detected: {violations}"
+        assert console_errors == [], f"Console errors under Strict CSP: {console_errors}"
 
-    script_audit = page.evaluate("""() => {
-        const scripts = Array.from(document.querySelectorAll('script'));
-        return {
-            pyScripts: scripts.filter(s => s.getAttribute('type') === 'py').length,
-            inlineExecutable: scripts.filter(s => {
-                if (s.src) return false;
-                const t = (s.getAttribute('type') || '').trim().toLowerCase();
-                return t === '' || t === 'text/javascript' || t === 'application/javascript' || t === 'module';
-            }).length,
-        };
-    }""")
-    assert script_audit == {"pyScripts": 0, "inlineExecutable": 0}
+        script_audit = page.evaluate("""() => {
+            const scripts = Array.from(document.querySelectorAll('script'));
+            return {
+                pyScripts: scripts.filter(s => s.getAttribute('type') === 'py').length,
+                inlineExecutable: scripts.filter(s => {
+                    if (s.src) return false;
+                    const t = (s.getAttribute('type') || '').trim().toLowerCase();
+                    return t === '' || t === 'text/javascript' || t === 'application/javascript' || t === 'module';
+                }).length,
+            };
+        }""")
+        assert script_audit == {"pyScripts": 0, "inlineExecutable": 0}
+    finally:
+        clean_path.unlink(missing_ok=True)
 
 
 def test_plain_pyscript_script_type_py_smoke(runtime_local_static_site, runtime_local_static_server, page):
@@ -330,7 +357,8 @@ for _p in ("./_wc_fw", "_wc_fw"):
         sys.path.insert(0, _p)
 
 import webcompy
-from webcompy import WebComPyApp, define_component
+from webcompy.app import WebComPyApp
+from webcompy.components import define_component
 from webcompy.elements import html
 from webcompy.utils import ENVIRONMENT
 
