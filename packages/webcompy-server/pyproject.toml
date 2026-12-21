@@ -34,3 +34,8 @@ Documentation = "https://webcompy.net/documents/"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/webcompy_server"]
+exclude = ["*.js.map"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["*.js.map"]
+
