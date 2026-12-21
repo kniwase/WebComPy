@@ -348,14 +348,14 @@ def _post_rpc_frame(
 
 
 def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> WorkerServer:
-    """Bind ``worker`` to the active PyScript Web Worker ``MessageChannel`` loop.
+    """Bind ``worker`` to the active browser Web Worker ``MessageChannel`` loop.
 
-    Must be invoked inside a PyScript Web Worker runtime (``IS_WORKER == True``).
-    Installs the initialization handler on ``polyscript.xworker.onmessage``,
-    accepts the main control ``MessagePort`` and peer-to-peer ``MessagePort``
-    attachments, configures the worker's dependency injection scope and peer
-    client pool, signals readiness, and dispatches all incoming frames to
-    ``worker``.
+    Must be invoked inside a browser Web Worker runtime (``IS_WORKER == True``).
+    When booted by WebComPy's TypeScript worker host
+    (``globalThis.__webcompy_worker_host__``), attaches directly to its
+    ``controlPort`` and posts ``{"type": "__webcompy_ready__"}``. Otherwise
+    falls back to listening on ``polyscript.xworker.onmessage`` for legacy
+    ``"wc_init"`` handshakes.
 
     Args:
         worker: :class:`WebWorker` instance declaring bound handlers.
@@ -367,17 +367,16 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
         channels.
 
     Raises:
-        WebComPyException: If called outside a PyScript Web Worker environment.
+        WebComPyException: If called outside a browser Web Worker environment.
         TypeError: If ``parent_scope`` is neither ``None`` nor a ``DIScope``.
 
     """
     if not IS_WORKER:
-        raise WebComPyException("run_worker() can only be called inside a PyScript Web Worker")
+        raise WebComPyException("run_worker() can only be called inside a browser Web Worker")
     if parent_scope is not None and not isinstance(parent_scope, DIScope):
         raise TypeError("parent_scope must be a DIScope or None")
 
     import js  # type: ignore[import-not-found]
-    from polyscript import xworker  # type: ignore[import-not-found]
     from pyodide.ffi import create_proxy, to_js  # type: ignore[import-not-found]
 
     active_port: Any = None
@@ -641,6 +640,9 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
             to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
         )
 
+    worker_host = getattr(js, "__webcompy_worker_host__", None)
+    xworker: Any = None
+
     def _teardown() -> None:
         nonlocal active_port
         for peer_key in list(attached_peers):
@@ -653,8 +655,9 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
                 port.onmessageerror = None
             with contextlib.suppress(Exception):
                 port.close()
-        with contextlib.suppress(Exception):
-            xworker.onmessage = None
+        if xworker is not None:
+            with contextlib.suppress(Exception):
+                xworker.onmessage = None
         for proxy in proxies:
             if hasattr(proxy, "destroy"):
                 with contextlib.suppress(Exception):
@@ -665,6 +668,23 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
 
     server._add_close_hook(_teardown)
 
+    if worker_host is not None:
+        control_port = getattr(worker_host, "controlPort", None)
+        if control_port is None:
+            raise WebComPyException("globalThis.__webcompy_worker_host__ is missing controlPort")
+        active_port = control_port
+        port_proxy = create_proxy(_on_port_message)
+        proxies.append(port_proxy)
+        active_port.onmessage = port_proxy
+        active_port.start()
+        active_port.postMessage(
+            to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
+        )
+        return server
+
+    from polyscript import xworker as _legacy_xworker  # type: ignore[import-not-found]
+
+    xworker = _legacy_xworker
     init_proxy = create_proxy(_on_init)
     proxies.append(init_proxy)
     xworker.onmessage = init_proxy

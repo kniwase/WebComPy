@@ -52,7 +52,7 @@ describe("startWorkerEntry", () => {
     } as unknown as MessageEvent<unknown>);
 
     await vi.waitFor(() => {
-      expect(runPythonAsync).toHaveBeenCalledTimes(3);
+      expect(runPythonAsync).toHaveBeenCalledTimes(2);
     });
 
     expect(globalThis.__webcompy_worker_host__).toEqual({
@@ -62,8 +62,46 @@ describe("startWorkerEntry", () => {
     });
     expect(runPythonAsync).toHaveBeenNthCalledWith(1, expect.stringContaining("./_wc_worker_deps"));
     expect(runPythonAsync).toHaveBeenNthCalledWith(2, "print('hi')");
-    expect(runPythonAsync).toHaveBeenNthCalledWith(3, expect.stringContaining('"calc_mod:main"'));
     expect(portPost).not.toHaveBeenCalled();
+  });
+
+  it("runs entrypoint supporting dotted WebWorker instances when script_url is absent", async () => {
+    const scope: WorkerScopeLike = { postMessage: vi.fn(), onmessage: null };
+    const runPythonAsync = vi.fn().mockResolvedValue(undefined);
+    const port = { postMessage: vi.fn() } as unknown as MessagePort;
+
+    startWorkerEntry({
+      scope,
+      importPyodideModule: async () => ({
+        loadPyodide: async () => ({
+          FS: { mkdirTree: vi.fn(), writeFile: vi.fn() },
+          unpackArchive: vi.fn(),
+          loadPackage: vi.fn().mockResolvedValue(undefined),
+          runPythonAsync,
+          pyimport: vi.fn(),
+        }),
+      }),
+    });
+
+    scope.onmessage?.({
+      data: {
+        type: "wc_worker_boot",
+        role: "compute",
+        name: "calc",
+        pyodide: { index_url: "https://cdn.example/pyodide/" },
+        entrypoint: "calc_mod:ns.worker",
+      },
+      ports: [port],
+    } as unknown as MessageEvent<unknown>);
+
+    await vi.waitFor(() => {
+      expect(runPythonAsync).toHaveBeenCalledTimes(1);
+    });
+
+    expect(runPythonAsync).toHaveBeenCalledWith(expect.stringContaining('"calc_mod:ns.worker"'));
+    expect(runPythonAsync).toHaveBeenCalledWith(
+      expect.stringContaining("isinstance(_wc_target, WebWorker)"),
+    );
   });
 
   it("reports wc_error to scope when controlPort is missing and to controlPort on boot failure", async () => {

@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
+from webcompy.ports._browser._raw import is_js_none, to_js_object
 from webcompy.ports._custom_element import CustomElementBinding, CustomElementPort
 from webcompy.ports._dom import DOMNode
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _CONNECTED = 1
 _DISCONNECTED = 2
@@ -59,10 +61,11 @@ class _BrowserCustomElementBinding(CustomElementBinding):
 
 class BrowserCustomElementPort(CustomElementPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserCustomElementPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
+        self._ffi = import_module("pyodide.ffi")
         self._defined: dict[str, str] = {}
 
     def ensure_defined(
@@ -72,6 +75,19 @@ class BrowserCustomElementPort(CustomElementPort):
         definition_key: str,
     ) -> None:
         if name in self._defined and self._defined[name] == definition_key:
+            return
+        host = getattr(getattr(self._browser, "globalThis", None), "__webcompy_host__", None)
+        define_fn = getattr(host, "defineCustomElement", None) if host is not None else None
+        if callable(define_fn):
+            try:
+                define_fn(name, to_js_object(list(observed_attributes)), definition_key)
+            except Exception as exc:
+                from webcompy.components._libs import WebComPyComponentException
+
+                raise WebComPyComponentException(
+                    f"Custom element '{name}' is already defined with incompatible metadata"
+                ) from exc
+            self._defined[name] = definition_key
             return
         registry = self._browser.window.customElements
         existing = registry.get(name)
@@ -104,7 +120,6 @@ class BrowserCustomElementPort(CustomElementPort):
             and getattr(on_disconnected, "__webcompy_noop__", False)
         ):
             return _NOOP_BINDING
-        ffi = self._browser.pyscript.ffi
 
         def notify(*args: Any) -> None:
             event_type = int(args[0])
@@ -114,13 +129,13 @@ class BrowserCustomElementPort(CustomElementPort):
                 on_disconnected()
             elif event_type == _ATTRIBUTE_CHANGED:
                 name = str(args[1])
-                new_value = None if ffi.is_none(args[3]) else str(args[3])
+                new_value = None if is_js_none(args[3]) else str(args[3])
                 on_attribute_changed(name, new_value)
 
-        proxy = ffi.create_proxy(notify)
-        binding_marker = ffi.to_js({"notify": proxy})
+        proxy = self._ffi.create_proxy(notify)
+        binding_marker = to_js_object({"notify": proxy})
         setattr(node, _BINDING_PROPERTY, binding_marker)
-        return _BrowserCustomElementBinding(node, proxy, ffi, binding_marker)
+        return _BrowserCustomElementBinding(node, proxy, self._ffi, binding_marker)
 
     def is_document_connected(self, node: DOMNode) -> bool:
         return bool(node.isConnected)

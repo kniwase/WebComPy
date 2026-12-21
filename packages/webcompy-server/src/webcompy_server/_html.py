@@ -18,6 +18,7 @@ from webcompy.elements.types import Element
 from webcompy.elements.types._base import ElementWithChildren
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
+from webcompy_server._runtime_assets import runtime_asset_url
 from webcompy_server._teleport_emission import emit_teleport_blocks
 from webcompy_server.ports._dom import ServerDOMPort
 
@@ -30,22 +31,25 @@ _logger = getLogger(__name__)
 
 Scripts: TypeAlias = list[tuple[dict[str, str], str | None]]
 
-PYSCRIPT_VERSION = "2026.7.3"
-PYSCRIPT_BASE_URL = f"https://pyscript.net/releases/{PYSCRIPT_VERSION}"
+PYODIDE_VERSION = "314.0.3"
+"""Pinned Pyodide runtime version loaded directly by the browser host."""
+
+PYODIDE_CDN_BASE_URL = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full"
+"""Base CDN URL for the pinned Pyodide distribution."""
 
 
-def get_runtime_asset_prefix(pyscript_version: str = PYSCRIPT_VERSION) -> str:
+def get_runtime_asset_prefix(pyodide_version: str = PYODIDE_VERSION) -> str:
     """Return the relative URL path prefix for versioned local runtime assets.
 
     Args:
-        pyscript_version: Target PyScript version string. Defaults to
-            ``PYSCRIPT_VERSION``.
+        pyodide_version: Target Pyodide version string. Defaults to
+            ``PYODIDE_VERSION``.
 
     Returns:
-        Relative path prefix of the form ``_webcompy-assets/{pyscript_version}``.
+        Relative path prefix of the form ``_webcompy-assets/{pyodide_version}``.
 
     """
-    return f"_webcompy-assets/{pyscript_version}"
+    return f"_webcompy-assets/{pyodide_version}"
 
 
 class _DummyParent:
@@ -319,150 +323,9 @@ _LOADING_STAGE_CEILINGS = {
     "app_start": 97,
 }
 
-_LOADING_STAGE_EVENTS = [
-    ("Loading Pyodide", "runtime_prepare"),
-    ("Loading interpreter", "runtime_download"),
-    ("Loaded interpreter", "packages"),
-    ("Loaded Pyodide", "runtime_ready"),
-]
 
-_LOADING_CONTROLLER_TEMPLATE = """(function () {
-  var root = document.getElementById("webcompy-loading");
-  if (!root) return;
-  if (root.hasAttribute("data-wc-fade")) {
-    root.style.setProperty("--wc-fade", root.getAttribute("data-wc-fade") + "ms");
-  }
-  var CONFIG = __WC_CONFIG__;
-  var STAGES = __WC_STAGES__;
-  var CEILINGS = __WC_CEILINGS__;
-  var FIXED_CEILING = 97;
-  var statusEl = root.querySelector("[data-wc-status]");
-  var substatusEl = root.querySelector("[data-wc-substatus]");
-  var barEl = root.querySelector("[data-wc-bar]");
-  var timeoutEl = root.querySelector("[data-wc-timeout]");
-  var reloadEl = root.querySelector("[data-wc-reload]");
-  if (timeoutEl) timeoutEl.hidden = true;
-  var STAGE_KEYS = Object.keys(CEILINGS);
-  var ceiling = CONFIG.stages ? CEILINGS.runtime_prepare : FIXED_CEILING;
-  var progress = 0;
-  var start = Date.now();
-  var watchdog = null;
-  var showSub = false;
-  var reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-  function setStage(key) {
-    var index = STAGE_KEYS.indexOf(key);
-    if (index > 0) setBar(CEILINGS[STAGE_KEYS[index - 1]]);
-    ceiling = CEILINGS[key];
-    showSub = key === "packages";
-    if (!CONFIG.stages) return;
-    if (statusEl) statusEl.textContent = (CONFIG.messages && CONFIG.messages[key]) || key;
-  }
-
-  function setSub(text) {
-    if (!CONFIG.stages || !substatusEl) return;
-    substatusEl.textContent = text;
-  }
-
-  function setBar(value) {
-    if (!barEl) return;
-    if (value <= progress) return;
-    progress = value;
-    barEl.style.setProperty("--wc-progress", String(value / 100));
-  }
-
-  function resetWatchdog() {
-    if (!CONFIG.timeoutSeconds) return;
-    if (watchdog) clearTimeout(watchdog);
-    watchdog = setTimeout(function () {
-      if (timeoutEl && timeoutEl.hidden && !root.hasAttribute("data-wc-complete")) timeoutEl.hidden = false;
-    }, CONFIG.timeoutSeconds * 1000);
-  }
-
-  function onProgress(e) {
-    var detail = e.detail;
-    if (typeof detail !== "string") return;
-    if (CONFIG.stages) {
-      for (var i = 0; i < STAGES.length; i++) {
-        if (STAGES[i][0] === detail) {
-          setStage(STAGES[i][1]);
-          resetWatchdog();
-          return;
-        }
-      }
-      if (showSub) setSub(detail);
-    }
-    resetWatchdog();
-  }
-
-  function onReady() {
-    setStage("app_start");
-    resetWatchdog();
-  }
-
-  if (CONFIG.stages) {
-    window.addEventListener("py:progress", onProgress);
-    window.addEventListener("py:ready", onReady);
-  } else {
-    window.addEventListener("py:progress", resetWatchdog);
-    window.addEventListener("py:ready", resetWatchdog);
-  }
-
-  if (reloadEl) {
-    reloadEl.addEventListener("click", function () {
-      window.location.reload();
-    });
-  }
-
-  function applyMountState() {
-    if (!CONFIG.selector) return;
-    var mount = document.querySelector(CONFIG.selector);
-    if (!mount) return;
-    mount.setAttribute("aria-busy", "true");
-    if (CONFIG.interaction === "inert") mount.setAttribute("inert", "");
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", applyMountState);
-  } else {
-    applyMountState();
-  }
-
-  function trickle() {
-    if (root.hasAttribute("data-wc-complete") || !root.isConnected || reducedMotion) return;
-    var elapsed = (Date.now() - start) / 1000;
-    var target = ceiling * (2 / Math.PI) * Math.atan(elapsed / 6);
-    setBar(target);
-    requestAnimationFrame(trickle);
-  }
-
-  resetWatchdog();
-  if (CONFIG.stages) setStage("runtime_prepare");
-  trickle();
-})();"""
-
-
-def _loading_controller_script(loading: dict, mode: str, selector: str) -> str:
-    messages = dict(_LOADING_DEFAULT_MESSAGES)
-    if loading["stages"]:
-        messages.update(loading.get("messages") or {})
-    config: dict = {
-        "stages": loading["stages"],
-        "timeoutSeconds": loading["timeout_seconds"],
-        "selector": selector,
-    }
-    if mode == "content":
-        config["interaction"] = loading["interaction"]
-    if loading["stages"]:
-        config["messages"] = messages
-    payload = json.dumps(config, ensure_ascii=False).replace("</", "<\\/")
-    stages_payload = json.dumps(_LOADING_STAGE_EVENTS).replace("</", "<\\/")
-    ceilings_payload = json.dumps(_LOADING_STAGE_CEILINGS).replace("</", "<\\/")
-    return (
-        _LOADING_CONTROLLER_TEMPLATE.replace("__WC_CONFIG__", payload)
-        .replace("__WC_STAGES__", stages_payload)
-        .replace("__WC_CEILINGS__", ceilings_payload)
-    )
+def _escape_json_script(payload: str) -> str:
+    return payload.replace("</", "<\\/").replace("<!--", "\\u003c!--")
 
 
 _SPECIAL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -605,17 +468,11 @@ def _build_runtime_preload_links(
     archive_urls = [f"{base_url}_webcompy-app-package/{name}" for name in (extra_wheel_filenames or ())]
     archive_urls.append(f"{base_url}_webcompy-app-package/{wheel_filename}")
 
-    links: list[_HtmlElement] = []
+    links: list[_HtmlElement] = [
+        _HtmlElement("link", {"rel": "modulepreload", "href": runtime_asset_url(base_url, "main.js")}),
+    ]
     if runtime_serving == "local":
         base_runtime_url = f"{base_url}{runtime_prefix}"
-        links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/core.js"}))
-        core_chunks = sorted(
-            rel
-            for rel in (runtime_asset_files or ())
-            if "/" not in rel and rel.startswith("core-") and rel.endswith((".js", ".mjs"))
-        )
-        for chunk in core_chunks:
-            links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/{chunk}"}))
         links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{base_runtime_url}/pyodide/pyodide.mjs"}))
 
         asset_set = set(runtime_asset_files or ())
@@ -651,8 +508,6 @@ def _build_runtime_preload_links(
                 },
             )
         )
-    else:
-        links.append(_HtmlElement("link", {"rel": "modulepreload", "href": f"{PYSCRIPT_BASE_URL}/core.js"}))
 
     for archive_url in archive_urls:
         links.append(
@@ -703,32 +558,32 @@ async def generate_html(
     Args:
         ctx: Render context providing app config and DI scope.
         app_package_name: Importable name of the app package.
-        dev_mode: Whether to inject dev-server reload support.
+        dev_mode: Whether to enable dev-server live reload in the runtime manifest.
         prerender: Whether to prerender the app root and inject hydration data.
         wheel_filename: Filename of the app package wheel or zip archive.
         pyodide_package_names: Extra Pyodide packages to include.
         wasm_local_urls: Mapping of package names to local WASM URLs.
         lockfile_url: URL of the Pyodide lock file when serving remotely.
-        runtime_serving: How the PyScript runtime is served.
+        runtime_serving: How the Pyodide runtime is served (``"cdn"`` or ``"local"``).
         extra_wheel_filenames: Additional archive filenames to preload.
         app_package_path: Filesystem path of the app package for template resolution.
-        pwa_enabled: Whether to inject PWA manifest and worker registration.
+        pwa_enabled: Whether to inject PWA manifest link and service worker registration config.
         asset_hashes: Optional mapping of relative asset paths (without
             leading slash) to short content hashes appended as ``?v=<hash>``
             to matching same-origin ``<link href>`` and ``<script src>`` URLs.
         resource_version: Optional aggregate digest for allow-listed package
-            resources, emitted as ``<meta name="webcompy-resource-version">``
-            in non-dev builds.
+            resources, included in ``#wc-manifest`` and emitted as
+            ``<meta name="webcompy-resource-version">`` in non-dev builds.
         preloaded_loading_template: Pre-resolved and pre-validated custom
             loading template markup used without disk reads when provided.
         runtime_asset_files: Optional relative runtime asset filenames
             used to emit version-aware ``<link rel="modulepreload">`` and
             ``<link rel="preload">`` hints in ``<head>``.
         worker_scripts: Optional mapping of registered worker names to generated
-            bootstrap script filenames under ``_webcompy-worker/``, emitted as
-            ``<meta name="webcompy-workers">`` when non-empty.
+            bootstrap script filenames under ``_webcompy-worker/``, emitted inside
+            ``#wc-manifest.workers.entries``.
         worker_packages: Optional mapping of worker names to package names
-            emitted in ``<meta name="webcompy-worker-configs">``.
+            emitted inside ``#wc-manifest.workers.entries``.
         worker_dep_archives: Optional mapping of worker names to dependency
             ``.zip`` archive filenames under ``_webcompy-app-package/``.
         worker_lockfile_url: Optional Pyodide lockfile URL forwarded to workers
@@ -770,6 +625,7 @@ async def generate_html(
             ctx._root._head_element.get_head_content_html(
                 extra_pre_paint_html=pre_paint_plugin_html,
                 script_attr_rewriter=lambda attrs: _rewrite_script_attrs(attrs, ctx.config.base_url, asset_hashes),
+                pre_paint_script_src=runtime_asset_url(ctx.config.base_url, "pre-paint.js"),
             ),
             ctx.config.base_url,
             asset_hashes,
@@ -849,36 +705,24 @@ async def _generate_html_impl(
     scripts_head: Scripts = []
     scripts_body: Scripts = []
 
-    runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
-    core_js_url = (
-        f"{base_url}{runtime_prefix}/core.js" if runtime_serving == "local" else f"{PYSCRIPT_BASE_URL}/core.js"
-    )
-    core_css_url = (
-        f"{base_url}{runtime_prefix}/core.css" if runtime_serving == "local" else f"{PYSCRIPT_BASE_URL}/core.css"
-    )
-
-    scripts_head.append(
-        (
-            {
-                "type": "module",
-                "src": core_js_url,
-            },
-            None,
-        )
+    runtime_prefix = get_runtime_asset_prefix(PYODIDE_VERSION)
+    pyodide_index_url = (
+        f"{base_url}{runtime_prefix}/pyodide/" if runtime_serving == "local" else f"{PYODIDE_CDN_BASE_URL}/"
     )
 
     app_wheel_url = f"{base_url}_webcompy-app-package/{wheel_filename}"
     use_files_zip = wheel_filename.endswith(".zip") and not pyodide_package_names
+    pyodide_cfg: dict[str, object] = {"index_url": pyodide_index_url}
     if use_files_zip:
         if extra_wheel_filenames:
             files_map: dict[str, str] = {}
             for idx, name in enumerate(extra_wheel_filenames):
-                dest_dir = "./_wc_fw/*" if name.startswith("webcompy-") else f"./_wc_extra_{idx}/*"
+                dest_dir = "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
                 files_map[f"{base_url}_webcompy-app-package/{name}"] = dest_dir
-            files_map[app_wheel_url] = "./_wc_app/*"
+            files_map[app_wheel_url] = "./_wc_app"
         else:
-            files_map = {app_wheel_url: "./*"}
-        py_config_dict: dict = {"files": files_map, "experimental_create_proxy": "auto"}
+            files_map = {app_wheel_url: "./"}
+        pyodide_cfg["files"] = files_map
     else:
         py_packages = [app_wheel_url]
         if extra_wheel_filenames:
@@ -889,30 +733,92 @@ async def _generate_html_impl(
                 py_packages.append(wasm_local_urls[name])
             else:
                 py_packages.append(name)
-        py_config_dict = {"packages": py_packages, "experimental_create_proxy": "auto"}
+        pyodide_cfg["packages"] = py_packages
     if runtime_serving == "local":
-        py_config_dict["interpreter"] = f"{base_url}{runtime_prefix}/pyodide/pyodide.mjs"
-        py_config_dict["lockFileURL"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
+        pyodide_cfg["lockfile_url"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
     elif lockfile_url is not None and not use_files_zip:
-        py_config_dict["lockFileURL"] = lockfile_url
-    py_config = html_module.escape(
-        json.dumps(py_config_dict),
-        quote=True,
-    )
-    py_script_lines: list[str] = []
+        pyodide_cfg["lockfile_url"] = lockfile_url
+
+    app_manifest: dict[str, object] = {
+        "selector": ctx.config.selector,
+        "module": f"{app_package_name}.app",
+        "attr": "app",
+    }
     if ctx.config.profile:
-        py_script_lines.append("import time")
-        py_script_lines.append("_pyscript_ready = time.perf_counter()")
+        app_manifest["profile"] = ctx.config.profile
     if use_files_zip and extra_wheel_filenames:
-        import_paths = _split_zip_import_paths(extra_wheel_filenames)
-        py_script_lines.append("import sys")
-        py_script_lines.append(f"sys.path[:0] = {json.dumps(import_paths)}")
-    py_script_lines.append(f"from {app_package_name}.app import app")
-    if ctx.config.profile:
-        py_script_lines.append('app._profile_data["pyscript_ready"] = _pyscript_ready')
-    py_script_lines.append("app.run()")
-    py_script = "\n".join(py_script_lines)
-    app_loader_html = f'<script type="py" config="{py_config}">\n{py_script}\n</script>'
+        app_manifest["sys_path_prepend"] = _split_zip_import_paths(extra_wheel_filenames)
+
+    worker_entries: dict[str, dict[str, object]] = {
+        "__webcompy_executor__": {"role": "executor"},
+    }
+    worker_names = sorted(set(worker_scripts or ()) | set(worker_packages or ()) | set(worker_dep_archives or ()))
+    for name in worker_names:
+        if name == "__webcompy_executor__":
+            continue
+        worker_entry: dict[str, object] = {"role": "compute"}
+        if worker_scripts and name in worker_scripts:
+            worker_entry["script_url"] = f"{base_url}_webcompy-worker/{worker_scripts[name]}"
+        worker_cfg: dict[str, object] = {}
+        raw_pkgs = list(worker_packages.get(name, ())) if worker_packages else []
+        if raw_pkgs:
+            worker_cfg["packages"] = [
+                wasm_local_urls[pkg] if wasm_local_urls and pkg in wasm_local_urls else pkg for pkg in raw_pkgs
+            ]
+            if (
+                runtime_serving != "local"
+                and worker_lockfile_url is not None
+                and (wasm_local_urls is None or any(pkg in wasm_local_urls for pkg in raw_pkgs))
+            ):
+                worker_cfg["lockfile_url"] = worker_lockfile_url
+        archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
+        if archive_name:
+            worker_cfg["files"] = {
+                f"{base_url}_webcompy-app-package/{archive_name}": "./_wc_worker_deps",
+            }
+        if worker_cfg:
+            worker_entry["config"] = worker_cfg
+        worker_entries[name] = worker_entry
+
+    loading_messages = dict(_LOADING_DEFAULT_MESSAGES)
+    if loading_config["stages"]:
+        loading_messages.update(loading_config.get("messages") or {})
+    loading_manifest: dict[str, object] = {
+        "selector": "#webcompy-loading",
+        "mode": loading_mode,
+        "interaction": loading_config["interaction"],
+        "stages": loading_config["stages"],
+        "dormant": loading_config["dormant"],
+        "reveal_delay_ms": loading_config["reveal_delay_ms"],
+        "timeout_seconds": loading_config["timeout_seconds"],
+        "fade_out_ms": loading_config["fade_out_ms"],
+        "messages": loading_messages,
+        "stage_ceilings": dict(_LOADING_STAGE_CEILINGS),
+    }
+
+    wc_manifest: dict[str, object] = {
+        "v": 2,
+        "app": app_manifest,
+        "pyodide": pyodide_cfg,
+        "workers": {
+            "default_entry_url": runtime_asset_url(base_url, "worker-entry.js"),
+            "entries": worker_entries,
+        },
+        "loading": loading_manifest,
+    }
+    if not dev_mode and resource_version:
+        wc_manifest["resource_version"] = resource_version
+    if pwa_enabled:
+        wc_manifest["pwa"] = {"sw_url": f"{base_url}sw.js", "scope": base_url}
+    if dev_mode:
+        wc_manifest["dev_reload_url"] = f"{base_url}_webcompy_reload"
+
+    manifest_json = _escape_json_script(json.dumps(wc_manifest, ensure_ascii=False, separators=(",", ":")))
+    main_js_url = html_module.escape(runtime_asset_url(base_url, "main.js"), quote=True)
+    app_loader_html = (
+        f'<script type="application/json" id="wc-manifest">{manifest_json}</script>\n'
+        f'<script type="module" src="{main_js_url}"></script>'
+    )
 
     scripts_head.extend(ctx.head["script"])
     scripts_body.extend(ctx.scripts)
@@ -927,29 +833,6 @@ async def _generate_html_impl(
             plugin_head_scripts.append(rendered_script)
         else:
             plugin_body_scripts.append(rendered_script)
-    if dev_mode:
-        scripts_body.append(
-            (
-                {"type": "text/javascript"},
-                " ".join(
-                    (
-                        f"var stream = new EventSource('{ctx.config.base_url}_webcompy_reload');",
-                        "stream.addEventListener('error', (e) => window.location.reload());",
-                    )
-                ),
-            )
-        )
-    if pwa_enabled:
-        sw_url = f"{base_url}sw.js"
-        registration_script = " ".join(
-            (
-                'if ("serviceWorker" in navigator) {',
-                'window.addEventListener("load", function () {',
-                f"navigator.serviceWorker.register({json.dumps(sw_url)}, {{ scope: {json.dumps(base_url)} }});",
-                "});}",
-            )
-        )
-        scripts_body.append(({"type": "text/javascript"}, registration_script))
 
     assert ctx._root is not None
     if preloaded_loading_template is not None:
@@ -987,53 +870,6 @@ async def _generate_html_impl(
         meta_elements.append(
             _HtmlElement("meta", {"name": "webcompy-resource-version", "content": resource_version}),
         )
-    if worker_scripts:
-        worker_url_map = {
-            name: f"{base_url}_webcompy-worker/{filename}" for name, filename in sorted(worker_scripts.items())
-        }
-        meta_elements.append(
-            _HtmlElement(
-                "meta",
-                {
-                    "name": "webcompy-workers",
-                    "content": json.dumps(worker_url_map, separators=(",", ":")),
-                },
-            )
-        )
-
-    worker_config_names = sorted(set(worker_packages or ()) | set(worker_dep_archives or ()))
-    if worker_config_names:
-        worker_configs_map: dict[str, dict[str, object]] = {}
-        for name in worker_config_names:
-            entry: dict[str, object] = {}
-            raw_pkgs = list(worker_packages.get(name, ())) if worker_packages else []
-            if raw_pkgs:
-                entry["packages"] = [
-                    wasm_local_urls[pkg] if wasm_local_urls and pkg in wasm_local_urls else pkg for pkg in raw_pkgs
-                ]
-                if (
-                    runtime_serving != "local"
-                    and worker_lockfile_url is not None
-                    and (wasm_local_urls is None or any(pkg in wasm_local_urls for pkg in raw_pkgs))
-                ):
-                    entry["lockFileURL"] = worker_lockfile_url
-            archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
-            if archive_name:
-                entry["files"] = {
-                    f"{base_url}_webcompy-app-package/{archive_name}": "./_wc_worker_deps/*",
-                }
-            if entry:
-                worker_configs_map[name] = entry
-        if worker_configs_map:
-            meta_elements.append(
-                _HtmlElement(
-                    "meta",
-                    {
-                        "name": "webcompy-worker-configs",
-                        "content": json.dumps(worker_configs_map, separators=(",", ":")),
-                    },
-                )
-            )
 
     runtime_preload_links = _build_runtime_preload_links(
         base_url=base_url,
@@ -1043,8 +879,6 @@ async def _generate_html_impl(
         extra_wheel_filenames=extra_wheel_filenames,
         runtime_asset_files=runtime_asset_files,
     )
-
-    body_control_script = _loading_controller_script(loading_config, loading_mode, ctx.config.selector)
 
     document = _HtmlElement(
         "html",
@@ -1058,10 +892,6 @@ async def _generate_html_impl(
                 "link",
                 {"rel": "stylesheet", "href": index_css_href},
             ),
-            _HtmlElement(
-                "link",
-                {"rel": "stylesheet", "href": core_css_url},
-            ),
             *pwa_head_links,
             *runtime_preload_links,
             *_load_scripts(scripts_head, base_url=base_url, asset_hashes=asset_hashes),
@@ -1071,11 +901,6 @@ async def _generate_html_impl(
             "body",
             body_attrs,
             *loading_body,
-            _HtmlElement(
-                "script",
-                {},
-                body_control_script,
-            ),
             app_root,
             *_load_scripts(scripts_body, base_url=base_url, asset_hashes=asset_hashes),
             *plugin_body_scripts,

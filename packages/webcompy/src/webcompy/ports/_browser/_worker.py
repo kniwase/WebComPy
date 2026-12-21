@@ -1,17 +1,18 @@
-"""Browser Web Worker port implemented on PyScript ``PyWorker`` and ``MessageChannel``."""
+"""Browser Web Worker port implemented on ``WorkerHost`` and ``MessageChannel``."""
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 from collections.abc import Callable, Mapping, Sequence
+from importlib import import_module
 from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
+from webcompy.ports._browser._raw import is_js_none, to_js_object
 from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 
 def _bytes_to_arraybuffer(js_browser: Any, to_js: Any, buf: bytes) -> Any:
@@ -28,12 +29,10 @@ def _bytes_to_arraybuffer(js_browser: Any, to_js: Any, buf: bytes) -> Any:
 def _is_js_none(js_browser: Any, value: Any) -> bool:
     if value is None:
         return True
-    pyscript = getattr(js_browser, "pyscript", None)
-    ffi = getattr(pyscript, "ffi", None) if pyscript is not None else None
-    is_none_fn = getattr(ffi, "is_none", None)
-    if callable(is_none_fn):
-        return bool(is_none_fn(value))
-    return False
+    if is_js_none(value):
+        return True
+    undef = getattr(js_browser, "undefined", None)
+    return undef is not None and value is undef
 
 
 def _query_selector(js_browser: Any, selector: str) -> Any:
@@ -302,8 +301,8 @@ class BrowserWorkerConnection(WorkerConnection):
     def _post_control(self, msg: Mapping[str, Any], transfer: Sequence[Any] = ()) -> None:
         if not self.ready:
             raise WebComPyException("Worker connection is closed")
-        ffi = self._browser.pyscript.ffi
-        js_msg = ffi.to_js(dict(msg), dict_converter=self._browser.Object.fromEntries)
+        ffi = import_module("pyodide.ffi")
+        js_msg = to_js_object(dict(msg))
         if transfer:
             self._port.postMessage(js_msg, ffi.to_js(list(transfer)))
         else:
@@ -322,12 +321,12 @@ class BrowserWorkerConnection(WorkerConnection):
         """
         if not self.ready:
             raise WebComPyException("Worker connection is closed")
-        ffi = self._browser.pyscript.ffi
+        ffi = import_module("pyodide.ffi")
         js_buffers = [_bytes_to_arraybuffer(self._browser, ffi.to_js, b) for b in buffers]
         msg_dict: dict[str, Any] = {"type": "wc_rpc", "payload": payload}
         if js_buffers:
             msg_dict["buffers"] = js_buffers
-        js_msg = ffi.to_js(msg_dict, dict_converter=self._browser.Object.fromEntries)
+        js_msg = to_js_object(msg_dict)
         if js_buffers:
             self._port.postMessage(js_msg, ffi.to_js(js_buffers))
         else:
@@ -457,10 +456,10 @@ class BrowserWorkerConnection(WorkerConnection):
 
 
 class BrowserWorkerPort(WorkerPort):
-    """Browser ``WorkerPort`` spawning non-COI PyScript ``PyWorker`` instances."""
+    """Browser ``WorkerPort`` spawning workers via the host runtime ``WorkerHost``."""
 
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserWorkerPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
@@ -471,10 +470,7 @@ class BrowserWorkerPort(WorkerPort):
             return explicit
         meta = _query_selector(self._browser, 'meta[name="webcompy-workers"]')
         if meta is None:
-            raise WebComPyException(
-                f"WebWorker {worker.name!r} requires a script URL: no explicit script "
-                'and no <meta name="webcompy-workers"> element found in document.'
-            )
+            return ""
         raw_content = meta.getAttribute("content")
         if not isinstance(raw_content, str) or not raw_content.strip():
             raise WebComPyException(
@@ -493,6 +489,8 @@ class BrowserWorkerPort(WorkerPort):
                 '<meta name="webcompy-workers"> payload must be a JSON object.'
             )
         resolved = mapping.get(worker.name)
+        if resolved is None:
+            return ""
         if not isinstance(resolved, str) or not resolved.strip():
             raise WebComPyException(
                 f"WebWorker {worker.name!r} cannot resolve script URL: "
@@ -500,18 +498,44 @@ class BrowserWorkerPort(WorkerPort):
             )
         return resolved.strip()
 
-    async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
-        """Spawn a PyScript ``PyWorker`` and complete the ``MessageChannel`` handshake.
+    def _read_page_index_url(self) -> str:
+        manifest_el = _query_selector(self._browser, "#wc-manifest")
+        if manifest_el is not None:
+            text = getattr(manifest_el, "textContent", None)
+            if isinstance(text, str) and text.strip():
+                with contextlib.suppress(ValueError, TypeError):
+                    parsed = json.loads(text)
+                    pyodide_cfg = parsed.get("pyodide") if isinstance(parsed, Mapping) else None
+                    index_url = pyodide_cfg.get("index_url") if isinstance(pyodide_cfg, Mapping) else None
+                    if isinstance(index_url, str) and index_url.strip():
+                        return index_url.strip()
+        return str(self._browser.window.location.origin).rstrip("/") + "/"
 
-        Uses ``worker.script`` directly when non-empty, or falls back to resolving
-        ``worker.name`` from ``<meta name="webcompy-workers">`` in the document.
-        When ``inherit_config`` is ``True`` (the default), merges base page
-        configuration, any per-worker entry in
-        ``<meta name="webcompy-worker-configs">``, and ``worker.config`` in
-        ascending precedence; when ``inherit_config`` is ``False``, only
-        ``worker.config`` is normalized. Forwards any resolved ``version`` or
-        ``interpreter`` URL to ``pyscript.PyWorker`` so local runtimes apply
-        inside the worker.
+    def _has_manifest_worker_entry(self, worker_name: str) -> bool:
+        manifest_el = _query_selector(self._browser, "#wc-manifest")
+        if manifest_el is None:
+            return False
+        text = getattr(manifest_el, "textContent", None)
+        if not isinstance(text, str) or not text.strip():
+            return False
+        with contextlib.suppress(ValueError, TypeError):
+            parsed = json.loads(text)
+            workers = parsed.get("workers") if isinstance(parsed, Mapping) else None
+            entries = workers.get("entries") if isinstance(workers, Mapping) else None
+            if isinstance(entries, Mapping):
+                entry = entries.get(worker_name)
+                return isinstance(entry, Mapping) and bool(entry.get("script_url") or entry.get("entrypoint"))
+        return False
+
+    async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
+        """Spawn a Web Worker via ``globalThis.__webcompy_host__.workerHost``.
+
+        Uses ``worker.script`` directly when non-empty, or lets the host
+        runtime resolve ``worker.name`` from ``#wc-manifest`` (falling back to
+        ``<meta name="webcompy-workers">`` when present). When
+        ``inherit_config`` is ``False``, passes an explicit isolated
+        ``pyodide`` configuration so main-thread packages and archives are not
+        inherited.
 
         Args:
             worker: Worker descriptor providing ``name``, optional ``script``,
@@ -521,103 +545,112 @@ class BrowserWorkerPort(WorkerPort):
             Connected :class:`BrowserWorkerConnection`.
 
         Raises:
-            WebComPyException: If the worker script URL or configuration cannot
-                be resolved or worker initialization fails.
+            WebComPyException: If the host runtime worker bridge is missing,
+                configuration is invalid, or spawning fails.
 
         """
-        raw_script = self._resolve_worker_script_url(worker)
-        if not raw_script:
-            raise WebComPyException(f"WebWorker {worker.name!r} requires a script URL in the browser")
+        host = getattr(getattr(self._browser, "globalThis", None), "__webcompy_host__", None)
+        worker_host = getattr(host, "workerHost", None) if host is not None else None
+        if worker_host is None or not callable(getattr(worker_host, "spawn", None)):
+            raise WebComPyException(
+                "BrowserWorkerPort requires WebComPy's TypeScript host runtime "
+                "(globalThis.__webcompy_host__.workerHost)."
+            )
+
         inherit_config = getattr(worker, "inherit_config", True)
         if not isinstance(inherit_config, bool):
             raise WebComPyException(f"WebWorker {worker.name!r} inherit_config must be a bool")
-        script_url = str(self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href)
-        meta_config = _read_worker_config_meta(self._browser, worker.name) if inherit_config else None
-        cfg = _normalize_worker_config(
-            self._browser,
-            worker.config,
-            meta_config=meta_config,
-            inherit_config=inherit_config,
-            worker_name=worker.name,
-        )
-        ffi = self._browser.pyscript.ffi
-        worker_kwargs: dict[str, Any] = {
-            "type": "pyodide",
-            "config": ffi.to_js(cfg, dict_converter=self._browser.Object.fromEntries),
+
+        raw_script = self._resolve_worker_script_url(worker)
+        origin = str(self._browser.window.location.origin).rstrip("/")
+        spawn_opts: dict[str, Any] = {
+            "name": worker.name,
+            "role": "executor" if worker.name == "__webcompy_executor__" else "compute",
         }
-        worker_version = cfg.get("version") or cfg.get("interpreter")
-        if isinstance(worker_version, str) and worker_version.strip():
-            worker_kwargs["version"] = worker_version.strip()
-        py_worker = self._browser.pyscript.PyWorker(  # type: ignore[attr-defined]
-            script_url,
-            **worker_kwargs,
-        )
+        if raw_script:
+            spawn_opts["script_url"] = str(
+                self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href
+            )
+        elif getattr(worker, "entrypoint", "") and not self._has_manifest_worker_entry(worker.name):
+            spawn_opts["entrypoint"] = str(worker.entrypoint)
 
-        channel = self._browser.MessageChannel.new()
-        port1 = channel.port1
-        port2 = channel.port2
-        loop = asyncio.get_running_loop()
-        worker_ready_future: asyncio.Future[None] = loop.create_future()
-        ready_future: asyncio.Future[None] = loop.create_future()
-        worker_ready_task: asyncio.Task[None] | None = None
+        if inherit_config:
+            meta_config = _read_worker_config_meta(self._browser, worker.name)
+            layers: list[Mapping[str, Any]] = []
+            if meta_config is not None:
+                layers.append(meta_config)
+            if worker.config is not None:
+                layers.append(worker.config)
+            if layers:
+                merged_cfg = _merge_config_layers(layers, origin, worker_name=worker.name)
+                spawn_opts["config"] = merged_cfg
+        else:
+            iso_cfg = _normalize_worker_config(
+                self._browser,
+                worker.config,
+                inherit_config=False,
+                worker_name=worker.name,
+            )
+            iso_pyodide: dict[str, Any] = {
+                "index_url": iso_cfg.get("interpreter") or self._read_page_index_url(),
+            }
+            if iso_cfg.get("lockFileURL"):
+                iso_pyodide["lockfile_url"] = iso_cfg["lockFileURL"]
+            elif iso_cfg.get("lockfile_url"):
+                iso_pyodide["lockfile_url"] = iso_cfg["lockfile_url"]
+            if iso_cfg.get("packages"):
+                iso_pyodide["packages"] = list(iso_cfg["packages"])
+            if iso_cfg.get("files"):
+                iso_pyodide["files"] = {
+                    src: (dst[:-2] if isinstance(dst, str) and dst.endswith("/*") else dst)
+                    for src, dst in iso_cfg["files"].items()
+                }
+            if iso_cfg.get("js_modules"):
+                iso_pyodide["js_modules"] = iso_cfg["js_modules"]
+            spawn_opts["pyodide"] = iso_pyodide
+
+        try:
+            handle = await worker_host.spawn(to_js_object(spawn_opts))
+        except WebComPyException:
+            raise
+        except Exception as err:
+            raise WebComPyException(f"Failed to spawn WebWorker {worker.name!r}: {err}") from err
+
+        port1 = handle.port
+        js_worker = handle.worker
+        ffi = import_module("pyodide.ffi")
         proxies: list[Any] = []
-        conn: BrowserWorkerConnection | None = None
-        port2_transferred = False
-        connected = False
-
-        def _cleanup_on_failure() -> None:
-            if worker_ready_task is not None and not worker_ready_task.done():
-                worker_ready_task.cancel()
-            for fut in (worker_ready_future, ready_future):
-                if fut.done() and not fut.cancelled():
-                    with contextlib.suppress(BaseException):
-                        fut.exception()
-            if not port2_transferred:
-                with contextlib.suppress(Exception):
-                    port2.close()
-            if conn is not None:
-                conn._close_sync()
-                return
-            _teardown_worker_resources(py_worker, port1, proxies)
-
-        def _fail(exc: Exception) -> None:
-            if not worker_ready_future.done():
-                worker_ready_future.set_exception(exc)
-            elif not ready_future.done():
-                ready_future.set_exception(exc)
-            elif conn is not None:
-                conn._deliver_error(exc)
+        conn = BrowserWorkerConnection(self._browser, handle, port1, proxies)
 
         def _on_worker_error(event: Any) -> None:
             msg = getattr(event, "message", None) or getattr(event, "error", None) or str(event)
-            _fail(WebComPyException(f"WebWorker {worker.name!r} error: {msg}"))
+            conn._deliver_error(WebComPyException(f"WebWorker {worker.name!r} error: {msg}"))
 
         def _on_message_error(_event: Any) -> None:
-            _fail(WebComPyException(f"WebWorker {worker.name!r} message serialization error"))
+            conn._deliver_error(WebComPyException(f"WebWorker {worker.name!r} message serialization error"))
 
         def _on_port_message(event: Any) -> None:
             data = event.data
             msg_type = getattr(data, "type", None)
-            if msg_type == "__webcompy_ready__":
-                if not ready_future.done():
-                    ready_future.set_result(None)
-                return
             if msg_type == "wc_error":
                 err_msg = str(getattr(data, "error", "Worker runtime error"))
-                _fail(WebComPyException(err_msg))
+                conn._deliver_error(WebComPyException(err_msg))
                 return
             if msg_type == "wc_rpc":
                 payload = str(getattr(data, "payload", ""))
                 buffers = _arraybuffers_to_bytes(self._browser, getattr(data, "buffers", None))
-                if conn is not None:
-                    conn._deliver_message(payload, buffers)
+                conn._deliver_message(payload, buffers)
                 return
-            if msg_type == "wc_peer_request" and conn is not None:
+            if msg_type == "wc_peer_request":
                 raw_req_id = getattr(data, "req_id", None)
                 if isinstance(raw_req_id, bool) or not isinstance(raw_req_id, int):
                     return
-                raw_script = getattr(data, "script", None)
-                script = None if raw_script is None or _is_js_none(self._browser, raw_script) else str(raw_script)
+                raw_script_val = getattr(data, "script", None)
+                script = (
+                    None
+                    if raw_script_val is None or _is_js_none(self._browser, raw_script_val)
+                    else str(raw_script_val)
+                )
                 raw_cfg = getattr(data, "config", None)
                 cfg_map: Mapping[str, Any] | None = None
                 if raw_cfg is not None and not _is_js_none(self._browser, raw_cfg):
@@ -639,63 +672,26 @@ class BrowserWorkerPort(WorkerPort):
                     )
                 )
                 return
-            if msg_type == "wc_peer_release" and conn is not None:
+            if msg_type == "wc_peer_release":
                 raw_lease = getattr(data, "lease_id", None)
                 if isinstance(raw_lease, str) and raw_lease:
                     conn._deliver_peer_release(raw_lease)
 
-        async def _await_py_worker_ready() -> None:
-            try:
-                await py_worker.ready
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:
-                if not worker_ready_future.done():
-                    worker_ready_future.set_exception(err)
-            else:
-                if not worker_ready_future.done():
-                    worker_ready_future.set_result(None)
-
-        def _consume_ready_task(task: asyncio.Task[None]) -> None:
-            if not task.cancelled():
-                with contextlib.suppress(BaseException):
-                    task.exception()
-
         try:
-            try:
-                err_proxy = ffi.create_proxy(_on_worker_error)
-                proxies.append(err_proxy)
-                msg_err_proxy = ffi.create_proxy(_on_message_error)
-                proxies.append(msg_err_proxy)
-                msg_proxy = ffi.create_proxy(_on_port_message)
-                proxies.append(msg_proxy)
+            err_proxy = ffi.create_proxy(_on_worker_error)
+            proxies.append(err_proxy)
+            msg_err_proxy = ffi.create_proxy(_on_message_error)
+            proxies.append(msg_err_proxy)
+            msg_proxy = ffi.create_proxy(_on_port_message)
+            proxies.append(msg_proxy)
 
-                py_worker.onerror = err_proxy
-                port1.onmessageerror = msg_err_proxy
-                port1.onmessage = msg_proxy
-                port1.start()
-
-                conn = BrowserWorkerConnection(self._browser, py_worker, port1, proxies)
-
-                worker_ready_task = loop.create_task(_await_py_worker_ready())
-                worker_ready_task.add_done_callback(_consume_ready_task)
-                await worker_ready_future
-                py_worker.postMessage(
-                    ffi.to_js(
-                        {"type": "wc_init", "name": worker.name}, dict_converter=self._browser.Object.fromEntries
-                    ),
-                    ffi.to_js([port2]),
-                )
-                port2_transferred = True
-                await ready_future
-                connected = True
-            except WebComPyException:
-                raise
-            except Exception as err:
-                raise WebComPyException(f"Failed to spawn WebWorker {worker.name!r}: {err}") from err
-        finally:
-            if not connected:
-                _cleanup_on_failure()
+            js_worker.onerror = err_proxy
+            port1.onmessageerror = msg_err_proxy
+            port1.onmessage = msg_proxy
+            port1.start()
+        except Exception as err:
+            conn._close_sync()
+            raise WebComPyException(f"Failed to attach handlers to WebWorker {worker.name!r}: {err}") from err
 
         return conn
 
@@ -732,10 +728,7 @@ class BrowserWorkerPort(WorkerPort):
         def _cleanup_ports() -> None:
             if port2_transferred:
                 with contextlib.suppress(Exception):
-                    ffi = self._browser.pyscript.ffi
-                    port1.postMessage(
-                        ffi.to_js({"type": "wc_peer_close"}, dict_converter=self._browser.Object.fromEntries)
-                    )
+                    port1.postMessage(to_js_object({"type": "wc_peer_close"}))
             else:
                 with contextlib.suppress(Exception):
                     port2.close()
