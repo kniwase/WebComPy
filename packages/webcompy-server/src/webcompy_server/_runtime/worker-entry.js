@@ -7,7 +7,8 @@ function h(e) {
   return o <= 0 ? "/" : t.slice(0, o);
 }
 function k(e) {
-  return (e.split(/[?#]/, 1)[0] ?? e).toLowerCase().endsWith(".zip");
+  const t = (e.split(/[?#]/, 1)[0] ?? e).toLowerCase();
+  return t.endsWith(".zip") || t.endsWith(".whl");
 }
 function g(e) {
   return e === "*" || e === "/*" || e === "./*" ? "." : e.endsWith("/*") ? e.slice(0, -2) || "." : e;
@@ -58,14 +59,12 @@ async function b(e, t, o) {
   }
 }
 async function x(e) {
-  const { config: t, resolvers: o, onStage: n, onSub: r } = e, l = e.importPyodideModule ?? P, d = Object.entries(t.files ?? {});
-  n?.("runtime_download");
-  const i = {
+  const { config: t, resolvers: o, onStage: n, onSub: r } = e, l = e.importPyodideModule ?? P, d = Object.entries(t.files ?? {}), i = {
     indexURL: w(t.index_url)
   };
   t.lockfile_url !== void 0 && (i.lockFileURL = t.lockfile_url);
   const [s, c] = await Promise.all([
-    l(t.index_url).then((a) => a.loadPyodide(i)),
+    l(t.index_url).then((a) => (n?.("runtime_download"), a.loadPyodide(i))),
     Promise.all(
       d.map(async ([a, _]) => ({
         source: a,
@@ -125,7 +124,7 @@ function u(e, t, o, n) {
     }
   e.postMessage(r);
 }
-function E(e) {
+function W(e) {
   if (typeof e.FS.analyzePath == "function")
     try {
       return e.FS.analyzePath("./_wc_worker_deps").exists;
@@ -134,7 +133,7 @@ function E(e) {
     }
   return !1;
 }
-function W(e) {
+function E(e) {
   const { scope: t } = e;
   let o = !1, n = null;
   t.onmessage = (l) => {
@@ -160,7 +159,7 @@ function W(e) {
           ...e.importPyodideModule !== void 0 ? { importPyodideModule: e.importPyodideModule } : {},
           ...e.resolvers !== void 0 ? { resolvers: e.resolvers } : {}
         });
-        if (E(c) && (s = "worker_deps", await c.runPythonAsync(
+        if (W(c) && (s = "worker_deps", await c.runPythonAsync(
           `import os, sys
 _wc_deps = os.path.abspath('./_wc_worker_deps')
 if os.path.isdir(_wc_deps) and _wc_deps not in sys.path:
@@ -209,4 +208,4 @@ run_worker(executor_worker)
 function v(e) {
   return typeof WorkerGlobalScope < "u" && e instanceof WorkerGlobalScope && "postMessage" in e && typeof e.postMessage == "function";
 }
-typeof self < "u" && v(self) && W({ scope: self });
+typeof self < "u" && v(self) && E({ scope: self });

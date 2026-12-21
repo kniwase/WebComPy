@@ -1,4 +1,4 @@
-"""End-to-end PyScript Web Worker RPC, binary transfer, streaming, and lifecycle tests.
+"""End-to-end direct Pyodide Web Worker RPC, binary transfer, streaming, and lifecycle tests.
 
 Top-level imports stay strictly CPython-importable; browser-only modules
 (``js``, ``pyodide``) are imported inside test function bodies.
@@ -186,20 +186,24 @@ class _BrowserRootHost(Element):
         return ()
 
 
+def _read_manifest_pyodide(js_mod: Any) -> dict[str, Any]:
+    manifest_el = js_mod.document.getElementById("wc-manifest")
+    manifest = json.loads(manifest_el.textContent)
+    return dict(manifest["pyodide"])
+
+
 def _build_worker_config(js_mod: Any) -> dict[str, Any]:
-    py_script = js_mod.document.querySelector('script[type="py"][config]')
-    raw_cfg = json.loads(py_script.getAttribute("config"))
+    raw_cfg = _read_manifest_pyodide(js_mod)
     origin = str(js_mod.location.origin).rstrip("/")
 
     def _abs_url(url: str) -> str:
         return f"{origin}{url}" if url.startswith("/") else url
 
     worker_cfg: dict[str, Any] = {
-        "sync_main_only": True,
-        "experimental_create_proxy": "auto",
-        "interpreter": _abs_url(raw_cfg["interpreter"]),
-        "lockFileURL": _abs_url(raw_cfg["lockFileURL"]),
+        "index_url": _abs_url(raw_cfg["index_url"]),
     }
+    if raw_cfg.get("lockfile_url"):
+        worker_cfg["lockfile_url"] = _abs_url(raw_cfg["lockfile_url"])
     packages = [_abs_url(pkg) for pkg in raw_cfg.get("packages", []) if "/webcompy-" in pkg]
     if packages:
         worker_cfg["packages"] = packages
@@ -477,8 +481,7 @@ class _InspectParams:
 
 
 def _build_zero_package_webcompy_config(js_mod: Any) -> dict[str, Any]:
-    py_script = js_mod.document.querySelector('script[type="py"][config]')
-    raw_cfg = json.loads(py_script.getAttribute("config"))
+    raw_cfg = _read_manifest_pyodide(js_mod)
     origin = str(js_mod.location.origin).rstrip("/")
 
     def _abs_url(url: str) -> str:
@@ -493,14 +496,25 @@ def _build_zero_package_webcompy_config(js_mod: Any) -> dict[str, Any]:
         for pkg in raw_cfg.get("packages", []):
             pkg_str = str(pkg)
             if "/webcompy-" in pkg_str:
-                files[_abs_url(pkg_str)] = "./_wc_fw/*"
-    return {
-        "sync_main_only": True,
-        "experimental_create_proxy": "auto",
-        "interpreter": _abs_url(raw_cfg["interpreter"]),
-        "lockFileURL": _abs_url(raw_cfg["lockFileURL"]),
+                files[_abs_url(pkg_str)] = "./_wc_fw"
+    cfg: dict[str, Any] = {
+        "index_url": _abs_url(raw_cfg["index_url"]),
         "files": files,
     }
+    if raw_cfg.get("lockfile_url"):
+        cfg["lockfile_url"] = _abs_url(raw_cfg["lockfile_url"])
+    return cfg
+
+
+@contextlib.contextmanager
+def _override_default_pyodide(js_mod: Any, to_js: Any, pyodide_cfg: dict[str, Any]):
+    worker_host = js_mod.globalThis.__webcompy_host__.workerHost
+    orig = worker_host.defaultPyodide
+    worker_host.defaultPyodide = to_js(pyodide_cfg, dict_converter=js_mod.Object.fromEntries)
+    try:
+        yield
+    finally:
+        worker_host.defaultPyodide = orig
 
 
 def _make_python_blob(js_mod: Any, to_js: Any, source: str) -> str:
@@ -512,8 +526,6 @@ async def test_browser_worker_layered_config_merge_and_zero_micropip(app) -> Non
     import js
     from pyodide.ffi import to_js
 
-    py_script = js.document.querySelector('script[type="py"][config]')
-    original_config_attr = py_script.getAttribute("config")
     base_cfg = _build_zero_package_webcompy_config(js)
 
     blob_urls: list[str] = []
@@ -528,7 +540,6 @@ async def test_browser_worker_layered_config_merge_and_zero_micropip(app) -> Non
 
         page_cfg = dict(base_cfg)
         page_cfg["files"] = {**base_cfg["files"], page_helper_url: "./_wc_page_helper.py"}
-        py_script.setAttribute("config", json.dumps(page_cfg))
 
         meta_el = js.document.createElement("meta")
         meta_el.setAttribute("name", "webcompy-worker-configs")
@@ -544,7 +555,8 @@ async def test_browser_worker_layered_config_merge_and_zero_micropip(app) -> Non
             config={"files": {override_helper_url: "./_wc_override_helper.py"}},
         )
         port = inject(WORKER_PORT_KEY)
-        conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
+        with _override_default_pyodide(js, to_js, page_cfg):
+            conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
         client = WorkerClient(conn)
         inspect_proc = Procedure("inspect_merge", _InspectParams, str)
         result = await asyncio.wait_for(inspect_proc(client, _InspectParams(mode="merge")), timeout=20.0)
@@ -554,7 +566,6 @@ async def test_browser_worker_layered_config_merge_and_zero_micropip(app) -> Non
             await client.close()
         if meta_el is not None:
             meta_el.remove()
-        py_script.setAttribute("config", original_config_attr)
         for url in blob_urls:
             js.URL.revokeObjectURL(url)
 
@@ -563,8 +574,6 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
     import js
     from pyodide.ffi import to_js
 
-    py_script = js.document.querySelector('script[type="py"][config]')
-    original_config_attr = py_script.getAttribute("config")
     base_cfg = _build_zero_package_webcompy_config(js)
 
     blob_urls: list[str] = []
@@ -580,7 +589,6 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
 
         page_cfg = dict(base_cfg)
         page_cfg["files"] = {**base_cfg["files"], page_helper_url: "./_wc_page_helper.py"}
-        py_script.setAttribute("config", json.dumps(page_cfg))
 
         configs_meta_el = js.document.createElement("meta")
         configs_meta_el.setAttribute("name", "webcompy-worker-configs")
@@ -588,7 +596,7 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
         js.document.head.appendChild(configs_meta_el)
 
         existing_workers_meta = js.document.querySelector('meta[name="webcompy-workers"]')
-        if existing_workers_meta is not None:
+        if existing_workers_meta:
             raw_content = existing_workers_meta.getAttribute("content") or "{}"
             original_workers_meta_content = str(raw_content)
             merged_workers = dict(json.loads(original_workers_meta_content))
@@ -607,7 +615,8 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
             inherit_config=False,
         )
         port = inject(WORKER_PORT_KEY)
-        conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
+        with _override_default_pyodide(js, to_js, page_cfg):
+            conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
         client = WorkerClient(conn)
         inspect_proc = Procedure("inspect_merge", _InspectParams, str)
         result = await asyncio.wait_for(inspect_proc(client, _InspectParams(mode="isolated")), timeout=20.0)
@@ -617,11 +626,10 @@ async def test_browser_worker_inherit_config_false_skips_page_and_meta_while_res
             await client.close()
         if configs_meta_el is not None:
             configs_meta_el.remove()
-        if existing_workers_meta is not None and original_workers_meta_content is not None:
+        if existing_workers_meta and original_workers_meta_content is not None:
             existing_workers_meta.setAttribute("content", original_workers_meta_content)
         if workers_meta_el is not None:
             workers_meta_el.remove()
-        py_script.setAttribute("config", original_config_attr)
         for url in blob_urls:
             js.URL.revokeObjectURL(url)
 
@@ -630,8 +638,6 @@ async def test_browser_worker_inherit_config_without_worker_configs_meta_handles
     import js
     from pyodide.ffi import to_js
 
-    py_script = js.document.querySelector('script[type="py"][config]')
-    original_config_attr = py_script.getAttribute("config")
     base_cfg = _build_zero_package_webcompy_config(js)
 
     blob_urls: list[str] = []
@@ -645,7 +651,6 @@ async def test_browser_worker_inherit_config_without_worker_configs_meta_handles
 
         page_cfg = dict(base_cfg)
         page_cfg["files"] = {**base_cfg["files"], page_helper_url: "./_wc_page_helper.py"}
-        py_script.setAttribute("config", json.dumps(page_cfg))
 
         worker_decl = WebWorker(
             "no-meta-e2e",
@@ -653,7 +658,8 @@ async def test_browser_worker_inherit_config_without_worker_configs_meta_handles
             config={"files": {override_helper_url: "./_wc_override_helper.py"}},
         )
         port = inject(WORKER_PORT_KEY)
-        conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
+        with _override_default_pyodide(js, to_js, page_cfg):
+            conn = await asyncio.wait_for(port.spawn(worker_decl), timeout=30.0)
         client = WorkerClient(conn)
         inspect_proc = Procedure("inspect_merge", _InspectParams, str)
         result = await asyncio.wait_for(inspect_proc(client, _InspectParams(mode="no_meta")), timeout=20.0)
@@ -661,7 +667,6 @@ async def test_browser_worker_inherit_config_without_worker_configs_meta_handles
     finally:
         if client is not None and not client.closed:
             await client.close()
-        py_script.setAttribute("config", original_config_attr)
         for url in blob_urls:
             js.URL.revokeObjectURL(url)
 
@@ -679,8 +684,6 @@ async def test_browser_worker_peer_channel_single_writer_and_zero_main_relay(app
         "Expected non-COI test harness environment (crossOriginIsolated == False)"
     )
 
-    py_script = js.document.querySelector('script[type="py"][config]')
-    original_config_attr = py_script.getAttribute("config")
     base_cfg = _build_zero_package_webcompy_config(js)
 
     from dataclasses import dataclass
@@ -835,7 +838,6 @@ run_worker(compute_worker)
     port = inject(WORKER_PORT_KEY)
     orig_bridge_peer = port.bridge_peer
     try:
-        py_script.setAttribute("config", json.dumps(base_cfg))
         db_url = _make_python_blob(js, to_js, db_worker_script)
         compute_url = _make_python_blob(js, to_js, compute_worker_script)
         blob_urls.extend([db_url, compute_url])
@@ -846,8 +848,9 @@ run_worker(compute_worker)
         ui_db = use_worker(db_decl, shared=True)
         compute_client = use_worker(compute_decl, shared=True)
 
-        db_conn = await asyncio.wait_for(ui_db._session.ensure_connected(), timeout=30.0)
-        comp_conn = await asyncio.wait_for(compute_client._session.ensure_connected(), timeout=30.0)
+        with _override_default_pyodide(js, to_js, base_cfg):
+            db_conn = await asyncio.wait_for(ui_db._session.ensure_connected(), timeout=30.0)
+            comp_conn = await asyncio.wait_for(compute_client._session.ensure_connected(), timeout=30.0)
 
         bridge_calls: list[tuple[int, str | None]] = []
 
@@ -926,7 +929,6 @@ run_worker(compute_worker)
             pool = inject(_WORKER_CLIENT_POOL_KEY, default=None)
             if pool is not None:
                 pool.dispose()
-        py_script.setAttribute("config", original_config_attr)
         for url in blob_urls:
             with contextlib.suppress(Exception):
                 js.URL.revokeObjectURL(url)

@@ -153,7 +153,8 @@ function z(t) {
   return r <= 0 ? "/" : e.slice(0, r);
 }
 function H(t) {
-  return (t.split(/[?#]/, 1)[0] ?? t).toLowerCase().endsWith(".zip");
+  const e = (t.split(/[?#]/, 1)[0] ?? t).toLowerCase();
+  return e.endsWith(".zip") || e.endsWith(".whl");
 }
 function K(t) {
   return t === "*" || t === "/*" || t === "./*" ? "." : t.endsWith("/*") ? t.slice(0, -2) || "." : t;
@@ -204,14 +205,12 @@ async function Z(t, e, r) {
   }
 }
 async function V(t) {
-  const { config: e, resolvers: r, onStage: s, onSub: i } = t, o = t.importPyodideModule ?? G, m = Object.entries(e.files ?? {});
-  s?.("runtime_download");
-  const p = {
+  const { config: e, resolvers: r, onStage: s, onSub: i } = t, o = t.importPyodideModule ?? G, m = Object.entries(e.files ?? {}), p = {
     indexURL: j(e.index_url)
   };
   e.lockfile_url !== void 0 && (p.lockFileURL = e.lockfile_url);
   const [f, u] = await Promise.all([
-    o(e.index_url).then((a) => a.loadPyodide(p)),
+    o(e.index_url).then((a) => (s?.("runtime_download"), a.loadPyodide(p))),
     Promise.all(
       m.map(async ([a, n]) => ({
         source: a,
