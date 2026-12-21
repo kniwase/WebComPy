@@ -75,7 +75,7 @@ When `create_asgi_app()` serves local runtime assets from `/_webcompy-assets/{PY
 - **AND** a client requests `GET /_webcompy-assets/core.js` or `GET /_webcompy-assets/2026.3.1/core.js` (when `PYSCRIPT_VERSION` is `2026.7.3`)
 - **THEN** the runtime asset route SHALL NOT match and SHALL NOT return JavaScript asset content
 
-### Requirement: The framework shall download the PyScript offline bundle excluding MicroPython
+### Requirement: The framework shall download the complete PyScript offline bundle
 
 When `runtime_serving="local"`, the framework SHALL download the PyScript offline bundle ZIP (`offline_{pyscript_version}.zip`) from `https://pyscript.net/releases/{pyscript_version}/offline_{pyscript_version}.zip`, extract all `.js` and `.css` files from the `pyscript/` directory within the archive, and place them in the runtime assets output directory. Files with `.map`, `.d.ts` extensions, the `micropython/` and `pyodide/` subdirectories, `service-worker.js`, `mini-coi-fd.js`, `xterm.css`, and `index.html` SHALL always be excluded.
 
@@ -94,7 +94,7 @@ When `runtime_serving="local"`, the framework SHALL download the PyScript offlin
 - **THEN** the framework SHALL skip downloading the ZIP
 - **AND** use the cached files directly while continuing to exclude any `micropython/` files on disk
 
-### Requirement: Generated HTML shall emit head preload hints for Pyodide runtime and application assets
+### Requirement: Generated HTML shall emit head preload hints for critical runtime and application assets
 
 `webcompy_server._html.generate_html()` SHALL accept optional `runtime_asset_files` and inject `<link rel="modulepreload">` and `<link rel="preload">` hints into `<head>` ahead of `<script type="module" src=".../core.js">` so critical runtime and `/_webcompy-app-package/` assets fetch in parallel with matching credentials (`crossorigin="anonymous"` on `as="fetch"`):
 `<head>` SHALL preload `core.js` (plus local `core-*` chunks, `pyodide.mjs`, `pyodide.asm.mjs`/`pyodide.asm.js`, `pyodide.asm.wasm`, and `python_stdlib.zip` when `runtime_serving="local"`) and all main `/_webcompy-app-package/` archive URLs (`extra_wheel_filenames` and `wheel_filename`).

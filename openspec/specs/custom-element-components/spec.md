@@ -84,7 +84,7 @@ A named component SHALL render one custom-element wrapper node and SHALL preserv
 - **AND** the wrapper SHALL have no framework-created template children
 
 ### Requirement: Browser custom-element registration shall precede hydration
-In live browser execution via `BrowserCustomElementPort` (retiring `RemoteCustomElementPort` and `micropython-worker` mode), WebComPy SHALL register all known named component generators before beginning child hydration, upgrading matching SSR elements in place and raising `WebComPyComponentException` on incompatible pre-existing definitions. Lazy components SHALL register before their first node is created or adopted. Server and SSG rendering SHALL skip browser registration entirely.
+In live browser execution via `BrowserCustomElementPort`, WebComPy SHALL register all known named component generators before beginning child hydration, upgrading matching SSR elements in place and raising `WebComPyComponentException` on incompatible pre-existing definitions. Lazy components SHALL register before their first node is created or adopted. Server and SSG rendering SHALL skip browser registration entirely.
 
 #### Scenario: Hydrating a server-rendered named component
 - **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration
@@ -92,7 +92,7 @@ In live browser execution via `BrowserCustomElementPort` (retiring `RemoteCustom
 - **AND** the existing `<my-card>` node SHALL be adopted rather than replaced
 
 #### Scenario: Hydrating a server-rendered named component in main-thread and hybrid worker modes
-- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration on the main-thread runtime (hybrid `micropython-worker` mode having been retired)
+- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration on the main-thread runtime
 - **THEN** WebComPy SHALL define or reuse `my-card` before `_hydrate_node()` adopts the existing node in place
 
 #### Scenario: Registering a lazy named component
@@ -120,7 +120,7 @@ When a named component is registered, WebComPy SHALL consult the document's `cus
 - **AND** the existing browser definition SHALL remain unchanged
 
 ### Requirement: Named components shall expose document-connection lifecycle hooks
-Named components SHALL expose `on_mounted` and `on_unmounted` (`context.*` or standalone decorators) on the main-thread browser runtime (retiring `micropython-worker`), firing on document connect/disconnect distinctly from `on_after_rendering` and `on_before_destroy`. Binding to an already-connected hydrated node SHALL mount once; intra-document moves in one synchronous batch SHALL coalesce via microtask tracking without firing unmount/remount.
+Named components SHALL expose `on_mounted` and `on_unmounted` (`context.*` or standalone decorators) on the main-thread browser runtime, firing on document connect/disconnect distinctly from `on_after_rendering` and `on_before_destroy`. Binding to an already-connected hydrated node SHALL mount once; intra-document moves in one synchronous batch SHALL coalesce via microtask tracking without firing unmount/remount.
 
 #### Scenario: Mounting a named component into the document
 - **WHEN** a named component registers `context.on_mounted(callback)` and its wrapper becomes document-connected
@@ -145,10 +145,6 @@ Named components SHALL expose `on_mounted` and `on_unmounted` (`context.*` or st
 - **WHEN** a named component applies `@on_mounted` and `@on_unmounted` inside its setup function
 - **THEN** both callbacks SHALL be registered for that component instance
 - **AND** they SHALL fire at the same document-connection points as the `ComponentContext` methods
-
-#### Scenario: Mounting and unmounting a named component in hybrid worker mode
-- **WHEN** a named component executes on the main-thread browser runtime (superseding retired `micropython-worker` mode) and connects to then disconnects from the document
-- **THEN** `on_mounted` SHALL run once upon connection (including hydrated wrappers) and `on_unmounted` SHALL run once upon disconnection
 
 #### Scenario: Moving a wrapper within the same document coalesces connection reactions
 - **WHEN** keyed `repeat` reconciliation moves a named custom-element wrapper within the same document during a single patch batch

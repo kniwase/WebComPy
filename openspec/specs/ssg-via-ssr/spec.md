@@ -256,7 +256,7 @@ When `WebComPyBuildConfig.static_routes` defines virtual static routes, `generat
 - **THEN** virtual static route export SHALL complete before `precache_entries_for_artifacts()` enumerates `dist_dir`
 
 ### Requirement: BuildArtifacts SHALL carry generated compute-worker scripts across dev, prod, SSG, and prebuild
-`BuildArtifacts` SHALL carry `worker_script_files` (filename to UTF-8 script bytes) and `worker_script_map` (user-registered worker name to filename) resolved once inside `resolve_build_artifacts()`. `create_asgi_app()`, `generate_static_site()`, and `prebuild_app()` SHALL consume these fields consistently so dev SSR, prod SSR, SSG, and prebuilt apps share identical compute-worker script outputs without `runtime_mode`, `mpy_wheel_filename`, or `app_worker_script`.
+`BuildArtifacts` SHALL carry `worker_script_files` (filename to UTF-8 script bytes) and `worker_script_map` (user-registered worker name to filename) resolved once inside `resolve_build_artifacts()`. `create_asgi_app()`, `generate_static_site()`, and `prebuild_app()` SHALL consume these fields consistently so dev SSR, prod SSR, SSG, and prebuilt apps share identical compute-worker script outputs.
 
 #### Scenario: Shared artifact consumption produces identical worker outputs across serving modes
 - **WHEN** an app registering an `entrypoint` worker runs under `create_asgi_app()`, `generate_static_site()`, and `prebuild_app()`

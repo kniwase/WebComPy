@@ -534,7 +534,7 @@ The `Advanced Usage` category SHALL include `web-workers` at `/documents/advance
 - **WHEN** `webcompy generate` and `python3 scripts/check_llms_docs.py` run on `docs_app`
 - **THEN** all storage cross-links, API reference entries, and `llms*.txt` budgets SHALL validate without error
 
-### Requirement: Documentation site shall document FileInput and FileDropzone with dual-mode E2E coverage
+### Requirement: Documentation site shall document FileInput and FileDropzone with E2E coverage
 
 `docs_app/` SHALL document `FileInput` and `FileDropzone` (props, `Field` validation, `accept` / `on_reject` handling, and `LocalFile` consumption) with synchronized API reference and `llms.txt` entries, verified by Playwright E2E tests.
 

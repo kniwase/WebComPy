@@ -68,9 +68,9 @@ When a spec is added, modified, or removed—including retiring `remote-dom-prot
 - **WHEN** a new spec is added to `openspec/specs/`
 - **THEN** the "Current Specs" list in `openspec/SPEC_INDEX.md` SHALL be updated with the new entry
 
-#### Scenario: Hybrid runtime specs and invariants are indexed within universal doc guardrails
-- **WHEN** `scripts/check-doc-spec-refs.py` runs after retiring `remote-dom-protocol` and `micropython-renderer` and updating `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `AGENTS.md`, `docs_app/documents/*.md`, and `docs_app/llms_preamble.md`
-- **THEN** every `openspec/specs/<name>` path referenced across universal docs SHALL resolve to an active canonical spec (with zero references to retired `remote-dom-protocol` or `micropython-renderer`), zero retired API names SHALL appear, `AGENTS.md` SHALL remain `<= 24,000` UTF-8 bytes, all `.claude/` and `.opencode/` symlinks SHALL remain in 1-to-1 parity with `.agents/`, and the checker SHALL exit `0`
+#### Scenario: Active specs and invariants are indexed within universal doc guardrails
+- **WHEN** `scripts/check-doc-spec-refs.py` runs against `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `AGENTS.md`, `docs_app/documents/*.md`, and `docs_app/llms_preamble.md`
+- **THEN** every `openspec/specs/<name>` path referenced across universal docs SHALL resolve to an active canonical spec (excluding retired `remote-dom-protocol` and `micropython-renderer`), zero retired API names SHALL appear, `AGENTS.md` SHALL remain `<= 24,000` UTF-8 bytes, all `.claude/` and `.opencode/` symlinks SHALL remain in 1-to-1 parity with `.agents/`, and the checker SHALL exit `0`
 
 ### Requirement: AGENTS.md shall stay within cross-harness rule size limits
 

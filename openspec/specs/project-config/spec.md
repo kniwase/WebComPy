@@ -21,8 +21,8 @@ In the refactored package structure, `webcompy_config.py` imports from `webcompy
 - **THEN** `WebComPyException` SHALL be raised naming valid options `"none"`, `"static"`, and `"all"`
 
 ### Requirement: Single main-thread runtime configuration
-`WebComPyBuildConfig` (`packages/webcompy-cli/src/webcompy_cli/config/_build_config.py`) and CLI parsers SHALL remove `runtime_mode` and `--runtime-mode` completely without compatibility shims, supporting only the default main-thread Pyodide runtime.
+`WebComPyBuildConfig` (`packages/webcompy-cli/src/webcompy_cli/config/_build_config.py`) and CLI parsers SHALL support only the main-thread Pyodide runtime and SHALL NOT provide a `runtime_mode` field or `--runtime-mode` CLI flag.
 
 #### Scenario: Legacy runtime_mode argument or CLI flag fails with standard errors
-- **WHEN** a project passes `runtime_mode="micropython-worker"` to `WebComPyBuildConfig` or passes `--runtime-mode` on the CLI
+- **WHEN** a project passes an unexpected `runtime_mode` keyword argument to `WebComPyBuildConfig` or passes `--runtime-mode` on the CLI
 - **THEN** Python dataclass construction raises `TypeError` for the unexpected keyword argument and CLI parsing fails with an `argparse` unrecognized-argument error
