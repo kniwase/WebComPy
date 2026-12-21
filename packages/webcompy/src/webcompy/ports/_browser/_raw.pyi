@@ -1063,3 +1063,6 @@ class BrowserModule(Protocol):
     XSLTProcessor: Any
 
 browser: BrowserModule | None
+
+def to_js_object(value: Any) -> Any: ...
+def is_js_none(value: Any) -> bool: ...

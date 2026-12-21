@@ -209,7 +209,10 @@ class TestGenerateHtmlRuntimeLocalServing:
         )
         manifest = _extract_manifest(html_str)
         assert manifest["pyodide"]["index_url"] == f"/myapp/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
-        assert manifest["pyodide"]["lockfile_url"] == f"/myapp/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+        assert (
+            manifest["pyodide"]["lockfile_url"]
+            == f"/myapp/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+        )
         assert manifest["workers"]["default_entry_url"] == runtime_asset_url("/myapp/", "worker-entry.js")
         assert _extract_module_scripts(html_str) == [runtime_asset_url("/myapp/", "main.js")]
 

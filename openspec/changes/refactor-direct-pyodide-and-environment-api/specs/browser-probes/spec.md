@@ -22,7 +22,7 @@ The initial probe set SHALL cover: `asyncio.sleep(0)` WebLoop ordering, `create_
 - **WHEN** the `tests/browser/probes/` directory is listed
 - **THEN** at least one file matching each of the seven contract areas above SHALL exist
 
-#### Scenario: Non-COI worker messaging probe verifies direct Pyodide worker contract
+#### Scenario: Non-COI PyWorker messaging probe verifies worker contract
 - **WHEN** `scripts/run-browser-tests.sh --probes` runs in headless Chromium without `COOP`/`COEP` headers
 - **THEN** `tests/browser/probes/test_probe_worker_messaging.py` SHALL verify booting a direct Pyodide worker via `globalThis.__webcompy_host__.workerHost.spawn(...)`, reading `globalThis.__webcompy_worker_host__.controlPort`, transferring `ArrayBuffer` ownership in both directions (`byteLength == 0` on sender), importing `webcompy` with `IS_WORKER is True`, `IS_BROWSER is True`, `IS_BROWSER_MAIN is False`, `IS_SERVER is False`, and `ENVIRONMENT == "browser-worker"`, logging via `webcompy.logging`, and terminating cleanly with zero console errors
 

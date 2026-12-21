@@ -209,7 +209,9 @@ async def test_ajax_fetch_form_element_uses_to_js_for_headers(monkeypatch: pytes
         status = 200
         statusText = "OK"
         ok = True
-        headers = {"content-type": "text/plain"}
+
+        def __init__(self) -> None:
+            self.headers = {"content-type": "text/plain"}
 
         async def text(self) -> str:
             return "ok"

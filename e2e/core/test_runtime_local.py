@@ -356,4 +356,3 @@ app.run("#smoke-app")
         assert console_errors == [], f"Plain PyScript smoke console errors: {console_errors}"
     finally:
         smoke_path.unlink(missing_ok=True)
-

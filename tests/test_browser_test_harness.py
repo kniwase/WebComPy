@@ -95,7 +95,9 @@ def test_build_py_config_wheel_mode():
         "http://127.0.0.1:8123/_webcompy-test/files/tests/browser/test_a.py": "/home/pyodide/tests/browser/test_a.py"
     }
     assert config["index_url"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
-    assert config["lockfile_url"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+    assert (
+        config["lockfile_url"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+    )
 
 
 def test_build_py_config_source_mode():
