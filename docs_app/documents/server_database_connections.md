@@ -10,7 +10,7 @@ description: Wire CPython database drivers and async clients on the server with 
 ## Architecture & Pure Glue core
 
 ```text
-Browser / App Worker                 CPython Server (ASGI)
+Browser                              CPython Server (ASGI)
 ────────────────────                 ─────────────────────
 QueryContract / MutationContract ──▶ DataServerPlugin (ServerPlugin)
   (WCPB v1 / JSON-RPC)                 ├── ServerCacheStore (fail-closed cache_scope="user")

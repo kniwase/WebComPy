@@ -94,7 +94,7 @@ def CsvLoader(_: ComponentContext[None]):
     )
 ```
 
-> **Note**: In `micropython-worker` mode, registering `@dragover` or `@drop` automatically requests synchronous `preventDefault()` on the host thread. In default main-thread `pyodide` mode, browser drag-and-drop requires an explicit `@dragover` handler calling `ev.preventDefault()` so `@drop` fires instead of navigating to the dropped file.
+> **Note**: Browser drag-and-drop requires an explicit `@dragover` handler calling `ev.preventDefault()` so `@drop` fires instead of navigating to the dropped file.
 
 ## Client Downloads (`download_bytes()` & `download_text()`)
 
@@ -108,7 +108,6 @@ def CsvLoader(_: ComponentContext[None]):
 | Context | `BlobUrlPort` | `FilePort` | `DownloadPort` |
 |---|---|---|---|
 | Browser (`pyodide`) | `BrowserBlobUrlPort` | `BrowserFilePort` | `BrowserDownloadPort` |
-| Hybrid (`micropython-worker`) | `BrowserBlobUrlPort` | `BrowserFilePort` | `RemoteDownloadPort` |
 | Server (SSR / SSG) | `ServerBlobUrlPort` (`noop=True`) | `ServerFilePort` (`noop=True`) | `ServerDownloadPort` (`noop=True`) |
 | Testing (`TestRenderer`) | `FakeBlobUrlPort` | `FakeFilePort` | `FakeDownloadPort` |
 

@@ -48,25 +48,6 @@ Define the core `webcompy.worker` runtime for declaring dedicated Python Web Wor
 - **WHEN** a `Subscription` contract is invoked with `WorkerClient`
 - **THEN** `WorkerClient.subscribe()` SHALL raise `RpcError` indicating subscriptions are unsupported on worker transports
 
-### Requirement: Worker framing shall offload binary leaves via Transferable sidecar buffers
-
-`webcompy.worker._codec` SHALL delegate `_FrameBuilder`, `pack_frame`, and `unpack_frame` to `webcompy.rpc._binary_codec`, extracting `bytes`, `bytearray`, and `memoryview` leaves into ordered sidecar buffers paired with an RFC 6901 JSON Pointer `"bin"` map (`{"rpc": ..., "bin": ...}`) without mutating `BUILTIN_META_TAGS`, enabling zero-copy `Transferable` relay of server WCPB `bytes` from an App Worker directly to peer workers without MicroPython main-thread binary relay.
-
-#### Scenario: Binary payloads avoid base64 overhead and round-trip with preserved types
-
-- **WHEN** parameters or return values contain `bytes`, `bytearray`, or `memoryview` values at top-level or nested inside containers or dataclasses
-- **THEN** the shared codec SHALL extract each binary value into the transfer buffer list with a JSON Pointer entry and rehydrate it on receipt without base64 encoding
-
-#### Scenario: Non-binary payloads pass empty transfer buffer lists
-
-- **WHEN** a request or response contains no `bytes`, `bytearray`, or `memoryview` leaves
-- **THEN** the transfer buffer list SHALL be empty and `BUILTIN_META_TAGS` metadata SHALL remain unchanged
-
-#### Scenario: Hybrid App Worker relays WCPB binary payloads zero-copy to peer workers without MicroPython main-thread involvement
-
-- **WHEN** an application running in `runtime_mode="micropython-worker"` receives a binary `WCPB` response in the Pyodide App Worker and passes its `bytes` payload to a `WebWorker` or `WorkerPoolExecutor`
-- **THEN** the binary payload SHALL transfer directly over the P2P `MessageChannel` as a `Transferable` `ArrayBuffer` without traversing the MicroPython main thread
-
 ### Requirement: Worker entrypoint runtime shall dispatch single, batch, notify, and stream calls
 
 `webcompy.worker` SHALL expose a worker entrypoint runtime (`run_worker` / `WorkerServer`) that owns a worker-lifetime `DIScope` (`server.di_scope`), supports multiplexing multiple logical channels via `server.attach_channel(send) -> int` and `server.detach_channel(channel_id) -> None` (with optional constructor `send` attached as channel `0`), negotiates the main-thread `MessageChannel` handoff (`wc_init`) and peer `MessagePort` attachments (`wc_peer_attach`) in PyScript workers, processes incoming framed single requests, batch arrays, notifications, streaming calls, and `STREAM_CANCEL_METHOD` notifications per `channel_id` using `webcompy.rpc._dispatch` inside a per-call child `DIScope` providing `contextlib.AsyncExitStack`, keys active streams by `(channel_id, req_id)`, and posts framed responses with extracted transfer buffers back solely to the originating channel's sender.
@@ -215,17 +196,9 @@ An application registering a `WebWorker(name, entrypoint="<ext_pkg>.<mod>:<attr>
 - **WHEN** `inject_worker_peer("missing-worker")` is invoked and the broker cannot resolve or spawn `"missing-worker"`
 - **THEN** the broker SHALL return `wc_peer_error` and the awaited RPC call SHALL reject with `RpcError` without hanging
 
-### Requirement: BrokeredWorkerPort shall spawn and bridge workers from inside an App Worker via wc_peer protocol
-
-Inside `WorkerAppRenderContext`, `WORKER_PORT_KEY` SHALL resolve to `BrokeredWorkerPort` backed by the active `RemoteTransport`. `BrokeredWorkerPort` SHALL translate `use_worker(worker, shared=...)` and `inject_worker_peer(target, shared=...)` connection requests into `wc_peer_request` envelopes (`shared=True` for pooled spawns and `shared=False` for dedicated spawns, emitting `wc_peer_release` when a dedicated connection closes), accept the transferred `MessagePort` (or in-process `WorkerConnection` in headless tests) via `wc_peer_ready`, propagate `wc_peer_error` failures as `WebComPyException` / `RpcError`, and exchange subsequent `wc_rpc` frames and `Transferable` binary buffers directly peer-to-peer with the target worker without main-thread RPC relay.
-
-#### Scenario: App Worker component use_worker shares a Single-Writer worker with a sibling Compute Worker
-- **WHEN** a component mounted inside `WorkerAppRenderContext` calls `use_worker(db_worker, shared=True)` and a sibling compute worker calls `inject_worker_peer("local-db")`
-- **THEN** `BrokeredWorkerPort` and `inject_worker_peer` SHALL both negotiate via `wc_peer_request` / `wc_peer_ready` to attach independent channels onto the single shared `db_worker` `WorkerServer` instance and exchange binary payloads directly peer-to-peer
-
 ### Requirement: Reserved built-in executor worker SHALL execute top-level callables using the calling runtime's code and dependencies
 
-`webcompy.worker` SHALL define reserved `EXECUTOR_WORKER_NAME = "__webcompy_executor__"` (`webcompy.worker._executor_worker:executor_worker`, `inherit_config=True`), rejected by `WorkerRegistry.register()` with `ValueError`. It SHALL inherit the calling Pyodide runtime's config (`<script type="py" config>` or `wc-manifest["app_worker"]`), resolve `(module, qualname)` callables inside a per-call `DIScope` + `AsyncExitStack`, and return results or `WorkerExecutionError`.
+`webcompy.worker` SHALL define reserved `EXECUTOR_WORKER_NAME = "__webcompy_executor__"` (`webcompy.worker._executor_worker:executor_worker`, `inherit_config=True`), rejected by `WorkerRegistry.register()` with `ValueError`. It SHALL inherit the calling Pyodide runtime's config (`<script type="py" config>`), resolve `(module, qualname)` callables inside a per-call `DIScope` + `AsyncExitStack`, and return results or `WorkerExecutionError`.
 
 #### Scenario: Executing a top-level function and functools.partial in the executor worker
 
@@ -247,38 +220,9 @@ Inside `WorkerAppRenderContext`, `WORKER_PORT_KEY` SHALL resolve to `BrokeredWor
 - **WHEN** a submitted callable raises an unhandled exception inside the executor worker
 - **THEN** the caller's `WorkerFuture` SHALL reject with `WorkerExecutionError` exposing `remote_type`, `remote_message`, and `remote_traceback`
 
-### Requirement: WorkerPoolExecutor SHALL manage dedicated multi-worker slots with lazy scale-up, idle reclamation, and hard cancellation
-
-`webcompy.worker` SHALL expose `WorkerPoolExecutor`, `WorkerFuture`, `WorkerExecutionError`, and `as_completed` over `_WorkerPool`. Each slot SHALL acquire a dedicated `WorkerConnection` (`acquire_dedicated()`, `_PeerClientPool.acquire(..., shared=False)`, or `wc_peer_request(shared=False)`), run one task at a time with FIFO queueing, scale lazily (`min_workers=0`, `max_workers` capped by `hardwareConcurrency`), reclaim idle slots, and honor `cancel(force=True)`.
-
-#### Scenario: Parallel execution respects max_workers and lazy scale-up across both runtime modes
-
-- **WHEN** `WorkerPoolExecutor()` is created with `max_workers=None`, it SHALL default `max_workers` to `max(1, min(4, hardwareConcurrency - 1))` (falling back to `2`)
-- **WHEN** a `WorkerPoolExecutor(max_workers=2, min_workers=0)` is created in either `pyodide` or `micropython-worker` mode
-- **THEN** zero workers SHALL be spawned until the first `submit()` or `warm_up()` call
-- **WHEN** 4 tasks are submitted concurrently
-- **THEN** at most 2 dedicated worker connections SHALL be spawned simultaneously (over direct P2P `MessageChannel`s in `micropython-worker` mode) and the remaining 2 tasks SHALL execute from the FIFO queue as slots become idle
-
-#### Scenario: Hard cancellation terminates an in-flight CPU task without breaking other slots
-
-- **WHEN** two long-running tasks are executing concurrently on a 2-worker pool and `fut1.cancel(force=False)` is called
-- **THEN** `cancel(force=False)` SHALL return `False` and leave `fut1` running
-- **WHEN** `fut1.cancel(force=True)` is called on the in-flight task
-- **THEN** `fut1` SHALL transition to cancelled, its backing `WorkerConnection` SHALL be closed/terminated immediately (`py_worker.terminate()` / `wc_peer_release`), `fut2` SHALL complete normally, and subsequent queued tasks SHALL spawn a fresh replacement slot
-
-#### Scenario: Idle workers above min_workers are reclaimed after idle_timeout
-
-- **WHEN** a pool with `min_workers=0` and `idle_timeout=0.5` finishes all tasks and remains idle for longer than `0.5` seconds
-- **THEN** the idle worker connections SHALL be closed automatically to release WASM memory
-
-#### Scenario: Worker crash fails only the active task and preserves pool health
-
-- **WHEN** an executor worker crashes unexpectedly while running a task and additional tasks remain queued
-- **THEN** the active task's `WorkerFuture` SHALL fail with `RpcError` (or `WorkerExecutionError`), the dead slot SHALL be discarded, and queued tasks SHALL continue on healthy replacement slots
-
 ### Requirement: WorkerPoolExecutor SHALL support Transferable codec and opt-in pickle serialization modes
 
-`WorkerPoolExecutor` SHALL default to `serializer="codec"`, encoding payloads via `_FrameBuilder` with zero-copy `Transferable` offloading (`bytes`, `bytearray`, `memoryview`) and dataclass reconstruction. With `serializer="pickle"`, payloads SHALL be pickled and transported via `_FrameBuilder` as zero-copy `Transferable` `ArrayBuffer`s without base64. In `micropython-worker` mode, binaries SHALL travel directly via P2P `MessageChannel`s without main-thread relay.
+`WorkerPoolExecutor` SHALL default to `serializer="codec"`, encoding payloads via `_FrameBuilder` with zero-copy `Transferable` offloading (`bytes`, `bytearray`, `memoryview`) and dataclass reconstruction. With `serializer="pickle"`, payloads SHALL be pickled and transported via `_FrameBuilder` as zero-copy `Transferable` `ArrayBuffer`s without base64.
 
 #### Scenario: Binary and dataclass payloads round-trip zero-copy in default codec mode
 
@@ -313,3 +257,46 @@ Inside `WorkerAppRenderContext`, `WORKER_PORT_KEY` SHALL resolve to `BrokeredWor
 - **WHEN** a worker handler runs inside `with leaf_worker_guard("SqliteWorkerConnection"):` and attempts to instantiate `WorkerPoolExecutor` or call `executor.submit(...)`
 - **THEN** a `RuntimeError` naming the active leaf-worker guard SHALL be raised immediately before spawning or dispatching to any pool slot
 - **AND** once the `with leaf_worker_guard(...)` block exits, subsequent `WorkerPoolExecutor` calls outside the leaf context SHALL proceed normally
+
+### Requirement: Worker framing shall offload binary leaves via Transferable sidecar buffers without base64
+
+`webcompy.worker._codec` SHALL delegate `_FrameBuilder`, `pack_frame`, and `unpack_frame` to `webcompy.rpc._binary_codec`, extracting `bytes`, `bytearray`, and `memoryview` leaves into ordered sidecar buffers paired with an RFC 6901 JSON Pointer `"bin"` map (`{"rpc": ..., "bin": ...}`) without mutating `BUILTIN_META_TAGS`, enabling zero-copy `Transferable` relay of binary payloads to peer workers.
+
+#### Scenario: Binary payloads avoid base64 overhead and round-trip with preserved types
+
+- **WHEN** parameters or return values contain `bytes`, `bytearray`, or `memoryview` values at top-level or nested inside containers or dataclasses
+- **THEN** the shared codec SHALL extract each binary value into the transfer buffer list with a JSON Pointer entry and rehydrate it on receipt without base64 encoding
+
+#### Scenario: Non-binary payloads pass empty transfer buffer lists
+
+- **WHEN** a request or response contains no `bytes`, `bytearray`, or `memoryview` leaves
+- **THEN** the transfer buffer list SHALL be empty and `BUILTIN_META_TAGS` metadata SHALL remain unchanged
+
+### Requirement: WorkerPoolExecutor SHALL manage dedicated Pyodide worker slots with lazy scale-up, idle reclamation, and hard cancellation
+
+`webcompy.worker` SHALL expose `WorkerPoolExecutor`, `WorkerFuture`, `WorkerExecutionError`, and `as_completed` over `_WorkerPool`. Each slot SHALL acquire a dedicated `WorkerConnection` (`acquire_dedicated()`, `_PeerClientPool.acquire(..., shared=False)`, or `wc_peer_request(shared=False)`), run one task at a time with FIFO queueing, scale lazily (`min_workers=0`, `max_workers` capped by `hardwareConcurrency`), reclaim idle slots, and honor `cancel(force=True)`.
+
+#### Scenario: Parallel execution respects max_workers and lazy scale-up
+
+- **WHEN** `WorkerPoolExecutor()` is created with `max_workers=None`, it SHALL default `max_workers` to `max(1, min(4, hardwareConcurrency - 1))` (falling back to `2`)
+- **WHEN** a `WorkerPoolExecutor(max_workers=2, min_workers=0)` is created
+- **THEN** zero workers SHALL be spawned until the first `submit()` or `warm_up()` call
+- **WHEN** 4 tasks are submitted concurrently
+- **THEN** at most 2 dedicated worker connections SHALL be spawned simultaneously and the remaining 2 tasks SHALL execute from the FIFO queue as slots become idle
+
+#### Scenario: Hard cancellation terminates an in-flight CPU task without breaking other slots
+
+- **WHEN** two long-running tasks are executing concurrently on a 2-worker pool and `fut1.cancel(force=False)` is called
+- **THEN** `cancel(force=False)` SHALL return `False` and leave `fut1` running
+- **WHEN** `fut1.cancel(force=True)` is called on the in-flight task
+- **THEN** `fut1` SHALL transition to cancelled, its backing `WorkerConnection` SHALL be closed/terminated immediately (`py_worker.terminate()` / `wc_peer_release`), `fut2` SHALL complete normally, and subsequent queued tasks SHALL spawn a fresh replacement slot
+
+#### Scenario: Idle workers above min_workers are reclaimed after idle_timeout
+
+- **WHEN** a pool with `min_workers=0` and `idle_timeout=0.5` finishes all tasks and remains idle for longer than `0.5` seconds
+- **THEN** the idle worker connections SHALL be closed automatically to release WASM memory
+
+#### Scenario: Worker crash fails only the active task and preserves pool health
+
+- **WHEN** an executor worker crashes unexpectedly while running a task and additional tasks remain queued
+- **THEN** the active task's `WorkerFuture` SHALL fail with `RpcError` (or `WorkerExecutionError`), the dead slot SHALL be discarded, and queued tasks SHALL continue on healthy replacement slots

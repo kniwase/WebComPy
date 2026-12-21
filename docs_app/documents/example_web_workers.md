@@ -186,7 +186,6 @@ When the handlers depend on heavy packages, split the contracts and the `WebWork
 
 - Read the full guide, including SSR behavior, PWA precaching, and pitfalls, in [Web Workers](/documents/advanced/web-workers).
 - Keep a heavy scientific library off the main thread in [Matplotlib in Worker](/documents/examples/worker-matplotlib).
-- Run the entire application inside a Pyodide App Worker paired with a MicroPython main thread in the [Hybrid Runtime Showcase](/documents/examples/hybrid-runtime).
 - Design `Procedure` and `StreamingProcedure` contracts, `batch(...)`, and `notify(...)` in [RPC Contracts](/documents/advanced/rpc-contracts).
 - See how `/_webcompy-worker/` scripts are served in each deployment mode in [Serving Modes](/documents/server/serving-modes).
 - Test worker-backed components with `InProcessWorkerPort` in [Testing](/documents/server/testing).

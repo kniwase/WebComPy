@@ -11,7 +11,6 @@ import pytest
 
 import webcompy
 from webcompy.app import WebComPyApp
-from webcompy.app._worker_context import WorkerAppRenderContext
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
 from webcompy.elements import html
@@ -25,7 +24,6 @@ from webcompy.files import (
 )
 from webcompy.ports._host import HostPort
 from webcompy.ports._keys import BLOB_URL_PORT_KEY, DOWNLOAD_PORT_KEY, FILE_PORT_KEY, HOST_PORT_KEY
-from webcompy.ports._remote._transport import InMemoryRemoteTransport
 from webcompy.signal import Signal, use_state
 from webcompy_server._context import ServerRenderContext
 from webcompy_server.ports import ServerBlobUrlPort, ServerDownloadPort, ServerFilePort, VirtualDOMEvent
@@ -253,31 +251,6 @@ def test_extract_files_and_download_helpers_in_test_renderer() -> None:
             DownloadRecord(filename="plot.png", data=b"\x89PNG", mime_type="image/png"),
             DownloadRecord(filename="data.csv", data=b"a,b\n1,2", mime_type="text/csv"),
         ]
-
-
-def test_worker_app_render_context_lazy_ports_and_remote_download() -> None:
-    @define_component()
-    def WorkerDownloadPanel(_: ComponentContext[None]):
-        return html.DIV({}, "worker-ok")
-
-    app = WebComPyApp(root_component=WorkerDownloadPanel)
-    transport = InMemoryRemoteTransport()
-    ctx = WorkerAppRenderContext(app, transport)
-    try:
-        # Lazy factories remain uninstantiated until injected
-        assert callable(ctx.di_scope._providers[BLOB_URL_PORT_KEY])
-        assert callable(ctx.di_scope._providers[FILE_PORT_KEY])
-        assert callable(ctx.di_scope._providers[DOWNLOAD_PORT_KEY])
-
-        with ctx._activate():
-            download_text("hello worker", "worker.txt", mime_type="text/plain")
-        dl_msgs = [m for m in transport.sent_messages if m.get("type") == "download"]
-        assert len(dl_msgs) == 1
-        assert dl_msgs[0]["filename"] == "worker.txt"
-        assert dl_msgs[0]["mime_type"] == "text/plain"
-        assert dl_msgs[0]["buffer"] == b"hello worker"
-    finally:
-        ctx.dispose()
 
 
 def test_top_level_lazy_reexports_keep_webcompy_files_unloaded() -> None:

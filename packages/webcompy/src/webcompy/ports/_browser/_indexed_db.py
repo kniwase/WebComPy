@@ -56,7 +56,7 @@ def _to_storage_exception(target: Any, is_none: Callable[[Any], bool], fallback_
 
 
 class BrowserIndexedDBPort(IndexedDBPort):
-    """Browser ``IndexedDBPort`` usable on main thread, App Workers, and Compute Workers.
+    """Browser ``IndexedDBPort`` usable on main thread and Compute Workers.
 
     Lazily opens a single-object-store database (``store_name="kv"`` by
     default) at schema version ``1`` and stores raw binary payloads as

@@ -12,7 +12,7 @@ _WHEEL_FILENAME_RE = re.compile(r"\w+-0\+sha\.[0-9a-f]{8}\.zip")
 
 @pytest.mark.e2e
 class TestStaticSiteWheelFilename:
-    def test_wheel_filename_has_content_hash(self, static_site, runtime_mode):
+    def test_wheel_filename_has_content_hash(self, static_site):
         dist_dir, wheel_file, _app_name = static_site
 
         assert _WHEEL_FILENAME_RE.match(wheel_file.name), (
@@ -26,27 +26,11 @@ class TestStaticSiteWheelFilename:
             f"Archive filename {wheel_file.name!r} not found in HTML. "
             f"Expected URL containing '_webcompy-app-package/{wheel_file.name}'"
         )
-        if runtime_mode == "micropython-worker":
-            manifest_match = re.search(
-                r'<script type="application/json" id="wc-manifest">(.*?)</script>',
-                html_content,
-                re.DOTALL,
-            )
-            assert manifest_match is not None
-            manifest = json.loads(manifest_match.group(1).replace("<\\/", "</"))
-            assert "packages" not in manifest["app_worker"]["config"]
-            assert manifest["app_worker"]["config"]["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
-            mpy_match = re.search(r'<script type="mpy" config="([^"]+)">', html_content)
-            assert mpy_match is not None
-            mpy_cfg = json.loads(mpy_match.group(1).replace("&quot;", '"'))
-            assert "packages" not in mpy_cfg
-            assert any(k.startswith("/_webcompy-app-package/webcompy_mpy-0+sha.") for k in mpy_cfg["files"])
-        else:
-            match = re.search(r'config="([^"]+)"', html_content)
-            assert match is not None
-            config = json.loads(match.group(1).replace("&quot;", '"'))
-            assert "packages" not in config
-            assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
+        match = re.search(r'config="([^"]+)"', html_content)
+        assert match is not None
+        config = json.loads(match.group(1).replace("&quot;", '"'))
+        assert "packages" not in config
+        assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
 
     def test_wheel_is_valid_zip(self, static_site):
         _, wheel_file, _ = static_site
@@ -55,10 +39,9 @@ class TestStaticSiteWheelFilename:
 
 @pytest.mark.e2e
 class TestSplitModeWheelFilenames:
-    def test_both_wheels_have_content_hash(self, split_static_site, runtime_mode):
+    def test_both_wheels_have_content_hash(self, split_static_site):
         _dist_dir, _app_wheel, _framework_wheel, _app_name, all_wheels = split_static_site
-        expected_count = 3 if runtime_mode == "micropython-worker" else 2
-        assert len(all_wheels) == expected_count
+        assert len(all_wheels) == 2
         for wf in all_wheels:
             assert _WHEEL_FILENAME_RE.match(wf.name), f"Archive {wf.name!r} does not match content-hash pattern"
 
@@ -72,7 +55,7 @@ class TestSplitModeWheelFilenames:
         html_content = (dist_dir / "index.html").read_text(encoding="utf-8")
         assert f"_webcompy-app-package/{app_wheel.name}" in html_content
 
-    def test_framework_wheel_before_app_wheel_in_packages(self, split_static_site, runtime_mode):
+    def test_framework_wheel_before_app_wheel_in_packages(self, split_static_site):
         dist_dir, app_wheel, framework_wheel, _app_name, _all_wheels = split_static_site
         html_content = (dist_dir / "index.html").read_text(encoding="utf-8")
         fw_url = f"_webcompy-app-package/{framework_wheel.name}"
@@ -83,33 +66,14 @@ class TestSplitModeWheelFilenames:
             f"Framework archive ({fw_url}) at index {fw_idx} should appear before "
             f"app archive ({app_url}) at index {app_idx}"
         )
-        if runtime_mode == "micropython-worker":
-            manifest_match = re.search(
-                r'<script type="application/json" id="wc-manifest">(.*?)</script>',
-                html_content,
-                re.DOTALL,
-            )
-            assert manifest_match is not None
-            manifest = json.loads(manifest_match.group(1).replace("<\\/", "</"))
-            config = manifest["app_worker"]["config"]
-            assert "packages" not in config
-            assert config["files"] == {
-                f"/{fw_url}": "./_wc_fw/*",
-                f"/{app_url}": "./_wc_app/*",
-            }
-            mpy_match = re.search(r'<script type="mpy" config="([^"]+)">', html_content)
-            assert mpy_match is not None
-            mpy_cfg = json.loads(mpy_match.group(1).replace("&quot;", '"'))
-            assert any(k.startswith("/_webcompy-app-package/webcompy_mpy-0+sha.") for k in mpy_cfg["files"])
-        else:
-            match = re.search(r'config="([^"]+)"', html_content)
-            assert match is not None
-            config = json.loads(match.group(1).replace("&quot;", '"'))
-            assert "packages" not in config
-            assert config["files"] == {
-                f"/{fw_url}": "./_wc_fw/*",
-                f"/{app_url}": "./_wc_app/*",
-            }
+        match = re.search(r'config="([^"]+)"', html_content)
+        assert match is not None
+        config = json.loads(match.group(1).replace("&quot;", '"'))
+        assert "packages" not in config
+        assert config["files"] == {
+            f"/{fw_url}": "./_wc_fw/*",
+            f"/{app_url}": "./_wc_app/*",
+        }
 
     def test_all_wheels_are_valid_zips(self, split_static_site):
         _dist_dir, _app_wheel, _framework_wheel, _app_name, all_wheels = split_static_site

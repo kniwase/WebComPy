@@ -167,7 +167,6 @@ def cmd_serve(args: Namespace) -> None:
     dev: bool = args.dev
     port: int = args.port if args.port is not None else 0
     runtime_serving: str | None = args.runtime_serving
-    runtime_mode: str | None = getattr(args, "runtime_mode", None)
     dist_path: str | None = args.dist
 
     if port == 0:
@@ -197,12 +196,10 @@ def cmd_serve(args: Namespace) -> None:
             cmd.append("--dev")
         if runtime_serving:
             cmd.extend(["--runtime-serving", runtime_serving])
-        if runtime_mode:
-            cmd.extend(["--runtime-mode", runtime_mode])
         server_kind = "app"
     else:
-        if runtime_serving is not None or runtime_mode is not None or dev:
-            _write_json_error("--dev, --runtime-serving, and --runtime-mode are only valid with --source=app")
+        if runtime_serving is not None or dev:
+            _write_json_error("--dev and --runtime-serving are only valid with --source=app")
             sys.exit(1)
         if dist_path is None:
             _write_json_error("--dist is required when --source=ssg")
@@ -649,12 +646,6 @@ def get_inspect_parser() -> ArgumentParser:
         choices=["cdn", "local"],
         default=None,
         help="Runtime serving mode (used with --source=app)",
-    )
-    serve_parser.add_argument(
-        "--runtime-mode",
-        choices=["pyodide", "micropython-worker"],
-        default=None,
-        help="Client runtime mode (used with --source=app)",
     )
     serve_parser.set_defaults(func=cmd_serve)
 

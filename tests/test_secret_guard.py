@@ -157,10 +157,8 @@ def test_wheel_builder_direct_invocation_rejects_secret_entries(tmp_path: Path) 
     )
 
 
-@pytest.mark.parametrize("runtime_mode", ["pyodide", "micropython-worker"])
 def test_resolve_build_artifacts_fails_closed_for_app_and_external_worker(
     tmp_path: Path,
-    runtime_mode: str,
 ) -> None:
     pkg = tmp_path / "my_web_app"
     pkg.mkdir()
@@ -189,7 +187,6 @@ def test_resolve_build_artifacts_fails_closed_for_app_and_external_worker(
 
     cfg = WebComPyBuildConfig(
         app_mod,
-        runtime_mode=runtime_mode,  # type: ignore[arg-type]
         workers={"calc": WorkerBuildConfig(package_path=ext_worker)},
     )
     with pytest.raises(WebComPyCliException, match=r"worker:calc: gcp-credentials\.json"):

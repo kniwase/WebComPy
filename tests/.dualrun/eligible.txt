@@ -48,7 +48,6 @@ tests/test_plugin_script.py
 tests/test_reactive_app_style.py
 tests/test_reactive_scoped_style.py
 tests/test_readonly_signal.py
-tests/test_remote_dom_protocol.py
 tests/test_render_context_cookie_header.py
 tests/test_render_context_resource_port.py
 tests/test_rerender_lifecycle_error_routing.py

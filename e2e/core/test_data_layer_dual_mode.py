@@ -52,8 +52,8 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
         proc.wait(timeout=5)
 
 
-def _start_prod_server(port: int, log_dir: pathlib.Path, *, runtime_mode: str) -> subprocess.Popen[str]:
-    log_path = log_dir / f"data-layer-prod-{runtime_mode}-{port}.log"
+def _start_prod_server(port: int, log_dir: pathlib.Path) -> subprocess.Popen[str]:
+    log_path = log_dir / f"data-layer-prod-{port}.log"
     log_file = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(
         [
@@ -69,8 +69,6 @@ def _start_prod_server(port: int, log_dir: pathlib.Path, *, runtime_mode: str) -
             "data_layer_config",
             "--port",
             str(port),
-            "--runtime-mode",
-            runtime_mode,
         ],
         cwd=str(E2E_DIR),
         env=_e2e_env(),
@@ -95,7 +93,7 @@ def _start_prod_server(port: int, log_dir: pathlib.Path, *, runtime_mode: str) -
 
 
 @pytest.fixture
-def data_layer_url(serving_mode: str, runtime_mode: str):
+def data_layer_url(serving_mode: str):
     tmp_base = _resolve_tmp_dir()
     if tmp_base.exists():
         shutil.rmtree(tmp_base)
@@ -103,7 +101,7 @@ def data_layer_url(serving_mode: str, runtime_mode: str):
 
     if serving_mode == "prod":
         port = _free_port()
-        proc = _start_prod_server(port, tmp_base, runtime_mode=runtime_mode)
+        proc = _start_prod_server(port, tmp_base)
         try:
             yield f"http://127.0.0.1:{port}/"
         finally:
@@ -125,8 +123,6 @@ def data_layer_url(serving_mode: str, runtime_mode: str):
                 "data_layer_config",
                 "--dist",
                 str(dist_dir),
-                "--runtime-mode",
-                runtime_mode,
             ],
             cwd=str(E2E_DIR),
             env=_e2e_env(),
@@ -150,7 +146,6 @@ def data_layer_url(serving_mode: str, runtime_mode: str):
 
 def test_data_layer_wcpb_sync_p2p_pinning_and_harness_resets(
     serving_mode: str,
-    runtime_mode: str,
     data_layer_url: str,
     page: Page,
     console_messages,
@@ -170,35 +165,6 @@ def test_data_layer_wcpb_sync_p2p_pinning_and_harness_resets(
     page.on("pageerror", _on_page_error)
     page.on("response", _on_response)
     try:
-        if runtime_mode == "micropython-worker":
-            page.add_init_script(
-                """
-                (() => {
-                    window.__wcp_main_binary_relays = [];
-                    const record = (msg) => {
-                        if (!msg || typeof msg !== "object") return;
-                        if (msg.type === "wc_rpc") {
-                            const hasBuf = Array.isArray(msg.buffers) && msg.buffers.length > 0;
-                            const p = String(msg.payload || "");
-                            if (hasBuf || p.includes("ARROW")) {
-                                window.__wcp_main_binary_relays.push({ type: msg.type, hasBuf, snippet: p.slice(0, 80) });
-                            }
-                        }
-                    };
-                    const origWorkerPost = Worker.prototype.postMessage;
-                    Worker.prototype.postMessage = function(msg, transfer) {
-                        record(msg);
-                        return origWorkerPost.call(this, msg, transfer);
-                    };
-                    const origPortPost = MessagePort.prototype.postMessage;
-                    MessagePort.prototype.postMessage = function(msg, transfer) {
-                        record(msg);
-                        return origPortPost.call(this, msg, transfer);
-                    };
-                })();
-                """
-            )
-
         if serving_mode == "prod":
             with urllib.request.urlopen(data_layer_url, timeout=15) as resp:
                 ssr_html = resp.read().decode("utf-8")
@@ -218,9 +184,6 @@ def test_data_layer_wcpb_sync_p2p_pinning_and_harness_resets(
             assert any(ct.startswith(WCPB_FRAME_MEDIA_TYPE) for ct in rpc_content_types), (
                 f"Expected WCPB binary response, got: {rpc_content_types}"
             )
-            if runtime_mode == "micropython-worker":
-                relays = page.evaluate("window.__wcp_main_binary_relays")
-                assert relays == [], f"Unexpected binary relay through MicroPython main thread: {relays}"
 
         # Reset to known seed, then test WorkerPoolExecutor P2P writes + root Pinning + flush() across reload
         page.click('[data-testid="reset-seed"]')

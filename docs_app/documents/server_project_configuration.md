@@ -72,7 +72,6 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `runtime_serving` | `None` | `"cdn"` or `"local"` for PyScript/Pyodide runtime files; defaults via `standalone` when `None` |
 | `standalone` | `False` | Serve runtime, WASM packages, and pure-Python dependencies locally without external CDNs |
 | `wheel_mode` | `"bundled"` | `"bundled"` (single combined wheel) or `"split"` (separate framework and app wheels) |
-| `runtime_mode` | `"pyodide"` | Client runtime mode: `"pyodide"` (default single-thread Pyodide on the main thread) or `"micropython-worker"` (experimental opt-in MicroPython main-thread renderer + Dedicated Pyodide App Worker; see [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime)) |
 | `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during pre-rendering |
 | `prebuild_dir` | `".webcompy-build"` | Default output directory for `webcompy prebuild` and `webcompy start --prebuilt` |
 | `prerender` | `"none"` | Build-time prerender depth policy for `webcompy prebuild`: `"none"`, `"static"`, or `"all"` |
@@ -83,7 +82,7 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `pwa` | `PWAConfig()` | Progressive Web App manifest, service worker, and runtime caching rules (see [Progressive Web App](/documents/advanced/pwa)) |
 | `static_routes` | `None` | Zero-argument callable returning virtual `StaticRoute` (exported from `webcompy_server` and `webcompy_cli.config`) endpoints served at exact paths and materialized during build/export |
 
-In `__post_init__`, `WebComPyBuildConfig` validates `runtime_mode` (`"pyodide"` or `"micropython-worker"`), `resource_transfer` (`"used"` or `"all-text"`), and `prerender` (`"none"`, `"static"`, or `"all"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
+In `__post_init__`, `WebComPyBuildConfig` validates `resource_transfer` (`"used"` or `"all-text"`) and `prerender` (`"none"`, `"static"`, or `"all"`), computes `app_package_path = Path(app_module.__file__).parent`, resolves `app = getattr(app_module, app_var)`, and calls `resolve_standalone()` so CLI overrides re-evaluate cleanly.
 
 ## `WorkerBuildConfig`
 

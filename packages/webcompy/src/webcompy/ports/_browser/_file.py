@@ -1,4 +1,4 @@
-"""Browser local file port wrapping native and structured-cloned JS ``File`` handles."""
+"""Browser local file port wrapping native JS ``File`` handles."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from webcompy.ports._browser._globals import _resolve_web_globals
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._dom import DOMEvent
 from webcompy.ports._file import FilePort
-from webcompy.ports._remote._dom import RemoteDOMEvent
 from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER
 
 
@@ -151,7 +150,7 @@ def _types_contains_files(raw_types: Any, is_none: Callable[[Any], bool]) -> boo
 
 
 class BrowserFilePort(FilePort):
-    """Browser ``FilePort`` supporting both main-thread DOM events and ``RemoteDOMEvent``."""
+    """Browser ``FilePort`` extracting ``LocalFile`` handles from native DOM events."""
 
     def __init__(self) -> None:
         self._browser = _resolve_web_globals(
@@ -168,7 +167,7 @@ class BrowserFilePort(FilePort):
         )
 
     def extract_files(self, event: DOMEvent) -> list[LocalFile]:
-        """Extract ``LocalFile`` handles from ``RemoteDOMEvent`` or native DOM events.
+        """Extract ``LocalFile`` handles from native DOM events.
 
         Args:
             event: DOM ``change`` or ``drop`` event.
@@ -177,11 +176,6 @@ class BrowserFilePort(FilePort):
             List of wrapped :class:`LocalFile` instances.
 
         """
-        if isinstance(event, RemoteDOMEvent):
-            remote_files = _wrap_file_collection(event.files, self._is_none)
-            if remote_files:
-                return remote_files
-
         dt = getattr(event, "dataTransfer", None)
         if not self._is_none(dt):
             dt_files = _wrap_file_collection(getattr(dt, "files", None), self._is_none)
@@ -207,9 +201,6 @@ class BrowserFilePort(FilePort):
             ``True`` if files are present or advertised via ``dataTransfer.types``.
 
         """
-        if isinstance(event, RemoteDOMEvent) and event.has_files:
-            return True
-
         dt = getattr(event, "dataTransfer", None)
         if not self._is_none(dt):
             if _types_contains_files(getattr(dt, "types", None), self._is_none):

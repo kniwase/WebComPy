@@ -102,14 +102,6 @@ Tests SHALL verify that client-side routing works by clicking navigation links a
 - **THEN** the URL SHALL change to `/documents/getting-started/what-is-webcompy`
 - **AND** the page's heading SHALL be visible
 
-### Requirement: Docs E2E CI matrix shall cover all test groups
-The CI workflow SHALL include matrix entries for docs E2E tests split into parallel groups: `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-hybrid`. The `docs-documents` group SHALL run against both `prod` and `static` serving modes under `docs_app`'s default `pyodide` runtime mode; `docs-home`, `docs-demos`, `docs-matplotlib`, and `docs-fetch` SHALL run against `static` under `pyodide`; and `docs-hybrid` SHALL run against `static` with `WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`.
-
-#### Scenario: CI matrix configuration for docs E2E on default pyodide plus docs-hybrid experimental override
-- **WHEN** the CI workflow runs
-- **THEN** there SHALL be matrix entries for `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-hybrid`
-- **AND** `docs-documents` SHALL run with `serving_mode: [prod, static]` while `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-hybrid` (`WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`) run against `static`
-
 ### Requirement: Docs E2E tests shall cover the documentation section pages
 
 The docs E2E suite SHALL include tests for the documentation section (`/documents` and its child pages) exercising: page titles, sidebar presence and active state, TOC anchor navigation, Markdown-rendered content (heading ids, highlighted code blocks), and Prev/Next navigation. These tests SHALL run in both prod and static serving modes via the existing `docs_page_on` fixture, and SHALL assert no console errors per the existing conventions.
@@ -151,7 +143,7 @@ The docs E2E suite SHALL include tests for the documentation section (`/document
 #### Scenario: Web Workers conceptual guide verified in prod and static modes
 
 - **WHEN** `e2e/docs/test_web_workers.py` runs via `docs-documents`
-- **THEN** `/documents/advanced/web-workers` renders cleanly in both `prod` and `static` modes with Prev `Progressive Web App`, Next `Hybrid Runtime Mode`, active sidebar link, populated TOC, and zero console errors
+- **THEN** `/documents/advanced/web-workers` renders cleanly in both `prod` and `static` modes with Prev `Progressive Web App`, Next `Dependency Injection Deep Dive`, active sidebar link, populated TOC, and zero console errors
 
 #### Scenario: Web Workers live showcase demo verified in real Chromium browser
 
@@ -169,30 +161,6 @@ The docs E2E suite SHALL include tests for the documentation section (`/document
 - **AND** `<meta name="webcompy-workers">` on the docs shell SHALL contain only `"__webcompy_executor__"` with no user-registered workers
 - **AND** `docs-fetch` SHALL remain unchanged with no Matplotlib CDN wheel dependency
 
-### Requirement: Docs E2E suite shall verify default pyodide docs_app, Hybrid Runtime guide and showcase, and docs-hybrid experimental override
-
-All primary `e2e/docs/` test groups (`docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, and `docs-fetch`) SHALL execute against `docs_app`'s default `runtime_mode="pyodide"` configuration. `e2e/docs/test_hybrid_runtime.py` and `e2e/docs/test_docs_app_pyodide_smoke.py` (in `docs-documents`, running against `prod` and `static`) SHALL verify `/documents/advanced/hybrid-runtime` rendering, TOC navigation, Prev/Next links (`Web Workers` and `Dependency Injection Deep Dive`), outer-shell `<script type="py" config="...">` presence without `<script type="mpy">`, Home -> `/documents` SPA navigation, and zero console errors. `e2e/docs/test_examples_hybrid_runtime.py` (in `docs-fetch`, running against `static`) SHALL verify `/documents/examples/hybrid-runtime` live iframe boot on `<script type="mpy">`, Phase 1 `data-wc-local` / `data-wc-replay` handoff, App Worker + P2P Compute Worker execution, `get_bounding_client_rect()` layout measurement, and zero console errors. `e2e/docs/test_docs_app_hybrid_mode.py` (in the `docs-hybrid` CI group, running with `WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker` against `static`) SHALL verify overriding `docs_app` to `--runtime-mode micropython-worker` renders `<script type="mpy" config="...">` + `<script id="wc-manifest">`, navigates across Home and `/documents`, persists `ThemeToggle` cookies across static reload with zero hydration mismatches, filters `DocsSearch` via mouse and keyboard focus trap, updates `CodeBlock(copyable=True)` copy feedback, restores TOC/scroll positions, and produces zero console errors.
-
-#### Scenario: Primary docs E2E groups pass against default pyodide docs_app
-- **WHEN** `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, and `docs-fetch` run in Playwright against `docs_app` without overriding `WEBCOMPY_DOCS_RUNTIME_MODE`
-- **THEN** `docs_app` SHALL boot via `<script type="py" config="...">` on the outer shell, render `/documents/advanced/hybrid-runtime` cleanly in `prod` and `static` modes, execute the live `/documents/examples/hybrid-runtime` showcase iframe and all existing 21 demos, and pass all navigation and console-error assertions
-
-#### Scenario: docs-hybrid group verifies experimental --runtime-mode micropython-worker parity
-- **WHEN** `scripts/run-e2e-tests.sh docs-hybrid` runs with `WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`
-- **THEN** `docs_app` SHALL emit `<script type="mpy" config="...">` and `<script id="wc-manifest">`, pass theme, search, focus-trap, clipboard, scroll-restoration, worker-failure, and large-DOM Long Task assertions cleanly with zero hydration mismatches and zero console errors
-
-### Requirement: Docs E2E regression tests shall isolate direct flows, verify visible state transitions, and enforce performance and zero-404 gates
-
-Experimental hybrid-runtime docs E2E tests in `e2e/docs/test_docs_app_hybrid_mode.py` (`docs-hybrid` group) SHALL:
-1. Verify direct push navigation scroll resets (`window.scrollY === 0`) from both bottom pager links and mid-page sidebar links, as well as `popstate` scroll restoration on Back, in isolated flows that do not depend on prior TOC anchor clicks.
-2. Assert visible UI state transitions and reversion for interactive controls (e.g. `CodeBlock` copy button transitioning `"Copy"` -> `"Copied"` with `data-copied="true"` and `aria-label="Copied to clipboard"`, then reverting to `"Copy"`), rather than merely asserting click dispatch.
-3. Enforce zero HTTP `>= 400` responses (including `/favicon.ico`) and zero console errors on normal navigation flows, plus an explicit worker-failure test asserting visible `[data-wc-timeout]` / `[data-wc-reload]` UI and accessible `[data-wc-substatus]` (`aria-hidden` removed).
-4. Enforce a large-DOM main-thread Long Task performance gate (`maxLongTaskMs < 1000`) on `/documents/api/server-and-cli/` via `PerformanceObserver({type: "longtask", buffered: true})`.
-
-#### Scenario: Isolated direct push navigation, large-DOM Long Task budget, and zero-404 checks pass in docs-hybrid static mode
-- **WHEN** `e2e/docs/test_docs_app_hybrid_mode.py` executes in the `docs-hybrid` group (`WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker`, `static` serving mode)
-- **THEN** direct pager and sidebar navigations from `/documents/advanced/i18n/` SHALL reset `window.scrollY` to `0`, `go_back()` SHALL restore the prior scroll offset, `/documents/api/server-and-cli/` SHALL stay under the `1000ms` max Long Task gate, and zero HTTP `>= 400` responses (including `/favicon.ico`) SHALL occur
-
 ### Requirement: Docs E2E suite SHALL cover data-layer guides, API reference, and the live Local SQLite Analytics showcase
 
 `e2e/docs/test_data_guides.py` (in `docs-documents`, running `prod` and `static`) SHALL verify `/documents/advanced/data-contracts-and-cache`, `/documents/advanced/local-sqlite-and-sync`, `/documents/server/database-connections`, `/documents/server/deployment-templates`, and `/documents/api/data-packages`. `e2e/docs/test_examples_local_sqlite_analytics.py` SHALL run in a dedicated `docs-data` E2E group (`static`), leaving `docs-fetch` unchanged.
@@ -207,3 +175,10 @@ Experimental hybrid-runtime docs E2E tests in `e2e/docs/test_docs_app_hybrid_mod
 - **WHEN** `scripts/run-e2e-tests.sh docs-data --serving-mode=static` runs
 - **THEN** `e2e/docs/test_examples_local_sqlite_analytics.py` SHALL verify `SqliteWorkerConnection` row creation/filtering, `TableSyncSpec` delta upsert, `WorkerPoolExecutor` parallel P2P aggregation + `IndexedDBPort` reload persistence, `.db` export/import, WCAG AA contrast, zero user workers on the parent `docs_app` shell, and zero console errors while leaving `docs-fetch` untouched
 
+### Requirement: Docs E2E CI matrix shall cover active test groups
+The CI workflow SHALL include matrix entries for docs E2E tests split into parallel groups: `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data`. The `docs-documents` group SHALL run against both `prod` and `static` serving modes; `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data` SHALL run against `static`.
+
+#### Scenario: CI matrix configuration for docs E2E
+- **WHEN** the CI workflow runs
+- **THEN** there SHALL be matrix entries for `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data`
+- **AND** `docs-documents` SHALL run with `serving_mode: [prod, static]` while `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data` run against `static`

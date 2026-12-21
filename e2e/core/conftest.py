@@ -106,18 +106,6 @@ def pytest_addoption(parser):
         choices=["prod", "static"],
         help="Run E2E tests against a single serving mode (prod or static)",
     )
-    parser.addoption(
-        "--runtime-mode",
-        action="store",
-        default=os.environ.get("WEBCOMPY_E2E_RUNTIME_MODE", "pyodide"),
-        choices=["pyodide", "micropython-worker"],
-        help="Run E2E tests under the specified runtime mode (pyodide or micropython-worker)",
-    )
-
-
-@pytest.fixture(scope="session")
-def runtime_mode(request) -> str:
-    return request.config.getoption("--runtime-mode")
 
 
 def pytest_generate_tests(metafunc):
@@ -134,14 +122,6 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "pwa_transient_asset_errors: tolerate asset console errors caused by deliberate PWA test scenarios"
     )
-
-
-def pytest_collection_modifyitems(config, items):
-    if config.getoption("--runtime-mode") != "micropython-worker":
-        skip_hybrid = pytest.mark.skip(reason="Hybrid runtime E2E tests require --runtime-mode=micropython-worker")
-        for item in items:
-            if item.path.name == "test_hybrid_runtime.py":
-                item.add_marker(skip_hybrid)
 
 
 def _check_asset_errors(messages: list[ConsoleMessage]):
@@ -183,7 +163,7 @@ def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessa
 
 
 @pytest.fixture(scope="session")
-def prod_server(runtime_mode: str):
+def prod_server():
     env = os.environ.copy()
     env["PYTHONPATH"] = str(E2E_DIR) + os.pathsep + env.get("PYTHONPATH", "")
 
@@ -200,8 +180,6 @@ def prod_server(runtime_mode: str):
             "start",
             "--port",
             str(PORT),
-            "--runtime-mode",
-            runtime_mode,
         ],
         cwd=str(E2E_DIR),
         stdout=log_file,
@@ -243,7 +221,7 @@ def prod_server(runtime_mode: str):
 
 
 @pytest.fixture(scope="session")
-def static_site(runtime_mode: str):
+def static_site():
     app_dir = E2E_DIR / "my_app"
 
     if TMP_DIR.exists():
@@ -267,8 +245,6 @@ def static_site(runtime_mode: str):
             "generate",
             "--dist",
             str(dist_dir),
-            "--runtime-mode",
-            runtime_mode,
         ],
         cwd=str(E2E_DIR),
         env=env,
@@ -284,17 +260,15 @@ def static_site(runtime_mode: str):
 
     wheel_files = list(wheel_dir.glob("*.zip"))
     assert len(wheel_files) >= 1, f"Expected at least 1 archive, found {len(wheel_files)}: {wheel_files}"
-    non_mpy_wheels = [f for f in wheel_files if not f.name.startswith("webcompy_mpy")]
-    assert non_mpy_wheels, f"Expected a non-mpy archive in {wheel_dir}, found: {[f.name for f in wheel_files]}"
 
-    yield dist_dir, non_mpy_wheels[0], app_dir.name
+    yield dist_dir, wheel_files[0], app_dir.name
 
     if TMP_DIR.exists():
         shutil.rmtree(TMP_DIR)
 
 
 @pytest.fixture(scope="session")
-def split_static_site(runtime_mode: str):
+def split_static_site():
     app_dir = E2E_DIR / "my_app"
 
     split_tmp = TMP_DIR / "e2e-split-static"
@@ -321,8 +295,6 @@ def split_static_site(runtime_mode: str):
             str(dist_dir),
             "--wheel-mode",
             "split",
-            "--runtime-mode",
-            runtime_mode,
         ],
         cwd=str(E2E_DIR),
         env=env,
@@ -337,10 +309,8 @@ def split_static_site(runtime_mode: str):
     assert wheel_dir.exists(), f"Wheel dir not created: {wheel_dir}"
 
     wheel_files = list(wheel_dir.glob("*.zip"))
-    expected_count = 3 if runtime_mode == "micropython-worker" else 2
-    assert len(wheel_files) == expected_count, (
-        f"Expected exactly {expected_count} archives in split mode ({runtime_mode}), "
-        f"found {len(wheel_files)}: {[f.name for f in wheel_files]}"
+    assert len(wheel_files) == 2, (
+        f"Expected exactly 2 archives in split mode, found {len(wheel_files)}: {[f.name for f in wheel_files]}"
     )
 
     app_wheel = next(
@@ -352,12 +322,6 @@ def split_static_site(runtime_mode: str):
         None,
     )
     assert framework_wheel is not None, f"No content-hash framework wheel found in {[f.name for f in wheel_files]}"
-    if runtime_mode == "micropython-worker":
-        mpy_wheel = next(
-            (f for f in wheel_files if f.name.startswith("webcompy_mpy-") and "0+sha." in f.name),
-            None,
-        )
-        assert mpy_wheel is not None, f"No content-hash mpy wheel found in {[f.name for f in wheel_files]}"
 
     yield dist_dir, app_wheel, framework_wheel, app_dir.name, wheel_files
 

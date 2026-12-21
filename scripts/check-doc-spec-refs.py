@@ -33,6 +33,8 @@ DOC_FILES = [
     ROOT / "AGENTS.md",
     ROOT / "CONTRIBUTING.md",
     ROOT / "CONTRIBUTING.ja.md",
+    ROOT / "README.md",
+    ROOT / "README.ja.md",
     ROOT / "openspec" / "SPEC_INDEX.md",
     ROOT / "docs_app" / "llms_preamble.md",
     *(ROOT / ".agents" / "skills").glob("*/SKILL.md"),
@@ -49,6 +51,18 @@ RETIRED_API_NAMES = [
     "__reactive_members__",
     "Reactive(",
     "Reactive[",
+    "WorkerAppRenderContext",
+    "boot_worker_app",
+    "run_app_worker",
+    "InMemoryRemoteTransport",
+    "RemoteTransport",
+    "RemoteDOMError",
+    "RemoteCustomElementPort",
+    "RemoteScrollManager",
+    "RemoteStoragePort",
+    "RemoteDownloadPort",
+    "MessagePortRemoteTransport",
+    "micropython-worker",
 ]
 
 RETIRED_PATTERNS = [

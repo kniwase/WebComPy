@@ -6,13 +6,11 @@ from dataclasses import dataclass
 import pytest
 
 from webcompy.app import WebComPyApp
-from webcompy.app._worker_context import WorkerAppRenderContext
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import html
 from webcompy.exception import WebComPyException
 from webcompy.ports import INDEXED_DB_PORT_KEY, StorageQuotaError
 from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
-from webcompy.ports._remote import InMemoryRemoteTransport
 from webcompy.worker import WebWorker, WorkerServer
 from webcompy_server._context import ServerRenderContext
 from webcompy_server.ports import ServerIndexedDBPort
@@ -101,21 +99,6 @@ def test_server_render_context_lazy_indexed_db_provisioning() -> None:
         port = ctx.di_scope.inject(INDEXED_DB_PORT_KEY)
         assert isinstance(port, ServerIndexedDBPort)
         assert port.noop is True
-    finally:
-        ctx.dispose()
-
-
-def test_worker_app_render_context_lazy_indexed_db_and_disposal() -> None:
-    @define_component()
-    def RootApp(context: ComponentContext[None]):
-        return html.DIV({}, "ok")
-
-    app = WebComPyApp(root_component=RootApp)
-    transport = InMemoryRemoteTransport()
-    ctx = WorkerAppRenderContext(app, transport, boot_payload={"body": {"tag": "div", "attrs": {}, "children": []}})
-    try:
-        provider = ctx.di_scope._providers.get(INDEXED_DB_PORT_KEY)
-        assert callable(provider)
     finally:
         ctx.dispose()
 

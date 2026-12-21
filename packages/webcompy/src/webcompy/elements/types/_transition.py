@@ -495,7 +495,6 @@ class TransitionElement(DynamicElement):
         def _end_handler(ev: Any) -> None:
             self._on_end_event(gen, child, is_enter, ev)
 
-        _end_handler.__webcompy_at_target_only__ = True  # type: ignore[attr-defined]
         proxy = inject(FFI_PORT_KEY).create_proxy(_end_handler)
         node.addEventListener("transitionend", proxy, False)
         node.addEventListener("animationend", proxy, False)

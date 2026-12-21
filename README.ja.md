@@ -22,7 +22,6 @@
 - **テストモジュール** — `TestRenderer` とフェイクポートによる、ブラウザを使わないコンポーネントテスト。`webcompy-testing` パッケージが必要
 - **インスペクタ CLI** — ヘッドレスブラウザでのスクリーンショット、コンソールログ、DOM クエリ、クリック、ナビゲーション
 - **CLI ツール** — プロジェクトのひな形生成（`init`）、開発サーバー（`start`）、静的サイト生成（`generate`）。`webcompy-cli` パッケージが必要
-- **ハイブリッドランタイムモード（実験的・オプトイン）** — `runtime_mode="micropython-worker"` により、軽量な MicroPython メインスレッドレンダラーと Dedicated Pyodide App Worker・P2P ワーカーチャネルを組み合わせて動作（`COOP`/`COEP` 不要・strict-CSP 対応）
 - **型アノテーション** — `.pyi` スタブによる完全な型ヒント
 
 ## はじめ方

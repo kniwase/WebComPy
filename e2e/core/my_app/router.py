@@ -16,8 +16,6 @@ from .pages.event_source_post import EventSourcePostPage
 from .pages.form_fields import FormFieldsPage
 from .pages.home import HomePage
 from .pages.html_parser_parity import HtmlParserParityPage
-from .pages.hybrid import HybridPage
-from .pages.hybrid_advanced import HybridAdvancedPage
 from .pages.keyed_repeat import KeyedRepeatPage
 from .pages.lifecycle import LifecyclePage
 from .pages.markdown_for import MarkdownForPage
@@ -116,8 +114,6 @@ router = Router(
     {"path": "/catch-events", "component": CatchEventsPage},
     {"path": "/login", "component": GuardLoginPage},
     {"path": "/admin", "component": GuardAdminPage},
-    {"path": "/hybrid", "component": HybridPage},
-    {"path": "/hybrid-advanced", "component": HybridAdvancedPage},
     default=NotFound,
     mode="history",
 )

@@ -77,25 +77,12 @@ The `e2e/docs/` test suite SHALL support the same `--serving-mode` CLI option an
 - **WHEN** the CI workflow runs `scripts/run-e2e-tests.sh docs-home --serving-mode=prod`
 - **THEN** each test SHALL execute exactly once against the production server
 
-### Requirement: E2E suite shall support dual runtime_mode execution across prod and static serving modes
+### Requirement: Data-layer E2E suite SHALL verify WCPB binary sync, P2P SqliteWorkerConnection, and seed resets
 
-The `e2e/core/` test configuration and `scripts/run-e2e-tests.sh` SHALL accept `--runtime-mode` (`"pyodide"` or `"micropython-worker"`, defaulting to `os.environ.get("WEBCOMPY_E2E_RUNTIME_MODE", "pyodide")`) and forward `--runtime-mode <mode>` to `webcompy start` (production server fixture) and `webcompy generate` (bundled and split static-site fixtures). A dedicated E2E verification module (`e2e/core/test_hybrid_runtime.py`) SHALL exercise SSR initial render (Phase 0), Phase 1 declarative local UI and Event Replay, Phase 2 hydration (`#webcompy-loading` dismissal with zero hydration mismatches), reactive `Signal`/`RepeatElement` updates, `RouterLink` navigation, browser `popstate` Back/Forward history restoration, `use_worker` P2P RPC, and zero console/Python traceback errors across both `prod` and `static` serving modes under `runtime_mode="micropython-worker"`.
+`e2e/core/test_data_layer_dual_mode.py` (in a `data-layer` E2E group in `scripts/run-e2e-tests.sh` and `.github/workflows/ci.yml`) SHALL execute across both `prod` and `static` serving modes, verifying `DataServerPlugin` `WCPB` binary sync into `SqliteWorkerConnection`, `WorkerPoolExecutor` P2P access with root Pinning and `flush()` reload persistence, and `SqliteTestHarness` `deserialize()` resets.
 
-#### Scenario: Running E2E tests in micropython-worker mode across prod and static servers
-- **WHEN** `scripts/run-e2e-tests.sh --file e2e/core/test_hybrid_runtime.py --runtime-mode=micropython-worker` runs
-- **THEN** `prod_server` and `static_site` SHALL launch and generate with `--runtime-mode micropython-worker`
-- **AND** every E2E scenario (SSR, Phase 1 local UI + Event Replay, Phase 2 hydration, reactive updates, routing, `popstate`, and `use_worker` RPC) SHALL pass in both `prod` and `static` modes with zero console or Python errors
+#### Scenario: Data-layer E2E verifies WCPB binary sync and stateful SQLite E2E resets
 
-#### Scenario: Default E2E invocation preserves pyodide runtime mode
-- **WHEN** `scripts/run-e2e-tests.sh` runs without `--runtime-mode` and `WEBCOMPY_E2E_RUNTIME_MODE` is unset
-- **THEN** `e2e/core/` SHALL execute against `runtime_mode="pyodide"` unchanged
-
-### Requirement: Dual-mode E2E suite SHALL verify WCPB binary sync, P2P SqliteWorkerConnection, and sub-millisecond seed resets
-
-`e2e/core/test_data_layer_dual_mode.py` (in a `data-layer` E2E group in `scripts/run-e2e-tests.sh` and `.github/workflows/ci.yml`) SHALL execute across both `--runtime-mode=pyodide` and `--runtime-mode=micropython-worker` (`prod` and `static`), verifying `DataServerPlugin` `WCPB` binary sync into `SqliteWorkerConnection`, `WorkerPoolExecutor` P2P access with root Pinning and `flush()` reload persistence, and `SqliteTestHarness` `deserialize()` resets.
-
-#### Scenario: Dual-mode E2E verifies zero MicroPython main-thread binary relay and stateful SQLite E2E resets
-
-- **WHEN** `scripts/run-e2e-tests.sh data-layer` runs with `--runtime-mode=pyodide` and `--runtime-mode=micropython-worker`
-- **THEN** in `prod` mode, `WCPB` v1 binary `ArrowTableBytes` and sync batches SHALL exclude SSR `boot_app` baking and flow directly from the Pyodide App Worker to `SqliteWorkerConnection` over P2P `MessageChannel` with zero MicroPython main-thread binary relay in `micropython-worker` mode
+- **WHEN** `scripts/run-e2e-tests.sh data-layer` runs in `prod` and `static` serving modes
+- **THEN** in `prod` mode, `WCPB` v1 binary `ArrowTableBytes` and sync batches SHALL exclude SSR `boot_app` baking and sync into `SqliteWorkerConnection`
 - **AND** in both `prod` and `static` modes, concurrent `WorkerPoolExecutor` P2P writes followed by `await source.flush()` SHALL persist across page reloads without collateral worker termination on pool shutdown, while `SqliteTestHarness.reset()` resets SQL state cleanly between stateful `create -> filter -> mutate -> re-aggregate` tests and `dump_to()` produces a valid `.db` file

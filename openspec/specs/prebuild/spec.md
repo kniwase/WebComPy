@@ -56,7 +56,7 @@ During build-time prerendering, error handling SHALL temporarily enforce the fai
 
 ### Requirement: PrebuildManifest SHALL validate compatibility in O(1) without filesystem writes or hashing
 
-`webcompy_server` SHALL expose an immutable `PrebuildManifest` (`schema_version = 1`), `PrebuildStaticRouteMeta`, and `load_prebuild_manifest(prebuilt_dir) -> PrebuildManifest`. The manifest SHALL capture build metadata (`webcompy_version`, `pyscript_version`, `app_package_name`, `app_version`, `base_url`, `wheel_mode`, `wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`, `pyodide_package_names`, `wasm_serving`, `wasm_asset_files`, `runtime_serving`, `runtime_asset_files`, `lockfile_url`, `resource_allow_list`, `resource_version`, `static_files`, `static_routes`, `asset_hashes`, `pwa_enabled`, `loading_template_html`, `prerender_mode`, `prerendered_routes`, `has_404_html`, `ssr_enabled`). Package archive fields (`wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`) SHALL accept either `.whl` wheels or `.zip` `files`-mode archives produced by the build pipeline, and `_build_prebuilt_serving_components()` SHALL forward `manifest.runtime_asset_files` to `generate_html()` so prebuilt SSR responses emit matching runtime preload hints. Validating and loading a manifest at startup SHALL perform zero SHA-256 calculations, zero filesystem writes, zero network calls, and never invoke `sys.exit()`. Startup SHALL raise `WebComPyException` when `schema_version` is unsupported, `pyscript_version` mismatches the active `webcompy` runtime, `manifest.base_url` differs from `app.config.base_url`, or expected `public/_webcompy-app-package/` archives (`wheel_filename` and `extra_wheel_filenames`) are absent when `serve_assets=True`; mismatched `webcompy_version` SHALL log a warning without failing startup. When `loading_template_html` is present in the manifest, SSR HTML rendering SHALL use that pre-resolved string after single startup validation without re-reading files from disk per request.
+`webcompy_server` SHALL expose an immutable `PrebuildManifest` (`schema_version = 1`), `PrebuildStaticRouteMeta`, and `load_prebuild_manifest(prebuilt_dir) -> PrebuildManifest`. The manifest SHALL capture build metadata (`webcompy_version`, `pyscript_version`, `app_package_name`, `app_version`, `base_url`, `wheel_mode`, `wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`, `pyodide_package_names`, `wasm_serving`, `wasm_asset_files`, `runtime_serving`, `runtime_asset_files`, `lockfile_url`, `resource_allow_list`, `resource_version`, `static_files`, `static_routes`, `asset_hashes`, `pwa_enabled`, `loading_template_html`, `prerender_mode`, `prerendered_routes`, `has_404_html`, `ssr_enabled`). Package archive fields (`wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`) SHALL accept either `.whl` wheels or `.zip` `files`-mode archives produced by the build pipeline, and `_build_prebuilt_serving_components()` SHALL forward `manifest.runtime_asset_files` to `generate_html()` so prebuilt SSR responses emit matching runtime preload hints. Validating and loading a manifest at startup SHALL perform zero SHA-256 calculations, zero filesystem writes, zero network calls, and never invoke `sys.exit()`. Startup SHALL raise `WebComPyException` when `schema_version` is unsupported, `pyscript_version` mismatches the active `webcompy` runtime, `manifest.base_url` differs from `app.config.base_url`, or expected `public/_webcompy-app-package/` archives (`wheel_filename` and `extra_wheel_filenames`) are absent when `serve_assets=True`; mismatched `webcompy_version` SHALL log a warning without failing startup. `PrebuildManifest.from_dict()` SHALL reject manifests containing retired hybrid metadata (any `runtime_mode` value other than `"pyodide"`, or any non-empty `mpy_wheel_filename` or `app_worker_script`) with `WebComPyException`, while continuing to accept `schema_version = 1` manifests with omitted or `"pyodide"` `runtime_mode`. When `loading_template_html` is present in the manifest, SSR HTML rendering SHALL use that pre-resolved string after single startup validation without re-reading files from disk per request.
 
 #### Scenario: O(1) startup rejects mismatched pyscript_version or base_url
 - **WHEN** `create_prebuilt_asgi_app()` or `load_prebuild_manifest()` validates a manifest whose `pyscript_version` or `base_url` differs from the running application
@@ -73,6 +73,11 @@ During build-time prerendering, error handling SHALL temporarily enforce the fai
 #### Scenario: Prebuilt serving emits runtime preload hints and files-mode config from manifest metadata
 - **WHEN** `create_prebuilt_asgi_app()` serves a prebuilt manifest with `runtime_serving="local"` and `.zip` package archives (`pyodide_package_names` empty)
 - **THEN** `generate_html()` SHALL emit `<head>` preload/modulepreload hints matching `manifest.runtime_asset_files` and configure `py-config.files` without `packages`
+
+#### Scenario: Retired hybrid metadata in schema_version 1 manifests fails fast
+- **WHEN** `PrebuildManifest.from_dict()` receives a `schema_version = 1` manifest with `runtime_mode` set to any value other than `"pyodide"` (such as `"micropython-worker"`), or with a non-empty `mpy_wheel_filename` or `app_worker_script`
+- **THEN** `WebComPyException` SHALL be raised prompting a rebuild for the main-thread Pyodide runtime
+- **AND** manifests omitting `runtime_mode` or setting `runtime_mode="pyodide"` with empty or omitted legacy fields SHALL continue to deserialize cleanly
 
 ### Requirement: create_prebuilt_asgi_app SHALL serve prebuilt applications across CPython and Emscripten runtimes
 
@@ -155,22 +160,3 @@ Route precedence and serving semantics SHALL satisfy:
 #### Scenario: Rejecting unsafe worker_dep_archives filenames
 - **WHEN** `PrebuildManifest.from_dict()` or `validate_prebuild_manifest()` inspects a `worker_dep_archives` entry containing `/`, `\`, `..`, or invalid characters
 - **THEN** validation SHALL raise a manifest error rejecting the unsafe path
-
-### Requirement: Prebuild pipeline shall persist, validate, and serve hybrid runtime_mode artifacts backward-compatibly
-
-`PrebuildManifest` (`schema_version = 1`) SHALL add optional `runtime_mode: Literal["pyodide", "micropython-worker"] = "pyodide"`, `mpy_wheel_filename: str = ""`, and `app_worker_script: str = ""` fields. When `runtime_mode == "pyodide"` and `mpy_wheel_filename` / `app_worker_script` are empty, `PrebuildManifest.to_dict()` and `--emit-python` SHALL omit all three keys so `prebuild.json` and generated Python manifest modules remain unchanged for default Pyodide deployments. When `runtime_mode == "micropython-worker"`:
-1. `PrebuildManifest.from_dict()` and `validate_prebuild_manifest()` SHALL require safe non-empty filenames (`mpy_wheel_filename` matching safe `.zip` archive rules and `app_worker_script` matching safe `.py` worker script rules) and, when `serve_assets=True`, verify in O(1) that `public/_webcompy-app-package/{mpy_wheel_filename}` and `public/_webcompy-worker/{app_worker_script}` exist on disk.
-2. `--emit-python` SHALL serialize `runtime_mode`, `mpy_wheel_filename`, and `app_worker_script` on `PREBUILD`.
-3. `create_prebuilt_asgi_app()` SHALL admit `mpy_wheel_filename` to `_webcompy-app-package/` serving and `app_worker_script` to `_webcompy-worker/` serving without spawning OS threads, and forward `runtime_mode`, `mpy_wheel_filename`, and `app_worker_script` into `generate_html()` for dynamic SSR requests.
-
-#### Scenario: Legacy and default pyodide prebuild manifests omit hybrid keys under schema_version 1
-- **WHEN** `PrebuildManifest.from_dict()` loads a `schema_version == 1` manifest without `runtime_mode`, `mpy_wheel_filename`, or `app_worker_script`
-- **THEN** `manifest.runtime_mode` SHALL default to `"pyodide"` with `mpy_wheel_filename == ""` and `app_worker_script == ""`
-- **AND** `manifest.to_dict()` and `_emit_python_manifest()` SHALL omit all three keys
-
-#### Scenario: Hybrid prebuild materializes, validates in O(1), and serves MicroPython zip and App Worker script
-- **WHEN** `prebuild_app(app, build_config, emit_python_path=...)` runs with `build_config.runtime_mode == "micropython-worker"`
-- **THEN** `<prebuilt_dir>/public/_webcompy-app-package/{mpy_wheel_filename}` and `<prebuilt_dir>/public/_webcompy-worker/{app_worker_script}` SHALL exist and `PREBUILD` SHALL record `runtime_mode="micropython-worker"`
-- **AND** `create_prebuilt_asgi_app()` SHALL serve both files with immutable `Cache-Control` headers, render dynamic SSR routes with `<script type="mpy">` and `<script id="wc-manifest">`, and raise `WebComPyException` in O(1) at startup if either file is missing or uses an unsafe path
-
-

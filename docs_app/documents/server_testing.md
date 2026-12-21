@@ -199,14 +199,6 @@ If the contracts and the implementation live in separate modules (see [split con
 
 When the main thread only has a declaration without handlers (for example `WebWorker("compute", script="/workers/compute.py")`), call `rendered.worker_port.register(handler_worker)` with the `WebWorker` that has the bound handlers before triggering the first call. Use `fail_worker("compute")` to check how your UI reacts when the worker crashes.
 
-## Recipe: testing Hybrid Runtime apps (`micropython-worker`)
-
-To test applications targeting [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime) without a browser:
-
-- Inject `FakeStoragePort` via `DIScope({STORAGE_PORT_KEY: FakeStoragePort()})` (or inspect `rendered.scope` under `TestRenderer`) to verify `use_local_storage` / `use_session_storage` and cross-tab `dispatch_storage_event()` behavior.
-- Pair `WorkerAppRenderContext(app, InMemoryRemoteTransport(), boot_payload=...)` (`webcompy.app`, `webcompy.ports`) to assert emitted UI IR patch ops (`transport.applied_ops`) and inbound event delivery (`transport.deliver(...)`) in pure CPython.
-- For real-browser Playwright verification, pass `--runtime-mode micropython-worker` to `webcompy start` / `webcompy generate` or `scripts/run-e2e-tests.sh --runtime-mode micropython-worker`.
-
 ## Behavior notes and pitfalls
 
 - **`on_mounted` vs fake DOM connection**: `FakeCustomElementPort.is_document_connected()` returns `False` by default and synthetic appends to `FakeDOMNode` do not fire browser `connectedCallback` hooks automatically unless driving adoption; validate real browser DOM connection lifecycles in Playwright E2E tests (see [Custom Elements](/documents/advanced/custom-elements)).
@@ -218,7 +210,6 @@ To test applications targeting [Hybrid Runtime Mode](/documents/advanced/hybrid-
 - Learn how `DIScope` child scoping and port injection work internally in [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).
 - Test `webcompy_data` and `webcompy_data_server` across all four layers (`FakeConnection`, `InMemorySQLiteConnection`, `FakeQueryClient`, and `<1ms` `SqliteTestHarness` resets) in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync), and [Database Connections](/documents/server/database-connections).
 - Declare and call background workers that `InProcessWorkerPort` runs in tests in [Web Workers](/documents/advanced/web-workers).
-- Run applications off the main thread with MicroPython rendering and verify them via `InMemoryRemoteTransport` in [Hybrid Runtime Mode](/documents/advanced/hybrid-runtime).
 - Test HTTP status codes and error states alongside typed responses in [HTTP & Async](/documents/basic/http-and-async).
 - Embed or mount full ASGI applications under test in [ASGI Integration](/documents/server/asgi-integration).
 - Run browser assertions and headless PyScript checks with `webcompy inspect` in [CLI Reference](/documents/server/cli-reference).

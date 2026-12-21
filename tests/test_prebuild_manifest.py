@@ -291,3 +291,42 @@ def test_prebuild_manifest_rejects_invalid_worker_dep_archives(bad_archives: obj
 def test_prebuild_manifest_rejects_invalid_worker_packages(bad_packages: object) -> None:
     with pytest.raises(WebComPyException, match="worker"):
         PrebuildManifest.from_dict(_sample_manifest_dict(worker_packages=bad_packages))
+
+
+@pytest.mark.parametrize(
+    "bad_runtime_mode",
+    ["micropython-worker", "other", "", 123, True],
+)
+def test_prebuild_manifest_rejects_unsupported_runtime_mode(bad_runtime_mode: object) -> None:
+    with pytest.raises(WebComPyException, match="runtime_mode"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(runtime_mode=bad_runtime_mode))
+
+
+@pytest.mark.parametrize(
+    ("field_name", "field_value"),
+    [
+        ("mpy_wheel_filename", "webcompy_mpy-0+sha.1234abcd.zip"),
+        ("app_worker_script", "_wc_app_worker-1234abcd.py"),
+        ("mpy_wheel_filename", 123),
+        ("app_worker_script", ["_wc_app_worker-1234abcd.py"]),
+    ],
+)
+def test_prebuild_manifest_rejects_non_empty_retired_hybrid_fields(field_name: str, field_value: object) -> None:
+    with pytest.raises(WebComPyException, match=field_name):
+        PrebuildManifest.from_dict(_sample_manifest_dict(**{field_name: field_value}))
+    with pytest.raises(WebComPyException, match=field_name):
+        PrebuildManifest.from_dict(_sample_manifest_dict(runtime_mode="pyodide", **{field_name: field_value}))
+
+
+@pytest.mark.parametrize(
+    "legacy_fields",
+    [
+        {},
+        {"runtime_mode": "pyodide"},
+        {"runtime_mode": "pyodide", "mpy_wheel_filename": "", "app_worker_script": ""},
+        {"mpy_wheel_filename": "", "app_worker_script": ""},
+    ],
+)
+def test_prebuild_manifest_accepts_pyodide_and_omitted_runtime_mode(legacy_fields: dict[str, object]) -> None:
+    manifest = PrebuildManifest.from_dict(_sample_manifest_dict(**legacy_fields))
+    assert manifest.schema_version == 1

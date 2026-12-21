@@ -1206,7 +1206,7 @@ Key: `webcompy.files._local_file:LocalFile` · Exports: `from webcompy import Lo
 
 Abstract handle representing a user-selected or in-memory local file.
 
-Exposes synchronous metadata properties alongside asynchronous whole-file and chunked streaming readers so application code works identically across main-thread Pyodide, worker-hosted hybrid runtimes, and browserless unit tests.
+Exposes synchronous metadata properties alongside asynchronous whole-file and chunked streaming readers so application code works identically across main-thread Pyodide and browserless unit tests.
 
 **Attributes:**
 
@@ -1403,7 +1403,7 @@ Key: `webcompy.storage._indexed_db:get_indexed_db_port` · Exports: `from webcom
 
 Resolve the active `webcompy.ports.IndexedDBPort` from DI.
 
-**Returns:** The `webcompy.ports.IndexedDBPort` bound to the active `DIScope` (main thread, App Worker, Compute Worker, server, or test).
+**Returns:** The `webcompy.ports.IndexedDBPort` bound to the active `DIScope` (main thread, Compute Worker, server, or test).
 
 **Raises:**
 

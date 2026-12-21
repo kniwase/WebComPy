@@ -1,27 +1,11 @@
 from collections.abc import AsyncIterator, Iterator
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
-from webcompy.i18n import I18N_KEY, I18nManager
 
-from .hybrid_worker import hybrid_worker
-from .keys import E2E_ACCENT_STYLE, E2E_COOKIE_STYLE, AppThemeKey
+from .keys import E2E_ACCENT_STYLE, AppThemeKey
 from .layout import AppRoot
 from .router import router
 from .rpc_schema import AddParams, CountUpParams, TickerParams, add, count_up, count_up_sync, fail_midway, ticker
-
-_E2E_I18N_CATALOGS: dict[str, dict[str, object]] = {
-    "en": {"adv": {"greeting": "Hello Hybrid"}},
-    "ja": {"adv": {"greeting": "こんにちはハイブリッド"}},
-}
-
-
-def make_e2e_i18n() -> I18nManager:
-    return I18nManager(
-        _E2E_I18N_CATALOGS,
-        default_locale="en",
-        supported_locales={"en", "ja"},
-        persist=True,
-    )
 
 
 def _add(p: AddParams) -> int:
@@ -68,11 +52,8 @@ app = WebComPyApp(
         ],
     ),
 )
-app.workers.register(hybrid_worker)
 app.provide(AppThemeKey, "app-dark-theme")
-app.provide(I18N_KEY, make_e2e_i18n)
 app.append_style(E2E_ACCENT_STYLE)
-app.append_style(E2E_COOKIE_STYLE)
 app.rpc.bind(add, _add)
 app.rpc.bind(count_up, _count_up)
 app.rpc.bind(count_up_sync, _count_up_sync)

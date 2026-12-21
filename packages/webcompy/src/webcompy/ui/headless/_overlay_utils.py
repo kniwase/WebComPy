@@ -270,8 +270,6 @@ def trap_focus(root: DOMNode) -> Callable[[], None]:
                 last.focus()
             _prevent(event)
 
-    _on_keydown.__webcompy_prevent_keys__ = ({"key": "Tab", "trap_container": True},)  # type: ignore[attr-defined]
-
     try:
         root.addEventListener("keydown", _on_keydown)
     except Exception:

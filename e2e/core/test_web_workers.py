@@ -54,10 +54,8 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
 def _start_prod_server(
     port: int,
     log_dir: pathlib.Path,
-    *,
-    runtime_mode: str = "pyodide",
 ) -> subprocess.Popen[str]:
-    log_path = log_dir / f"worker-prod-{runtime_mode}-{port}.log"
+    log_path = log_dir / f"worker-prod-{port}.log"
     log_file = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(
         [
@@ -73,8 +71,6 @@ def _start_prod_server(
             "worker_config",
             "--port",
             str(port),
-            "--runtime-mode",
-            runtime_mode,
         ],
         cwd=str(E2E_DIR),
         env=_e2e_env(),
@@ -197,7 +193,7 @@ def _verify_worker_page(
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_web_workers_cli_e2e_modes(serving_mode: str, runtime_mode: str, page: Page, console_messages) -> None:
+def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messages) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     if tmp_base.exists():
         shutil.rmtree(tmp_base)
@@ -220,8 +216,6 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, runtime_mode: str, page: P
                     "worker_config",
                     "--dist",
                     str(dist_dir),
-                    "--runtime-mode",
-                    runtime_mode,
                 ],
                 cwd=str(E2E_DIR),
                 env=_e2e_env(),
@@ -254,7 +248,7 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, runtime_mode: str, page: P
             return
 
         prod_port = _free_port()
-        prod_proc = _start_prod_server(prod_port, tmp_base, runtime_mode=runtime_mode)
+        prod_proc = _start_prod_server(prod_port, tmp_base)
         try:
             _verify_worker_page(
                 page,
@@ -282,8 +276,6 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, runtime_mode: str, page: P
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
-                "--runtime-mode",
-                runtime_mode,
             ],
             cwd=str(E2E_DIR),
             env=_e2e_env(),

@@ -163,12 +163,6 @@ def DocsSearch(_: ComponentContext[None]):
             if hasattr(ev, "preventDefault"):
                 ev.preventDefault()
 
-    _on_input_keydown.__webcompy_prevent_keys__ = (  # type: ignore[attr-defined]
-        {"key": "ArrowDown"},
-        {"key": "ArrowUp"},
-        {"key": "Enter"},
-    )
-
     host = inject(HOST_PORT_KEY, default=None)
     dom = inject(DOM_PORT_KEY, default=None)
     active_el_getter = (
@@ -211,11 +205,6 @@ def DocsSearch(_: ComponentContext[None]):
                 if hasattr(ev, "preventDefault"):
                     ev.preventDefault()
                 _open()
-
-        _on_global_keydown.__webcompy_prevent_keys__ = (  # type: ignore[attr-defined]
-            {"key": "k", "ctrl_or_meta": True},
-            {"key": "/", "ignore_editable": True},
-        )
 
         remove_keydown = dom.add_document_event_listener("keydown", _on_global_keydown)
 

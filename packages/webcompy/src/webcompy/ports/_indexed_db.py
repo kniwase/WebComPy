@@ -17,8 +17,8 @@ class StorageQuotaError(WebComPyException):
 class IndexedDBPort(ABC):
     """Port abstracting asynchronous binary key-value persistence via IndexedDB.
 
-    Implementations operate across browser main-thread, App Worker, Compute
-    Worker, server (no-op), and test environments using raw binary buffers.
+    Implementations operate across browser main-thread, Compute Worker,
+    server (no-op), and test environments using raw binary buffers.
     Server implementations set ``noop = True`` so callers skip I/O cleanly.
 
     Attributes:
