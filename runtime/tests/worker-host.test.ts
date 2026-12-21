@@ -1,0 +1,168 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { WorkerHost } from "../src/core/worker-host";
+
+interface FakePort {
+  onmessage: ((event: MessageEvent<unknown>) => void) | null;
+  onmessageerror: ((event: MessageEvent<unknown>) => void) | null;
+  postMessage: ReturnType<typeof vi.fn>;
+  start: ReturnType<typeof vi.fn>;
+  close: ReturnType<typeof vi.fn>;
+  emit: (data: unknown) => void;
+}
+
+function createFakeChannel(): { port1: FakePort; port2: FakePort; channel: MessageChannel } {
+  const makePort = (): FakePort => {
+    const port: FakePort = {
+      onmessage: null,
+      onmessageerror: null,
+      postMessage: vi.fn(),
+      start: vi.fn(),
+      close: vi.fn(),
+      emit(data: unknown) {
+        port.onmessage?.({ data } as MessageEvent<unknown>);
+      },
+    };
+    return port;
+  };
+  const port1 = makePort();
+  const port2 = makePort();
+  return {
+    port1,
+    port2,
+    channel: { port1, port2 } as unknown as MessageChannel,
+  };
+}
+
+interface FakeWorker {
+  worker: Worker;
+  postMessage: ReturnType<typeof vi.fn>;
+  terminate: ReturnType<typeof vi.fn>;
+  emitMessage: (data: unknown) => void;
+}
+
+function createFakeWorker(): FakeWorker {
+  const obj = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    onerror: null as ((event: ErrorEvent) => void) | null,
+    onmessageerror: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+  };
+  return {
+    worker: obj as unknown as Worker,
+    postMessage: obj.postMessage,
+    terminate: obj.terminate,
+    emitMessage(data: unknown) {
+      obj.onmessage?.({ data } as MessageEvent<unknown>);
+    },
+  };
+}
+
+describe("WorkerHost", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("rejects and terminates when wc_worker_alive watchdog expires", async () => {
+    vi.useFakeTimers();
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workerFactory: () => fakeWorker.worker,
+      channelFactory: () => fakeChannel.channel,
+      defaultAliveTimeoutMs: 500,
+    });
+
+    const spawnPromise = host.spawn({ name: "calc", entry_url: "/worker.js" });
+    const expectation = expect(spawnPromise).rejects.toThrow(/alive watchdog timed out/);
+    vi.advanceTimersByTime(500);
+    await expectation;
+    expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+    expect(fakeChannel.port1.close).toHaveBeenCalledTimes(1);
+    expect(fakeChannel.port2.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("transfers controlPort on wc_worker_boot and resolves on __webcompy_ready__", async () => {
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          calc: {
+            role: "compute",
+            script_url: "/workers/calc.py",
+            config: { a: 1, nested: { x: 10 } },
+          },
+        },
+      },
+      workerFactory: () => fakeWorker.worker,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({
+      name: "calc",
+      config: { nested: { y: 20 } },
+    });
+
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    expect(fakeWorker.postMessage).toHaveBeenCalledWith(
+      {
+        type: "wc_worker_boot",
+        role: "compute",
+        name: "calc",
+        pyodide: { index_url: "https://cdn.example/pyodide/" },
+        script_url: "/workers/calc.py",
+        config: { a: 1, nested: { x: 10, y: 20 } },
+      },
+      [fakeChannel.port2],
+    );
+    expect(fakeChannel.port1.start).toHaveBeenCalledTimes(1);
+
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await spawnPromise;
+    expect(handle.name).toBe("calc");
+    expect(handle.runtime).toBe("pyodide");
+    handle.terminate();
+    expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports runtime:'js' workers and rejects on wc_error", async () => {
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const host = new WorkerHost({
+      workersManifest: {
+        entries: {
+          jsw: {
+            role: "compute",
+            runtime: "js",
+            entry_url: "/workers/jsw.js",
+          },
+        },
+      },
+      workerFactory: () => fakeWorker.worker,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "jsw" });
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await spawnPromise;
+    expect(handle.runtime).toBe("js");
+
+    const failingWorker = createFakeWorker();
+    const failingChannel = createFakeChannel();
+    const failHost = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workerFactory: () => failingWorker.worker,
+      channelFactory: () => failingChannel.channel,
+    });
+    const failPromise = failHost.spawn({ name: "bad", entry_url: "/worker.js" });
+    failingWorker.emitMessage({ type: "wc_worker_alive" });
+    failingChannel.port1.emit({ type: "wc_error", phase: "worker_script_exec", error: "boom" });
+    await expect(failPromise).rejects.toThrow(/\[worker_script_exec\] boom/);
+    expect(failingWorker.terminate).toHaveBeenCalledTimes(1);
+  });
+});

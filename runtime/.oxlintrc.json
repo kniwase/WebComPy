@@ -13,5 +13,13 @@
       }
     ]
   },
+  "overrides": [
+    {
+      "files": ["tests/**/*.test.ts"],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
+      }
+    }
+  ],
   "ignorePatterns": ["node_modules", "dist"]
 }

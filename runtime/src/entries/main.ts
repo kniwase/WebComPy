@@ -170,6 +170,10 @@ export async function bootstrapMain(
   }
 }
 
-if (typeof document !== "undefined" && typeof window !== "undefined") {
+if (
+  typeof document !== "undefined" &&
+  typeof window !== "undefined" &&
+  document.getElementById("wc-manifest") !== null
+) {
   void bootstrapMain();
 }
