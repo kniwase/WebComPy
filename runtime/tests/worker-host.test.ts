@@ -125,6 +125,11 @@ describe("WorkerHost", () => {
     const handle = await spawnPromise;
     expect(handle.name).toBe("calc");
     expect(handle.runtime).toBe("pyodide");
+    expect(fakeWorker.worker.onmessage).toBeNull();
+    expect(fakeWorker.worker.onerror).toBeNull();
+    expect(fakeWorker.worker.onmessageerror).toBeNull();
+    expect(fakeChannel.port1.onmessage).toBeNull();
+    expect(fakeChannel.port1.onmessageerror).toBeNull();
     handle.terminate();
     expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
   });
@@ -148,9 +153,16 @@ describe("WorkerHost", () => {
 
     const spawnPromise = host.spawn({ name: "jsw" });
     fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    const bootCall = fakeWorker.postMessage.mock.calls[0];
+    expect(bootCall).toBeDefined();
+    const bootMessage = bootCall?.[0] as Record<string, unknown>;
+    expect(bootMessage["type"]).toBe("wc_worker_boot");
+    expect("pyodide" in bootMessage).toBe(false);
     fakeChannel.port1.emit({ type: "__webcompy_ready__" });
     const handle = await spawnPromise;
     expect(handle.runtime).toBe("js");
+    expect(fakeWorker.worker.onmessage).toBeNull();
+    expect(fakeChannel.port1.onmessage).toBeNull();
 
     const failingWorker = createFakeWorker();
     const failingChannel = createFakeChannel();

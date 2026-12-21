@@ -79,7 +79,7 @@ export interface WorkerBootMessage {
   readonly type: "wc_worker_boot";
   readonly role: string;
   readonly name: string;
-  readonly pyodide: PyodideConfig;
+  readonly pyodide?: PyodideConfig;
   readonly script_url?: string;
   readonly entrypoint?: string;
   readonly config?: WorkerConfigLayer;

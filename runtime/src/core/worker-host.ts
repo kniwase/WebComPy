@@ -122,10 +122,19 @@ export class WorkerHost implements WorkerHostLike {
           }
         };
 
+        const detachHandshakeListeners = (): void => {
+          worker.onmessage = null;
+          worker.onerror = null;
+          worker.onmessageerror = null;
+          port1.onmessage = null;
+          port1.onmessageerror = null;
+        };
+
         const failOnce = (err: Error): void => {
           if (settled) return;
           settled = true;
           clearTimers();
+          detachHandshakeListeners();
           reject(err);
         };
 
@@ -150,6 +159,7 @@ export class WorkerHost implements WorkerHostLike {
               readyDone = true;
               settled = true;
               clearTimers();
+              detachHandshakeListeners();
               resolve();
             }
             return;
@@ -164,7 +174,7 @@ export class WorkerHost implements WorkerHostLike {
             type: "wc_worker_boot",
             role,
             name: options.name,
-            pyodide: pyodideConfig ?? { index_url: "" },
+            ...(pyodideConfig !== undefined ? { pyodide: pyodideConfig } : {}),
             ...(scriptUrl !== undefined ? { script_url: scriptUrl } : {}),
             ...(entrypoint !== undefined ? { entrypoint } : {}),
             ...(Object.keys(config).length > 0 ? { config } : {}),

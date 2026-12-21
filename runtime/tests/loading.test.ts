@@ -219,4 +219,27 @@ describe("LoadingController", () => {
     expect(reload).not.toHaveBeenCalled();
     ctrl.dispose();
   });
+
+  it("ignores empty or whitespace data-wc-fade and falls back to manifest.fade_out_ms", () => {
+    const root = document.getElementById("webcompy-loading") as HTMLElement;
+    root.setAttribute("data-wc-fade", "   ");
+    const ctrl = new LoadingController({
+      doc: document,
+      win: window,
+      manifest: { stages: true, fade_out_ms: 400 },
+    });
+    expect(root.style.getPropertyValue("--wc-fade")).toBe("400ms");
+    ctrl.dispose();
+
+    buildLoadingDom();
+    const root2 = document.getElementById("webcompy-loading") as HTMLElement;
+    root2.setAttribute("data-wc-fade", "");
+    const ctrl2 = new LoadingController({
+      doc: document,
+      win: window,
+      manifest: { stages: true },
+    });
+    expect(root2.style.getPropertyValue("--wc-fade")).toBe("");
+    ctrl2.dispose();
+  });
 });

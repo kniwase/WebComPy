@@ -104,11 +104,9 @@ export class LoadingController implements LoadingControllerLike {
       return;
     }
 
-    if (this.root.hasAttribute("data-wc-fade")) {
-      const fade = this.root.getAttribute("data-wc-fade");
-      if (fade !== null) {
-        this.root.style.setProperty("--wc-fade", `${fade}ms`);
-      }
+    const fadeAttr = this.root.getAttribute("data-wc-fade")?.trim();
+    if (fadeAttr) {
+      this.root.style.setProperty("--wc-fade", `${fadeAttr}ms`);
     } else if (manifest?.fade_out_ms !== undefined) {
       this.root.style.setProperty("--wc-fade", `${manifest.fade_out_ms}ms`);
     }

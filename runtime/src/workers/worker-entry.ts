@@ -1,6 +1,7 @@
 import { loadAsset, loadPyodideRuntime } from "../core/pyodide-loader";
 import type {
   AssetResolver,
+  PyodideConfig,
   PyodideInstance,
   PyodideModule,
   WebComPyWorkerHost,
@@ -24,7 +25,9 @@ export interface WorkerRuntimeOptions {
   readonly resolvers?: Readonly<Record<string, AssetResolver>>;
 }
 
-function isBootMessage(value: unknown): value is WorkerBootMessage {
+function isBootMessage(
+  value: unknown,
+): value is WorkerBootMessage & { readonly pyodide: PyodideConfig } {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<WorkerBootMessage>;
   return (
