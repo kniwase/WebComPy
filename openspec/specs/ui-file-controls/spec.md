@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the first-party headless and themed `FileInput` and `FileDropzone` controls in `webcompy.ui`, including unified `list[LocalFile]` binding without `:bind`, native `<label for>` + `sr-only <input type="file">` Transient User Activation preservation across `pyodide` and `micropython-worker` modes, `drag_depth` flicker-free drag-and-drop tracking, `FilePort.has_file_payload` and `matches_accept` filtering with `on_reject`, orthogonal state attributes, and deterministic `<input>.value = ""` reset synchronization.
+Defines the first-party headless and themed `FileInput` and `FileDropzone` controls in `webcompy.ui`, including unified `list[LocalFile]` binding without `:bind`, native `<label for>` + `sr-only <input type="file">` Transient User Activation preservation on main-thread Pyodide, `drag_depth` flicker-free drag-and-drop tracking, `FilePort.has_file_payload` and `matches_accept` filtering with `on_reject`, orthogonal state attributes, and deterministic `<input>.value = ""` reset synchronization.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Defines the first-party headless and themed `FileInput` and `FileDropzone` contr
 
 ### Requirement: FileInput and FileDropzone shall preserve browser User Activation via native label association and clear input value for same-file re-selection
 
-Both headless controls SHALL render an interactive `<label>` linked via `for` to a visually hidden native `<input type="file">` carrying the resolved control `id` (omitting `for` and setting `aria-disabled="true"` when `disabled` is truthy) so mouse clicks and native `<input>` keyboard interaction (`Space` / `Enter`) invoke the browser file picker directly on the main thread in both `pyodide` and `micropython-worker` modes. When `clearable` is `True` (default) and at least one file is selected, a sibling `<button type="button">` rendered outside the `<label>` SHALL clear the bound value to `[]` without triggering the file picker. After every `@change` extraction and whenever the bound list becomes `[]` (including via `field.reset()`), the hidden `<input>` DOM `.value` property SHALL be reset to `""`.
+Both headless controls SHALL render an interactive `<label>` linked via `for` to a visually hidden native `<input type="file">` carrying the resolved control `id` (omitting `for` and setting `aria-disabled="true"` when `disabled` is truthy) so mouse clicks and native `<input>` keyboard interaction (`Space` / `Enter`) invoke the browser file picker directly on the main thread. When `clearable` is `True` (default) and at least one file is selected, a sibling `<button type="button">` rendered outside the `<label>` SHALL clear the bound value to `[]` without triggering the file picker. After every `@change` extraction and whenever the bound list becomes `[]` (including via `field.reset()`), the hidden `<input>` DOM `.value` property SHALL be reset to `""`.
 
 #### Scenario: Resetting a bound Field clears the underlying native file input value
 - **WHEN** a `FileInput` bound to `field` selects a file and `field.reset()` is subsequently called

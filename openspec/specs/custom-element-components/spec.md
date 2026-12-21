@@ -84,8 +84,7 @@ A named component SHALL render one custom-element wrapper node and SHALL preserv
 - **AND** the wrapper SHALL have no framework-created template children
 
 ### Requirement: Browser custom-element registration shall precede hydration
-
-In any live browser runtime mode (`pyscript` via `BrowserCustomElementPort` and `micropython-worker` via `RemoteCustomElementPort`), WebComPy SHALL register all currently known named component generators before beginning child hydration. Registration SHALL upgrade already-parsed matching SSR elements before those nodes are adopted (in `micropython-worker` mode, emitting `["ce_def", name, observed_attrs]` ahead of hydration adoption patches and constructing Light DOM `HTMLElement` subclasses through WebComPy's registration gate without `eval()` or `new Function()`). Incompatible pre-existing definitions reported in `boot_app["defined_custom_elements"]` or on `window.customElements` SHALL raise `WebComPyComponentException` (surfaced to `console.error` on `worker_error`). Components resolved after startup SHALL be registered before their first node is created or adopted. Server and SSG rendering SHALL skip browser registration entirely.
+In live browser execution via `BrowserCustomElementPort` (retiring `RemoteCustomElementPort` and `micropython-worker` mode), WebComPy SHALL register all known named component generators before beginning child hydration, upgrading matching SSR elements in place and raising `WebComPyComponentException` on incompatible pre-existing definitions. Lazy components SHALL register before their first node is created or adopted. Server and SSG rendering SHALL skip browser registration entirely.
 
 #### Scenario: Hydrating a server-rendered named component
 - **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration
@@ -93,9 +92,8 @@ In any live browser runtime mode (`pyscript` via `BrowserCustomElementPort` and 
 - **AND** the existing `<my-card>` node SHALL be adopted rather than replaced
 
 #### Scenario: Hydrating a server-rendered named component in main-thread and hybrid worker modes
-- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration in either `pyscript` or `micropython-worker` mode without `eval()` or `new Function()` inside WebComPy's registration factory
-- **THEN** WebComPy SHALL define or reuse `my-card` before `_hydrate_node()` adopts the component node
-- **AND** the existing `<my-card>` node SHALL be adopted in place rather than replaced
+- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration on the main-thread runtime (hybrid `micropython-worker` mode having been retired)
+- **THEN** WebComPy SHALL define or reuse `my-card` before `_hydrate_node()` adopts the existing node in place
 
 #### Scenario: Registering a lazy named component
 - **WHEN** a lazy component with a custom-element name resolves after the initial render
@@ -122,8 +120,7 @@ When a named component is registered, WebComPy SHALL consult the document's `cus
 - **AND** the existing browser definition SHALL remain unchanged
 
 ### Requirement: Named components shall expose document-connection lifecycle hooks
-
-Named components SHALL allow setup functions to register `on_mounted` and `on_unmounted` callbacks (via `context.on_mounted` / `context.on_unmounted` or standalone `@on_mounted` / `@on_unmounted` decorators) across both `pyscript` and `micropython-worker` runtime modes. `on_mounted` SHALL run when the bound custom-element node is connected to a document, and `on_unmounted` SHALL run when it becomes disconnected from a document. The hooks SHALL be distinct from `on_after_rendering` and `on_before_destroy`. A bind to an already-connected hydrated node SHALL count as a mount for that component instance, and intra-document moves within a single synchronous reconciliation batch SHALL be coalesced via microtask connection tracking so neither `on_unmounted` nor a duplicate `on_mounted` fires.
+Named components SHALL expose `on_mounted` and `on_unmounted` (`context.*` or standalone decorators) on the main-thread browser runtime (retiring `micropython-worker`), firing on document connect/disconnect distinctly from `on_after_rendering` and `on_before_destroy`. Binding to an already-connected hydrated node SHALL mount once; intra-document moves in one synchronous batch SHALL coalesce via microtask tracking without firing unmount/remount.
 
 #### Scenario: Mounting a named component into the document
 - **WHEN** a named component registers `context.on_mounted(callback)` and its wrapper becomes document-connected
@@ -150,11 +147,11 @@ Named components SHALL allow setup functions to register `on_mounted` and `on_un
 - **AND** they SHALL fire at the same document-connection points as the `ComponentContext` methods
 
 #### Scenario: Mounting and unmounting a named component in hybrid worker mode
-- **WHEN** a named component in `micropython-worker` mode registers `on_mounted` and `on_unmounted` callbacks and its wrapper connects to and later disconnects from the document
-- **THEN** `on_mounted` SHALL run once upon connection (including when hydrating an already-connected SSR wrapper) and `on_unmounted` SHALL run once upon disconnection
+- **WHEN** a named component executes on the main-thread browser runtime (superseding retired `micropython-worker` mode) and connects to then disconnects from the document
+- **THEN** `on_mounted` SHALL run once upon connection (including hydrated wrappers) and `on_unmounted` SHALL run once upon disconnection
 
 #### Scenario: Moving a wrapper within the same document coalesces connection reactions
-- **WHEN** keyed `repeat` reconciliation moves a named custom-element wrapper within the same document during a single patch batch in `pyscript` or `micropython-worker` mode
+- **WHEN** keyed `repeat` reconciliation moves a named custom-element wrapper within the same document during a single patch batch
 - **THEN** neither `on_unmounted` nor a second `on_mounted` callback SHALL run for that move
 
 ### Requirement: Observed custom-element attributes shall update props in one direction
@@ -199,11 +196,3 @@ Per-node lifecycle and attribute callback proxies SHALL be released when the com
 - **WHEN** an old component binding is detached because a new component adopts the same DOM node
 - **THEN** the old binding's reactive and callback resources SHALL be released
 - **AND** the custom-element DOM node SHALL not be removed solely because of the adoption
-
-### Requirement: RemoteCustomElementPort shall enforce registry conflict checks and shadow-tree connection hooks
-
-`RemoteCustomElementPort` SHALL track registered custom-element definitions per `WorkerAppRenderContext`, reusing compatible definitions (matching `definition_key` and `observed_attributes`) and raising `WebComPyComponentException` on incompatible redefinitions. `RemoteCustomElementPort.is_document_connected(node)` SHALL return `True` when `node` is linked through `parentNode` ancestors to the shadow document's `_head` or `_body` root, and `bind()` SHALL deliver `on_mounted` and `on_unmounted` transitions when bound wrapper nodes connect to or disconnect from the shadow document (without firing spurious unmount/remount pairs during in-tree moves), releasing callbacks cleanly on `binding.dispose()`.
-
-#### Scenario: Hydrating and unmounting a named custom-element component in WorkerAppRenderContext
-- **WHEN** a named component registering `on_mounted` and `on_unmounted` hydrates or mounts inside `WorkerAppRenderContext` and is subsequently removed by a route change or conditional branch switch
-- **THEN** `on_mounted` SHALL run once when the wrapper connects (or is adopted already connected) in the shadow tree, `on_unmounted` SHALL run once when the wrapper disconnects from the shadow document, and an incompatible duplicate tag definition SHALL raise `WebComPyComponentException`

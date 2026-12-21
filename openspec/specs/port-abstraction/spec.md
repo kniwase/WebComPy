@@ -431,7 +431,6 @@ The browser `FetchPort` implementation SHALL override `stream()` to read the res
 - **WHEN** the same POST request with identical bytes body is issued twice against an implementation with a response cache
 - **THEN** both requests SHALL resolve to the same cache entry
 
-
 ### Requirement: FetchPort shall support middleware wrapping without semantic change
 
 The fetch port system SHALL support wrapping a concrete `FetchPort` implementation in a middleware chain that is itself a valid `FetchPort`. The wrapper SHALL delegate internal lifecycle methods (`populate_from_transfer`, `get_transfer_data`, `clear_cache`, `close`, `is_self_site_url`, and the server-side `noop` marker) to the wrapped implementation. Middleware registration SHALL NOT alter behavior when no middleware is registered.
@@ -508,14 +507,6 @@ The fetch port system SHALL support wrapping a concrete `FetchPort` implementati
 - **WHEN** `BrowserFetchPort()`, `BrowserWebSocketPort()`, or `BrowserEventSourcePort()` is constructed in a server-side Emscripten runtime (`IS_EMSCRIPTEN == True`, `IS_WORKER == False`, `ENVIRONMENT == "other"`) or standard CPython
 - **THEN** `WebComPyException` SHALL be raised
 
-### Requirement: Remote UI and worker-hosted port implementations shall exist in core
-
-`webcompy.ports._remote` SHALL provide `RemoteDOMPort` (`DOMPort`), `RemoteHistoryPort` (`HistoryPort`), `RemoteCustomElementPort` (`CustomElementPort`), `WorkerAsyncSchedulerPort` (`AsyncSchedulerPort`), `WorkerFFIPort` (`FFIPort`), `WorkerHostPort` (`HostPort`), and `BrokeredWorkerPort` (`WorkerPort`) without importing `Component` classes or `webcompy_server`. `WorkerAsyncSchedulerPort.await_pending(only_render=True)` SHALL await only tasks scheduled with `schedule(coro, render=True)` while leaving non-render background tasks unblocked.
-
-#### Scenario: WorkerAsyncSchedulerPort drains render tasks without blocking on background pumps
-- **WHEN** a never-ending background task is scheduled via `scheduler.schedule(pump(), render=False)` alongside a hydration task scheduled via `scheduler.schedule(render_step(), render=True)` on `WorkerAsyncSchedulerPort`
-- **THEN** `await scheduler.await_pending(only_render=True)` SHALL complete as soon as `render_step()` finishes without waiting for `pump()`
-
 ### Requirement: StoragePort ABC shall abstract Web Storage reads, writes, removals, and cross-tab events
 
 `webcompy/ports/_storage.py` SHALL define `StorageArea = Literal["local", "session"]` and a `StoragePort` abstract base class (re-exported from `webcompy.ports`) exposing `noop: bool = False`, `get_item(area: StorageArea, key: str) -> str | None`, `set_item(area: StorageArea, key: str, value: str) -> None`, `remove_item(area: StorageArea, key: str) -> None`, and `subscribe_storage(key: str, callback: Callable[[str | None], None]) -> Callable[[], None]`. `BrowserStoragePort` SHALL delegate to `window.localStorage` / `window.sessionStorage` with a single shared `window` `"storage"` event listener per port instance (`key is None` notifying all subscribed keys with `None`). `ServerStoragePort` SHALL set `noop = True`, return `None` on `get_item`, perform no-op writes/removals, and return a no-op unsubscribe callable.
@@ -528,15 +519,6 @@ The fetch port system SHALL support wrapping a concrete `FetchPort` implementati
 - **WHEN** `ServerStoragePort()` is queried or mutated during SSR/SSG
 - **THEN** `port.noop` SHALL be `True`, `port.get_item("local", "theme")` SHALL return `None`, `port.set_item(...)` and `port.remove_item(...)` SHALL perform no I/O, and `port.subscribe_storage("theme", cb)` SHALL return a safe no-op callable
 
-### Requirement: DOMPort shall provide an async bounding-client-rect measurement hook
-
-`DOMPort` SHALL provide `async query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect` returning a `BoundingClientRect` dictionary containing `float` keys `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left`. `BrowserDOMPort` SHALL read `getBoundingClientRect()` from the underlying live DOM element, `RemoteDOMPort` SHALL flush pending JSONL patches and query the main-thread renderer via `q_rect` / `q_rect_res`, and `ServerDOMPort` SHALL return a zeroed `BoundingClientRect` dictionary without accessing browser APIs.
-
-#### Scenario: Querying bounding rect across browser and remote DOM ports
-- **WHEN** `await dom_port.query_bounding_client_rect(node)` is awaited on a mounted `BrowserDOMNode` or `RemoteDOMNode`
-- **THEN** a `BoundingClientRect` dictionary with `float` values for `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left` SHALL be returned reflecting the live DOM element's layout box after any pending DOM patches have flushed
-
-
 ### Requirement: BlobUrlPort ABC shall abstract Object URL creation and revocation
 
 `webcompy.ports` SHALL define `BlobUrlPort` with `noop: bool = False`, `create_object_url(self, data: bytes | bytearray | memoryview, mime_type: str = "application/octet-stream") -> str`, and `revoke_object_url(self, url: str) -> None` without importing components or signals. `BrowserBlobUrlPort` SHALL create a browser `Blob` and return `globalThis.URL.createObjectURL(blob)` in any live Emscripten main-thread or Web Worker runtime (`IS_EMSCRIPTEN and (is_live_client() or IS_WORKER)`), treating `b""` as a valid 0-byte `Blob`. `ServerBlobUrlPort` SHALL set `noop = True`, return `""` from `create_object_url`, and perform a no-op on `revoke_object_url`.
@@ -548,22 +530,6 @@ The fetch port system SHALL support wrapping a concrete `FetchPort` implementati
 #### Scenario: ServerBlobUrlPort acts as a marked SSR no-op
 - **WHEN** `ServerBlobUrlPort()` is invoked during SSR or SSG
 - **THEN** `port.noop` SHALL be `True`, `create_object_url(b"abc", "image/png")` SHALL return `""`, and `revoke_object_url("blob:x")` SHALL not raise
-
-### Requirement: FilePort ABC shall abstract DOM event file extraction and drag payload detection
-
-`webcompy.ports` SHALL define `FilePort` with `noop: bool = False`, `extract_files(self, event: DOMEvent) -> list[LocalFile]`, and `has_file_payload(self, event: DOMEvent) -> bool` without importing UI or component modules. `BrowserFilePort` SHALL inspect `RemoteDOMEvent.files` / `RemoteDOMEvent.has_files` first (for `micropython-worker` structured-cloned `File` handles) and fall back to `event.dataTransfer` and `event.target` / `event.currentTarget` `FileList` objects, returning `[]` when no files are present. `ServerFilePort` SHALL set `noop = True`, return `[]` from `extract_files`, and return `False` from `has_file_payload`.
-
-#### Scenario: BrowserFilePort extracts structured-cloned files from RemoteDOMEvent
-- **WHEN** `BrowserFilePort.extract_files(remote_ev)` is called with a `RemoteDOMEvent` carrying `.files`
-- **THEN** a list of `LocalFile` wrappers corresponding to each transferred `File` handle SHALL be returned
-
-### Requirement: DownloadPort ABC shall abstract client-side file downloads with safe Object URL cleanup
-
-`webcompy.ports` SHALL define `DownloadPort` with `noop: bool = False` and `trigger_download(self, data: bytes | bytearray | memoryview | str, filename: str, mime_type: str = "application/octet-stream") -> None`. `BrowserDownloadPort` SHALL trigger an `<a download>` click on the main thread and defer `URL.revokeObjectURL` via a delayed timer (`60,000 ms`) so asynchronous browser download initialization in Safari and Firefox succeeds. `RemoteDownloadPort` SHALL encode `str` payloads as UTF-8 `bytes` and delegate to `RemoteHostPort.trigger_download` via transferable `ArrayBuffer`. `ServerDownloadPort` SHALL set `noop = True` and perform no I/O.
-
-#### Scenario: RemoteDownloadPort delegates string and binary downloads to RemoteHostPort
-- **WHEN** `RemoteDownloadPort(remote_host_port).trigger_download("col1,col2\n1,2", "out.csv", "text/csv")` is called in `WorkerAppRenderContext`
-- **THEN** `remote_host_port.trigger_download` SHALL receive the UTF-8 encoded `bytes` `b"col1,col2\n1,2"`, filename `"out.csv"`, and MIME type `"text/csv"`
 
 ### Requirement: IndexedDBPort ABC and ServerIndexedDBPort shall exist in the port hierarchy
 
@@ -586,3 +552,27 @@ The fetch port system SHALL support wrapping a concrete `FetchPort` implementati
 
 - **WHEN** `fetch_port.stream_bytes("/rpc", method="POST", body=b"...")` streams arbitrary binary chunks (including invalid UTF-8 byte sequences) and `close()` is called mid-stream
 - **THEN** yielded chunks SHALL preserve exact raw `bytes` without UTF-8 replacement corruption, and `close()` SHALL abort the request and cancel the reader idempotently
+
+### Requirement: DOMPort shall provide an async bounding-client-rect measurement hook across browser and server
+
+`DOMPort` SHALL provide `async query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect` returning a `BoundingClientRect` dictionary containing `float` keys `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left`. `BrowserDOMPort` SHALL read `getBoundingClientRect()` from the underlying live DOM element, and `ServerDOMPort` SHALL return a zeroed `BoundingClientRect` dictionary without accessing browser APIs.
+
+#### Scenario: Querying bounding rect on browser DOM port
+- **WHEN** `await dom_port.query_bounding_client_rect(node)` is awaited on a mounted `BrowserDOMNode`
+- **THEN** a `BoundingClientRect` dictionary with `float` values for `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left` SHALL be returned reflecting the live DOM element's layout box
+
+### Requirement: FilePort ABC shall abstract browser DOM event file extraction and drag payload detection
+
+`webcompy.ports` SHALL define `FilePort` with `noop: bool = False`, `extract_files(self, event: DOMEvent) -> list[LocalFile]`, and `has_file_payload(self, event: DOMEvent) -> bool` without importing UI or component modules. `BrowserFilePort` SHALL inspect `event.dataTransfer` and `event.target` / `event.currentTarget` `FileList` objects, returning `[]` when no files are present. `ServerFilePort` SHALL set `noop = True`, return `[]` from `extract_files`, and return `False` from `has_file_payload`.
+
+#### Scenario: BrowserFilePort extracts files from event dataTransfer or target
+- **WHEN** `BrowserFilePort.extract_files(event)` is called with a DOM event carrying `dataTransfer.files` or `target.files`
+- **THEN** a list of `LocalFile` wrappers corresponding to each `File` handle SHALL be returned
+
+### Requirement: DownloadPort ABC shall abstract browser client-side file downloads with safe Object URL cleanup
+
+`webcompy.ports` SHALL define `DownloadPort` with `noop: bool = False` and `trigger_download(self, data: bytes | bytearray | memoryview | str, filename: str, mime_type: str = "application/octet-stream") -> None`. `BrowserDownloadPort` SHALL trigger an `<a download>` click on the main thread and defer `URL.revokeObjectURL` via a delayed timer (`60,000 ms`) so asynchronous browser download initialization in Safari and Firefox succeeds. `ServerDownloadPort` SHALL set `noop = True` and perform no I/O.
+
+#### Scenario: BrowserDownloadPort triggers safe Object URL cleanup
+- **WHEN** `BrowserDownloadPort().trigger_download("col1,col2\n1,2", "out.csv", "text/csv")` is called in the browser
+- **THEN** an `<a download>` click SHALL be triggered and `URL.revokeObjectURL` SHALL be deferred so the download completes cleanly

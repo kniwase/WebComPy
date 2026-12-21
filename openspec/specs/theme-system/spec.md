@@ -3,6 +3,7 @@
 ## Purpose
 The framework's theme system enables a single WebComPy application to render a light, dark, or OS-preference-aware color scheme without per-component wiring. Themes are applied by injecting a single reactive `<style data-webcompy-dynamic>` element whose content reflects the active `Theme` value, instead of mutating an HTML attribute and relying on per-rule CSS selectors. This keeps the cascade order predictable (dynamic styles win unlayered), the SSR path trivial (one CSS string), and the client path reactive (one signal).
 ## Requirements
+
 ### Requirement: The framework SHALL define a `Theme` enum with `light`, `dark`, and `system` values
 
 The framework SHALL provide a `webcompy.ui.theme.Theme` enum with three values: `Theme.LIGHT`, `Theme.DARK`, and `Theme.SYSTEM`. `Theme.SYSTEM` is the default and means the resolved theme is determined by the user's `prefers-color-scheme` media query.
@@ -70,28 +71,6 @@ The framework's CLI server (`packages/webcompy-cli/src/webcompy_cli/_server.py`)
 - **WHEN** `WebComPyAppConfig(theme={"default": "dark"})` is set and the request has no `webcompy-theme` cookie
 - **THEN** the server SHALL initialize the `ThemeManager` with `Theme.DARK`
 
-### Requirement: The framework SHALL resolve the initial theme from the cookie on the client
-
-When a `WebComPyApp` starts in any live browser runtime mode (`pyscript` via `BrowserCookiePort` or `micropython-worker` via `RemoteCookiePort` seeded synchronously from `boot_app["cookie"]`), the framework SHALL read the `webcompy-theme` cookie (via `read_theme_cookie_value()` resolving `COOKIE_PORT_KEY`) and initialize the `ThemeManager` with the corresponding `Theme` value. If the cookie is absent, the initial value SHALL be `Theme.SYSTEM` (or the value from `WebComPyAppConfig.theme["default"]` if configured). Subsequent `ThemeController.set()`, `toggle()` (consulting `MEDIA_QUERY_PORT_KEY.prefers_dark()` when currently `Theme.SYSTEM`), and `cycle()` updates SHALL persist the updated `webcompy-theme` cookie synchronously in the active `CookiePort` and write back to `document.cookie`.
-
-#### Scenario: Client picks up the persisted theme
-- **WHEN** a `WebComPyApp.run()` is called in the browser and `document.cookie` contains `webcompy-theme=dark`
-- **THEN** the `ThemeManager` SHALL be initialized with `Theme.DARK`
-- **AND** the `Signal[Theme]` SHALL have `value == Theme.DARK` on first read
-
-#### Scenario: Client with no cookie starts in system mode
-- **WHEN** a `WebComPyApp.run()` is called in the browser and no `webcompy-theme` cookie is present
-- **THEN** the `ThemeManager` SHALL be initialized with `Theme.SYSTEM`
-
-#### Scenario: Client picks up the persisted theme in both runtime modes
-- **WHEN** a `WebComPyApp` boots in `pyscript` or `micropython-worker` mode while `document.cookie` contains `webcompy-theme=dark`
-- **THEN** the `ThemeManager` SHALL be initialized with `Theme.DARK` synchronously
-- **AND** the `Signal[Theme]` SHALL have `value == Theme.DARK` on first read
-
-#### Scenario: Client with no cookie starts in system mode and toggles against prefers_dark
-- **WHEN** a `WebComPyApp` boots with no `webcompy-theme` cookie while `prefers-color-scheme: dark` is active and `controller.toggle()` is called
-- **THEN** `ThemeManager` SHALL start in `Theme.SYSTEM`, detect `prefers_dark() == True` via `MEDIA_QUERY_PORT_KEY`, switch to `Theme.LIGHT`, and persist `webcompy-theme=light` to `document.cookie`
-
 ### Requirement: Multiple WebComPy apps on a single document SHALL NOT isolate their theme state
 
 The framework SHALL NOT guarantee that multiple `WebComPyApp` instances on the same page have independent theme state. Because the reactive style is appended to a single shared `<head>` and the cookie is shared by the browser, the most recently rendered or activated app SHALL win. This limitation SHALL be documented.
@@ -111,25 +90,6 @@ The framework SHALL NOT mutate any HTML attribute (e.g. `data-theme`) to communi
 - **WHEN** a stylesheet contains `.my-card { background: var(--color-bg-card); }` and the active theme's injected CSS overrides `--color-bg-card` under `:root { ... }`
 - **THEN** `.my-card` SHALL render with the dark `--color-bg-card` value whenever the `ThemeManager` signal value is `Theme.DARK`
 - **AND** the rendering SHALL NOT depend on any `data-theme` attribute on the `<html>` element
-
-### Requirement: Cookie-persisted theme hydration on statically exported pages SHALL avoid UI hydration mismatches
-
-When a statically exported site (built without a per-request cookie, defaulting in HTML to `Theme.SYSTEM`) is opened or reloaded in a browser with a `webcompy-theme` cookie set under either `pyscript` or `micropython-worker` mode, applying the persisted theme and updating theme-selector UI controls SHALL NOT trigger element-level hydration mismatches or emit hydration-mismatch warnings. Post-hydration theme synchronization SHALL complete before head style reconciliation so pre-paint CSS on `<style data-webcompy-dynamic="0">` is never temporarily reverted mid-hydration.
-
-#### Scenario: Reloading a static page with a persisted dark cookie
-- **WHEN** a user selects `dark` on a statically served WebComPy page and reloads the page
-- **THEN** the active `<style data-webcompy-dynamic>` element and theme toggle control SHALL reflect `dark`
-- **AND** browser hydration SHALL complete with zero hydration mismatch records for the theme control
-
-#### Scenario: Post-hydration theme update completes before head style reconciliation
-- **WHEN** a statically exported page with `webcompy-theme=dark` hydrates in the browser after pre-paint CSS has already updated `<style data-webcompy-dynamic="0">`
-- **THEN** the deferred theme signal SHALL update to `Theme.DARK` before `HeadElement` reconciles `<head>` styles
-- **AND** `<style data-webcompy-dynamic="0">` SHALL NOT revert to `Theme.SYSTEM` CSS at any point during hydration
-
-#### Scenario: Reloading a static page with a persisted dark cookie in hybrid worker mode
-- **WHEN** a user selects `dark` on a statically served WebComPy page running in `micropython-worker` mode and reloads the page
-- **THEN** the active `<style data-webcompy-dynamic="0">` element and theme toggle control SHALL reflect `dark` without reverting to `Theme.SYSTEM` CSS mid-hydration
-- **AND** worker hydration SHALL complete with zero hydration mismatch records
 
 ### Requirement: Statically exported pages SHALL apply persisted theme cookies synchronously before First Paint
 
@@ -151,3 +111,33 @@ When theme persistence is enabled (`WebComPyAppConfig.theme["persist"]` is `True
 - **WHEN** an app is configured with `WebComPyAppConfig(theme={"persist": False})` and no custom `PrePaintStyle` entries exist
 - **THEN** HTML generation SHALL NOT emit a pre-paint theme resolver script
 
+### Requirement: The framework SHALL resolve the initial theme from the cookie via BrowserCookiePort
+
+When a `WebComPyApp` starts in the browser (`pyscript` via `BrowserCookiePort`), the framework SHALL read the `webcompy-theme` cookie (via `read_theme_cookie_value()` resolving `COOKIE_PORT_KEY`) and initialize the `ThemeManager` with the corresponding `Theme` value. If the cookie is absent, the initial value SHALL be `Theme.SYSTEM` (or the value from `WebComPyAppConfig.theme["default"]` if configured). Subsequent `ThemeController.set()`, `toggle()` (consulting `MEDIA_QUERY_PORT_KEY.prefers_dark()` when currently `Theme.SYSTEM`), and `cycle()` updates SHALL persist the updated `webcompy-theme` cookie synchronously in the active `CookiePort` and write back to `document.cookie`.
+
+#### Scenario: Client picks up the persisted theme
+- **WHEN** a `WebComPyApp.run()` is called in the browser and `document.cookie` contains `webcompy-theme=dark`
+- **THEN** the `ThemeManager` SHALL be initialized with `Theme.DARK`
+- **AND** the `Signal[Theme]` SHALL have `value == Theme.DARK` on first read
+
+#### Scenario: Client with no cookie starts in system mode
+- **WHEN** a `WebComPyApp.run()` is called in the browser and no `webcompy-theme` cookie is present
+- **THEN** the `ThemeManager` SHALL be initialized with `Theme.SYSTEM`
+
+#### Scenario: Client with no cookie starts in system mode and toggles against prefers_dark
+- **WHEN** a `WebComPyApp` boots with no `webcompy-theme` cookie while `prefers-color-scheme: dark` is active and `controller.toggle()` is called
+- **THEN** `ThemeManager` SHALL start in `Theme.SYSTEM`, detect `prefers_dark() == True` via `MEDIA_QUERY_PORT_KEY`, switch to `Theme.LIGHT`, and persist `webcompy-theme=light` to `document.cookie`
+
+### Requirement: Cookie-persisted theme hydration on static pages SHALL avoid UI hydration mismatches
+
+When a statically exported site (built without a per-request cookie, defaulting in HTML to `Theme.SYSTEM`) is opened or reloaded in a browser with a `webcompy-theme` cookie set, applying the persisted theme and updating theme-selector UI controls SHALL NOT trigger element-level hydration mismatches or emit hydration-mismatch warnings. Post-hydration theme synchronization SHALL complete before head style reconciliation so pre-paint CSS on `<style data-webcompy-dynamic="0">` is never temporarily reverted mid-hydration.
+
+#### Scenario: Reloading a static page with a persisted dark cookie
+- **WHEN** a user selects `dark` on a statically served WebComPy page and reloads the page
+- **THEN** the active `<style data-webcompy-dynamic>` element and theme toggle control SHALL reflect `dark`
+- **AND** browser hydration SHALL complete with zero hydration mismatch records for the theme control
+
+#### Scenario: Post-hydration theme update completes before head style reconciliation
+- **WHEN** a statically exported page with `webcompy-theme=dark` hydrates in the browser after pre-paint CSS has already updated `<style data-webcompy-dynamic="0">`
+- **THEN** the deferred theme signal SHALL update to `Theme.DARK` before `HeadElement` reconciles `<head>` styles
+- **AND** `<style data-webcompy-dynamic="0">` SHALL NOT revert to `Theme.SYSTEM` CSS at any point during hydration

@@ -10,15 +10,15 @@
 **Reason**: `WorkerAppRenderContext` and remote advanced port implementations are removed.
 **Migration**: Use `Browser*` and `Server*` port implementations directly.
 
-## MODIFIED Requirements
-
 ### Requirement: STORAGE_PORT_KEY shall be provisioned across browser, hybrid worker, server, and testing render contexts
+**Reason**: Superseded to remove the retired hybrid worker render context from the requirement heading and body.
+**Migration**: Provision `STORAGE_PORT_KEY` across `BrowserRenderContext`, `ServerRenderContext`, and `webcompy_testing` contexts.
 
-`packages/webcompy/src/webcompy/ports/_keys.py` SHALL define `STORAGE_PORT_KEY: InjectKey[StoragePort] = InjectKey("webcompy-port-storage")`. `BrowserRenderContext._register_ports()` SHALL lazily provision `BrowserStoragePort`, `ServerRenderContext._register_ports()` SHALL provision `ServerStoragePort` (`noop=True`), and `webcompy_testing` render helpers SHALL provision `FakeStoragePort` supporting deterministic in-memory storage and simulated cross-tab events.
+### Requirement: INDEXED_DB_PORT_KEY shall provision lazily across BrowserRenderContext, WorkerAppRenderContext, ServerRenderContext, and WorkerServer
+**Reason**: Superseded to remove the retired `WorkerAppRenderContext` from the requirement heading and body.
+**Migration**: Provision `INDEXED_DB_PORT_KEY` across `BrowserRenderContext`, `ServerRenderContext`, and `WorkerServer`.
 
-#### Scenario: STORAGE_PORT_KEY resolves environment-appropriate implementations
-- **WHEN** `inject(STORAGE_PORT_KEY)` is called inside `BrowserRenderContext`, `ServerRenderContext`, or a `webcompy_testing` context
-- **THEN** it SHALL resolve to `BrowserStoragePort`, `ServerStoragePort`, or `FakeStoragePort` respectively without requiring `webcompy-server` to import browser modules
+## MODIFIED Requirements
 
 ### Requirement: BLOB_URL_PORT_KEY, FILE_PORT_KEY, and DOWNLOAD_PORT_KEY shall live in core keys and provision lazily across all render contexts
 
@@ -30,7 +30,17 @@
 - **WHEN** a `BrowserRenderContext` initializes without injecting `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, or `DOWNLOAD_PORT_KEY`
 - **THEN** none of the three port classes SHALL be instantiated during context startup, and injecting any key later SHALL instantiate and cache its port once per context
 
-### Requirement: INDEXED_DB_PORT_KEY shall provision lazily across BrowserRenderContext, WorkerAppRenderContext, ServerRenderContext, and WorkerServer
+## ADDED Requirements
+
+### Requirement: STORAGE_PORT_KEY shall be provisioned across browser, server, and testing render contexts
+
+`packages/webcompy/src/webcompy/ports/_keys.py` SHALL define `STORAGE_PORT_KEY: InjectKey[StoragePort] = InjectKey("webcompy-port-storage")`. `BrowserRenderContext._register_ports()` SHALL lazily provision `BrowserStoragePort`, `ServerRenderContext._register_ports()` SHALL provision `ServerStoragePort` (`noop=True`), and `webcompy_testing` render helpers SHALL provision `FakeStoragePort` supporting deterministic in-memory storage and simulated cross-tab events.
+
+#### Scenario: STORAGE_PORT_KEY resolves environment-appropriate implementations
+- **WHEN** `inject(STORAGE_PORT_KEY)` is called inside `BrowserRenderContext`, `ServerRenderContext`, or a `webcompy_testing` context
+- **THEN** it SHALL resolve to `BrowserStoragePort`, `ServerStoragePort`, or `FakeStoragePort` respectively without requiring `webcompy-server` to import browser modules
+
+### Requirement: INDEXED_DB_PORT_KEY shall provision lazily across BrowserRenderContext, ServerRenderContext, and WorkerServer
 
 `packages/webcompy/src/webcompy/ports/_keys.py` SHALL define `INDEXED_DB_PORT_KEY: InjectKey[IndexedDBPort]`. `BrowserRenderContext._register_ports()` and `run_worker()` (on `WorkerServer.di_scope`) SHALL register lazy callable factories producing `BrowserIndexedDBPort`; `ServerRenderContext._register_ports()` SHALL register a lazy factory producing `ServerIndexedDBPort`. Disposing a `RenderContext` or closing a `WorkerServer` SHALL invoke `port.close()` if and only if `INDEXED_DB_PORT_KEY` was materialized in that scope.
 

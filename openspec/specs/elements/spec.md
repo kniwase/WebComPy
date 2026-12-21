@@ -479,27 +479,6 @@ Developers SHALL be able to attach event handlers to elements using `@event_name
 - **THEN** clicking the button in the browser SHALL invoke the `on_click` Python function
 - **AND** the event handler SHALL receive the DOM event object
 
-### Requirement: DOM references shall allow direct access to real DOM nodes
-
-Developers SHALL be able to create a `DomNodeRef` and pass it as a `:ref` attribute to any element. After the element is rendered, `ref.element` SHALL return the bound `DOMNode` (`BrowserDOMNode` in `pyscript` mode, `RemoteDOMNode` in `micropython-worker` mode, or `VirtualDOMNode` on the server) supporting imperative operations (`focus()`, `blur()`, `click()`, `scrollIntoView()`, attribute/text mutations), and `await ref.get_bounding_client_rect()` SHALL return a `BoundingClientRect` dictionary (`x`, `y`, `width`, `height`, `top`, `right`, `bottom`, `left` as `float`) resolved via `DOMPort.query_bounding_client_rect()`, raising `WebComPyException` when the ref is not currently bound to a mounted node.
-
-#### Scenario: Focusing an input element
-- **WHEN** a developer creates `input_ref = DomNodeRef()` and passes it as `":ref"` on an input element
-- **AND** the element is rendered
-- **THEN** `input_ref.element` SHALL return the actual DOM input element
-- **AND** `input_ref.element.focus()` SHALL focus the input in the browser
-
-#### Scenario: Focusing an input element via DomNodeRef in both runtime modes
-- **WHEN** a developer creates `input_ref = DomNodeRef()` and passes it as `":ref"` on an input element in `pyscript` or `micropython-worker` mode
-- **AND** the element is rendered
-- **THEN** `input_ref.element` SHALL return the bound `DOMNode`
-- **AND** `input_ref.element.focus()` SHALL focus the underlying input element in the browser
-
-#### Scenario: Measuring element layout asynchronously via get_bounding_client_rect
-- **WHEN** a developer awaits `rect = await box_ref.get_bounding_client_rect()` on a mounted element in `pyscript` or `micropython-worker` mode
-- **THEN** `rect` SHALL contain `float` values for `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left` matching the live browser layout box
-- **AND** calling `await unmounted_ref.get_bounding_client_rect()` when unbound SHALL raise `WebComPyException`
-
 ### Requirement: _mount_node() shall recover detached nodes when _mounted flag is True
 
 `_mount_node()` SHALL handle four states based on the `_mounted` flag and the node's `parentNode`:
@@ -619,6 +598,7 @@ When `_init_node` finds an existing DOM node at an element's `_node_idx` that is
 - **WHEN** a `TextElement` instance is created
 - **THEN** it SHALL inherit the class-level `_children` default of `[]`
 - **AND** no framework code SHALL append to or replace a leaf element's `_children`
+
 ### Requirement: Form elements shall support `:bind` two-way binding
 
 The `:bind` attribute SHALL provide two-way binding between a writable `Signal` and a form element. It SHALL expand into (a) a one-way attribute binding (Signal→DOM, using the existing reactive attribute pipeline) and (b) a write-back event handler (DOM→Signal) registered through the standard event lifecycle (`create_proxy` on attach, `destroy` on detach). The expansion SHALL happen at `Element` construction time, so the element API and the template path behave identically.
@@ -992,3 +972,18 @@ An `Element` configured with an unmaterialized static subtree SHALL retain `_nod
 - **WHEN** code reads `element._children` or mutates children (`_append_child`, `_insert_child`, `_pop_child`, `_init_children`) on an unmaterialized static-subtree `Element` (either before or after mounting)
 - **THEN** the full Python `Element` / `TextElement` / `NewLine` child subtree SHALL be expanded once and returned/mutated transparently
 - **AND** if already mounted in the DOM, existing DOM child nodes SHALL be adopted by the expanded Python children so subsequent renders and cleanups remain consistent
+
+### Requirement: DOM references shall allow direct access to browser DOM nodes
+
+Developers SHALL be able to create a `DomNodeRef` and pass it as a `:ref` attribute to any element. After the element is rendered, `ref.element` SHALL return the bound `DOMNode` (`BrowserDOMNode` in `pyscript` mode or `VirtualDOMNode` on the server) supporting imperative operations (`focus()`, `blur()`, `click()`, `scrollIntoView()`, attribute/text mutations), and `await ref.get_bounding_client_rect()` SHALL return a `BoundingClientRect` dictionary (`x`, `y`, `width`, `height`, `top`, `right`, `bottom`, `left` as `float`) resolved via `DOMPort.query_bounding_client_rect()`, raising `WebComPyException` when the ref is not currently bound to a mounted node.
+
+#### Scenario: Focusing an input element
+- **WHEN** a developer creates `input_ref = DomNodeRef()` and passes it as `":ref"` on an input element
+- **AND** the element is rendered
+- **THEN** `input_ref.element` SHALL return the actual DOM input element
+- **AND** `input_ref.element.focus()` SHALL focus the input in the browser
+
+#### Scenario: Measuring element layout asynchronously via get_bounding_client_rect
+- **WHEN** a developer awaits `rect = await box_ref.get_bounding_client_rect()` on a mounted element in `pyscript` mode
+- **THEN** `rect` SHALL contain `float` values for `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left` matching the live browser layout box
+- **AND** calling `await unmounted_ref.get_bounding_client_rect()` when unbound SHALL raise `WebComPyException`
