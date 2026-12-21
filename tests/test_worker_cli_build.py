@@ -1034,18 +1034,16 @@ class TestBuiltinExecutorEmission:
         with pytest.raises(WebComPyException, match="__webcompy_executor__"):
             resolve_worker_scripts(app_name, app_package_path=pkg_dir, use_files_zip=True)
 
-    @pytest.mark.parametrize("runtime_mode", ["pyodide", "micropython-worker"])
-    def test_executor_emission_split_prebuild_standalone_and_pwa_across_modes(
+    def test_executor_emission_split_prebuild_standalone_and_pwa(
         self,
         tmp_path: Path,
-        runtime_mode: Any,
     ) -> None:
         from webcompy_cli import prebuild_app
         from webcompy_cli._workers import EXECUTOR_WORKER_SCRIPT_PREFIX
         from webcompy_server import load_prebuild_manifest
 
         pkg_dir, app, _ = _make_worker_project(
-            tmp_path / runtime_mode,
+            tmp_path / "pyodide",
             base_url="/app/",
             wheel_mode="split",
             workers=None,
@@ -1054,31 +1052,23 @@ class TestBuiltinExecutorEmission:
         mod = sys.modules.get("worker_pkg")
         del mod
 
-        cache_assets = tmp_path / f"rt_{runtime_mode}"
+        cache_assets = tmp_path / "rt_pyodide"
         (cache_assets / "pyodide").mkdir(parents=True)
-        (cache_assets / "micropython").mkdir(parents=True)
         core_js = cache_assets / "core.js"
         core_css = cache_assets / "core.css"
         py_mjs = cache_assets / "pyodide" / "pyodide.mjs"
-        mpy_mjs = cache_assets / "micropython" / "micropython.mjs"
-        mpy_wasm = cache_assets / "micropython" / "micropython.wasm"
-        for f in (core_js, core_css, py_mjs, mpy_mjs):
+        for f in (core_js, core_css, py_mjs):
             f.write_text("export default {}", encoding="utf-8")
-        mpy_wasm.write_bytes(b"\x00asm")
 
-        def _fake_download(_pv: str, _psv: str, _cd: Path, **kwargs: Any):
-            out: dict[str, tuple[Path, str]] = {
+        def _fake_download(_pv: str, _psv: str, _cd: Path, **_kwargs: Any):
+            return {
                 "core.js": (core_js, "0" * 64),
                 "core.css": (core_css, "1" * 64),
                 "pyodide/pyodide.mjs": (py_mjs, "2" * 64),
             }
-            if kwargs.get("include_micropython"):
-                out["micropython/micropython.mjs"] = (mpy_mjs, "3" * 64)
-                out["micropython/micropython.wasm"] = (mpy_wasm, "4" * 64)
-            return out
 
         mod_path = pkg_dir / "app.py"
-        spec = importlib.util.spec_from_file_location(f"split_standalone_{runtime_mode}", mod_path)
+        spec = importlib.util.spec_from_file_location("split_standalone_pyodide", mod_path)
         assert spec is not None and spec.loader is not None
         app_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(app_mod)
@@ -1095,10 +1085,9 @@ class TestBuiltinExecutorEmission:
                 precache="auto",
                 manifest=ManifestConfig(name="ExecutorApp", short_name="Exec"),
             ),
-            runtime_mode=runtime_mode,
         )
-        prebuilt_out = tmp_path / f"out_{runtime_mode}"
-        emit_py = tmp_path / f"emitted_{runtime_mode}.py"
+        prebuilt_out = tmp_path / "out_pyodide"
+        emit_py = tmp_path / "emitted_pyodide.py"
 
         with (
             patch("webcompy_cli._build.resolve_lockfile", return_value=(None, [], [])),
@@ -1117,12 +1106,8 @@ class TestBuiltinExecutorEmission:
         assert list(manifest.worker_scripts.keys()) == ["__webcompy_executor__"]
         exec_file_out = prebuilt_out / "public" / "_webcompy-worker" / manifest.worker_scripts["__webcompy_executor__"]
         assert exec_file_out.is_file()
-        assert manifest.runtime_mode == runtime_mode
-        if runtime_mode == "micropython-worker":
-            assert manifest.app_worker_script.startswith("_wc_app_worker-")
-            assert (prebuilt_out / "public" / "_webcompy-worker" / manifest.app_worker_script).is_file()
 
-        emitted_spec = importlib.util.spec_from_file_location(f"emitted_split_{runtime_mode}", emit_py)
+        emitted_spec = importlib.util.spec_from_file_location("emitted_split_pyodide", emit_py)
         assert emitted_spec is not None and emitted_spec.loader is not None
         emitted_mod = importlib.util.module_from_spec(emitted_spec)
         emitted_spec.loader.exec_module(emitted_mod)

@@ -3,15 +3,14 @@ from collections.abc import AsyncIterator, Iterator
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.i18n import I18N_KEY, I18nManager
 
-from .hybrid_worker import hybrid_worker
 from .keys import E2E_ACCENT_STYLE, E2E_COOKIE_STYLE, AppThemeKey
 from .layout import AppRoot
 from .router import router
 from .rpc_schema import AddParams, CountUpParams, TickerParams, add, count_up, count_up_sync, fail_midway, ticker
 
 _E2E_I18N_CATALOGS: dict[str, dict[str, object]] = {
-    "en": {"adv": {"greeting": "Hello Hybrid"}},
-    "ja": {"adv": {"greeting": "こんにちはハイブリッド"}},
+    "en": {"adv": {"greeting": "Hello"}},
+    "ja": {"adv": {"greeting": "こんにちは"}},
 }
 
 
@@ -68,7 +67,6 @@ app = WebComPyApp(
         ],
     ),
 )
-app.workers.register(hybrid_worker)
 app.provide(AppThemeKey, "app-dark-theme")
 app.provide(I18N_KEY, make_e2e_i18n)
 app.append_style(E2E_ACCENT_STYLE)

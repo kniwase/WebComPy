@@ -178,8 +178,6 @@ def _wait_for_demo_iframe(page: Page, app_name: str):
 def docs_prod_server():
     env = os.environ.copy()
     env["PYTHONPATH"] = str(PROJECT_ROOT) + os.pathsep + env.get("PYTHONPATH", "")
-    runtime_mode_override = os.environ.get("WEBCOMPY_DOCS_RUNTIME_MODE", "").strip()
-
     cmd = [
         "uv",
         "run",
@@ -192,8 +190,6 @@ def docs_prod_server():
         "--port",
         str(PORT),
     ]
-    if runtime_mode_override:
-        cmd.extend(["--runtime-mode", runtime_mode_override])
 
     log_file = SERVER_LOG.open("w")
     proc = subprocess.Popen(
@@ -239,9 +235,8 @@ def docs_prod_server():
 
 @pytest.fixture(scope="session")
 def docs_static_site():
-    runtime_mode_override = os.environ.get("WEBCOMPY_DOCS_RUNTIME_MODE", "").strip()
     dist_dir_env = os.environ.get("DOCS_DIST_DIR")
-    if dist_dir_env and not runtime_mode_override:
+    if dist_dir_env:
         dist_dir = pathlib.Path(dist_dir_env)
         assert dist_dir.exists(), f"DOCS_DIST_DIR does not exist: {dist_dir}"
         yield dist_dir
@@ -268,8 +263,6 @@ def docs_static_site():
         "--dist",
         str(dist_dir),
     ]
-    if runtime_mode_override:
-        cmd.extend(["--runtime-mode", runtime_mode_override])
 
     result = subprocess.run(
         cmd,

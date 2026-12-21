@@ -1,18 +1,13 @@
-"""Unit tests for fake/server/remote blob, file, download ports and FakeDOMNode.click."""
+"""Unit tests for fake and server blob, file, download ports and FakeDOMNode.click."""
 
 from __future__ import annotations
 
-import pytest
+from typing import TYPE_CHECKING
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import html
 from webcompy.files._local_file import LocalFile
 from webcompy.ports._keys import BLOB_URL_PORT_KEY, DOWNLOAD_PORT_KEY, FILE_PORT_KEY
-from webcompy.ports._remote._dom import RemoteDOMEvent, RemoteDOMPort
-from webcompy.ports._remote._download import RemoteDownloadPort
-from webcompy.ports._remote._host import RemoteHostPort
-from webcompy.ports._remote._protocol import EVENT_FLAG_PREVENT_DEFAULT
-from webcompy.ports._remote._transport import InMemoryRemoteTransport
 from webcompy_server.ports import (
     ServerBlobUrlPort,
     ServerDownloadPort,
@@ -27,6 +22,9 @@ from webcompy_testing import (
     FakeFilePort,
     TestRenderer,
 )
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def test_server_ports_are_marked_noop() -> None:
@@ -123,49 +121,6 @@ def test_test_renderer_provisions_fake_ports() -> None:
         assert result._scope.inject(DOWNLOAD_PORT_KEY) is result.download_port
 
 
-def test_remote_download_port_delegates_to_remote_host_port() -> None:
-    transport = InMemoryRemoteTransport()
-    dom_port = RemoteDOMPort(transport)
-    host_port = RemoteHostPort(dom_port, transport)
-    download_port = RemoteDownloadPort(host_port)
-
-    download_port.trigger_download("col1,col2\n1,2", "out.csv", "text/csv")
-    download_port.trigger_download(bytearray(b"\x01\x02"), "raw.bin", "application/octet-stream")
-
-    download_msgs = [msg for msg in transport.sent_messages if msg.get("type") == "download"]
-    assert len(download_msgs) == 2
-    assert download_msgs[0]["filename"] == "out.csv"
-    assert download_msgs[0]["mime_type"] == "text/csv"
-    assert download_msgs[0]["buffer"] == b"col1,col2\n1,2"
-    assert download_msgs[1]["filename"] == "raw.bin"
-    assert download_msgs[1]["buffer"] == b"\x01\x02"
-
-
-def test_remote_dom_node_dragover_and_drop_set_prevent_default_flag() -> None:
-    transport = InMemoryRemoteTransport()
-    dom_port = RemoteDOMPort(transport)
-    node = dom_port.create_element("div")
-    node.addEventListener("dragover", lambda _ev: None)
-    node.addEventListener("drop", lambda _ev: None)
-    node.addEventListener("click", lambda _ev: None)
-    dom_port.flush()
-
-    on_ops = [op for op in transport.applied_ops if op[0] == "on"]
-    by_event = {op[2]: op[3] for op in on_ops}
-    assert by_event["dragover"] & EVENT_FLAG_PREVENT_DEFAULT
-    assert by_event["drop"] & EVENT_FLAG_PREVENT_DEFAULT
-    assert not (by_event["click"] & EVENT_FLAG_PREVENT_DEFAULT)
-
-
-def test_remote_dom_event_files_and_has_files_exposure() -> None:
-    ev = RemoteDOMEvent("drop", payload={"files": ("f1", "f2"), "has_files": True})
-    assert ev.files == ("f1", "f2")
-    assert ev.has_files is True
-    assert ev.dataTransfer.types == ("Files",)
-    with pytest.raises(AttributeError):
-        _ = ev.nonexistent_field
-
-
 def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
@@ -190,30 +145,18 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
 
     port = BrowserFilePort()
 
-    fake_js_1 = SimpleNamespace(name="remote.csv", size=12, type="text/csv", lastModified=100)
     fake_js_2 = SimpleNamespace(name="drop.png", size=34, type="image/png", lastModified=200)
     fake_js_3 = SimpleNamespace(name="input.txt", size=5, type="text/plain", lastModified=300)
 
-    # 1. RemoteDOMEvent.files / .has_files takes top priority
-    remote_ev = RemoteDOMEvent("drop", payload={"files": (fake_js_1,), "has_files": True})
-    assert port.has_file_payload(remote_ev) is True
-    remote_files = port.extract_files(remote_ev)
-    assert len(remote_files) == 1
-    assert isinstance(remote_files[0], _BrowserLocalFile)
-    assert remote_files[0].name == "remote.csv"
-    assert remote_files[0].size == 12
-
-    remote_empty = RemoteDOMEvent("dragover", payload={"files": (), "has_files": False})
-    assert port.has_file_payload(remote_empty) is False
-    assert port.extract_files(remote_empty) == []
-
-    # 2. Native dataTransfer.files and dataTransfer.types
+    # 1. Native dataTransfer.files and dataTransfer.types
     dt_ev = SimpleNamespace(
         dataTransfer=SimpleNamespace(files=[fake_js_2], types=["text/plain", "Files"]),
         target=SimpleNamespace(files=[fake_js_3]),
     )
     assert port.has_file_payload(dt_ev) is True  # type: ignore[arg-type]
     dt_files = port.extract_files(dt_ev)  # type: ignore[arg-type]
+    assert len(dt_files) == 1
+    assert isinstance(dt_files[0], _BrowserLocalFile)
     assert [f.name for f in dt_files] == ["drop.png"]
 
     text_drag_ev = SimpleNamespace(
@@ -222,7 +165,7 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
     )
     assert port.has_file_payload(text_drag_ev) is False  # type: ignore[arg-type]
 
-    # 3. Native target.files / currentTarget.files fallback (with JS null dataTransfer)
+    # 2. Native target.files / currentTarget.files fallback (with JS null dataTransfer)
     input_ev = SimpleNamespace(
         dataTransfer=js_null,
         target=SimpleNamespace(files=[fake_js_3]),
@@ -238,8 +181,3 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
     )
     assert port.has_file_payload(ct_ev) is True  # type: ignore[arg-type]
     assert [f.name for f in port.extract_files(ct_ev)] == ["input.txt"]  # type: ignore[arg-type]
-
-    # 4. RemoteDOMEvent with empty files falls back to target.files
-    remote_fallback = RemoteDOMEvent("change", target=SimpleNamespace(files=[fake_js_3]))  # type: ignore[arg-type]
-    assert port.has_file_payload(remote_fallback) is True
-    assert [f.name for f in port.extract_files(remote_fallback)] == ["input.txt"]

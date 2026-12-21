@@ -94,7 +94,7 @@ def test_ssr_multiple_static_teleports_preserve_mount_order_under_body(page_on):
     assert 0 <= order["first"] < order["second"]
 
 
-def test_teleport_preserves_py_script_in_body_across_toggles(page_on, runtime_mode):
+def test_teleport_preserves_py_script_in_body_across_toggles(page_on):
     page = page_on("/teleport")
     for _ in range(2):
         page.locator("[data-testid='toggle-modal']").click()
@@ -102,7 +102,7 @@ def test_teleport_preserves_py_script_in_body_across_toggles(page_on, runtime_mo
         page.locator("[data-testid='toggle-modal']").click()
         expect(page.locator("[data-testid='teleport-modal']")).to_have_count(0)
 
-    script_selector = 'script[type="mpy"]' if runtime_mode == "micropython-worker" else 'script[type="py"][config]'
+    script_selector = 'script[type="py"][config]'
     state = page.evaluate(
         "(scriptSelector) => {"
         "  const kids = [...document.body.childNodes];"

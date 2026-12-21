@@ -57,25 +57,22 @@ declare -A E2E_GROUPS=(
   ["pwa"]="e2e/core/test_pwa.py"
   ["prebuild"]="e2e/core/test_prebuild.py"
   ["web-workers"]="e2e/core/test_web_workers.py"
-  ["hybrid-runtime"]="e2e/core/test_hybrid_runtime.py e2e/core/test_hybrid_advanced_ports.py"
   ["data-layer"]="e2e/core/test_data_layer_dual_mode.py"
 )
 
 # Docs groups are static-only in CI, except docs-documents (prod + static)
 declare -A DOCS_GROUPS=(
   ["docs-home"]="e2e/docs/test_home.py e2e/docs/test_examples_hello_world.py"
-  ["docs-documents"]="e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_hybrid_runtime.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py"
+  ["docs-documents"]="e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py"
   ["docs-demos"]="e2e/docs/test_examples_todo.py e2e/docs/test_examples_forms.py e2e/docs/test_examples_routing.py e2e/docs/test_examples_storage_sync.py e2e/docs/test_examples_transition.py e2e/docs/test_examples_teleport.py e2e/docs/test_examples_i18n_playground.py e2e/docs/test_demo_navigation.py"
   ["docs-matplotlib"]="e2e/docs/test_examples_matplotlib.py e2e/docs/test_examples_worker_matplotlib.py"
-  ["docs-fetch"]="e2e/docs/test_examples_http_fetch.py e2e/docs/test_examples_fetch_middleware.py e2e/docs/test_examples_rpc_middleware.py e2e/docs/test_examples_web_workers.py e2e/docs/test_examples_hybrid_runtime.py"
+  ["docs-fetch"]="e2e/docs/test_examples_http_fetch.py e2e/docs/test_examples_fetch_middleware.py e2e/docs/test_examples_rpc_middleware.py e2e/docs/test_examples_web_workers.py"
   ["docs-data"]="e2e/docs/test_examples_local_sqlite_analytics.py"
-  ["docs-hybrid"]="e2e/docs/test_docs_app_hybrid_mode.py"
 )
 
 SERVING_MODES=("prod" "static")
 SELECTED_GROUPS=()
 SERVING_MODE_FILTER=""
-RUNTIME_MODE="${WEBCOMPY_E2E_RUNTIME_MODE:-pyodide}"
 CONSOLE_LEVEL=""
 CONSOLE_FILE_LEVEL=""
 PARALLEL=0
@@ -87,15 +84,6 @@ while [ $_i -lt ${#_args[@]} ]; do
   arg="${_args[$_i]}"
   if [[ "$arg" == --serving-mode=* ]]; then
     SERVING_MODE_FILTER="${arg#--serving-mode=}"
-  elif [[ "$arg" == --runtime-mode ]]; then
-    if [ $((_i + 1)) -ge ${#_args[@]} ]; then
-      echo "error: --runtime-mode requires a value (expected pyodide or micropython-worker)" >&2
-      exit 1
-    fi
-    _i=$((_i + 1))
-    RUNTIME_MODE="${_args[$_i]}"
-  elif [[ "$arg" == --runtime-mode=* ]]; then
-    RUNTIME_MODE="${arg#--runtime-mode=}"
   elif [[ "$arg" == --console-level=* ]]; then
     CONSOLE_LEVEL="${arg#--console-level=}"
   elif [[ "$arg" == --console-file-level=* ]]; then
@@ -124,8 +112,6 @@ while [ $_i -lt ${#_args[@]} ]; do
     echo ""
     echo "Options:"
     echo "  --serving-mode=prod|static    Run only the specified serving mode"
-    echo "  --runtime-mode=pyodide|micropython-worker"
-    echo "                                Run core E2E tests under the specified runtime mode (default: pyodide)"
     echo "  --file <path>                 Run a single test file via the canonical path (e.g., --file e2e/core/test_overlay.py --serving-mode=static)"
     echo "  --console-level=off|error|warning|info|log|debug"
     echo "      Minimum console level to display in output (default: warning)"
@@ -151,15 +137,6 @@ while [ $_i -lt ${#_args[@]} ]; do
   fi
   _i=$((_i + 1))
 done
-
-case "$RUNTIME_MODE" in
-  pyodide | micropython-worker) ;;
-  *)
-    echo "error: invalid --runtime-mode '$RUNTIME_MODE' (expected pyodide or micropython-worker)" >&2
-    exit 1
-    ;;
-esac
-export WEBCOMPY_E2E_RUNTIME_MODE="$RUNTIME_MODE"
 
 if [ -n "$FILE_FILTER" ] && [ ${#SELECTED_GROUPS[@]} -ne 0 ]; then
   echo "error: --file cannot be combined with group names" >&2
@@ -352,20 +329,14 @@ _run_single() {
 
   local env_cmd=(env)
   env_cmd+=("WEBCOMPY_RUN_E2E=1")
-  env_cmd+=("WEBCOMPY_E2E_RUNTIME_MODE=$RUNTIME_MODE")
   for e in "${env_extra[@]}"; do
     env_cmd+=("$e")
   done
 
-  local runtime_args=()
-  if [[ "$group_name" != docs-* ]] && [[ "$files" != e2e/docs/* ]]; then
-    runtime_args+=("--runtime-mode=$RUNTIME_MODE")
-  fi
-
   if "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
      CONSOLE_FILE_LEVEL="$env_console_file_level" \
      CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-     uv run python -m pytest $files --tb=short --serving-mode="$mode" "${runtime_args[@]}" > "$log_file" 2>&1; then
+     uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1; then
     local elapsed=$(($(date +%s) - start_time))
     echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
     _print_console_logs "$console_dir" "$env_console_stdout_level"
@@ -411,9 +382,6 @@ _run_single_bg() {
   if [[ "$group_name" == docs-* ]]; then
     env_args+=("DOCS_E2E_TMP_DIR=$task_tmp_dir")
     env_args+=("DOCS_E2E_SERVER_LOG=$task_tmp_dir/server.log")
-    if [[ "$group_name" == "docs-hybrid" ]]; then
-      env_args+=("WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker")
-    fi
   elif [[ "$group_name" == runtime-local ]]; then
     env_args+=("RUNTIME_LOCAL_TMP_DIR=$task_tmp_dir")
   elif [[ "$group_name" == standalone ]]; then
@@ -430,22 +398,16 @@ _run_single_bg() {
 
   local env_cmd=(env)
   env_cmd+=("WEBCOMPY_RUN_E2E=1")
-  env_cmd+=("WEBCOMPY_E2E_RUNTIME_MODE=$RUNTIME_MODE")
   for e in "${env_args[@]}"; do
     env_cmd+=("$e")
   done
-
-  local runtime_args=()
-  if [[ "$group_name" != docs-* ]] && [[ "$files" != e2e/docs/* ]]; then
-    runtime_args+=("--runtime-mode=$RUNTIME_MODE")
-  fi
 
   echo -e "${CYAN}━━━ $group_name ($mode) ━━━${NC}${port:+  port=$port} [background]"
 
   "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
     CONSOLE_FILE_LEVEL="$env_console_file_level" \
     CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-    uv run python -m pytest $files --tb=short --serving-mode="$mode" "${runtime_args[@]}" \
+    uv run python -m pytest $files --tb=short --serving-mode="$mode" \
     > "$log_file" 2>&1
 }
 
@@ -558,9 +520,6 @@ else
     if [[ "$group_name" == docs-* ]]; then
       env_args+=("DOCS_E2E_TMP_DIR=$task_tmp_dir")
       env_args+=("DOCS_E2E_SERVER_LOG=$task_tmp_dir/server.log")
-      if [[ "$group_name" == "docs-hybrid" ]]; then
-        env_args+=("WEBCOMPY_DOCS_RUNTIME_MODE=micropython-worker")
-      fi
     elif [[ "$group_name" == runtime-local ]]; then
       env_args+=("RUNTIME_LOCAL_TMP_DIR=$task_tmp_dir")
     elif [[ "$group_name" == standalone ]]; then
@@ -572,20 +531,14 @@ else
 
     env_cmd=(env)
     env_cmd+=("WEBCOMPY_RUN_E2E=1")
-    env_cmd+=("WEBCOMPY_E2E_RUNTIME_MODE=$RUNTIME_MODE")
     for e in "${env_args[@]}"; do
       env_cmd+=("$e")
     done
 
-    runtime_args=()
-    if [[ "$group_name" != docs-* ]] && [[ "$files" != e2e/docs/* ]]; then
-      runtime_args+=("--runtime-mode=$RUNTIME_MODE")
-    fi
-
     if "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
        CONSOLE_FILE_LEVEL="$env_console_file_level" \
        CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-       uv run python -m pytest $files --tb=short --serving-mode="$mode" "${runtime_args[@]}" > "$log_file" 2>&1; then
+       uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1; then
       elapsed=$(($(date +%s) - start_time))
       echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
       _print_console_logs "$console_dir" "$env_console_stdout_level"

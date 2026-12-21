@@ -258,7 +258,6 @@ class TestManifestContent:
             "/documents/examples/rpc-middleware",
             "/documents/examples/web-workers",
             "/documents/examples/worker-matplotlib",
-            "/documents/examples/hybrid-runtime",
             "/documents/examples/local-sqlite-analytics",
         ]
         prev_first, next_first = prev_next("/documents/examples/hello-world")
@@ -308,10 +307,9 @@ class TestManifestContent:
             "/documents/advanced/styling-deep-dive",
         ]
         assert rendering_paths[: len(expected_prefix)] == expected_prefix
-        assert rendering_paths[-3:] == [
+        assert rendering_paths[-2:] == [
             "/documents/advanced/pwa",
             "/documents/advanced/web-workers",
-            "/documents/advanced/hybrid-runtime",
         ]
 
     def test_architecture_and_integration_group_order(self) -> None:
@@ -355,11 +353,7 @@ class TestManifestContent:
 
         prev_ww, next_ww = prev_next("/documents/advanced/web-workers")
         assert prev_ww is not None and prev_ww["path"] == "/documents/advanced/pwa"
-        assert next_ww is not None and next_ww["path"] == "/documents/advanced/hybrid-runtime"
-
-        prev_hr, next_hr = prev_next("/documents/advanced/hybrid-runtime")
-        assert prev_hr is not None and prev_hr["path"] == "/documents/advanced/web-workers"
-        assert next_hr is not None and next_hr["path"] == "/documents/advanced/dependency-injection-deep-dive"
+        assert next_ww is not None and next_ww["path"] == "/documents/advanced/dependency-injection-deep-dive"
 
     def test_sidebar_renders_group_subheaders(self) -> None:
         from docs_app.components.docs_sidebar import DocsSidebar

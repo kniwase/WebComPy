@@ -1,8 +1,7 @@
-"""Dual-mode PyScript browser tests for webcompy_data, SqliteWorkerConnection, and TableSyncSpec.
+"""PyScript browser tests for webcompy_data, SqliteWorkerConnection, and TableSyncSpec.
 
 Top-level imports remain strictly CPython-importable and avoid browser/fake-only
-modules so the same module executes inside both ``pyodide`` and
-``micropython-worker`` runtimes.
+modules so the same module executes cleanly inside the PyScript runtime.
 """
 
 from __future__ import annotations

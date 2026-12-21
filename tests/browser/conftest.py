@@ -27,39 +27,11 @@ def pytest_configure(config: pytest.Config) -> None:
         )
 
 
-_MAIN_THREAD_ONLY_BROWSER_FILES = frozenset(
-    {
-        "probes/test_probe_indexed_db.py",
-        "probes/test_probe_lazy_browser_proxy.py",
-        "probes/test_probe_micropython_renderer.py",
-        "probes/test_probe_utf16_dom.py",
-        "probes/test_probe_worker_messaging.py",
-        "probes/test_probe_worker_peer_channel.py",
-        "test_dom_browser.py",
-        "test_history_browser.py",
-        "test_isolation_browser.py",
-        "test_teleport_browser.py",
-        "test_worker_browser.py",
-    }
-)
-_MAIN_THREAD_ONLY_BROWSER_NODE_SUFFIXES = ("test_event_browser.py::test_document_event_listener_cleanup",)
-
-
 def pytest_collection_modifyitems(session: pytest.Session, config: pytest.Config, items: list[pytest.Item]) -> None:
-    is_worker_mode = os.environ.get("WEBCOMPY_BROWSER_RUNTIME_MODE") == "micropython-worker"
-    skip_mark = (
-        pytest.mark.skip(reason="Requires main-thread Pyodide DOM/window/PyWorker access") if is_worker_mode else None
-    )
     probe_count = 0
     for item in items:
         if item.path.is_relative_to(_BROWSER_DIR):
             item.add_marker(pytest.mark.browser)
-            rel_posix = item.path.relative_to(_BROWSER_DIR).as_posix()
-            if skip_mark is not None and (
-                rel_posix in _MAIN_THREAD_ONLY_BROWSER_FILES
-                or any(item.nodeid.endswith(suffix) for suffix in _MAIN_THREAD_ONLY_BROWSER_NODE_SUFFIXES)
-            ):
-                item.add_marker(skip_mark)
             if item.path.is_relative_to(_BROWSER_DIR / "probes"):
                 item.add_marker(pytest.mark.probe)
                 probe_count += 1
@@ -204,7 +176,6 @@ def browser_harness(request: pytest.FixtureRequest):
                 result = run_dualrun_sweep(
                     repo_root=repo_root,
                     driver=driver,
-                    runtime_mode=harness.runtime_mode,
                 )
                 request.config._webcompy_dualrun_result = result  # type: ignore[attr-defined]
         except Exception as e:

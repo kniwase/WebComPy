@@ -1,4 +1,4 @@
-"""Dual-mode (pyodide + micropython-worker) browser tests for real WCPB network ports."""
+"""Browser tests for real WCPB network ports."""
 
 from __future__ import annotations
 

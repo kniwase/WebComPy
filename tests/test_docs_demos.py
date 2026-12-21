@@ -959,161 +959,6 @@ async def test_worker_matplotlib_demo_renders_chart_through_worker_lazily():
             assert second_src.startswith("blob:fake://")
 
 
-@pytest.mark.asyncio
-async def test_hybrid_runtime_demo_runs_worker_pipeline_and_storage_and_rect():
-    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-    from webcompy_testing import InProcessWorkerPort
-
-    with mock_app_run():
-        from static._demos.hybrid_runtime.app import HybridRuntimeDemo as App
-        from static._demos.hybrid_runtime.worker import hybrid_compute
-
-        with TestRenderer.render(App) as result:
-            port = result.worker_port
-            assert isinstance(port, InProcessWorkerPort)
-            port.register(hybrid_compute)
-            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
-
-            html_before = result.to_html()
-            assert "Hybrid Runtime Telemetry" in html_before
-            assert "IS_WORKER=False" in html_before
-            assert port.spawn_calls == []
-
-            run_btn = result.find_by_attribute("id", "hybrid-run-pipeline-btn")
-            assert run_btn is not None
-            run_btn.dispatchEvent(VirtualDOMEvent("click"))
-            await scheduler.drain()
-
-            assert port.spawn_calls == ["hybrid-compute"]
-            out_el = result.find_by_attribute("id", "hybrid-pipeline-output")
-            assert out_el is not None and "pi ≈ 3." in (out_el.textContent or "")
-
-            ping_btn = result.find_by_attribute("id", "hybrid-ping-btn")
-            assert ping_btn is not None
-            ping_btn.dispatchEvent(VirtualDOMEvent("click"))
-            assert "UI Ping (1)" in (ping_btn.textContent or "")
-
-            toggle_btn = result.find_by_attribute("id", "hybrid-inspector-toggle")
-            assert toggle_btn is not None
-            toggle_btn.dispatchEvent(VirtualDOMEvent("click"))
-            status_el = result.find_by_attribute("id", "hybrid-inspector-status")
-            assert status_el is not None and "Notes length:" in (status_el.textContent or "")
-
-            measure_btn = result.find_by_attribute("id", "hybrid-measure-btn")
-            assert measure_btn is not None
-            measure_btn.dispatchEvent(VirtualDOMEvent("click"))
-            await scheduler.drain()
-            rect_el = result.find_by_attribute("id", "hybrid-rect-output")
-            assert rect_el is not None and (rect_el.textContent or "") != "Not measured yet."
-
-
-def test_standard_html_hybrid_manifest_contract_with_phase1_runtime():
-    import json
-    import re
-    from pathlib import Path
-    from types import SimpleNamespace
-    from typing import Any
-
-    from webcompy._mpy_renderer._gate import JsGate
-    from webcompy._mpy_renderer._phase1 import Phase1ManifestRuntime
-
-    standard_html = Path(__file__).resolve().parents[1] / "docs_app" / "static" / "_demos" / "standard.html"
-    src = standard_html.read_text(encoding="utf-8")
-
-    match = re.search(r"const\s+manifest\s*=\s*(\{[\s\S]*?\n\s*\});", src)
-    assert match is not None, "Could not locate HYBRID_APPS manifest literal in standard.html"
-    raw_js = match.group(1)
-    # Replace JS variable references with dummy JSON so the manifest literal parses as JSON
-    normalized = re.sub(r"\bworkerPyConfig\b", "{}", raw_js)
-    normalized = re.sub(r"([{\[,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:", r'\1"\2":', normalized)
-    normalized = re.sub(r",(\s*[}\]])", r"\1", normalized)
-    manifest = json.loads(normalized)
-
-    class _MiniNode:
-        def __init__(self, tag: str) -> None:
-            self.tagName = tag.upper()
-            self.attrs: dict[str, str] = {}
-            self.listeners: dict[str, list[Any]] = {}
-
-        def setAttribute(self, name: str, val: str) -> None:
-            self.attrs[name] = str(val)
-
-        def removeAttribute(self, name: str) -> None:
-            self.attrs.pop(name, None)
-
-        def hasAttribute(self, name: str) -> bool:
-            return name in self.attrs
-
-        def addEventListener(self, ev_type: str, fn: Any, _capture: bool = False) -> None:
-            self.listeners.setdefault(ev_type, []).append(fn)
-
-        def removeEventListener(self, ev_type: str, fn: Any, _capture: bool = False) -> None:
-            lst = self.listeners.get(ev_type, [])
-            if fn in lst:
-                lst.remove(fn)
-
-        def click(self) -> None:
-            ev = SimpleNamespace(type="click", target=self)
-            for fn in list(self.listeners.get("click", [])):
-                fn(ev)
-
-    panel = _MiniNode("div")
-    toggle_btn = _MiniNode("button")
-    replay_btn = _MiniNode("button")
-    nodes = {"p1-panel": panel, "p1-toggle": toggle_btn, "p1-replay": replay_btn}
-    win = SimpleNamespace(
-        __wcp_js_gate=SimpleNamespace(
-            isNullish=lambda v: v is None,
-            call=lambda obj, prop, args=(): [True, getattr(obj, prop)(*(args or ())), "", ""],
-            set=lambda obj, prop, val: [True, setattr(obj, prop, val), "", ""],
-            get=lambda obj, prop: [True, getattr(obj, prop, None), "", ""],
-            construct=lambda ctor, args=(): [True, ctor(*(args or ())), "", ""],
-            same=lambda a, b: a is b,
-        )
-    )
-    fake_js = SimpleNamespace(window=win, document=SimpleNamespace(), undefined=object(), null=object())
-    gate = JsGate(js_mod=fake_js)
-
-    rt = Phase1ManifestRuntime(fake_js.document, gate, nodes, manifest=manifest)
-    rt.start()
-    assert panel.hasAttribute("hidden") is True
-    assert rt.get_local_states()["inspector_hidden"] is True
-
-    toggle_btn.click()
-    assert panel.hasAttribute("hidden") is False
-    assert rt.get_local_states()["inspector_hidden"] is False
-
-    toggle_btn.click()
-    assert panel.hasAttribute("hidden") is True
-    assert rt.get_local_states()["inspector_hidden"] is True
-
-    replay_btn.click()
-    queued = rt.drain_replay_queue()
-    assert len(queued) == 1
-    assert queued[0][0] == "p1-replay"
-    assert queued[0][1] == "click"
-    rt.detach_all()
-
-
-def test_standard_html_js_gate_parity_with_server_html():
-    import re
-    from pathlib import Path
-
-    from webcompy_server._html import _WCP_JS_GATE_SCRIPT
-
-    server_methods = set(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*:\s*function\s*\(", _WCP_JS_GATE_SCRIPT))
-    assert server_methods, "Expected JS gate methods in _WCP_JS_GATE_SCRIPT"
-
-    standard_html = Path(__file__).resolve().parents[1] / "docs_app" / "static" / "_demos" / "standard.html"
-    src = standard_html.read_text(encoding="utf-8")
-    gate_match = re.search(r"window\.__wcp_js_gate\s*=\s*\{([\s\S]*?)\n      \};", src)
-    assert gate_match is not None, "Could not locate window.__wcp_js_gate in standard.html"
-    demo_methods = set(re.findall(r"^\s{8}([A-Za-z_][A-Za-z0-9_]*)\s*:\s*\(", gate_match.group(1), re.MULTILINE))
-
-    missing = server_methods - demo_methods
-    assert not missing, f"standard.html installWcpJsGate is missing methods from _WCP_JS_GATE_SCRIPT: {missing}"
-
-
 def test_docs_immutable_cache_headers_only_target_hashed_paths():
     import re
     from pathlib import Path
@@ -1169,16 +1014,11 @@ def test_docs_delivery_assets_and_cache_rules():
     assert "/_demos/*" in headers_text, "docs_app/static/_headers must define a cache rule for /_demos/*"
 
 
-def test_docs_app_defaults_to_pyodide_with_hybrid_demo_routes():
+def test_docs_app_static_routes_include_sqlite_demo_assets():
     from docs_app.webcompy_config import config
 
-    assert config.runtime_mode == "pyodide"
     routes = config.static_routes() if callable(config.static_routes) else []
     route_paths = {r.path for r in routes}
-    assert "/_demos/hybrid_runtime/webcompy_mpy.zip" in route_paths
-    assert "/_demos/hybrid_runtime/micropython/micropython.mjs" in route_paths
-    assert "/_demos/hybrid_runtime/micropython/micropython.wasm" in route_paths
-    assert "/_demos/hybrid_runtime/_wc_app_worker.py" in route_paths
     assert "/_demos/local_sqlite_analytics/webcompy_data.zip" in route_paths
     assert "/_demos/local_sqlite_analytics/_wc_executor.py" in route_paths
 

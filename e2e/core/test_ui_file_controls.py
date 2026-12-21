@@ -1,4 +1,4 @@
-"""E2E tests for FileInput and FileDropzone across pyodide and micropython-worker."""
+"""E2E tests for FileInput and FileDropzone."""
 
 from __future__ import annotations
 

@@ -40,7 +40,6 @@ def _fake_download_runtime_assets(
     modules_dir: Path,
     *,
     lock_file=None,
-    include_micropython: bool = False,
 ) -> dict[str, tuple[Path, str]]:
     assets_root = modules_dir / "fake-runtime"
     assets_root.mkdir(parents=True, exist_ok=True)
@@ -50,8 +49,6 @@ def _fake_download_runtime_assets(
         "pyodide/pyodide.mjs",
         "pyodide/pyodide-lock.json",
     ]
-    if include_micropython:
-        rel_paths.extend(["micropython/micropython.mjs", "micropython/micropython.wasm"])
     out: dict[str, tuple[Path, str]] = {}
     for rel in rel_paths:
         target = assets_root / rel
@@ -81,21 +78,18 @@ def test_deployment_template_structure_and_zero_secrets_in_app_package(
     assert scan_directory_for_secrets(pkg_dir, label="app_package_path") == []
 
 
-@pytest.mark.parametrize("runtime_mode", ["pyodide", "micropython-worker"])
 @pytest.mark.parametrize(("template_name", "app_pkg_name", "expected_workers"), _TEMPLATE_CASES)
-def test_deployment_template_builds_and_fails_closed_on_secrets_in_both_runtime_modes(
+def test_deployment_template_builds_and_fails_closed_on_secrets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     template_name: str,
     app_pkg_name: str,
     expected_workers: tuple[str, ...],
-    runtime_mode: str,
 ) -> None:
     copy_dir = tmp_path / template_name
     shutil.copytree(TEMPLATES_DIR / template_name, copy_dir)
 
     build_config = _import_isolated_template_config(copy_dir, app_pkg_name, monkeypatch)
-    build_config.runtime_mode = runtime_mode  # type: ignore[assignment]
     if template_name == "closed-network-spcs":
         assert build_config.standalone is True
 
@@ -105,20 +99,11 @@ def test_deployment_template_builds_and_fails_closed_on_secrets_in_both_runtime_
     ):
         artifacts = resolve_build_artifacts(build_config.app, build_config)
 
-    assert artifacts.runtime_mode == runtime_mode
     assert artifacts.app_package_files is not None
     assert artifacts.worker_script_map is not None
     assert "__webcompy_executor__" in artifacts.worker_script_map
     for worker_name in expected_workers:
         assert worker_name in artifacts.worker_script_map
-
-    if runtime_mode == "micropython-worker":
-        assert artifacts.mpy_wheel_filename is not None
-        assert artifacts.app_worker_script is not None
-        assert artifacts.mpy_wheel_filename in artifacts.app_package_files
-    else:
-        assert artifacts.mpy_wheel_filename is None
-        assert artifacts.app_worker_script is None
 
     # Inject a synthetic connections.toml and .p8 private key into browser package -> must fail closed
     pkg_copy = copy_dir / app_pkg_name
