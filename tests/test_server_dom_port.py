@@ -348,7 +348,7 @@ class TestDOMPortStaticElementHook:
         import webcompy.ports._browser._dom as browser_dom_mod
         from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 
-        monkeypatch.setattr(browser_dom_mod, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(browser_dom_mod, "IS_BROWSER_MAIN", True)
 
         created_elements: list[str] = []
         cloned_count = {"n": 0}

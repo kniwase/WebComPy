@@ -368,7 +368,7 @@ class TestDocsSiteLlmsDiscovery:
         from webcompy_testing import render_app_html
 
         asset_hashes, _ = _compute_asset_hashes(config.app_package_path / config.static_files_dir)
-        with patch("webcompy_server._html.PYSCRIPT_VERSION", "2026.7.3"):
+        with patch("webcompy_server._html.PYODIDE_VERSION", "314.0.3"):
             html_str = render_app_html(
                 app,
                 path="/",

@@ -138,10 +138,10 @@ def test_browser_event_source_port_closes_native_connection_when_listener_setup_
     es = _FakeEventSource()
     ffi = _FakeFfi()
     fake_browser = SimpleNamespace(
-        pyscript=SimpleNamespace(ffi=ffi),
+        pyodide=SimpleNamespace(ffi=ffi),
         window=SimpleNamespace(EventSource=type("ES", (), {"new": staticmethod(lambda url: es)})),
     )
-    monkeypatch.setattr(es_mod, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(es_mod, "ENVIRONMENT", "browser-main")
     monkeypatch.setattr(es_mod, "_raw_browser", fake_browser)
 
     port = BrowserEventSourcePort()

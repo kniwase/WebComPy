@@ -254,4 +254,38 @@ describe("WorkerHost", () => {
     isolatedChannel.port1.emit({ type: "__webcompy_ready__" });
     await isoPromise;
   });
+
+  it("allows worker config to override index_url and clear lockfile_url with null", async () => {
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const host = new WorkerHost({
+      defaultPyodide: {
+        index_url: "/_webcompy-assets/314.0.3/pyodide/",
+        lockfile_url: "/_webcompy-assets/314.0.3/pyodide/pyodide-lock.json",
+      },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          cdn: {
+            role: "compute",
+            config: {
+              index_url: "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/",
+              lockFileURL: null,
+            },
+          },
+        },
+      },
+      workerFactory: () => fakeWorker.worker,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "cdn" });
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    const boot = fakeWorker.postMessage.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(boot["pyodide"]).toEqual({
+      index_url: "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/",
+    });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    await spawnPromise;
+  });
 });

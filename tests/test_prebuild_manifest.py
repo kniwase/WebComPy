@@ -19,7 +19,7 @@ from webcompy_server import (
     PrebuildStaticRouteMeta,
     load_prebuild_manifest,
 )
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
 from webcompy_server._prebuild import validate_prebuild_manifest
 
 
@@ -32,7 +32,7 @@ def _sample_manifest_dict(**overrides: object) -> dict[str, object]:
     data: dict[str, object] = {
         "schema_version": PREBUILD_SCHEMA_VERSION,
         "webcompy_version": "0.0.13",
-        "pyscript_version": PYSCRIPT_VERSION,
+        "pyodide_version": PYODIDE_VERSION,
         "app_package_name": "my_app",
         "app_version": "0.0.0",
         "base_url": "/",
@@ -72,7 +72,7 @@ def test_prebuild_manifest_roundtrip_and_immutability(tmp_path: Path):
     data = _sample_manifest_dict()
     manifest = PrebuildManifest.from_dict(data, prebuilt_dir=tmp_path, embedded_resources={"a.txt": b"hi"})
 
-    assert manifest.schema_version == 1
+    assert manifest.schema_version == 2
     assert manifest.static_routes == (
         PrebuildStaticRouteMeta(
             path="llms.txt",
@@ -126,9 +126,9 @@ def test_validate_prebuild_manifest_o1_checks(tmp_path: Path, caplog: pytest.Log
     (pkg_dir / manifest.wheel_filename).write_bytes(b"wheel")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
 
-    bad_pyscript = PrebuildManifest.from_dict(_sample_manifest_dict(pyscript_version="2099.1.1"), prebuilt_dir=tmp_path)
-    with pytest.raises(WebComPyException, match="pyscript_version"):
-        validate_prebuild_manifest(bad_pyscript, app, serve_assets=False)
+    bad_pyodide = PrebuildManifest.from_dict(_sample_manifest_dict(pyodide_version="999.0.0"), prebuilt_dir=tmp_path)
+    with pytest.raises(WebComPyException, match="pyodide_version"):
+        validate_prebuild_manifest(bad_pyodide, app, serve_assets=False)
 
     bad_base = PrebuildManifest.from_dict(_sample_manifest_dict(base_url="/sub/"), prebuilt_dir=tmp_path)
     with pytest.raises(WebComPyException, match="base_url"):
@@ -330,12 +330,12 @@ def test_prebuild_manifest_rejects_non_empty_retired_hybrid_fields(field_name: s
 )
 def test_prebuild_manifest_accepts_pyodide_and_omitted_runtime_mode(legacy_fields: dict[str, object]) -> None:
     manifest = PrebuildManifest.from_dict(_sample_manifest_dict(**legacy_fields))
-    assert manifest.schema_version == 1
+    assert manifest.schema_version == 2
 
 
 def test_prebuild_manifest_js_runtime_files_default_roundtrip_and_validation(tmp_path: Path) -> None:
     base = PrebuildManifest.from_dict(_sample_manifest_dict())
-    assert base.schema_version == 1
+    assert base.schema_version == 2
     assert isinstance(base.js_runtime_files, MappingProxyType)
     assert dict(base.js_runtime_files) == {}
     assert "js_runtime_files" not in base.to_dict()

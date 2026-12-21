@@ -292,7 +292,7 @@ async def test_worker_crash_and_close_reject_pending_futures_and_future_calls() 
 
 def test_run_worker_rejects_non_worker_runtime() -> None:
     worker = WebWorker("not-a-worker")
-    with pytest.raises(WebComPyException, match="only be called inside a PyScript Web Worker"):
+    with pytest.raises(WebComPyException, match="only be called inside a browser Web Worker"):
         run_worker(worker)
 
 

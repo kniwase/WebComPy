@@ -1237,8 +1237,17 @@ class TestBrowserTransitionPortProxies:
             timers.append((tid, cb, delay))
             return tid
 
+        import sys
+        from types import ModuleType
+
+        pyodide_mod = ModuleType("pyodide")
+        ffi_mod = ModuleType("pyodide.ffi")
+        ffi_mod.create_proxy = _create_proxy  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
+        monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
+
         fake_browser = SimpleNamespace(
-            pyscript=SimpleNamespace(ffi=SimpleNamespace(create_proxy=_create_proxy)),
+            pyodide=SimpleNamespace(ffi=ffi_mod),
             window=SimpleNamespace(
                 requestAnimationFrame=_raf,
                 cancelAnimationFrame=lambda fid: cancelled_frames.append(fid),
@@ -1246,7 +1255,7 @@ class TestBrowserTransitionPortProxies:
                 clearTimeout=lambda tid: cancelled_timers.append(tid),
             ),
         )
-        monkeypatch.setattr(browser_transition_module, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(browser_transition_module, "IS_BROWSER_MAIN", True)
         monkeypatch.setattr(browser_transition_module, "_raw_browser", fake_browser)
         return BrowserTransitionPort(), proxies, frames, cancelled_frames, timers, cancelled_timers
 

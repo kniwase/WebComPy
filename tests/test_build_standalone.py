@@ -59,24 +59,28 @@ def test_standalone_static_no_cdn_urls(standalone_dist):
 
 
 def test_standalone_static_has_local_interpreter(standalone_dist):
-    from webcompy_server._html import PYSCRIPT_VERSION
+    from webcompy_server._html import PYODIDE_VERSION
 
     html_content = (standalone_dist / "index.html").read_text(encoding="utf-8")
-    assert f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs" in html_content
+    assert f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/" in html_content
 
 
 def test_standalone_static_has_local_lockfile_url(standalone_dist):
-    from webcompy_server._html import PYSCRIPT_VERSION
+    from webcompy_server._html import PYODIDE_VERSION
 
     html_content = (standalone_dist / "index.html").read_text(encoding="utf-8")
-    assert f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json" in html_content
+    assert f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json" in html_content
 
 
 def test_standalone_static_runtime_assets_exist(standalone_dist):
-    from webcompy_server._html import PYSCRIPT_VERSION
+    from webcompy_server._html import PYODIDE_VERSION
+    from webcompy_server._runtime_assets import load_runtime_manifest
 
-    version_dir = standalone_dist / "_webcompy-assets" / PYSCRIPT_VERSION
-    assert (version_dir / "core.js").exists()
-    assert (version_dir / "core.css").exists()
-    assert (version_dir / "pyodide" / "pyodide.mjs").exists()
-    assert not (standalone_dist / "_webcompy-assets" / "core.js").exists()
+    version_dir = standalone_dist / "_webcompy-assets" / PYODIDE_VERSION
+    assert not (version_dir / "core.js").exists()
+    assert not (version_dir / "core.css").exists()
+    for name in ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"):
+        assert (version_dir / "pyodide" / name).exists()
+    runtime_dir = standalone_dist / "_webcompy-runtime"
+    for hashed in load_runtime_manifest().values():
+        assert (runtime_dir / hashed).exists()

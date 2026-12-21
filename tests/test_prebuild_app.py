@@ -17,10 +17,9 @@ from webcompy.elements import ErrorBoundary, html
 from webcompy.router import Router, RouterContext, RouterView
 from webcompy_cli import prebuild_app
 from webcompy_cli._exception import WebComPyCliException
-from webcompy_cli._pyodide_lock import get_pyodide_version
 from webcompy_cli.config import ManifestConfig, PWAConfig, StaticRoute, WebComPyBuildConfig
 from webcompy_server import create_prebuilt_asgi_app, load_prebuild_manifest
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
 
 
 def _make_project(
@@ -35,9 +34,7 @@ def _make_project(
     pkg_dir = tmp_path / pkg_name
     pkg_dir.mkdir(parents=True, exist_ok=True)
     (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
-    lock_cache = (
-        pkg_dir / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{get_pyodide_version(PYSCRIPT_VERSION)}.json"
-    )
+    lock_cache = pkg_dir / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{PYODIDE_VERSION}.json"
     lock_cache.parent.mkdir(parents=True, exist_ok=True)
     lock_cache.write_text(json.dumps({"packages": {}}), encoding="utf-8")
 
@@ -441,7 +438,7 @@ class TestPrebuildWorkers:
         prebuilt = prebuild_app(app, cfg, emit_python_path=emit_path)
 
         manifest = load_prebuild_manifest(prebuilt)
-        assert set(manifest.worker_scripts.keys()) == {"__webcompy_executor__", "math"}
+        assert set(manifest.worker_scripts.keys()) == {"math"}
         filename = manifest.worker_scripts["math"]
         script_file = prebuilt / "public" / "_webcompy-worker" / filename
         assert script_file.is_file()
@@ -491,13 +488,12 @@ class TestPrebuildWorkers:
         pkg_dir, mod = _make_project(tmp_path / "repo", app, with_static=False, with_resource=False)
         (pkg_dir / "workers.py").write_text("# browser-only worker\n", encoding="utf-8")
 
-        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        pyodide_ver = PYODIDE_VERSION
         numpy_whl_name = "numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl"
         fake_numpy = tmp_path / numpy_whl_name
         fake_numpy.write_bytes(b"numpy-wheel")
         lockfile = Lockfile(
             pyodide_version=pyodide_ver,
-            pyscript_version=PYSCRIPT_VERSION,
             workers={
                 "chart": WorkerLockEntry(
                     wasm_packages={
@@ -586,7 +582,7 @@ class TestPrebuildWorkers:
         )
         prebuilt = prebuild_app(app, cfg)
         manifest = load_prebuild_manifest(prebuilt)
-        assert manifest.schema_version == 1
+        assert manifest.schema_version == 2
         assert manifest.pyodide_package_names == ()
         assert "calc" in manifest.worker_dep_archives
         archive_name = manifest.worker_dep_archives["calc"]
@@ -597,6 +593,8 @@ class TestPrebuildWorkers:
         client = TestClient(serving.asgi)
         res = client.get("/")
         assert res.status_code == 200
-        assert '<meta name="webcompy-worker-configs"' in res.text
+        assert '<meta name="webcompy-worker-configs"' not in res.text
+        assert 'id="wc-manifest"' in res.text
+        assert '"workers"' in res.text
         assert archive_name in res.text
         assert client.get(f"/_webcompy-app-package/{archive_name}").status_code == 200

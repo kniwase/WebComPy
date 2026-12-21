@@ -86,9 +86,9 @@ class TestBundledDepsLockfile:
         app_dir = E2E_DIR / app_name
         lockfile_path = app_dir / LOCKFILE_NAME
         data = json.loads(lockfile_path.read_text(encoding="utf-8"))
-        assert data["version"] == 2
+        assert data["version"] == 3
         assert "pyodide_version" in data
-        assert "pyscript_version" in data
+        assert "pyscript_version" not in data
         assert "wasm_packages" in data
         assert "pure_python_packages" in data
 
@@ -134,11 +134,11 @@ class TestBundledDepsHTML:
     def test_html_does_not_list_bundled_deps_in_packages(self, static_site):
         dist_dir, wheel_file, _ = static_site
         html_content = (dist_dir / "index.html").read_text(encoding="utf-8")
-        match = re.search(r'config="([^"]+)"', html_content)
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_content, re.DOTALL)
         assert match is not None
-        config = json.loads(match.group(1).replace("&quot;", '"'))
-        assert "packages" not in config
-        assert config["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./*"}
+        pyodide_cfg = json.loads(match.group(1))["pyodide"]
+        assert "packages" not in pyodide_cfg
+        assert pyodide_cfg["files"] == {f"/_webcompy-app-package/{wheel_file.name}": "./"}
         assert '"aiofiles"' not in html_content
 
 

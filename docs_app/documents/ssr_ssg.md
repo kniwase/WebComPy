@@ -112,7 +112,7 @@ For the complete host-framework mounting recipe and `base_url` / `blocked_paths`
 ## Behavior notes & pitfalls
 
 - **SSR vs SSG error policies**: When a component raises inside an `ErrorBoundary` during live SSR, the boundary renders its fallback and returns HTTP `200` for the rest of the page (uncontained errors return `500`, and validation `WebComPyException` errors always propagate). During `webcompy generate`, however, any boundary error fails the build immediately so broken static pages never ship.
-- **Guarding browser-only code**: Server Python has no DOM, `window`, or `localStorage`. Wrap imperative browser access in `ClientOnly` (for whole subtrees), `@on_mounted` (runs only on DOM connect in the browser), or check `ENVIRONMENT == "pyscript"` from `webcompy.utils`.
+- **Guarding browser-only code**: Server Python has no DOM, `window`, or `localStorage`. Wrap imperative browser access in `ClientOnly` (for whole subtrees), `@on_mounted` (runs only on DOM connect in the browser), or check `IS_BROWSER_MAIN` / `is_live_client()` from `webcompy.utils`.
 - **Single-file `__main__` scripts**: Package-structured apps keep consistent module dotted names across SSR and browser wheels, which hydration state transfer relies on. Always bootstrap via a package module (`my_app.bootstrap:app`).
 
 ## Next steps

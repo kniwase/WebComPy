@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  Tech stack: Python 3.12+, PyScript (runs in browser via Pyodide/Emscripten)
+  Tech stack: Python 3.12+, Pyodide (direct browser loading via TypeScript host runtime / Emscripten)
   Frontend framework: WebComPy — component-based, reactive, SPA
   Server: Starlette + uvicorn (dev server, SSG)
   Package manager: uv
@@ -24,7 +24,7 @@ context: |
   - Location popstate proxy cleanup relies on `BrowserHistoryPort.__del__`, which may never run because the browser event target can retain the proxy and its callback; no explicit port/context disposal path removes the listener and destroys the proxy
 
   ### General
-  - No fine-grained partial Web API availability checks (runtime axes are exposed via IS_EMSCRIPTEN, IS_WORKER, ENVIRONMENT, and ContextVar-scoped is_live_client(), but per-API availability probing is not provided)
+  - No fine-grained partial Web API availability checks (runtime axes are exposed via IS_EMSCRIPTEN, IS_BROWSER, IS_BROWSER_MAIN, IS_WORKER, IS_SERVER, 3-value ENVIRONMENT, and ContextVar-scoped is_live_client(), but per-API availability probing is not provided)
   - Module-level fallbacks (_app_di_scope, _app_instance) hold only one app reference in browser environment, limiting true multi-app isolation
 
 # Per-artifact rules (optional)

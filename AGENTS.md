@@ -7,7 +7,7 @@
 
 This framework operates in two distinct runtime contexts:
 
-- **Browser (PyScript/Emscripten)**: Reactive system, component rendering, DOM manipulation, routing
+- **Browser (Pyodide/Emscripten)**: Reactive system, component rendering, DOM manipulation, routing (loaded directly by the TypeScript host runtime)
 - **Server (Standard Python)**: CLI tools, dev server (Starlette+uvicorn), static site generator
 
 When modifying code, always consider which context the code runs in.
@@ -71,10 +71,10 @@ scripts/run-e2e-tests.sh                   # All E2E tests (core + docs, prod + 
 scripts/run-e2e-tests.sh <group-name>      # Single E2E group (e.g., components, docs-home)
 scripts/run-e2e-tests.sh --file <path> --serving-mode=static|prod  # Single file via canonical path (e.g., --file e2e/core/test_overlay.py)
 scripts/run-e2e-tests.sh --parallel        # All groups in parallel (bounded to half CPUs, safe to always enable)
-scripts/run-browser-tests.sh               # Browser unit tier inside a real PyScript runtime
+scripts/run-browser-tests.sh               # Browser unit tier inside a real Pyodide runtime
 scripts/run-browser-tests.sh --probes      # Environment probe battery only (hard gate)
-scripts/run-browser-tests.sh --dual        # + CPython-vs-PyScript dual-run sweep (informational)
-scripts/run-browser-version-sweep.sh <ver> # Probe sweep at pinned vs candidate PyScript version
+scripts/run-browser-tests.sh --dual        # + CPython-vs-Pyodide dual-run sweep (informational)
+scripts/run-browser-version-sweep.sh <ver> # Probe sweep at pinned vs candidate Pyodide version
 ```
 
 ### Inspect CLI
@@ -90,12 +90,12 @@ uv run python -m webcompy inspect query <url> "h1" [--property text]            
 uv run python -m webcompy inspect click <url> "#btn" [--wait-for .result]               # Click
 uv run python -m webcompy inspect navigate <url> "/path" [--wait-for "#page"]           # Navigate
 uv run python -m webcompy inspect verify <url> --expect "h1=Title"                      # Assertions
-uv run python -m webcompy inspect pyexec "print(2+2)"                                   # Ad-hoc PyScript eval (see openspec/specs/inspect-pyexec/spec.md)
+uv run python -m webcompy inspect pyexec "print(2+2)"                                   # Ad-hoc Pyodide eval (see openspec/specs/inspect-pyexec/spec.md)
 ```
 
 ### Release & Maintenance
 
-See `openspec/specs/release-process/spec.md`, `openspec/specs/browser-dualrun/spec.md`, and `openspec/specs/browser-probes/spec.md` for full requirements (including PyScript version bump sweeps and dual-run baseline updates).
+See `openspec/specs/release-process/spec.md`, `openspec/specs/browser-dualrun/spec.md`, and `openspec/specs/browser-probes/spec.md` for full requirements (including Pyodide version bump sweeps and dual-run baseline updates).
 
 ```bash
 python3 scripts/bump_version.py <version>                                      # Set lockstep version & internal pins (then run uv lock)
@@ -117,7 +117,7 @@ python3 scripts/verify_built_distributions.py --version <v> --dist-dir <dir>   #
 | Generate | `webcompy generate` on docs_app |
 | LLM docs sync | `python3 scripts/check_llms_docs.py` validates `docs_app/llms_preamble.md` and `llms*.txt` budgets |
 | Test | `pytest` with coverage |
-| Browser Tests | `scripts/run-browser-tests.sh`: tests/browser/** inside a real PyScript runtime (allowed to fail initially) |
+| Browser Tests | `scripts/run-browser-tests.sh`: tests/browser/** inside a real Pyodide runtime (allowed to fail initially) |
 | E2E | Playwright-based E2E tests (matrix per group/mode) |
 | AI Review | `webcompy-reviewer` agent does spec-driven diff review |
 | Release | On gated `main` / `support/*.x` pushes (`release.yml`): build + smoke test → per-package OIDC PyPI publish (`release-<pkg>` environments, dependency order, `--check-url`) → `v<VERSION>` tag push + stable-only `release` pointer branch update (GitHub Releases curated manually; TestPyPI dry runs via `workflow_dispatch` using `testpypi-<pkg>` environments) |
@@ -127,7 +127,7 @@ are skipped — only OpenSpec validation and AI review run.
 
 ## Code Conventions
 
-- Python 3.12+ (aligned with latest PyScript/Pyodide runtime)
+- Python 3.12+ (aligned with latest Pyodide runtime)
 - Package management with `uv` — use `uv add <package>` to add dependencies, `uv lock` to update lockfile
 - Type annotations throughout (package includes `py.typed` marker and `.pyi` stubs)
 - Docstrings are required on all public interfaces under `packages/*/src` (re-exported names and their public members, plus the important-internal allowlist; module summary, Google-style function Args/Returns and class Args/Attributes, re-exported constants via PEP 224 attribute docstrings). New or modified public interfaces in `packages/*/src` MUST carry docstrings; `tests/`, `e2e/`, `docs_app/` are out of scope. No OpenSpec artifact references (spec/change names, `openspec/` paths, task numbers) in docstrings or comments — external standards (RFC, PEP, CommonMark) remain allowed. When modifying any public interface under `packages/*/src`, update its docstring in the same change to keep implementation and documentation in sync.

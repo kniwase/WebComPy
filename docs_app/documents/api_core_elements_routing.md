@@ -371,6 +371,7 @@ def get_head_content_html(
     self,
     extra_pre_paint_html: str = '',
     script_attr_rewriter: Callable[[dict[str, str]], dict[str, str]] | None = None,
+    pre_paint_script_src: str | None = None,
 ) -> str
 ```
 
@@ -380,8 +381,9 @@ Render the collected head content as HTML.
 
 - `extra_pre_paint_html`: Pre-rendered HTML fragment for external pre-paint scripts injected right before head link tags.
 - `script_attr_rewriter`: Optional callback rewriting pre-paint script attributes (for example, asset cache-busting).
+- `pre_paint_script_src`: URL of the synchronous external pre-paint script bundle executed immediately after `#wc-pre-paint`.
 
-**Returns:** Multi-line HTML string with the title, meta tags, default styles, dynamic styles, pre-paint scripts, and link elements.
+**Returns:** Multi-line HTML string with the title, meta tags, default styles, dynamic styles, `#wc-pre-paint` manifest, synchronous pre-paint script, and link elements.
 
 **`get_scoped_styles_html`** (method)
 

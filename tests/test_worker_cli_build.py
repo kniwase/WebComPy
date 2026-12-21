@@ -30,11 +30,11 @@ from webcompy_cli._lockfile import (
     WasmPackageEntry,
     WorkerLockEntry,
 )
-from webcompy_cli._pyodide_lock import PYODIDE_LOCK_URL_TEMPLATE, get_pyodide_version
+from webcompy_cli._pyodide_lock import PYODIDE_LOCK_URL_TEMPLATE
 from webcompy_cli._server import create_asgi_app
 from webcompy_cli._workers import generate_worker_bootstrap_source, resolve_worker_scripts
 from webcompy_cli.config import ManifestConfig, PWAConfig, WebComPyBuildConfig, WorkerBuildConfig
-from webcompy_server._html import PYSCRIPT_VERSION, _split_zip_import_paths
+from webcompy_server._html import PYODIDE_VERSION, _split_zip_import_paths
 
 
 def _make_worker_project(
@@ -52,9 +52,7 @@ def _make_worker_project(
     (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
     (pkg_dir / "static").mkdir(exist_ok=True)
 
-    lock_cache = (
-        pkg_dir / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{get_pyodide_version(PYSCRIPT_VERSION)}.json"
-    )
+    lock_cache = pkg_dir / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{PYODIDE_VERSION}.json"
     lock_cache.parent.mkdir(parents=True, exist_ok=True)
     lock_cache.write_text(json.dumps({"packages": {}}), encoding="utf-8")
 
@@ -182,7 +180,7 @@ class TestWorkerBootstrapCodegen:
 
         artifacts = resolve_build_artifacts(app, config)
         assert artifacts.worker_script_map is not None
-        assert set(artifacts.worker_script_map.keys()) == {"__webcompy_executor__", "bundled"}
+        assert set(artifacts.worker_script_map.keys()) == {"bundled"}
         assert "explicit" not in artifacts.worker_script_map
 
         app_only_explicit = WebComPyApp(
@@ -195,9 +193,9 @@ class TestWorkerBootstrapCodegen:
             app_package_path=pkg_dir,
             use_files_zip=True,
         )
-        assert set(script_map.keys()) == {"__webcompy_executor__"}
+        assert set(script_map.keys()) == set()
         assert "explicit" not in script_map
-        assert script_map["__webcompy_executor__"] in files
+        assert files == {}
 
     def test_missing_script_and_entrypoint_raises(self, tmp_path: Path) -> None:
         bad_worker = WebWorker("broken")
@@ -253,13 +251,8 @@ class TestWorkerBootstrapCodegen:
 
         artifacts = resolve_build_artifacts(app, config)
         assert app._worker_registry is None
-        assert artifacts.worker_script_files is not None
-        assert artifacts.worker_script_map is not None
-        assert list(artifacts.worker_script_map.keys()) == ["__webcompy_executor__"]
-        exec_file = artifacts.worker_script_map["__webcompy_executor__"]
-        assert exec_file.startswith("_wc_executor-")
-        assert exec_file in artifacts.worker_script_files
-        assert "webcompy.worker._executor_worker" in artifacts.worker_script_files[exec_file][0].decode("utf-8")
+        assert not artifacts.worker_script_files
+        assert not artifacts.worker_script_map
 
         code = (
             "import sys, importlib.util\n"
@@ -281,8 +274,7 @@ class TestWorkerBootstrapCodegen:
             "cfg = WebComPyBuildConfig(mod, dependencies=[])\n"
             "artifacts = resolve_build_artifacts(mod.app, cfg)\n"
             "assert mod.app._worker_registry is None\n"
-            "assert artifacts.worker_script_map is not None\n"
-            "assert list(artifacts.worker_script_map.keys()) == ['__webcompy_executor__']\n"
+            "assert not artifacts.worker_script_map\n"
             "assert 'webcompy.worker' not in sys.modules\n"
         )
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
@@ -395,18 +387,15 @@ class TestWorkerServingAndSSG:
         dist_dir = pkg_dir / "dist"
         assert dist_dir.is_dir()
         worker_dir = dist_dir / "_webcompy-worker"
-        assert worker_dir.is_dir()
-        worker_files = sorted(p.name for p in worker_dir.glob("*.py"))
-        assert len(worker_files) == 1
-        assert worker_files[0].startswith("_wc_executor-")
+        assert not worker_dir.exists() or list(worker_dir.glob("*.py")) == []
         index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
         from bs4 import BeautifulSoup
 
         soup = BeautifulSoup(index_html, "html.parser")
-        meta = soup.find("meta", attrs={"name": "webcompy-workers"})
-        assert meta is not None
-        assert json.loads(str(meta.get("content", ""))) == {
-            "__webcompy_executor__": f"/_webcompy-worker/{worker_files[0]}",
+        manifest_el = soup.find("script", attrs={"id": "wc-manifest", "type": "application/json"})
+        assert manifest_el is not None
+        assert json.loads(manifest_el.string or "")["workers"]["entries"] == {
+            "__webcompy_executor__": {"role": "executor"},
         }
 
 
@@ -429,16 +418,9 @@ class TestWorkerHtmlMetadata:
             wheel_filename="meta_pkg.zip",
         )
         assert 'name="webcompy-workers"' not in html_without
-
-        html_empty = render_app_html(
-            app_default,
-            app_package_name="meta_pkg",
-            dev_mode=False,
-            prerender=False,
-            wheel_filename="meta_pkg.zip",
-            worker_scripts={},
-        )
-        assert 'name="webcompy-workers"' not in html_empty
+        soup_wo = BeautifulSoup(html_without, "html.parser")
+        m_wo = json.loads(soup_wo.find("script", attrs={"id": "wc-manifest"}).string or "")
+        assert m_wo["workers"]["entries"] == {"__webcompy_executor__": {"role": "executor"}}
 
         app_sub = create_test_app(root_component=MetaRoot, base_url="/sub/")
         html_with = render_app_html(
@@ -450,13 +432,13 @@ class TestWorkerHtmlMetadata:
             worker_scripts={"zeta": "zeta-bbbb2222.py", "math": "math-aaaa1111.py"},
         )
         soup = BeautifulSoup(html_with, "html.parser")
-        head = soup.find("head")
-        assert head is not None
-        meta = head.find("meta", attrs={"name": "webcompy-workers"})
-        assert meta is not None
-        assert json.loads(str(meta.get("content", ""))) == {
-            "math": "/sub/_webcompy-worker/math-aaaa1111.py",
-            "zeta": "/sub/_webcompy-worker/zeta-bbbb2222.py",
+        assert soup.find("meta", attrs={"name": "webcompy-workers"}) is None
+        manifest_el = soup.find("script", attrs={"id": "wc-manifest", "type": "application/json"})
+        assert manifest_el is not None
+        assert json.loads(manifest_el.string or "")["workers"]["entries"] == {
+            "__webcompy_executor__": {"role": "executor"},
+            "math": {"role": "compute", "script_url": "/sub/_webcompy-worker/math-aaaa1111.py"},
+            "zeta": {"role": "compute", "script_url": "/sub/_webcompy-worker/zeta-bbbb2222.py"},
         }
 
     def test_create_asgi_app_forwards_worker_script_map_to_html(self, tmp_path: Path) -> None:
@@ -473,17 +455,17 @@ class TestWorkerHtmlMetadata:
         serving = create_asgi_app(app, config, mode="prod")
         assert serving.artifacts is not None and serving.artifacts.worker_script_map is not None
         expected_filename = serving.artifacts.worker_script_map["math"]
-        exec_filename = serving.artifacts.worker_script_map["__webcompy_executor__"]
 
         client = TestClient(serving.asgi)
         resp = client.get("/sub/")
         assert resp.status_code == 200
         soup = BeautifulSoup(resp.text, "html.parser")
-        meta = soup.find("meta", attrs={"name": "webcompy-workers"})
-        assert meta is not None
-        assert json.loads(str(meta.get("content", ""))) == {
-            "__webcompy_executor__": f"/sub/_webcompy-worker/{exec_filename}",
-            "math": f"/sub/_webcompy-worker/{expected_filename}",
+        assert soup.find("meta", attrs={"name": "webcompy-workers"}) is None
+        manifest_el = soup.find("script", attrs={"id": "wc-manifest", "type": "application/json"})
+        assert manifest_el is not None
+        assert json.loads(manifest_el.string or "")["workers"]["entries"] == {
+            "__webcompy_executor__": {"role": "executor"},
+            "math": {"role": "compute", "script_url": f"/sub/_webcompy-worker/{expected_filename}"},
         }
 
 
@@ -557,10 +539,9 @@ class TestPerWorkerDependencyBuildIsolation:
         config.dependencies = ["shared_dep"]
         config.workers = {"chart": WorkerBuildConfig(dependencies=["numpy", "shared_dep", "worker_helper", "solo_mod"])}
 
-        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        pyodide_ver = PYODIDE_VERSION
         lockfile = Lockfile(
             pyodide_version=pyodide_ver,
-            pyscript_version=PYSCRIPT_VERSION,
             pure_python_packages={
                 "shared_dep": PurePythonPackageEntry(version="1.0.0", source="explicit", in_pyodide_cdn=False),
             },
@@ -630,7 +611,7 @@ class TestPerWorkerDependencyBuildIsolation:
         config.serve_all_deps = True
         config.workers = {"chart": WorkerBuildConfig(dependencies=["numpy", "six"])}
 
-        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        pyodide_ver = PYODIDE_VERSION
         numpy_whl_name = "numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl"
         six_whl_name = "six-1.16.0-py2.py3-none-any.whl"
         fake_numpy_whl = tmp_path / numpy_whl_name
@@ -643,7 +624,6 @@ class TestPerWorkerDependencyBuildIsolation:
 
         lockfile = Lockfile(
             pyodide_version=pyodide_ver,
-            pyscript_version=PYSCRIPT_VERSION,
             workers={
                 "chart": WorkerLockEntry(
                     wasm_packages={
@@ -724,13 +704,12 @@ class TestPerWorkerDependencyBuildIsolation:
         config.wasm_serving = "local"
         config.workers = {"chart": WorkerBuildConfig(dependencies=["numpy", "worker_helper"])}
 
-        pyodide_ver = get_pyodide_version(PYSCRIPT_VERSION)
+        pyodide_ver = PYODIDE_VERSION
         numpy_whl_name = "numpy-2.0.0-cp314-cp314-pyodide_2026_0_wasm32.whl"
         fake_numpy_whl = tmp_path / numpy_whl_name
         fake_numpy_whl.write_bytes(b"fake-numpy-wheel")
         lockfile = Lockfile(
             pyodide_version=pyodide_ver,
-            pyscript_version=PYSCRIPT_VERSION,
             workers={
                 "chart": WorkerLockEntry(
                     wasm_packages={
@@ -1039,8 +1018,8 @@ class TestBuiltinExecutorEmission:
         tmp_path: Path,
     ) -> None:
         from webcompy_cli import prebuild_app
-        from webcompy_cli._workers import EXECUTOR_WORKER_SCRIPT_PREFIX
         from webcompy_server import load_prebuild_manifest
+        from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest
 
         pkg_dir, app, _ = _make_worker_project(
             tmp_path / "pyodide",
@@ -1054,17 +1033,21 @@ class TestBuiltinExecutorEmission:
 
         cache_assets = tmp_path / "rt_pyodide"
         (cache_assets / "pyodide").mkdir(parents=True)
-        core_js = cache_assets / "core.js"
-        core_css = cache_assets / "core.css"
         py_mjs = cache_assets / "pyodide" / "pyodide.mjs"
-        for f in (core_js, core_css, py_mjs):
+        py_asm = cache_assets / "pyodide" / "pyodide.asm.mjs"
+        py_wasm = cache_assets / "pyodide" / "pyodide.asm.wasm"
+        py_stdlib = cache_assets / "pyodide" / "python_stdlib.zip"
+        py_lock = cache_assets / "pyodide" / "pyodide-lock.json"
+        for f in (py_mjs, py_asm, py_wasm, py_stdlib, py_lock):
             f.write_text("export default {}", encoding="utf-8")
 
-        def _fake_download(_pv: str, _psv: str, _cd: Path, **_kwargs: Any):
+        def _fake_download(_pv: str, _cd: Path, **_kwargs: Any):
             return {
-                "core.js": (core_js, "0" * 64),
-                "core.css": (core_css, "1" * 64),
-                "pyodide/pyodide.mjs": (py_mjs, "2" * 64),
+                "pyodide/pyodide.mjs": (py_mjs, "0" * 64),
+                "pyodide/pyodide.asm.mjs": (py_asm, "1" * 64),
+                "pyodide/pyodide.asm.wasm": (py_wasm, "2" * 64),
+                "pyodide/python_stdlib.zip": (py_stdlib, "3" * 64),
+                "pyodide/pyodide-lock.json": (py_lock, "4" * 64),
             }
 
         mod_path = pkg_dir / "app.py"
@@ -1094,26 +1077,23 @@ class TestBuiltinExecutorEmission:
             patch("webcompy_cli._build.download_runtime_assets", side_effect=_fake_download),
         ):
             artifacts = resolve_build_artifacts(app, cfg)
-            assert artifacts.worker_script_map is not None and artifacts.worker_script_files is not None
-            exec_filename = artifacts.worker_script_map["__webcompy_executor__"]
-            assert exec_filename.startswith(EXECUTOR_WORKER_SCRIPT_PREFIX)
-            exec_source = artifacts.worker_script_files[exec_filename][0].decode("utf-8")
-            assert "./_wc_app" in exec_source and "./_wc_fw" in exec_source
+            assert not artifacts.worker_script_map
+            assert not artifacts.worker_script_files
 
             prebuild_app(app, cfg, output_dir=prebuilt_out, emit_python_path=emit_py, embed_resources=False)
 
         manifest = load_prebuild_manifest(prebuilt_out)
-        assert list(manifest.worker_scripts.keys()) == ["__webcompy_executor__"]
-        exec_file_out = prebuilt_out / "public" / "_webcompy-worker" / manifest.worker_scripts["__webcompy_executor__"]
-        assert exec_file_out.is_file()
+        assert manifest.worker_scripts == {}
+        assert manifest.pyodide_version == PYODIDE_VERSION
 
         emitted_spec = importlib.util.spec_from_file_location("emitted_split_pyodide", emit_py)
         assert emitted_spec is not None and emitted_spec.loader is not None
         emitted_mod = importlib.util.module_from_spec(emitted_spec)
         emitted_spec.loader.exec_module(emitted_mod)
-        assert dict(emitted_mod.PREBUILD.worker_scripts) == dict(manifest.worker_scripts)
+        assert dict(emitted_mod.PREBUILD.worker_scripts) == {}
 
         sw_text = (prebuilt_out / "public" / "sw.js").read_text(encoding="utf-8")
         cfg_line = next(line for line in sw_text.splitlines() if line.startswith("const CONFIG = "))
         sw_cfg = json.loads(cfg_line.removeprefix("const CONFIG = ").rstrip(";"))
-        assert f"_webcompy-worker/{manifest.worker_scripts['__webcompy_executor__']}" in sw_cfg["precache"]
+        for hashed in load_runtime_manifest().values():
+            assert f"{RUNTIME_URL_PREFIX}/{hashed}" in sw_cfg["precache"]

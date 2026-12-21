@@ -15,7 +15,7 @@ from webcompy_cli._pwa import (
     runtime_entry_urls,
 )
 from webcompy_cli.config import ManifestConfig, PWAConfig, RuntimeCachingRule
-from webcompy_server._html import PYSCRIPT_BASE_URL, PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_CDN_BASE_URL, PYODIDE_VERSION
 
 
 def _pwa(**kwargs) -> PWAConfig:
@@ -31,10 +31,11 @@ def _make_dist(tmp_path: Path) -> Path:
         "documents/foo/index.html": "<html></html>",
         "_webcompy-app-package/app-0+sha.deadbeef-py3-none-any.whl": "wheel",
         "_webcompy-ui/index.css": "css",
-        f"_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs": "runtime",
-        f"_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.asm.wasm": "runtimewasm",
-        f"_webcompy-assets/{PYSCRIPT_VERSION}/core.js": "core",
-        f"_webcompy-assets/{PYSCRIPT_VERSION}/core.css": "corecss",
+        f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs": "runtime",
+        f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.asm.wasm": "runtimewasm",
+        f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.asm.mjs": "runtimeasmmjs",
+        f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/python_stdlib.zip": "stdlib",
+        f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json": "{}",
         "_webcompy-assets/packages/numpy-1.0-py3-none-any.whl": "wasmwheel",
         "manifest.webmanifest": "{}",
         "sw.js": "old",
@@ -48,9 +49,10 @@ def _make_dist(tmp_path: Path) -> Path:
 
 RUNTIME_FILES = {
     "pyodide/pyodide.mjs": Path("pyodide.mjs"),
+    "pyodide/pyodide.asm.mjs": Path("pyodide.asm.mjs"),
     "pyodide/pyodide.asm.wasm": Path("pyodide.asm.wasm"),
-    "core.js": Path("core.js"),
-    "core.css": Path("core.css"),
+    "pyodide/python_stdlib.zip": Path("python_stdlib.zip"),
+    "pyodide/pyodide-lock.json": Path("pyodide-lock.json"),
 }
 
 
@@ -88,16 +90,15 @@ class TestBuildPrecacheEntries:
     def test_runtime_excluded_by_default(self, tmp_path):
         dist = _make_dist(tmp_path)
         entries = build_precache_entries(_pwa(), dist_dir=dist, runtime_asset_files=RUNTIME_FILES)
-        assert f"_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs" not in entries
-        assert f"_webcompy-assets/{PYSCRIPT_VERSION}/core.js" not in entries
-        assert f"_webcompy-assets/{PYSCRIPT_VERSION}/core.css" not in entries
+        assert f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs" not in entries
+        assert f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.asm.wasm" not in entries
 
     def test_runtime_opt_in_local_includes_and_warns(self, tmp_path, capsys):
         dist = _make_dist(tmp_path)
-        runtime_files = {rel: dist / "_webcompy-assets" / PYSCRIPT_VERSION / rel for rel in RUNTIME_FILES}
+        runtime_files = {rel: dist / "_webcompy-assets" / PYODIDE_VERSION / rel for rel in RUNTIME_FILES}
         entries = build_precache_entries(_pwa(precache_runtime=True), dist_dir=dist, runtime_asset_files=runtime_files)
-        assert f"_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs" in entries
-        assert f"_webcompy-assets/{PYSCRIPT_VERSION}/core.js" in entries
+        assert f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs" in entries
+        assert f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.asm.wasm" in entries
         err = capsys.readouterr().err
         assert "precache_runtime enabled" in err
         assert "MB" in err
@@ -111,7 +112,7 @@ class TestBuildPrecacheEntries:
             runtime_asset_files=None,
             cdn_runtime_urls=urls,
         )
-        assert f"{PYSCRIPT_BASE_URL}/core.js" in entries
+        assert f"{PYODIDE_CDN_BASE_URL}/pyodide.mjs" in entries
         assert "https://cdn.example/pyodide-lock.json" in entries
         err = capsys.readouterr().err
         assert "entry files" in err
@@ -142,6 +143,8 @@ class TestBuildPrecacheEntries:
     def test_runtime_entry_urls_lockfile_optional(self):
         without = runtime_entry_urls(None)
         with_lock = runtime_entry_urls("https://example/lock.json")
+        assert len(without) == 5
+        assert all(url.startswith(f"{PYODIDE_CDN_BASE_URL}/") for url in without)
         assert with_lock[-1] == "https://example/lock.json"
         assert without == with_lock[:-1]
 
@@ -159,16 +162,23 @@ class TestPrecacheEntriesForArtifacts:
 
     def test_local_runtime_not_included_without_opt_in(self, tmp_path):
         dist = _make_dist(tmp_path)
-        runtime_files = {rel: dist / "_webcompy-assets" / PYSCRIPT_VERSION / rel for rel in RUNTIME_FILES}
+        runtime_files = {rel: dist / "_webcompy-assets" / PYODIDE_VERSION / rel for rel in RUNTIME_FILES}
         artifacts = self._artifacts(runtime_asset_files=runtime_files)
         entries = precache_entries_for_artifacts(_pwa(), artifacts, dist_dir=dist)
-        assert f"_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs" not in entries
+        assert f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs" not in entries
 
-    def test_cdn_urls_only_when_opt_in(self, capsys):
+    def test_auto_includes_js_runtime_bundles_and_cdn_urls_only_when_opt_in(self, capsys):
+        from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest
+
+        expected_js = [f"{RUNTIME_URL_PREFIX}/{hashed}" for hashed in sorted(load_runtime_manifest().values())]
+        assert len(expected_js) == 3
+
         artifacts = self._artifacts(runtime_asset_files=None, lockfile_url="https://cdn/lock.json")
         plain = precache_entries_for_artifacts(_pwa(), artifacts)
-        assert plain == []
+        assert plain == expected_js
         opted = precache_entries_for_artifacts(_pwa(precache_runtime=True), artifacts)
+        for js_entry in expected_js:
+            assert js_entry in opted
         assert "https://cdn/lock.json" in opted
         assert "not guaranteed" in capsys.readouterr().err
 
@@ -402,9 +412,12 @@ class TestServerServiceWorkerServing:
         assert response.status_code == 200
 
     @pytest.mark.asyncio
-    async def test_server_precache_empty_without_runtime_opt_in(self, tmp_path):
+    async def test_server_precache_contains_only_js_runtime_without_runtime_opt_in(self, tmp_path):
         import httpx
 
+        from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest
+
+        expected_js = [f"{RUNTIME_URL_PREFIX}/{hashed}" for hashed in sorted(load_runtime_manifest().values())]
         app = _make_app()
         build_config = _make_build_config(tmp_path, _pwa())
         serving = _create_serving(app, build_config)
@@ -412,7 +425,7 @@ class TestServerServiceWorkerServing:
             response = await client.get(f"/{SW_FILENAME}")
         config_line = response.text.splitlines()[0]
         config = json.loads(config_line.split(" = ", 1)[1].rstrip(";"))
-        assert config["precache"] == []
+        assert config["precache"] == expected_js
 
     @pytest.mark.asyncio
     async def test_disabled_returns_404(self, tmp_path):

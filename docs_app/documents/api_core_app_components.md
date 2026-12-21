@@ -774,14 +774,18 @@ Return the JSON-RPC procedure registry of this application.
 **`run`** (method)
 
 ```python
-def run(self) -> None
+def run(self, selector: str | None = None) -> None
 ```
 
 Mount and render the application in the browser.
 
+**Args:**
+
+- `selector`: Optional CSS selector overriding `config.selector` for the mount root element.
+
 **Raises:**
 
-- `WebComPyException`: When called outside a browser (PyScript) environment.
+- `WebComPyException`: When called outside a browser main-thread environment.
 
 **`scoped_styles`** (property)
 
@@ -2020,12 +2024,32 @@ Error raised for invalid plugin configuration or lifecycle failures.
 ### ENVIRONMENT
 
 ```python
-ENVIRONMENT: Final[Literal['pyscript', 'other']] = _get_environment()
+ENVIRONMENT: Final[Literal['browser-main', 'browser-worker', 'server']] = _detect_environment()
 ```
 
 Key: `webcompy.utils._environment:ENVIRONMENT` · Exports: `from webcompy.utils import ENVIRONMENT`
 
-Active runtime marker, `"pyscript"` on the PyScript browser main thread and `"other"` elsewhere.
+Active runtime environment: `"browser-main"`, `"browser-worker"`, or `"server"`.
+
+### IS_BROWSER
+
+```python
+IS_BROWSER: Final[bool] = ENVIRONMENT in ('browser-main', 'browser-worker')
+```
+
+Key: `webcompy.utils._environment:IS_BROWSER` · Exports: `from webcompy.utils import IS_BROWSER`
+
+Whether the active Python runtime runs inside a browser (main thread or Web Worker).
+
+### IS_BROWSER_MAIN
+
+```python
+IS_BROWSER_MAIN: Final[bool] = ENVIRONMENT == 'browser-main'
+```
+
+Key: `webcompy.utils._environment:IS_BROWSER_MAIN` · Exports: `from webcompy.utils import IS_BROWSER_MAIN`
+
+Whether the active Python runtime runs on the browser main thread with DOM access.
 
 ### IS_EMSCRIPTEN
 
@@ -2065,19 +2089,29 @@ Return whether execution is inside a live interactive client context.
 
 Resolves live-client mode using strict precedence:
 
-1. An explicit `ContextVar` binding set by an active `RenderContext` or `TestRenderer`. 2. `ENVIRONMENT == "pyscript"` on the PyScript browser main thread. 3. A stack-restored fallback registered by an active, undisposed live-client `RenderContext` for callbacks that drop `ContextVar` bindings across the FFI boundary.
+1. An explicit `ContextVar` binding set by an active `RenderContext` or `TestRenderer`. 2. `IS_BROWSER_MAIN` on the browser main thread. 3. A stack-restored fallback registered by an active, undisposed live-client `RenderContext` for callbacks that drop `ContextVar` bindings across the FFI boundary.
 
 **Returns:** `True` when driving a live interactive client session, `False` during SSR, SSG, headless test renders, or compute Web Workers.
+
+### IS_SERVER
+
+```python
+IS_SERVER: Final[bool] = ENVIRONMENT == 'server'
+```
+
+Key: `webcompy.utils._environment:IS_SERVER` · Exports: `from webcompy.utils import IS_SERVER`
+
+Whether the active Python runtime runs on a server (CPython or non-browser Emscripten).
 
 ### IS_WORKER
 
 ```python
-IS_WORKER: Final[bool] = _is_worker()
+IS_WORKER: Final[bool] = ENVIRONMENT == 'browser-worker'
 ```
 
 Key: `webcompy.utils._environment:IS_WORKER` · Exports: `from webcompy.utils import IS_WORKER`
 
-Whether the active Python runtime executes inside a PyScript Web Worker.
+Whether the active Python runtime executes inside a browser Web Worker.
 
 ### kebab_to_pascal
 

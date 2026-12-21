@@ -114,16 +114,21 @@ def test_browser_storage_port_requires_pyscript_environment() -> None:
 
 
 def test_browser_storage_port_crud_and_shared_listener_lifecycle(monkeypatch) -> None:
+    import sys
+    from types import ModuleType
+
     local = _FakeWebStorageArea({"theme": '"dark"'})
     session = _FakeWebStorageArea({"tab": '"1"'})
     win = _FakeWindow(local, session)
-    ffi = SimpleNamespace(
-        is_none=lambda v: v is None,
-        create_proxy=lambda fn: _FakeProxy(fn),
-    )
-    fake_browser = SimpleNamespace(window=win, pyscript=SimpleNamespace(ffi=ffi))
+    pyodide_mod = ModuleType("pyodide")
+    ffi_mod = ModuleType("pyodide.ffi")
+    ffi_mod.is_none = lambda v: v is None  # type: ignore[attr-defined]
+    ffi_mod.create_proxy = lambda fn: _FakeProxy(fn)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
+    monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
+    fake_browser = SimpleNamespace(window=win, pyodide=SimpleNamespace(ffi=ffi_mod))
 
-    monkeypatch.setattr(browser_storage_mod, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(browser_storage_mod, "IS_BROWSER_MAIN", True)
     monkeypatch.setattr(browser_storage_mod, "_raw_browser", fake_browser)
 
     port = BrowserStoragePort()

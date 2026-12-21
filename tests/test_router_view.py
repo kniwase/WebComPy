@@ -582,7 +582,7 @@ class TestRouterViewInFlightNavigation:
         with TestRenderer.render(ChromeRoot, parent_scope=scope) as result:
             scheduler = _LiveTaskScheduler()
             result._scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
-            monkeypatch.setattr("webcompy.aio._aio.ENVIRONMENT", "pyscript")
+            monkeypatch.setattr("webcompy.aio._aio.IS_BROWSER_MAIN", True)
 
             chrome_div = result._parent_node.childNodes[0].childNodes[0]
             outer_view = result._instance._children[0]._children[1]

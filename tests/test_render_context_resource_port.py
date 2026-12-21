@@ -101,7 +101,7 @@ class TestBrowserResourcePortWiring:
         from webcompy_testing import FakeDOMNode
 
         monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
-        monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "node")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", False)
 
         meta = FakeDOMNode("meta")
         meta.setAttribute("name", "webcompy-resource-version")

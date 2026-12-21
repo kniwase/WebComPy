@@ -125,7 +125,6 @@ class _FakeModule:
 def _make_lockfile():
     return Lockfile(
         pyodide_version="0.24.0",
-        pyscript_version="2024.1.1",
         wasm_packages={
             "numpy": WasmPackageEntry(
                 version="2.2.5", file_name="numpy-2.2.5-cp312-cp312/emscripten_3_1_58_wasm32.whl"
@@ -173,7 +172,7 @@ class TestExportRequirements:
         assert lines[1] == ""
 
     def test_empty_lockfile(self, tmp_path):
-        lockfile = Lockfile(pyodide_version="0.24.0", pyscript_version="2024.1.1")
+        lockfile = Lockfile(pyodide_version="0.24.0")
         path = tmp_path / "requirements.txt"
         export_requirements(lockfile, path)
         content = path.read_text(encoding="utf-8")
@@ -613,7 +612,6 @@ class TestWorkerLockfileSyncAndCommands:
 
         return Lockfile(
             pyodide_version="314.0.3",
-            pyscript_version="2026.7.3",
             pure_python_packages={
                 "click": PurePythonPackageEntry(version="8.1.7", source="explicit", in_pyodide_cdn=False),
             },
@@ -701,10 +699,10 @@ class TestWorkerLockfileSyncAndCommands:
         )
         captured: dict[str, object] = {}
 
-        def fake_resolve_lockfile(deps, pyscript_ver, lock_path, modules_dir, **kwargs):
+        def fake_resolve_lockfile(deps, pyodide_ver, lock_path, modules_dir, **kwargs):
             captured["deps"] = deps
             captured["worker_deps"] = kwargs.get("worker_dependencies")
-            return Lockfile(pyodide_version="314.0.3", pyscript_version=pyscript_ver), [], []
+            return Lockfile(pyodide_version=pyodide_ver), [], []
 
         with (
             patch("webcompy_cli._lock.get_params", return_value=("lock", {})),
@@ -1004,7 +1002,6 @@ class TestWorkerExternalPackageDependenciesAndSync:
 
         lockfile = Lockfile(
             pyodide_version="314.0.3",
-            pyscript_version="2026.7.3",
             workers={
                 "chart": WorkerLockEntry(
                     wasm_packages={

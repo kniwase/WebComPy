@@ -59,6 +59,13 @@ def _abs_url(url: str, origin: str) -> str:
     return f"{origin}{url}" if url.startswith("/") and not url.startswith("//") else url
 
 
+def _interpreter_to_index_url(value: str) -> str:
+    stripped = value.strip()
+    if stripped.endswith("pyodide.mjs"):
+        stripped = stripped[: -len("pyodide.mjs")]
+    return stripped if not stripped or stripped.endswith("/") else f"{stripped}/"
+
+
 def _read_base_worker_config(js_browser: Any) -> dict[str, Any]:
     py_script = _query_selector(js_browser, 'script[type="py"][config]')
     if py_script is None:
@@ -115,7 +122,7 @@ def _normalize_config_layer(
         raise WebComPyException(f"{prefix}config must be a mapping.")
     normalized: dict[str, Any] = {}
     for key, value in raw.items():
-        if key in ("interpreter", "lockFileURL", "version"):
+        if key in ("interpreter", "index_url", "lockFileURL", "lockfile_url", "version"):
             if value is None:
                 normalized[key] = None
             elif isinstance(value, str):
@@ -144,12 +151,13 @@ def _normalize_config_layer(
             elif isinstance(value, Mapping):
                 norm_js: dict[str, Any] = {}
                 for sub_key, sub_val in value.items():
+                    norm_key = _abs_url(str(sub_key), origin)
                     if sub_val is None:
-                        norm_js[str(sub_key)] = None
+                        norm_js[norm_key] = None
                     elif isinstance(sub_val, Mapping):
-                        norm_js[str(sub_key)] = {_abs_url(str(src), origin): mod for src, mod in sub_val.items()}
+                        norm_js[norm_key] = {_abs_url(str(src), origin): mod for src, mod in sub_val.items()}
                     else:
-                        norm_js[str(sub_key)] = sub_val
+                        norm_js[norm_key] = sub_val
                 normalized[key] = norm_js
             else:
                 raise WebComPyException(f"{prefix}config field 'js_modules' must be a mapping.")
@@ -256,7 +264,8 @@ def _teardown_worker_resources(py_worker: Any, port1: Any, proxies: list[Any]) -
         port1.onmessage = None
         port1.onmessageerror = None
     with contextlib.suppress(Exception):
-        py_worker.onerror = None
+        js_worker = getattr(py_worker, "worker", py_worker)
+        js_worker.onerror = None
     with contextlib.suppress(Exception):
         port1.close()
     with contextlib.suppress(Exception):
@@ -583,6 +592,17 @@ class BrowserWorkerPort(WorkerPort):
                 layers.append(worker.config)
             if layers:
                 merged_cfg = _merge_config_layers(layers, origin, worker_name=worker.name)
+                if "index_url" not in merged_cfg:
+                    interp = merged_cfg.get("interpreter")
+                    if isinstance(interp, str) and interp.strip():
+                        merged_cfg["index_url"] = _interpreter_to_index_url(interp)
+                lockfile_cleared: bool | None = None
+                for layer in layers:
+                    if "lockfile_url" in layer or "lockFileURL" in layer:
+                        raw_lock = layer["lockfile_url"] if "lockfile_url" in layer else layer["lockFileURL"]
+                        lockfile_cleared = raw_lock is None
+                if lockfile_cleared:
+                    merged_cfg["lockfile_url"] = None
                 spawn_opts["config"] = merged_cfg
         else:
             iso_cfg = _normalize_worker_config(
@@ -591,8 +611,14 @@ class BrowserWorkerPort(WorkerPort):
                 inherit_config=False,
                 worker_name=worker.name,
             )
+            iso_interp = iso_cfg.get("interpreter")
             iso_pyodide: dict[str, Any] = {
-                "index_url": iso_cfg.get("interpreter") or self._read_page_index_url(),
+                "index_url": iso_cfg.get("index_url")
+                or (
+                    _interpreter_to_index_url(iso_interp)
+                    if isinstance(iso_interp, str) and iso_interp.strip()
+                    else self._read_page_index_url()
+                ),
             }
             if iso_cfg.get("lockFileURL"):
                 iso_pyodide["lockfile_url"] = iso_cfg["lockFileURL"]

@@ -2105,9 +2105,9 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
 
 Key: `webcompy.worker._runtime:run_worker` · Exports: `from webcompy import run_worker`, `from webcompy.worker import run_worker`
 
-Bind `worker` to the active PyScript Web Worker `MessageChannel` loop.
+Bind `worker` to the active browser Web Worker `MessageChannel` loop.
 
-Must be invoked inside a PyScript Web Worker runtime (`IS_WORKER == True`). Installs the initialization handler on `polyscript.xworker.onmessage`, accepts the main control `MessagePort` and peer-to-peer `MessagePort` attachments, configures the worker's dependency injection scope and peer client pool, signals readiness, and dispatches all incoming frames to `worker`.
+Must be invoked inside a browser Web Worker runtime (`IS_WORKER == True`). When booted by WebComPy's TypeScript worker host (`globalThis.__webcompy_worker_host__`), attaches directly to its `controlPort` and posts `{"type": "__webcompy_ready__"}`. Otherwise falls back to listening on `polyscript.xworker.onmessage` for legacy `"wc_init"` handshakes.
 
 **Args:**
 
@@ -2118,7 +2118,7 @@ Must be invoked inside a PyScript Web Worker runtime (`IS_WORKER == True`). Inst
 
 **Raises:**
 
-- `WebComPyException`: If called outside a PyScript Web Worker environment.
+- `WebComPyException`: If called outside a browser Web Worker environment.
 - `TypeError`: If `parent_scope` is neither `None` nor a `DIScope`.
 
 ### use_worker

@@ -45,7 +45,9 @@ def test_framework_ui_css_link_uses_base_url() -> None:
     assert 'href="/myapp/_webcompy-ui/index.css"' in html_str
 
 
-def test_framework_ui_css_link_is_loaded_before_core_css() -> None:
+def test_framework_ui_css_link_is_loaded_before_runtime_main() -> None:
+    from webcompy_server._runtime_assets import runtime_asset_url
+
     app = _make_app()
     html_str = _generate_html(
         app,
@@ -56,10 +58,11 @@ def test_framework_ui_css_link_is_loaded_before_core_css() -> None:
         runtime_serving="cdn",
     )
     framework_idx = html_str.find("/_webcompy-ui/index.css")
-    core_idx = html_str.find("core.css")
+    main_idx = html_str.find(runtime_asset_url("/", "main.js"))
     assert framework_idx != -1
-    assert core_idx != -1
-    assert framework_idx < core_idx, "Framework UI CSS must be loaded before core.css"
+    assert main_idx != -1
+    assert "core.css" not in html_str
+    assert framework_idx < main_idx, "Framework UI CSS must be loaded before runtime main.js"
 
 
 def test_framework_ui_link_is_in_head() -> None:
@@ -119,10 +122,14 @@ def test_scoped_styles_appear_after_index_css_link() -> None:
     assert rx_pos != -1, "Reactive scoped style element must be present"
     assert link_pos < cid_pos, "Scoped styles must be emitted after the index.css layer-order declaration"
     assert link_pos < rx_pos, "Reactive scoped styles must be emitted after the index.css layer-order declaration"
-    assert html_str.find('data-webcompy-cid="') < html_str.find("core.css"), (
-        "Scoped styles must be emitted before core.css"
+    from webcompy_server._runtime_assets import runtime_asset_url
+
+    main_src = runtime_asset_url("/", "main.js")
+    assert "core.css" not in html_str
+    assert html_str.find('data-webcompy-cid="') < html_str.find(main_src), (
+        "Scoped styles must be emitted before runtime main.js"
     )
-    assert rx_pos < html_str.find("core.css"), "Reactive scoped styles must be emitted before core.css"
+    assert rx_pos < html_str.find(main_src), "Reactive scoped styles must be emitted before runtime main.js"
 
 
 def test_scoped_styles_follow_index_css_link_with_escapable_base_url() -> None:

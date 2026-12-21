@@ -26,7 +26,7 @@ from webcompy_cli.config import StaticRoute as CliStaticRoute
 from webcompy_cli.config import WebComPyBuildConfig
 from webcompy_server import PREBUILD_MANIFEST_FILENAME, PREBUILD_SCHEMA_VERSION
 from webcompy_server import StaticRoute as ServerStaticRoute
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
 
 
 def _make_package_module(root: Path, pkg_name: str = "demo_pkg") -> tuple[Path, Any, WebComPyApp]:
@@ -139,7 +139,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         manifest = {
             "schema_version": PREBUILD_SCHEMA_VERSION,
             "webcompy_version": importlib.metadata.version("webcompy"),
-            "pyscript_version": PYSCRIPT_VERSION,
+            "pyodide_version": PYODIDE_VERSION,
             "app_package_name": pkg_name,
             "app_version": "0.1.0",
             "base_url": "/",
@@ -249,7 +249,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         manifest = {
             "schema_version": PREBUILD_SCHEMA_VERSION,
             "webcompy_version": importlib.metadata.version("webcompy"),
-            "pyscript_version": PYSCRIPT_VERSION,
+            "pyodide_version": PYODIDE_VERSION,
             "app_package_name": "demo_pkg",
             "app_version": "0.1.0",
             "base_url": "/sub/",
@@ -316,9 +316,13 @@ class TestCreateAsgiAppPrebuiltDelegation:
 
         assert r_html.status_code == 200
         soup = BeautifulSoup(r_html.text, "html.parser")
-        meta = soup.find("meta", attrs={"name": "webcompy-workers"})
-        assert meta is not None
-        assert json.loads(str(meta.get("content", ""))) == {"math": "/sub/_webcompy-worker/math-1234abcd.py"}
+        manifest_el = soup.find("script", attrs={"id": "wc-manifest", "type": "application/json"})
+        assert manifest_el is not None
+        manifest_data = json.loads(manifest_el.string or "")
+        assert manifest_data["workers"]["entries"]["math"] == {
+            "role": "compute",
+            "script_url": "/sub/_webcompy-worker/math-1234abcd.py",
+        }
 
         for resp in (r_worker_prefixed, r_worker_root):
             assert resp.status_code == 200
@@ -335,7 +339,6 @@ class TestCreateAsgiAppPrebuiltDelegation:
 
         from webcompy.app import WebComPyAppConfig
         from webcompy_server import create_prebuilt_asgi_app
-        from webcompy_server._html import PYSCRIPT_VERSION
         from webcompy_server._prebuild import PREBUILD_MANIFEST_FILENAME, PREBUILD_SCHEMA_VERSION
 
         prebuilt_dir = tmp_path / ".webcompy-build"
@@ -360,7 +363,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         manifest = {
             "schema_version": PREBUILD_SCHEMA_VERSION,
             "webcompy_version": importlib.metadata.version("webcompy"),
-            "pyscript_version": PYSCRIPT_VERSION,
+            "pyodide_version": PYODIDE_VERSION,
             "app_package_name": "sub_app",
             "app_version": "0.0.1",
             "base_url": "/sub/",
@@ -420,21 +423,23 @@ class TestCreateAsgiAppPrebuiltDelegation:
         assert r_wasm.status_code == 200
 
         soup = BeautifulSoup(r_html.text, "html.parser")
-        py_script = soup.find("script", attrs={"type": "py"})
-        assert py_script is not None
-        py_cfg = json.loads(str(py_script.get("config", "")))
+        manifest_el = soup.find("script", attrs={"id": "wc-manifest", "type": "application/json"})
+        assert manifest_el is not None
+        manifest_data = json.loads(manifest_el.string or "")
+        py_cfg = manifest_data["pyodide"]
         assert "packages" not in py_cfg
-        assert "lockFileURL" not in py_cfg
+        assert "lockfile_url" not in py_cfg
         preload_hrefs = [str(el.get("href", "")) for el in soup.find_all("link", attrs={"rel": "preload"})]
         assert not any(worker_zip in href for href in preload_hrefs)
 
-        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
-        assert meta is not None
-        assert json.loads(str(meta.get("content", ""))) == {
-            "math": {
+        assert soup.find("meta", attrs={"name": "webcompy-worker-configs"}) is None
+        assert manifest_data["workers"]["entries"]["math"] == {
+            "role": "compute",
+            "script_url": "/sub/_webcompy-worker/math-1234abcd.py",
+            "config": {
                 "packages": [f"/sub/_webcompy-assets/packages/{numpy_whl}"],
-                "lockFileURL": "https://cdn.example/pyodide-lock.json",
-                "files": {f"/sub/_webcompy-app-package/{worker_zip}": "./_wc_worker_deps/*"},
+                "lockfile_url": "https://cdn.example/pyodide-lock.json",
+                "files": {f"/sub/_webcompy-app-package/{worker_zip}": "./_wc_worker_deps"},
             },
         }
 
@@ -458,7 +463,6 @@ class TestCreateAsgiAppPrebuiltDelegation:
 
         from webcompy.app import WebComPyAppConfig
         from webcompy_server import create_prebuilt_asgi_app
-        from webcompy_server._html import PYSCRIPT_VERSION
         from webcompy_server._prebuild import PREBUILD_MANIFEST_FILENAME, PREBUILD_SCHEMA_VERSION
 
         prebuilt_dir = tmp_path / ".webcompy-build"
@@ -482,7 +486,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         manifest = {
             "schema_version": PREBUILD_SCHEMA_VERSION,
             "webcompy_version": importlib.metadata.version("webcompy"),
-            "pyscript_version": PYSCRIPT_VERSION,
+            "pyodide_version": PYODIDE_VERSION,
             "app_package_name": "parity_app",
             "app_version": "0.0.1",
             "base_url": "/",
@@ -536,12 +540,11 @@ class TestCreateAsgiAppPrebuiltDelegation:
 
         assert r_html.status_code == 200
         soup = BeautifulSoup(r_html.text, "html.parser")
-        py_script = soup.find("script", attrs={"type": "py"})
-        assert py_script is not None
-        py_cfg = json.loads(str(py_script.get("config", "")))
-        assert ("lockFileURL" in py_cfg) is expect_main_lockfile
+        manifest_el = soup.find("script", attrs={"id": "wc-manifest", "type": "application/json"})
+        assert manifest_el is not None
+        manifest_data = json.loads(manifest_el.string or "")
+        py_cfg = manifest_data["pyodide"]
+        assert ("lockfile_url" in py_cfg) is expect_main_lockfile
 
-        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
-        assert meta is not None
-        math_cfg = json.loads(str(meta.get("content", "")))["math"]
-        assert ("lockFileURL" in math_cfg) is expect_worker_lockfile
+        math_cfg = manifest_data["workers"]["entries"]["math"]["config"]
+        assert ("lockfile_url" in math_cfg) is expect_worker_lockfile

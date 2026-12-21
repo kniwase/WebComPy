@@ -11,7 +11,7 @@ from webcompy.ports._browser._async_scheduler import BrowserAsyncSchedulerPort
 
 @pytest.fixture
 def browser_scheduler(monkeypatch):
-    monkeypatch.setattr(_browser_module, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(_browser_module, "IS_BROWSER_MAIN", True)
     return BrowserAsyncSchedulerPort()
 
 
@@ -41,10 +41,10 @@ class TestBrowserAsyncSchedulerPortAwaitPending:
 
 class TestBrowserAsyncSchedulerPortEnvGuard:
     def test_construct_in_pyscript_env_succeeds(self, monkeypatch):
-        monkeypatch.setattr(_browser_module, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(_browser_module, "IS_BROWSER_MAIN", True)
         BrowserAsyncSchedulerPort()
 
     def test_construct_outside_pyscript_raises(self, monkeypatch):
-        monkeypatch.setattr(_browser_module, "ENVIRONMENT", "server")
+        monkeypatch.setattr(_browser_module, "IS_BROWSER_MAIN", False)
         with pytest.raises(WebComPyException):
             BrowserAsyncSchedulerPort()

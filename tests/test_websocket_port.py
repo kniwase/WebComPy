@@ -165,10 +165,10 @@ def test_browser_websocket_port_closes_native_socket_when_listener_setup_fails(m
     ws = _FakeWebSocket()
     ffi = _FakeFfi()
     fake_browser = SimpleNamespace(
-        pyscript=SimpleNamespace(ffi=ffi),
+        pyodide=SimpleNamespace(ffi=ffi),
         window=SimpleNamespace(WebSocket=type("WS", (), {"new": staticmethod(lambda *args: ws)})),
     )
-    monkeypatch.setattr(ws_mod, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(ws_mod, "ENVIRONMENT", "browser-main")
     monkeypatch.setattr(ws_mod, "_raw_browser", fake_browser)
 
     port = BrowserWebSocketPort()
@@ -233,10 +233,10 @@ def test_browser_websocket_connection_close_removes_listeners_and_destroys_proxi
     ws = _FakeWebSocket()
     ffi = _FakeFfi()
     fake_browser = SimpleNamespace(
-        pyscript=SimpleNamespace(ffi=ffi),
+        pyodide=SimpleNamespace(ffi=ffi),
         window=SimpleNamespace(WebSocket=type("WS", (), {"new": staticmethod(lambda *args: ws)})),
     )
-    monkeypatch.setattr(ws_mod, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(ws_mod, "ENVIRONMENT", "browser-main")
     monkeypatch.setattr(ws_mod, "_raw_browser", fake_browser)
 
     port = BrowserWebSocketPort()

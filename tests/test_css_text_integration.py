@@ -20,8 +20,8 @@ from webcompy_testing import TestRenderer
 
 @pytest.fixture(autouse=True)
 def _patch_environment(monkeypatch):
-    monkeypatch.setattr("webcompy.utils.ENVIRONMENT", "pyscript")
-    monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
     monkeypatch.setattr("webcompy.ports._browser._resource.is_live_client", lambda: True)
 
 

@@ -9,8 +9,8 @@ EXPIRES = datetime(2024, 1, 1, tzinfo=UTC)
 
 
 def _make_port(fake_browser, monkeypatch):
-    monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
-    monkeypatch.setattr("webcompy.ports._browser._cookie.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    monkeypatch.setattr("webcompy.ports._browser._cookie.IS_BROWSER_MAIN", True)
     monkeypatch.setattr(_cookie_module, "_raw_browser", fake_browser)
     return BrowserCookiePort()
 

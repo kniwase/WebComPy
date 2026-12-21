@@ -30,10 +30,15 @@ function mergeConfigIntoPyodide(
   base: PyodideConfig,
   config: Record<string, unknown>,
 ): PyodideConfig {
+  const rawIndexUrl = config["index_url"];
   const rawPackages = config["packages"];
   const rawFiles = config["files"];
-  const rawLockfile = config["lockfile_url"] ?? config["lockFileURL"];
+  const hasLockfileKey = "lockfile_url" in config || "lockFileURL" in config;
+  const rawLockfile = "lockfile_url" in config ? config["lockfile_url"] : config["lockFileURL"];
   const rawJsModules = config["js_modules"];
+
+  const indexUrl =
+    typeof rawIndexUrl === "string" && rawIndexUrl.length > 0 ? rawIndexUrl : base.index_url;
 
   let packages: readonly string[] | undefined = base.packages;
   if (Array.isArray(rawPackages)) {
@@ -59,7 +64,13 @@ function mergeConfigIntoPyodide(
     files = mergedFiles;
   }
 
-  const lockfileUrl = typeof rawLockfile === "string" ? rawLockfile : base.lockfile_url;
+  const lockfileUrl = hasLockfileKey
+    ? rawLockfile === null
+      ? undefined
+      : typeof rawLockfile === "string"
+        ? rawLockfile
+        : base.lockfile_url
+    : base.lockfile_url;
 
   let jsModules: Readonly<Record<string, string>> | undefined = base.js_modules;
   if (isRecord(rawJsModules)) {
@@ -75,7 +86,7 @@ function mergeConfigIntoPyodide(
   }
 
   return {
-    index_url: base.index_url,
+    index_url: indexUrl,
     ...(lockfileUrl !== undefined ? { lockfile_url: lockfileUrl } : {}),
     ...(packages !== undefined && packages.length > 0 ? { packages } : {}),
     ...(files !== undefined && Object.keys(files).length > 0 ? { files } : {}),

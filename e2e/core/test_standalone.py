@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 
 import pytest
 
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
+from webcompy_server._runtime_assets import load_runtime_manifest
 
 pytestmark = [
     pytest.mark.e2e,
@@ -66,23 +66,21 @@ def test_standalone_static_no_cdn_urls(standalone_dist):
 
 def test_standalone_static_has_local_interpreter(standalone_dist):
     html_content = (standalone_dist / "index.html").read_text(encoding="utf-8")
-    assert f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs" in html_content
+    assert f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/" in html_content
 
 
 def test_standalone_static_has_local_lockfile_url(standalone_dist):
     html_content = (standalone_dist / "index.html").read_text(encoding="utf-8")
-    assert f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json" in html_content
+    assert f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json" in html_content
 
 
 def test_standalone_static_runtime_assets_exist(standalone_dist):
-    version_dir = standalone_dist / "_webcompy-assets" / PYSCRIPT_VERSION
-    core_js = version_dir / "core.js"
-    assert core_js.exists()
-    assert (version_dir / "core.css").exists()
-    assert not (standalone_dist / "_webcompy-assets" / "core.js").exists()
-    imported_chunks = re.findall(r'from\s*["\']\./([^"\']+\.js)["\']', core_js.read_text(encoding="utf-8"))
-    assert imported_chunks
-    for chunk in imported_chunks:
-        assert (version_dir / chunk).exists()
-    assert (version_dir / "pyodide" / "pyodide.mjs").exists()
-    assert (version_dir / "pyodide" / "pyodide.asm.mjs").exists()
+    version_dir = standalone_dist / "_webcompy-assets" / PYODIDE_VERSION
+    assert not (version_dir / "core.js").exists()
+    assert not (version_dir / "core.css").exists()
+    pyodide_dir = version_dir / "pyodide"
+    for name in ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"):
+        assert (pyodide_dir / name).exists(), f"Missing {name}"
+    runtime_dir = standalone_dist / "_webcompy-runtime"
+    for hashed in load_runtime_manifest().values():
+        assert (runtime_dir / hashed).exists(), f"Missing JS runtime bundle {hashed}"

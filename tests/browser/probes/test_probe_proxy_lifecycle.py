@@ -1,6 +1,6 @@
 """``create_proxy`` / ``destroy`` lifecycle contracts.
 
-Contract: proxies created via ``pyscript.ffi.create_proxy`` remain callable
+Contract: proxies created via ``pyodide.ffi.create_proxy`` remain callable
 across await points, and ``destroy()`` detaches the proxy from the JS side.
 The exact behavior of a second ``destroy()`` call is codified as observed on
 the pinned runtime.
@@ -10,7 +10,7 @@ import asyncio
 
 
 def _ffi():
-    from pyscript import ffi
+    from pyodide import ffi
 
     return ffi
 

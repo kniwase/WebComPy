@@ -342,17 +342,17 @@ class TestResourceEndpointDisabled:
 class TestRuntimeAssetEndpoint:
     def _setup(self, tmp_path: Path, *, mode: str):
         pkg, _app_module, build_config = _setup_app_in_pkg(tmp_path, {})
-        runtime_dir = pkg / ".webcompy_modules" / "runtime-assets" / "current"
+        runtime_dir = pkg / ".webcompy_modules" / "runtime-assets" / "current" / "pyodide"
         runtime_dir.mkdir(parents=True)
-        core_js = runtime_dir / "core.js"
-        core_js.write_text("export const ok = true;\n", encoding="utf-8")
+        pyodide_mjs = runtime_dir / "pyodide.mjs"
+        pyodide_mjs.write_text("export const ok = true;\n", encoding="utf-8")
 
         artifacts = BuildArtifacts(
             app_version="test-version",
             wheel_filename="test.whl",
             app_package_files={"test.whl": (b"x", "application/zip")},
             runtime_serving="local",
-            runtime_asset_files={"core.js": core_js},
+            runtime_asset_files={"pyodide/pyodide.mjs": pyodide_mjs},
             dev_mode=(mode == "dev"),
         )
 
@@ -368,7 +368,7 @@ class TestRuntimeAssetEndpoint:
     @pytest.mark.asyncio
     async def test_prod_mode_serves_versioned_runtime_with_immutable_cache(self, tmp_path: Path) -> None:
         from webcompy_cli._server import create_asgi_app
-        from webcompy_server._html import PYSCRIPT_VERSION
+        from webcompy_server._html import PYODIDE_VERSION
 
         app, build_config, artifacts = self._setup(tmp_path, mode="prod")
         with (
@@ -378,9 +378,9 @@ class TestRuntimeAssetEndpoint:
             serving = create_asgi_app(app, build_config, mode="prod")
             transport = httpx.ASGITransport(app=serving.asgi)
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                ok_res = await client.get(f"/_webcompy-assets/{PYSCRIPT_VERSION}/core.js")
-                unversioned_res = await client.get("/_webcompy-assets/core.js")
-                mismatched_res = await client.get("/_webcompy-assets/2026.3.1/core.js")
+                ok_res = await client.get(f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs")
+                unversioned_res = await client.get("/_webcompy-assets/pyodide/pyodide.mjs")
+                mismatched_res = await client.get("/_webcompy-assets/0.29.3/pyodide/pyodide.mjs")
 
         assert ok_res.status_code == 200
         assert ok_res.headers.get("cache-control") == "public, max-age=31536000, immutable"
@@ -391,7 +391,7 @@ class TestRuntimeAssetEndpoint:
     @pytest.mark.asyncio
     async def test_dev_mode_serves_versioned_runtime_with_revalidate_cache(self, tmp_path: Path) -> None:
         from webcompy_cli._server import create_asgi_app
-        from webcompy_server._html import PYSCRIPT_VERSION
+        from webcompy_server._html import PYODIDE_VERSION
 
         app, build_config, artifacts = self._setup(tmp_path, mode="dev")
         with (
@@ -401,7 +401,7 @@ class TestRuntimeAssetEndpoint:
             serving = create_asgi_app(app, build_config, mode="dev")
             transport = httpx.ASGITransport(app=serving.asgi)
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                ok_res = await client.get(f"/_webcompy-assets/{PYSCRIPT_VERSION}/core.js")
+                ok_res = await client.get(f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs")
 
         assert ok_res.status_code == 200
         assert ok_res.headers.get("cache-control") == "max-age=86400, must-revalidate"

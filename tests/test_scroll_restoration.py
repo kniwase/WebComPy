@@ -69,7 +69,7 @@ class TestBrowserHistoryPortPopHook:
         state: object | None = None,
     ) -> tuple[FakeBrowserModule, BrowserHistoryPort]:
         fake = FakeBrowserModule()
-        monkeypatch.setattr("webcompy.ports._browser._history.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         monkeypatch.setattr(_raw, "browser", fake)
         fake.window.location.pathname = pathname
         fake.window.location.hash = hash_val

@@ -34,7 +34,7 @@ from webcompy_server import (
     StaticRoute,
     create_prebuilt_asgi_app,
 )
-from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_server._html import PYODIDE_VERSION, get_runtime_asset_prefix
 
 
 @dataclass
@@ -46,7 +46,7 @@ def _make_manifest_dict(**overrides: Any) -> dict[str, Any]:
     data: dict[str, Any] = {
         "schema_version": PREBUILD_SCHEMA_VERSION,
         "webcompy_version": importlib.metadata.version("webcompy"),
-        "pyscript_version": PYSCRIPT_VERSION,
+        "pyodide_version": PYODIDE_VERSION,
         "app_package_name": "my_app",
         "app_version": "0.1.0",
         "base_url": "/",
@@ -163,7 +163,7 @@ class TestCreatePrebuiltAsgiAppInputModes:
 class TestPrebuiltAssetAndStaticRoutes:
     @pytest.mark.asyncio
     async def test_asset_cache_headers_pwa_and_static_map(self, tmp_path: Path) -> None:
-        runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
+        runtime_prefix = get_runtime_asset_prefix(PYODIDE_VERSION)
         prebuilt_dir = _write_prebuilt_tree(
             tmp_path / "prebuilt",
             manifest_overrides={

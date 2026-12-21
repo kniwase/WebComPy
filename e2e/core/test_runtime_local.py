@@ -12,7 +12,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 
 import pytest
 
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
 
 pytestmark = [
     pytest.mark.e2e,
@@ -180,12 +180,12 @@ def test_runtime_local_html_uses_local_assets(runtime_local_server, page):
     page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
     page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
 
-    script_src = page.evaluate("""() => {
-        const s = document.querySelector('script[src*="core.js"]');
-        return s ? s.getAttribute('src') : null;
+    index_url = page.evaluate("""() => {
+        const el = document.getElementById('wc-manifest');
+        return el ? JSON.parse(el.textContent).pyodide.index_url : null;
     }""")
-    assert script_src is not None
-    assert f"/_webcompy-assets/{PYSCRIPT_VERSION}/core.js" in script_src
+    assert index_url is not None
+    assert f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/" in index_url
 
 
 def test_runtime_local_no_cdn_requests(runtime_local_server, page):
@@ -213,10 +213,147 @@ def test_runtime_local_static_no_cdn_urls(runtime_local_static_site):
 
 def test_runtime_local_static_assets_exist(runtime_local_static_site):
     dist_dir = runtime_local_static_site
-    version_dir = dist_dir / "_webcompy-assets" / PYSCRIPT_VERSION
-    assert (version_dir / "core.js").exists()
-    assert (version_dir / "core.css").exists()
-    assert not (dist_dir / "_webcompy-assets" / "core.js").exists()
+    version_dir = dist_dir / "_webcompy-assets" / PYODIDE_VERSION
+    assert not (version_dir / "core.js").exists()
+    assert not (version_dir / "core.css").exists()
     assert (version_dir / "pyodide" / "pyodide.mjs").exists()
     assert (version_dir / "pyodide" / "pyodide.asm.mjs").exists()
+    assert (version_dir / "pyodide" / "pyodide.asm.wasm").exists()
+    assert (version_dir / "pyodide" / "python_stdlib.zip").exists()
     assert (version_dir / "pyodide" / "pyodide-lock.json").exists()
+
+
+class _StrictCspHandler(_QuietHandler):
+    def end_headers(self):
+        self.send_header(
+            "Content-Security-Policy",
+            "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'",
+        )
+        super().end_headers()
+
+
+@pytest.fixture(scope="module")
+def strict_csp_static_server(runtime_local_static_site):
+    dist_dir = runtime_local_static_site
+    handler_class = partial(_StrictCspHandler, directory=str(dist_dir))
+    server = HTTPServer(("127.0.0.1", 0), handler_class)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base_url = f"http://127.0.0.1:{port}/"
+    for _ in range(30):
+        try:
+            urllib.request.urlopen(base_url, timeout=2)
+            break
+        except Exception:
+            time.sleep(0.5)
+    yield base_url
+    server.shutdown()
+
+
+def test_strict_csp_static_site_mounts_without_violations(strict_csp_static_server, page):
+    console_errors: list[str] = []
+    page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page.on("pageerror", lambda err: console_errors.append(str(err)))
+    page.add_init_script("""
+        window.__csp_violations = [];
+        document.addEventListener('securitypolicyviolation', (e) => {
+            window.__csp_violations.push({
+                violatedDirective: e.violatedDirective,
+                blockedURI: e.blockedURI,
+                sourceFile: e.sourceFile,
+            });
+        });
+    """)
+
+    page.goto(strict_csp_static_server)
+    page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120_000)
+    page.wait_for_selector("#webcompy-app:not([hidden])", timeout=120_000)
+
+    violations = page.evaluate("() => window.__csp_violations")
+    assert violations == [], f"CSP violations detected: {violations}"
+    assert console_errors == [], f"Console errors under Strict CSP: {console_errors}"
+
+    script_audit = page.evaluate("""() => {
+        const scripts = Array.from(document.querySelectorAll('script'));
+        return {
+            pyScripts: scripts.filter(s => s.getAttribute('type') === 'py').length,
+            inlineExecutable: scripts.filter(s => {
+                if (s.src) return false;
+                const t = (s.getAttribute('type') || '').trim().toLowerCase();
+                return t === '' || t === 'text/javascript' || t === 'application/javascript' || t === 'module';
+            }).length,
+        };
+    }""")
+    assert script_audit == {"pyScripts": 0, "inlineExecutable": 0}
+
+
+def test_plain_pyscript_script_type_py_smoke(runtime_local_static_site, runtime_local_static_server, page):
+    import html
+    import json
+    import re
+
+    dist_dir = runtime_local_static_site
+    index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
+    match = re.search(r'<script[^>]*id="wc-manifest"[^>]*>(.*?)</script>', index_html, re.DOTALL)
+    assert match is not None, "#wc-manifest missing in generated static index.html"
+    manifest = json.loads(html.unescape(match.group(1)))
+    pyodide_cfg = manifest.get("pyodide", {})
+
+    raw_packages = pyodide_cfg.get("packages", [])
+    raw_files = pyodide_cfg.get("files", {})
+    smoke_cfg: dict[str, object] = {}
+    fw_packages = [p for p in raw_packages if isinstance(p, str) and "webcompy" in p]
+    if fw_packages:
+        smoke_cfg["packages"] = fw_packages
+    fw_files = {
+        src: (f"{dst}/*" if isinstance(dst, str) and not dst.endswith("/*") else dst)
+        for src, dst in raw_files.items()
+        if isinstance(src, str) and "webcompy" in src and isinstance(dst, str)
+    }
+    if fw_files:
+        smoke_cfg["files"] = fw_files
+
+    smoke_html = f"""<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Plain PyScript Smoke</title>
+  <script type="module" src="https://pyscript.net/releases/2026.7.3/core.js"></script>
+</head>
+<body>
+  <div id="smoke-app"></div>
+  <script type="py" config='{json.dumps(smoke_cfg)}'>
+import sys
+for _p in ("./_wc_fw", "_wc_fw"):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import webcompy
+from webcompy import WebComPyApp, define_component
+from webcompy.elements import html
+from webcompy.utils import ENVIRONMENT
+
+@define_component()
+def SmokeRoot(_):
+    return html.DIV({{"id": "smoke-ok"}}, f"env={{ENVIRONMENT}}")
+
+app = WebComPyApp(root_component=SmokeRoot)
+app.run("#smoke-app")
+  </script>
+</body>
+</html>
+"""
+    smoke_path = dist_dir / "_pyscript_smoke.html"
+    smoke_path.write_text(smoke_html, encoding="utf-8")
+    console_errors: list[str] = []
+    page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page.on("pageerror", lambda err: console_errors.append(str(err)))
+    try:
+        page.goto(f"{runtime_local_static_server}_pyscript_smoke.html")
+        page.wait_for_selector("#smoke-ok", timeout=120_000)
+        assert page.text_content("#smoke-ok") == "env=browser-main"
+        assert console_errors == [], f"Plain PyScript smoke console errors: {console_errors}"
+    finally:
+        smoke_path.unlink(missing_ok=True)
+

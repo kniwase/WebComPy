@@ -1,10 +1,11 @@
 """Non-COI direct worker-to-worker MessageChannel P2P transfer probe contracts.
 
-Verifies on the pinned PyScript runtime (without Cross-Origin Isolation) that two
-``PyWorker`` instances receive transferred ``MessageChannel`` ports via per-worker
-control ports, exchange bidirectional zero-copy ``ArrayBuffer`` payloads directly
-peer-to-peer (detaching the sender buffer with ``byteLength == 0``), route zero
-payload frames through the main control ports after handoff, and tear down cleanly.
+Verifies on the pinned Pyodide runtime (without Cross-Origin Isolation) that two
+workers spawned via ``WorkerHost`` receive transferred ``MessageChannel`` ports
+via per-worker control ports, exchange bidirectional zero-copy ``ArrayBuffer``
+payloads directly peer-to-peer (detaching the sender buffer with
+``byteLength == 0``), route zero payload frames through the main control ports
+after handoff, and tear down cleanly.
 """
 
 from __future__ import annotations
@@ -15,26 +16,26 @@ import json
 from typing import Any
 
 
-def _build_worker_config(js_mod: Any) -> dict[str, Any]:
-    py_script = js_mod.document.querySelector('script[type="py"][config]')
-    raw_cfg = json.loads(py_script.getAttribute("config"))
+def _build_worker_pyodide_config(js_mod: Any) -> dict[str, Any]:
+    manifest_el = js_mod.document.getElementById("wc-manifest")
+    manifest = json.loads(manifest_el.textContent)
+    raw_cfg = manifest.get("pyodide", {})
     origin = str(js_mod.location.origin).rstrip("/")
 
     def _abs_url(url: str) -> str:
         return f"{origin}{url}" if url.startswith("/") else url
 
-    return {
-        "sync_main_only": True,
-        "experimental_create_proxy": "auto",
-        "interpreter": _abs_url(raw_cfg["interpreter"]),
-        "lockFileURL": _abs_url(raw_cfg["lockFileURL"]),
+    cfg: dict[str, Any] = {
+        "index_url": _abs_url(raw_cfg["index_url"]),
     }
+    if raw_cfg.get("lockfile_url"):
+        cfg["lockfile_url"] = _abs_url(raw_cfg["lockfile_url"])
+    return cfg
 
 
 async def test_probe_worker_peer_message_channel_non_coi_zero_copy(app: Any) -> None:
     import js
-    from pyodide.ffi import to_js
-    from pyscript import PyWorker, ffi
+    from pyodide.ffi import create_proxy, to_js
 
     assert not bool(getattr(js, "crossOriginIsolated", False)), (
         "Expected non-COI test harness environment (crossOriginIsolated == False)"
@@ -43,11 +44,10 @@ async def test_probe_worker_peer_message_channel_non_coi_zero_copy(app: Any) -> 
     worker_a_src = """
 import json
 import js
-from polyscript import xworker
 from pyodide.ffi import create_proxy, to_js
 
 _proxies = []
-_ctrl_port = None
+_ctrl_port = js.__webcompy_worker_host__.controlPort
 _p2p_port = None
 _sender_detached = False
 
@@ -90,33 +90,20 @@ def _on_ctrl_message(event):
     port.postMessage(msg, to_js([ab]))
     _sender_detached = int(ab.byteLength) == 0
 
-def _on_init(event):
-    global _ctrl_port
-    data = event.data
-    if str(getattr(data, "type", "")) != "wc_init":
-        return
-    if not event.ports or int(event.ports.length) < 1:
-        return
-    _ctrl_port = event.ports[0]
-    ctrl_cb = create_proxy(_on_ctrl_message)
-    _proxies.append(ctrl_cb)
-    _ctrl_port.onmessage = ctrl_cb
-    _ctrl_port.start()
-    _send_ctrl({"type": "ready"})
-
-_init_cb = create_proxy(_on_init)
-_proxies.append(_init_cb)
-xworker.onmessage = _init_cb
+ctrl_cb = create_proxy(_on_ctrl_message)
+_proxies.append(ctrl_cb)
+_ctrl_port.onmessage = ctrl_cb
+_ctrl_port.start()
+_ctrl_port.postMessage(to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries))
 """
 
     worker_b_src = """
 import json
 import js
-from polyscript import xworker
 from pyodide.ffi import create_proxy, to_js
 
 _proxies = []
-_ctrl_port = None
+_ctrl_port = js.__webcompy_worker_host__.controlPort
 _p2p_port = None
 
 def _send_ctrl(payload):
@@ -157,65 +144,59 @@ def _on_ctrl_message(event):
     port.onmessage = p2p_cb
     port.start()
 
-def _on_init(event):
-    global _ctrl_port
-    data = event.data
-    if str(getattr(data, "type", "")) != "wc_init":
-        return
-    if not event.ports or int(event.ports.length) < 1:
-        return
-    _ctrl_port = event.ports[0]
-    ctrl_cb = create_proxy(_on_ctrl_message)
-    _proxies.append(ctrl_cb)
-    _ctrl_port.onmessage = ctrl_cb
-    _ctrl_port.start()
-    _send_ctrl({"type": "ready"})
-
-_init_cb = create_proxy(_on_init)
-_proxies.append(_init_cb)
-xworker.onmessage = _init_cb
+ctrl_cb = create_proxy(_on_ctrl_message)
+_proxies.append(ctrl_cb)
+_ctrl_port.onmessage = ctrl_cb
+_ctrl_port.start()
+_ctrl_port.postMessage(to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries))
 """
 
-    worker_cfg = _build_worker_config(js)
-    cfg_js = to_js(worker_cfg, dict_converter=js.Object.fromEntries)
+    worker_host = js.globalThis.__webcompy_host__.workerHost
+    worker_cfg = _build_worker_pyodide_config(js)
     blob_a = js.Blob.new([worker_a_src], to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries))
     blob_b = js.Blob.new([worker_b_src], to_js({"type": "text/python"}, dict_converter=js.Object.fromEntries))
     url_a = str(js.URL.createObjectURL(blob_a))
     url_b = str(js.URL.createObjectURL(blob_b))
 
     proxies: list[Any] = []
-    worker_a: Any = None
-    worker_b: Any = None
-    ctrl_a = js.MessageChannel.new()
-    ctrl_b = js.MessageChannel.new()
+    handle_a: Any = None
+    handle_b: Any = None
     try:
-        worker_a = PyWorker(url_a, type="pyodide", config=cfg_js)
-        worker_b = PyWorker(url_b, type="pyodide", config=cfg_js)
+        handle_a, handle_b = await asyncio.wait_for(
+            asyncio.gather(
+                worker_host.spawn(
+                    to_js(
+                        {"name": "peer-probe-a", "role": "compute", "script_url": url_a, "pyodide": worker_cfg},
+                        dict_converter=js.Object.fromEntries,
+                    )
+                ),
+                worker_host.spawn(
+                    to_js(
+                        {"name": "peer-probe-b", "role": "compute", "script_url": url_b, "pyodide": worker_cfg},
+                        dict_converter=js.Object.fromEntries,
+                    )
+                ),
+            ),
+            timeout=30.0,
+        )
 
         loop = asyncio.get_running_loop()
-        ready_a: asyncio.Future[None] = loop.create_future()
-        ready_b: asyncio.Future[None] = loop.create_future()
         done_a: asyncio.Future[dict[str, Any]] = loop.create_future()
         done_b: asyncio.Future[dict[str, Any]] = loop.create_future()
         main_frames: list[dict[str, Any]] = []
         worker_errors: list[str] = []
 
-        def _make_on_ctrl(
-            tag: str,
-            ready_fut: asyncio.Future[None],
-            done_fut: asyncio.Future[dict[str, Any]],
-        ) -> Any:
+        def _make_on_ctrl(tag: str, done_fut: asyncio.Future[dict[str, Any]]) -> Any:
             def _handler(event: Any) -> None:
-                raw = str(event.data)
+                raw = event.data
+                if not isinstance(raw, str):
+                    return
                 parsed = json.loads(raw)
                 main_frames.append({"worker": tag, **parsed})
-                msg_type = parsed.get("type")
-                if msg_type == "ready" and not ready_fut.done():
-                    ready_fut.set_result(None)
-                elif msg_type in {"a_done", "b_done"} and not done_fut.done():
+                if parsed.get("type") in {"a_done", "b_done"} and not done_fut.done():
                     done_fut.set_result(parsed)
 
-            proxy = ffi.create_proxy(_handler)
+            proxy = create_proxy(_handler)
             proxies.append(proxy)
             return proxy
 
@@ -224,36 +205,23 @@ xworker.onmessage = _init_cb
                 err = getattr(event, "error", None)
                 worker_errors.append(f"{tag}:{err if err is not None else event}")
 
-            proxy = ffi.create_proxy(_err)
+            proxy = create_proxy(_err)
             proxies.append(proxy)
             return proxy
 
-        worker_a.onerror = _make_on_err("a")
-        worker_b.onerror = _make_on_err("b")
-        ctrl_a.port1.onmessage = _make_on_ctrl("a", ready_a, done_a)
-        ctrl_b.port1.onmessage = _make_on_ctrl("b", ready_b, done_b)
-        ctrl_a.port1.start()
-        ctrl_b.port1.start()
-
-        await asyncio.wait_for(worker_a.ready, timeout=30.0)
-        await asyncio.wait_for(worker_b.ready, timeout=30.0)
-
-        worker_a.postMessage(
-            to_js({"type": "wc_init"}, dict_converter=js.Object.fromEntries),
-            to_js([ctrl_a.port2]),
-        )
-        worker_b.postMessage(
-            to_js({"type": "wc_init"}, dict_converter=js.Object.fromEntries),
-            to_js([ctrl_b.port2]),
-        )
-        await asyncio.wait_for(asyncio.gather(ready_a, ready_b), timeout=30.0)
+        handle_a.worker.onerror = _make_on_err("a")
+        handle_b.worker.onerror = _make_on_err("b")
+        handle_a.port.onmessage = _make_on_ctrl("a", done_a)
+        handle_b.port.onmessage = _make_on_ctrl("b", done_b)
+        handle_a.port.start()
+        handle_b.port.start()
 
         p2p = js.MessageChannel.new()
-        ctrl_b.port1.postMessage(
+        handle_b.port.postMessage(
             to_js({"type": "wc_peer_attach"}, dict_converter=js.Object.fromEntries),
             to_js([p2p.port2]),
         )
-        ctrl_a.port1.postMessage(
+        handle_a.port.postMessage(
             to_js({"type": "wc_peer_attach"}, dict_converter=js.Object.fromEntries),
             to_js([p2p.port1]),
         )
@@ -266,18 +234,17 @@ xworker.onmessage = _init_cb
         assert res_b["reply_detached"] is True
 
         main_types = {frame.get("type") for frame in main_frames}
-        assert main_types == {"ready", "a_done", "b_done"}
+        assert main_types == {"a_done", "b_done"}
         assert not any(frame.get("kind") in {"ping", "pong"} for frame in main_frames)
     finally:
-        for port in (ctrl_a.port1, ctrl_b.port1):
-            with contextlib.suppress(Exception):
-                port.onmessage = None
-                port.close()
-        for w in (worker_a, worker_b):
-            if w is not None:
+        for h in (handle_a, handle_b):
+            if h is not None:
                 with contextlib.suppress(Exception):
-                    w.onerror = None
-                    w.terminate()
+                    h.port.onmessage = None
+                    h.port.close()
+                with contextlib.suppress(Exception):
+                    h.worker.onerror = None
+                    h.terminate()
         for proxy in proxies:
             with contextlib.suppress(Exception):
                 proxy.destroy()

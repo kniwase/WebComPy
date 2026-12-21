@@ -65,8 +65,8 @@ class TestReadWriteHelpers:
             pass
 
         fake = FakeStorage()
-        monkeypatch.setattr(storage_composable, "ENVIRONMENT", "pyscript")
-        monkeypatch.setattr(storage_composable, "_pyscript_ffi_is_none", lambda raw: isinstance(raw, NullProxy))
+        monkeypatch.setattr(storage_composable, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable, "_js_ffi_is_none", lambda raw: isinstance(raw, NullProxy))
 
         def getitem(key):
             return NullProxy() if key not in fake._data else fake._data[key]
@@ -78,8 +78,8 @@ class TestReadWriteHelpers:
     def test_is_missing_helpers(self, monkeypatch):
         assert storage_composable._is_missing(None) is True
         assert storage_composable._is_missing("x") is False
-        monkeypatch.setattr(storage_composable, "ENVIRONMENT", "pyscript")
-        monkeypatch.setattr(storage_composable, "_pyscript_ffi_is_none", lambda raw: raw == "jsnull")
+        monkeypatch.setattr(storage_composable, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable, "_js_ffi_is_none", lambda raw: raw == "jsnull")
         assert storage_composable._is_missing("jsnull") is True
         assert storage_composable._is_missing("x") is False
 
@@ -172,8 +172,8 @@ class TestServerPath:
 
 class TestBrowserPath:
     def _patch(self, monkeypatch, fake, *, session: bool = False):
-        monkeypatch.setattr(storage_composable, "ENVIRONMENT", "pyscript")
-        monkeypatch.setattr(storage_composable, "_pyscript_ffi_is_none", lambda raw: False)
+        monkeypatch.setattr(storage_composable, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable, "_js_ffi_is_none", lambda raw: False)
         monkeypatch.setattr(
             storage_composable,
             "_session_storage" if session else "_local_storage",

@@ -1,11 +1,11 @@
-"""Lazy ``_PyScriptBrowserModule`` delegation and live ``window`` globals contract.
+"""Lazy ``_PyodideBrowserModule`` delegation and live ``window`` globals contract.
 
-Contract codified as observed in real PyScript:
+Contract codified as observed in direct Pyodide:
 
-- ``webcompy.ports._browser._pyscript.browser`` exposes ``pyscript``,
-  ``pyodide``, and live ``js``/``window`` properties via ``__getattr__``
-  without populating ``window`` attributes eagerly in ``__init__`` or
-  caching mutable globals inside ``browser.__dict__``.
+- ``webcompy.ports._browser._ffi.browser`` exposes ``pyodide``, ``ffi``, and
+  live ``js``/``window`` properties via ``__getattr__`` without populating
+  ``window`` attributes eagerly in ``__init__`` or caching mutable globals
+  inside ``browser.__dict__``.
 - Late-attached or overwritten ``window`` properties are observable on the
   next ``getattr(browser, name)`` lookup and appear in ``dir(browser)``.
 - Private underscore-prefixed lookups and missing globals raise
@@ -16,10 +16,10 @@ from __future__ import annotations
 
 
 def test_lazy_browser_proxy_exposes_core_globals_without_caching_window_attrs(app) -> None:
-    from webcompy.ports._browser._pyscript import browser
+    from webcompy.ports._browser._ffi import browser
 
-    assert "pyscript" in browser.__dict__
     assert "pyodide" in browser.__dict__
+    assert "ffi" in browser.__dict__
     assert "document" not in browser.__dict__
     assert "window" not in browser.__dict__
 
@@ -32,7 +32,7 @@ def test_lazy_browser_proxy_exposes_core_globals_without_caching_window_attrs(ap
 def test_lazy_browser_proxy_tracks_late_attached_and_updated_window_globals(app) -> None:
     import js
 
-    from webcompy.ports._browser._pyscript import browser
+    from webcompy.ports._browser._ffi import browser
 
     prop = "wcProbeLateGlobal"
     js.Reflect.deleteProperty(js.window, prop)
@@ -51,12 +51,12 @@ def test_lazy_browser_proxy_tracks_late_attached_and_updated_window_globals(app)
 
 
 def test_lazy_browser_proxy_dir_and_missing_attributes(app) -> None:
-    from webcompy.ports._browser._pyscript import browser
+    from webcompy.ports._browser._ffi import browser
 
     names = dir(browser)
     assert "document" in names
-    assert "pyscript" in names
     assert "pyodide" in names
+    assert "ffi" in names
 
     try:
         _ = browser._private_attribute_must_fail

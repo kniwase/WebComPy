@@ -137,7 +137,7 @@ class TestHydrationWindowClose:
         )
         from webcompy_testing import FakeAsyncSchedulerPort
 
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         scope = DIScope()
         scope.provide(DOM_PORT_KEY, MagicMock(query_selector=lambda *a, **k: None))
