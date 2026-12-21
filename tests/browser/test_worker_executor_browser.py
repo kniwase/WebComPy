@@ -1,4 +1,4 @@
-"""End-to-end dual-mode PyScript browser tests for WorkerPoolExecutor and use_worker_executor.
+"""End-to-end PyScript browser tests for WorkerPoolExecutor and use_worker_executor.
 
 Top-level imports stay strictly CPython-importable and avoid browser/test-only
 modules (``js``, ``pyodide``, ``pytest``, ``webcompy_testing``) so the same module

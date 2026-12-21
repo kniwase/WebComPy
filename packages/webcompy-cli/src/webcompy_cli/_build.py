@@ -658,11 +658,11 @@ def resolve_build_artifacts(
     worker_package_dirs = (
         {name: (layout.pkg_name, layout.pkg_dir) for name, layout in worker_layouts.items()} if worker_layouts else None
     )
-    app_worker_uses_files_zip = app_wheel_filename.endswith(".zip") and not pyodide_package_names
+    worker_uses_files_zip = app_wheel_filename.endswith(".zip") and not pyodide_package_names
     worker_script_files, worker_script_map = resolve_worker_scripts(
         app,
         app_package_path=build_config.app_package_path,
-        use_files_zip=app_worker_uses_files_zip,
+        use_files_zip=worker_uses_files_zip,
         extra_wheel_filenames=extra_wheel_filenames,
         worker_dep_archives=worker_dep_archives or None,
         worker_package_dirs=worker_package_dirs,

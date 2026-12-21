@@ -422,8 +422,11 @@ class PrebuildManifest:
             Immutable ``PrebuildManifest`` instance.
 
         Raises:
-            WebComPyException: If ``schema_version`` is unsupported or any
-                manifest field has an invalid type or value.
+            WebComPyException: If ``schema_version`` is unsupported, any
+                manifest field has an invalid type or value, or retired hybrid
+                runtime metadata (non-``"pyodide"`` ``runtime_mode`` or
+                non-empty ``mpy_wheel_filename`` / ``app_worker_script``) is
+                present.
 
         """
         if not isinstance(data, Mapping):
@@ -452,6 +455,20 @@ class PrebuildManifest:
         prerender_mode = _require_str(data, "prerender_mode")
         if prerender_mode not in _VALID_PRERENDER_MODES:
             raise WebComPyException(f"Invalid prebuild manifest: unsupported prerender_mode={prerender_mode!r}")
+
+        raw_runtime_mode = data.get("runtime_mode")
+        if raw_runtime_mode is not None and raw_runtime_mode != "pyodide":
+            raise WebComPyException(
+                f"Invalid prebuild manifest: unsupported runtime_mode={raw_runtime_mode!r}. "
+                "Rebuild prebuild artifacts for the main-thread Pyodide runtime."
+            )
+        for retired_key in ("mpy_wheel_filename", "app_worker_script"):
+            raw_retired = data.get(retired_key)
+            if raw_retired not in (None, ""):
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: unsupported legacy hybrid field {retired_key!r}. "
+                    "Rebuild prebuild artifacts for the main-thread Pyodide runtime."
+                )
 
         raw_static_routes = data.get("static_routes", [])
         if isinstance(raw_static_routes, (str, bytes)) or not isinstance(raw_static_routes, (list, tuple)):
