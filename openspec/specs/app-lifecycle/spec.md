@@ -72,7 +72,7 @@ In the browser (PyScript) environment, `app.run(selector)` SHALL mount and rende
 - **WHEN** a developer calls `app.run("#nonexistent")` and no element matches
 - **THEN** a `WebComPyException` SHALL be raised indicating the mount point was not found
 
-### MODIFIED: SSR/SSG render path skips hydration
+### Requirement: SSR/SSG render path skips hydration
 `AppDocumentRoot._render()` SHALL NOT call `child._hydrate_node()` when running in a non-`pyscript` environment. The existing `if self._app and self._app._hydrate and not self.__hydrated:` guard SHALL evaluate `False` in non-pyscript environments because `app._hydrate` is forced to `False` in `WebComPyApp.__init__`. The subsequent `for child in self._children: await child._render()` loop SHALL be the sole render path server-side, and its `await` chain SHALL complete before the caller of `generate_html` proceeds.
 
 #### Scenario: SSG output contains routed page content

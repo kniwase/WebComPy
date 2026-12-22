@@ -6,7 +6,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 
 ## Requirements
 
-### MODIFIED: webcompy.testing package shall provide FakeDOMNode
+### Requirement: webcompy.testing package shall provide FakeDOMNode
 
 `FakeDOMNode` SHALL extend `VirtualDOMNode` (from `webcompy_server.ports`, formerly `webcompy.ports._server._virtual_dom`). It SHALL inherit all `DOMNode` Protocol methods — tree operations (`appendChild`, `removeChild`, `insertBefore`, `replaceChild`, `remove`), attribute operations (`setAttribute`, `getAttribute`, `removeAttribute`, `hasAttribute`, `getAttributeNames`), event operations (`addEventListener`, `removeEventListener`, `dispatchEvent(VirtualDOMEvent)`), and properties (`childNodes`, `parentNode`, `nodeName`, `nodeType`, `textContent`, `__webcompy_node__`). It SHALL add: `textContent_write_count` and `setAttribute_count` counter increments on mutation, `__webcompy_prerendered_node__ = False`, and a `__setattr__` guard for attribute proxying.
 
@@ -26,7 +26,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **AND** `node.dispatchEvent(VirtualDOMEvent("click"))` is called
 - **THEN** the handler SHALL be invoked with the event (propagation inherited from `VirtualDOMNode.dispatchEvent`)
 
-### ADDED: FakeDOMNode.splitText SHALL follow the DOM Text.splitText contract with UTF-16 offsets
+### Requirement: FakeDOMNode.splitText SHALL follow the DOM Text.splitText contract with UTF-16 offsets
 
 `FakeDOMNode.splitText(offset)` SHALL split the receiver's text at the given offset interpreted as UTF-16 code units (the browser `Text.splitText` contract), truncating the receiver to the first `offset` code units, creating a new `FakeDOMNode("#text", ...)` holding the tail, inserting it into the parent's `childNodes` immediately after the receiver (appending when the receiver is last), and returning the new node. Splitting inside a surrogate pair SHALL produce lone-surrogate halves, mirroring browser behavior. `splitText` on a non-text node SHALL raise `TypeError`; an `offset` outside `[0, utf16_length]` SHALL raise `IndexError`.
 
@@ -42,7 +42,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **WHEN** `splitText` is called on an element node, or with an offset outside the text length
 - **THEN** `TypeError` (element node) or `IndexError` (offset) SHALL be raised
 
-### MODIFIED: webcompy.testing package shall provide fake port implementations
+### Requirement: webcompy.testing package shall provide fake port implementations
 
 `FakeBrowserDOMPort` SHALL be a subclass of `ServerDOMPort` (from `webcompy_server.ports._dom`, formerly `webcompy.ports._server._dom`). It SHALL override `create_element()` to return `FakeDOMNode` instances instead of `VirtualDOMNode`. It SHALL override `create_text_node()` to return a text `FakeDOMNode`. It SHALL maintain an internal document tree consisting of `<html>`, `<head>`, and `<body>` `FakeDOMNode` instances. The `query_selector()` and `get_element_by_id()` methods SHALL search this internal tree instead of returning `None`. It SHALL inherit `create_event()`, `set_title()`, and `render_html()` from `ServerDOMPort`, and SHALL override `add_document_event_listener()` to record the handler per event type in an instance-local registry (no module-level state) and return an idempotent cleanup that removes exactly that handler, exposing a `dispatch_document_event(event_type, event)` helper that invokes the recorded handlers for the event type (snapshotting the list so handlers removed during dispatch are not invoked). The internal document tree SHALL preserve mutations across method calls within the same instance — appending elements to the tree SHALL be visible to subsequent `query_selector` and `get_element_by_id` calls. `FakeBrowserHostPort` SHALL implement `HostPort` with `schedule_macro_task()` calling `callback()` synchronously and `create_js_global_getter()` returning a callable that returns `None`. Its `add_window_event_listener(event_type, handler)` SHALL record the handler per event type in an instance-local registry (no module-level state) and return an idempotent cleanup that removes exactly that handler, exposing a `dispatch_window_event(event_type, event)` helper that invokes the recorded handlers for the event type (snapshotting the list so handlers removed during dispatch are not invoked). The no-op behavior of `ServerHostPort.add_window_event_listener` and `ServerDOMPort.add_document_event_listener` SHALL remain unchanged. `FakeBrowserFFIPort` SHALL implement `FFIPort` with all 5 abstract methods: `create_proxy` (returns `MagicMock` wrapping the original), `destroy_proxy`, `is_none`, `to_js`, `assign`. `FakeFetchPort` SHALL implement `FetchPort` with `fetch()` that matches registered responses by `(method, url)` key. It SHALL accept an optional `responses` constructor parameter — a `dict` mapping `(method, url)` tuples to `Response` objects. When `fetch(method, url, *, headers, body)` is called, it SHALL look up `(method, url)` in the responses dict and return the matching `Response`. If no match is found, it SHALL raise `KeyError` with a message listing available keys.
 
@@ -113,7 +113,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **WHEN** `ServerHostPort().add_window_event_listener(...)` or `ServerDOMPort().add_document_event_listener(...)` is called
 - **THEN** a no-op cleanup SHALL be returned and no handler SHALL be recorded
 
-### MODIFIED: webcompy.testing package shall provide format_html for canonical HTML comparison
+### Requirement: webcompy.testing package shall provide format_html for canonical HTML comparison
 
 `format_html(html: str) -> str` SHALL normalize HTML strings via `beautifulsoup4` parsing and re-serialization, producing a canonical form for reliable string comparison in tests. It SHALL be used by `TestRendererResult.to_html(pretty=True)`.
 
@@ -121,7 +121,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **WHEN** two equivalent HTML strings with different whitespace or attribute order are passed to `format_html()`
 - **THEN** the outputs SHALL be identical
 
-### MODIFIED: webcompy.testing package shall provide mock_app_run for importing modules that call app.run() at module level
+### Requirement: webcompy.testing package shall provide mock_app_run for importing modules that call app.run() at module level
 
 `mock_app_run()` SHALL return a context manager that temporarily replaces `WebComPyApp.run` with a no-op, enabling `import` of modules that call `app.run()` at module level (like demo applications). On exit, `WebComPyApp.run` SHALL be restored to its original value even if an exception occurs.
 
@@ -134,7 +134,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **WHEN** an exception is raised inside `with mock_app_run():`
 - **THEN** `WebComPyApp.run` SHALL still be restored to its original method
 
-### MODIFIED: webcompy.testing package shall provide scope helpers
+### Requirement: webcompy.testing package shall provide scope helpers
 
 `create_test_app(*, root_component, **config_overrides)` SHALL return a minimal `WebComPyApp` instance. Config overrides SHALL be filtered to valid `WebComPyAppConfig` dataclass fields before constructing the config. When a `WebComPyApp` instance exists, callers SHALL create render contexts via `app.create_render_context(path)` — this SHALL be the standard test pattern for SSR and isolation testing. The old `create_browser_scope()` and `create_server_scope()` helpers are removed; port provisioning is handled internally by `RenderContext._register_ports()` which selects browser or server ports based on the render context class.
 
@@ -152,7 +152,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **THEN** a fresh `RenderContext` with isolated `DIScope`, `ComponentStore`, and `Router` SHALL be returned
 - **AND** browser or server ports SHALL be provisioned automatically via `_register_ports()`
 
-### MODIFIED: render_app_html shall provide a one-call SSR helper
+### Requirement: render_app_html shall provide a one-call SSR helper
 
 `render_app_html(app, path="/", **kwargs)` SHALL be a convenience function that creates a `RenderContext` via `app.create_render_context(path)`, generates SSR HTML via `generate_html(ctx, **kwargs)`, calls `ctx.dispose()`, and returns the HTML string. The `**kwargs` SHALL be forwarded to `generate_html()` and SHALL include all required generation parameters (`app_package_name`, `dev_mode`, `prerender`, `app_version`, `wheel_filename`, `pyodide_package_names`, etc.). `generate_html` is imported from `webcompy_server._html` (formerly `webcompy.ports._server._html`). This replaces the repetitive 4-line `create_render_context → generate_html → dispose` pattern used throughout tests.
 
@@ -179,7 +179,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **WHEN** `asyncio.run(...)` executes code that invokes `run_sync(async_fn())` on CPython 3.14+
 - **THEN** `asyncio.run()` SHALL exit without raising `RuntimeError: Timeout should be used inside a task`
 
-### MODIFIED: create_test_asgi_app shall provide a lightweight Starlette ASGI app for httpx-based SSR testing
+### Requirement: create_test_asgi_app shall provide a lightweight Starlette ASGI app for httpx-based SSR testing
 
 `create_test_asgi_app(app)` SHALL return a Starlette ASGI app with a catch-all route (`{path:path}` in history mode, `/` in hash mode) that, on each request, calls `app.create_render_context(path)` to create an isolated `RenderContext`, generates SSR HTML via `_HtmlElement("div", {}, ctx._root).render_html()`, calls `ctx.dispose()` in a `finally` block, and returns `HTMLResponse(html_string)`. `_HtmlElement` is imported from `webcompy_server._html` (formerly `webcompy.ports._server._html`). It SHALL skip all heavy build steps: dependency resolution, wheel building, WASM downloading, runtime asset downloading, and static file serving. It SHALL be usable with `httpx.AsyncClient(transport=ASGITransport(app=asgi_app))` to test the full SSR pipeline — routing, RenderContext, DI scope, `AppDocumentRoot`, and HTML page generation — without a browser.
 
@@ -201,7 +201,7 @@ WebComPy provides a `webcompy.testing` package with reusable test utilities for 
 - **AND** the key was registered via `app.provide(SomeKey, value)` before `create_test_asgi_app()`
 - **THEN** `inject(SomeKey)` SHALL return the provided value in the rendered HTML
 
-### MODIFIED: TestRenderer shall render components to VirtualDOMNode trees
+### Requirement: TestRenderer shall render components to VirtualDOMNode trees
 
 `TestRenderer.render(component)` SHALL create a browser-style DI scope with `FakeBrowserDOMPort` (so that `addEventListener` is called on VDOM nodes during rendering), instantiate the component, render it to a `VirtualDOMNode` tree (from `webcompy_server.ports`), and return a `TestRendererResult` wrapping the root `VirtualDOMNode`. `TestRendererResult` SHALL provide query methods (`query_selector`, `query_selector_all`, `find_by_text`, `find_by_attribute`), `to_html()`, and assertion helpers (`assert_element_count`, `assert_has_class`). The `dispatchEvent(VirtualDOMEvent)` mechanism SHALL trigger Signal callbacks that directly mutate the VDOM tree (matching browser behavior), eliminating the need for a separate `rerender()` step. The `close()` method SHALL call `scope.dispose()` (clearing all providers and recursively disposing child scopes) and reset the active DI scope.
 
@@ -251,17 +251,7 @@ The render root SHALL be appended to the fake document's `<body>` (mirroring a r
 - **AND** the root element has `class` containing `"container"`
 - **THEN** no AssertionError SHALL be raised
 
-### REMOVED: webcompy.testing shall not be bundled into browser wheels
-
-~~The `"webcompy.testing"` pattern SHALL be added to `_BROWSER_ONLY_EXCLUDE` in `packages/webcompy-cli/src/webcompy_cli/_wheel_builder.py`. All submodules under `webcompy.testing` SHALL be excluded from browser-targeted wheels.~~
-
-**Reason for removal:** With the package split, `webcompy_testing` is a physically separate package. It does not need to be explicitly excluded from browser wheels because browser wheel building operates on the `webcompy` core package only. `_BROWSER_ONLY_EXCLUDE` is no longer needed.
-
-#### Scenario: Testing module excluded from browser wheel
-- **WHEN** a browser-targeted wheel is built
-- **THEN** no files under `webcompy/testing/` SHALL be present in the wheel archive
-
-### ADDED: webcompy_testing shall be the canonical testing package
+### Requirement: webcompy_testing shall be the canonical testing package
 
 After the package split, `webcompy_testing` (PEP 660-compliant namespace) SHALL be the canonical package for testing utilities. `webcompy.testing` SHALL be a legacy shim module that re-exports all public APIs from `webcompy_testing` for backward compatibility.
 

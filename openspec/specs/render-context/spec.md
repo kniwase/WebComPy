@@ -8,7 +8,7 @@ In the refactored package structure, `RenderContext` becomes an ABC (Abstract Ba
 
 ## Requirements
 
-### MODIFIED: RenderContext shall isolate all mutable rendering state per request
+### Requirement: RenderContext shall isolate all mutable rendering state per request
 
 A `RenderContext` ABC SHALL hold all mutable runtime state needed for a single rendering operation: DI scope, Router instance, AppDocumentRoot, HeadPropsStore, ports (browser or server), Signal graph state, transfer-recording state (recorded resources and cached fetch responses used for hydration transfer), and deferred rendering state. Two concrete subclasses exist: `BrowserRenderContext` (for browser/PyScript environments) and `ServerRenderContext` (for server/SSR environments). Each `RenderContext` instance SHALL be completely independent — no mutable state SHALL be shared between instances. Component-generator registration visibility SHALL NOT depend on render context: a generator created at any point in the process SHALL be visible to every subsequently created render context of the same app.
 
@@ -37,7 +37,7 @@ A `RenderContext` ABC SHALL hold all mutable runtime state needed for a single r
 - **THEN** request B's transfer payload SHALL contain only the resources and fetch entries recorded by request B itself (unless a full-transfer mode is explicitly enabled)
 - **AND** request B's component store SHALL still contain every component generator created while request A was rendering
 
-### MODIFIED: RenderContext shall support disposal of all request-scoped resources
+### Requirement: RenderContext shall support disposal of all request-scoped resources
 
 `RenderContext` SHALL provide a `dispose()` method that cleans up all request-scoped resources: DI scope child disposal, EffectScope disposal, Signal graph state reset, and removal of circular references that would prevent garbage collection. Disposal behavior is identical for both `BrowserRenderContext` and `ServerRenderContext`. In the browser (PyScript), the module-level fallback references (`_app_instance` / `_app_di_scope`) SHALL be restored on disposal: a fallback SHALL be cleared only when it still points to the disposed context, in which case the previously registered live context (walking past already-disposed contexts) SHALL become the fallback. Disposing a context that is not the current fallback SHALL leave the surviving fallback untouched.
 
@@ -53,7 +53,7 @@ A `RenderContext` ABC SHALL hold all mutable runtime state needed for a single r
 - **THEN** `dispose()` SHALL NOT be called automatically
 - **AND** the `RenderContext` SHALL remain active for the browser session lifetime
 
-### MODIFIED: RenderContext shall render HTML on the server
+### Requirement: RenderContext shall render HTML on the server
 
 `ServerRenderContext` SHALL provide a `render_html()` method that generates complete HTML output for the current route, including head elements, styles, scripts, and the component tree. `BrowserRenderContext.render_html()` SHALL raise an error (HTML rendering is a server-side concern).
 
@@ -72,7 +72,7 @@ A `RenderContext` ABC SHALL hold all mutable runtime state needed for a single r
 - **WHEN** `BrowserRenderContext.render_html()` is called
 - **THEN** an error SHALL be raised (HTML rendering is not available in browser context)
 
-### MODIFIED: WebComPyApp shall retain only immutable definitions
+### Requirement: WebComPyApp shall retain only immutable definitions
 
 After refactoring, `WebComPyApp` SHALL hold only configuration, component definitions, router definitions, plugin classes, and other data that does not change between requests. All mutable runtime state SHALL be moved to `RenderContext` (and its concrete subclasses). `WebComPyApp._render_context_class` SHALL accept injection (DI-based override), defaulting to `BrowserRenderContext` or `ServerRenderContext` based on environment.
 
@@ -89,7 +89,7 @@ After refactoring, `WebComPyApp` SHALL hold only configuration, component defini
 - **THEN** the app SHALL only store immutable definitions needed to create `RenderContext` instances
 - **AND** `app._render_context_class` SHALL be determined (with DI injection support)
 
-### MODIFIED: New elements shall default to RenderContext scope
+### Requirement: New elements shall default to RenderContext scope
 
 When adding new elements to the framework, if it is uncertain whether an element should belong to `WebComPyApp` (immutable, shared) or `RenderContext` (request-scoped, isolated), the element SHALL be placed in `RenderContext`. This design principle errs on the side of safety against cross-request vulnerabilities.
 
@@ -98,7 +98,7 @@ When adding new elements to the framework, if it is uncertain whether an element
 - **AND** it is unclear whether the attribute should be on `WebComPyApp` or `RenderContext`
 - **THEN** the attribute SHALL be placed on `RenderContext`
 
-### MODIFIED: RenderContext shall integrate with the testing module
+### Requirement: RenderContext shall integrate with the testing module
 
 The `webcompy.testing` module (shim to `webcompy_testing`) SHALL leverage `app.create_render_context()` for SSR test isolation. `create_test_asgi_app()` SHALL create a fresh `RenderContext` per request and dispose it after rendering. `render_app_html()` SHALL be a convenience function that wraps the full `create_render_context → generate_html → dispose` pipeline. `create_browser_scope()` and `create_server_scope()` are removed — port provisioning is handled automatically by `RenderContext._register_ports()` based on the concrete subclass type. `create_test_app()` SHALL use `__dataclass_fields__` for config override filtering to correctly handle dataclass fields with `default_factory`.
 
@@ -116,7 +116,7 @@ The `webcompy.testing` module (shim to `webcompy_testing`) SHALL leverage `app.c
 - **THEN** `create_browser_scope` and `create_server_scope` SHALL NOT be importable
 - **AND** `create_test_app` SHALL remain as the primary helper for creating reusable `WebComPyApp` instances
 
-### MODIFIED: Signal graph globals shall use ContextVar for async safety
+### Requirement: Signal graph globals shall use ContextVar for async safety
 
 `_active_consumer` and `_in_notification_phase` in `_graph.py` SHALL be converted from module-level globals to `ContextVar`s, with module-level fallback globals (`_active_consumer_global`, `_in_notification_phase_global`) for PyScript environments where `ContextVar` propagation is unreliable across JS→Python callbacks. All read/write access SHALL check `ContextVar` first and fall back to the global when ContextVar is unset. `_epoch` SHALL remain a module-level global that grows monotonically and is never reset — Python integers have unlimited precision so overflow is not a concern. `reset_graph_state()` SHALL be removed; the disposal of signal graph resources is handled by `consumer_destroy()` called from DI scope and effect scope disposal, combined with ContextVar-based isolation for transient computation state.
 
@@ -139,7 +139,7 @@ The `webcompy.testing` module (shim to `webcompy_testing`) SHALL leverage `app.c
 - **THEN** the accessor function SHALL fall back to the module-level global `_active_consumer_global`
 - **AND** signal dependency tracking SHALL work correctly despite the ContextVar being unset
 
-### ADDED: RenderContext is an ABC with BrowserRenderContext and ServerRenderContext subclasses
+### Requirement: RenderContext is an ABC with BrowserRenderContext and ServerRenderContext subclasses
 
 `RenderContext` SHALL be an abstract base class (ABC) that defines the common interface and shared logic for both browser and server rendering. `BrowserRenderContext` SHALL be the concrete subclass for browser/PyScript environments. `ServerRenderContext` SHALL be the concrete subclass for server/SSR environments. The `_register_ports()` abstract method SHALL be implemented by each concrete subclass to provision the appropriate ports for its environment.
 
@@ -162,7 +162,7 @@ The `webcompy.testing` module (shim to `webcompy_testing`) SHALL leverage `app.c
 - **AND** it uses DI to provide a `_render_context_class` value
 - **THEN** `app.create_render_context()` SHALL use the injected class instead of the default
 
-### ADDED: configure_server_context must be called before server-side rendering
+### Requirement: configure_server_context must be called before server-side rendering
 
 Before `ServerRenderContext` can produce HTML, `configure_server_context(app)` SHALL be called to wire up server-specific imports and configuration. This function is provided by `webcompy_server` and SHALL be called as part of the server bootstrap sequence.
 
