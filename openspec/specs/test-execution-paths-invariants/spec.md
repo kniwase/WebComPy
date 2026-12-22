@@ -1,10 +1,10 @@
-# Spec Delta
+# test-execution-paths-invariants Specification
 
 ## Purpose
 
 Permanent test-execution-path invariants: unit tests are the default discovery target, E2E and browser tiers live apart and require opt-in environment variables, canonical runner scripts set those gates, and the conformance harness runs in the unit tier. Wave 9 extends this layout to four physical layers.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Unit tests are the default pytest discovery target [INV-TESTPATH-001]
 
@@ -40,12 +40,12 @@ E2E tests SHALL reside under a top-level directory separate from unit tests, wit
 - **Boundary**: `contract`
 - **Scope**: `e2e/conftest.py` (`WEBCOMPY_RUN_E2E` guard)
 
-E2E collection SHALL require the opt-in environment variable set to `1`. Without it, collection SHALL abort with a usage error naming the canonical runner script and the variable, before any fixture initializes and without launching a browser or server.
+E2E collection SHALL require the opt-in environment variable set to `1`. Without it, collection SHALL abort with a usage error naming the canonical runner script and example invocations, before any fixture initializes and without launching a browser or server.
 
 #### Scenario: [Contract] Direct invocation without opt-in aborts
 
 - **WHEN** a developer runs pytest on the E2E directory without the opt-in variable
-- **THEN** collection SHALL abort with a usage error naming the runner script and the variable
+- **THEN** collection SHALL abort with a usage error naming the runner script and example invocations
 
 #### Scenario: [Contract] Direct invocation with opt-in proceeds
 

@@ -100,7 +100,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/template/`, `webcompy/template/_expression.py` | `template-engine/spec.md`, `markdown-document/spec.md` |
 | `webcompy/template/_markdown_default.py` | `template-engine/spec.md`, `markdown-conformance/spec.md` |
 | `webcompy/template/_markdown_for.py` | `template-engine/spec.md` |
-| `tests/conformance/` | `markdown-conformance/spec.md`, `template-engine/spec.md`, `test-execution-paths/spec.md` |
+| `tests/conformance/` | `markdown-conformance/spec.md`, `template-engine/spec.md`, `test-execution-paths-invariants/spec.md` |
 | `webcompy/components/` | `components/spec.md`, `composables/spec.md`, `async-rendering/spec.md`, `reactive-scoped-style/spec.md`, `async-component-setup/spec.md`, `signal-value-transfer/spec.md`, `typed-api-client/spec.md`, `error-handling/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/components/_css_utils.py` | `components/spec.md`, `reactive-scoped-style/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `render-context-abc/spec.md`, `port-provisioning/spec.md`, `scoped-css-incremental/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
@@ -170,8 +170,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
 | `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md` |
 | `webcompy_data_server/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |
-| `tests/` (unit), `e2e/` (E2E) | `test-execution-paths/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
-| `tests/browser/`, `webcompy_testing/browser_runner/` | `browser-test-harness/spec.md`, `test-execution-paths/spec.md` |
+| `tests/` (unit), `e2e/` (E2E) | `test-execution-paths-invariants/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
+| `tests/browser/`, `webcompy_testing/browser_runner/` | `browser-test-harness/spec.md`, `test-execution-paths-invariants/spec.md` |
 | `webcompy_cli/_browser_test_harness.py` | `browser-test-harness/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md` |
 | `webcompy_cli/_browser_probes.py`, `webcompy_cli/_dualrun_pytest_plugin.py`, `tests/.dualrun/` | `browser-dualrun/spec.md`, `browser-probes/spec.md` |
 | `webcompy_cli/_version_sweep.py`, `scripts/run-browser-version-sweep.sh` | `browser-probes/spec.md` |
@@ -180,7 +180,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process-invariants/spec.md` |
 | `docs_app/static/_demos/` | `demo-iframe-isolation/spec.md`, `docs-site-documents/spec.md`, `theme-system/spec.md`, `design-tokens/spec.md`, `web-workers/spec.md`, `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md` |
 | `templates/` | `docs-site-documents/spec.md`, `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `cli/spec.md` |
-| `e2e/docs/` | `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `test-execution-paths/spec.md` |
+| `e2e/docs/` | `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `test-execution-paths-invariants/spec.md` |
 | `.github/workflows/`, `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`, `CHANGELOG.md` | `release-process-invariants/spec.md` |
 | `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings-invariants/spec.md`, `docs-api-reference/spec.md` |
 | `scripts/generate_api_reference.py` | `docs-api-reference/spec.md` |
@@ -290,7 +290,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `ssg-via-ssr` | SSG via SSR: shared `BuildArtifacts` (including generated worker bootstrap payloads/mappings), ASGITransport route fetching, prod/dev ASGI app modes |
 | `prebuild` | Build-once prebuild pipeline (`prebuild_app`, `webcompy prebuild`, `--emit-python`), `schema_version = 2` with `pyodide_version`, unified `prerender` depth (`"none"`, `"static"`, `"all"` + nested `RouterPage.prerender`), O(1) `PrebuildManifest` validation (incl. optional `worker_scripts`, `worker_packages`, `worker_dep_archives`, `js_runtime_files`), and `create_prebuilt_asgi_app()` for CPython FaaS and threadless Emscripten runtimes |
 | `pwa` | Declarative Progressive Web App support: Web App Manifest generation/serving/injection, build-time framework-owned Service Worker template (no user JS, no third-party libraries), precache enumeration of build output with clean-URL index resolution, scope-relative `_webcompy-runtime/<name>.<hash>.js` precaching under `precache="auto"` in both SSG and dynamic modes, and opt-in runtime precache (5 Pyodide CDN core files or local assets + heavy worker archives/WASM), same-origin runtime caching rules with isolated caches and eviction, immediate activation with old-cache cleanup, offline navigation fallback, manifest-driven registration, and dev-mode-off-by-default |
-| `test-execution-paths` | Physical separation between unit (`tests/`), browser (`tests/browser/`), and E2E (`e2e/`) tiers; opt-in `WEBCOMPY_RUN_E2E=1` / `WEBCOMPY_RUN_BROWSER=1` gates; `scripts/run-e2e-tests.sh` and `scripts/run-browser-tests.sh` canonical entry points |
+| `test-execution-paths-invariants` | Physical separation between unit (`tests/`), browser (`tests/browser/`), and E2E (`e2e/`) tiers; opt-in `WEBCOMPY_RUN_E2E=1` / `WEBCOMPY_RUN_BROWSER=1` gates; `scripts/run-e2e-tests.sh` and `scripts/run-browser-tests.sh` canonical entry points |
 | `browser-dualrun` | Classification of `tests/` modules for Pyodide dual-run eligibility (read-only AST pass with pragma overrides), in-page execution of the eligible subset via the harness mount, and bucketed CPython-vs-Pyodide divergence reporting (`artifacts/browser-dualrun.json`, informational) |
 | `browser-probes` | Environment probe battery under `tests/browser/probes/` codifying Pyodide browser contracts (including non-COI Web Workers + `MessageChannel` + `Transferable` handshakes and P2P worker-to-worker `MessageChannel` zero-copy transfers) as a hard-gate suite, plus a manually-triggered version-bump sweep diffing probe outcomes across the pinned and a candidate Pyodide version (`WEBCOMPY_PYODIDE_CANDIDATE`) |
 | `inspect-pyexec` | `webcompy inspect pyexec`: single-shot and REPL evaluation of Python code inside the harness Pyodide interpreter with structured JSON output; confined to the harness session, independent from `inspect-cli` |

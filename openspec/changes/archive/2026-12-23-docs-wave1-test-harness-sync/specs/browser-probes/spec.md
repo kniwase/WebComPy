@@ -100,7 +100,7 @@ The probes directory SHALL include a probe verifying in a real browser runtime t
 **Migration**: See the ADDED requirement `Probe battery shall reside under the browser probes directory and execute via the browser tier harness` (`REQ-BPROBES-001`).
 
 ### Requirement: Initial probe set shall cover the core environment contracts
-**Reason**: Refreshed in place with requirement ID and boundary; seven-area prose reconciled to nine areas including blob and IndexedDB probes.
+**Reason**: Refreshed in place with requirement ID and boundary; seven-area prose reconciled to nine covered areas across this requirement and the blob URL and IndexedDB probe requirements.
 **Migration**: See the ADDED requirement with the same title (`REQ-BPROBES-002`).
 
 ### Requirement: Version-bump sweep shall execute probes (and optionally dual-run) at two PyScript versions and emit a delta
