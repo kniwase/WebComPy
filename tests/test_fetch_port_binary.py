@@ -146,9 +146,9 @@ async def test_browser_fetch_port_binary_fast_path_and_stream_bytes(monkeypatch:
         AbortController=abort_ctor,
         TextDecoder=SimpleNamespace(new=lambda enc: None),
         Uint8Array=_FakeUint8ArrayCtor,
-        pyscript=SimpleNamespace(ffi=SimpleNamespace(to_js=lambda v: v)),
+        pyodide=SimpleNamespace(ffi=SimpleNamespace(to_js=lambda v: v)),
     )
-    monkeypatch.setattr(browser_fetch_mod, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(browser_fetch_mod, "ENVIRONMENT", "browser-main")
     monkeypatch.setattr(browser_fetch_mod, "IS_EMSCRIPTEN", True)
     monkeypatch.setattr(browser_fetch_mod, "IS_WORKER", False)
     monkeypatch.setattr(browser_fetch_mod, "_raw_browser", fake_browser)
@@ -197,9 +197,9 @@ async def test_browser_websocket_port_binary_type_and_payload(monkeypatch: pytes
     fake_browser = SimpleNamespace(
         WebSocket=SimpleNamespace(new=lambda url, *_a: _FakeNativeWs(url)),
         Uint8Array=_FakeUint8ArrayCtor,
-        pyscript=SimpleNamespace(ffi=SimpleNamespace(create_proxy=lambda fn: fn, to_js=lambda v: v)),
+        pyodide=SimpleNamespace(ffi=SimpleNamespace(create_proxy=lambda fn: fn, to_js=lambda v: v)),
     )
-    monkeypatch.setattr(browser_ws_mod, "ENVIRONMENT", "pyscript")
+    monkeypatch.setattr(browser_ws_mod, "ENVIRONMENT", "browser-main")
     monkeypatch.setattr(browser_ws_mod, "IS_EMSCRIPTEN", True)
     monkeypatch.setattr(browser_ws_mod, "IS_WORKER", False)
     monkeypatch.setattr(browser_ws_mod, "_raw_browser", fake_browser)

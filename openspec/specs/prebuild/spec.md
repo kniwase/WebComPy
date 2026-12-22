@@ -54,31 +54,6 @@ During build-time prerendering, error handling SHALL temporarily enforce the fai
 - **WHEN** `build_config.pwa.enabled` is `True` and `prebuild_app()` runs with `prerender="static"` or `"all"` alongside `static_routes`
 - **THEN** `public/sw.js` SHALL include the pre-rendered page routes and materialized static routes in its precache manifest
 
-### Requirement: PrebuildManifest SHALL validate compatibility in O(1) without filesystem writes or hashing
-
-`webcompy_server` SHALL expose an immutable `PrebuildManifest` (`schema_version = 1`), `PrebuildStaticRouteMeta`, and `load_prebuild_manifest(prebuilt_dir) -> PrebuildManifest`. The manifest SHALL capture build metadata (`webcompy_version`, `pyscript_version`, `app_package_name`, `app_version`, `base_url`, `wheel_mode`, `wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`, `pyodide_package_names`, `wasm_serving`, `wasm_asset_files`, `runtime_serving`, `runtime_asset_files`, `lockfile_url`, `resource_allow_list`, `resource_version`, `static_files`, `static_routes`, `asset_hashes`, `pwa_enabled`, `loading_template_html`, `prerender_mode`, `prerendered_routes`, `has_404_html`, `ssr_enabled`). Package archive fields (`wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`) SHALL accept either `.whl` wheels or `.zip` `files`-mode archives produced by the build pipeline, and `_build_prebuilt_serving_components()` SHALL forward `manifest.runtime_asset_files` to `generate_html()` so prebuilt SSR responses emit matching runtime preload hints. Validating and loading a manifest at startup SHALL perform zero SHA-256 calculations, zero filesystem writes, zero network calls, and never invoke `sys.exit()`. Startup SHALL raise `WebComPyException` when `schema_version` is unsupported, `pyscript_version` mismatches the active `webcompy` runtime, `manifest.base_url` differs from `app.config.base_url`, or expected `public/_webcompy-app-package/` archives (`wheel_filename` and `extra_wheel_filenames`) are absent when `serve_assets=True`; mismatched `webcompy_version` SHALL log a warning without failing startup. `PrebuildManifest.from_dict()` SHALL reject manifests containing retired hybrid metadata (any `runtime_mode` value other than `"pyodide"`, or any non-empty `mpy_wheel_filename` or `app_worker_script`) with `WebComPyException`, while continuing to accept `schema_version = 1` manifests with omitted or `"pyodide"` `runtime_mode`. When `loading_template_html` is present in the manifest, SSR HTML rendering SHALL use that pre-resolved string after single startup validation without re-reading files from disk per request.
-
-#### Scenario: O(1) startup rejects mismatched pyscript_version or base_url
-- **WHEN** `create_prebuilt_asgi_app()` or `load_prebuild_manifest()` validates a manifest whose `pyscript_version` or `base_url` differs from the running application
-- **THEN** `WebComPyException` SHALL be raised with an actionable rebuild message without hashing assets or writing to disk
-
-#### Scenario: Cold start performs zero filesystem writes and zero asset hashing
-- **WHEN** `create_prebuilt_asgi_app(app, prebuilt_dir)` initializes against a read-only prebuild directory containing `.zip` or `.whl` browser archives
-- **THEN** it SHALL succeed without creating `.webcompy_modules/`, updating `webcompy-lock.json`, walking ancestor directories for `pyproject.toml`, importing `webcompy_cli`, or recomputing asset hashes
-
-#### Scenario: Pre-validated loading template eliminates per-request disk reads
-- **WHEN** a custom file-based loading template was configured at prebuild time (`loading_template_html` populated in `PrebuildManifest`)
-- **THEN** SSR requests SHALL inject that template without reading from the filesystem on each request
-
-#### Scenario: Prebuilt serving emits runtime preload hints and files-mode config from manifest metadata
-- **WHEN** `create_prebuilt_asgi_app()` serves a prebuilt manifest with `runtime_serving="local"` and `.zip` package archives (`pyodide_package_names` empty)
-- **THEN** `generate_html()` SHALL emit `<head>` preload/modulepreload hints matching `manifest.runtime_asset_files` and configure `py-config.files` without `packages`
-
-#### Scenario: Retired hybrid metadata in schema_version 1 manifests fails fast
-- **WHEN** `PrebuildManifest.from_dict()` receives a `schema_version = 1` manifest with `runtime_mode` set to any value other than `"pyodide"` (such as `"micropython-worker"`), or with a non-empty `mpy_wheel_filename` or `app_worker_script`
-- **THEN** `WebComPyException` SHALL be raised prompting a rebuild for the main-thread Pyodide runtime
-- **AND** manifests omitting `runtime_mode` or setting `runtime_mode="pyodide"` with empty or omitted legacy fields SHALL continue to deserialize cleanly
-
 ### Requirement: create_prebuilt_asgi_app SHALL serve prebuilt applications across CPython and Emscripten runtimes
 
 `webcompy_server` SHALL export `create_prebuilt_asgi_app(app, prebuilt=None, *, mounts=None, static_routes=None, root_app=None, serve_assets=True, resource_port=None, resources_dir=None) -> ASGIApp`. When `prebuilt` is `None`, it SHALL resolve the directory path from `os.environ.get("WEBCOMPY_PREBUILT_DIR")`, raising `WebComPyException` when unset or empty. When `prebuilt` is a `PrebuildManifest` with `prebuilt_dir=None` and `serve_assets=True`, startup SHALL raise `WebComPyException`.
@@ -123,47 +98,59 @@ Route precedence and serving semantics SHALL satisfy:
 - **THEN** startup and SSR resource reads (`load_text` / `load_bytes`) SHALL succeed with zero local filesystem reads
 
 ### Requirement: Prebuild pipeline SHALL persist, validate, and serve generated worker scripts
-
-`PrebuildManifest` (`schema_version = 1`) SHALL add optional `worker_scripts: Mapping[str, str]` (omitted from `to_dict()` when empty and rejecting invalid paths). `prebuild_app()` SHALL materialize `public/_webcompy-worker/` and emit `worker_scripts` in `--emit-python`. `validate_prebuild_manifest()` SHALL check script presence in O(1), and `create_prebuilt_asgi_app()` SHALL serve scripts via `_file_response()` and forward `worker_scripts` to `generate_html()`.
+`PrebuildManifest` (`schema_version = 2`) SHALL preserve optional `worker_scripts: Mapping[str, str]` (omitted from `to_dict()` when empty and rejecting invalid paths). `prebuild_app()` SHALL materialize `public/_webcompy-worker/` and emit `worker_scripts` in `--emit-python`. `validate_prebuild_manifest()` SHALL check script presence in O(1), and `create_prebuilt_asgi_app()` SHALL serve scripts via `_file_response()` and forward `worker_scripts` to `generate_html()`.
 
 #### Scenario: Backward-compatible PrebuildManifest serialization for worker_scripts
-
-- **WHEN** `PrebuildManifest.from_dict()` parses a legacy `schema_version == 1` manifest without a `"worker_scripts"` key
+- **WHEN** `PrebuildManifest.from_dict()` parses a `schema_version == 2` manifest without a `"worker_scripts"` key
 - **THEN** `manifest.worker_scripts` SHALL default to an empty immutable mapping and `manifest.to_dict()` SHALL omit `"worker_scripts"`
 - **WHEN** `"worker_scripts"` contains a path traversal segment or non-`.py` filename
 - **THEN** `PrebuildManifest.from_dict()` SHALL raise `WebComPyException`
 
 #### Scenario: Prebuild materialization, O(1) validation, and --emit-python parity
-
 - **WHEN** `prebuild_app(..., emit_python_path=...)` builds an app with generated workers
 - **THEN** `<prebuilt_dir>/public/_webcompy-worker/{filename}` SHALL exist and `PREBUILD.worker_scripts` SHALL be emitted into the standalone Python manifest
 - **AND** `validate_prebuild_manifest(..., serve_assets=True)` SHALL raise `WebComPyException` if any expected script under `public/_webcompy-worker/` is missing
 
 #### Scenario: Threadless prebuilt serving serves worker scripts and injects HTML metadata
-
 - **WHEN** `create_prebuilt_asgi_app()` serves a prebuilt app with `worker_scripts`
 - **THEN** `GET {base_url}_webcompy-worker/{filename}` SHALL return `text/x-python; charset=utf-8` via `_file_response()` without spawning OS threads
 - **AND** prebuilt SSR responses SHALL forward `worker_scripts` to `generate_html()`
 
-### Requirement: Prebuild pipeline shall persist, validate, and serve per-worker dependencies cleanly
-`PrebuildManifest` (`schema_version = 1`) SHALL add optional `worker_packages` (`Mapping[str, Sequence[str]]`) and `worker_dep_archives` (`Mapping[str, str]`, archive filename only), omitted from `to_dict()` when empty. Manifest validation SHALL verify safe filenames and O(1) archive existence, admit `worker_dep_archives` to prebuilt `allowed_wheels` without entering `extra_wheel_filenames` or main preloads, emit them in `--emit-python`, and pass worker configs to `generate_html()`.
+### Requirement: PrebuildManifest v2 validates compatibility in O(1) without writes or hashing
+`webcompy_server` SHALL expose immutable `PrebuildManifest` (`PREBUILD_SCHEMA_VERSION = 2`), `PrebuildStaticRouteMeta`, and `load_prebuild_manifest()`, recording `pyodide_version` (replacing `pyscript_version`), immutable `js_runtime_files`, and full build metadata (`.whl`/`.zip`, omitting `_wc_executor-<hash8>.py`). Startup validation SHALL do zero hashing, writes, network calls, or `sys.exit()`, warning on `webcompy_version` mismatch.
 
-#### Scenario: Preserving schema_version 1 backwards compatibility when workers have no build dependencies
+#### Scenario: Manifest v2 captures full build metadata and warns on webcompy_version mismatch
+- **WHEN** `webcompy prebuild` emits a v2 manifest and `load_prebuild_manifest()` validates it against a different `webcompy_version`
+- **THEN** the manifest SHALL contain `webcompy_version`, `pyodide_version`, `js_runtime_files`, `app_package_name`, `app_version`, `base_url`, `wheel_mode`, `wheel_filename`, `fw_wheel_filename`, `extra_wheel_filenames`, `pyodide_package_names`, `wasm_serving`, `wasm_asset_files`, `runtime_serving`, `runtime_asset_files`, `lockfile_url`, `resource_allow_list`, `resource_version`, `static_files`, `static_routes`, `asset_hashes`, `pwa_enabled`, `loading_template_html`, `prerender_mode`, `prerendered_routes`, `has_404_html`, and `ssr_enabled`, omitting `_wc_executor-<hash8>.py`
+- **AND** a `webcompy_version` mismatch SHALL log a warning without failing startup
+
+#### Scenario: O(1) startup rejects mismatched pyodide_version, base_url, or missing archives
+- **WHEN** `create_prebuilt_asgi_app()` or `load_prebuild_manifest()` validates a manifest with unsupported `schema_version`, mismatched `pyodide_version` or `base_url`, or missing `public/_webcompy-app-package/` archives when `serve_assets=True`
+- **THEN** `WebComPyException` SHALL be raised with an actionable rebuild message without hashing assets or writing to disk
+
+#### Scenario: Cold start performs zero filesystem writes and zero asset hashing
+- **WHEN** `create_prebuilt_asgi_app(app, prebuilt_dir)` initializes against a read-only prebuild directory containing `.zip` or `.whl` browser archives
+- **THEN** it SHALL succeed without creating `.webcompy_modules/`, updating `webcompy-lock.json`, walking ancestor directories for `pyproject.toml`, importing `webcompy_cli`, or recomputing asset hashes
+
+#### Scenario: Pre-validated loading template eliminates per-request disk reads
+- **WHEN** `loading_template_html` is populated in `PrebuildManifest`
+- **THEN** SSR requests SHALL inject that template without reading from the filesystem per request
+
+#### Scenario: Prebuilt serving emits runtime preload hints and #wc-manifest config
+- **WHEN** `create_prebuilt_asgi_app()` serves a v2 prebuilt manifest with `runtime_serving="local"` and `.zip` archives
+- **THEN** `generate_html()` SHALL emit `<head>` `modulepreload` hints matching `manifest.js_runtime_files` and configure `#wc-manifest` without `packages`
+
+### Requirement: Prebuild pipeline v2 persists, validates, and serves per-worker dependencies cleanly
+`PrebuildManifest` (`schema_version = 2`) SHALL preserve optional `worker_packages` and `worker_dep_archives` (omitted when empty), verify safe filenames and O(1) archive existence, admit `worker_dep_archives` to `allowed_wheels` outside `extra_wheel_filenames` / main preloads, emit them in `--emit-python`, and forward worker configs to `generate_html()`.
+
+#### Scenario: Omitting empty worker dependency fields under schema_version 2
 - **WHEN** an application has empty `worker_packages` and `worker_dep_archives`
-- **THEN** `PrebuildManifest.to_dict()` and `--emit-python` SHALL omit both fields while keeping `schema_version = 1`
+- **THEN** `PrebuildManifest.to_dict()` and `--emit-python` SHALL omit both fields while emitting `schema_version = 2`
 
 #### Scenario: Validating worker_dep_archives safety and isolating from main preloads
 - **WHEN** `worker_dep_archives` contains `{"chart": "worker_chart_deps-0+sha.12345678.zip"}`
-- **THEN** `validate_prebuild_manifest()` SHALL verify the filename contains no path separators or `..` and confirm `public/_webcompy-app-package/{filename}` exists in O(1)
-- **THEN** `create_prebuilt_asgi_app()` SHALL allow serving that archive via `_webcompy-app-package/`, keep it out of `extra_wheel_filenames` and main `<link rel="preload">`, and pass worker package URLs (`{base_url}_webcompy-assets/packages/...` when `wasm_serving="local"`) and worker `lockFileURL` into `generate_html()`
+- **THEN** `validate_prebuild_manifest()` SHALL confirm `public/_webcompy-app-package/{filename}` exists in O(1) and `create_prebuilt_asgi_app()` SHALL serve it via `_webcompy-app-package/` while keeping it out of `extra_wheel_filenames` and main preloads
 
 #### Scenario: Rejecting unsafe worker_dep_archives filenames
 - **WHEN** `PrebuildManifest.from_dict()` or `validate_prebuild_manifest()` inspects a `worker_dep_archives` entry containing `/`, `\`, `..`, or invalid characters
 - **THEN** validation SHALL raise a manifest error rejecting the unsafe path
-
-### Requirement: PrebuildManifest stores optional JS runtime file map under schema version 1
-`PrebuildManifest` SHALL include an optional `js_runtime_files: Mapping[str, str]` field defaulting to an empty mapping wrapped in `MappingProxyType` (matching existing immutable `PrebuildManifest` mapping fields) while keeping `PREBUILD_SCHEMA_VERSION = 1` for backward compatibility until Change 3.
-
-#### Scenario: Existing v1 manifest deserializes without js_runtime_files
-- **WHEN** a v1 prebuild manifest JSON without `js_runtime_files` is loaded
-- **THEN** `PrebuildManifest` loads cleanly with an empty immutable `MappingProxyType` for `js_runtime_files`

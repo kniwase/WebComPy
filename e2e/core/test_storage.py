@@ -57,7 +57,7 @@ def test_pre_paint_local_storage_applies_before_first_paint_and_hydrates(
     assert page.evaluate("window.localStorage.getItem('e2e-accent')") == '"amber"'
 
     page.route(
-        "**/core.js",
+        "**/_webcompy-runtime/main*.js",
         lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* blocked */"),
     )
     try:
@@ -65,7 +65,7 @@ def test_pre_paint_local_storage_applies_before_first_paint_and_hydrates(
         pre_paint_color = page.locator("[data-testid='accent-box']").evaluate("el => getComputedStyle(el).color")
         assert pre_paint_color == "rgb(245, 158, 11)"
     finally:
-        page.unroute("**/core.js")
+        page.unroute("**/_webcompy-runtime/main*.js")
 
     try:
         page.goto(f"{server_url}/storage")

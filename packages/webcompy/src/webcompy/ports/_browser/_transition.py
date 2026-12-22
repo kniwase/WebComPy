@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._dom import DOMNode
 from webcompy.ports._transition import TransitionPort, TransitionStyle
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 
 class BrowserTransitionStyle:
@@ -23,10 +24,11 @@ class BrowserTransitionStyle:
 
 class BrowserTransitionPort(TransitionPort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserTransitionPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
+        self._ffi = import_module("pyodide.ffi")
 
     @property
     def enabled(self) -> bool:
@@ -34,7 +36,7 @@ class BrowserTransitionPort(TransitionPort):
 
     def schedule_next_frame(self, callback: Callable[[], Any]) -> Callable[[], None]:
         window = self._browser.window
-        ffi = self._browser.pyscript.ffi
+        ffi = self._ffi
         first_id: Any = None
         second_id: Any = None
         first_proxy: Any = None
@@ -109,7 +111,7 @@ class BrowserTransitionPort(TransitionPort):
             finally:
                 _destroy()
 
-        proxy = self._browser.pyscript.ffi.create_proxy(_run)
+        proxy = self._ffi.create_proxy(_run)
         timer_id = window.setTimeout(proxy, delay_ms)
 
         def _cancel() -> None:

@@ -9,12 +9,12 @@ from urllib.parse import unquote
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._cookie import CookiePort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 
 class BrowserCookiePort(CookiePort):
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserCookiePort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser

@@ -172,7 +172,7 @@ def test_search_navigation_to_demo_preserves_py_script_and_workers(docs_app_page
     worker_link.click()
     expect(search_input).not_to_be_visible(timeout=15_000)
     expect(docs_app_page).to_have_url(re.compile(r"/documents/examples/web-workers"))
-    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert docs_app_page.evaluate("() => document.querySelectorAll('script#wc-manifest').length") == 1
     assert docs_app_page.evaluate("() => document.querySelector('#webcompy-loading') === null")
 
     frame = _wait_for_demo_iframe(docs_app_page, "web_workers")

@@ -166,8 +166,6 @@ def test_every_webcompy_submodule_imports_in_isolated_subprocess_without_cycles(
     for path in sorted(_WEBCOMPY_SRC_DIR.rglob("*.py")):
         rel = path.relative_to(_WEBCOMPY_SRC_DIR.parent)
         mod = ".".join(rel.parent.parts) if rel.name == "__init__.py" else ".".join((*rel.parent.parts, rel.stem))
-        if mod == "webcompy.ports._browser._pyscript":
-            continue
         modules.append(mod)
 
     assert len(modules) > 200

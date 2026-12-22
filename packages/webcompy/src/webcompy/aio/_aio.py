@@ -10,7 +10,7 @@ from traceback import TracebackException
 from typing import Any, Generic, ParamSpec, TypeAlias, TypeVar
 
 from webcompy import logging
-from webcompy.utils._environment import ENVIRONMENT, IS_EMSCRIPTEN, IS_WORKER, is_live_client
+from webcompy.utils._environment import IS_BROWSER_MAIN, IS_EMSCRIPTEN, IS_WORKER, is_live_client
 
 AsyncResolver: TypeAlias = Callable[[Coroutine[Any, Any, Any]], None]
 
@@ -74,9 +74,7 @@ def _aio_run_server(coro: Coroutine[Any, Any, Any]) -> None:
     _schedule_via_port_or_fallback(coro, _fallback, "server")
 
 
-aio_run: AsyncResolver = (
-    _aio_run_browser if ENVIRONMENT == "pyscript" else (_aio_run_worker if IS_WORKER else _aio_run_server)
-)
+aio_run: AsyncResolver = _aio_run_browser if IS_BROWSER_MAIN else (_aio_run_worker if IS_WORKER else _aio_run_server)
 
 
 def _aio_run_task(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
@@ -208,7 +206,7 @@ def _resolve_async_callback(callback: Callable[..., Any], value: Any) -> None:
             except Exception:
                 _log_error(err)
 
-    if IS_EMSCRIPTEN or ENVIRONMENT == "pyscript":
+    if IS_EMSCRIPTEN or IS_BROWSER_MAIN:
         aio_run(_safe())
     else:
         try:

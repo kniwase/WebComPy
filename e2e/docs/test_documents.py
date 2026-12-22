@@ -324,7 +324,7 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     modal_link.click()
     expect(search_input).not_to_be_visible()
     expect(docs_app_page).to_have_url(re.compile(r"/documents/basic/overlay"))
-    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert docs_app_page.evaluate("() => document.querySelectorAll('script#wc-manifest').length") == 1
 
     docs_app_page.keyboard.press("/")
     expect(search_input).to_be_visible()
@@ -349,7 +349,7 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     expect(search_input).not_to_be_visible()
     expect(docs_app_page).to_have_url(re.compile(r"/documents/advanced/hydration-and-transfer"))
     expect(docs_app_page.locator("article.prose h1")).to_have_text("Hydration & Data Transfer")
-    assert docs_app_page.evaluate("() => document.querySelectorAll('script[type=\"py\"][config]').length") == 1
+    assert docs_app_page.evaluate("() => document.querySelectorAll('script#wc-manifest').length") == 1
     assert docs_app_page.evaluate("() => document.querySelector('#webcompy-loading') === null")
 
 
@@ -469,7 +469,7 @@ def test_pre_paint_cookie_theme_applies_before_pyscript_loads(page, docs_server_
     page.context.clear_cookies()
     page.context.add_cookies([{"name": "webcompy-theme", "value": cookie_theme, "url": docs_server_url}])
     page.route(
-        "**/core.js",
+        "**/_webcompy-runtime/main*.js",
         lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* blocked */"),
     )
     try:
@@ -481,7 +481,7 @@ def test_pre_paint_cookie_theme_applies_before_pyscript_loads(page, docs_server_
             "})"
         )
     finally:
-        page.unroute("**/core.js")
+        page.unroute("**/_webcompy-runtime/main*.js")
         page.context.clear_cookies()
 
     assert cookie_theme in result["colorScheme"]

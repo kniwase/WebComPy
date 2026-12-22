@@ -213,7 +213,7 @@ class TestLiveClientContextCPython:
         self,
         pyscript_window_trap: None,
     ) -> None:
-        assert ENVIRONMENT == "other"
+        assert ENVIRONMENT == "server"
         assert IS_EMSCRIPTEN is False
         assert IS_WORKER is False
         assert is_live_client() is False

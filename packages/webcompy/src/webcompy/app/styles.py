@@ -40,7 +40,7 @@ from webcompy.di._keys import _PRE_PAINT_SIGNALS_KEY
 from webcompy.ports._keys import COOKIE_PORT_KEY, DOM_PORT_KEY, STORAGE_PORT_KEY
 from webcompy.ports._storage import StorageArea
 from webcompy.signal import Computed, Signal, SignalBase
-from webcompy.utils import ENVIRONMENT
+from webcompy.utils import IS_BROWSER_MAIN
 
 if TYPE_CHECKING:
     from webcompy.signal._base import CallbackConsumerNode
@@ -210,28 +210,28 @@ def _match_pre_paint_variant(spec: PrePaintStyle, raw: str | None) -> str | None
 
 
 def _local_storage() -> Any:
-    if ENVIRONMENT != "pyscript":
+    if not IS_BROWSER_MAIN:
         return None
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window.localStorage
+    return js.window.localStorage
 
 
 def _session_storage() -> Any:
-    if ENVIRONMENT != "pyscript":
+    if not IS_BROWSER_MAIN:
         return None
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window.sessionStorage
+    return js.window.sessionStorage
 
 
 def _is_storage_missing(raw: Any) -> bool:
     if raw is None:
         return True
-    if ENVIRONMENT == "pyscript":
-        from pyscript import ffi as _pyscript_ffi  # type: ignore[import-untyped]
+    if IS_BROWSER_MAIN:
+        from webcompy.ports._browser._raw import is_js_none
 
-        return bool(_pyscript_ffi.is_none(raw))
+        return is_js_none(raw)
     return False
 
 
@@ -402,7 +402,7 @@ def _register_pre_paint_style(
     return computed_css, ssr_variant, write_consumer
 
 
-def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -> str:
+def _build_pre_paint_manifest_json(bindings: dict[int, tuple[PrePaintStyle, str]]) -> str:
     entries = [
         {
             "i": idx,
@@ -413,45 +413,7 @@ def _build_pre_paint_runner_js(bindings: dict[int, tuple[PrePaintStyle, str]]) -
         }
         for idx, (spec, _ssr_variant) in sorted(bindings.items(), key=lambda item: item[0])
     ]
-    payload_json = json.dumps(entries, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--")
-    return (
-        "(()=>{"
-        f"var b={payload_json};"
-        "var cm=null;"
-        "function rc(k){"
-        'if(cm===null){cm=new Map();var c=document.cookie?document.cookie.split(";"):[];'
-        'for(var i=0;i<c.length;i++){var s=c[i].trim();if(!s)continue;var e=s.indexOf("=");'
-        "if(e<0)continue;var n=s.slice(0,e);var v=s.slice(e+1);"
-        "try{n=decodeURIComponent(n)}catch(_){}try{v=decodeURIComponent(v)}catch(_){}"
-        "if(!cm.has(n))cm.set(n,v);}}"
-        "return cm.has(k)?cm.get(k):null;"
-        "}"
-        "function mv(e,raw){"
-        'if(typeof raw!=="string")return null;'
-        'var lw=e.ci?raw.toLowerCase():"";'
-        "var vs=e.v;"
-        "for(var j=0;j<vs.length;j++){"
-        "var k=vs[j][0];"
-        "if(k===raw||(e.ci&&k.toLowerCase()===lw))return vs[j][1];"
-        "}"
-        "return null;"
-        "}"
-        "for(var i=0;i<b.length;i++){"
-        "var e=b[i];var raw=null;"
-        "try{"
-        'if(e.s==="cookie"){raw=rc(e.k);}'
-        'else{var st=e.s==="local_storage"?window.localStorage:window.sessionStorage;'
-        "var v=st?st.getItem(e.k):null;"
-        'if(v!==null){if(mv(e,v)!==null){raw=v;}else{try{var p=JSON.parse(v);if(typeof p==="string")raw=p;}catch(_){raw=v;}}}}'
-        "}catch(_){}"
-        "var css=mv(e,raw);"
-        "if(css!==null){"
-        """var el=document.querySelector('style[data-webcompy-dynamic="'+e.i+'"]');"""
-        "if(el&&el.textContent!==css)el.textContent=css;"
-        "}"
-        "}"
-        "})();"
-    )
+    return json.dumps(entries, separators=(",", ":")).replace("</", "<\\/").replace("<!--", "\\u003c!--")
 
 
 def use_pre_paint_style(spec: PrePaintStyle) -> Signal[str]:

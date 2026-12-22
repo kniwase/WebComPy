@@ -1275,8 +1275,7 @@ When `render_markdown()` processes a plain Markdown segment using the built-in s
 - **THEN** the custom parser's `render()` method SHALL be invoked on every call without returning stale cached output
 
 ### Requirement: Compile-time static template subtrees shall bind to hybrid static-subtree Elements
-
-During template compilation, non-component `TemplateElement` subtrees whose descendants are purely static—containing no `{{ }}` interpolation holes, no `{% if %}` or `{% for %}` directives, no `@event` listeners, no `:ref` or `:bind` attributes, no hyphenated component tags, and no HTML5 parser boundary constructs (`<svg>`, `<math>`, `<template>`, `<noscript>`, `<textarea>`, `<keygen>`, `<table>` with direct `<tr>` children lacking `<thead>`/`<tbody>`/`<tfoot>`, or `<pre>`/`<listing>` whose initial text child starts with `\n` or `\r`)—SHALL be annotated at compile time with an immutable static-subtree descriptor (with monotonic spec identity) and its set of descendant tag names. At bind time, if a static-subtree element's descendant tag set does not intersect `ComponentStore.components` (checked in $O(1)$), binding SHALL produce a hybrid static-subtree `Element` without instantiating Python child elements, and single-text-child static elements SHALL carry direct text metadata enabling direct `textContent` assignment without `TextElement` allocation or `<template>` parsing. Single-child void/empty elements SHALL remain ordinary elements without static-subtree overhead.
+During template compilation, non-component purely static `TemplateElement` subtrees (no `{{ }}`, `{% if %}`/`{% for %}`, `@event`, `:ref`/`:bind`, hyphenated component tags, HTML5 parser boundaries, or descendants inside `<svg>`/`<math>` foreign namespaces except under `<foreignObject>`) SHALL be annotated with an immutable static-subtree descriptor and descendant tag set. `_analyze_static_subtree()` SHALL propagate `foreign_ns: Literal["svg", "math"] | None` so foreign descendants never receive `_StaticChildrenSpec`. Single-text static elements SHALL use direct text metadata; empty/void elements SHALL remain ordinary elements.
 
 #### Scenario: Nested static HTML template subtree skips child element allocation at bind time
 - **WHEN** `render_template()` or `render_markdown()` binds a template fragment containing nested static tags such as `<p>Hello <strong>world</strong> and <code>x</code></p>`
@@ -1300,3 +1299,7 @@ During template compilation, non-component `TemplateElement` subtrees whose desc
 #### Scenario: Empty elements bypass static-subtree descriptor
 - **WHEN** a template binds a childless element such as `<hr>` or `<div class="spacer"></div>`
 - **THEN** it SHALL bind directly via standard `Element` construction without static-subtree metadata
+
+#### Scenario: Static descendants inside SVG or MathML avoid HTML template innerHTML corruption
+- **WHEN** `_analyze_static_subtree()` compiles `<svg><g><path d="..."/></g></svg>` or `<math><mrow><mi>x</mi></mrow></math>` (and optionally an HTML subtree inside `<foreignObject>`)
+- **THEN** `foreign_ns` propagation SHALL prevent assigning `_StaticChildrenSpec` to `<g>` or `<mrow>` so `BrowserDOMPort` preserves SVG/MathML namespaces, while HTML subtrees inside `<foreignObject>` MAY still collapse normally

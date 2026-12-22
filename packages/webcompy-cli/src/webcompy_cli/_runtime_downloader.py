@@ -1,4 +1,4 @@
-"""Download helpers for PyScript and Pyodide runtime assets."""
+"""Download helpers for Pyodide runtime assets."""
 
 from __future__ import annotations
 
@@ -8,11 +8,9 @@ import re
 import sys
 import urllib.error
 import urllib.request
-import zipfile
 
 from webcompy_cli._pyodide_lock import PYODIDE_RUNTIME_URL_TEMPLATE
 
-PYSCRIPT_OFFLINE_URL_TEMPLATE = "https://pyscript.net/releases/{pyscript_version}/offline_{pyscript_version}.zip"
 PYODIDE_RUNTIME_ASSETS = [
     "pyodide.mjs",
     "pyodide.asm.wasm",
@@ -48,18 +46,6 @@ def get_pyodide_runtime_assets(pyodide_version: str) -> list[str]:
     ]
 
 
-_EXCLUDED_ZIP_NAMES = frozenset(
-    {
-        "micropython",
-        "pyodide",
-        "service-worker.js",
-        "mini-coi-fd.js",
-        "xterm.css",
-        "index.html",
-    }
-)
-
-
 class RuntimeDownloadError(Exception):
     pass
 
@@ -85,73 +71,6 @@ def _download_file(url: str, dest: pathlib.Path) -> bytes:
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     return data
-
-
-def _should_extract(member_name: str) -> bool:
-    parts = member_name.split("/")
-    if len(parts) < 3:
-        return False
-    if parts[0] != "offline" or parts[1] != "pyscript":
-        return False
-    filename = parts[2]
-    if not filename:
-        return False
-    if filename.endswith(".map") or filename.endswith(".d.ts"):
-        return False
-    if filename in _EXCLUDED_ZIP_NAMES:
-        return False
-    return len(parts) == 3 and (filename.endswith(".js") or filename.endswith(".css"))
-
-
-def download_pyscript_bundle(
-    pyscript_version: str,
-    modules_dir: pathlib.Path,
-) -> dict[str, tuple[pathlib.Path, str]]:
-    """Download or load cached PyScript offline runtime bundle assets.
-
-    Args:
-        pyscript_version: Target PyScript release version string.
-        modules_dir: Application ``.webcompy_modules`` cache directory.
-
-    Returns:
-        Mapping of bundle-relative POSIX paths to ``(cached_path, sha256)``.
-
-    """
-    cache_dir = modules_dir / "runtime-assets" / pyscript_version / "pyscript"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    existing_files = list(cache_dir.glob("*.js")) + list(cache_dir.glob("*.css"))
-    has_full_bundle = any(f.name not in ("core.js", "core.css") for f in existing_files)
-    if has_full_bundle:
-        results: dict[str, tuple[pathlib.Path, str]] = {}
-        for f in existing_files:
-            if f.name.endswith(".map") or f.name.endswith(".d.ts"):
-                continue
-            results[f.name] = (f, _sha256_of_file(f))
-        return results
-
-    url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
-    _download_file(url, cache_dir / "offline.zip")
-    zip_path = cache_dir / "offline.zip"
-
-    results = {}
-    with zipfile.ZipFile(zip_path) as zf:
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            if not _should_extract(info.filename):
-                continue
-            rel = "/".join(info.filename.split("/")[2:])
-            target_path = cache_dir / rel
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(info) as src:
-                data = src.read()
-            target_path.write_bytes(data)
-            sha256 = hashlib.sha256(data).hexdigest()
-            results[rel] = (target_path, sha256)
-
-    zip_path.unlink()
-    return results
 
 
 def _get_cdn_package_files(lockfile) -> list[tuple[str, str]]:
@@ -184,16 +103,14 @@ def _get_cdn_package_files(lockfile) -> list[tuple[str, str]]:
 
 def download_runtime_assets(
     pyodide_version: str,
-    pyscript_version: str,
     modules_dir: pathlib.Path,
     dest_dir: pathlib.Path | None = None,
     lock_file: object = None,
 ) -> dict[str, tuple[pathlib.Path, str]]:
-    """Download and cache all local PyScript and Pyodide runtime assets.
+    """Download and cache local Pyodide runtime assets.
 
     Args:
         pyodide_version: Target Pyodide distribution version string.
-        pyscript_version: Target PyScript release version string.
         modules_dir: Application ``.webcompy_modules`` cache directory.
         dest_dir: Optional staging directory receiving copied bundle files.
         lock_file: Optional ``Lockfile`` providing CDN pure-Python wheel entries.
@@ -204,20 +121,9 @@ def download_runtime_assets(
     """
     from webcompy_cli._lockfile import Lockfile
 
-    results = download_pyscript_bundle(pyscript_version, modules_dir)
-
-    if dest_dir is not None:
-        copied: dict[str, tuple[pathlib.Path, str]] = {}
-        for filename, (src_path, sha256) in results.items():
-            dest_path = dest_dir / filename
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            if dest_path != src_path:
-                dest_path.write_bytes(src_path.read_bytes())
-            copied[filename] = (dest_path, sha256)
-        results = copied
-
-    pyodide_dest_dir = (dest_dir or modules_dir / "runtime-assets" / pyscript_version) / "pyodide"
-    pyodide_cache_dir = modules_dir / "runtime-assets" / pyscript_version / "pyodide"
+    results: dict[str, tuple[pathlib.Path, str]] = {}
+    pyodide_cache_dir = modules_dir / "runtime-assets" / pyodide_version / "pyodide"
+    pyodide_dest_dir = (dest_dir / "pyodide") if dest_dir is not None else pyodide_cache_dir
 
     for filename in get_pyodide_runtime_assets(pyodide_version):
         cached_path = pyodide_cache_dir / filename
@@ -235,7 +141,8 @@ def download_runtime_assets(
         url = PYODIDE_RUNTIME_URL_TEMPLATE.format(pyodide_version=pyodide_version, filename=filename)
         data = _download_file(url, cached_path)
         dest_path.parent.mkdir(parents=True, exist_ok=True)
-        dest_path.write_bytes(data)
+        if dest_path != cached_path:
+            dest_path.write_bytes(data)
         sha256 = hashlib.sha256(data).hexdigest()
         results[rel_path] = (dest_path, sha256)
 

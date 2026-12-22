@@ -4,26 +4,29 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from importlib import import_module
 from typing import Any, Literal
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
+from webcompy.ports._browser._raw import is_js_none, to_js_object
 from webcompy.ports._history import HistoryPort
 from webcompy.signal import SignalBase
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 from webcompy.utils._serialize import is_json_seriarizable
 
 
 class BrowserHistoryPort(HistoryPort):
     def __init__(self, *, mode: Literal["hash", "history"], base_url: str = "") -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserHistoryPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
+        self._ffi = import_module("pyodide.ffi")
         self._base_url = base_url.strip().strip("/")
         self._mode = mode
         super().__init__(self._normalize_path(self._compute_initial_path(mode)), mode=mode)
-        self._popstate_handler_proxy = self._browser.pyscript.ffi.create_proxy(self._on_popstate)
+        self._popstate_handler_proxy = self._ffi.create_proxy(self._on_popstate)
         self._browser.window.addEventListener("popstate", self._popstate_handler_proxy)
 
     def _build_url(self, path: str) -> str:
@@ -60,10 +63,14 @@ class BrowserHistoryPort(HistoryPort):
         return state
 
     def push_url(self, path: str, state: dict[str, Any] | None = None) -> None:
-        self._browser.window.history.pushState(self._serialize_state(state), None, self._build_url(path))
+        serialized = self._serialize_state(state)
+        js_state = to_js_object(serialized) if serialized is not None else None
+        self._browser.window.history.pushState(js_state, None, self._build_url(path))
 
     def replace_url(self, path: str, state: dict[str, Any] | None = None) -> None:
-        self._browser.window.history.replaceState(self._serialize_state(state), None, self._build_url(path))
+        serialized = self._serialize_state(state)
+        js_state = to_js_object(serialized) if serialized is not None else None
+        self._browser.window.history.replaceState(js_state, None, self._build_url(path))
 
     def _compute_initial_path(self, mode: Literal["hash", "history"]) -> str:
         location = self._browser.window.location
@@ -73,7 +80,7 @@ class BrowserHistoryPort(HistoryPort):
         return hash_val[1:] if hash_val.startswith("#") else hash_val
 
     def _js_state_to_dict(self, hist_state: Any) -> dict[str, Any] | None:
-        if hist_state is None or self._browser.pyscript.ffi.is_none(hist_state):
+        if hist_state is None or is_js_none(hist_state):
             return None
         if isinstance(hist_state, dict):
             return hist_state

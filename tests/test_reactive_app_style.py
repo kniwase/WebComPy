@@ -172,7 +172,7 @@ class TestHeadElementAppStyle:
 
     @pytest.mark.asyncio
     async def test_browser_path_injects_dynamic_style(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -203,7 +203,7 @@ class TestHeadElementAppStyle:
 
     @pytest.mark.asyncio
     async def test_signal_change_updates_dynamic_style(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -237,7 +237,7 @@ class TestHeadElementAppStyle:
             _active_di_scope.reset(token)
 
     def test_cleanup_disposes_style_subscriptions(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -281,7 +281,7 @@ class TestHeadElementAppStyle:
         elements that the head element emitted. Without this, the elements
         accumulate in the document <head> across app lifecycle events
         (re-renders, navigation, theme toggles that trigger re-renders)."""
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         import asyncio
 
@@ -349,7 +349,7 @@ class TestHeadElementAppStyle:
         registration time (not on every signal update) so that a late
         callback firing after the render context is disposed does not
         raise ``InjectionError``."""
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -407,7 +407,7 @@ class TestHeadElementAppStyle:
 
     @pytest.mark.asyncio
     async def test_head_render_and_subscriber_skip_redundant_text_content_writes(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
@@ -569,13 +569,13 @@ class TestPrePaintStyleRuntime:
         finally:
             ctx.dispose()
 
-        assert head_html.count("function rc(k)") == 1
+        assert head_html.count('id="wc-pre-paint"') == 1
         assert 'data-webcompy-ssr-variant="a2"' in head_html
         assert 'data-webcompy-ssr-variant="b1"' in head_html
 
         style_a_pos = head_html.index('data-webcompy-ssr-variant="a2"')
         style_b_pos = head_html.index('data-webcompy-ssr-variant="b1"')
-        runner_pos = head_html.index("function rc(k)")
+        runner_pos = head_html.index('id="wc-pre-paint"')
         user_script_pos = head_html.index('id="user-pre-paint"')
         link_pos = head_html.index('href="/app.css"')
         assert style_a_pos < style_b_pos < runner_pos < user_script_pos < link_pos
@@ -595,7 +595,7 @@ class TestPrePaintStyleRuntime:
             scope.provide(DOM_PORT_KEY, port)
             html_out = head.get_head_content_html()
 
-        assert "function rc(k)" not in html_out
+        assert 'id="wc-pre-paint"' not in html_out
         assert "data-webcompy-ssr-variant" not in html_out
 
     def test_runner_escaping_and_prototype_pollution_immunity(self):
@@ -626,7 +626,11 @@ class TestPrePaintStyleRuntime:
             scope.provide(DOM_PORT_KEY, port)
             html_out = head.get_head_content_html()
 
-        match = re.search(r"<script>(\(\(\)=>\{var b=(\[.*?\]);var cm=null;.*?\}\)\(\);)</script>", html_out)
+        match = re.search(
+            r'<script type="application/json" id="wc-pre-paint">(.*?)</script>',
+            html_out,
+            re.DOTALL,
+        )
         assert match is not None
         script_body = match.group(1)
         assert "</script><img" not in script_body
@@ -634,7 +638,7 @@ class TestPrePaintStyleRuntime:
         assert "<\\/script>" in script_body
         assert "\\u003c!--" in script_body
 
-        decoded_json = match.group(2).replace("<\\/", "</").replace("\\u003c!--", "<!--")
+        decoded_json = script_body.replace("<\\/", "</").replace("\\u003c!--", "<!--")
         entries = json.loads(decoded_json)
         assert len(entries) == 1
         assert entries[0]["k"] == "theme</script><img onerror=alert(1)>"

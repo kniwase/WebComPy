@@ -2,16 +2,16 @@
 
 ## Purpose
 
-WebComPy runs Python code in two environments: the browser (via PyScript/Emscripten) where the application actually executes and manipulates the DOM, and the server (standard CPython) used for development tooling and static site generation. The dual-environment architecture is the foundational structural decision — every module in the `webcompy` core, from reactive state to routing, must work identically in both contexts, while environment-specific concerns (DOM access, PyScript bootstrapping, HTML serialization) are confined to clearly separated packages. The `webcompy-server`, `webcompy-cli`, and `webcompy-testing` packages are explicitly server-only and do NOT need to work in the browser.
+WebComPy runs Python code in two environments: the browser (via direct Pyodide/Emscripten) where the application actually executes and manipulates the DOM, and the server (standard CPython) used for development tooling and static site generation. The dual-environment architecture is the foundational structural decision — every module in the `webcompy` core, from reactive state to routing, must work identically in both contexts, while environment-specific concerns (DOM access, Pyodide host runtime bootstrapping, HTML serialization) are confined to clearly separated packages. The `webcompy-server`, `webcompy-cli`, and `webcompy-testing` packages are explicitly server-only and do NOT need to work in the browser.
 
 From a developer's perspective, this means writing Python once and having it work everywhere. The framework absorbs the complexity: developers define components, state, and routing, and the framework renders to DOM nodes in the browser or HTML strings on the server, all from the same source code.
 
-**What WebComPy does not yet provide:** No fine-grained partial Web API availability checks — while runtime axes are exposed via `IS_EMSCRIPTEN`, `IS_WORKER`, and `ENVIRONMENT`, per-API availability probing (for example, gracefully degrading code that only needs `localStorage`) is not provided.
+**What WebComPy does not yet provide:** No fine-grained partial Web API availability checks — while runtime axes are exposed via `ENVIRONMENT`, `IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`, and `IS_EMSCRIPTEN`, per-API availability probing (for example, gracefully degrading code that only needs `localStorage`) is not provided.
 
 ## Requirements
 
 ### Requirement: The framework shall operate in two environments from a single codebase
-The same Python source code in the `webcompy` core package SHALL execute correctly both in the browser (via PyScript/Emscripten) and on the server (standard CPython as well as server-side Emscripten/Pyodide FaaS runtimes such as Cloudflare Workers Python where `pyscript` is absent). In the browser, the framework manipulates the DOM directly and responds to user interaction. On the server, it generates HTML strings for SSR and static site generation. No application code written against the `webcompy` core should need to change between environments. The `webcompy-server`, `webcompy-cli`, and `webcompy-testing` packages are server-only — they explicitly do NOT need to function in a PyScript browser client, while `webcompy-server` SHALL remain importable and runnable without `webcompy-cli` across CPython and server-side Emscripten runtimes. The rendering context differs between environments: the browser creates a single long-lived `BrowserRenderContext`, while the server creates and disposes a `ServerRenderContext` per request for SSR and per route for SSG. Port provisioning is delegated to subclass `_register_ports()` methods rather than a monolithic if/else block in base `__init__`.
+`webcompy` core source SHALL execute identically in the browser (direct Pyodide/Emscripten via `BrowserRenderContext`) and on the server (CPython or non-browser Emscripten/Pyodide FaaS via per-request/per-route `ServerRenderContext`), delegating port provisioning to subclass `_register_ports()`. `webcompy-server`, `webcompy-cli`, and `webcompy-testing` are server-only, while `webcompy-server` SHALL remain importable without `webcompy-cli` across CPython and server-side Emscripten runtimes.
 
 #### Scenario: Rendering a component in the browser
 - **WHEN** a component with Signal-based state and a template is rendered in the browser
@@ -40,51 +40,36 @@ The `browser` object SHALL be `None` on the server and a proxy to the full brows
 - **AND** server-side code (SSG, configuration) SHALL not crash due to missing browser APIs
 
 ### Requirement: The application entry point shall connect all subsystems
-`WebComPyApp` SHALL serve as the immutable definition holder that wires together the root component, the router, the reactive head management system via `HeadElement`, and the configuration. It SHALL NOT hold mutable rendering state — all mutable rendering state SHALL belong to `RenderContext`. App-owned diagnostic lifecycle telemetry is the sole exception: `_profile_data` SHALL be owned by the `WebComPyApp` instance and written via `_record_phase`, because the generated bootstrap script records the `pyscript_ready` timestamp before any RenderContext exists; it carries no rendering or request-scoped state. `WebComPyApp` SHALL provide a `create_render_context(path="")` method that creates a fresh `RenderContext` with all request-scoped state (DI scope, ComponentStore, HeadElement, Router). `WebComPyApp._render_context_class` SHALL allow injecting `ServerRenderContext` for server-side rendering. In the browser, `app.run()` SHALL create a single `BrowserRenderContext` internally. On the server, each SSR request SHALL create and dispose its own `ServerRenderContext`. `HeadElement` SHALL manage the `<head>` DOM element or HTML output declaratively. Module-level fallback references (`_app_di_scope`, `_app_instance`) MAY still exist for browser environments where `ContextVar` propagation is unreliable. The `_active_app_context` ContextVar SHALL reference the `RenderContext` instance, not the `WebComPyApp`. `start_defer_after_rendering()` and `end_defer_after_rendering()` SHALL delegate to `RenderContext._defer_depth` and `RenderContext._deferred_callbacks` via `_active_app_context` or the fallback. Build-time and local CLI server entry points (`create_asgi_app`, `run_server`, `generate_static_site`, `prebuild_app`) SHALL live in `webcompy-cli`, while the lightweight prebuilt runtime entry point (`create_prebuilt_asgi_app`) SHALL live in `webcompy-server` so production FaaS and edge deployments do not depend on `webcompy-cli`. Developers SHALL only need to provide a root component and optionally a router and config — the framework handles all internal wiring. There is no conversion between `AppConfig` and any other config type.
+`WebComPyApp` SHALL wire root component, router, `HeadElement`, and `AppConfig` without holding mutable render state (except `_profile_data` written via `_record_phase`, recording `"runtime_ready"` before any `RenderContext` exists). `create_render_context()` SHALL isolate per-request state; `_active_app_context` SHALL reference `RenderContext` with browser fallback refs; CLI entry points live in `webcompy-cli` and `create_prebuilt_asgi_app` lives in `webcompy-server`.
 
 #### Scenario: Creating a minimal application with config
 - **WHEN** a developer writes `app = WebComPyApp(root_component=MyApp, config=AppConfig(base_url="/app/"))`
-- **THEN** the reactive system, component system, and element system SHALL be wired together
-- **AND** `HeadElement` SHALL be initialized with the app's `HeadPropsStore`
-- **AND** `app.run()` SHALL produce the full UI in the browser
-- **AND** `create_asgi_app(app)` SHALL return a mountable ASGI application
-- **AND** `create_prebuilt_asgi_app(app, prebuilt)` SHALL return a mountable ASGI application without importing `webcompy-cli`
-- **AND** `generate_static_site(app)` SHALL produce static HTML with head content from `HeadElement`
+- **THEN** the reactive system, component system, element system, and `HeadElement` SHALL be wired together
+- **AND** `app.run()`, `create_asgi_app(app)`, `create_prebuilt_asgi_app(app, prebuilt)` (without `webcompy-cli`), and `generate_static_site(app)` SHALL all work
 
 #### Scenario: Creating an application with routing
 - **WHEN** a developer writes `app = WebComPyApp(root_component=MyApp, router=router, config=AppConfig(base_url="/app/"))`
-- **THEN** `RouterView` and `RouterLink` SHALL be connected to the router via DI
-- **AND** URL changes SHALL trigger reactive UI updates
-- **AND** the Router SHALL be provided into `app.di_scope`
+- **THEN** `RouterView` and `RouterLink` SHALL be connected to the router via DI, URL changes SHALL update UI reactively, and the Router SHALL be provided into `app.di_scope`
 
 #### Scenario: Multiple apps in the same process
 - **WHEN** two `WebComPyApp` instances are created in the same Python process
-- **THEN** each app SHALL have its own `DIScope`
-- **AND** `inject()` within one app's component tree SHALL NOT resolve values from the other app's scope
-- **AND** in the server/SSG environment, full isolation SHALL be guaranteed through `ContextVar` bindings
-- **AND** in the browser (PyScript) environment, a module-level fallback reference exists for DI resolution when `ContextVar` bindings are lost across JS→Python callbacks; this fallback holds the most recently created live app's scope, and disposing an overlapping browser context restores the previous live scope so multi-app isolation is preserved in either disposal order
+- **THEN** each app SHALL have its own `DIScope` isolated via `ContextVar` on server/SSG
+- **AND** in the direct-Pyodide browser environment, the module-level fallback restores the previous live scope on overlapping disposal so multi-app isolation holds in either disposal order
 
 #### Scenario: App-owned profiling telemetry does not violate render-state isolation
 - **WHEN** an app runs with `profile=True` in the browser or serves SSR requests on the server
-- **THEN** `WebComPyApp._profile_data` MAY hold startup phase timestamps on the app instance
-- **AND** all rendering state (DI scope, ComponentStore, HeadElement, Router) SHALL still belong to `RenderContext`
-- **AND** concurrent SSR requests SHALL remain fully isolated from each other and from the app-owned profile data
+- **THEN** `WebComPyApp._profile_data` MAY hold startup timestamps (including `"runtime_ready"`) while all rendering state stays isolated inside `RenderContext`
 
 ### Requirement: Global singletons shall be replaced by per-app or DI-provided values
-`RouterView._instance`, `_default_component_store`, and `_root_di_scope` module-level globals SHALL be removed. Framework code SHALL access Router, HeadProps, and ComponentStore via `inject()` with internal DI keys. Each app instance SHALL own its state without relying on module-level globals as the *primary* mechanism. `Router._instance` and `Component._head_props` have already been removed by `feat/provide-inject`. `HeadElement` SHALL own head rendering and scoped CSS management, with `AppDocumentRoot` delegating to it. In the browser, `inject()` and `provide()` SHALL fall back to a module-level `_app_di_scope` reference when the `_active_di_scope` `ContextVar` is unset (which occurs when PyScript invokes Python callbacks from JS event handlers that do not carry `ContextVar` bindings). Similarly, `start_defer_after_rendering()` and `end_defer_after_rendering()` SHALL fall back to a module-level `_app_instance` reference when `_active_app_context` is unset. These module-level fallback references SHALL remain in the `webcompy` core package.
+Module-level singletons (`RouterView._instance`, `_default_component_store`, `_root_di_scope`, `Router._instance`, `Component._head_props`) SHALL remain removed; framework code SHALL use `inject()` with internal DI keys and `HeadElement` for head/scoped CSS. Module-level browser fallbacks (`_app_di_scope`, `_app_instance`) SHALL remain in `webcompy` core for JS→Python FFI callbacks where Pyodide does not propagate `ContextVar` bindings.
 
 #### Scenario: Head props and HeadElement are per-app
 - **WHEN** `WebComPyApp` is created
-- **THEN** it SHALL create a `HeadPropsStore` and provide it into the app DI scope
-- **AND** it SHALL initialize a `HeadElement` that manages the `<head>` element declaratively
-- **AND** component head management SHALL use `inject()` to access `HeadPropsStore`
-- **AND** no `Component._head_props` ClassVar SHALL exist
+- **THEN** it SHALL create a `HeadPropsStore` in app DI, initialize `HeadElement`, and avoid any `Component._head_props` ClassVar
 
 #### Scenario: Two apps with independent state
 - **WHEN** two `WebComPyApp` instances exist
-- **THEN** each app SHALL have its own `ComponentStore`, `HeadPropsStore`, `HeadElement`, and DI scope
-- **AND** scoped CSS collection SHALL be isolated per app
-- **AND** title and meta settings in one app SHALL NOT affect the other
+- **THEN** each app SHALL have its own `ComponentStore`, `HeadPropsStore`, `HeadElement`, DI scope, scoped CSS collection, and head metadata without cross-interference
 
 ### Requirement: Multiple WebComPy applications shall coexist without interference
 Each `WebComPyApp` instance SHALL have its own DI scope. Global singletons SHALL NOT be used for app-scoped state, enabling multiple WebComPy applications on the same page.
@@ -147,26 +132,19 @@ The framework SHALL provide three commands serving different phases of the devel
 - **AND** the developer SHALL be able to immediately run the dev server
 
 ### Requirement: Python packages shall be delivered to the browser via wheels
-
-The framework SHALL package only `webcompy` core, user app code, and browser dependencies (excluding server-only packages) without a JavaScript build step. When `pyodide_package_names` is empty, it SHALL deliver deterministic content-hashed `.zip` archives via PyScript `py-config.files` so `micropip` is skipped. When `pyodide_package_names` is non-empty, it SHALL deliver PEP 427 `.whl` wheels via `py-config.packages`. Both paths SHALL support `bundled` and `split` modes without `_BROWSER_ONLY_EXCLUDE`.
+The framework SHALL package only `webcompy` core, user app code, and browser dependencies (excluding server-only packages) with no user JavaScript build step. Pure-Python archives (`.zip`) SHALL be delivered via `#wc-manifest` `pyodide.files` (skipping `micropip` when `pyodide_package_names` is empty), while WASM/wheel packages use `#wc-manifest` `pyodide.packages` via `pyodide.loadPackage()` (falling back to `micropip` only for unresolved packages), across `bundled` and `split` modes.
 
 #### Scenario: Loading an application in the browser
 - **WHEN** a user opens a WebComPy application built with `.whl` packaging in their browser
-- **THEN** PyScript SHALL load a single bundled `.whl` (or split framework/app `.whl`s) containing only `webcompy` core and the application
-- **AND** both `import webcompy` and the application import SHALL work
-- **AND** no custom JavaScript build step or `typing_extensions` dependency SHALL be required
-- **AND** no server-only packages (`webcompy-server`, `webcompy-cli`, `webcompy-testing`) SHALL be included
+- **THEN** the direct-Pyodide loader SHALL load the bundled or split `.whl` archive(s) containing only `webcompy` core and the application without server-only packages or user JS build steps
 
 #### Scenario: Loading an application without external Pyodide packages in the browser
 - **WHEN** a user opens a WebComPy application whose build has empty `pyodide_package_names`
-- **THEN** the generated page SHALL configure PyScript `files` with content-hashed `.zip` archive(s) containing only `webcompy` core, the application, and bundled pure-Python dependencies
-- **AND** `py-config.packages` SHALL be omitted so `micropip` is not loaded
-- **AND** both `import webcompy` and the application import SHALL work without server-only packages (`webcompy-server`, `webcompy-cli`, `webcompy-testing`)
+- **THEN** `#wc-manifest` `pyodide.files` SHALL deliver content-hashed `.zip` archive(s) unpacked via `pyodide.unpackArchive()` and `micropip` SHALL NOT be loaded
 
 #### Scenario: Loading an application with external Pyodide packages in the browser
 - **WHEN** a user opens a WebComPy application whose build specifies non-empty `pyodide_package_names`
-- **THEN** PyScript SHALL load PEP 427 `.whl` wheel archive(s) alongside the external package specifications via `py-config.packages`
-- **AND** both `import webcompy` and the application import SHALL work without server-only packages
+- **THEN** the direct-Pyodide loader SHALL load PEP 427 `.whl` / lockfile packages via `pyodide.loadPackage()` (with conditional `micropip` only when needed) without server-only packages
 
 ### Requirement: Hydration shall connect reactive bindings to pre-rendered content
 When the browser loads a page with pre-rendered HTML, the framework SHALL reuse existing DOM nodes instead of recreating them, connecting reactive bindings for subsequent updates. This eliminates visible flash and layout shift on initial page load.
@@ -174,8 +152,7 @@ When the browser loads a page with pre-rendered HTML, the framework SHALL reuse 
 #### Scenario: Loading a pre-rendered page
 - **WHEN** a user navigates to a WebComPy application
 - **THEN** pre-rendered HTML SHALL be visible immediately
-- **AND** PyScript SHALL hydrate the existing DOM nodes with reactive bindings
-- **AND** no visible content flash or layout shift SHALL occur during hydration
+- **AND** direct Pyodide SHALL hydrate the existing DOM nodes with reactive bindings without visible flash or layout shift
 
 ### Requirement: Type hints shall be provided for browser APIs
 The framework SHALL include type hints for the browser API proxy, enabling IDE autocompleted and type checking. The `browser` object SHALL be typed as `BrowserModule | None` to reflect that it is unavailable on the server, forcing developers to check before use.
@@ -204,7 +181,6 @@ The framework SHALL provide a `prebuild` CLI workflow (`python -m webcompy prebu
 #### Scenario: Public exports, dir(), and standalone submodule imports stay compatible
 - **WHEN** caller code accesses every attribute listed in `webcompy.__all__`, calls `dir(webcompy)`, or imports any `webcompy.<submodule>` directly in an isolated Python process
 - **THEN** every export SHALL resolve to the expected object, `dir(webcompy)` SHALL include all names in `webcompy.__all__`, and no `ImportError` caused by circular initialization order SHALL occur
-
 
 ### Requirement: webcompy.files and top-level file/blob helpers shall load lazily via PEP 562
 

@@ -36,17 +36,18 @@ def _import_isolated_template_config(template_copy: Path, app_pkg_name: str, mon
 
 def _fake_download_runtime_assets(
     pyodide_version: str,
-    pyscript_version: str,
     modules_dir: Path,
     *,
+    dest_dir=None,
     lock_file=None,
 ) -> dict[str, tuple[Path, str]]:
     assets_root = modules_dir / "fake-runtime"
     assets_root.mkdir(parents=True, exist_ok=True)
     rel_paths = [
-        "core.js",
-        "core.css",
         "pyodide/pyodide.mjs",
+        "pyodide/pyodide.asm.mjs",
+        "pyodide/pyodide.asm.wasm",
+        "pyodide/python_stdlib.zip",
         "pyodide/pyodide-lock.json",
     ]
     out: dict[str, tuple[Path, str]] = {}
@@ -100,10 +101,10 @@ def test_deployment_template_builds_and_fails_closed_on_secrets(
         artifacts = resolve_build_artifacts(build_config.app, build_config)
 
     assert artifacts.app_package_files is not None
-    assert artifacts.worker_script_map is not None
-    assert "__webcompy_executor__" in artifacts.worker_script_map
-    for worker_name in expected_workers:
-        assert worker_name in artifacts.worker_script_map
+    if expected_workers:
+        assert artifacts.worker_script_map is not None
+        for worker_name in expected_workers:
+            assert worker_name in artifacts.worker_script_map
 
     # Inject a synthetic connections.toml and .p8 private key into browser package -> must fail closed
     pkg_copy = copy_dir / app_pkg_name

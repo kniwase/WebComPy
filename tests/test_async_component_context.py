@@ -623,7 +623,7 @@ class TestSuspenseAsyncSetupFailureCleanup:
         from webcompy_server.ports import VirtualDOMNode
         from webcompy_testing import FakeAsyncSchedulerPort, FakeBrowserDOMPort, FakeBrowserFFIPort, FakeBrowserHostPort
 
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         @define_component()
         async def SlowChild(context):

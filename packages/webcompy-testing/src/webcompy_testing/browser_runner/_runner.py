@@ -1,4 +1,4 @@
-"""In-page test runner executing browser test functions inside a real PyScript runtime."""
+"""In-page test runner executing browser test functions inside a real Pyodide runtime."""
 
 from __future__ import annotations
 
@@ -139,9 +139,12 @@ def bootstrap() -> None:
     """Expose ``run_one`` / ``evaluate`` on ``window`` and mark the harness page ready."""
     global _console_start_index
     _ensure_pytest_shim()
-    ffi = importlib.import_module("pyscript").ffi
+    ffi = importlib.import_module("pyodide.ffi")
     js = importlib.import_module("js")
-    js.window.__webcompy_test__ = ffi.create_proxy({"run_one": run_one, "evaluate": evaluate})
+    js.window.__webcompy_test__ = ffi.to_js(
+        {"run_one": ffi.create_proxy(run_one), "evaluate": ffi.create_proxy(evaluate)},
+        dict_converter=js.Object.fromEntries,
+    )
     js.document.documentElement.setAttribute("data-webcompy-test-ready", "1")
     _console_start_index = js.window.__webcompy_test_console__.length
 

@@ -259,10 +259,10 @@ class HttpClient:
             if _raw_browser is None:
                 raise WebComPyHttpClientException("form_element requires a browser environment")
             ffi_port = inject(FFI_PORT_KEY)
-            req_headers_proxy = ffi_port.create_proxy(req_headers)
+            js_headers = ffi_port.to_js(req_headers)
             try:
                 form_body = _raw_browser.FormData.new(form_element.node)
-                res = await _raw_browser.fetch(send_url, method=method, headers=req_headers_proxy, body=form_body)
+                res = await _raw_browser.fetch(send_url, method=method, headers=js_headers, body=form_body)
             except Exception as err:
                 raise WebComPyHttpClientException(str(err)) from err
             else:
@@ -280,8 +280,6 @@ class HttpClient:
                     reason=res.statusText,
                     ok=res.ok,
                 )
-            finally:
-                ffi_port.destroy_proxy(req_headers_proxy)
         else:
             if method not in {"GET", "OPTIONS", "HEAD"} and has_body:
                 if json is not None:

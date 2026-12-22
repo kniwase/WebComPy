@@ -243,7 +243,7 @@ def test_resolve_web_globals_handles_main_worker_and_cpython(monkeypatch: pytest
     assert (
         _resolve_web_globals(
             "TestPort",
-            environment="pyscript",
+            environment="browser-main",
             is_emscripten=True,
             is_worker=False,
             raw_browser=sentinel,
@@ -254,7 +254,7 @@ def test_resolve_web_globals_handles_main_worker_and_cpython(monkeypatch: pytest
     with pytest.raises(WebComPyException):
         _resolve_web_globals(
             "TestPort",
-            environment="pyscript",
+            environment="browser-main",
             is_emscripten=True,
             is_worker=False,
             raw_browser=None,
@@ -280,10 +280,10 @@ def test_resolve_web_globals_handles_main_worker_and_cpython(monkeypatch: pytest
     assert not hasattr(resolved, "window")
     assert resolved.WebSocket is _FakeWebSocket
     assert resolved.EventSource is _FakeEventSource
-    assert resolved.pyscript.ffi.is_none(None)
-    assert resolved.pyscript.ffi.is_none(sys.modules["pyodide.ffi"].jsnull)
-    assert resolved.pyscript.ffi.is_none(js_mod.undefined)
-    assert not resolved.pyscript.ffi.is_none("value")
+    assert resolved.pyodide.ffi.is_none(None)
+    assert resolved.pyodide.ffi.is_none(sys.modules["pyodide.ffi"].jsnull)
+    assert resolved.pyodide.ffi.is_none(js_mod.undefined)
+    assert not resolved.pyodide.ffi.is_none("value")
 
 
 @pytest.mark.asyncio
@@ -293,7 +293,7 @@ async def test_browser_network_ports_succeed_inside_emscripten_worker(monkeypatc
     _, fetch_calls = _install_fake_worker_runtime(monkeypatch)
 
     for mod in (fetch_mod, ws_mod, es_mod):
-        monkeypatch.setattr(mod, "ENVIRONMENT", "other")
+        monkeypatch.setattr(mod, "ENVIRONMENT", "browser-worker")
         monkeypatch.setattr(mod, "IS_EMSCRIPTEN", True)
         monkeypatch.setattr(mod, "IS_WORKER", True)
         monkeypatch.setattr(mod, "_raw_browser", None)
@@ -358,7 +358,7 @@ def test_browser_network_ports_still_reject_non_worker_and_worker_missing_ctor(
         (ws_mod, ws_mod.BrowserWebSocketPort),
         (es_mod, es_mod.BrowserEventSourcePort),
     ):
-        monkeypatch.setattr(mod, "ENVIRONMENT", "other")
+        monkeypatch.setattr(mod, "ENVIRONMENT", "browser-worker")
         monkeypatch.setattr(mod, "IS_EMSCRIPTEN", True)
         monkeypatch.setattr(mod, "IS_WORKER", False)
         with pytest.raises(WebComPyException):
@@ -373,7 +373,7 @@ def test_browser_network_ports_still_reject_non_worker_and_worker_missing_ctor(
     monkeypatch.delattr(js_mod, "WebSocket")
     monkeypatch.delattr(js_mod, "EventSource")
     for mod in (ws_mod, es_mod):
-        monkeypatch.setattr(mod, "ENVIRONMENT", "other")
+        monkeypatch.setattr(mod, "ENVIRONMENT", "browser-worker")
         monkeypatch.setattr(mod, "IS_EMSCRIPTEN", True)
         monkeypatch.setattr(mod, "IS_WORKER", True)
 
@@ -464,7 +464,7 @@ async def test_browser_network_ports_resolve_relative_urls_with_base_url(
     monkeypatch.setattr(js_mod, "location", SimpleNamespace(href="blob:http://127.0.0.1:9000/worker-id"), raising=False)
 
     for mod in (fetch_mod, ws_mod, es_mod):
-        monkeypatch.setattr(mod, "ENVIRONMENT", "other")
+        monkeypatch.setattr(mod, "ENVIRONMENT", "browser-worker")
         monkeypatch.setattr(mod, "IS_EMSCRIPTEN", True)
         monkeypatch.setattr(mod, "IS_WORKER", True)
         monkeypatch.setattr(mod, "_raw_browser", None)

@@ -1,4 +1,4 @@
-"""Resolve browser Web API globals across PyScript main thread and Web Workers."""
+"""Resolve browser Web API globals across Pyodide main thread and Web Workers."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def _resolve_worker_url(
 
 
 class _WorkerFFIAdapter:
-    """Minimal FFI adapter mirroring ``pyscript.ffi`` inside a Pyodide Web Worker."""
+    """Minimal FFI adapter mirroring ``pyodide.ffi`` inside a browser Web Worker."""
 
     def __init__(
         self,
@@ -93,22 +93,23 @@ def _resolve_web_globals(
 
     Args:
         port_name: Name of the constructing port for error diagnostics.
-        environment: Active ``ENVIRONMENT`` value (``"pyscript"`` or ``"other"``).
+        environment: Active ``ENVIRONMENT`` value (``"browser-main"``,
+            ``"browser-worker"``, or ``"server"``).
         is_emscripten: Whether execution runs under Emscripten/Pyodide.
-        is_worker: Whether execution runs inside a PyScript Web Worker.
+        is_worker: Whether execution runs inside a browser Web Worker.
         raw_browser: Main-thread ``_raw_browser`` module/object when available.
 
     Returns:
         An object exposing native Web APIs (``fetch``, ``Headers``,
         ``AbortController``, ``TextDecoder``, ``Uint8Array``, ``WebSocket``,
-        ``EventSource``, and ``pyscript.ffi``).
+        ``EventSource``, and ``pyodide.ffi``).
 
     Raises:
-        WebComPyException: If called outside both PyScript main thread and
-            PyScript Web Worker contexts.
+        WebComPyException: If called outside both browser main thread and
+            browser Web Worker contexts.
 
     """
-    if environment == "pyscript":
+    if environment == "browser-main":
         if raw_browser is None:
             raise WebComPyException(f"{port_name} is only available in browser environment")
         return raw_browser
@@ -116,19 +117,10 @@ def _resolve_web_globals(
     if is_emscripten and is_worker:
         js_mod = import_module("js")
         pyodide_ffi = import_module("pyodide.ffi")
-        is_none_fn: Any = None
-        try:
-            pyscript_mod = import_module("pyscript")
-            ps_ffi = getattr(pyscript_mod, "ffi", None)
-            is_none_fn = getattr(ps_ffi, "is_none", None)
-        except Exception:
-            is_none_fn = None
-
         ffi = _WorkerFFIAdapter(
             create_proxy=pyodide_ffi.create_proxy,
             to_js=pyodide_ffi.to_js,
             js_mod=js_mod,
-            is_none_fn=is_none_fn,
             jsnull_val=getattr(pyodide_ffi, "jsnull", None),
         )
         return SimpleNamespace(
@@ -140,7 +132,7 @@ def _resolve_web_globals(
             WebSocket=getattr(js_mod, "WebSocket", None),
             EventSource=getattr(js_mod, "EventSource", None),
             location=getattr(js_mod, "location", None),
-            pyscript=SimpleNamespace(ffi=ffi),
+            pyodide=SimpleNamespace(ffi=ffi),
         )
 
     raise WebComPyException(f"{port_name} is only available in browser environment")

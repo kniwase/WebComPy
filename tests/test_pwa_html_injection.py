@@ -46,19 +46,35 @@ class TestManifestLinkInjection:
         assert 'rel="manifest"' not in html_str
 
 
-class TestRegistrationScriptInjection:
+class TestManifestPwaConfigInjection:
     def test_absent_by_default(self):
+        import json
+        import re
+
         html_str = _render()
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        assert "pwa" not in json.loads(match.group(1))
         assert "serviceWorker" not in html_str
 
     def test_present_when_enabled(self):
+        import json
+        import re
+
         html_str = _render(pwa_enabled=True)
-        assert 'navigator.serviceWorker.register("/sw.js", { scope: "/" })' in html_str
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        assert json.loads(match.group(1))["pwa"] == {"sw_url": "/sw.js", "scope": "/"}
 
     def test_prefixed_scope(self):
-        html_str = _render(base_url="/pwa/", pwa_enabled=True)
-        assert 'navigator.serviceWorker.register("/pwa/sw.js", { scope: "/pwa/" })' in html_str
+        import json
+        import re
 
-    def test_script_is_in_body(self):
+        html_str = _render(base_url="/pwa/", pwa_enabled=True)
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        assert json.loads(match.group(1))["pwa"] == {"sw_url": "/pwa/sw.js", "scope": "/pwa/"}
+
+    def test_manifest_is_in_body(self):
         html_str = _render(pwa_enabled=True)
-        assert "serviceWorker" in html_str.split("</head>")[1]
+        assert 'id="wc-manifest"' in html_str.split("</head>")[1]

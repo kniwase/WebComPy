@@ -1,11 +1,12 @@
-"""``to_js`` / ``is_none`` / ``undefined`` JS interop contracts.
+"""``to_js`` / ``is_js_none`` / ``undefined`` JS interop contracts.
 
-Contracts codified as observed on the pinned runtime:
+Contracts codified as observed on the pinned Pyodide runtime:
 
 - ``pyodide.ffi.to_js`` converts dicts to plain JS objects (``Object``) by
   default; ``dict_converter=js.Object.fromEntries`` yields attribute access.
-- ``is_none`` lives at ``pyscript.ffi.is_none`` (not ``pyodide.ffi``) and
-  treats both ``None`` and ``js.undefined`` as none.
+- ``is_js_none`` in ``webcompy.ports._browser._ffi`` treats both ``None`` and
+  ``js.undefined`` (and ``pyodide.ffi.jsnull``) as none while rejecting falsy
+  Python values.
 - JS ``undefined`` converts to Python ``None`` when it crosses the FFI
   boundary (``from js import undefined; undefined is None``).
 """
@@ -29,20 +30,21 @@ def test_to_js_with_object_from_entries_makes_attributes(app):
     assert converted.b == "x"
 
 
-def test_pyscript_ffi_is_none_treats_none_and_undefined_as_none(app):
+def test_is_js_none_treats_none_and_undefined_as_none(app):
     from js import undefined
-    from pyscript import ffi
 
-    assert ffi.is_none(None)
-    assert ffi.is_none(undefined)
+    from webcompy.ports._browser._ffi import is_js_none
+
+    assert is_js_none(None)
+    assert is_js_none(undefined)
 
 
-def test_pyscript_ffi_is_none_rejects_falsy_non_none_values(app):
-    from pyscript import ffi
+def test_is_js_none_rejects_falsy_non_none_values(app):
+    from webcompy.ports._browser._ffi import is_js_none
 
-    assert not ffi.is_none(0)
-    assert not ffi.is_none("")
-    assert not ffi.is_none(False)
+    assert not is_js_none(0)
+    assert not is_js_none("")
+    assert not is_js_none(False)
 
 
 def test_undefined_converts_to_python_none_at_boundary(app):

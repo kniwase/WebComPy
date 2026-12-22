@@ -11,8 +11,8 @@ from webcompy.ports._browser._fetch import BrowserFetchPort
 
 @pytest.fixture(autouse=True)
 def _patch_environment(monkeypatch, fake_browser):
-    monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
-    monkeypatch.setattr("webcompy.ports._browser._fetch.ENVIRONMENT", "pyscript")
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    monkeypatch.setattr("webcompy.ports._browser._fetch.ENVIRONMENT", "browser-main")
     _fetch_module._raw_browser = fake_browser
 
 

@@ -5,7 +5,7 @@ description: Understand WebComPy's dual-environment render pipeline, dev/prod/ge
 
 # SSR & SSG
 
-WebComPy runs the same Python component tree in two environments: standard CPython on the server to produce complete HTML during server-side rendering (SSR) and static site generation (SSG), and PyScript/Emscripten in the browser to adopt those DOM nodes and handle live user interaction.
+WebComPy runs the same Python component tree in two environments: standard CPython on the server to produce complete HTML during server-side rendering (SSR) and static site generation (SSG), and Pyodide/Emscripten in the browser to adopt those DOM nodes and handle live user interaction.
 
 Use SSR when requests need per-visit server rendering or live server endpoints alongside pre-rendered HTML; use SSG (`webcompy generate`) when every route can be pre-rendered into static HTML files for CDN or static hosting; or use build-once prebuild (`webcompy prebuild` + `WebComPyBuildConfig.prerender`) when deploying prebuilt SSR, hybrid static+SSR, or full SSG alongside live RPC/API endpoints on traditional servers, FaaS containers, or Emscripten/edge Workers. Both build-time paths execute through the exact same `create_asgi_app()` pipeline so live server output and static build output match byte for byte.
 
@@ -25,7 +25,7 @@ Server (CPython)
     └─► finally: ctx.dispose()           ──► teardown DI scope, EffectScope, signal graph nodes
           │
           ▼  HTML shipped over HTTP / written to dist/{path}/index.html
-Browser (PyScript / Emscripten)
+Browser (Pyodide / Emscripten)
   app.run(selector="#webcompy-app")
     ├─► BrowserRenderContext + read & remove <script id="__webcompy_data__">
     ├─► adopt existing SSR DOM nodes & wire reactive bindings
@@ -112,7 +112,7 @@ For the complete host-framework mounting recipe and `base_url` / `blocked_paths`
 ## Behavior notes & pitfalls
 
 - **SSR vs SSG error policies**: When a component raises inside an `ErrorBoundary` during live SSR, the boundary renders its fallback and returns HTTP `200` for the rest of the page (uncontained errors return `500`, and validation `WebComPyException` errors always propagate). During `webcompy generate`, however, any boundary error fails the build immediately so broken static pages never ship.
-- **Guarding browser-only code**: Server Python has no DOM, `window`, or `localStorage`. Wrap imperative browser access in `ClientOnly` (for whole subtrees), `@on_mounted` (runs only on DOM connect in the browser), or check `ENVIRONMENT == "pyscript"` from `webcompy.utils`.
+- **Guarding browser-only code**: Server Python has no DOM, `window`, or `localStorage`. Wrap imperative browser access in `ClientOnly` (for whole subtrees), `@on_mounted` (runs only on DOM connect in the browser), or check `IS_BROWSER_MAIN` / `is_live_client()` from `webcompy.utils`.
 - **Single-file `__main__` scripts**: Package-structured apps keep consistent module dotted names across SSR and browser wheels, which hydration state transfer relies on. Always bootstrap via a package module (`my_app.bootstrap:app`).
 
 ## Next steps

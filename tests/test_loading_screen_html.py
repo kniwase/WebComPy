@@ -127,44 +127,28 @@ class TestLoadingScreenMarkup:
         assert "prefers-reduced-motion" in html_str
         assert "wc-spin" in html_str
 
-    def test_controller_script_present_as_classic_script(self):
-        html_str = _generate_html(_make_app())
-        assert "<script>(function" in html_str
-        assert 'window.addEventListener("py:progress"' in html_str
-        assert 'window.addEventListener("py:ready"' in html_str
+    def test_controller_runs_from_external_module_not_inline_script(self):
+        from webcompy_server._runtime_assets import runtime_asset_url
 
-    def test_controller_stage_mapping_emitted(self):
         html_str = _generate_html(_make_app())
-        assert '"Loading interpreter"' in html_str
-        assert '"runtime_download"' in html_str
-        assert '"Loaded Pyodide"' in html_str
-        assert '"runtime_ready"' in html_str
+        assert "<script>(function" not in html_str
+        assert f'<script type="module" src="{runtime_asset_url("/", "main.js")}"></script>' in html_str
+        assert 'id="wc-manifest"' in html_str
 
-    def test_controller_ceiling_values_emitted(self):
-        html_str = _generate_html(_make_app())
-        assert '"runtime_download": 60' in html_str
-        assert '"app_start": 97' in html_str
+    def test_manifest_loading_stage_ceilings_emitted(self):
+        import json
+        import re
 
-    def test_controller_syncs_fade_var_from_attribute(self):
         html_str = _generate_html(_make_app())
-        assert 'setProperty("--wc-fade", root.getAttribute("data-wc-fade") + "ms")' in html_str
-
-    def test_controller_reduced_motion_gate_emitted(self):
-        html_str = _generate_html(_make_app())
-        assert 'matchMedia("(prefers-reduced-motion: reduce)")' in html_str
-
-    def test_controller_watchdog_completion_guard_emitted(self):
-        html_str = _generate_html(_make_app())
-        assert 'hasAttribute("data-wc-complete")' in html_str
-
-    def test_controller_timeout_hidden_on_init_emitted(self):
-        html_str = _generate_html(_make_app())
-        assert "if (timeoutEl) timeoutEl.hidden = true;" in html_str
-
-    def test_controller_substatus_packages_window_emitted(self):
-        html_str = _generate_html(_make_app())
-        assert 'showSub = key === "packages"' in html_str
-        assert "if (showSub) setSub(detail);" in html_str
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        loading = json.loads(match.group(1))["loading"]
+        assert loading["stage_ceilings"]["runtime_download"] == 60
+        assert loading["stage_ceilings"]["runtime_ready"] == 93
+        assert loading["stage_ceilings"]["app_start"] == 97
+        assert "runtime_prepare" in loading["messages"]
+        assert "runtime_download" in loading["messages"]
+        assert "runtime_ready" in loading["messages"]
 
     def test_status_and_timeout_hooks_present(self):
         html_str = _generate_html(_make_app())
@@ -175,11 +159,17 @@ class TestLoadingScreenMarkup:
         assert "aria-hidden" in html_str
         assert 'class="wc-substatus"' in html_str
 
-    def test_custom_messages_merged_into_controller(self):
+    def test_custom_messages_merged_into_manifest(self):
+        import json
+        import re
+
         app = _make_app(loading={"messages": {"runtime_download": "ランタイムを取得中…"}})
         html_str = _generate_html(app)
-        assert '"runtime_download": "ランタイムを取得中…"' in html_str
-        assert '"runtime_prepare": "Preparing Python runtime…"' in html_str
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        messages = json.loads(match.group(1))["loading"]["messages"]
+        assert messages["runtime_download"] == "ランタイムを取得中…"
+        assert messages["runtime_prepare"] == "Preparing Python runtime…"
 
     def test_stages_false_omits_status_markup(self):
         app = _make_app(loading={"stages": False})
@@ -188,19 +178,15 @@ class TestLoadingScreenMarkup:
         assert 'class="wc-substatus"' not in html_str
         assert "data-wc-timeout" in html_str
 
-    def test_stages_false_controller_still_emitted(self):
-        app = _make_app(loading={"stages": False})
-        html_str = _generate_html(app)
-        assert "<script>(function" in html_str
-        assert '"stages": false' in html_str
+    def test_stages_false_manifest_still_emitted(self):
+        import json
+        import re
 
-    def test_stages_false_controller_resets_watchdog_on_ready(self):
         app = _make_app(loading={"stages": False})
         html_str = _generate_html(app)
-        assert (
-            'window.addEventListener("py:progress", resetWatchdog);\n'
-            '    window.addEventListener("py:ready", resetWatchdog);' in html_str
-        )
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        assert json.loads(match.group(1))["loading"]["stages"] is False
 
     def test_default_prerendered_page_uses_content_mode(self):
         html_str = _generate_html(_make_app(), prerender=True)
@@ -247,17 +233,17 @@ class TestLoadingScreenMarkup:
         assert "wc-waking" in html_str
         assert "[data-wc-complete] .wc-bar-fill" in html_str
 
-    def test_controller_aria_busy_and_inert_application(self):
-        app = _make_app(loading={"mode": "content", "interaction": "inert"})
-        html_str = _generate_html(app, prerender=True)
-        assert '"interaction": "inert"' in html_str
-        assert 'setAttribute("aria-busy", "true")' in html_str
-        assert 'setAttribute("inert", "")' in html_str
+    def test_manifest_interaction_and_selector_config(self):
+        import json
+        import re
 
-    def test_controller_selector_in_config(self):
-        app = _make_app(selector="#my-widget", loading={"mode": "content"})
+        app = _make_app(selector="#my-widget", loading={"mode": "content", "interaction": "inert"})
         html_str = _generate_html(app, prerender=True)
-        assert '"selector": "#my-widget"' in html_str
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
+        assert match is not None
+        manifest = json.loads(match.group(1))
+        assert manifest["loading"]["interaction"] == "inert"
+        assert manifest["app"]["selector"] == "#my-widget"
 
     def test_splash_preset_structure(self):
         app = _make_app(loading={"template": "splash"})

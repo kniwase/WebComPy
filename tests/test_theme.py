@@ -608,7 +608,7 @@ def test_theme_manager_attaches_pre_paint_binding_when_persist_enabled() -> None
 
     assert 'data-webcompy-dynamic="0" data-webcompy-ssr-variant="system"' in head_default
     assert '"webcompy-theme"' in head_default
-    assert "function rc(k)" in head_default
+    assert 'id="wc-pre-paint"' in head_default
 
     ctx_dark = app.create_render_context("/", initial_theme=Theme.DARK, cookie_header="webcompy-theme=dark")
     try:

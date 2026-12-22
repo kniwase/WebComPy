@@ -4,7 +4,7 @@ from webcompy.utils._text import strip_multiline_text
 
 
 def test_environment_is_other():
-    assert ENVIRONMENT == "other"
+    assert ENVIRONMENT == "server"
 
 
 def test_is_json_seriarizable_dict():

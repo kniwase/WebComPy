@@ -1,4 +1,4 @@
-"""Starlette harness server that boots a real PyScript runtime for browser tests."""
+"""Starlette harness server that boots a real Pyodide runtime for browser tests."""
 
 from __future__ import annotations
 
@@ -28,14 +28,21 @@ if TYPE_CHECKING:
 
 from webcompy.rpc import Procedure, ProcedureRegistry, StreamingProcedure, Subscription
 from webcompy_cli._pyodide_downloader import download_pyodide_wheel
-from webcompy_cli._pyodide_lock import fetch_pyodide_lock, get_pyodide_version
+from webcompy_cli._pyodide_lock import fetch_pyodide_lock
 from webcompy_cli._runtime_downloader import download_runtime_assets
 from webcompy_cli._utils import get_webcompy_packge_dir
 from webcompy_cli._wheel_builder import (
     make_browser_webcompy_wheel,
     make_wheel,
 )
-from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_server._html import PYODIDE_VERSION, _escape_json_script, get_runtime_asset_prefix
+from webcompy_server._runtime_assets import (
+    RUNTIME_CACHE_CONTROL,
+    RUNTIME_MEDIA_TYPE,
+    RUNTIME_URL_PREFIX,
+    read_runtime_file,
+    runtime_asset_url,
+)
 from webcompy_server.rpc._dispatcher import create_dispatcher_app
 from webcompy_server.rpc._ws_endpoint import create_rpc_ws_endpoint
 
@@ -221,7 +228,7 @@ def collect_framework_source_files(repo_root: Path) -> dict[str, list[str]]:
         result[pkg_name] = [
             p.relative_to(src_root).as_posix()
             for p in sorted(src_root.rglob("*.py"))
-            if p.is_file() and "__pycache__" not in p.parts
+            if p.is_file() and "__pycache__" not in p.parts and "_runtime" not in p.parts
         ]
     return result
 
@@ -234,9 +241,9 @@ def build_py_config(
     test_relpaths: list[str],
     framework_files: dict[str, list[str]] | None = None,
     pyodide_package_names: tuple[str, ...] = _HARNESS_PYODIDE_PACKAGES,
-    pyscript_version: str = PYSCRIPT_VERSION,
+    pyodide_version: str = PYODIDE_VERSION,
 ) -> dict:
-    """Generate the harness py-config dictionary with parity to ``webcompy_server._html``.
+    """Generate the harness Pyodide configuration dictionary.
 
     Args:
         base_url: Base URL where the harness server is mounted.
@@ -246,11 +253,11 @@ def build_py_config(
         framework_files: Framework source file mapping required when
             ``supply_mode`` is ``"source"``.
         pyodide_package_names: Pre-resolved Pyodide CDN package names.
-        pyscript_version: Target PyScript version whose local runtime prefix is
-            emitted in ``interpreter`` and ``lockFileURL``.
+        pyodide_version: Target Pyodide version whose local runtime prefix is
+            emitted in ``index_url`` and ``lockfile_url``.
 
     Returns:
-        Dictionary suitable for JSON serialization in ``<script type="py" config>``.
+        Dictionary conforming to the host runtime ``pyodide`` manifest section.
 
     Raises:
         ValueError: If ``supply_mode`` is ``"source"`` and ``framework_files`` is ``None``.
@@ -259,8 +266,11 @@ def build_py_config(
     if supply_mode == "source" and framework_files is None:
         raise ValueError("supply_mode='source' requires the framework source inventory (framework_files)")
     normalized = base_url.rstrip("/")
-    runtime_prefix = get_runtime_asset_prefix(pyscript_version)
-    config: dict = {"experimental_create_proxy": "auto"}
+    runtime_prefix = get_runtime_asset_prefix(pyodide_version)
+    config: dict = {
+        "index_url": f"{normalized}/{runtime_prefix}/pyodide/",
+        "lockfile_url": f"{normalized}/{runtime_prefix}/pyodide/pyodide-lock.json",
+    }
     files: dict[str, str] = {}
     for rel in test_relpaths:
         files[f"{normalized}/_webcompy-test/files/{rel}"] = f"{_TESTS_MOUNT_PARENT}/{rel}"
@@ -274,32 +284,7 @@ def build_py_config(
         config["packages"] = list(pyodide_package_names)
     if files:
         config["files"] = files
-    config["interpreter"] = f"{normalized}/{runtime_prefix}/pyodide/pyodide.mjs"
-    config["lockFileURL"] = f"{normalized}/{runtime_prefix}/pyodide/pyodide-lock.json"
     return config
-
-
-def bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
-    """Return the inline ``<script type=\"py\">`` lines that boot the in-page runner."""
-    lines = ["import sys"]
-    if supply_mode == "source":
-        lines.append(f'sys.path.insert(0, "{_WC_SRC_MOUNT_ROOT}")')
-    lines.append(f'sys.path.insert(0, "{_TESTS_MOUNT_PARENT}")')
-    lines.append("from webcompy_testing.browser_runner import bootstrap")
-    lines.append("bootstrap()")
-    return "\n".join(lines)
-
-
-def executor_worker_bootstrap_lines(supply_mode: Literal["wheel", "source"]) -> str:
-    """Return the built-in executor worker script lines booting ``executor_worker``."""
-    lines = ["import sys"]
-    if supply_mode == "source":
-        lines.append(f'sys.path.insert(0, "{_WC_SRC_MOUNT_ROOT}")')
-    lines.append(f'sys.path.insert(0, "{_TESTS_MOUNT_PARENT}")')
-    lines.append("from webcompy.worker import run_worker")
-    lines.append("from webcompy.worker._executor_worker import executor_worker")
-    lines.append("run_worker(executor_worker)")
-    return "\n".join(lines) + "\n"
 
 
 def generate_harness_html(
@@ -307,41 +292,56 @@ def generate_harness_html(
     *,
     base_url: str,
     source_mounted: bool,
-    pyscript_version: str = PYSCRIPT_VERSION,
+    pyodide_version: str = PYODIDE_VERSION,
 ) -> str:
-    """Render the harness page that boots PyScript with the given py-config.
+    """Render the harness page that boots direct Pyodide via ``#wc-manifest``.
 
     Args:
-        py_config: Harness configuration dictionary for ``<script type="py">``.
+        py_config: Harness Pyodide configuration dictionary.
         base_url: Base URL where the harness server is mounted.
         source_mounted: Whether framework packages are source-mounted rather than wheels.
-        pyscript_version: Target PyScript version whose local ``core.js`` and
-            ``core.css`` paths are referenced.
+        pyodide_version: Target Pyodide version served under ``_webcompy-assets/``.
 
     Returns:
         Rendered HTML document string for ``/testharness``.
 
     """
     normalized = base_url.rstrip("/")
-    runtime_prefix = get_runtime_asset_prefix(pyscript_version)
-    workers_meta = html_module.escape(
-        json.dumps({"__webcompy_executor__": f"{normalized}/_webcompy-worker/_wc_executor.py"}),
-        quote=True,
-    )
-    config_attr = html_module.escape(json.dumps(py_config), quote=True)
-    bootstrap = bootstrap_lines("source" if source_mounted else "wheel")
+    runtime_prefix = get_runtime_asset_prefix(pyodide_version)
+    pyodide_cfg = dict(py_config)
+    pyodide_cfg.setdefault("index_url", f"{normalized}/{runtime_prefix}/pyodide/")
+    if "lockfile_url" not in pyodide_cfg:
+        pyodide_cfg["lockfile_url"] = f"{normalized}/{runtime_prefix}/pyodide/pyodide-lock.json"
+    sys_path_prepend = [_WC_SRC_MOUNT_ROOT, _TESTS_MOUNT_PARENT] if source_mounted else [_TESTS_MOUNT_PARENT]
+    main_js_url = f"{normalized}{runtime_asset_url('/', 'main.js')}"
+    worker_entry_url = f"{normalized}{runtime_asset_url('/', 'worker-entry.js')}"
+    manifest = {
+        "v": 2,
+        "app": {
+            "selector": "#webcompy-app",
+            "module": "webcompy_testing.browser_runner",
+            "attr": "bootstrap",
+            "sys_path_prepend": sys_path_prepend,
+        },
+        "pyodide": pyodide_cfg,
+        "workers": {
+            "default_entry_url": worker_entry_url,
+            "entries": {"__webcompy_executor__": {"role": "executor"}},
+        },
+    }
+    manifest_json = _escape_json_script(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
+    escaped_main_url = html_module.escape(main_js_url, quote=True)
     return (
         "<!doctype html>"
         "<html>"
         "<head>"
-        f'<meta name="webcompy-workers" content="{workers_meta}">'
-        f'<link rel="stylesheet" href="{normalized}/{runtime_prefix}/core.css">'
-        f'<script type="module" src="{normalized}/{runtime_prefix}/core.js"></script>'
+        f'<link rel="modulepreload" href="{escaped_main_url}">'
         "</head>"
         "<body>"
         '<div id="webcompy-app"></div>'
         f"<script>{ConsoleCollectorJS}</script>"
-        f'<script type="py" config="{config_attr}">\n{bootstrap}\n</script>'
+        f'<script type="application/json" id="wc-manifest">{manifest_json}</script>'
+        f'<script type="module" src="{escaped_main_url}"></script>'
         "</body>"
         "</html>"
     )
@@ -440,7 +440,6 @@ def _ensure_pyodide_package_files(
     cache_dir: Path,
     *,
     package_names: tuple[str, ...],
-    pyscript_version: str,
 ) -> None:
     """Fetch the Pyodide-distribution wheels needed by the harness page locally.
 
@@ -454,11 +453,10 @@ def _ensure_pyodide_package_files(
         pyodide_version: Pyodide distribution version.
         cache_dir: Runtime asset cache root.
         package_names: Resolved pyodide dependency closure.
-        pyscript_version: PyScript version key selecting the cache directory.
 
     """
     packages = fetch_pyodide_lock(pyodide_version, cache_dir).get("packages", {})
-    dest_dir = cache_dir / "runtime-assets" / pyscript_version / "pyodide"
+    dest_dir = cache_dir / "runtime-assets" / pyodide_version / "pyodide"
     for name in package_names:
         info = packages.get(name)
         if info is None:
@@ -500,7 +498,7 @@ def create_harness_app(
     base_url: str,
     supply_mode: Literal["wheel", "source"] | None = None,
     dual_test_relpaths: list[str] | None = None,
-    pyscript_version: str | None = None,
+    pyodide_version: str | None = None,
 ) -> HarnessServer:
     """Assemble the harness application serving assets, files, config, manifest, and page.
 
@@ -512,8 +510,8 @@ def create_harness_app(
             ``WEBCOMPY_BROWSER_SOURCE``).
         dual_test_relpaths: Extra eligible test modules to mount and expose
             via the manifest for the dual-run sweep.
-        pyscript_version: PyScript version to serve runtime assets for;
-            defaults to the pinned ``PYSCRIPT_VERSION``. Used by the
+        pyodide_version: Pyodide version to serve runtime assets for;
+            defaults to the pinned ``PYODIDE_VERSION``. Used by the
             version-bump sweep to boot a candidate interpreter without
             changing the pin.
 
@@ -522,30 +520,27 @@ def create_harness_app(
 
     """
     mode = supply_mode or resolve_supply_mode()
-    version = pyscript_version or PYSCRIPT_VERSION
+    version = pyodide_version or PYODIDE_VERSION
     print(
-        f"[webcompy-browser-harness] preparing runtime assets ({mode} mode, pyscript {version})...",
+        f"[webcompy-browser-harness] preparing runtime assets ({mode} mode, pyodide {version})...",
         flush=True,
     )
-    pyodide_version = get_pyodide_version(version)
     runtime_assets = download_runtime_assets(
-        pyodide_version,
         version,
         cache_dir,
     )
     package_closure = resolve_pyodide_package_closure(
-        pyodide_version,
+        version,
         cache_dir,
         package_names=_HARNESS_PYODIDE_PACKAGES,
     )
-    installable = _installable_pyodide_packages(cache_dir, pyodide_version, package_closure)
+    installable = _installable_pyodide_packages(cache_dir, version, package_closure)
     report_uninstallable_packages(package_closure, installable)
     _ensure_pyodide_package_files(
         runtime_assets,
-        pyodide_version,
+        version,
         cache_dir,
         package_names=package_closure,
-        pyscript_version=version,
     )
     test_rels = merge_test_relpaths(repo_root, dual_test_relpaths)
     manifest_modules = [rel[: -len(".py")].replace("/", ".") for rel in test_rels]
@@ -566,13 +561,13 @@ def create_harness_app(
         test_relpaths=test_rels,
         framework_files=framework_files,
         pyodide_package_names=installable,
-        pyscript_version=version,
+        pyodide_version=version,
     )
     harness_html = generate_harness_html(
         py_config,
         base_url=base_url,
         source_mounted=mode == "source",
-        pyscript_version=version,
+        pyodide_version=version,
     )
 
     async def send_runtime_asset(request: Request):
@@ -581,6 +576,18 @@ def create_harness_app(
         if entry is None:
             raise HTTPException(404)
         return FileResponse(entry[0], media_type=_asset_media_type(filename))
+
+    async def send_js_runtime(request: Request):
+        filename: str = request.path_params.get("filename", "")  # type: ignore[assignment]
+        try:
+            content = read_runtime_file(filename)
+        except KeyError:
+            raise HTTPException(404) from None
+        return Response(
+            content,
+            media_type=RUNTIME_MEDIA_TYPE,
+            headers={"Cache-Control": RUNTIME_CACHE_CONTROL},
+        )
 
     async def send_mounted_file(request: Request):
         tree: str = request.path_params.get("tree", "")  # type: ignore[assignment]
@@ -615,19 +622,14 @@ def create_harness_app(
         return Response(harness_html, media_type="text/html")
 
     runtime_prefix = get_runtime_asset_prefix(version)
-    executor_worker_source = executor_worker_bootstrap_lines(mode)
-
-    async def send_executor_worker(_request: Request):
-        return Response(executor_worker_source, media_type="text/x-python; charset=utf-8")
-
     rpc_registry = _build_harness_rpc_registry()
     routes = [
         Route(f"/{runtime_prefix}/{{filename:path}}", send_runtime_asset),
+        Route(f"/{RUNTIME_URL_PREFIX}/{{filename:path}}", send_js_runtime),
         Route("/_webcompy-test/files/{tree}/{path:path}", send_mounted_file),
         Route("/_webcompy-test/wheels/{filename}", send_wheel),
         Route("/_webcompy-test/config.json", send_config),
         Route("/_webcompy-test/manifest.json", send_manifest),
-        Route("/_webcompy-worker/_wc_executor.py", send_executor_worker),
         Route("/_webcompy-rpc", create_dispatcher_app(rpc_registry), methods=["POST"]),
         WebSocketRoute("/_webcompy-rpc", create_rpc_ws_endpoint(rpc_registry)),
         Route("/testharness", send_testharness),

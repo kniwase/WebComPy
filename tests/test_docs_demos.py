@@ -711,9 +711,9 @@ def test_demo_shell_supports_theme_sync_and_auto_resize():
 
 def test_demo_shell_supports_zip_files_inheritance():
     shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
-    assert "Object.keys(config.files)" in shell_html
+    assert "wc-manifest" in shell_html
     assert 'wheel.endsWith(".zip")' in shell_html
-    assert '"./*"' in shell_html
+    assert '"./"' in shell_html
 
 
 def test_demo_shell_waits_for_loading_parent_py_config():
@@ -721,6 +721,13 @@ def test_demo_shell_waits_for_loading_parent_py_config():
     assert 'readyState === "loading"' in shell_html
     assert "DOMContentLoaded" in shell_html
     assert "bootDemo" in shell_html
+
+
+def test_demo_shell_cdn_fallback_version_matches_pyodide_version():
+    from webcompy_server._html import PYODIDE_VERSION
+
+    shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
+    assert f'const ver = m ? m[1] : "{PYODIDE_VERSION}";' in shell_html
 
 
 def test_routing_demo_initial_path_and_component_scoped_styles():

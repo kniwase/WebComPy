@@ -16,7 +16,8 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from webcompy.exception import WebComPyException
-from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_server._html import PYODIDE_VERSION, get_runtime_asset_prefix
+from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -29,7 +30,7 @@ SW_FILENAME = "sw.js"
 PWA_OUTPUT_NAMES = frozenset({MANIFEST_FILENAME, SW_FILENAME})
 MANIFEST_MEDIA_TYPE = "application/manifest+json"
 SW_MEDIA_TYPE = "application/javascript"
-RUNTIME_ASSET_PREFIX = f"{get_runtime_asset_prefix(PYSCRIPT_VERSION)}/"
+RUNTIME_ASSET_PREFIX = f"{get_runtime_asset_prefix(PYODIDE_VERSION)}/"
 
 _DEFAULT_OFFLINE_HTML = (
     '<!doctype html><html><head><meta charset="utf-8">'
@@ -310,13 +311,15 @@ def runtime_entry_urls(cdn_lockfile_url: str | None) -> list[str]:
             served from a CDN, or ``None`` when unavailable.
 
     Returns:
-        Absolute URLs of the PyScript core files and the lock file.
+        Absolute URLs of the 5 Pyodide core runtime files and any distinct
+        CDN lock file URL.
 
     """
-    from webcompy_server._html import PYSCRIPT_BASE_URL
+    from webcompy_cli._runtime_downloader import get_pyodide_runtime_assets
+    from webcompy_server._html import PYODIDE_CDN_BASE_URL, PYODIDE_VERSION
 
-    urls = [f"{PYSCRIPT_BASE_URL}/core.js", f"{PYSCRIPT_BASE_URL}/core.css"]
-    if cdn_lockfile_url:
+    urls = [f"{PYODIDE_CDN_BASE_URL}/{name}" for name in get_pyodide_runtime_assets(PYODIDE_VERSION)]
+    if cdn_lockfile_url and cdn_lockfile_url not in urls:
         urls.append(cdn_lockfile_url)
     return urls
 
@@ -340,6 +343,7 @@ def build_precache_entries(
     runtime_asset_files: dict[str, pathlib.Path] | None = None,
     cdn_runtime_urls: list[str] | None = None,
     worker_deferred_sizes: Mapping[str, int] | None = None,
+    js_runtime_entries: tuple[str, ...] | None = None,
 ) -> list[str]:
     """Resolve the precache URL list for a PWA-enabled build or server start.
 
@@ -354,21 +358,24 @@ def build_precache_entries(
     ``precache_runtime`` is enabled, in which case the included set is
     extended with those assets, local runtime URLs, and/or given CDN runtime
     entry URLs and a size warning is logged to stderr. Lightweight
-    ``/_webcompy-worker/*.py`` bootstrap scripts remain precached under
-    ``precache="auto"``.
+    ``/_webcompy-worker/*.py`` bootstrap scripts and ``_webcompy-runtime/*.js``
+    host runtime bundles remain precached under ``precache="auto"``.
 
     Args:
         pwa: Validated PWA configuration.
         dist_dir: SSG output directory to enumerate, or ``None`` for
             dynamic server mode (no pages to precache).
         runtime_asset_files: Mapping of runtime asset paths (relative to
-            the versioned ``_webcompy-assets/{PYSCRIPT_VERSION}/`` prefix) to on-disk source paths, for
+            the versioned ``_webcompy-assets/{PYODIDE_VERSION}/`` prefix) to on-disk source paths, for
             local runtime serving.
         cdn_runtime_urls: Absolute CDN entry URLs for runtime precaching
             when the runtime is served from a CDN.
         worker_deferred_sizes: Optional mapping of scope-relative worker asset
             paths (worker dependency archives and worker-only local WASM
             wheels) to byte sizes, deferred unless ``precache_runtime`` is enabled.
+        js_runtime_entries: Optional scope-relative host runtime bundle paths
+            (``_webcompy-runtime/<name>.<hash>.js``) to include under
+            ``precache="auto"`` regardless of ``dist_dir``.
 
     Returns:
         Sorted precache entries (scope-relative paths and absolute URLs).
@@ -380,6 +387,8 @@ def build_precache_entries(
     runtime_rels = frozenset(f"{RUNTIME_ASSET_PREFIX}{rel}" for rel in runtime_asset_files or {})
     deferred_rels = frozenset((worker_deferred_sizes or {}).keys())
     entries: set[str] = set()
+    if js_runtime_entries:
+        entries.update(js_runtime_entries)
     extra_worker_disk_bytes = 0
 
     if dist_dir is not None:
@@ -435,6 +444,10 @@ def precache_entries_for_artifacts(
 ) -> list[str]:
     """Derive precache entries from resolved build artifacts.
 
+    Always includes the scope-relative ``_webcompy-runtime/<name>.<hash>.js``
+    host runtime bundles when ``pwa.precache == "auto"``, in both SSG
+    (``dist_dir`` provided) and dynamic (``dist_dir=None``) modes.
+
     Args:
         pwa: Validated PWA configuration.
         artifacts: Resolved build artifacts describing runtime serving.
@@ -465,12 +478,19 @@ def precache_entries_for_artifacts(
             size = asset_path.stat().st_size if asset_path.is_file() else 0
             worker_deferred_sizes[f"_webcompy-assets/packages/{file_name}"] = size
 
+    js_runtime_entries = (
+        tuple(f"{RUNTIME_URL_PREFIX}/{hashed}" for hashed in sorted(load_runtime_manifest().values()))
+        if pwa.precache == "auto"
+        else None
+    )
+
     return build_precache_entries(
         pwa,
         dist_dir=dist_dir,
         runtime_asset_files=runtime_asset_files,
         cdn_runtime_urls=cdn_runtime_urls,
         worker_deferred_sizes=worker_deferred_sizes or None,
+        js_runtime_entries=js_runtime_entries,
     )
 
 

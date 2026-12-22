@@ -102,7 +102,7 @@ def test_profile_summary_printed_in_browser(browser, profile_server):
         _wait_for_boot(page)
         summary = _wait_for_profile_summary(page, messages)
 
-        assert "pyscript_ready → imports_done" in summary
+        assert "runtime_ready → imports_done" in summary
         assert "custom_elements_defined" in summary
         assert "lazy_preload_start → lazy_preloaded" in summary
         assert any(line.strip().startswith("Total:") for line in summary.splitlines())

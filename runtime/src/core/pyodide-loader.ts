@@ -14,8 +14,19 @@ function dirname(filePath: string): string {
 }
 
 function isZipSource(source: string): boolean {
-  const clean = source.split(/[?#]/, 1)[0] ?? source;
-  return clean.toLowerCase().endsWith(".zip");
+  const clean = (source.split(/[?#]/, 1)[0] ?? source).toLowerCase();
+  return clean.endsWith(".zip") || clean.endsWith(".whl");
+}
+
+function normalizeExtractDir(dest: string): string {
+  if (dest === "*" || dest === "/*" || dest === "./*") {
+    return ".";
+  }
+  if (dest.endsWith("/*")) {
+    const trimmed = dest.slice(0, -2);
+    return trimmed || ".";
+  }
+  return dest;
 }
 
 export async function loadAsset(
@@ -105,7 +116,6 @@ export async function loadPyodideRuntime(
   const importMod = options.importPyodideModule ?? defaultImportPyodideModule;
   const fileEntries = Object.entries(config.files ?? {});
 
-  onStage?.("runtime_download");
   const loadOptions: { indexURL: string; lockFileURL?: string } = {
     indexURL: ensureTrailingSlash(config.index_url),
   };
@@ -113,7 +123,10 @@ export async function loadPyodideRuntime(
     loadOptions.lockFileURL = config.lockfile_url;
   }
   const [pyodide, fetchedFiles] = await Promise.all([
-    importMod(config.index_url).then((mod) => mod.loadPyodide(loadOptions)),
+    importMod(config.index_url).then((mod) => {
+      onStage?.("runtime_download");
+      return mod.loadPyodide(loadOptions);
+    }),
     Promise.all(
       fileEntries.map(async ([source, dest]) => ({
         source,
@@ -125,7 +138,9 @@ export async function loadPyodideRuntime(
 
   for (const file of fetchedFiles) {
     if (isZipSource(file.source)) {
-      pyodide.unpackArchive(file.buffer, "zip", { extractDir: file.dest });
+      pyodide.unpackArchive(file.buffer, "zip", {
+        extractDir: normalizeExtractDir(file.dest),
+      });
     } else {
       const parentDir = dirname(file.dest);
       if (parentDir) {

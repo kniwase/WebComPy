@@ -36,11 +36,20 @@ class TestBrowserHostPort:
             proxies.append(proxy)
             return proxy
 
+        import sys
+        from types import ModuleType
+
+        pyodide_mod = ModuleType("pyodide")
+        ffi_mod = ModuleType("pyodide.ffi")
+        ffi_mod.create_proxy = _create_proxy  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
+        monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
+
         fake_browser = SimpleNamespace(
-            pyscript=SimpleNamespace(ffi=SimpleNamespace(create_proxy=_create_proxy)),
+            pyodide=SimpleNamespace(ffi=ffi_mod),
             window=SimpleNamespace(setTimeout=lambda cb, delay: scheduled.append((cb, delay))),
         )
-        monkeypatch.setattr(browser_host_module, "ENVIRONMENT", "pyscript")
+        monkeypatch.setattr(browser_host_module, "IS_BROWSER_MAIN", True)
         monkeypatch.setattr(browser_host_module, "_raw_browser", fake_browser)
         return BrowserHostPort(), scheduled, proxies
 

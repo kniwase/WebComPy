@@ -1,13 +1,13 @@
 ---
 title: Web Workers
-description: Offload CPU-heavy Python to background PyScript Web Workers with WebWorker, typed RPC contracts, use_worker(), zero-copy binary transfers, CLI-generated worker bootstrap scripts, and browserless testing with InProcessWorkerPort.
+description: Offload CPU-heavy Python to background Pyodide Web Workers with WebWorker, typed RPC contracts, use_worker(), zero-copy binary transfers, CLI-generated worker bootstrap scripts, and browserless testing with InProcessWorkerPort.
 ---
 
 # Web Workers
 
-`webcompy.worker` runs Python code in a dedicated background PyScript Web Worker and talks to it through the same typed RPC contracts (`Procedure`, `StreamingProcedure`) you already use for server RPC. The main thread stays responsive while the worker crunches numbers, parses files, or transforms binary data.
+`webcompy.worker` runs Python code in a dedicated background Pyodide Web Worker and talks to it through the same typed RPC contracts (`Procedure`, `StreamingProcedure`) you already use for server RPC. The main thread stays responsive while the worker crunches numbers, parses files, or transforms binary data.
 
-You have two ways to run Python off the main thread: **zero-boilerplate task pools** via `WorkerPoolExecutor` and `use_worker_executor()` (running arbitrary top-level functions using your calling runtime's exact code and dependencies), or **contract-based workers** via `WebWorker`, bound contracts, and `use_worker()` (supporting isolated dependencies via `WorkerBuildConfig`, streaming generators, stateful actors, and peer-to-peer services). On the server and in CLI builds, `/_webcompy-worker/_wc_executor-<hash8>.py` and every registered entrypoint worker are wired automatically into rendered HTML.
+You have two ways to run Python off the main thread: **zero-boilerplate task pools** via `WorkerPoolExecutor` and `use_worker_executor()` (running arbitrary top-level functions using your calling runtime's exact code and dependencies), or **contract-based workers** via `WebWorker`, bound contracts, and `use_worker()` (supporting isolated dependencies via `WorkerBuildConfig`, streaming generators, stateful actors, and peer-to-peer services). On the server and in CLI builds, the built-in `"__webcompy_executor__"` (`role: "executor"`) entry and every registered entrypoint worker are wired automatically into the rendered `#wc-manifest`.
 
 ## When to use
 
@@ -251,7 +251,7 @@ A dedicated worker is terminated when its component is destroyed.
 
 ### Point at a hand-written worker script
 
-For standalone pages that are not built by the CLI (for example, a plain HTML page loading your app with PyScript), set `script=` to a worker file you serve yourself. That file must import its handlers and call `run_worker(...)` itself, guarded by `IS_WORKER`:
+For standalone pages that are not built by the CLI (for example, a plain HTML page loading your app directly with Pyodide), set `script=` to a worker file you serve yourself. That file must import its handlers and call `run_worker(...)` itself, guarded by `IS_WORKER`:
 
 ```python
 # /static/workers/compute.py
@@ -265,7 +265,7 @@ if IS_WORKER:
     run_worker(compute_worker)
 ```
 
-On the main thread, declare `WebWorker("compute", script="/static/workers/compute.py")` with the same contracts. Workers with an explicit `script=` are not rewritten by the CLI. If the page loads WebComPy from a `.zip` archive mapped with PyScript `files` (`"./*"`), add `"."` to `sys.path` at the top of the worker script before importing `webcompy`, as the generated bootstrap does. The [Web Worker Showcase](/documents/examples/web-workers) example uses this approach because its demo runs inside an isolated iframe.
+On the main thread, declare `WebWorker("compute", script="/static/workers/compute.py")` with the same contracts. Workers with an explicit `script=` are not rewritten by the CLI. If the page loads WebComPy from a `.zip` archive mapped with `files` (for example `"./_wc_app"`), add the extracted directory (or `"."`) to `sys.path` at the top of the worker script before importing `webcompy`, as the generated bootstrap does. The [Web Worker Showcase](/documents/examples/web-workers) example uses this approach because its demo runs inside an isolated iframe.
 
 ### Isolate per-worker dependencies (WorkerBuildConfig)
 
@@ -288,7 +288,7 @@ config = WebComPyBuildConfig(
 ```
 
 - The keys are the worker names you pass to `WebWorker(...)`, and each worker must be registered with `app.workers.register(...)`; otherwise the CLI stops with `WebComPyBuildConfig.workers references unregistered worker(s)`. `dependencies` and `dependencies_from` are mutually exclusive; `dependencies_from` names a `[project.optional-dependencies]` group in `pyproject.toml`.
-- Pure-Python packages that are not in the Pyodide lock are bundled into a per-worker archive, `worker_{slug}_deps-0+sha.<hash8>.zip`, that the worker extracts when it starts. Pyodide-CDN pure-Python packages are bundled too with `serve_all_deps=True` (the default) and are otherwise listed in the worker's `packages`. Binary (WASM) packages are resolved by the worker's own PyScript configuration.
+- Pure-Python packages that are not in the Pyodide lock are bundled into a per-worker archive, `worker_{slug}_deps-0+sha.<hash8>.zip`, that the worker extracts when it starts. Pyodide-CDN pure-Python packages are bundled too with `serve_all_deps=True` (the default) and are otherwise listed in the worker's `packages`. Binary (WASM) packages are resolved by the worker's own Pyodide configuration.
 - The main page keeps its fast `.zip` bootstrap without `micropip`, and nothing worker-specific is downloaded until `use_worker()` spawns the worker.
 - `webcompy lock` records the resolved packages under a `"workers"` entry in `webcompy-lock.json`. See [Project Configuration](/documents/server/project-configuration) for the lock file details.
 
@@ -334,9 +334,9 @@ config = WebComPyBuildConfig(
 - `webcompy start --dev` also watches the external package directory, so edits to the worker reload the dev server.
 - Shared contract modules that the external implementation imports (such as `shared_contracts`) reach the worker through the main bundle's inherited `files` mapping, so list them in the main `dependencies` (or workspace members) as shown above.
 
-### Customize or override worker PyScript config
+### Customize or override worker Pyodide config
 
-`WebWorker(..., config={...})` adjusts the PyScript configuration of a single worker:
+`WebWorker(..., config={...})` adjusts the Pyodide configuration of a single worker:
 
 ```python
 chart_worker = WebWorker(
@@ -344,15 +344,15 @@ chart_worker = WebWorker(
     script="/static/workers/chart.py",
     config={
         "packages": ["numpy", "matplotlib"],  # appended to inherited packages
-        "interpreter": None,  # drop the inherited local interpreter
-        "lockFileURL": None,  # drop the inherited local lock file
+        "index_url": "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/",  # override local index_url
+        "lockfile_url": None,  # drop the inherited local lock file
     },
 )
 ```
 
-- With the default `inherit_config=True`, the worker starts from the page configuration, then applies `<meta name="webcompy-worker-configs">` metadata, then your `config`. Mappings such as `files` and `js_modules` merge key by key, `packages` are combined without duplicates, and a `None` value removes the inherited entry.
-- This `config` route suits hand-written `script=` workers and online use. A build with `standalone=True` or `wasm_serving="local"` prints a warning for `packages` in `WebWorker.config`, and a worker without the local `interpreter` and `lockFileURL` fetches the default CDN runtime, so it cannot work offline. Prefer `WorkerBuildConfig` for standalone, local-serving, or offline PWA builds.
-- Clearing `interpreter` and `lockFileURL` lets the worker resolve `numpy` or `matplotlib` from the default PyScript runtime even when the page itself uses a local runtime with no extra packages. The [Matplotlib in Worker](/documents/examples/worker-matplotlib) example uses exactly this configuration.
+- With the default `inherit_config=True`, the worker starts from the page `#wc-manifest.pyodide` configuration, then applies `#wc-manifest.workers.entries[name].config`, then your `config`. Mappings such as `files` and `js_modules` (a flat `{url: module_name}` mapping in direct-Pyodide mode, not PyScript's nested `{"main": ..., "worker": ...}` structure) merge key by key, `packages` are combined without duplicates, and a `None` value removes the inherited scalar or mapping entry (such as `lockfile_url`).
+- This `config` route suits hand-written `script=` workers and online use. A build with `standalone=True` or `wasm_serving="local"` prints a warning for `packages` in `WebWorker.config`, and a worker without a local `index_url` and `lockfile_url` fetches the default CDN runtime, so it cannot work offline. Prefer `WorkerBuildConfig` for standalone, local-serving, or offline PWA builds.
+- Overriding `index_url` and clearing `lockfile_url` (`None`) lets the worker resolve `numpy` or `matplotlib` from the Pyodide CDN even when the page itself uses a local runtime with no extra packages. The [Matplotlib in Worker](/documents/examples/worker-matplotlib) example uses this pattern.
 - With `inherit_config=False`, `config` replaces the inherited configuration entirely, so you must provide everything the worker needs (including the files that map your application package).
 
 ### Run ad-hoc functions in parallel (`WorkerPoolExecutor`)
@@ -411,7 +411,7 @@ def ComputePage(context: ComponentContext[None]):
     )
 ```
 
-- **Same-code/same-deps vs `WebWorker`**: `WorkerPoolExecutor` spawns dedicated workers using the built-in `"__webcompy_executor__"` entrypoint (`/_webcompy-worker/_wc_executor-<hash8>.py`), inheriting `<script type="py" config>`. Choose `WebWorker` + `WorkerBuildConfig` instead whenever you need isolated dependencies, external `package_path` wheels, streaming responses, or long-lived worker state.
+- **Same-code/same-deps vs `WebWorker`**: `WorkerPoolExecutor` spawns dedicated workers using the built-in `"__webcompy_executor__"` entry (`role: "executor"` in `#wc-manifest.workers.entries`, handled directly by `worker-entry.js`), inheriting `#wc-manifest.pyodide`. Choose `WebWorker` + `WorkerBuildConfig` instead whenever you need isolated dependencies, external `package_path` wheels, streaming responses, or long-lived worker state.
 - **Callable constraints**: Submit module-level functions (`def` or `async def`), `@staticmethod`, `@classmethod`, or nested `functools.partial` wrappers. `submit()` and `map()` reject `lambda`, local `<locals>` closures, `__main__` functions, and bound instance methods synchronously with `TypeError`.
 - **`"codec"` vs `"pickle"` Transferables**: Both modes frame `bytes`, `bytearray`, `memoryview`, and pickled bytes as zero-copy `Transferable` `ArrayBuffer`s without base64 encoding. Use `"codec"` (default) for dataclasses and JSON primitives, or pass `serializer="pickle"` for arbitrary picklable Python objects.
 - **Hard cancellation & idle reclamation**: `fut.cancel(force=False)` returns `False` once a task starts running (matching `concurrent.futures.Future`), while `fut.cancel(force=True)` immediately terminates the backing Pyodide worker so synchronous CPU loops stop without stalling queued tasks on healthy replacement slots. Idle slots above `min_workers` are terminated automatically after `idle_timeout` seconds.
@@ -419,14 +419,14 @@ def ComputePage(context: ComponentContext[None]):
 
 ## Behavior notes
 
-- **Generated bootstrap scripts**: The CLI always generates `/_webcompy-worker/_wc_executor-<hash8>.py` for the built-in `"__webcompy_executor__"` worker, plus `/_webcompy-worker/{slug}-{hash8}.py` for every user-registered entrypoint worker. The file name contains a content hash so it stays safe to cache. The dev and production servers serve these files at `/_webcompy-worker/` (respecting `base_url`), `webcompy generate` writes them into the output directory, and `webcompy prebuild` records them in `PrebuildManifest.worker_scripts`. See [Serving Modes](/documents/server/serving-modes).
-- **Worker metadata in HTML**: Rendered pages include `<meta name="webcompy-workers">` mapping `"__webcompy_executor__"` and any generated user worker names to their script URLs, and `BrowserWorkerPort.spawn()` resolves them automatically.
-- **Inherited PyScript configuration**: By default (`inherit_config=True`), a worker inherits the page's PyScript configuration (interpreter, lock file, packages, and archives) with URLs resolved against the page origin, then layers any per-worker `<meta name="webcompy-worker-configs">` metadata and the explicit `WebWorker(..., config=...)` mapping on top (`files` and sub-mappings such as `js_modules` shallow-merge, `packages` are ordered-deduplicated and omitted when empty, and explicit `None` values clear inherited entries). The worker therefore imports your application package from the same bundle as the main thread without extra downloads while extending worker settings. Pass `inherit_config=False` when you need `config=` to replace the inherited configuration completely.
-- **No cross-origin isolation required**: Workers run with `sync_main_only` enabled and communicate over a `MessageChannel`, so you do not need `Cross-Origin-Opener-Policy` or `Cross-Origin-Embedder-Policy` headers.
-- **Environment flags**: Inside a worker, `webcompy.utils.IS_WORKER` and `IS_EMSCRIPTEN` are `True`, while `ENVIRONMENT` is `"other"` (only the main browser thread reports `"pyscript"`). `webcompy.logging` writes to the browser console from both the main thread and workers.
+- **Generated bootstrap scripts**: The CLI generates `/_webcompy-worker/{slug}-{hash8}.py` for every user-registered entrypoint worker. The file name contains a content hash so it stays safe to cache. The built-in `"__webcompy_executor__"` worker is handled directly by `worker-entry.js` (`role: "executor"`) without emitting a separate `.py` bootstrap file. The dev and production servers serve user worker files at `/_webcompy-worker/` (respecting `base_url`), `webcompy generate` writes them into the output directory, and `webcompy prebuild` records them in `PrebuildManifest.worker_scripts`. See [Serving Modes](/documents/server/serving-modes).
+- **Worker metadata in HTML**: Rendered pages include `#wc-manifest.workers.entries` mapping `"__webcompy_executor__"` (`role: "executor"`) and any user workers (`role: "compute"`, optional `script_url`, optional `config`), and `WorkerHost` resolves them automatically.
+- **Inherited Pyodide configuration**: By default (`inherit_config=True`), a worker inherits the page's `#wc-manifest.pyodide` configuration (`index_url`, `lockfile_url`, `packages`, and `files`) with URLs resolved against the page origin, then layers `#wc-manifest.workers.entries[name].config` and the explicit `WebWorker(..., config=...)` mapping on top (`files` and flat `{url: module_name}` `js_modules` mappings shallow-merge — nested PyScript-style `js_modules` mappings are rejected with `WebComPyException` — `packages` are ordered-deduplicated and omitted when empty, and explicit `None` values clear inherited entries). The worker therefore imports your application package from the same bundle as the main thread without extra downloads while extending worker settings. Pass `inherit_config=False` when you need `config=` to replace the inherited configuration completely.
+- **No cross-origin isolation required**: Workers communicate over a `MessageChannel`, so you do not need `Cross-Origin-Opener-Policy` or `Cross-Origin-Embedder-Policy` headers.
+- **Environment flags**: Inside a worker, `webcompy.utils.IS_WORKER`, `IS_BROWSER`, and `IS_EMSCRIPTEN` are `True`, `IS_BROWSER_MAIN` and `IS_SERVER` are `False`, and `ENVIRONMENT` is `"browser-worker"` (the main browser thread reports `"browser-main"`). `webcompy.logging` writes to the browser console from both the main thread and workers.
 - **Server rendering**: During SSR and `webcompy generate`, the worker port is the `ServerWorkerPort` no-op. `use_worker()` returns a closed placeholder client and emits a warning: awaiting `Procedure`, `batch(...)`, `notify(...)`, or `connect()` on it raises `RpcError`, while calling a `StreamingProcedure` returns an already-closed empty `RpcStream`. Likewise, `use_worker_executor()` warns and returns a closed executor whose `submit()` raises `RpcError`. Call workers from event handlers or other client-side code paths, not while rendering on the server.
-- **PWA precaching**: With [Progressive Web App](/documents/advanced/pwa) support enabled and `precache="auto"`, the lightweight generated `_webcompy-worker/` scripts (including `_wc_executor-<hash8>.py`) are precached like any other asset. Heavy `worker_{slug}_deps-*.zip` archives and worker-only local WASM wheels are deferred and fetched when the worker first spawns, unless you set `precache_runtime=True`.
-- **Per-worker dependency archives**: Workers declared in `WebComPyBuildConfig.workers` get a `worker_{slug}_deps-0+sha.<hash8>.zip` archive that is extracted into `./_wc_worker_deps/` inside the worker. The resolved worker configuration is delivered through `<meta name="webcompy-worker-configs">`, so the main thread stays free of `micropip` and of worker-only packages. See [Serving Modes](/documents/server/serving-modes).
+- **PWA precaching**: With [Progressive Web App](/documents/advanced/pwa) support enabled and `precache="auto"`, the lightweight generated `_webcompy-worker/` scripts and the 3 `_webcompy-runtime/*.js` host bundles are precached like any other asset. Heavy `worker_{slug}_deps-*.zip` archives and worker-only local WASM wheels are deferred and fetched when the worker first spawns, unless you set `precache_runtime=True`.
+- **Per-worker dependency archives**: Workers declared in `WebComPyBuildConfig.workers` get a `worker_{slug}_deps-0+sha.<hash8>.zip` archive that is extracted into `./_wc_worker_deps` inside the worker. The resolved worker configuration is delivered through `#wc-manifest.workers.entries[name].config`, so the main thread stays free of `micropip` and of worker-only packages. See [Serving Modes](/documents/server/serving-modes).
 - **External package validation**: The CLI statically validates entrypoints that belong to a `package_path` package before serving or building, and `webcompy start --dev` reloads when files in that package change.
 - **Failures**: If a contract worker crashes or fails to start, pending calls fail with `RpcError` and the client is closed. A later `use_worker()` call from a newly mounted component spawns a fresh worker. If an executor worker slot crashes, only the active task's `WorkerFuture` fails while healthy replacement slots continue draining the queue.
 
@@ -519,7 +519,7 @@ port = InProcessWorkerPort(resolve_entrypoints=False)
 - **Calling `run_worker()` at import time in an `entrypoint=` module**: The generated bootstrap already calls it. A top-level call immediately raises `WebComPyException` when the app imports the module on the main thread or the server.
 - **Malformed `entrypoint`**: The value must be exactly `"<module>:<attr>"` with valid Python identifiers. The CLI rejects other forms (and modules missing from your app package) at build or server start.
 - **Two declarations with the same name**: Two different `WebWorker` objects named `"compute"` with different `script` or `entrypoint` values raise `ValueError` when both are used in one render context.
-- **Using the reserved `"__webcompy_executor__"` name**: `app.workers.register(...)` rejects `"__webcompy_executor__"` with `ValueError` because WebComPy automatically emits `/_webcompy-worker/_wc_executor-<hash8>.py` for `WorkerPoolExecutor`.
+- **Using the reserved `"__webcompy_executor__"` name**: `app.workers.register(...)` rejects `"__webcompy_executor__"` with `ValueError` because WebComPy reserves it for the built-in `role: "executor"` entry in `#wc-manifest` used by `WorkerPoolExecutor`.
 - **Passing lambdas, nested functions, `<locals>`, or `__main__` callables to `WorkerPoolExecutor`**: `submit()` and `map()` validate `__module__` and `__qualname__` synchronously and reject non-importable callables with `TypeError`. Use top-level functions, `@staticmethod`, `@classmethod`, or nested `functools.partial` wrappers over them.
 - **Using arbitrary classes with default `serializer="codec"`**: Only primitives, JSON containers, `bytes`/`bytearray`/`memoryview`, and `@dataclass` objects are supported in `"codec"` mode; pass `serializer="pickle"` on `WorkerPoolExecutor` or `use_worker_executor(..., serializer="pickle")` for arbitrary picklable objects.
 - **Using `Subscription` contracts**: Worker clients support `Procedure` and `StreamingProcedure` only. Calling a `Subscription` raises `RpcError`. Use [RPC over WebSocket](/documents/advanced/rpc-websocket) for push feeds.

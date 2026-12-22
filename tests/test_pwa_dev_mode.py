@@ -89,7 +89,12 @@ class TestDevModeExplicitEnablement:
             worker = await client.get("/sw.js")
             manifest = await client.get("/manifest.webmanifest")
             page = await client.get("/")
+        import json
+        import re
+
         assert worker.status_code == 200
         assert manifest.status_code == 200
         assert 'rel="manifest"' in page.text
-        assert "navigator.serviceWorker.register" in page.text
+        match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', page.text, re.DOTALL)
+        assert match is not None
+        assert json.loads(match.group(1))["pwa"] == {"sw_url": "/sw.js", "scope": "/"}

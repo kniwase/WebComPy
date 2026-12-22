@@ -139,7 +139,7 @@ class TestEmitProfileSummary:
         app = _make_app(config=config)
         app._profile_data.update(
             {
-                "pyscript_ready": 0.0,
+                "runtime_ready": 0.0,
                 "imports_done": 0.1,
                 "init_done": 0.2,
                 "custom_elements_defined": 0.25,
@@ -153,7 +153,7 @@ class TestEmitProfileSummary:
             app._emit_profile_summary()
         output = mock_print.call_args[0][0]
         assert "[WebComPy Profile]" in output
-        assert "pyscript_ready → imports_done" in output
+        assert "runtime_ready → imports_done" in output
         assert "imports_done   → init_done" in output
         assert "init_done      → custom_elements_defined" in output
         assert "custom_elements_defined → run_done" in output
@@ -284,7 +284,7 @@ class TestDeferredSummaryOrdering:
         )
         from webcompy_testing import FakeAsyncSchedulerPort
 
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         fake_module = types.ModuleType("profile_lazy_module_ordering")
         fake_module.ProfileLazyPage = ProfileLazyPage

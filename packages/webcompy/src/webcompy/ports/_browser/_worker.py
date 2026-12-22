@@ -1,17 +1,18 @@
-"""Browser Web Worker port implemented on PyScript ``PyWorker`` and ``MessageChannel``."""
+"""Browser Web Worker port implemented on ``WorkerHost`` and ``MessageChannel``."""
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 from collections.abc import Callable, Mapping, Sequence
+from importlib import import_module
 from typing import Any
 
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
+from webcompy.ports._browser._raw import is_js_none, to_js_object
 from webcompy.ports._worker import PeerChannelRequest, WorkerConnection, WorkerDescriptor, WorkerPort
-from webcompy.utils._environment import ENVIRONMENT
+from webcompy.utils._environment import IS_BROWSER_MAIN
 
 
 def _bytes_to_arraybuffer(js_browser: Any, to_js: Any, buf: bytes) -> Any:
@@ -28,12 +29,10 @@ def _bytes_to_arraybuffer(js_browser: Any, to_js: Any, buf: bytes) -> Any:
 def _is_js_none(js_browser: Any, value: Any) -> bool:
     if value is None:
         return True
-    pyscript = getattr(js_browser, "pyscript", None)
-    ffi = getattr(pyscript, "ffi", None) if pyscript is not None else None
-    is_none_fn = getattr(ffi, "is_none", None)
-    if callable(is_none_fn):
-        return bool(is_none_fn(value))
-    return False
+    if is_js_none(value):
+        return True
+    undef = getattr(js_browser, "undefined", None)
+    return undef is not None and value is undef
 
 
 def _query_selector(js_browser: Any, selector: str) -> Any:
@@ -58,6 +57,13 @@ def _arraybuffers_to_bytes(js_browser: Any, raw_buffers: Any) -> tuple[bytes, ..
 
 def _abs_url(url: str, origin: str) -> str:
     return f"{origin}{url}" if url.startswith("/") and not url.startswith("//") else url
+
+
+def _interpreter_to_index_url(value: str) -> str:
+    stripped = value.strip()
+    if stripped.endswith("pyodide.mjs"):
+        stripped = stripped[: -len("pyodide.mjs")]
+    return stripped if not stripped or stripped.endswith("/") else f"{stripped}/"
 
 
 def _read_base_worker_config(js_browser: Any) -> dict[str, Any]:
@@ -116,11 +122,14 @@ def _normalize_config_layer(
         raise WebComPyException(f"{prefix}config must be a mapping.")
     normalized: dict[str, Any] = {}
     for key, value in raw.items():
-        if key in ("interpreter", "lockFileURL", "version"):
+        if key in ("interpreter", "index_url", "lockFileURL", "lockfile_url", "version"):
             if value is None:
                 normalized[key] = None
             elif isinstance(value, str):
-                normalized[key] = _abs_url(value, origin)
+                abs_val = _abs_url(value, origin)
+                normalized[key] = abs_val
+                if key == "interpreter" and "index_url" not in raw:
+                    normalized["index_url"] = _interpreter_to_index_url(abs_val)
             else:
                 raise WebComPyException(f"{prefix}config field {key!r} must be a string or None.")
         elif key == "packages":
@@ -143,14 +152,22 @@ def _normalize_config_layer(
             if value is None:
                 normalized[key] = None
             elif isinstance(value, Mapping):
-                norm_js: dict[str, Any] = {}
-                for sub_key, sub_val in value.items():
-                    if sub_val is None:
-                        norm_js[str(sub_key)] = None
-                    elif isinstance(sub_val, Mapping):
-                        norm_js[str(sub_key)] = {_abs_url(str(src), origin): mod for src, mod in sub_val.items()}
+                norm_js: dict[str, str | None] = {}
+                for mod_url, mod_name in value.items():
+                    norm_url = _abs_url(str(mod_url), origin)
+                    if mod_name is None:
+                        norm_js[norm_url] = None
+                    elif isinstance(mod_name, Mapping):
+                        raise WebComPyException(
+                            f"{prefix}config field 'js_modules' must be a flat {{url: module_name}} mapping "
+                            f"(nested mapping under {mod_url!r} is not supported)."
+                        )
+                    elif isinstance(mod_name, str):
+                        norm_js[norm_url] = mod_name
                     else:
-                        norm_js[str(sub_key)] = sub_val
+                        raise WebComPyException(
+                            f"{prefix}config field 'js_modules' value for {mod_url!r} must be a string or None."
+                        )
                 normalized[key] = norm_js
             else:
                 raise WebComPyException(f"{prefix}config field 'js_modules' must be a mapping.")
@@ -164,10 +181,11 @@ def _merge_config_layers(
     origin: str,
     *,
     worker_name: str = "",
+    normalized: bool = False,
 ) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     for raw_layer in layers:
-        layer = _normalize_config_layer(raw_layer, origin, worker_name=worker_name)
+        layer = raw_layer if normalized else _normalize_config_layer(raw_layer, origin, worker_name=worker_name)
         for key, value in layer.items():
             if key == "files":
                 if value is None:
@@ -187,28 +205,12 @@ def _merge_config_layers(
                 if value is None:
                     merged.pop("js_modules", None)
                 else:
-                    existing_js = merged.get("js_modules")
-                    merged_js = dict(existing_js) if isinstance(existing_js, Mapping) else {}
-                    for sub_key, sub_val in value.items():
-                        if sub_val is None:
-                            merged_js.pop(sub_key, None)
-                        elif isinstance(sub_val, Mapping) and isinstance(merged_js.get(sub_key), Mapping):
-                            sub_merged = dict(merged_js[sub_key])
-                            for mod_src, mod_name in sub_val.items():
-                                if mod_name is None:
-                                    sub_merged.pop(mod_src, None)
-                                else:
-                                    sub_merged[mod_src] = mod_name
-                            if sub_merged or not sub_val:
-                                merged_js[sub_key] = sub_merged
-                            else:
-                                merged_js.pop(sub_key, None)
-                        elif isinstance(sub_val, Mapping):
-                            sub_cleaned = {k: v for k, v in sub_val.items() if v is not None}
-                            if sub_cleaned or not sub_val:
-                                merged_js[sub_key] = sub_cleaned
+                    merged_js = dict(merged.get("js_modules", {}))
+                    for mod_url, mod_name in value.items():
+                        if mod_name is None:
+                            merged_js.pop(mod_url, None)
                         else:
-                            merged_js[sub_key] = sub_val
+                            merged_js[mod_url] = mod_name
                     if merged_js or not value:
                         merged["js_modules"] = merged_js
                     else:
@@ -219,6 +221,13 @@ def _merge_config_layers(
                 else:
                     existing_pkgs = merged.get("packages", [])
                     merged["packages"] = list(dict.fromkeys([*existing_pkgs, *value]))
+            elif key in ("lockfile_url", "lockFileURL"):
+                other_key = "lockFileURL" if key == "lockfile_url" else "lockfile_url"
+                merged.pop(other_key, None)
+                if value is None:
+                    merged.pop(key, None)
+                else:
+                    merged[key] = value
             elif value is None:
                 merged.pop(key, None)
             else:
@@ -226,8 +235,6 @@ def _merge_config_layers(
 
     if "packages" in merged and not merged["packages"]:
         del merged["packages"]
-    merged.setdefault("sync_main_only", True)
-    merged.setdefault("experimental_create_proxy", "auto")
     return merged
 
 
@@ -252,12 +259,88 @@ def _normalize_worker_config(
     return _merge_config_layers(layers, origin, worker_name=worker_name)
 
 
+def _apply_mapping_reset_and_tombstones(
+    field_name: str,
+    norm_layers: Sequence[Mapping[str, Any]],
+    merged_cfg: dict[str, Any],
+    reset_fields: list[str],
+) -> None:
+    cleared = False
+    reset_base = False
+    tombstones: set[str] = set()
+    for layer in norm_layers:
+        if field_name not in layer:
+            continue
+        raw_mapping = layer[field_name]
+        if raw_mapping is None:
+            cleared = True
+            reset_base = True
+            tombstones.clear()
+        elif isinstance(raw_mapping, Mapping):
+            cleared = False
+            if not reset_base:
+                for key, val in raw_mapping.items():
+                    if val is None:
+                        tombstones.add(key)
+                    else:
+                        tombstones.discard(key)
+    if cleared or (reset_base and not merged_cfg.get(field_name)):
+        merged_cfg[field_name] = None
+    elif reset_base:
+        reset_fields.append(field_name)
+    elif tombstones:
+        merged_mapping = dict(merged_cfg.get(field_name, {}))
+        for key in tombstones:
+            merged_mapping[key] = None
+        merged_cfg[field_name] = merged_mapping
+
+
+def _build_inherited_worker_config(
+    layers: Sequence[Mapping[str, Any]],
+    origin: str,
+    *,
+    worker_name: str = "",
+) -> tuple[dict[str, Any], list[str]]:
+    norm_layers = [_normalize_config_layer(raw_layer, origin, worker_name=worker_name) for raw_layer in layers]
+    merged_cfg = _merge_config_layers(norm_layers, origin, worker_name=worker_name, normalized=True)
+    if "index_url" not in merged_cfg:
+        interp = merged_cfg.get("interpreter")
+        if isinstance(interp, str) and interp.strip():
+            merged_cfg["index_url"] = _interpreter_to_index_url(interp)
+
+    lockfile_cleared: bool | None = None
+    packages_cleared = False
+    packages_reset_base = False
+    for layer in norm_layers:
+        if "lockfile_url" in layer or "lockFileURL" in layer:
+            raw_lock = layer["lockfile_url"] if "lockfile_url" in layer else layer["lockFileURL"]
+            lockfile_cleared = raw_lock is None
+        if "packages" in layer:
+            if layer["packages"] is None:
+                packages_cleared = True
+                packages_reset_base = True
+            else:
+                packages_cleared = False
+
+    reset_fields: list[str] = []
+    if lockfile_cleared:
+        merged_cfg["lockfile_url"] = None
+    if packages_cleared or (packages_reset_base and "packages" not in merged_cfg):
+        merged_cfg["packages"] = None
+    elif packages_reset_base:
+        reset_fields.append("packages")
+    _apply_mapping_reset_and_tombstones("files", norm_layers, merged_cfg, reset_fields)
+    _apply_mapping_reset_and_tombstones("js_modules", norm_layers, merged_cfg, reset_fields)
+    return merged_cfg, reset_fields
+
+
 def _teardown_worker_resources(py_worker: Any, port1: Any, proxies: list[Any]) -> None:
     with contextlib.suppress(Exception):
         port1.onmessage = None
         port1.onmessageerror = None
     with contextlib.suppress(Exception):
-        py_worker.onerror = None
+        js_worker = getattr(py_worker, "worker", py_worker)
+        js_worker.onerror = None
     with contextlib.suppress(Exception):
         port1.close()
     with contextlib.suppress(Exception):
@@ -302,8 +385,8 @@ class BrowserWorkerConnection(WorkerConnection):
     def _post_control(self, msg: Mapping[str, Any], transfer: Sequence[Any] = ()) -> None:
         if not self.ready:
             raise WebComPyException("Worker connection is closed")
-        ffi = self._browser.pyscript.ffi
-        js_msg = ffi.to_js(dict(msg), dict_converter=self._browser.Object.fromEntries)
+        ffi = import_module("pyodide.ffi")
+        js_msg = to_js_object(dict(msg))
         if transfer:
             self._port.postMessage(js_msg, ffi.to_js(list(transfer)))
         else:
@@ -322,12 +405,12 @@ class BrowserWorkerConnection(WorkerConnection):
         """
         if not self.ready:
             raise WebComPyException("Worker connection is closed")
-        ffi = self._browser.pyscript.ffi
+        ffi = import_module("pyodide.ffi")
         js_buffers = [_bytes_to_arraybuffer(self._browser, ffi.to_js, b) for b in buffers]
         msg_dict: dict[str, Any] = {"type": "wc_rpc", "payload": payload}
         if js_buffers:
             msg_dict["buffers"] = js_buffers
-        js_msg = ffi.to_js(msg_dict, dict_converter=self._browser.Object.fromEntries)
+        js_msg = to_js_object(msg_dict)
         if js_buffers:
             self._port.postMessage(js_msg, ffi.to_js(js_buffers))
         else:
@@ -452,15 +535,15 @@ class BrowserWorkerConnection(WorkerConnection):
         _teardown_worker_resources(self._worker, self._port, self._proxies)
 
     async def close(self) -> None:
-        """Close the ``MessagePort`` channel and terminate the ``PyWorker``."""
+        """Close the ``MessagePort`` channel and terminate the worker."""
         self._close_sync()
 
 
 class BrowserWorkerPort(WorkerPort):
-    """Browser ``WorkerPort`` spawning non-COI PyScript ``PyWorker`` instances."""
+    """Browser ``WorkerPort`` spawning workers via the host runtime ``WorkerHost``."""
 
     def __init__(self) -> None:
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("BrowserWorkerPort is only available in browser environment")
         assert _raw_browser is not None
         self._browser = _raw_browser
@@ -471,10 +554,7 @@ class BrowserWorkerPort(WorkerPort):
             return explicit
         meta = _query_selector(self._browser, 'meta[name="webcompy-workers"]')
         if meta is None:
-            raise WebComPyException(
-                f"WebWorker {worker.name!r} requires a script URL: no explicit script "
-                'and no <meta name="webcompy-workers"> element found in document.'
-            )
+            return ""
         raw_content = meta.getAttribute("content")
         if not isinstance(raw_content, str) or not raw_content.strip():
             raise WebComPyException(
@@ -493,6 +573,8 @@ class BrowserWorkerPort(WorkerPort):
                 '<meta name="webcompy-workers"> payload must be a JSON object.'
             )
         resolved = mapping.get(worker.name)
+        if resolved is None:
+            return ""
         if not isinstance(resolved, str) or not resolved.strip():
             raise WebComPyException(
                 f"WebWorker {worker.name!r} cannot resolve script URL: "
@@ -500,124 +582,185 @@ class BrowserWorkerPort(WorkerPort):
             )
         return resolved.strip()
 
-    async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
-        """Spawn a PyScript ``PyWorker`` and complete the ``MessageChannel`` handshake.
+    def _read_page_index_url(self) -> str:
+        manifest_el = _query_selector(self._browser, "#wc-manifest")
+        if manifest_el is not None:
+            text = getattr(manifest_el, "textContent", None)
+            if isinstance(text, str) and text.strip():
+                with contextlib.suppress(ValueError, TypeError):
+                    parsed = json.loads(text)
+                    pyodide_cfg = parsed.get("pyodide") if isinstance(parsed, Mapping) else None
+                    index_url = pyodide_cfg.get("index_url") if isinstance(pyodide_cfg, Mapping) else None
+                    if isinstance(index_url, str) and index_url.strip():
+                        return index_url.strip()
+        return str(self._browser.window.location.origin).rstrip("/") + "/"
 
-        Uses ``worker.script`` directly when non-empty, or falls back to resolving
-        ``worker.name`` from ``<meta name="webcompy-workers">`` in the document.
-        When ``inherit_config`` is ``True`` (the default), merges base page
-        configuration, any per-worker entry in
-        ``<meta name="webcompy-worker-configs">``, and ``worker.config`` in
-        ascending precedence; when ``inherit_config`` is ``False``, only
-        ``worker.config`` is normalized. Forwards any resolved ``version`` or
-        ``interpreter`` URL to ``pyscript.PyWorker`` so local runtimes apply
-        inside the worker.
+    def _has_manifest_worker_entry(self, worker_name: str) -> bool:
+        manifest_el = _query_selector(self._browser, "#wc-manifest")
+        if manifest_el is None:
+            return False
+        text = getattr(manifest_el, "textContent", None)
+        if not isinstance(text, str) or not text.strip():
+            return False
+        with contextlib.suppress(ValueError, TypeError):
+            parsed = json.loads(text)
+            workers = parsed.get("workers") if isinstance(parsed, Mapping) else None
+            entries = workers.get("entries") if isinstance(workers, Mapping) else None
+            if isinstance(entries, Mapping):
+                entry = entries.get(worker_name)
+                return isinstance(entry, Mapping) and bool(
+                    entry.get("script_url")
+                    or entry.get("entrypoint")
+                    or (entry.get("runtime") == "js" and entry.get("entry_url"))
+                )
+        return False
+
+    async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
+        """Spawn a Web Worker via ``globalThis.__webcompy_host__.workerHost``.
+
+        Uses ``worker.script`` directly when non-empty, or lets the host
+        runtime resolve ``worker.name`` from ``#wc-manifest`` (falling back to
+        ``<meta name="webcompy-workers">`` when present). When
+        ``inherit_config`` is ``False``, passes an explicit isolated
+        ``pyodide`` configuration so main-thread packages and archives are not
+        inherited.
 
         Args:
             worker: Worker descriptor providing ``name``, optional ``script``,
-                ``config``, and optional ``inherit_config``.
+                optional ``entrypoint`` (forwarded when neither ``script`` nor
+                a manifest entry provides one), ``config``, and optional
+                ``inherit_config``.
 
         Returns:
             Connected :class:`BrowserWorkerConnection`.
 
         Raises:
-            WebComPyException: If the worker script URL or configuration cannot
-                be resolved or worker initialization fails.
+            WebComPyException: If the host runtime worker bridge is missing,
+                configuration is invalid, a compute worker has no resolvable
+                script URL or entrypoint, or spawning fails.
 
         """
-        raw_script = self._resolve_worker_script_url(worker)
-        if not raw_script:
-            raise WebComPyException(f"WebWorker {worker.name!r} requires a script URL in the browser")
+        host = getattr(getattr(self._browser, "globalThis", None), "__webcompy_host__", None)
+        worker_host = getattr(host, "workerHost", None) if host is not None else None
+        if worker_host is None or not callable(getattr(worker_host, "spawn", None)):
+            raise WebComPyException(
+                "BrowserWorkerPort requires WebComPy's TypeScript host runtime "
+                "(globalThis.__webcompy_host__.workerHost)."
+            )
+
         inherit_config = getattr(worker, "inherit_config", True)
         if not isinstance(inherit_config, bool):
             raise WebComPyException(f"WebWorker {worker.name!r} inherit_config must be a bool")
-        script_url = str(self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href)
-        meta_config = _read_worker_config_meta(self._browser, worker.name) if inherit_config else None
-        cfg = _normalize_worker_config(
-            self._browser,
-            worker.config,
-            meta_config=meta_config,
-            inherit_config=inherit_config,
-            worker_name=worker.name,
-        )
-        ffi = self._browser.pyscript.ffi
-        worker_kwargs: dict[str, Any] = {
-            "type": "pyodide",
-            "config": ffi.to_js(cfg, dict_converter=self._browser.Object.fromEntries),
+
+        raw_script = self._resolve_worker_script_url(worker)
+        has_manifest_entry = self._has_manifest_worker_entry(worker.name)
+        raw_entrypoint = str(getattr(worker, "entrypoint", "") or "").strip()
+        origin = str(self._browser.window.location.origin).rstrip("/")
+        spawn_opts: dict[str, Any] = {
+            "name": worker.name,
+            "role": "executor" if worker.name == "__webcompy_executor__" else "compute",
         }
-        worker_version = cfg.get("version") or cfg.get("interpreter")
-        if isinstance(worker_version, str) and worker_version.strip():
-            worker_kwargs["version"] = worker_version.strip()
-        py_worker = self._browser.pyscript.PyWorker(  # type: ignore[attr-defined]
-            script_url,
-            **worker_kwargs,
-        )
+        if raw_script:
+            spawn_opts["script_url"] = str(
+                self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href
+            )
+        elif raw_entrypoint and not has_manifest_entry:
+            spawn_opts["entrypoint"] = raw_entrypoint
+        elif spawn_opts["role"] != "executor" and not has_manifest_entry:
+            raise WebComPyException(
+                f"WebWorker {worker.name!r} cannot resolve script URL or entrypoint: "
+                'neither #wc-manifest nor <meta name="webcompy-workers"> provides an entry.'
+            )
 
-        channel = self._browser.MessageChannel.new()
-        port1 = channel.port1
-        port2 = channel.port2
-        loop = asyncio.get_running_loop()
-        worker_ready_future: asyncio.Future[None] = loop.create_future()
-        ready_future: asyncio.Future[None] = loop.create_future()
-        worker_ready_task: asyncio.Task[None] | None = None
+        if inherit_config:
+            meta_config = _read_worker_config_meta(self._browser, worker.name)
+            layers: list[Mapping[str, Any]] = []
+            if meta_config is not None:
+                layers.append(meta_config)
+            if worker.config is not None:
+                layers.append(worker.config)
+            if layers:
+                merged_cfg, reset_fields = _build_inherited_worker_config(
+                    layers,
+                    origin,
+                    worker_name=worker.name,
+                )
+                spawn_opts["config"] = merged_cfg
+                if reset_fields:
+                    spawn_opts["reset_fields"] = reset_fields
+        else:
+            iso_cfg = _normalize_worker_config(
+                self._browser,
+                worker.config,
+                inherit_config=False,
+                worker_name=worker.name,
+            )
+            iso_interp = iso_cfg.get("interpreter")
+            iso_pyodide: dict[str, Any] = {
+                "index_url": iso_cfg.get("index_url")
+                or (
+                    _interpreter_to_index_url(iso_interp)
+                    if isinstance(iso_interp, str) and iso_interp.strip()
+                    else self._read_page_index_url()
+                ),
+            }
+            if iso_cfg.get("lockFileURL"):
+                iso_pyodide["lockfile_url"] = iso_cfg["lockFileURL"]
+            elif iso_cfg.get("lockfile_url"):
+                iso_pyodide["lockfile_url"] = iso_cfg["lockfile_url"]
+            if iso_cfg.get("packages"):
+                iso_pyodide["packages"] = list(iso_cfg["packages"])
+            if iso_cfg.get("files"):
+                iso_pyodide["files"] = {
+                    src: (dst[:-2] if isinstance(dst, str) and dst.endswith("/*") else dst)
+                    for src, dst in iso_cfg["files"].items()
+                }
+            if iso_cfg.get("js_modules"):
+                iso_pyodide["js_modules"] = iso_cfg["js_modules"]
+            spawn_opts["pyodide"] = iso_pyodide
+
+        try:
+            handle = await worker_host.spawn(to_js_object(spawn_opts))
+        except WebComPyException:
+            raise
+        except Exception as err:
+            raise WebComPyException(f"Failed to spawn WebWorker {worker.name!r}: {err}") from err
+
+        port1 = handle.port
+        js_worker = handle.worker
+        ffi = import_module("pyodide.ffi")
         proxies: list[Any] = []
-        conn: BrowserWorkerConnection | None = None
-        port2_transferred = False
-        connected = False
-
-        def _cleanup_on_failure() -> None:
-            if worker_ready_task is not None and not worker_ready_task.done():
-                worker_ready_task.cancel()
-            for fut in (worker_ready_future, ready_future):
-                if fut.done() and not fut.cancelled():
-                    with contextlib.suppress(BaseException):
-                        fut.exception()
-            if not port2_transferred:
-                with contextlib.suppress(Exception):
-                    port2.close()
-            if conn is not None:
-                conn._close_sync()
-                return
-            _teardown_worker_resources(py_worker, port1, proxies)
-
-        def _fail(exc: Exception) -> None:
-            if not worker_ready_future.done():
-                worker_ready_future.set_exception(exc)
-            elif not ready_future.done():
-                ready_future.set_exception(exc)
-            elif conn is not None:
-                conn._deliver_error(exc)
+        conn = BrowserWorkerConnection(self._browser, handle, port1, proxies)
 
         def _on_worker_error(event: Any) -> None:
             msg = getattr(event, "message", None) or getattr(event, "error", None) or str(event)
-            _fail(WebComPyException(f"WebWorker {worker.name!r} error: {msg}"))
+            conn._deliver_error(WebComPyException(f"WebWorker {worker.name!r} error: {msg}"))
 
         def _on_message_error(_event: Any) -> None:
-            _fail(WebComPyException(f"WebWorker {worker.name!r} message serialization error"))
+            conn._deliver_error(WebComPyException(f"WebWorker {worker.name!r} message serialization error"))
 
         def _on_port_message(event: Any) -> None:
             data = event.data
             msg_type = getattr(data, "type", None)
-            if msg_type == "__webcompy_ready__":
-                if not ready_future.done():
-                    ready_future.set_result(None)
-                return
             if msg_type == "wc_error":
                 err_msg = str(getattr(data, "error", "Worker runtime error"))
-                _fail(WebComPyException(err_msg))
+                conn._deliver_error(WebComPyException(err_msg))
                 return
             if msg_type == "wc_rpc":
                 payload = str(getattr(data, "payload", ""))
                 buffers = _arraybuffers_to_bytes(self._browser, getattr(data, "buffers", None))
-                if conn is not None:
-                    conn._deliver_message(payload, buffers)
+                conn._deliver_message(payload, buffers)
                 return
-            if msg_type == "wc_peer_request" and conn is not None:
+            if msg_type == "wc_peer_request":
                 raw_req_id = getattr(data, "req_id", None)
                 if isinstance(raw_req_id, bool) or not isinstance(raw_req_id, int):
                     return
-                raw_script = getattr(data, "script", None)
-                script = None if raw_script is None or _is_js_none(self._browser, raw_script) else str(raw_script)
+                raw_script_val = getattr(data, "script", None)
+                script = (
+                    None
+                    if raw_script_val is None or _is_js_none(self._browser, raw_script_val)
+                    else str(raw_script_val)
+                )
                 raw_cfg = getattr(data, "config", None)
                 cfg_map: Mapping[str, Any] | None = None
                 if raw_cfg is not None and not _is_js_none(self._browser, raw_cfg):
@@ -639,63 +782,26 @@ class BrowserWorkerPort(WorkerPort):
                     )
                 )
                 return
-            if msg_type == "wc_peer_release" and conn is not None:
+            if msg_type == "wc_peer_release":
                 raw_lease = getattr(data, "lease_id", None)
                 if isinstance(raw_lease, str) and raw_lease:
                     conn._deliver_peer_release(raw_lease)
 
-        async def _await_py_worker_ready() -> None:
-            try:
-                await py_worker.ready
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:
-                if not worker_ready_future.done():
-                    worker_ready_future.set_exception(err)
-            else:
-                if not worker_ready_future.done():
-                    worker_ready_future.set_result(None)
-
-        def _consume_ready_task(task: asyncio.Task[None]) -> None:
-            if not task.cancelled():
-                with contextlib.suppress(BaseException):
-                    task.exception()
-
         try:
-            try:
-                err_proxy = ffi.create_proxy(_on_worker_error)
-                proxies.append(err_proxy)
-                msg_err_proxy = ffi.create_proxy(_on_message_error)
-                proxies.append(msg_err_proxy)
-                msg_proxy = ffi.create_proxy(_on_port_message)
-                proxies.append(msg_proxy)
+            err_proxy = ffi.create_proxy(_on_worker_error)
+            proxies.append(err_proxy)
+            msg_err_proxy = ffi.create_proxy(_on_message_error)
+            proxies.append(msg_err_proxy)
+            msg_proxy = ffi.create_proxy(_on_port_message)
+            proxies.append(msg_proxy)
 
-                py_worker.onerror = err_proxy
-                port1.onmessageerror = msg_err_proxy
-                port1.onmessage = msg_proxy
-                port1.start()
-
-                conn = BrowserWorkerConnection(self._browser, py_worker, port1, proxies)
-
-                worker_ready_task = loop.create_task(_await_py_worker_ready())
-                worker_ready_task.add_done_callback(_consume_ready_task)
-                await worker_ready_future
-                py_worker.postMessage(
-                    ffi.to_js(
-                        {"type": "wc_init", "name": worker.name}, dict_converter=self._browser.Object.fromEntries
-                    ),
-                    ffi.to_js([port2]),
-                )
-                port2_transferred = True
-                await ready_future
-                connected = True
-            except WebComPyException:
-                raise
-            except Exception as err:
-                raise WebComPyException(f"Failed to spawn WebWorker {worker.name!r}: {err}") from err
-        finally:
-            if not connected:
-                _cleanup_on_failure()
+            js_worker.onerror = err_proxy
+            port1.onmessageerror = msg_err_proxy
+            port1.onmessage = msg_proxy
+            port1.start()
+        except Exception as err:
+            conn._close_sync()
+            raise WebComPyException(f"Failed to attach handlers to WebWorker {worker.name!r}: {err}") from err
 
         return conn
 
@@ -732,10 +838,7 @@ class BrowserWorkerPort(WorkerPort):
         def _cleanup_ports() -> None:
             if port2_transferred:
                 with contextlib.suppress(Exception):
-                    ffi = self._browser.pyscript.ffi
-                    port1.postMessage(
-                        ffi.to_js({"type": "wc_peer_close"}, dict_converter=self._browser.Object.fromEntries)
-                    )
+                    port1.postMessage(to_js_object({"type": "wc_peer_close"}))
             else:
                 with contextlib.suppress(Exception):
                     port2.close()

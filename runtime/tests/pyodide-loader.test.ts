@@ -170,4 +170,94 @@ describe("loadAsset and loadPyodideRuntime", () => {
     expect(fake.micropipInstall).toHaveBeenCalledWith(["custom-pkg"]);
     expect(subs).toEqual(["numpy", "custom-pkg"]);
   });
+
+  it("normalizes trailing /* on zip archive extractDir destinations", async () => {
+    const fake = createFakePyodide();
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+
+    await loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide/",
+        files: {
+          "https://cdn.example/root.zip": "./*",
+          "https://cdn.example/fw.zip": "./_wc_fw/*",
+          "https://cdn.example/app.zip": "./_wc_app",
+        },
+      },
+      importPyodideModule: async () => ({
+        loadPyodide: async () => fake.instance,
+      }),
+    });
+
+    expect(fake.unpackArchive).toHaveBeenCalledWith(expect.any(ArrayBuffer), "zip", {
+      extractDir: ".",
+    });
+    expect(fake.unpackArchive).toHaveBeenCalledWith(expect.any(ArrayBuffer), "zip", {
+      extractDir: "./_wc_fw",
+    });
+    expect(fake.unpackArchive).toHaveBeenCalledWith(expect.any(ArrayBuffer), "zip", {
+      extractDir: "./_wc_app",
+    });
+    fetchSpy.mockRestore();
+  });
+
+  it("emits runtime_download after importPyodideModule resolves and before loadPyodide runs", async () => {
+    const fake = createFakePyodide();
+    const events: string[] = [];
+    let resolveImport: (() => void) | undefined;
+
+    const promise = loadPyodideRuntime({
+      config: { index_url: "https://cdn.example/pyodide/" },
+      importPyodideModule: () =>
+        new Promise((resolve) => {
+          resolveImport = () => {
+            events.push("import-resolved");
+            resolve({
+              loadPyodide: async () => {
+                events.push("loadPyodide");
+                return fake.instance;
+              },
+            });
+          };
+        }),
+      onStage: (stage) => events.push(`stage:${stage}`),
+    });
+
+    expect(events).toEqual([]);
+    resolveImport?.();
+    await promise;
+    expect(events).toEqual([
+      "import-resolved",
+      "stage:runtime_download",
+      "loadPyodide",
+      "stage:runtime_ready",
+    ]);
+  });
+
+  it("unpacks .whl URLs in config.files as zip archives", async () => {
+    const fake = createFakePyodide();
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+
+    await loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide/",
+        files: {
+          "https://cdn.example/webcompy-0.0.19-py3-none-any.whl": "./_wc_fw",
+        },
+      },
+      importPyodideModule: async () => ({
+        loadPyodide: async () => fake.instance,
+      }),
+    });
+
+    expect(fake.unpackArchive).toHaveBeenCalledWith(expect.any(ArrayBuffer), "zip", {
+      extractDir: "./_wc_fw",
+    });
+    expect(fake.writeFile).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
 });

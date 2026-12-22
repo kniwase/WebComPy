@@ -466,6 +466,7 @@ class HeadElement(ElementWithChildren):
         self,
         extra_pre_paint_html: str = "",
         script_attr_rewriter: Callable[[dict[str, str]], dict[str, str]] | None = None,
+        pre_paint_script_src: str | None = None,
     ) -> str:
         """Render the collected head content as HTML.
 
@@ -474,10 +475,13 @@ class HeadElement(ElementWithChildren):
                 pre-paint scripts injected right before head link tags.
             script_attr_rewriter: Optional callback rewriting pre-paint
                 script attributes (for example, asset cache-busting).
+            pre_paint_script_src: URL of the synchronous external pre-paint
+                script bundle executed immediately after ``#wc-pre-paint``.
 
         Returns:
             Multi-line HTML string with the title, meta tags, default
-            styles, dynamic styles, pre-paint scripts, and link elements.
+            styles, dynamic styles, ``#wc-pre-paint`` manifest, synchronous
+            pre-paint script, and link elements.
 
         """
         from webcompy.di import inject
@@ -513,11 +517,17 @@ class HeadElement(ElementWithChildren):
             parts.append(port.render_html(el))
 
         if self._pre_paint_bindings:
-            from webcompy.app.styles import _build_pre_paint_runner_js
+            from webcompy.app.styles import _build_pre_paint_manifest_json
 
-            el = port.create_element("script")
-            el.textContent = _build_pre_paint_runner_js(self._pre_paint_bindings)
-            parts.append(port.render_html(el))
+            manifest_el = port.create_element("script")
+            manifest_el.setAttribute("type", "application/json")
+            manifest_el.setAttribute("id", "wc-pre-paint")
+            manifest_el.textContent = _build_pre_paint_manifest_json(self._pre_paint_bindings)
+            parts.append(port.render_html(manifest_el))
+            if pre_paint_script_src:
+                script_el = port.create_element("script")
+                script_el.setAttribute("src", pre_paint_script_src)
+                parts.append(port.render_html(script_el))
 
         for attrs, script in self._pre_paint_scripts:
             final_attrs = script_attr_rewriter(attrs) if script_attr_rewriter is not None else attrs

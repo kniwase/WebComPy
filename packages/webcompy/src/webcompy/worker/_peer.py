@@ -74,12 +74,12 @@ class _PeerControlBridge(ABC):
 def _is_js_none(js_mod: Any, value: Any) -> bool:
     if value is None:
         return True
-    pyscript = getattr(js_mod, "pyscript", None)
-    ffi = getattr(pyscript, "ffi", None) if pyscript is not None else None
-    is_none_fn = getattr(ffi, "is_none", None)
-    if callable(is_none_fn):
-        return bool(is_none_fn(value))
-    return False
+    from webcompy.ports._browser._raw import is_js_none
+
+    if is_js_none(value):
+        return True
+    undef = getattr(js_mod, "undefined", None)
+    return undef is not None and value is undef
 
 
 def _bytes_to_arraybuffer(js_mod: Any, to_js: Any, buf: bytes) -> Any:

@@ -12,7 +12,7 @@ from webcompy.components import ComponentGenerator
 from webcompy.exception import WebComPyException
 from webcompy.plugin._manager import PluginManager
 from webcompy.router import Router
-from webcompy.utils import ENVIRONMENT, is_live_client
+from webcompy.utils import IS_BROWSER_MAIN, is_live_client
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable, Mapping
@@ -170,7 +170,7 @@ class WebComPyApp:
             return
         data = self._profile_data
         pairs = [
-            ("pyscript_ready", "imports_done", "pyscript_ready → imports_done"),
+            ("runtime_ready", "imports_done", "runtime_ready → imports_done"),
             ("imports_done", "init_done", "imports_done   → init_done"),
             ("init_done", "custom_elements_defined", "init_done      → custom_elements_defined"),
             ("custom_elements_defined", "run_done", "custom_elements_defined → run_done"),
@@ -532,19 +532,24 @@ class WebComPyApp:
             return ctx.html_attrs
         raise AttributeError("WebComPyApp.html_attrs is not available without a RenderContext.")
 
-    def run(self) -> None:
+    def run(self, selector: str | None = None) -> None:
         """Mount and render the application in the browser.
 
+        Args:
+            selector: Optional CSS selector overriding ``config.selector`` for
+                the mount root element.
+
         Raises:
-            WebComPyException: When called outside a browser (PyScript) environment.
+            WebComPyException: When called outside a browser main-thread
+                environment.
 
         """
-        if ENVIRONMENT != "pyscript":
+        if not IS_BROWSER_MAIN:
             raise WebComPyException("app.run() can only be called in a browser environment.")
         self._record_phase("run_start")
         ctx = self.create_render_context()
         self._plugin_manager.call_on_app_ready(ctx)
 
         assert ctx._root is not None
-        ctx._root._selector = self._config.selector
+        ctx._root._selector = selector if selector is not None else self._config.selector
         resolve_async(ctx._root._render())

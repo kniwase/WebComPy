@@ -13,14 +13,14 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from webcompy.exception import WebComPyException
-from webcompy_server._html import PYSCRIPT_VERSION, _validate_loading_template
+from webcompy_server._html import PYODIDE_VERSION, _validate_loading_template
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
 
 _logger = logging.getLogger(__name__)
 
-PREBUILD_SCHEMA_VERSION: Final[int] = 1
+PREBUILD_SCHEMA_VERSION: Final[int] = 2
 """Current JSON schema version for serialized ``prebuild.json`` manifests."""
 
 PREBUILD_MANIFEST_FILENAME: Final[str] = "prebuild.json"
@@ -243,7 +243,7 @@ class PrebuildManifest:
     Args:
         schema_version: Prebuild manifest schema version.
         webcompy_version: Version of ``webcompy`` used when prebuilding.
-        pyscript_version: Target PyScript runtime version.
+        pyodide_version: Target Pyodide runtime version.
         app_package_name: Importable name of the application package.
         app_version: Application version used for wheel/cache keys.
         base_url: Normalized application base URL (e.g. ``"/"`` or ``"/app/"``).
@@ -254,7 +254,7 @@ class PrebuildManifest:
         pyodide_package_names: Additional Pyodide/WASM package names.
         wasm_serving: WASM package serving mode (``"cdn"`` or ``"local"``).
         wasm_asset_files: Mapping from package name to local wheel filename.
-        runtime_serving: PyScript/Pyodide runtime serving mode (``"cdn"`` or ``"local"``).
+        runtime_serving: Pyodide runtime serving mode (``"cdn"`` or ``"local"``).
         runtime_asset_files: Relative runtime asset paths stored under ``_webcompy-assets``.
         lockfile_url: Explicit Pyodide lockfile URL when applicable, else ``None``.
         resource_allow_list: Allow-listed package-relative resource paths.
@@ -284,7 +284,7 @@ class PrebuildManifest:
     Attributes:
         schema_version: Manifest schema version integer.
         webcompy_version: Framework version string recorded at build time.
-        pyscript_version: PyScript version string required at runtime.
+        pyodide_version: Pyodide version string required at runtime.
         app_package_name: Importable application package name.
         app_version: Resolved application version string.
         base_url: Normalized application base URL.
@@ -292,11 +292,11 @@ class PrebuildManifest:
         wheel_filename: Application wheel or zip archive filename.
         fw_wheel_filename: Framework archive filename in split mode, else empty string.
         extra_wheel_filenames: Extra preloaded archive filenames, or ``None``.
-        pyodide_package_names: Extra Pyodide/WASM packages loaded by PyScript.
+        pyodide_package_names: Extra Pyodide/WASM packages loaded by the runtime.
         wasm_serving: Local or CDN WASM serving mode.
         wasm_asset_files: Immutable mapping of package names to wheel filenames.
-        runtime_serving: Local or CDN PyScript runtime serving mode.
-        runtime_asset_files: Relative asset paths under the PyScript runtime prefix.
+        runtime_serving: Local or CDN Pyodide runtime serving mode.
+        runtime_asset_files: Relative asset paths under the Pyodide runtime prefix.
         lockfile_url: Lockfile URL override or ``None``.
         resource_allow_list: Tuple of allow-listed relative resource paths.
         resource_version: Deterministic aggregate resource version digest or ``None``.
@@ -324,7 +324,7 @@ class PrebuildManifest:
 
     schema_version: int
     webcompy_version: str
-    pyscript_version: str
+    pyodide_version: str
     app_package_name: str
     app_version: str
     base_url: str
@@ -386,17 +386,16 @@ class PrebuildManifest:
 
         Excludes runtime-only ``prebuilt_dir`` and ``embedded_resources`` fields
         and omits ``worker_scripts``, ``worker_packages``,
-        ``worker_dep_archives``, and ``js_runtime_files`` when empty to preserve
-        compact ``schema_version == 1`` compatibility.
+        ``worker_dep_archives``, and ``js_runtime_files`` when empty.
 
         Returns:
-            JSON-serializable representation conforming to ``schema_version == 1``.
+            JSON-serializable representation conforming to ``schema_version == 2``.
 
         """
         result: dict[str, Any] = {
             "schema_version": self.schema_version,
             "webcompy_version": self.webcompy_version,
-            "pyscript_version": self.pyscript_version,
+            "pyodide_version": self.pyodide_version,
             "app_package_name": self.app_package_name,
             "app_version": self.app_version,
             "base_url": self.base_url,
@@ -510,7 +509,7 @@ class PrebuildManifest:
         return cls(
             schema_version=schema_version,
             webcompy_version=_require_str(data, "webcompy_version"),
-            pyscript_version=_require_str(data, "pyscript_version"),
+            pyodide_version=_require_str(data, "pyodide_version"),
             app_package_name=_require_str(data, "app_package_name"),
             app_version=_require_str(data, "app_version"),
             base_url=_require_str(data, "base_url"),
@@ -595,7 +594,7 @@ def validate_prebuild_manifest(
             be served by the runtime ASGI app.
 
     Raises:
-        WebComPyException: On unsupported schema version, ``pyscript_version``
+        WebComPyException: On unsupported schema version, ``pyodide_version``
             mismatch, ``base_url`` mismatch, invalid pre-resolved loading
             template, or missing required files
             under ``public/`` when ``serve_assets`` is ``True``.
@@ -606,10 +605,10 @@ def validate_prebuild_manifest(
             f"Unsupported prebuild manifest schema_version={manifest.schema_version}; "
             f"expected {PREBUILD_SCHEMA_VERSION}. Rebuild prebuild artifacts."
         )
-    if manifest.pyscript_version != PYSCRIPT_VERSION:
+    if manifest.pyodide_version != PYODIDE_VERSION:
         raise WebComPyException(
-            f"Prebuild manifest pyscript_version={manifest.pyscript_version!r} does not match "
-            f"current runtime PYSCRIPT_VERSION={PYSCRIPT_VERSION!r}. "
+            f"Prebuild manifest pyodide_version={manifest.pyodide_version!r} does not match "
+            f"current runtime PYODIDE_VERSION={PYODIDE_VERSION!r}. "
             "Rebuild prebuild artifacts with the current webcompy version."
         )
     if manifest.base_url != app.config.base_url:

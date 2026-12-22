@@ -117,20 +117,14 @@ def test_main_passes_without_regression(tmp_path):
 
 def test_create_harness_app_threads_candidate_version(monkeypatch, tmp_path):
     import webcompy_cli._browser_test_harness as harness_module
-    from webcompy_cli._browser_test_harness import PYSCRIPT_VERSION, create_harness_app
+    from webcompy_cli._browser_test_harness import PYODIDE_VERSION, create_harness_app
 
-    requested_versions: list[str] = []
     resolved_pyodide: list[str] = []
 
-    def fake_get_pyodide_version(pyscript_version):
-        requested_versions.append(pyscript_version)
-        return f"pyodide-for-{pyscript_version}"
-
-    def fake_download(pyodide_version, pyscript_version, cache_dir):
+    def fake_download(pyodide_version, cache_dir):
         resolved_pyodide.append(pyodide_version)
         return {}
 
-    monkeypatch.setattr(harness_module, "get_pyodide_version", fake_get_pyodide_version)
     monkeypatch.setattr(harness_module, "download_runtime_assets", fake_download)
     monkeypatch.setattr(harness_module, "resolve_pyodide_package_closure", lambda *args, **kwargs: ())
     monkeypatch.setattr(harness_module, "_installable_pyodide_packages", lambda *args, **kwargs: ())
@@ -142,17 +136,15 @@ def test_create_harness_app_threads_candidate_version(monkeypatch, tmp_path):
     (tmp_path / "tests" / "browser").mkdir(parents=True)
 
     create_harness_app(tmp_path, tmp_path / "cache", base_url="http://127.0.0.1:1/")
-    assert requested_versions[-1] == PYSCRIPT_VERSION
-    assert resolved_pyodide[-1] == f"pyodide-for-{PYSCRIPT_VERSION}"
+    assert resolved_pyodide[-1] == PYODIDE_VERSION
 
     create_harness_app(
         tmp_path,
         tmp_path / "cache",
         base_url="http://127.0.0.1:1/",
-        pyscript_version="2027.1.1",
+        pyodide_version="314.1.0",
     )
-    assert requested_versions[-1] == "2027.1.1"
-    assert resolved_pyodide[-1] == "pyodide-for-2027.1.1"
+    assert resolved_pyodide[-1] == "314.1.0"
 
 
 @pytest.mark.parametrize("payload", ["not json", "{}"])

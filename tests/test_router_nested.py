@@ -699,7 +699,7 @@ class TestPreloadRoute:
             async def preload(self, paths) -> None:
                 self.preloaded_batches.append(tuple(paths))
 
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
         resource_port = _RecordingResourcePort()
         scheduler = FakeAsyncSchedulerPort()
         scope = DIScope()
@@ -773,7 +773,7 @@ class TestPreloadRoute:
             async def preload(self, paths) -> None:
                 self.preloaded_batches.append(tuple(paths))
 
-        monkeypatch.setattr("webcompy.utils._environment.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
         resource_port = _RecordingResourcePort()
         scheduler = FakeAsyncSchedulerPort()
         scope = DIScope()

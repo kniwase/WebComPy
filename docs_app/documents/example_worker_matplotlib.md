@@ -1,6 +1,6 @@
 ---
 title: Matplotlib in Worker
-description: Live demo that loads NumPy and Matplotlib only inside a background PyScript Web Worker, keeping the main thread free of micropip and scientific packages, with zero-copy PNG transfer and production CLI wiring for per-worker dependencies.
+description: Live demo that loads NumPy and Matplotlib only inside a background Pyodide Web Worker, keeping the main thread free of micropip and scientific packages, with zero-copy PNG transfer and production CLI wiring for per-worker dependencies.
 ---
 
 # Matplotlib in Worker
@@ -13,7 +13,7 @@ Compare it with the [Matplotlib](/documents/examples/matplotlib) example, which 
 
 - **Zero-`micropip` main thread**: The iframe's package list is empty (`APP_PACKAGES.worker_matplotlib = []`). The `"Main micropip at mount"` and `"numpy/matplotlib loaded on main"` lines read `False` at startup and the `"after worker RPC"` lines still read `False` after the chart arrives.
 - **Lazy worker startup**: `ChartPanel` calls `use_worker(chart_worker)` and is only mounted on the first click, so the page pays no worker cost until you ask for a chart.
-- **Per-worker package configuration**: `WebWorker("chart", script=..., config={"packages": ["numpy", "matplotlib"], "interpreter": None, "lockFileURL": None})` appends the two packages to the worker's inherited configuration and drops the page's local interpreter and lock file, so the worker resolves them from the default PyScript runtime. The inherited archive mapping still provides `webcompy` inside the worker.
+- **Per-worker package configuration**: `WebWorker("chart", script=..., config={"packages": ["numpy", "matplotlib"], "index_url": "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/", "lockfile_url": None})` appends the two packages to the worker's inherited configuration, overrides the page's local `index_url`, and drops the local lock file so the worker resolves them from the Pyodide CDN. The inherited archive mapping still provides `webcompy` inside the worker.
 - **Zero-copy binary result & `blob:` URL rendering**: `ChartResult.png` is a `bytes` field, so the PNG travels as a transferable buffer instead of a base64 string. The main thread passes it to [`use_blob_url()`](/documents/basic/files-and-blobs) to mint a `blob:` Object URL (with zero Base64 overhead and automatic revocation) and offers a **Download PNG** button powered by `download_bytes()`.
 - **Responsive main thread**: Click `"+1 on main thread"` while the first render downloads packages; the counter keeps updating.
 
@@ -138,7 +138,7 @@ config = WebComPyBuildConfig(
 )
 ```
 
-In both layouts the CLI emits a `worker_chart_deps-0+sha.<hash8>.zip` archive (with the default `serve_all_deps=True`) and a `<meta name="webcompy-worker-configs">` entry that the worker applies when it spawns. See [Web Workers](/documents/advanced/web-workers) for the complete recipes and [Project Configuration](/documents/server/project-configuration) for the `WorkerBuildConfig` reference.
+In both layouts the CLI emits a `worker_chart_deps-0+sha.<hash8>.zip` archive (with the default `serve_all_deps=True`) and a `#wc-manifest.workers.entries.chart.config` entry that the worker applies when it spawns. See [Web Workers](/documents/advanced/web-workers) for the complete recipes and [Project Configuration](/documents/server/project-configuration) for the `WorkerBuildConfig` reference.
 
 ## Next steps
 

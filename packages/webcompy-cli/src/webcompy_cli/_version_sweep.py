@@ -1,9 +1,9 @@
-"""Version-bump sweep: diff probe (and dual-run) outcomes across two PyScript versions.
+"""Version-bump sweep: diff probe (and dual-run) outcomes across two Pyodide versions.
 
 The sweep executes the probe battery twice with the same harness code — once
 against the pinned runtime assets and once against a candidate version's
 assets (downloaded via the existing runtime downloader when
-``WEBCOMPY_PYSCRIPT_CANDIDATE`` is set) — and buckets each probe id into
+``WEBCOMPY_PYODIDE_CANDIDATE`` is set) — and buckets each probe id into
 ``only_pinned_pass`` / ``only_candidate_pass`` / ``both_pass`` / ``both_fail``.
 A probe that passes at the pinned version but fails at the candidate is a
 regression and fails the sweep. Candidate assets are never promoted
@@ -25,10 +25,10 @@ PROBE_BUCKETS = ("only_pinned_pass", "only_candidate_pass", "both_pass", "both_f
 
 @dataclass
 class SweepDiff:
-    """Bucketed diff of probe outcomes between two PyScript versions.
+    """Bucketed diff of probe outcomes between two Pyodide versions.
 
     Attributes:
-        pinned_version: Pinned ``PYSCRIPT_VERSION`` string.
+        pinned_version: Pinned ``PYODIDE_VERSION`` string.
         candidate_version: Candidate version string under evaluation.
         probes: Probe-id buckets keyed ``only_pinned_pass``,
             ``only_candidate_pass``, ``both_pass``, and ``both_fail``.
@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="webcompy-cli._version_sweep",
-        description="Diff probe outcomes across two PyScript versions.",
+        description="Diff probe outcomes across two Pyodide versions.",
     )
     parser.add_argument("pinned_report", type=Path, help="Outcome JSON from the pinned-version run")
     parser.add_argument("candidate_report", type=Path, help="Outcome JSON from the candidate-version run")

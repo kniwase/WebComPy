@@ -44,19 +44,19 @@ _server = run_worker(worker)
 
 
 def _build_worker_config(js_mod) -> dict:
-    py_script = js_mod.document.querySelector('script[type="py"][config]')
-    raw_cfg = json.loads(py_script.getAttribute("config"))
+    manifest_el = js_mod.document.getElementById("wc-manifest")
+    manifest = json.loads(manifest_el.textContent)
+    raw_cfg = manifest.get("pyodide", {})
     origin = str(js_mod.location.origin).rstrip("/")
 
     def _abs_url(url: str) -> str:
         return f"{origin}{url}" if url.startswith("/") else url
 
     worker_cfg: dict = {
-        "sync_main_only": True,
-        "experimental_create_proxy": "auto",
-        "interpreter": _abs_url(raw_cfg["interpreter"]),
-        "lockFileURL": _abs_url(raw_cfg["lockFileURL"]),
+        "index_url": _abs_url(raw_cfg["index_url"]),
     }
+    if raw_cfg.get("lockfile_url"):
+        worker_cfg["lockfile_url"] = _abs_url(raw_cfg["lockfile_url"])
     packages = [_abs_url(pkg) for pkg in raw_cfg.get("packages", []) if "/webcompy-" in pkg]
     if packages:
         worker_cfg["packages"] = packages

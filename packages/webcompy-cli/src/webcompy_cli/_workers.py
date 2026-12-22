@@ -364,7 +364,7 @@ def generate_worker_bootstrap_source(
     extra_wheel_filenames: Sequence[str] | None = None,
     has_worker_deps: bool = False,
 ) -> str:
-    """Generate the PyScript worker bootstrap Python script source.
+    """Generate the Pyodide worker bootstrap Python script source.
 
     Args:
         module: Dotted module path containing the target ``WebWorker``.
@@ -426,8 +426,8 @@ def resolve_worker_scripts(
 
     Inspects ``app._worker_registry`` directly without triggering lazy registry
     creation so applications without user workers avoid importing worker runtime
-    code at build time, while unconditionally emitting the built-in executor
-    worker bootstrap script.
+    code at build time. The built-in executor worker is provided directly by
+    the TypeScript worker entry module via ``role="executor"``.
 
     Args:
         app: Application instance to inspect.
@@ -441,8 +441,8 @@ def resolve_worker_scripts(
             checked via AST validation without CPython import.
 
     Returns:
-        Tuple of ``(worker_script_files, worker_script_map)`` sorted by key,
-        always including the built-in ``"__webcompy_executor__"`` entry.
+        Tuple of ``(worker_script_files, worker_script_map)`` sorted by key
+        containing user-registered entrypoint worker scripts only.
 
     Raises:
         WebComPyException: If a worker uses a reserved name/filename, lacks both
@@ -503,21 +503,4 @@ def resolve_worker_scripts(
             files[filename] = (payload, _WORKER_SCRIPT_MEDIA_TYPE)
             script_map[worker.name] = filename
 
-    exec_source = generate_worker_bootstrap_source(
-        "webcompy.worker._executor_worker",
-        "executor_worker",
-        use_files_zip=use_files_zip,
-        extra_wheel_filenames=extra_wheel_filenames,
-        has_worker_deps=False,
-    )
-    exec_payload = exec_source.encode("utf-8")
-    exec_digest = hashlib.sha256(exec_payload).hexdigest()[:8]
-    exec_filename = f"{EXECUTOR_WORKER_SCRIPT_PREFIX}{exec_digest}.py"
-    if exec_filename in files and files[exec_filename][0] != exec_payload:
-        raise WebComPyException(
-            f"Generated worker bootstrap filename collision {exec_filename!r} between workers "
-            f"{seen_owners[exec_filename]!r} and {EXECUTOR_WORKER_NAME!r}."
-        )
-    files[exec_filename] = (exec_payload, _WORKER_SCRIPT_MEDIA_TYPE)
-    script_map[EXECUTOR_WORKER_NAME] = exec_filename
     return dict(sorted(files.items())), dict(sorted(script_map.items()))

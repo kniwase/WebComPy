@@ -25,12 +25,6 @@ def _array_buffer_to_bytes(buf: Any) -> bytes:
 def _default_is_nullish(value: Any) -> bool:
     if value is None:
         return True
-    pyscript_mod = sys.modules.get("pyscript")
-    if pyscript_mod is not None:
-        ps_ffi = getattr(pyscript_mod, "ffi", None)
-        is_none_fn = getattr(ps_ffi, "is_none", None)
-        if callable(is_none_fn):
-            return bool(is_none_fn(value))
     pyodide_ffi = sys.modules.get("pyodide.ffi")
     if pyodide_ffi is not None:
         jsnull = getattr(pyodide_ffi, "jsnull", None)
@@ -160,8 +154,8 @@ class BrowserFilePort(FilePort):
             is_worker=IS_WORKER,
             raw_browser=_raw_browser,
         )
-        raw_is_none = getattr(getattr(self._browser, "pyscript", None), "ffi", None)
-        is_none_fn = getattr(raw_is_none, "is_none", None)
+        raw_ffi = getattr(getattr(self._browser, "pyodide", None), "ffi", None)
+        is_none_fn = getattr(raw_ffi, "is_none", None)
         self._is_none: Callable[[Any], bool] = (
             (lambda v: bool(is_none_fn(v))) if callable(is_none_fn) else _default_is_nullish
         )

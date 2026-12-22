@@ -1,16 +1,10 @@
 from typing import Any, Protocol
 
-class PyScriptFfi(Protocol):
-    create_proxy: Any
-    is_none: Any
-    to_js: Any
-    assign: Any
-
-class PyScriptModule(Protocol):
-    ffi: PyScriptFfi
-
 class PyodideFfi(Protocol):
     create_proxy: Any
+    create_once_callable: Any
+    to_js: Any
+    jsnull: Any
 
 class PyodideModule(Protocol):
     ffi: PyodideFfi
@@ -18,7 +12,6 @@ class PyodideModule(Protocol):
 class BrowserModule(Protocol):
     def __getattr__(self, name: str) -> Any: ...
     def __setattr__(self, name: str, obj: Any) -> Any: ...
-    pyscript: PyScriptModule
     pyodide: PyodideModule
     addEventListener: Any
     alert: Any
@@ -1070,3 +1063,6 @@ class BrowserModule(Protocol):
     XSLTProcessor: Any
 
 browser: BrowserModule | None
+
+def to_js_object(value: Any) -> Any: ...
+def is_js_none(value: Any) -> bool: ...

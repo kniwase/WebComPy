@@ -80,7 +80,7 @@ class BrowserWebSocketPort(WebSocketPort):
         on_error: Callable[[], None],
         on_close: Callable[[int, str, bool], None],
     ) -> WebSocketConnection:
-        ffi = self._browser.pyscript.ffi
+        ffi = self._browser.pyodide.ffi
         ws_ctor = getattr(self._browser, "WebSocket", None)
         if ws_ctor is None:
             window_obj = getattr(self._browser, "window", None)

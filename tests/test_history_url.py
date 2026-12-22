@@ -154,18 +154,30 @@ class TestHistoryStateJsProxyConversion:
         port.refresh_from_window()
         assert port._state is None
 
-        monkeypatch.setattr(port._browser.pyscript.ffi, "is_none", lambda _v: True)
+        monkeypatch.setattr("webcompy.ports._browser._history.is_js_none", lambda _v: True)
         port._browser.window.history._state = _FakeJsProxy({"ignored": 1})
         port.refresh_from_window()
         assert port._state is None
 
 
 class TestInitialPathNormalization:
+    def _install_fake_ffi(self, monkeypatch):
+        import sys
+        from types import ModuleType
+
+        pyodide_mod = ModuleType("pyodide")
+        ffi_mod = ModuleType("pyodide.ffi")
+        ffi_mod.create_proxy = lambda fn: fn  # type: ignore[attr-defined]
+        ffi_mod.to_js = lambda val, **_kw: val  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
+        monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
+
     def test_ctor_initial_path_normalized(self, monkeypatch):
         from webcompy.ports._browser._history import BrowserHistoryPort
 
+        self._install_fake_ffi(monkeypatch)
         fake = FakeBrowserModule()
-        monkeypatch.setattr("webcompy.ports._browser._history.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         monkeypatch.setattr("webcompy.ports._browser._history._raw_browser", fake)
         fake.window.location.pathname = "/scroll-long"
         fake.window.location.search = ""
@@ -176,8 +188,9 @@ class TestInitialPathNormalization:
     def test_ctor_initial_path_with_base_url_normalized(self, monkeypatch):
         from webcompy.ports._browser._history import BrowserHistoryPort
 
+        self._install_fake_ffi(monkeypatch)
         fake = FakeBrowserModule()
-        monkeypatch.setattr("webcompy.ports._browser._history.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         monkeypatch.setattr("webcompy.ports._browser._history._raw_browser", fake)
         fake.window.location.pathname = "/myapp/about"
         fake.window.location.search = ""
@@ -187,7 +200,19 @@ class TestInitialPathNormalization:
 
 
 class TestBrowserPushReplace:
-    def test_push_url_calls_pushState(self):
+    def test_push_url_calls_pushState(self, monkeypatch):
+        import sys
+        from types import ModuleType, SimpleNamespace
+
+        js_mod = ModuleType("js")
+        js_mod.Object = SimpleNamespace(fromEntries=lambda v: v)  # type: ignore[attr-defined]
+        pyodide_mod = ModuleType("pyodide")
+        ffi_mod = ModuleType("pyodide.ffi")
+        ffi_mod.to_js = lambda val, **_kw: val  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "js", js_mod)
+        monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
+        monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
+
         port = _make_browser_port("hash")
         port.push_url("/about", {"k": "v"})
         port._browser.window.history.pushState.assert_called_once_with({"k": "v"}, None, "#/about/")

@@ -18,7 +18,7 @@ from webcompy_cli._pwa import (
 )
 from webcompy_cli._secret_guard import assert_no_forbidden_secrets, scan_paths_for_secrets
 from webcompy_cli._static_files import get_static_files
-from webcompy_server._html import PYSCRIPT_VERSION, get_runtime_asset_prefix
+from webcompy_server._html import PYODIDE_VERSION, get_runtime_asset_prefix
 from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest, read_runtime_file
 
 if TYPE_CHECKING:
@@ -115,7 +115,7 @@ def materialize_build_assets(
                 print(dst)
 
     if artifacts.runtime_asset_files:
-        runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
+        runtime_prefix = get_runtime_asset_prefix(PYODIDE_VERSION)
         for rel_path, src_path in sorted(artifacts.runtime_asset_files.items()):
             dst = out_dir / runtime_prefix / rel_path
             dst.parent.mkdir(parents=True, exist_ok=True)

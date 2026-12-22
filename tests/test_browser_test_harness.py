@@ -1,21 +1,26 @@
-import html
 import json
+import re
 
 import pytest
 
 from webcompy_cli._browser_test_harness import (
-    bootstrap_lines,
     build_py_config,
     collect_framework_source_files,
     discover_test_modules,
-    executor_worker_bootstrap_lines,
     generate_harness_html,
     report_uninstallable_packages,
     resolve_supply_mode,
 )
-from webcompy_server._html import PYSCRIPT_VERSION
+from webcompy_server._html import PYODIDE_VERSION
+from webcompy_server._runtime_assets import runtime_asset_url
 
 BASE_URL = "http://127.0.0.1:8123/"
+
+
+def _extract_manifest(page: str) -> dict:
+    match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', page, re.DOTALL)
+    assert match is not None
+    return json.loads(match.group(1))
 
 
 def test_resolve_supply_mode_default(monkeypatch):
@@ -59,6 +64,8 @@ def test_collect_framework_source_files(tmp_path):
     (tree / "signal" / "__init__.py").write_text("")
     (tree / "signal" / "__pycache__").mkdir()
     (tree / "signal" / "__pycache__" / "x.py").write_text("")
+    (tree / "_runtime").mkdir()
+    (tree / "_runtime" / "ignored.py").write_text("")
 
     result = collect_framework_source_files(tmp_path)
 
@@ -73,7 +80,7 @@ def test_build_py_config_wheel_mode():
         test_relpaths=["tests/browser/test_a.py"],
     )
 
-    assert config["experimental_create_proxy"] == "auto"
+    assert "experimental_create_proxy" not in config
     assert config["packages"] == [
         "micropip",
         "httpx",
@@ -83,11 +90,11 @@ def test_build_py_config_wheel_mode():
         "http://127.0.0.1:8123/_webcompy-test/wheels/webcompy-0+sha.abcd-py3-none-any.whl",
     ]
     assert config["files"] == {
-        "http://127.0.0.1:8123/_webcompy-test/files/tests/browser/test_a.py": ("/home/pyodide/tests/browser/test_a.py")
+        "http://127.0.0.1:8123/_webcompy-test/files/tests/browser/test_a.py": "/home/pyodide/tests/browser/test_a.py"
     }
-    assert config["interpreter"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs"
+    assert config["index_url"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
     assert (
-        config["lockFileURL"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"
+        config["lockfile_url"] == f"http://127.0.0.1:8123/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
     )
 
 
@@ -134,70 +141,48 @@ def test_generate_harness_html_parity_and_order():
         test_relpaths=["tests/browser/test_a.py"],
     )
     page = generate_harness_html(py_config, base_url=BASE_URL, source_mounted=False)
+    manifest = _extract_manifest(page)
+    expected_main = f"http://127.0.0.1:8123{runtime_asset_url('/', 'main.js')}"
 
-    expected_attr = html.escape(json.dumps(py_config), quote=True)
-    assert f'config="{expected_attr}"' in page
-    expected_workers = html.escape(
-        json.dumps({"__webcompy_executor__": "http://127.0.0.1:8123/_webcompy-worker/_wc_executor.py"}),
-        quote=True,
-    )
-    assert f'<meta name="webcompy-workers" content="{expected_workers}">' in page
+    assert manifest["v"] == 2
+    assert manifest["app"] == {
+        "selector": "#webcompy-app",
+        "module": "webcompy_testing.browser_runner",
+        "attr": "bootstrap",
+        "sys_path_prepend": ["/home/pyodide"],
+    }
+    assert manifest["pyodide"] == py_config
+    assert manifest["workers"]["entries"] == {"__webcompy_executor__": {"role": "executor"}}
+    assert manifest["workers"]["default_entry_url"].startswith("http://127.0.0.1:8123/_webcompy-runtime/")
     collector_index = page.index("__webcompy_test_console__")
-    py_script_index = page.index('<script type="py"')
-    assert collector_index < py_script_index
-    assert f'src="http://127.0.0.1:8123/_webcompy-assets/{PYSCRIPT_VERSION}/core.js"' in page
-    assert f'href="http://127.0.0.1:8123/_webcompy-assets/{PYSCRIPT_VERSION}/core.css"' in page
+    manifest_index = page.index('id="wc-manifest"')
+    assert collector_index < manifest_index
+    assert f'<script type="module" src="{expected_main}"></script>' in page
+    assert '<script type="py"' not in page
+    assert "core.js" not in page
+    assert "core.css" not in page
     assert '<div id="webcompy-app"></div>' in page
 
 
-def test_harness_paths_respect_custom_pyscript_version():
+def test_harness_paths_respect_custom_pyodide_version():
     py_config = build_py_config(
         base_url=BASE_URL,
         supply_mode="wheel",
         wheel_names=["x.whl"],
         test_relpaths=["tests/browser/test_a.py"],
-        pyscript_version="2026.3.1",
+        pyodide_version="0.29.3",
     )
     page = generate_harness_html(
         py_config,
         base_url=BASE_URL,
         source_mounted=False,
-        pyscript_version="2026.3.1",
+        pyodide_version="0.29.3",
     )
+    manifest = _extract_manifest(page)
 
-    assert py_config["interpreter"] == "http://127.0.0.1:8123/_webcompy-assets/2026.3.1/pyodide/pyodide.mjs"
-    assert py_config["lockFileURL"] == "http://127.0.0.1:8123/_webcompy-assets/2026.3.1/pyodide/pyodide-lock.json"
-    assert 'src="http://127.0.0.1:8123/_webcompy-assets/2026.3.1/core.js"' in page
-    assert 'href="http://127.0.0.1:8123/_webcompy-assets/2026.3.1/core.css"' in page
-
-
-def test_bootstrap_lines_wheel_mode():
-    lines = bootstrap_lines("wheel")
-
-    assert 'sys.path.insert(0, "/home/pyodide")' in lines
-    assert "_wc_src" not in lines
-    assert "from webcompy_testing.browser_runner import bootstrap" in lines
-    assert lines.rstrip().endswith("bootstrap()")
-
-
-def test_bootstrap_lines_source_mode():
-    lines = bootstrap_lines("source")
-
-    assert 'sys.path.insert(0, "/home/pyodide/_wc_src")' in lines
-    assert 'sys.path.insert(0, "/home/pyodide")' in lines
-
-
-def test_executor_worker_bootstrap_lines_modes():
-    wheel_lines = executor_worker_bootstrap_lines("wheel")
-    assert 'sys.path.insert(0, "/home/pyodide")' in wheel_lines
-    assert "_wc_src" not in wheel_lines
-    assert "from webcompy.worker._executor_worker import executor_worker" in wheel_lines
-    assert wheel_lines.rstrip().endswith("run_worker(executor_worker)")
-
-    source_lines = executor_worker_bootstrap_lines("source")
-    assert 'sys.path.insert(0, "/home/pyodide/_wc_src")' in source_lines
-    assert 'sys.path.insert(0, "/home/pyodide")' in source_lines
-    assert source_lines.rstrip().endswith("run_worker(executor_worker)")
+    assert py_config["index_url"] == "http://127.0.0.1:8123/_webcompy-assets/0.29.3/pyodide/"
+    assert py_config["lockfile_url"] == "http://127.0.0.1:8123/_webcompy-assets/0.29.3/pyodide/pyodide-lock.json"
+    assert manifest["pyodide"]["index_url"] == "http://127.0.0.1:8123/_webcompy-assets/0.29.3/pyodide/"
 
 
 def test_report_uninstallable_packages_warns_only_for_skipped(capsys):

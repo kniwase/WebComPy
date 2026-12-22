@@ -29,7 +29,7 @@ class TestBrowserHistoryPortRefreshPath:
         from webcompy.ports._browser import _raw
         from webcompy.ports._browser._history import BrowserHistoryPort
 
-        monkeypatch.setattr("webcompy.ports._browser._history.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         old_browser = _raw.browser
         _raw.browser = fake
         try:
@@ -52,7 +52,7 @@ class TestBrowserHistoryPortRefreshPath:
         from webcompy.ports._browser import _raw
         from webcompy.ports._browser._history import BrowserHistoryPort
 
-        monkeypatch.setattr("webcompy.ports._browser._history.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         old_browser = _raw.browser
         _raw.browser = fake
         try:
@@ -75,7 +75,7 @@ class TestBrowserHistoryPortRefreshPath:
         from webcompy.ports._browser import _raw
         from webcompy.ports._browser._history import BrowserHistoryPort
 
-        monkeypatch.setattr("webcompy.ports._browser._history.ENVIRONMENT", "pyscript")
+        monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         old_browser = _raw.browser
         _raw.browser = fake
         try:

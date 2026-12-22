@@ -139,7 +139,7 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
         browser_file_mod,
         "_resolve_web_globals",
         lambda *_a, **_kw: SimpleNamespace(
-            pyscript=SimpleNamespace(ffi=SimpleNamespace(is_none=lambda v: v is None or v is js_null))
+            pyodide=SimpleNamespace(ffi=SimpleNamespace(is_none=lambda v: v is None or v is js_null))
         ),
     )
 

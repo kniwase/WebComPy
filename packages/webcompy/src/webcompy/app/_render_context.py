@@ -34,7 +34,7 @@ from webcompy.elements.types._teleport import _TeleportTargetRegistry
 from webcompy.exception import WebComPyException
 from webcompy.hydration._report import HydrationMismatchRecord, HydrationReporter
 from webcompy.router import Router
-from webcompy.utils import ENVIRONMENT, is_live_client
+from webcompy.utils import IS_BROWSER_MAIN, is_live_client
 from webcompy.utils._environment import _live_client_cv, _set_live_client_fallback
 
 if TYPE_CHECKING:
@@ -833,14 +833,22 @@ class BrowserRenderContext(RenderContext):
             from webcompy.ports._browser._resource import BrowserResourcePort
 
             resource_version: str | None = None
-            try:
-                meta_el = dom_port.query_selector('meta[name="webcompy-resource-version"]')
-            except ValueError:
-                meta_el = None
-            if meta_el is not None:
-                raw_version = meta_el.getAttribute("content")
-                if isinstance(raw_version, str) and raw_version.strip():
-                    resource_version = raw_version.strip()
+            from webcompy.ports._browser._raw import browser as _raw_browser
+
+            if _raw_browser is not None:
+                host = getattr(_raw_browser.globalThis, "__webcompy_host__", None)
+                raw_host_version = getattr(host, "resourceVersion", None) if host is not None else None
+                if isinstance(raw_host_version, str) and raw_host_version.strip():
+                    resource_version = raw_host_version.strip()
+            if resource_version is None:
+                try:
+                    meta_el = dom_port.query_selector('meta[name="webcompy-resource-version"]')
+                except ValueError:
+                    meta_el = None
+                if meta_el is not None:
+                    raw_version = meta_el.getAttribute("content")
+                    if isinstance(raw_version, str) and raw_version.strip():
+                        resource_version = raw_version.strip()
             return BrowserResourcePort(self._config.base_url, resource_version=resource_version)
 
         def _make_media_query_port():
@@ -916,7 +924,7 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
 
-        if self._config.scroll_restoration and ENVIRONMENT == "pyscript":
+        if self._config.scroll_restoration and IS_BROWSER_MAIN:
             from webcompy.ports._browser._raw import browser as _raw_browser
             from webcompy.router._scroll import BrowserScrollManager
 

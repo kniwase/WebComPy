@@ -30,11 +30,11 @@ def test_examples_local_sqlite_analytics_live_workflow(
     expect(page.get_by_role("heading", name="Production CLI & WorkerBuildConfig wiring")).to_be_visible()
     expect(page.get_by_role("heading", name="Next steps")).to_be_visible()
 
-    workers_meta = page.locator('meta[name="webcompy-workers"]')
-    expect(workers_meta).to_have_count(1)
-    assert list(json.loads(workers_meta.get_attribute("content") or "{}").keys()) == [
+    manifest = json.loads(page.locator("#wc-manifest").text_content() or "{}")
+    assert list(manifest.get("workers", {}).get("entries", {}).keys()) == [
         "__webcompy_executor__",
     ]
+    expect(page.locator('meta[name="webcompy-workers"]')).to_have_count(0)
     expect(page.locator('script[src*="/_webcompy-worker/"]')).to_have_count(0)
 
     frame = _wait_for_demo_iframe(page, "local_sqlite_analytics")

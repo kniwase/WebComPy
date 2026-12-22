@@ -1,11 +1,11 @@
 name: browser-version-sweep
-run-name: "PyScript version sweep (candidate ${{ inputs.pyscript_candidate_version }})"
+run-name: "Pyodide version sweep (candidate ${{ inputs.pyodide_candidate_version }})"
 
 on:
   workflow_dispatch:
     inputs:
-      pyscript_candidate_version:
-        description: "Candidate PyScript version to evaluate against the pinned version"
+      pyodide_candidate_version:
+        description: "Candidate Pyodide version to evaluate against the pinned version"
         required: true
         type: string
 
@@ -26,9 +26,9 @@ jobs:
           playwright-install: "true"
       - name: Run probe battery at pinned and candidate versions
         env:
-          WEBCOMPY_PYSCRIPT_CANDIDATE: ${{ inputs.pyscript_candidate_version }}
+          WEBCOMPY_PYODIDE_CANDIDATE: ${{ inputs.pyodide_candidate_version }}
         run: |
-          scripts/run-browser-version-sweep.sh "${{ inputs.pyscript_candidate_version }}" 2>&1 | tee ci-version-sweep.log
+          scripts/run-browser-version-sweep.sh "${{ inputs.pyodide_candidate_version }}" 2>&1 | tee ci-version-sweep.log
           exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@v4
         if: always()

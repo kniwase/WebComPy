@@ -186,22 +186,22 @@ Generate the full HTML document for the application.
 
 - `ctx`: Render context providing app config and DI scope.
 - `app_package_name`: Importable name of the app package.
-- `dev_mode`: Whether to inject dev-server reload support.
+- `dev_mode`: Whether to enable dev-server live reload in the runtime manifest.
 - `prerender`: Whether to prerender the app root and inject hydration data.
 - `wheel_filename`: Filename of the app package wheel or zip archive.
 - `pyodide_package_names`: Extra Pyodide packages to include.
 - `wasm_local_urls`: Mapping of package names to local WASM URLs.
 - `lockfile_url`: URL of the Pyodide lock file when serving remotely.
-- `runtime_serving`: How the PyScript runtime is served.
+- `runtime_serving`: How the Pyodide runtime is served (`"cdn"` or `"local"`).
 - `extra_wheel_filenames`: Additional archive filenames to preload.
 - `app_package_path`: Filesystem path of the app package for template resolution.
-- `pwa_enabled`: Whether to inject PWA manifest and worker registration.
+- `pwa_enabled`: Whether to inject PWA manifest link and service worker registration config.
 - `asset_hashes`: Optional mapping of relative asset paths (without leading slash) to short content hashes appended as `?v=<hash>` to matching same-origin `<link href>` and `<script src>` URLs.
-- `resource_version`: Optional aggregate digest for allow-listed package resources, emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
+- `resource_version`: Optional aggregate digest for allow-listed package resources, included in `#wc-manifest` and emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
 - `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
 - `runtime_asset_files`: Optional relative runtime asset filenames used to emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints in `<head>`.
-- `worker_scripts`: Optional mapping of registered worker names to generated bootstrap script filenames under `_webcompy-worker/`, emitted as `<meta name="webcompy-workers">` when non-empty.
-- `worker_packages`: Optional mapping of worker names to package names emitted in `<meta name="webcompy-worker-configs">`.
+- `worker_scripts`: Optional mapping of registered worker names to generated bootstrap script filenames under `_webcompy-worker/`, emitted inside `#wc-manifest.workers.entries`.
+- `worker_packages`: Optional mapping of worker names to package names emitted inside `#wc-manifest.workers.entries`.
 - `worker_dep_archives`: Optional mapping of worker names to dependency `.zip` archive filenames under `_webcompy-app-package/`.
 - `worker_lockfile_url`: Optional Pyodide lockfile URL forwarded to workers with external packages when `runtime_serving != "local"`.
 
@@ -393,7 +393,7 @@ Filename of the serialized prebuild manifest in a prebuilt directory.
 ### PREBUILD_SCHEMA_VERSION
 
 ```python
-PREBUILD_SCHEMA_VERSION: Final[int] = 1
+PREBUILD_SCHEMA_VERSION: Final[int] = 2
 ```
 
 Key: `webcompy_server._prebuild:PREBUILD_SCHEMA_VERSION` · Exports: `from webcompy_server import PREBUILD_SCHEMA_VERSION`
@@ -406,7 +406,7 @@ Current JSON schema version for serialized `prebuild.json` manifests.
 class PrebuildManifest:
     schema_version: int
     webcompy_version: str
-    pyscript_version: str
+    pyodide_version: str
     app_package_name: str
     app_version: str
     base_url: str
@@ -449,7 +449,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 
 - `schema_version`: Prebuild manifest schema version.
 - `webcompy_version`: Version of `webcompy` used when prebuilding.
-- `pyscript_version`: Target PyScript runtime version.
+- `pyodide_version`: Target Pyodide runtime version.
 - `app_package_name`: Importable name of the application package.
 - `app_version`: Application version used for wheel/cache keys.
 - `base_url`: Normalized application base URL (e.g. `"/"` or `"/app/"`).
@@ -460,7 +460,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `pyodide_package_names`: Additional Pyodide/WASM package names.
 - `wasm_serving`: WASM package serving mode (`"cdn"` or `"local"`).
 - `wasm_asset_files`: Mapping from package name to local wheel filename.
-- `runtime_serving`: PyScript/Pyodide runtime serving mode (`"cdn"` or `"local"`).
+- `runtime_serving`: Pyodide runtime serving mode (`"cdn"` or `"local"`).
 - `runtime_asset_files`: Relative runtime asset paths stored under `_webcompy-assets`.
 - `lockfile_url`: Explicit Pyodide lockfile URL when applicable, else `None`.
 - `resource_allow_list`: Allow-listed package-relative resource paths.
@@ -485,7 +485,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 
 - `schema_version`: Manifest schema version integer.
 - `webcompy_version`: Framework version string recorded at build time.
-- `pyscript_version`: PyScript version string required at runtime.
+- `pyodide_version`: Pyodide version string required at runtime.
 - `app_package_name`: Importable application package name.
 - `app_version`: Resolved application version string.
 - `base_url`: Normalized application base URL.
@@ -493,11 +493,11 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `wheel_filename`: Application wheel or zip archive filename.
 - `fw_wheel_filename`: Framework archive filename in split mode, else empty string.
 - `extra_wheel_filenames`: Extra preloaded archive filenames, or `None`.
-- `pyodide_package_names`: Extra Pyodide/WASM packages loaded by PyScript.
+- `pyodide_package_names`: Extra Pyodide/WASM packages loaded by the runtime.
 - `wasm_serving`: Local or CDN WASM serving mode.
 - `wasm_asset_files`: Immutable mapping of package names to wheel filenames.
-- `runtime_serving`: Local or CDN PyScript runtime serving mode.
-- `runtime_asset_files`: Relative asset paths under the PyScript runtime prefix.
+- `runtime_serving`: Local or CDN Pyodide runtime serving mode.
+- `runtime_asset_files`: Relative asset paths under the Pyodide runtime prefix.
 - `lockfile_url`: Lockfile URL override or `None`.
 - `resource_allow_list`: Tuple of allow-listed relative resource paths.
 - `resource_version`: Deterministic aggregate resource version digest or `None`.
@@ -554,7 +554,7 @@ def to_dict(self) -> dict[str, Any]
 
 Serialize the manifest to a JSON-compatible dictionary.
 
-**Returns:** JSON-serializable representation conforming to `schema_version == 1`.
+**Returns:** JSON-serializable representation conforming to `schema_version == 2`.
 
 ### PrebuildStaticRouteMeta
 

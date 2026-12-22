@@ -14,31 +14,31 @@ from webcompy.ports._keys import STORAGE_PORT_KEY
 from webcompy.ports._storage import StorageArea, StoragePort
 from webcompy.signal import Signal
 from webcompy.signal._composable import _validate_factory
-from webcompy.utils._environment import ENVIRONMENT, is_live_client
+from webcompy.utils._environment import IS_BROWSER_MAIN, is_live_client
 
 T = TypeVar("T")
 
 
 def _local_storage() -> Any:
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window.localStorage
+    return js.window.localStorage
 
 
 def _session_storage() -> Any:
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window.sessionStorage
+    return js.window.sessionStorage
 
 
 def _browser_window() -> Any:
-    from pyscript import context  # type: ignore[import-untyped]
+    import js  # type: ignore[import-not-found]
 
-    return context.window
+    return js.window
 
 
 def _create_event_proxy(handler: Callable[[Any], None]) -> Any:
-    from pyscript import ffi  # type: ignore[import-untyped]
+    from pyodide import ffi  # type: ignore[import-not-found]
 
     return ffi.create_proxy(handler)
 
@@ -49,24 +49,24 @@ def _resolve_default(default: T | Callable[[], T]) -> T:
     return cast("T", default)
 
 
-def _pyscript_ffi_is_none(raw: Any) -> bool:
-    from pyscript import ffi as _pyscript_ffi  # type: ignore[import-untyped]
+def _js_ffi_is_none(raw: Any) -> bool:
+    from webcompy.ports._browser._raw import is_js_none
 
-    return bool(_pyscript_ffi.is_none(raw))
+    return is_js_none(raw)
 
 
 def _is_missing(raw: Any) -> bool:
     if raw is None:
         return True
-    if ENVIRONMENT == "pyscript":
-        return _pyscript_ffi_is_none(raw)
+    if IS_BROWSER_MAIN:
+        return _js_ffi_is_none(raw)
     return False
 
 
-def _is_missing_pyscript(raw: Any) -> bool:
+def _is_missing_js(raw: Any) -> bool:
     if raw is None:
         return True
-    return _pyscript_ffi_is_none(raw)
+    return _js_ffi_is_none(raw)
 
 
 def _read_raw_value(storage: Any, area: StorageArea, key: str) -> str | None:
@@ -134,8 +134,8 @@ class _StorageSyncRegistry:
         self._attached = True
 
     def _dispatch(self, event: Any) -> None:
-        key = None if _is_missing_pyscript(event.key) else str(event.key)
-        new_value = None if _is_missing_pyscript(event.newValue) else str(event.newValue)
+        key = None if _is_missing_js(event.key) else str(event.key)
+        new_value = None if _is_missing_js(event.newValue) else str(event.newValue)
         if key is None:
             callbacks = [cb for subs in list(self._subscribers.values()) for cb in list(subs)]
         else:
@@ -271,7 +271,7 @@ def use_local_storage(
 
     Resolves the active :class:`~webcompy.ports.StoragePort` via DI when running
     inside a ``RenderContext`` or test harness, falling back to direct browser
-    ``localStorage`` when invoked outside a context in main-thread PyScript.
+    ``localStorage`` when invoked outside a context in main-thread Pyodide.
     In server/no-op contexts (``StoragePort.noop``) or non-browser environments
     without an active port, no storage API is accessed and ``Signal(default)``
     is returned.
@@ -307,7 +307,7 @@ def use_local_storage(
     if port is not None:
         return _make(key, default, port, area="local", sync_tabs=sync_tabs)
     fallback_storage: Any | None = None
-    if ENVIRONMENT == "pyscript":
+    if IS_BROWSER_MAIN:
         fallback_storage = _local_storage()
     elif is_live_client():
         logging.warning(f"webcompy storage: sync_tabs={sync_tabs} for key {key!r} without StoragePort in active scope")
@@ -346,7 +346,7 @@ def use_session_storage(key: str, default: T | Callable[[], T]) -> Signal[T]:
     port = _resolve_storage_port()
     if port is not None:
         return _make(key, default, port, area="session")
-    return _make(key, default, _session_storage() if ENVIRONMENT == "pyscript" else None, area="session")
+    return _make(key, default, _session_storage() if IS_BROWSER_MAIN else None, area="session")
 
 
 if TYPE_CHECKING:

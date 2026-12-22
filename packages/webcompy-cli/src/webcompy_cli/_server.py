@@ -47,7 +47,7 @@ from webcompy_server._asgi import (
     _resolve_mounts,
     _resolve_static_routes,
 )
-from webcompy_server._html import PYSCRIPT_VERSION, generate_html, get_runtime_asset_prefix
+from webcompy_server._html import PYODIDE_VERSION, generate_html, get_runtime_asset_prefix
 from webcompy_server._prebuild import load_prebuild_manifest
 from webcompy_server._runtime_assets import (
     RUNTIME_CACHE_CONTROL,
@@ -232,7 +232,7 @@ def create_asgi_app(
             else:
                 raise HTTPException(404)
 
-        runtime_prefix = get_runtime_asset_prefix(PYSCRIPT_VERSION)
+        runtime_prefix = get_runtime_asset_prefix(PYODIDE_VERSION)
         runtime_asset_routes.append(Route(f"/{runtime_prefix}/{{filename:path}}", send_runtime_asset))
         if static_url_prefix:
             runtime_asset_routes.append(

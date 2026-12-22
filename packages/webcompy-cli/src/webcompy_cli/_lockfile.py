@@ -7,13 +7,13 @@ import pathlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._pyodide_lock import (
     PyodideLockFetchError,
     fetch_pyodide_lock,
-    get_pyodide_version,
 )
 
-LOCKFILE_VERSION = 2
+LOCKFILE_VERSION = 3
 LOCKFILE_NAME = "webcompy-lock.json"
 
 
@@ -123,7 +123,6 @@ class RuntimeAssetEntry:
 @dataclass
 class Lockfile:
     pyodide_version: str
-    pyscript_version: str
     wasm_packages: dict[str, WasmPackageEntry] = field(default_factory=dict)
     pure_python_packages: dict[str, PurePythonPackageEntry] = field(default_factory=dict)
     wasm_serving: str = "cdn"
@@ -136,7 +135,6 @@ class Lockfile:
         d: dict = {
             "version": LOCKFILE_VERSION,
             "pyodide_version": self.pyodide_version,
-            "pyscript_version": self.pyscript_version,
             "wasm_serving": self.wasm_serving,
             "runtime_serving": self.runtime_serving,
             "standalone": self.standalone,
@@ -160,7 +158,15 @@ def load_lockfile(path: pathlib.Path) -> Lockfile | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
-    if not isinstance(data, dict) or data.get("version") != LOCKFILE_VERSION:
+    if not isinstance(data, dict):
+        return None
+    version = data.get("version")
+    if version == 2:
+        raise WebComPyCliException(
+            f"Unsupported lockfile schema version 2 in {path} (legacy PyScript format). "
+            "Regenerate it by running 'webcompy lock'."
+        )
+    if version != LOCKFILE_VERSION:
         return None
     try:
         wasm_packages = {
@@ -185,7 +191,6 @@ def load_lockfile(path: pathlib.Path) -> Lockfile | None:
                 workers[worker_name] = WorkerLockEntry.from_dict(worker_data)
         return Lockfile(
             pyodide_version=data["pyodide_version"],
-            pyscript_version=data["pyscript_version"],
             wasm_packages=wasm_packages,
             pure_python_packages=pure_python_packages,
             wasm_serving=data.get("wasm_serving", "cdn"),
@@ -242,17 +247,13 @@ def _classified_to_package_entries(
 
 def generate_lockfile(
     dependencies: list[str],
-    pyscript_version: str,
+    pyodide_version: str,
     modules_dir: pathlib.Path,
-    pyodide_version: str | None = None,
     wasm_serving: str = "cdn",
     runtime_serving: str = "cdn",
     standalone: bool = False,
     worker_dependencies: Mapping[str, list[str]] | None = None,
 ) -> tuple[Lockfile, list[str], list[str]]:
-    if pyodide_version is None:
-        pyodide_version = get_pyodide_version(pyscript_version)
-
     pyodide_lock = fetch_pyodide_lock(pyodide_version, modules_dir)
 
     from webcompy_cli._dependency_resolver import classify_dependencies, classify_worker_dependencies
@@ -277,21 +278,14 @@ def generate_lockfile(
     runtime_assets: dict[str, RuntimeAssetEntry] = {}
     if runtime_serving == "local":
         from webcompy_cli._pyodide_lock import PYODIDE_RUNTIME_URL_TEMPLATE
-        from webcompy_cli._runtime_downloader import (
-            PYSCRIPT_OFFLINE_URL_TEMPLATE,
-            get_pyodide_runtime_assets,
-        )
+        from webcompy_cli._runtime_downloader import get_pyodide_runtime_assets
 
-        offline_url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
-        for asset_key in ("core.js", "core.css"):
-            runtime_assets[asset_key] = RuntimeAssetEntry(url=offline_url)
         for asset_key in get_pyodide_runtime_assets(pyodide_version):
             url = PYODIDE_RUNTIME_URL_TEMPLATE.format(pyodide_version=pyodide_version, filename=asset_key)
             runtime_assets[asset_key] = RuntimeAssetEntry(url=url)
 
     lockfile = Lockfile(
         pyodide_version=pyodide_version,
-        pyscript_version=pyscript_version,
         wasm_packages=wasm_packages,
         pure_python_packages=pure_python_packages,
         wasm_serving=wasm_serving,
@@ -547,11 +541,10 @@ def get_worker_cdn_pure_python_package_names(
 def verify_and_update_runtime_assets(
     runtime_asset_results: dict[str, tuple[pathlib.Path, str]],
     lockfile: Lockfile,
-    pyscript_version: str,
     lockfile_path: pathlib.Path,
 ) -> None:
     from webcompy_cli._pyodide_lock import PYODIDE_RUNTIME_URL_TEMPLATE
-    from webcompy_cli._runtime_downloader import PYSCRIPT_OFFLINE_URL_TEMPLATE, RuntimeDownloadError
+    from webcompy_cli._runtime_downloader import RuntimeDownloadError
 
     expected_hashes: dict[str, str] = {}
     if lockfile.runtime_assets:
@@ -568,37 +561,38 @@ def verify_and_update_runtime_assets(
     lockfile.runtime_assets = {}
     for rel_path, (_asset_path, computed_sha256) in runtime_asset_results.items():
         filename = rel_path.rsplit("/", 1)[-1]
-        if rel_path.startswith("pyodide/"):
-            url = PYODIDE_RUNTIME_URL_TEMPLATE.format(pyodide_version=lockfile.pyodide_version, filename=filename)
-        else:
-            url = PYSCRIPT_OFFLINE_URL_TEMPLATE.format(pyscript_version=pyscript_version)
+        url = PYODIDE_RUNTIME_URL_TEMPLATE.format(pyodide_version=lockfile.pyodide_version, filename=filename)
         lockfile.runtime_assets[filename] = RuntimeAssetEntry(url=url, sha256=computed_sha256)
     save_lockfile(lockfile, lockfile_path)
 
 
 def resolve_lockfile(
     dependencies: list[str],
-    pyscript_version: str,
+    pyodide_version: str,
     lockfile_path: pathlib.Path,
     modules_dir: pathlib.Path,
     wasm_serving: str = "cdn",
     runtime_serving: str = "cdn",
     standalone: bool = False,
     worker_dependencies: Mapping[str, list[str]] | None = None,
+    *,
+    ignore_legacy_v2: bool = False,
 ) -> tuple[Lockfile | None, list[str], list[str]]:
-    existing = load_lockfile(lockfile_path)
+    try:
+        existing = load_lockfile(lockfile_path)
+    except WebComPyCliException:
+        if not ignore_legacy_v2:
+            raise
+        existing = None
     if existing is not None:
-        expected_pyodide_version = get_pyodide_version(pyscript_version)
-        version_matches = (
-            existing.pyscript_version == pyscript_version and existing.pyodide_version == expected_pyodide_version
-        )
+        version_matches = existing.pyodide_version == pyodide_version
         issues = validate_lockfile(existing, dependencies, worker_dependencies=worker_dependencies)
         if version_matches and not issues:
             return existing, [], []
     try:
         lockfile, errors, warnings = generate_lockfile(
             dependencies,
-            pyscript_version,
+            pyodide_version,
             modules_dir,
             wasm_serving=wasm_serving,
             runtime_serving=runtime_serving,

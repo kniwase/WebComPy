@@ -147,26 +147,22 @@ def _verify_worker_page(
 
         assert page.evaluate("window.crossOriginIsolated") is False
 
-        meta_content = page.locator('meta[name="webcompy-workers"]').get_attribute("content")
-        assert meta_content is not None
-        worker_map = json.loads(meta_content)
-        assert "math" in worker_map
-        worker_script_url = worker_map["math"]
+        manifest = json.loads(page.locator("#wc-manifest").text_content() or "{}")
+        entries = manifest["workers"]["entries"]
+        assert "math" in entries
+        worker_script_url = entries["math"]["script_url"]
         assert worker_script_url.startswith("/_webcompy-worker/math-")
         assert worker_script_url.endswith(".py")
 
-        assert "__webcompy_executor__" in worker_map
-        executor_script_url = worker_map["__webcompy_executor__"]
-        assert executor_script_url.startswith("/_webcompy-worker/_wc_executor-")
-        assert executor_script_url.endswith(".py")
+        assert entries["__webcompy_executor__"] == {"role": "executor"}
+        assert page.locator('meta[name="webcompy-workers"]').count() == 0
 
-        for script_url in (worker_script_url, executor_script_url):
-            script_resp = page.request.get(f"{base_url.rstrip('/')}{script_url}")
-            assert script_resp.status == 200
-            content_type = script_resp.headers.get("content-type", "").lower()
-            assert "text/x-python" in content_type
-            if expect_utf8_charset:
-                assert content_type == "text/x-python; charset=utf-8"
+        script_resp = page.request.get(f"{base_url.rstrip('/')}{worker_script_url}")
+        assert script_resp.status == 200
+        content_type = script_resp.headers.get("content-type", "").lower()
+        assert "text/x-python" in content_type
+        if expect_utf8_charset:
+            assert content_type == "text/x-python; charset=utf-8"
 
         page.click('[data-testid="run-worker-tests"]')
         expect(page.locator('[data-testid="status"]')).to_have_text("done", timeout=60_000)
@@ -228,7 +224,7 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
             worker_files = list((dist_dir / "_webcompy-worker").glob("math-*.py"))
             assert len(worker_files) == 1
             exec_files = list((dist_dir / "_webcompy-worker").glob("_wc_executor-*.py"))
-            assert len(exec_files) == 1
+            assert exec_files == []
 
             handler_class = partial(_QuietHandler, directory=str(dist_dir))
             server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
@@ -573,25 +569,24 @@ def _verify_isolated_worker_page(page: Page, base_url: str, console_messages: li
         _wait_for_pyscript_init(page, console_messages)
         expect(page.locator('[data-testid="main-micropip"]')).to_have_text("False", timeout=30_000)
 
-        py_cfg_raw = page.locator('script[type="py"]').get_attribute("config")
-        assert py_cfg_raw is not None
-        py_cfg = json.loads(py_cfg_raw)
+        manifest = json.loads(page.locator("#wc-manifest").text_content() or "{}")
+        py_cfg = manifest["pyodide"]
         assert "files" in py_cfg
         assert any(url.endswith(".zip") for url in py_cfg["files"])
         assert "packages" not in py_cfg
-        assert "lockFileURL" not in py_cfg
+        assert "lockfile_url" not in py_cfg
 
         preload_hrefs = [el.get_attribute("href") or "" for el in page.locator('link[rel="preload"]').all()]
         assert not any("worker_compute_deps" in href for href in preload_hrefs)
 
-        meta_configs_raw = page.locator('meta[name="webcompy-worker-configs"]').get_attribute("content")
-        assert meta_configs_raw is not None
-        worker_configs = json.loads(meta_configs_raw)
-        assert "compute" in worker_configs
-        assert worker_configs["compute"]["packages"] == ["numpy"]
+        entries = manifest["workers"]["entries"]
+        assert page.locator('meta[name="webcompy-worker-configs"]').count() == 0
+        assert "compute" in entries
+        compute_cfg = entries["compute"]["config"]
+        assert compute_cfg["packages"] == ["numpy"]
         assert any(
-            url.startswith("/_webcompy-app-package/worker_compute_deps-") and target == "./_wc_worker_deps/*"
-            for url, target in worker_configs["compute"]["files"].items()
+            url.startswith("/_webcompy-app-package/worker_compute_deps-") and target == "./_wc_worker_deps"
+            for url, target in compute_cfg["files"].items()
         )
 
         assert not any(
@@ -732,15 +727,17 @@ def _verify_standalone_subpath_page(page: Page, origin: str, console_messages: l
             "worker_plot_deps" in url or "matplotlib" in url or "_webcompy-worker/" in url for url in seen_urls
         )
 
-        meta_configs_raw = page.locator('meta[name="webcompy-worker-configs"]').get_attribute("content")
-        assert meta_configs_raw is not None
-        worker_configs = json.loads(meta_configs_raw)
-        assert "plot" in worker_configs
-        assert all(pkg.startswith("/sub/_webcompy-assets/packages/") for pkg in worker_configs["plot"]["packages"])
-        assert "lockFileURL" not in worker_configs["plot"]
+        manifest = json.loads(page.locator("#wc-manifest").text_content() or "{}")
+        entries = manifest["workers"]["entries"]
+        assert page.locator('meta[name="webcompy-worker-configs"]').count() == 0
+        assert "plot" in entries
+        plot_cfg = entries["plot"]["config"]
+        assert all(pkg.startswith("/sub/_webcompy-assets/packages/") for pkg in plot_cfg["packages"])
+        assert "lockfile_url" not in plot_cfg
+        assert "lockFileURL" not in plot_cfg
         assert any(
-            url.startswith("/sub/_webcompy-app-package/worker_plot_deps-") and target == "./_wc_worker_deps/*"
-            for url, target in worker_configs["plot"]["files"].items()
+            url.startswith("/sub/_webcompy-app-package/worker_plot_deps-") and target == "./_wc_worker_deps"
+            for url, target in plot_cfg["files"].items()
         )
 
         page.click('[data-testid="run-plot"]')
@@ -1048,42 +1045,39 @@ def _verify_external_workspace_page(
         if standalone:
             assert not external_requests, f"External requests detected on initial load: {external_requests}"
 
-        py_cfg_raw = page.locator('script[type="py"]').get_attribute("config")
-        assert py_cfg_raw is not None
-        py_cfg = json.loads(py_cfg_raw)
+        manifest = json.loads(page.locator("#wc-manifest").text_content() or "{}")
+        py_cfg = manifest["pyodide"]
         assert "files" in py_cfg
         assert any(url.endswith(".zip") for url in py_cfg["files"])
         assert "packages" not in py_cfg
         if standalone:
-            assert py_cfg.get("lockFileURL", "").startswith(f"{base_url}_webcompy-assets/")
+            assert py_cfg.get("lockfile_url", "").startswith(f"{base_url}_webcompy-assets/")
         else:
-            assert "lockFileURL" not in py_cfg
+            assert "lockfile_url" not in py_cfg
 
         preload_hrefs = [el.get_attribute("href") or "" for el in page.locator('link[rel="preload"]').all()]
         assert not any("worker_ext_calc_deps" in href or "worker_pure_ext_deps" in href for href in preload_hrefs)
 
-        meta_configs_raw = page.locator('meta[name="webcompy-worker-configs"]').get_attribute("content")
-        assert meta_configs_raw is not None
-        worker_configs = json.loads(meta_configs_raw)
-        assert "ext_calc" in worker_configs
-        assert "pure_ext" in worker_configs
-        assert "packages" not in worker_configs["pure_ext"]
-        assert "lockFileURL" not in worker_configs["ext_calc"]
-        assert "lockFileURL" not in worker_configs["pure_ext"]
+        entries = manifest["workers"]["entries"]
+        assert page.locator('meta[name="webcompy-worker-configs"]').count() == 0
+        assert "ext_calc" in entries
+        assert "pure_ext" in entries
+        ext_calc_cfg = entries["ext_calc"]["config"]
+        pure_ext_cfg = entries["pure_ext"]["config"]
+        assert "packages" not in pure_ext_cfg
+        assert "lockfile_url" not in ext_calc_cfg
+        assert "lockfile_url" not in pure_ext_cfg
         if standalone:
-            assert all(
-                pkg.startswith(f"{base_url}_webcompy-assets/packages/")
-                for pkg in worker_configs["ext_calc"]["packages"]
-            )
+            assert all(pkg.startswith(f"{base_url}_webcompy-assets/packages/") for pkg in ext_calc_cfg["packages"])
         else:
-            assert worker_configs["ext_calc"]["packages"] == ["numpy"]
+            assert ext_calc_cfg["packages"] == ["numpy"]
         assert any(
-            url.startswith(f"{base_url}_webcompy-app-package/worker_ext_calc_deps-") and target == "./_wc_worker_deps/*"
-            for url, target in worker_configs["ext_calc"]["files"].items()
+            url.startswith(f"{base_url}_webcompy-app-package/worker_ext_calc_deps-") and target == "./_wc_worker_deps"
+            for url, target in ext_calc_cfg["files"].items()
         )
         assert any(
-            url.startswith(f"{base_url}_webcompy-app-package/worker_pure_ext_deps-") and target == "./_wc_worker_deps/*"
-            for url, target in worker_configs["pure_ext"]["files"].items()
+            url.startswith(f"{base_url}_webcompy-app-package/worker_pure_ext_deps-") and target == "./_wc_worker_deps"
+            for url, target in pure_ext_cfg["files"].items()
         )
 
         assert not any(

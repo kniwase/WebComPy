@@ -140,7 +140,7 @@ WebComPy provides `index`, `index0`, `revindex`, `revindex0`, `first`, `last`, a
 
 ## Runtime environment detection (`is_live_client()`)
 
-When guarding client-only logic that must run in the browser but not during SSR or `webcompy generate`, prefer `webcompy.utils.is_live_client()` over checking `ENVIRONMENT == "pyscript"`. `is_live_client()` is scoped per `RenderContext` so it accurately distinguishes live browser execution from server-side rendering (including server-side Emscripten/Pyodide ASGI runtimes).
+When guarding client-only logic that must run in the browser but not during SSR or `webcompy generate`, prefer `webcompy.utils.is_live_client()` over checking `ENVIRONMENT == "browser-main"`. `is_live_client()` is scoped per `RenderContext` so it accurately distinguishes live browser execution from server-side rendering (including server-side Emscripten/Pyodide ASGI runtimes).
 
 ## Next steps
 

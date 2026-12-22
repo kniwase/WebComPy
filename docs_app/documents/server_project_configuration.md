@@ -69,7 +69,7 @@ All fields live on `WebComPyBuildConfig` (`webcompy_cli.config`):
 | `version` | `None` | Application version embedded into generated wheels and service workers (`None` uses `"0.0.0"`) |
 | `serve_all_deps` | `True` | Bundle all pure-Python browser dependencies (including CDN-available ones) into the app wheel |
 | `wasm_serving` | `None` | `"cdn"` or `"local"` for WASM wheels; defaults via `standalone` when `None` |
-| `runtime_serving` | `None` | `"cdn"` or `"local"` for PyScript/Pyodide runtime files; defaults via `standalone` when `None` |
+| `runtime_serving` | `None` | `"cdn"` or `"local"` for Pyodide runtime files; defaults via `standalone` when `None` |
 | `standalone` | `False` | Serve runtime, WASM packages, and pure-Python dependencies locally without external CDNs |
 | `wheel_mode` | `"bundled"` | `"bundled"` (single combined wheel) or `"split"` (separate framework and app wheels) |
 | `resource_transfer` | `"used"` | `"used"` embeds only per-route loaded resources; `"all-text"` embeds all allow-listed text resources during pre-rendering |
@@ -105,7 +105,7 @@ config = WebComPyBuildConfig(
 )
 ```
 
-Worker packages are kept out of the main bundle: the main page stays in the fast `.zip` bootstrap without `micropip`, and the worker receives its own archive and PyScript configuration when it spawns. `package_path` rejects packages that contain native extensions (`.so`, `.pyd`, `.dylib`), overlap `app_package_path`, or are named `webcompy` or like the application package, and the entrypoint module is validated statically. See [Web Workers](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig) for end-to-end recipes and [Serving Modes](/documents/server/serving-modes#web-worker-bootstrap-scripts) for the generated archives.
+Worker packages are kept out of the main bundle: the main page stays in the fast `.zip` bootstrap without `micropip`, and the worker receives its own archive and Pyodide configuration when it spawns. `package_path` rejects packages that contain native extensions (`.so`, `.pyd`, `.dylib`), overlap `app_package_path`, or are named `webcompy` or like the application package, and the entrypoint module is validated statically. See [Web Workers](/documents/advanced/web-workers#isolate-per-worker-dependencies-workerbuildconfig) for end-to-end recipes and [Serving Modes](/documents/server/serving-modes#web-worker-bootstrap-scripts) for the generated archives.
 
 ## `WebComPyServerConfig` and `LockfileSyncConfig`
 
@@ -159,13 +159,12 @@ WebComPy distinguishes verbatim static assets, virtual static routes, and applic
 
 ## Lockfile lifecycle (`webcompy-lock.json`)
 
-Running `python -m webcompy lock` (or letting `start`/`generate` initialize the build) writes `webcompy-lock.json` inside `app_package_path` using lockfile schema **version 2**:
+Running `python -m webcompy lock` (or letting `start`/`generate` initialize the build) writes `webcompy-lock.json` inside `app_package_path` using lockfile schema **version 3**:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "pyodide_version": "314.0.3",
-  "pyscript_version": "2026.7.3",
   "wasm_serving": "cdn",
   "runtime_serving": "cdn",
   "standalone": false,
@@ -178,7 +177,7 @@ When workers declare dependencies, the lock file gains an optional `"workers"` o
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "wasm_packages": {},
   "pure_python_packages": {},
   "workers": {
@@ -192,7 +191,7 @@ When workers declare dependencies, the lock file gains an optional `"workers"` o
 
 Key lifecycle guarantees:
 
-1. **Automatic staleness detection**: At build time, WebComPy verifies that `version == 2`, that the union of `explicit` packages in `wasm_packages` and `pure_python_packages` matches resolved `dependencies`, and that `pyscript_version` and `pyodide_version` match the active runtime pin. Version 1 lockfiles or mismatched dependency/runtime pins trigger automatic regeneration.
+1. **Automatic staleness detection**: At build time, WebComPy verifies that `version == 3`, that the union of `explicit` packages in `wasm_packages` and `pure_python_packages` matches resolved `dependencies`, and that `pyodide_version` matches the active runtime pin. Legacy version 2 lockfiles raise an actionable error instructing you to regenerate via `webcompy lock`; version 1 lockfiles or mismatched dependency/runtime pins trigger automatic regeneration.
 2. **Environment validation**: Non-CDN pure-Python packages missing locally or matching a different installed version fail the build with exact `pip install <pkg>==<ver>` remediation instructions. CDN pure-Python or WASM version differences emit `stderr` warnings noting the local version runs during SSR/SSG while the locked version runs in the browser.
 3. **Worker sections**: Staleness detection also compares configured worker names and each worker's explicit packages with `"workers"`, so moving a package between the main `dependencies` and a worker regenerates the file. A worker-only pure-Python package that is missing locally fails the build when it is a local package, but only warns when it is available from the Pyodide CDN. `webcompy lock --sync` compares main entries with the main dependency list and each worker's entries with its `dependencies`, or with its `[project.optional-dependencies]` group (the external project's `pyproject.toml` when `package_path` is set).
 4. **Version control and cache files**: Commit `webcompy-lock.json` alongside your code for reproducible builds. Build caches live separately in `<app_package_path>/.webcompy_modules/`, where WebComPy automatically writes a `.gitignore` containing `*`.

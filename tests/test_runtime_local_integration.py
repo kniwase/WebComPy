@@ -5,7 +5,7 @@ from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.components._generator import define_component
 from webcompy_server import configure_server_context
-from webcompy_server._html import PYSCRIPT_VERSION, generate_html
+from webcompy_server._html import PYODIDE_VERSION, generate_html
 from webcompy_testing._utils import run_sync
 
 
@@ -33,10 +33,10 @@ def _generate_html(app, **kwargs):
         ctx.dispose()
 
 
-def _extract_py_config(html_str: str) -> dict:
-    match = re.search(r'config="([^"]+)"', html_str)
+def _extract_manifest(html_str: str) -> dict:
+    match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
     assert match is not None
-    return json.loads(match.group(1).replace("&quot;", '"'))
+    return json.loads(match.group(1))
 
 
 class TestRuntimeLocalHtmlIntegration:
@@ -53,10 +53,10 @@ class TestRuntimeLocalHtmlIntegration:
             wasm_local_urls={"numpy": "/_webcompy-assets/packages/numpy.whl"},
             lockfile_url="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json",
         )
-        config = _extract_py_config(html_str)
-        assert config["interpreter"] == f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs"
-        assert config["lockFileURL"] == f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"
-        assert "/_webcompy-assets/packages/numpy.whl" in config["packages"]
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["index_url"] == f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
+        assert pyodide_cfg["lockfile_url"] == f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+        assert "/_webcompy-assets/packages/numpy.whl" in pyodide_cfg["packages"]
 
     def test_no_external_cdn_urls_in_runtime_local_html(self):
         app = _make_app()

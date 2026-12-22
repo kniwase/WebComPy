@@ -10,7 +10,9 @@ pytestmark = pytest.mark.e2e
 
 def test_docs_app_pyodide_default_smoke(docs_app_page, docs_page_on, assert_no_console_errors):
     page = docs_app_page
-    expect(page.locator('script[type="py"][config]')).to_have_count(1)
+    expect(page.locator("script#wc-manifest")).to_have_count(1)
+    expect(page.locator('script[type="module"][src*="/_webcompy-runtime/main."]')).to_have_count(1)
+    expect(page.locator('script[type="py"]')).to_have_count(0)
     expect(page.locator('script[type="mpy"][config]')).to_have_count(0)
 
     get_started = page.get_by_role("link", name="Get Started")

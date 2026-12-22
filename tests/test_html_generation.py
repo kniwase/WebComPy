@@ -4,7 +4,8 @@ import re
 import pytest
 
 from webcompy.components._generator import define_component
-from webcompy_server._html import PYSCRIPT_VERSION, generate_html
+from webcompy_server._html import PYODIDE_CDN_BASE_URL, PYODIDE_VERSION, generate_html
+from webcompy_server._runtime_assets import runtime_asset_url
 from webcompy_testing import create_test_app, render_app_html
 
 
@@ -23,10 +24,10 @@ def _generate_html(app, **kwargs):
     return render_app_html(app, **kwargs)
 
 
-def _extract_py_config(html_str: str) -> dict:
-    match = re.search(r'config="([^"]+)"', html_str)
+def _extract_manifest(html_str: str) -> dict:
+    match = re.search(r'<script type="application/json" id="wc-manifest">(.*?)</script>', html_str, re.DOTALL)
     assert match is not None
-    return json.loads(match.group(1).replace("&quot;", '"'))
+    return json.loads(match.group(1))
 
 
 class TestGenerateHtmlDefaultMode:
@@ -40,9 +41,10 @@ class TestGenerateHtmlDefaultMode:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             pyodide_package_names=["numpy", "matplotlib"],
         )
-        config = _extract_py_config(html_str)
-        assert "numpy" in config["packages"]
-        assert "matplotlib" in config["packages"]
+        manifest = _extract_manifest(html_str)
+        assert manifest["v"] == 2
+        assert "numpy" in manifest["pyodide"]["packages"]
+        assert "matplotlib" in manifest["pyodide"]["packages"]
 
     def test_no_lockfile_url_by_default(self):
         app = _make_app()
@@ -53,8 +55,8 @@ class TestGenerateHtmlDefaultMode:
             prerender=False,
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
         )
-        config = _extract_py_config(html_str)
-        assert "lockFileURL" not in config
+        manifest = _extract_manifest(html_str)
+        assert "lockfile_url" not in manifest["pyodide"]
 
 
 class TestGenerateHtmlWasmLocalServing:
@@ -73,11 +75,11 @@ class TestGenerateHtmlWasmLocalServing:
             pyodide_package_names=["numpy", "matplotlib"],
             wasm_local_urls=wasm_local_urls,
         )
-        config = _extract_py_config(html_str)
-        assert "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl" in config["packages"]
-        assert "/_webcompy-assets/packages/matplotlib-3.8.4-cp313-cp313-pyodide_2025_0_wasm32.whl" in config["packages"]
-        assert "numpy" not in config["packages"]
-        assert "matplotlib" not in config["packages"]
+        pkgs = _extract_manifest(html_str)["pyodide"]["packages"]
+        assert "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl" in pkgs
+        assert "/_webcompy-assets/packages/matplotlib-3.8.4-cp313-cp313-pyodide_2025_0_wasm32.whl" in pkgs
+        assert "numpy" not in pkgs
+        assert "matplotlib" not in pkgs
 
     def test_cdn_packages_not_replaced(self):
         app = _make_app()
@@ -93,9 +95,9 @@ class TestGenerateHtmlWasmLocalServing:
             pyodide_package_names=["numpy", "httpx"],
             wasm_local_urls=wasm_local_urls,
         )
-        config = _extract_py_config(html_str)
-        assert "httpx" in config["packages"]
-        assert "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl" in config["packages"]
+        pkgs = _extract_manifest(html_str)["pyodide"]["packages"]
+        assert "httpx" in pkgs
+        assert "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl" in pkgs
 
     def test_lockfile_url_cdn(self):
         app = _make_app()
@@ -105,14 +107,14 @@ class TestGenerateHtmlWasmLocalServing:
             dev_mode=False,
             prerender=False,
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
-            lockfile_url="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json",
+            lockfile_url=f"{PYODIDE_CDN_BASE_URL}/pyodide-lock.json",
         )
-        config = _extract_py_config(html_str)
-        assert config["lockFileURL"] == "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json"
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["lockfile_url"] == f"{PYODIDE_CDN_BASE_URL}/pyodide-lock.json"
 
     def test_lockfile_url_local(self):
         app = _make_app()
-        expected = f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"
+        expected = f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
         html_str = _generate_html(
             app,
             app_package_name="test_pkg",
@@ -121,14 +123,15 @@ class TestGenerateHtmlWasmLocalServing:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             lockfile_url=expected,
         )
-        config = _extract_py_config(html_str)
-        assert config["lockFileURL"] == expected
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["lockfile_url"] == expected
 
     def test_combined_wasm_local_and_lockfile_url(self):
         app = _make_app()
         wasm_local_urls = {
             "numpy": "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl",
         }
+        expected_lock = f"{PYODIDE_CDN_BASE_URL}/pyodide-lock.json"
         html_str = _generate_html(
             app,
             app_package_name="test_pkg",
@@ -137,33 +140,19 @@ class TestGenerateHtmlWasmLocalServing:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             pyodide_package_names=["numpy"],
             wasm_local_urls=wasm_local_urls,
-            lockfile_url="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json",
+            lockfile_url=expected_lock,
         )
-        config = _extract_py_config(html_str)
-        assert "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl" in config["packages"]
-        assert config["lockFileURL"] == "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json"
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert "/_webcompy-assets/packages/numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl" in pyodide_cfg["packages"]
+        assert pyodide_cfg["lockfile_url"] == expected_lock
 
 
-def _extract_script_src(html_str: str) -> str | None:
-    match = re.search(r'<script[^>]+src="([^"]+)"', html_str)
-    return match.group(1) if match else None
-
-
-def _extract_css_href(html_str: str, *, name: str = "core.css") -> str | None:
-    matches = re.findall(r'<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"', html_str)
-    matches += re.findall(r'<link[^>]+href="([^"]+)"[^>]+rel="stylesheet"', html_str)
-    for href in matches:
-        if href.endswith(name):
-            return href
-    return matches[0] if matches else None
-
-
-def _extract_framework_ui_css_href(html_str: str) -> str | None:
-    return _extract_css_href(html_str, name="index.css")
+def _extract_module_scripts(html_str: str) -> list[str]:
+    return re.findall(r'<script[^>]+type="module"[^>]+src="([^"]+)"', html_str)
 
 
 class TestGenerateHtmlRuntimeLocalServing:
-    def test_runtime_local_script_src(self):
+    def test_runtime_emits_hashed_main_module_and_no_pyscript_artifacts(self):
         app = _make_app()
         html_str = _generate_html(
             app,
@@ -173,10 +162,13 @@ class TestGenerateHtmlRuntimeLocalServing:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="local",
         )
-        script_src = _extract_script_src(html_str)
-        assert script_src == f"/_webcompy-assets/{PYSCRIPT_VERSION}/core.js"
+        expected_main = runtime_asset_url("/", "main.js")
+        assert _extract_module_scripts(html_str) == [expected_main]
+        assert "core.js" not in html_str
+        assert "core.css" not in html_str
+        assert '<script type="py"' not in html_str
 
-    def test_runtime_local_css_href(self):
+    def test_runtime_local_manifest_includes_index_url_and_lockfile(self):
         app = _make_app()
         html_str = _generate_html(
             app,
@@ -186,24 +178,11 @@ class TestGenerateHtmlRuntimeLocalServing:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="local",
         )
-        css_href = _extract_css_href(html_str)
-        assert css_href == f"/_webcompy-assets/{PYSCRIPT_VERSION}/core.css"
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["index_url"] == f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
+        assert pyodide_cfg["lockfile_url"] == f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
 
-    def test_runtime_local_py_config_includes_interpreter_and_lockfile(self):
-        app = _make_app()
-        html_str = _generate_html(
-            app,
-            app_package_name="test_pkg",
-            dev_mode=False,
-            prerender=False,
-            wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
-            runtime_serving="local",
-        )
-        config = _extract_py_config(html_str)
-        assert config["interpreter"] == f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs"
-        assert config["lockFileURL"] == f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"
-
-    def test_runtime_cdn_no_interpreter_no_lockfile(self):
+    def test_runtime_cdn_uses_cdn_index_url_and_no_lockfile(self):
         app = _make_app()
         html_str = _generate_html(
             app,
@@ -213,24 +192,10 @@ class TestGenerateHtmlRuntimeLocalServing:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="cdn",
         )
-        config = _extract_py_config(html_str)
-        assert "interpreter" not in config
-        assert "lockFileURL" not in config
-
-    def test_runtime_cdn_script_and_css_use_cdn(self):
-        app = _make_app()
-        html_str = _generate_html(
-            app,
-            app_package_name="test_pkg",
-            dev_mode=False,
-            prerender=False,
-            wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
-            runtime_serving="cdn",
-        )
-        script_src = _extract_script_src(html_str)
-        css_href = _extract_css_href(html_str)
-        assert "pyscript.net" in script_src
-        assert "pyscript.net" in css_href
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["index_url"] == f"{PYODIDE_CDN_BASE_URL}/"
+        assert "lockfile_url" not in pyodide_cfg
+        assert "pyscript.net" not in html_str
 
     def test_runtime_local_with_base_url(self):
         app = _make_app(base_url="/myapp/")
@@ -242,13 +207,14 @@ class TestGenerateHtmlRuntimeLocalServing:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="local",
         )
-        config = _extract_py_config(html_str)
-        assert config["interpreter"] == f"/myapp/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs"
-        assert config["lockFileURL"] == f"/myapp/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"
-        script_src = _extract_script_src(html_str)
-        css_href = _extract_css_href(html_str)
-        assert script_src == f"/myapp/_webcompy-assets/{PYSCRIPT_VERSION}/core.js"
-        assert css_href == f"/myapp/_webcompy-assets/{PYSCRIPT_VERSION}/core.css"
+        manifest = _extract_manifest(html_str)
+        assert manifest["pyodide"]["index_url"] == f"/myapp/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
+        assert (
+            manifest["pyodide"]["lockfile_url"]
+            == f"/myapp/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+        )
+        assert manifest["workers"]["default_entry_url"] == runtime_asset_url("/myapp/", "worker-entry.js")
+        assert _extract_module_scripts(html_str) == [runtime_asset_url("/myapp/", "main.js")]
 
     def test_runtime_local_overrides_lockfile_url(self):
         app = _make_app()
@@ -259,14 +225,15 @@ class TestGenerateHtmlRuntimeLocalServing:
             prerender=False,
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="local",
-            lockfile_url="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json",
+            lockfile_url=f"{PYODIDE_CDN_BASE_URL}/pyodide-lock.json",
         )
-        config = _extract_py_config(html_str)
-        assert config["lockFileURL"] == f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"
-        assert config["interpreter"] == f"/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs"
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["lockfile_url"] == f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json"
+        assert pyodide_cfg["index_url"] == f"/_webcompy-assets/{PYODIDE_VERSION}/pyodide/"
 
     def test_runtime_cdn_wasm_local_lockfile_url(self):
         app = _make_app()
+        expected_lock = f"{PYODIDE_CDN_BASE_URL}/pyodide-lock.json"
         html_str = _generate_html(
             app,
             app_package_name="test_pkg",
@@ -274,13 +241,37 @@ class TestGenerateHtmlRuntimeLocalServing:
             prerender=False,
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="cdn",
-            lockfile_url="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json",
+            lockfile_url=expected_lock,
         )
-        config = _extract_py_config(html_str)
-        assert "interpreter" not in config
-        assert config["lockFileURL"] == "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json"
-        script_src = _extract_script_src(html_str)
-        assert "pyscript.net" in script_src
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert pyodide_cfg["index_url"] == f"{PYODIDE_CDN_BASE_URL}/"
+        assert pyodide_cfg["lockfile_url"] == expected_lock
+        assert _extract_module_scripts(html_str) == [runtime_asset_url("/", "main.js")]
+
+    def test_no_inline_executable_scripts_and_pre_paint_external(self):
+        from bs4 import BeautifulSoup
+
+        app = _make_app()
+        html_str = _generate_html(
+            app,
+            app_package_name="test_pkg",
+            dev_mode=True,
+            prerender=True,
+            wheel_filename="test_pkg-0+sha.abcdef12.zip",
+            pwa_enabled=True,
+        )
+        soup = BeautifulSoup(html_str, "html.parser")
+        for script in soup.find_all("script"):
+            script_type = script.get("type")
+            has_src = script.get("src") is not None
+            if script_type in ("application/json", "application/ld+json"):
+                continue
+            assert has_src, f"Unexpected inline executable script: {script}"
+        pre_paint_src = runtime_asset_url("/", "pre-paint.js")
+        assert soup.find("script", attrs={"src": pre_paint_src}) is not None
+        manifest = _extract_manifest(html_str)
+        assert manifest["pwa"] == {"sw_url": "/sw.js", "scope": "/"}
+        assert manifest["dev_reload_url"] == "/_webcompy_reload"
 
 
 class TestHtmlAttrsInSsgOutput:
@@ -341,7 +332,7 @@ def _extract_head_html(html_str: str) -> str:
 
 
 class TestGenerateHtmlPreloadHints:
-    def test_local_runtime_emits_modulepreload_chunks_and_fetch_preloads_before_core_js(self):
+    def test_local_runtime_emits_modulepreload_and_fetch_preloads(self):
         app = _make_app()
         html_str = _generate_html(
             app,
@@ -352,9 +343,6 @@ class TestGenerateHtmlPreloadHints:
             extra_wheel_filenames=["webcompy-0+sha.11223344-py3-none-any.whl"],
             runtime_serving="local",
             runtime_asset_files=(
-                "core.js",
-                "core-7nKZylPm.js",
-                "core.css",
                 "pyodide/pyodide.mjs",
                 "pyodide/pyodide.asm.mjs",
                 "pyodide/pyodide.asm.wasm",
@@ -362,10 +350,9 @@ class TestGenerateHtmlPreloadHints:
             ),
         )
         head = _extract_head_html(html_str)
-        prefix = f"/_webcompy-assets/{PYSCRIPT_VERSION}"
+        prefix = f"/_webcompy-assets/{PYODIDE_VERSION}"
         expected_links = [
-            f'<link rel="modulepreload" href="{prefix}/core.js">',
-            f'<link rel="modulepreload" href="{prefix}/core-7nKZylPm.js">',
+            f'<link rel="modulepreload" href="{runtime_asset_url("/", "main.js")}">',
             f'<link rel="modulepreload" href="{prefix}/pyodide/pyodide.mjs">',
             f'<link rel="modulepreload" href="{prefix}/pyodide/pyodide.asm.mjs">',
             f'<link rel="preload" href="{prefix}/pyodide/pyodide.asm.wasm" as="fetch" crossorigin="anonymous">',
@@ -373,11 +360,8 @@ class TestGenerateHtmlPreloadHints:
             '<link rel="preload" href="/_webcompy-app-package/webcompy-0+sha.11223344-py3-none-any.whl" as="fetch" crossorigin="anonymous">',
             '<link rel="preload" href="/_webcompy-app-package/test_pkg-0+sha.abcdef12-py3-none-any.whl" as="fetch" crossorigin="anonymous">',
         ]
-        core_script = f'<script type="module" src="{prefix}/core.js">'
-        core_pos = head.index(core_script)
         for tag in expected_links:
             assert tag in head
-            assert head.index(tag) < core_pos
 
     def test_legacy_pyodide_below_0_30_emits_script_preload_for_asm_js(self):
         app = _make_app()
@@ -389,7 +373,6 @@ class TestGenerateHtmlPreloadHints:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             runtime_serving="local",
             runtime_asset_files=(
-                "core.js",
                 "pyodide/pyodide.mjs",
                 "pyodide/pyodide.asm.js",
                 "pyodide/pyodide.asm.wasm",
@@ -397,11 +380,11 @@ class TestGenerateHtmlPreloadHints:
             ),
         )
         head = _extract_head_html(html_str)
-        prefix = f"/_webcompy-assets/{PYSCRIPT_VERSION}"
+        prefix = f"/_webcompy-assets/{PYODIDE_VERSION}"
         assert f'<link rel="preload" href="{prefix}/pyodide/pyodide.asm.js" as="script">' in head
         assert f"{prefix}/pyodide/pyodide.asm.mjs" not in head
 
-    def test_cdn_runtime_emits_safe_preloads_without_hashed_core_chunks(self):
+    def test_cdn_runtime_emits_main_modulepreload_and_wheel_preload_only(self):
         app = _make_app(base_url="/sub/")
         html_str = _generate_html(
             app,
@@ -413,11 +396,12 @@ class TestGenerateHtmlPreloadHints:
             runtime_asset_files=("core-7nKZylPm.js",),
         )
         head = _extract_head_html(html_str)
-        assert f'<link rel="modulepreload" href="https://pyscript.net/releases/{PYSCRIPT_VERSION}/core.js">' in head
+        assert f'<link rel="modulepreload" href="{runtime_asset_url("/sub/", "main.js")}">' in head
         assert (
             '<link rel="preload" href="/sub/_webcompy-app-package/test_pkg-0+sha.abcdef12-py3-none-any.whl" '
             'as="fetch" crossorigin="anonymous">'
         ) in head
+        assert "pyscript.net" not in head
         assert "core-7nKZylPm.js" not in head
         assert "python_stdlib.zip" not in head
 
@@ -433,10 +417,10 @@ class TestGenerateHtmlFilesZipMode:
             wheel_filename="test_pkg-0+sha.abcdef12.zip",
             pyodide_package_names=[],
         )
-        config = _extract_py_config(html_str)
-        assert "packages" not in config
-        assert config["files"] == {"/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./*"}
-        assert "sys.path[:0]" not in html_str
+        manifest = _extract_manifest(html_str)
+        assert "packages" not in manifest["pyodide"]
+        assert manifest["pyodide"]["files"] == {"/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./"}
+        assert "sys_path_prepend" not in manifest["app"]
 
     def test_split_zip_uses_isolated_dirs_and_sys_path_with_profile(self):
         app = _make_app(profile=True)
@@ -449,20 +433,20 @@ class TestGenerateHtmlFilesZipMode:
             extra_wheel_filenames=["webcompy-0+sha.11223344.zip"],
             pyodide_package_names=[],
         )
-        config = _extract_py_config(html_str)
-        assert "packages" not in config
-        assert config["files"] == {
-            "/_webcompy-app-package/webcompy-0+sha.11223344.zip": "./_wc_fw/*",
-            "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./_wc_app/*",
+        manifest = _extract_manifest(html_str)
+        assert "packages" not in manifest["pyodide"]
+        assert manifest["pyodide"]["files"] == {
+            "/_webcompy-app-package/webcompy-0+sha.11223344.zip": "./_wc_fw",
+            "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./_wc_app",
         }
-        files_keys = list(config["files"].keys())
+        files_keys = list(manifest["pyodide"]["files"].keys())
         assert files_keys.index("/_webcompy-app-package/webcompy-0+sha.11223344.zip") < files_keys.index(
             "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip"
         )
-        profile_pos = html_str.index("_pyscript_ready = time.perf_counter()")
-        sys_path_pos = html_str.index('sys.path[:0] = ["./_wc_app", "./_wc_fw"]')
-        import_pos = html_str.index("from test_pkg.app import app")
-        assert profile_pos < sys_path_pos < import_pos
+        assert manifest["app"]["profile"] is True
+        assert manifest["app"]["sys_path_prepend"] == ["./_wc_app", "./_wc_fw"]
+        assert manifest["app"]["module"] == "test_pkg.app"
+        assert manifest["app"]["attr"] == "app"
 
     def test_zip_filename_with_external_packages_falls_back_to_packages(self):
         app = _make_app()
@@ -474,14 +458,14 @@ class TestGenerateHtmlFilesZipMode:
             wheel_filename="test_pkg-0+sha.abcdef12.zip",
             pyodide_package_names=["numpy"],
         )
-        config = _extract_py_config(html_str)
-        assert "files" not in config
-        assert "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip" in config["packages"]
-        assert "numpy" in config["packages"]
+        pyodide_cfg = _extract_manifest(html_str)["pyodide"]
+        assert "files" not in pyodide_cfg
+        assert "/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip" in pyodide_cfg["packages"]
+        assert "numpy" in pyodide_cfg["packages"]
 
 
 class TestGenerateHtmlWorkerConfigs:
-    def test_emits_worker_configs_and_keeps_main_zero_micropip_and_preload_isolated(self):
+    def test_emits_worker_entries_in_manifest_and_keeps_main_preload_isolated(self):
         from bs4 import BeautifulSoup
 
         app = _make_app(base_url="/sub/")
@@ -503,35 +487,43 @@ class TestGenerateHtmlWorkerConfigs:
             worker_lockfile_url="https://cdn.example/pyodide-lock.json",
         )
 
-        config = _extract_py_config(html_str)
-        assert "packages" not in config
-        assert "lockFileURL" not in config
-        assert config["files"] == {"/sub/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./*"}
+        manifest = _extract_manifest(html_str)
+        assert "packages" not in manifest["pyodide"]
+        assert "lockfile_url" not in manifest["pyodide"]
+        assert manifest["pyodide"]["files"] == {"/sub/_webcompy-app-package/test_pkg-0+sha.abcdef12.zip": "./"}
 
         soup = BeautifulSoup(html_str, "html.parser")
         preload_hrefs = [str(link.get("href", "")) for link in soup.find_all("link", attrs={"rel": "preload"})]
         assert not any("worker_chart_deps" in href or "worker_pure_deps" in href for href in preload_hrefs)
+        assert soup.find("meta", attrs={"name": "webcompy-workers"}) is None
+        assert soup.find("meta", attrs={"name": "webcompy-worker-configs"}) is None
 
-        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
-        assert meta is not None
-        parsed = json.loads(str(meta.get("content", "")))
-        assert parsed == {
+        assert manifest["workers"]["entries"] == {
+            "__webcompy_executor__": {"role": "executor"},
             "chart": {
-                "packages": ["/sub/_webcompy-assets/packages/numpy.whl", "scipy"],
-                "lockFileURL": "https://cdn.example/pyodide-lock.json",
-                "files": {"/sub/_webcompy-app-package/worker_chart_deps-0+sha.99887766.zip": "./_wc_worker_deps/*"},
+                "role": "compute",
+                "script_url": "/sub/_webcompy-worker/chart-1234abcd.py",
+                "config": {
+                    "packages": ["/sub/_webcompy-assets/packages/numpy.whl", "scipy"],
+                    "lockfile_url": "https://cdn.example/pyodide-lock.json",
+                    "files": {"/sub/_webcompy-app-package/worker_chart_deps-0+sha.99887766.zip": "./_wc_worker_deps"},
+                },
             },
             "custom": {
-                "packages": ["pandas"],
+                "role": "compute",
+                "config": {
+                    "packages": ["pandas"],
+                },
             },
             "pure": {
-                "files": {"/sub/_webcompy-app-package/worker_pure_deps-0+sha.11223344.zip": "./_wc_worker_deps/*"},
+                "role": "compute",
+                "config": {
+                    "files": {"/sub/_webcompy-app-package/worker_pure_deps-0+sha.11223344.zip": "./_wc_worker_deps"},
+                },
             },
         }
 
-    def test_omits_meta_when_empty_and_omits_worker_lockfile_when_runtime_local(self):
-        from bs4 import BeautifulSoup
-
+    def test_omits_empty_worker_config_and_omits_worker_lockfile_when_runtime_local(self):
         app = _make_app()
         empty_html = _generate_html(
             app,
@@ -541,7 +533,11 @@ class TestGenerateHtmlWorkerConfigs:
             wheel_filename="test_pkg-0+sha.abcdef12.zip",
             worker_packages={"empty": []},
         )
-        assert 'name="webcompy-worker-configs"' not in empty_html
+        empty_entries = _extract_manifest(empty_html)["workers"]["entries"]
+        assert empty_entries == {
+            "__webcompy_executor__": {"role": "executor"},
+            "empty": {"role": "compute"},
+        }
 
         local_rt_html = _generate_html(
             app,
@@ -550,17 +546,18 @@ class TestGenerateHtmlWorkerConfigs:
             prerender=False,
             wheel_filename="test_pkg-0+sha.abcdef12.zip",
             runtime_serving="local",
-            runtime_asset_files=["core.js", "pyodide/pyodide.mjs"],
+            runtime_asset_files=["pyodide/pyodide.mjs"],
             wasm_local_urls={"numpy": "/_webcompy-assets/packages/numpy.whl"},
             worker_packages={"chart": ["numpy"]},
             worker_lockfile_url="https://cdn.example/pyodide-lock.json",
         )
-        soup = BeautifulSoup(local_rt_html, "html.parser")
-        meta = soup.find("meta", attrs={"name": "webcompy-worker-configs"})
-        assert meta is not None
-        parsed = json.loads(str(meta.get("content", "")))
-        assert parsed == {
+        local_entries = _extract_manifest(local_rt_html)["workers"]["entries"]
+        assert local_entries == {
+            "__webcompy_executor__": {"role": "executor"},
             "chart": {
-                "packages": ["/_webcompy-assets/packages/numpy.whl"],
+                "role": "compute",
+                "config": {
+                    "packages": ["/_webcompy-assets/packages/numpy.whl"],
+                },
             },
         }

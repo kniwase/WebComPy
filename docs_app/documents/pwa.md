@@ -66,7 +66,7 @@ When `pwa.enabled` is `True`, the build and serving pipeline produces artifacts 
 WebComPyBuildConfig(pwa=PWAConfig(...))
   ├──► manifest.webmanifest        (<link rel="manifest"> injected in <head>)
   ├──► sw.js                       (framework template + embedded JSON config + sha256 version)
-  └──► <body> registration script  (navigator.serviceWorker.register("{base_url}sw.js", {scope}))
+  └──► #wc-manifest.pwa            (main.<hash>.js registers "{base_url}sw.js" with {scope})
 ```
 
 ### Web App Manifest
@@ -90,23 +90,15 @@ Keeping worker behavior declarative avoids arbitrary JavaScript drift across dua
 - **`precache="auto"` (default)**: During `webcompy generate`, enumerates every emitted file in `dist/` (excluding `manifest.webmanifest`, `sw.js`, and Python runtime files unless `precache_runtime=True`) using scope-relative paths. Each generated `.../index.html` adds **both** its file path (`about/index.html`) and its clean URL (`./` or `about/`) so offline navigations hit the precache directly. Dynamic server starts (`create_asgi_app` without SSG `dist_dir`) include only explicit opt-in entries (`fallback_path` / `precache_runtime`) in precache. Content-hashed lockfile assets rotate their URLs on each build.
 - **Web Workers under `precache="auto"`**: The lightweight generated `_webcompy-worker/*.py` bootstrap scripts stay in the precache. Heavy worker payloads, namely per-worker `worker_{slug}_deps-*.zip` archives and worker-only local WASM wheels, are deferred so installing the app does not download them; they are fetched when the worker first spawns unless `precache_runtime=True` includes them (see [Web Workers](/documents/advanced/web-workers)).
 - **`precache="none"`**: Skips output-directory enumeration completely. If `fallback_path` is set, that custom offline page remains the manifest's sole precache entry so offline fallbacks still succeed.
-- **`precache_runtime=True` (opt-in)**: Python runtime files (PyScript + Pyodide bundles) are excluded by default because they require tens of megabytes of device storage. Setting `precache_runtime=True` logs a build-time warning to `stderr`:
+- **`precache_runtime=True` (opt-in)**: Python runtime files (Pyodide runtime assets) are excluded by default because they require tens of megabytes of device storage. Setting `precache_runtime=True` logs a build-time warning to `stderr`:
   - With **local runtime serving** (`standalone=True` or `runtime_serving="local"`), logs the summed megabyte total and adds local runtime files for a self-contained offline cold start.
-  - With **CDN runtime serving**, adds only known entry URLs (PyScript core CSS/JS and the Pyodide lockfile) and warns that offline startup is not guaranteed because cross-origin requests pass through unintercepted at fetch time.
+  - With **CDN runtime serving**, adds only known entry URLs (the Pyodide entry script and lockfile) and warns that offline startup is not guaranteed because cross-origin requests pass through unintercepted at fetch time.
 
 ### Service Worker registration
 
-Every rendered document receives an inline body script waiting for the `window` `"load"` event and registering the worker scoped to `base_url`:
+Every rendered document includes a `pwa` section inside the `#wc-manifest` JSON block (for example, `{"pwa": {"sw_url": "/sw.js", "scope": "/"}}`). The host runtime bundle (`main.<hash>.js`) reads `#wc-manifest.pwa` and registers the worker scoped to `base_url` — immediately if `document.readyState === "complete"`, or otherwise on the `window` `"load"` event. No inline `<script>` tag is emitted.
 
-```javascript
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" });
-  });
-}
-```
-
-Prefixed apps (such as `base_url="/portal/"`) automatically emit `"/portal/sw.js"` with `{ scope: "/portal/" }`.
+Prefixed apps (such as `base_url="/portal/"`) automatically emit `sw_url: "/portal/sw.js"` with `scope: "/portal/"`.
 
 ## What runs in the browser
 
@@ -253,7 +245,7 @@ console.log("caches:", await caches.keys());
 
 ## Behavior notes
 
-- **Development mode off by default**: `PWAConfig.enabled` defaults to `False` so `webcompy start --dev` emits no manifest, no worker, and no registration script, preventing cached worker responses from hiding hot-reloaded Python edits. Explicitly setting `enabled=True` activates PWA in dev mode as well; gate `enabled` on an environment flag if you share one `webcompy_config.py`, and test worker behavior primarily against `webcompy generate` or production mode.
+- **Development mode off by default**: `PWAConfig.enabled` defaults to `False` so `webcompy start --dev` emits no manifest, no worker, and no manifest PWA registration entry, preventing cached worker responses from hiding hot-reloaded Python edits. Explicitly setting `enabled=True` activates PWA in dev mode as well; gate `enabled` on an environment flag if you share one `webcompy_config.py`, and test worker behavior primarily against `webcompy generate` or production mode.
 - **Reserved output filenames**: `manifest.webmanifest` and `sw.js` are reserved outputs. Static files with those names under `static_files_dir` are shadowed and emit a `stderr` warning during serving.
 - **Current scope boundaries**: Custom Service Worker scripts/fragments, push notifications, background sync, iOS-specific meta tags outside the manifest, and user-prompted update banners ("click to refresh") are out of scope in the current release.
 
@@ -270,7 +262,7 @@ console.log("caches:", await caches.keys());
 - Pair Service Worker precaching with self-hosted `standalone=True` assets in [Serving Modes](/documents/server/serving-modes).
 - Understand the build pipeline and `create_asgi_app()` modes in [SSR & SSG](/documents/advanced/ssr-and-ssg).
 - Layer offline asset caching onto transferred text resources in [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer).
-- Configure the boot experience shown while PyScript loads in [Loading Screen](/documents/advanced/loading-screen).
+- Configure the boot experience shown while Pyodide loads in [Loading Screen](/documents/advanced/loading-screen).
 - Offload CPU-heavy Python to background workers whose generated `_webcompy-worker/` scripts are precached with the rest of the build in [Web Workers](/documents/advanced/web-workers).
 - Compare client storage and cookie lifecycles in [Persistence Patterns](/documents/advanced/persistence-patterns).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

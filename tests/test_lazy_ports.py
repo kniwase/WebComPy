@@ -172,7 +172,7 @@ def test_browser_render_context_skips_importing_optional_ports_in_isolated_subpr
 
 def test_browser_render_context_registers_optional_ports_lazily_and_caches_on_inject(monkeypatch) -> None:
     fake_dom = _stub_core_browser_ports(monkeypatch)
-    monkeypatch.setattr("webcompy.app._render_context.ENVIRONMENT", "node")
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", False)
 
     instance = BrowserRenderContext.__new__(BrowserRenderContext)
     instance._di_scope = DIScope()
