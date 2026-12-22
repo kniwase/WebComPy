@@ -22,7 +22,7 @@
 
 - **Boundary**: `api`
 
-A middleware MAY intercept by returning a result without calling `next`. It MAY call `next(request, response=synthetic_response)` (a `FetchStream` or `ByteFetchStream` on the streaming path) to skip inner middlewares and the inner port while the supplied object returns through outer middlewares as the operation result.
+A middleware SHALL be able to intercept by returning a result without calling `next`. It MAY call `next(request, response=synthetic_response)` (a `FetchStream` or `ByteFetchStream` on the streaming path) to skip inner middlewares and the inner port while the supplied object returns through outer middlewares as the operation result.
 
 #### Scenario: [API] Interceptor returns a synthetic response
 
