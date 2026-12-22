@@ -57,7 +57,8 @@ Every type-tagged dict SHALL contain exactly `__webcompy_type__` (a type-name st
 #### Scenario: [Contract] Reserved key violation emits a warning
 
 - **WHEN** `encode({"__webcompy_type__": "custom", "data": 123})` is called with user data containing the reserved key
-- **THEN** a warning SHALL be logged about the reserved-key violation AND the encode result for that dict SHALL be undefined
+- **THEN** a warning SHALL be logged about the reserved key AND the dict SHALL encode as a plain dict with the reserved key intact
+- **AND** decoding that payload SHALL return `None` with an unknown-type-tag warning
 
 ### Requirement: Layer 1 built-in encoders shall cover common standard-library types [REQ-CODEC-003]
 

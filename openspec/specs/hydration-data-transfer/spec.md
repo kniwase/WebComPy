@@ -13,392 +13,460 @@ The result: components with transferred data skip the `LOADING` phase entirely o
 
 ## Requirements
 
-### Requirement: HYDRATION_DATA_KEY shall be a typed DI key
+### Requirement: HYDRATION_DATA_KEY shall be a typed DI key [REQ-HYDRATE-001]
 
-`HYDRATION_DATA_KEY: InjectKey[dict[str, Any]]` SHALL be defined in `packages/webcompy/src/webcompy/di/_keys.py` and exported from `packages/webcompy/src/webcompy/di/__init__.py`. The value SHALL be the `async_results` section of the transfer payload (a mapping from component ID to `TransferAsyncResultEntry`).
+- **Boundary**: `contract`
 
-#### Scenario: HYDRATION_DATA_KEY is importable
+`HYDRATION_DATA_KEY` SHALL be a typed DI key whose value is the `async_results` section of the transfer payload: a mapping from component transfer id to its async-result entry. Consumers SHALL read that mapping through the key, with `None` as the default when no payload is provided.
+
+#### Scenario: [Contract] HYDRATION_DATA_KEY is importable
+
 - **WHEN** a developer writes `from webcompy.di import HYDRATION_DATA_KEY`
 - **THEN** the import SHALL succeed
 - **AND** `HYDRATION_DATA_KEY` SHALL be usable as the first argument to `inject()`
 
-### Requirement: has_resolved_data() shall query the transfer payload
+### Requirement: has_resolved_data() shall query the transfer payload [REQ-HYDRATE-002]
 
-`has_resolved_data(component_id: str) -> bool` SHALL be defined in `packages/webcompy/src/webcompy/hydration/__init__.py` and SHALL return `True` when the transfer payload contains a resolved `AsyncResult` entry for the given component ID, and `False` otherwise (including when the payload is missing).
+- **Boundary**: `contract`
 
-#### Scenario: has_resolved_data returns True for a transferred component
-- **WHEN** `HYDRATION_DATA_KEY` is provided with a payload containing `{"component-1": TransferAsyncResultEntry(...)}`
+`has_resolved_data(component_id)` SHALL return `True` exactly when the injected hydration payload contains an entry for the given component transfer id. With no payload provided, it SHALL return `False` without raising.
+
+#### Scenario: [Contract] has_resolved_data returns True for a transferred component
+
+- **WHEN** `HYDRATION_DATA_KEY` is provided with a payload containing an entry for `"component-1"`
 - **AND** `has_resolved_data("component-1")` is called
 - **THEN** the return value SHALL be `True`
 
-#### Scenario: has_resolved_data returns False for a missing component
+#### Scenario: [Contract] has_resolved_data returns False for a missing component
+
 - **WHEN** `HYDRATION_DATA_KEY` is provided with a payload that does not contain `"component-x"`
 - **AND** `has_resolved_data("component-x")` is called
 - **THEN** the return value SHALL be `False`
 
-#### Scenario: has_resolved_data returns False when payload is missing
+#### Scenario: [Contract] has_resolved_data returns False when payload is missing
+
 - **WHEN** `HYDRATION_DATA_KEY` is not provided in the DI scope
 - **AND** `has_resolved_data("any-id")` is called
 - **THEN** the return value SHALL be `False`
-- **AND** no exception SHALL be raised (the default is `None`)
+- **AND** no exception SHALL be raised
 
-### Requirement: TransferPayload shall include fetches, async_results, signals, and resources
+### Requirement: TransferPayload shall include fetches, async_results, signals, and resources [REQ-HYDRATE-003]
 
-`TransferPayload` SHALL be a dataclass defined in `packages/webcompy/src/webcompy/hydration/_payload.py` with the following fields: `__webcompy_transfer_version__: int` (default `3`), `fetches: dict[str, TransferFetchEntry]`, `async_results: dict[str, TransferAsyncResultEntry]`, `signals: dict[str, dict[str, Any]]`, and `resources: dict[str, str]` (base64-encoded bytes keyed by package-relative POSIX path). The `signals` field maps component ID to a dict of `{attr_name: encoded_value}` where encoded values are produced by `encode()` from `webcompy.hydration._codec`. `TransferFetchEntry` SHALL be a dataclass with `status_code: int`, `headers: dict[str, str]`, and `body: str`. `TransferAsyncResultEntry` SHALL be a dataclass with `state: str` (always `"success"` in this version) and `data: Any`.
+- **Boundary**: `contract`
 
-`deserialize_payload()` SHALL accept versions 1, 2, and 3. v1 payloads are treated as having empty `signals` and `resources` dicts. v2 payloads have `signals` populated but empty `resources`. v3 payloads have all fields populated. Unknown versions SHALL be rejected.
+`TransferPayload` SHALL carry `__webcompy_transfer_version__` (default `3`) plus `fetches`, `async_results`, `signals`, and `resources` mappings. Fetch entries hold status code, headers, and body; async-result entries hold state and data; signal entries map attribute names to values; resources map package-relative paths to base64 text.
 
-#### Scenario: TransferPayload fields are exposed
+#### Scenario: [Contract] TransferPayload fields are exposed
+
 - **WHEN** a developer creates a `TransferPayload`
-- **THEN** the fields `__webcompy_transfer_version__`, `fetches`, `async_results`, `signals`, and `resources` SHALL be accessible as attributes
+- **THEN** `__webcompy_transfer_version__`, `fetches`, `async_results`, `signals`, and `resources` SHALL be accessible as attributes
 - **AND** the default value for `__webcompy_transfer_version__` SHALL be `3`
 
-#### Scenario: Serializing a version 3 payload
-- **WHEN** `serialize_payload()` is called with a `TransferPayload` containing signals and resources
+#### Scenario: [Contract] Serializing a version 3 payload
+
+- **WHEN** a payload containing signals and resources is serialized
 - **THEN** the JSON output SHALL include `"__webcompy_transfer_version__": 3`
 - **AND** the `"signals"` and `"resources"` keys SHALL be present in the output
 
-#### Scenario: Deserializing a version 3 payload
-- **WHEN** `deserialize_payload()` receives a version 3 JSON string
-- **THEN** the resulting `TransferPayload` SHALL have the `signals` and `resources` dicts populated from the JSON
+#### Scenario: [Contract] Deserializing a version 3 payload
 
-#### Scenario: Deserializing a version 2 payload (backward compatibility)
-- **WHEN** `deserialize_payload()` receives a version 2 JSON string (no `resources` key)
-- **THEN** the resulting `TransferPayload.signals` SHALL be populated from the JSON
-- **AND** the resulting `TransferPayload.resources` SHALL be an empty dict `{}`
+- **WHEN** a version 3 JSON string is deserialized
+- **THEN** the resulting payload SHALL have `fetches`, `async_results`, `signals`, and `resources` populated from the JSON
 
-#### Scenario: Deserializing a version 1 payload (backward compatibility)
-- **WHEN** `deserialize_payload()` receives a version 1 JSON string (no `signals` or `resources` key)
-- **THEN** the resulting `TransferPayload.signals` SHALL be an empty dict `{}`
-- **AND** the resulting `TransferPayload.resources` SHALL be an empty dict `{}`
+#### Scenario: [Contract] Deserializing a version 2 payload (backward compatibility)
+
+- **WHEN** a version 2 JSON string without a `resources` key is deserialized
+- **THEN** the resulting `signals` SHALL be populated from the JSON
+- **AND** the resulting `resources` SHALL be an empty dict
+
+#### Scenario: [Contract] Deserializing a version 1 payload (backward compatibility)
+
+- **WHEN** a version 1 JSON string without `signals` or `resources` keys is deserialized
+- **THEN** the resulting `signals` SHALL be an empty dict
+- **AND** the resulting `resources` SHALL be an empty dict
 - **AND** no error SHALL be raised
 
-### Requirement: serialize_payload shall produce HTML-escaped JSON
+### Requirement: serialize_payload shall produce HTML-escaped JSON [REQ-HYDRATE-004]
 
-`serialize_payload(payload: TransferPayload) -> str` SHALL convert the payload to a JSON object, HTML-escape the result to prevent XSS, and return the escaped string suitable for embedding inside a `<script>` tag. Non-JSON-serializable data SHALL be excluded with a warning logged.
+- **Boundary**: `contract`
 
-#### Scenario: Serializing a payload with data
-- **WHEN** a `TransferPayload` contains fetches and async_results
+`serialize_payload(payload)` SHALL return HTML-escaped JSON suitable for embedding in the data script element, escaping special characters in string values. A value the codec cannot encode SHALL be excluded from its section, a warning SHALL be logged, and serialization of the remaining entries SHALL continue.
+
+#### Scenario: [Contract] Serializing a payload with data
+
+- **WHEN** a payload contains fetches and async_results
 - **AND** `serialize_payload(payload)` is called
-- **THEN** the return value SHALL be a valid JSON string
+- **THEN** the return value SHALL be a valid JSON string after HTML-unescaping
 - **AND** special characters (`<`, `>`, `&`, `"`) in the data SHALL be HTML-escaped
 
-#### Scenario: Serializing a payload with non-serializable data
-- **WHEN** a `TransferAsyncResultEntry.data` field contains a value that is not JSON-serializable
+#### Scenario: [Contract] Serializing a payload with non-serializable data
+
+- **WHEN** an async-result entry holds a value that is not JSON-serializable and cannot be codec-encoded
 - **THEN** the entry SHALL be excluded from the serialized payload
 - **AND** a warning SHALL be logged
 
-### Requirement: deserialize_payload shall validate version and parse JSON
+### Requirement: deserialize_payload shall validate version and parse JSON [REQ-HYDRATE-005]
 
-`deserialize_payload(text: str) -> TransferPayload | None` SHALL parse the input as JSON, validate the `__webcompy_transfer_version__` field against the accept-list `{1, 2, 3}`, and return a `TransferPayload` on success or `None` on parse error, missing version, or unknown version.
+- **Boundary**: `contract`
 
-#### Scenario: Deserializing a valid v1 payload
+`deserialize_payload(text)` SHALL HTML-unescape and parse JSON, accept transfer versions `1`, `2`, and `3`, codec-decode tagged values, and return `None` for malformed JSON, a non-object document, a missing version, or an unsupported version, without raising to the caller.
+
+#### Scenario: [Contract] Deserializing a valid v1 payload
+
 - **WHEN** a valid JSON string with `__webcompy_transfer_version__: 1` is passed
-- **THEN** a `TransferPayload` SHALL be returned with the parsed fields
-- **AND** the `signals` and `resources` fields SHALL default to empty dicts `{}`
+- **THEN** a payload SHALL be returned with the parsed fields
+- **AND** `signals` and `resources` SHALL default to empty dicts
 
-#### Scenario: Deserializing a valid v2 payload
+#### Scenario: [Contract] Deserializing a valid v2 payload
+
 - **WHEN** a valid JSON string with `__webcompy_transfer_version__: 2` is passed
-- **THEN** a `TransferPayload` SHALL be returned with `fetches`, `async_results`, and `signals` populated from the JSON
-- **AND** the `resources` field SHALL default to an empty dict `{}`
+- **THEN** a payload SHALL be returned with `fetches`, `async_results`, and `signals` populated from the JSON
+- **AND** `resources` SHALL default to an empty dict
 
-#### Scenario: Deserializing a valid v3 payload
+#### Scenario: [Contract] Deserializing a valid v3 payload
+
 - **WHEN** a valid JSON string with `__webcompy_transfer_version__: 3` is passed
-- **THEN** a `TransferPayload` SHALL be returned with `fetches`, `async_results`, `signals`, and `resources` populated from the JSON
+- **THEN** a payload SHALL be returned with `fetches`, `async_results`, `signals`, and `resources` populated from the JSON
 
-#### Scenario: Deserializing an unknown version
+#### Scenario: [Contract] Deserializing an unknown version
+
 - **WHEN** a JSON string with `__webcompy_transfer_version__: 999` is passed
 - **THEN** the return value SHALL be `None`
 
-#### Scenario: Deserializing malformed JSON
+#### Scenario: [Contract] Deserializing malformed JSON
+
 - **WHEN** a malformed JSON string is passed
 - **THEN** the return value SHALL be `None`
 - **AND** no exception SHALL propagate to the caller
 
-### Requirement: TransferPayload serialization shall use the codec engine
+### Requirement: TransferPayload serialization shall use the codec engine [REQ-HYDRATE-006]
 
-`serialize_payload()` SHALL apply `encode()` from `webcompy.hydration._codec` to `TransferAsyncResultEntry.data` and `TransferFetchEntry.body` before `json.dumps()`. `deserialize_payload()` SHALL apply `decode()` after `json.loads()`. The `__webcompy_transfer_version__` field SHALL remain `1` for payloads without the `signals` section (Signal value transfer, which adds the `signals` section and bumps to version 2, is a separate change). The codec is version-agnostic and works with both v1 and v2 payloads.
+- **Boundary**: `contract`
 
-Non-serializable values that fail even the codec's extended encoders SHALL be dropped with a warning (consistent with the existing `_try_serialize_value` behavior), preserving the best-effort transfer philosophy.
+Serialization SHALL codec-encode async-result data, fetch bodies, and signal values before JSON encoding, and deserialization SHALL decode them after parsing, for every accepted payload version. Plain JSON-native values SHALL pass through with no type tags added; a value that cannot be encoded SHALL be dropped with a warning.
 
-#### Scenario: AsyncResult data with datetime is transferred correctly
-- **WHEN** an `AsyncResult` resolves to a value containing a `datetime` during SSR
-- **AND** `serialize_payload()` is called
-- **THEN** the datetime SHALL be encoded via the codec as a type-tagged dict `{"__webcompy_type__": "datetime", "__webcompy_value__": "..."}`
-- **AND** the browser-side `deserialize_payload()` SHALL reconstruct the `datetime` instance via `decode()`
+#### Scenario: [Contract] AsyncResult data with datetime is transferred correctly
 
-#### Scenario: AsyncResult data with a dataclass is transferred correctly
-- **WHEN** an `AsyncResult` resolves to a dataclass instance during SSR
-- **AND** `serialize_payload()` is called
-- **THEN** the dataclass SHALL be encoded via the codec with module, class name, and field values
-- **AND** the browser-side `deserialize_payload()` SHALL reconstruct the dataclass instance via `importlib.import_module` and `cls(**fields)`
+- **WHEN** an async result resolves to a value containing a `datetime` during server rendering
+- **AND** the payload is serialized
+- **THEN** the datetime SHALL be encoded as `{"__webcompy_type__": "datetime", "__webcompy_value__": "<isoformat>"}`
+- **AND** the deserialized value SHALL equal the original `datetime`
 
-#### Scenario: Non-serializable value failing the codec is dropped
-- **WHEN** an `AsyncResult` resolves to a value that the codec cannot encode (e.g., a file handle or socket object)
-- **AND** `serialize_payload()` is called
+#### Scenario: [Contract] AsyncResult data with a dataclass is transferred correctly
+
+- **WHEN** an async result resolves to a dataclass instance during server rendering
+- **AND** the payload is serialized
+- **THEN** the dataclass SHALL be encoded with its module, class name, and field values
+- **AND** the deserialized value SHALL equal the original dataclass instance
+
+#### Scenario: [Contract] Non-serializable value failing the codec is dropped
+
+- **WHEN** an async result resolves to a value the codec cannot encode
+- **AND** the payload is serialized
 - **THEN** the entry SHALL be dropped from the payload
 - **AND** a warning SHALL be logged
 
-#### Scenario: Backward compatibility with plain JSON AsyncResult data
-- **WHEN** an `AsyncResult` resolves to a plain JSON-native value (e.g., `{"name": "Alice"}`)
-- **AND** `serialize_payload()` is called
-- **THEN** the value SHALL pass through the codec unchanged (no type tags added)
-- **AND** the encoded output SHALL be identical to the previous `json.dumps` output
+#### Scenario: [Contract] Backward compatibility with plain JSON AsyncResult data
 
-### Requirement: ServerFetchPort shall cache self-site responses
+- **WHEN** an async result resolves to a plain JSON-native value such as `{"name": "Alice"}`
+- **AND** the payload is serialized
+- **THEN** the value SHALL pass through the codec unchanged with no type tags added
+- **AND** the encoded output SHALL be identical to plain `json.dumps` output
 
-`ServerFetchPort.fetch()` SHALL cache responses for self-site URLs (those classified by `is_self_site_url()`) keyed by URL for GET requests and by `f"{method}:{url}:{body}"` for non-GET requests. On a cache hit, the cached `Response` SHALL be returned without making a network request. External URL responses SHALL NOT be cached.
+### Requirement: ServerFetchPort shall cache self-site responses [REQ-HYDRATE-007]
 
-#### Scenario: Self-site GET response is cached
-- **WHEN** `ServerFetchPort.fetch("/api/data")` is called for the first time
-- **THEN** the network request SHALL be made
-- **AND** the response SHALL be stored in `_response_cache["/api/data"]`
+- **Boundary**: `contract`
 
-#### Scenario: Self-site GET cache hit
-- **WHEN** `ServerFetchPort.fetch("/api/data")` is called a second time
+Server-side fetches of self-site URLs SHALL cache textual responses: GET responses by URL, and other methods by method, URL, and body. A repeated identical fetch SHALL return the cached response with no new network request. External-URL responses SHALL NOT be cached, and clearing the cache SHALL force the next fetch to use the network.
+
+#### Scenario: [Contract] Self-site GET response is cached
+
+- **WHEN** a self-site GET fetch for `"/api/data"` is called for the first time
+- **THEN** a network request SHALL be made
+- **AND** an identical second fetch SHALL return the same response
+
+#### Scenario: [Contract] Self-site GET cache hit
+
+- **WHEN** the same self-site GET fetch is called a second time
 - **THEN** the cached response SHALL be returned
 - **AND** no network request SHALL be made
 
-#### Scenario: External URL is not cached
-- **WHEN** `ServerFetchPort.fetch("https://example.com/foo")` is called
-- **THEN** the network request SHALL be made
-- **AND** the response SHALL NOT be stored in the cache
+#### Scenario: [Contract] External URL is not cached
 
-#### Scenario: clear_cache empties the response cache
-- **WHEN** `ServerFetchPort.clear_cache()` is called
-- **THEN** the next fetch for a cached URL SHALL miss the cache and make a network request
+- **WHEN** an external fetch for `"https://example.com/foo"` is called twice
+- **THEN** the second call SHALL make a new network request
 
-### Requirement: ServerFetchPort shall expose transfer data
+#### Scenario: [Contract] clear_cache empties the response cache
 
-`ServerFetchPort.get_transfer_data() -> dict[str, TransferFetchEntry]` SHALL return cached self-site textual responses while excluding external URLs, `204` or empty responses, and any response with `application/vnd.webcompy.rpc-frame+bin`, `application/vnd.webcompy.rpc-stream+bin`, or another non-textual binary `Content-Type` regardless of size, protecting SSR HTML payloads from binary bloat.
+- **WHEN** `clear_cache()` is called after a self-site response was cached
+- **THEN** the next fetch for that URL SHALL miss the cache and make a network request
 
-#### Scenario: get_transfer_data returns only self-site responses
+### Requirement: ServerFetchPort shall expose transfer data [REQ-HYDRATE-008]
 
-- **WHEN** the cache contains both self-site textual JSON responses and external responses and `get_transfer_data()` is called
-- **THEN** the returned dict SHALL contain only the self-site textual entries matching `TransferFetchEntry`
+- **Boundary**: `contract`
 
-#### Scenario: WCPB and binary Content-Type responses are excluded from SSR hydration baking
+Transfer fetch data SHALL include only cached self-site textual responses with a non-empty body and a status other than `204`. External, empty, `204`, and non-textual binary responses, including `application/vnd.webcompy.rpc-frame+bin` and `application/vnd.webcompy.rpc-stream+bin`, SHALL be excluded regardless of size.
 
-- **WHEN** an SSR render performs both a non-binary JSON RPC call (`Content-Type: application/json`) and a binary WCPB RPC call (`Content-Type: application/vnd.webcompy.rpc-frame+bin`)
-- **THEN** `ServerFetchPort.get_transfer_data()` SHALL include the `application/json` entry and SHALL omit the `application/vnd.webcompy.rpc-frame+bin` entry so the live client fetches the binary payload directly
+#### Scenario: [Contract] Transfer data returns only self-site responses
 
-### Requirement: AsyncResult shall support state restoration
+- **WHEN** the cache contains self-site textual JSON responses and external responses and transfer data is collected
+- **THEN** the returned mapping SHALL contain only the self-site textual entries
 
-`AsyncResult._restore_from_transfer(data: Any)` SHALL set `_state.value` to `AsyncState.SUCCESS`, set `_data.value` to `data`, and set `_error.value` to `None` without invoking the original async function. The `LOADING` state SHALL NOT be observed.
+#### Scenario: [Contract] WCPB and binary Content-Type responses are excluded from SSR hydration baking
 
-#### Scenario: Restoration sets state to SUCCESS
-- **WHEN** `AsyncResult._restore_from_transfer(data)` is called
-- **THEN** `_state.value` SHALL be `AsyncState.SUCCESS`
-- **AND** `_data.value` SHALL be `data`
-- **AND** `_error.value` SHALL be `None`
+- **WHEN** a server render performs a JSON RPC call (`Content-Type: application/json`) and a binary RPC call (`Content-Type: application/vnd.webcompy.rpc-frame+bin`)
+- **THEN** the transfer data SHALL include the `application/json` entry
+- **AND** the transfer data SHALL omit the `application/vnd.webcompy.rpc-frame+bin` entry, so the client fetches the binary payload directly
 
-#### Scenario: Restoration does not call the async function
-- **WHEN** `AsyncResult._restore_from_transfer(data)` is called
-- **THEN** the original async function passed to `use_async_result` SHALL NOT be invoked
-- **AND** no `LOADING` state SHALL be observed
+### Requirement: AsyncResult shall support state restoration [REQ-HYDRATE-009]
 
-### Requirement: use_async_result shall check the transfer payload first
+- **Boundary**: `contract`
 
-`use_async_result` SHALL consult `HYDRATION_DATA_KEY` via `inject(HYDRATION_DATA_KEY, default=None)` before scheduling async execution, but only while the initial hydration window is open (see "app.run shall restore transfer data" for the window definition). If the component's per-instance transfer id (see the `signal-value-transfer` capability) is found in the payload with `state == "success"`, the function SHALL call `_restore_from_transfer(data)` and skip execution. If not found, or if the hydration window has closed (e.g., client-side navigation), the function SHALL proceed with the normal `PENDING → LOADING → SUCCESS/ERROR` lifecycle — even if the payload contains an entry for the same component name.
+Restoring a transferred async result SHALL set its state to success with the transferred data and no error, without invoking the original async function and without an intermediate loading state.
 
-#### Scenario: use_async_result restores from payload
-- **WHEN** `use_async_result` is called inside a component setup function during the initial hydration window
-- **AND** `HYDRATION_DATA_KEY` is provided with a payload containing the component instance's transfer id with `state == "success"`
-- **THEN** the `AsyncResult` SHALL be set to `SUCCESS` with the transferred data
-- **AND** the async function SHALL NOT be called
+#### Scenario: [Contract] Restoration sets state to SUCCESS
 
-#### Scenario: use_async_result falls through to normal lifecycle
-- **WHEN** `use_async_result` is called inside a component setup function
-- **AND** the component's transfer id is not in the transfer payload
-- **THEN** the normal `PENDING → LOADING → SUCCESS/ERROR` lifecycle SHALL run
+- **WHEN** a transferred value is restored into an async result
+- **THEN** its state SHALL be success
+- **AND** its data SHALL equal the transferred value
+- **AND** its error SHALL be `None`
+
+#### Scenario: [Contract] Restoration does not call the async function
+
+- **WHEN** a transferred value is restored into an async result
+- **THEN** the original async function SHALL NOT be invoked
+- **AND** no loading state SHALL be observed
+
+### Requirement: use_async_result shall check the transfer payload first [REQ-HYDRATE-010]
+
+- **Boundary**: `contract`
+
+`use_async_result` SHALL consult the injected hydration payload before scheduling execution, restoring only while the initial hydration window is open and only when the component transfer id has an entry with state `success`. Otherwise the normal pending, loading, then success or error lifecycle SHALL run.
+
+#### Scenario: [Contract] use_async_result restores from payload
+
+- **WHEN** `use_async_result` is called during component setup inside the initial hydration window
+- **AND** the payload contains the component transfer id with state `success`
+- **THEN** the result SHALL be in success state with the transferred data
+- **AND** the async function SHALL NOT be invoked for that restoration
+
+#### Scenario: [Contract] use_async_result falls through to normal lifecycle
+
+- **WHEN** `use_async_result` is called during component setup
+- **AND** the component transfer id is not in the transfer payload
+- **THEN** the normal pending, loading, then success or error lifecycle SHALL run
 - **AND** the async function SHALL be executed
 
-#### Scenario: use_async_result does not restore after the hydration window closed
-- **WHEN** `use_async_result` is called inside a component setup function during client-side navigation
-- **AND** the initial page's payload contains an entry for the same component name
-- **THEN** the normal `PENDING → LOADING → SUCCESS/ERROR` lifecycle SHALL run
+#### Scenario: [Contract] use_async_result does not restore after the hydration window closed
+
+- **WHEN** `use_async_result` is called during client-side navigation after the initial hydration window closed
+- **AND** the initial page payload contains an entry for the same component name
+- **THEN** the normal pending, loading, then success or error lifecycle SHALL run
 - **AND** the async function SHALL be executed
 
-### Requirement: BrowserFetchPort shall populate cache from transfer
+### Requirement: BrowserFetchPort shall populate cache from transfer [REQ-HYDRATE-011]
 
-`BrowserFetchPort.populate_from_transfer(data: dict[str, TransferFetchEntry])` SHALL convert each `TransferFetchEntry` into a `Response` object and store it in the internal response cache. In `BrowserFetchPort.fetch()`, the cache SHALL be checked for matching URL before making a network request. On a hit, the cached `Response` SHALL be returned without calling `browser.fetch()`.
+- **Boundary**: `contract`
 
-#### Scenario: populate_from_transfer caches responses
-- **WHEN** `populate_from_transfer({"https://api/foo": TransferFetchEntry(...)})` is called
-- **THEN** the cache SHALL contain a `Response` for `"https://api/foo"`
-- **AND** `fetch("https://api/foo")` SHALL return the cached response without calling `browser.fetch()`
+The browser fetch port SHALL store transferred fetch entries as cached responses under their transfer keys and SHALL return a matching cached response before any network request. A fetch with no transferred entry SHALL be made against the network.
 
-#### Scenario: Cache miss makes a network request
-- **WHEN** `fetch("https://api/not-cached")` is called and the URL is not in the cache
-- **THEN** `browser.fetch()` SHALL be called
-- **AND** the response SHALL be returned to the caller
+#### Scenario: [Contract] populate_from_transfer caches responses
 
-### Requirement: generate_html shall inject the transfer payload
+- **WHEN** transferred entries are seeded into the browser fetch port, including `"https://api/foo"`
+- **THEN** a fetch for `"https://api/foo"` SHALL return the transferred response
+- **AND** no network request SHALL be made for that URL
 
-`generate_html()` SHALL, after rendering the app root, call `app._collect_transfer_data()`, serialize the result using `serialize_payload()`, create a `<script type="application/json" id="__webcompy_data__">{escaped}</script>` element, and insert the script tag at the end of the `<body>`, before the PyScript bootstrap `<script>` tag. If `generate_html()` is called without an app, the script tag SHALL be omitted.
+#### Scenario: [Contract] Cache miss makes a network request
 
-#### Scenario: SSG output contains the data script tag
-- **WHEN** `webcompy generate` produces an HTML file
-- **THEN** the HTML SHALL contain `<script type="application/json" id="__webcompy_data__">{...}</script>` at the end of the body
-- **AND** the script content SHALL be valid JSON
+- **WHEN** a fetch for `"https://api/not-cached"` is called and the URL is not in the cache
+- **THEN** a network request SHALL be made
+- **AND** the network response SHALL be returned to the caller
+
+### Requirement: generate_html shall inject the transfer payload [REQ-HYDRATE-012]
+
+- **Boundary**: `contract`
+
+When prerendering produces a rendered app root, HTML generation SHALL collect transfer data, serialize it, and insert `<script type="application/json" id="__webcompy_data__">` at the end of the body, immediately before the Direct Pyodide app-loader scripts. Without prerendering or a rendered root, no data script SHALL be inserted.
+
+#### Scenario: [Contract] SSG output contains the data script tag
+
+- **WHEN** static generation produces an HTML file for a prerendered app
+- **THEN** the HTML SHALL contain `<script type="application/json" id="__webcompy_data__">` at the end of the body, before the app-loader scripts
+- **AND** the script content SHALL be valid JSON after HTML-unescaping
 - **AND** the script content SHALL be HTML-escaped
 
-### Requirement: app.run shall restore transfer data
+### Requirement: app.run shall restore transfer data [REQ-HYDRATE-013]
 
-`app.run()` SHALL, before the first render, locate the `<script type="application/json" id="__webcompy_data__">` element in the DOM, parse its content using `deserialize_payload()`, and if the payload is valid:
-1. Call `browser_fetch_port.populate_from_transfer(payload.fetches)`
-2. Provide `payload.async_results` via `HYDRATION_DATA_KEY` in the root DI scope
-3. Provide `payload.signals` via `HYDRATION_SIGNAL_DATA_KEY` in the root DI scope
-4. Provide `payload.resources` via `RESOURCE_DATA_KEY` in the root DI scope
+- **Boundary**: `contract`
 
-The `HYDRATION_SIGNAL_DATA_KEY` and `RESOURCE_DATA_KEY` SHALL be provided **before** any component creation, so that `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` composable calls during component setup can access the payload via `inject(HYDRATION_SIGNAL_DATA_KEY)`, and `BrowserResourcePort` can access embedded resources via `inject(RESOURCE_DATA_KEY)`.
+`app.run()` SHALL read and remove the data script before first render, seed the fetch cache from `fetches`, and provide `async_results`, `signals`, and `resources` via DI keys before setup; missing or invalid SHALL provide none. Async and signal restoration SHALL end at initial-render completion, including for JavaScript-originated callbacks; fetch cache and resources SHALL remain available.
 
-The `HYDRATION_DATA_KEY` and `HYDRATION_SIGNAL_DATA_KEY` payloads SHALL be valid only during the initial hydration window: the window opens before the initial render pass creates or hydrates the component tree and closes as soon as the initial child render completes — including the render-task drain that gates the hydration reveal in hydrating mode — before loading-screen teardown and lazy-route preload run, whether the app hydrates or runs in hydrate-disabled browser mode, and whether the render succeeds or fails. Component setups running after the window closes SHALL NOT restore from these payloads. The fetch-port response cache (`populate_from_transfer`) and `RESOURCE_DATA_KEY` are URL- and path-keyed respectively and are NOT subject to this lifecycle; they remain available for the app's lifetime. The `AppDocumentRoot` render pass SHALL resolve its render context as `_active_app_context`, falling back to the per-app `_render_context_cv` and then the module-level `_app_instance` fallback, so the window closes and the drain runs even when the render task does not carry `ContextVar` propagation (e.g., a PyScript JavaScript-originated callback). The `_is_hydration_payload_open()` helper SHALL resolve its render context via the same three-level fallback (`_active_app_context` → per-app `_render_context_cv` via the fallback app's context variable → `_app_instance`), so the open check and the close/drain target the same `RenderContext` even after `ContextVar` loss.
+#### Scenario: [Contract] Valid payload is restored during app.run
 
-If the payload is missing or invalid, the function SHALL proceed with an empty payload (all DI keys unprovided). The script element SHALL be removed from the DOM after reading.
-
-#### Scenario: Valid payload is restored during app.run
 - **WHEN** `app.run()` is called and the DOM contains a valid `__webcompy_data__` script tag
-- **THEN** `BrowserFetchPort.populate_from_transfer()` SHALL be called with the `fetches` section
+- **THEN** the browser fetch cache SHALL be seeded with the `fetches` section
 - **AND** `HYDRATION_DATA_KEY` SHALL be provided with the `async_results` section
 - **AND** `HYDRATION_SIGNAL_DATA_KEY` SHALL be provided with the `signals` section
 - **AND** `RESOURCE_DATA_KEY` SHALL be provided with the `resources` section
-- **AND** all DI keys SHALL be available during component `__setup()`
+- **AND** all DI keys SHALL be available during component setup
 
-#### Scenario: Missing payload proceeds with empty data
+#### Scenario: [Contract] Missing payload proceeds with empty data
+
 - **WHEN** `app.run()` is called and the DOM does not contain a `__webcompy_data__` script tag
-- **THEN** the `BrowserFetchPort` cache SHALL be empty
+- **THEN** the browser fetch cache SHALL be empty
 - **AND** `HYDRATION_DATA_KEY` SHALL NOT be provided
 - **AND** `HYDRATION_SIGNAL_DATA_KEY` SHALL NOT be provided
 - **AND** `RESOURCE_DATA_KEY` SHALL NOT be provided
 - **AND** components SHALL use the normal lifecycle (factories run, async functions execute)
 
-#### Scenario: Script tag is removed after reading
+#### Scenario: [Contract] Script tag is removed after reading
+
 - **WHEN** `app.run()` has read the `__webcompy_data__` script tag
 - **THEN** the script tag SHALL be removed from the DOM
 
-#### Scenario: Signal data available during setup
-- **WHEN** a component's setup function calls `use_state(lambda: 0)`
+#### Scenario: [Contract] Signal data available during setup
+
+- **WHEN** a component setup function calls `use_state(lambda: 0)`
 - **AND** `HYDRATION_SIGNAL_DATA_KEY` was provided by `app.run()`
 - **THEN** `inject(HYDRATION_SIGNAL_DATA_KEY)` SHALL return the signals payload
 - **AND** `use_state()` SHALL check the payload for a matching key before running the factory
 
-#### Scenario: Signal payload is closed after initial hydration
+#### Scenario: [Contract] Signal payload is closed after initial hydration
+
 - **WHEN** the initial hydration render pass has completed
-- **AND** a new component instance's setup calls `use_state()` (e.g., after client-side navigation)
+- **AND** a new component setup calls `use_state()`, after client-side navigation or from a JavaScript-originated callback
 - **THEN** `use_state()` SHALL NOT restore from `HYDRATION_SIGNAL_DATA_KEY`
 - **AND** the factory SHALL run
 
-#### Scenario: Payload closes even when the initial render fails
+#### Scenario: [Contract] Payload closes even when the initial render fails
+
 - **WHEN** the initial hydration render pass raises an error
 - **THEN** the hydration payload SHALL be closed
 - **AND** subsequent component setups SHALL NOT restore from `HYDRATION_SIGNAL_DATA_KEY` or `HYDRATION_DATA_KEY`
 
-#### Scenario: Payload closes before loading teardown for non-hydrating apps
-- **WHEN** the app runs in the browser with `hydrate=False` and the initial child render pass has completed
+#### Scenario: [Contract] Payload closes before loading teardown for non-hydrating apps
+
+- **WHEN** the app runs in the browser with hydration disabled and the initial child render pass has completed
 - **THEN** the hydration payload SHALL be closed before the loading-screen fade and lazy-route preload begin
 - **AND** component setups running during those post-render startup steps SHALL NOT restore from `HYDRATION_SIGNAL_DATA_KEY` or `HYDRATION_DATA_KEY`
 
-### Requirement: collect_transfer_data shall collect fetches, async_results, signals, and resources
+### Requirement: collect_transfer_data shall collect fetches, async_results, signals, and resources [REQ-HYDRATE-014]
 
-`collect_transfer_data(root)` SHALL traverse the component tree and populate four sections of the `TransferPayload`: `fetches` (from `FetchPort.get_transfer_data()`), `async_results` (from `Component._async_results`), `signals` (from `Component.__signal_members__`), and `resources` (from `ResourcePort.get_recorded_resources()`). Signal values SHALL be encoded via `encode()` from `webcompy.hydration._codec`. Non-serializable Signal values SHALL be dropped with a warning. Resource content bytes SHALL be base64-encoded for transfer. Component-keyed sections (`async_results`, `signals`) SHALL use each component's per-instance transfer id as the key, so multiple instances of the same component produce distinct entries. `AppDocumentRoot` (or `WebComPyApp`) SHALL provide a `_collect_transfer_data() -> TransferPayload` method that wraps `collect_transfer_data(self)`.
+- **Boundary**: `contract`
 
-#### Scenario: collect_transfer_data gathers all four sections
-- **WHEN** `collect_transfer_data(root)` is called after SSR rendering
-- **THEN** the returned `TransferPayload` SHALL have `fetches`, `async_results`, `signals`, and `resources` populated
+`collect_transfer_data(root)` SHALL assemble `fetches` from the fetch port, `resources` from recorded resources, `async_results` from successful transferable async results, and `signals` from non-computed signal members, keyed by per-instance transfer id. A signal value that cannot be encoded SHALL be dropped at serialization with a warning.
 
-#### Scenario: collect_transfer_data handles components with no signals
-- **WHEN** a component has no `__signal_members__` entries
-- **THEN** that component's transfer id SHALL not appear in the `signals` dict (or shall map to an empty dict)
+#### Scenario: [Contract] collect_transfer_data gathers all four sections
 
-#### Scenario: Two instances of the same component produce distinct entries
+- **WHEN** `collect_transfer_data(root)` is called after server rendering
+- **THEN** the returned payload SHALL have `fetches`, `async_results`, `signals`, and `resources` populated
+
+#### Scenario: [Contract] collect_transfer_data handles components with no signals
+
+- **WHEN** a component has no signal members
+- **THEN** that component transfer id SHALL NOT appear in the `signals` mapping
+
+#### Scenario: [Contract] Two instances of the same component produce distinct entries
+
 - **WHEN** the rendered tree contains two instances of one component with transferable state
 - **THEN** the `signals` (or `async_results`) section SHALL contain one entry per instance, keyed by distinct transfer ids
 
-### Requirement: serialize_payload and deserialize_payload shall support compressed payloads
+### Requirement: serialize_payload and deserialize_payload shall support compressed payloads [REQ-HYDRATE-015]
 
-`serialize_payload()` SHALL accept an optional `compression_threshold: int | None` parameter. When the serialized payload exceeds the threshold, it SHALL be gzip-compressed via `zlib`, base64-encoded, and wrapped in a `{"__webcompy_compressed__": true, ...}` envelope. `deserialize_payload()` SHALL detect the `__webcompy_compressed__` flag and decompress accordingly. Uncompressed payloads (without the flag) SHALL be processed as before, ensuring backward compatibility.
+- **Boundary**: `contract`
 
-#### Scenario: Round-trip compressed payload
-- **WHEN** a `TransferPayload` is serialized with compression enabled
-- **AND** the serialized size exceeds the threshold
+`serialize_payload` SHALL accept `compression_threshold`; when the JSON size exceeds the threshold, the payload SHALL be zlib-compressed, base64-encoded, and wrapped in a `__webcompy_compressed__` envelope carrying the transfer version. `deserialize_payload` SHALL detect that flag and decompress; payloads without the flag SHALL parse as plain JSON.
+
+#### Scenario: [Contract] Round-trip compressed payload
+
+- **WHEN** a payload is serialized with compression enabled and its size exceeds the threshold
 - **AND** the compressed output is passed to `deserialize_payload()`
-- **THEN** the resulting `TransferPayload` SHALL be equal to the original (all fields preserved)
+- **THEN** the resulting payload SHALL equal the original payload in every section
 
-#### Scenario: Uncompressed payload backward compatibility
+#### Scenario: [Contract] Uncompressed payload backward compatibility
+
 - **WHEN** `deserialize_payload()` receives a payload without `__webcompy_compressed__`
-- **THEN** the payload SHALL be processed as uncompressed JSON
-- **AND** the behavior SHALL be identical to the pre-compression implementation
+- **THEN** the payload SHALL be parsed as uncompressed JSON
+- **AND** the result SHALL be identical to parsing the same JSON directly
 
-### Requirement: RESOURCE_DATA_KEY shall expose embedded resource bytes to the browser port
+### Requirement: RESOURCE_DATA_KEY shall expose embedded resource bytes to the browser port [REQ-HYDRATE-016]
 
-`webcompy/di/_keys.py` SHALL define `RESOURCE_DATA_KEY = InjectKey[dict[str, str]]("webcompy-resource-data")` (mirroring the existing `HYDRATION_DATA_KEY` and `HYDRATION_SIGNAL_DATA_KEY` pattern). The value SHALL be the decoded `payload.resources` dict (base64 strings keyed by package-relative path).
+- **Boundary**: `contract`
 
-#### Scenario: RESOURCE_DATA_KEY importable
+`RESOURCE_DATA_KEY` SHALL be a typed DI key holding the resources mapping from package-relative path to base64 text. The browser resource port SHALL resolve a requested path from that mapping, base64-decoding the entry, before issuing any HTTP fetch.
+
+#### Scenario: [Contract] RESOURCE_DATA_KEY importable
+
 - **WHEN** a developer writes `from webcompy.di import RESOURCE_DATA_KEY`
 - **THEN** the import SHALL succeed
 - **AND** the key SHALL be usable as the first argument to `inject()`
 
-#### Scenario: Browser port consumes RESOURCE_DATA_KEY during hydration
-- **WHEN** `BrowserResourcePort().load_text("templates/card.html")` is called and `RESOURCE_DATA_KEY` is provided in the DI scope with a matching entry
+#### Scenario: [Contract] Browser port consumes RESOURCE_DATA_KEY during hydration
+
+- **WHEN** a component loads `"templates/card.html"` and `RESOURCE_DATA_KEY` is provided with a matching entry
 - **THEN** the base64-decoded content SHALL be returned
 - **AND** no HTTP fetch SHALL be issued
 
-### Requirement: SSR shall populate payload.resources from ServerResourcePort
+### Requirement: SSR shall populate payload.resources from ServerResourcePort [REQ-HYDRATE-017]
 
-During SSR/SSG, after component rendering completes for a request, `ServerRenderContext` SHALL collect the recorded resources from the current render context's `ServerResourcePort` (via `port.get_recorded_resources()`) and populate `TransferPayload.resources` with the path → bytes mapping. Recorded resources SHALL be scoped to the render context: resources loaded while generating other pages or serving other requests SHALL NOT appear. The codec pipeline SHALL base64-encode the bytes prior to JSON serialization.
+- **Boundary**: `contract`
 
-#### Scenario: Loaded resource appears in hydration payload
-- **WHEN** an async component in an SSR'd page calls `await load_text("templates/card.html")`
-- **AND** the resource file exists
-- **THEN** the resulting `__webcompy_data__` script SHALL include `"templates/card.html"` in the `resources` dict
-- **AND** the value SHALL be the base64 of the file's bytes
+During SSR/SSG, each render pass SHALL record loaded resources in a resource port scoped to that pass, and collection SHALL copy them into `resources` as base64 text. Failed loads SHALL NOT be recorded, repeated loads of one path SHALL keep a single entry, and resources from other passes SHALL NOT appear.
 
-#### Scenario: Failed load does not appear in payload
-- **WHEN** a component calls `await load_text("missing.html")` and the load raises
-- **THEN** the `resources` dict SHALL NOT contain `"missing.html"` after SSR
+#### Scenario: [Contract] Loaded resource appears in hydration payload
 
-#### Scenario: Same resource loaded twice appears once in payload
-- **WHEN** two components call `await load_text("templates/card.html")` during the same SSR pass
-- **THEN** the `resources` dict SHALL contain a single entry for `"templates/card.html"` with the latest content
+- **WHEN** an async component in a server-rendered page loads `"templates/card.html"` and the resource file exists
+- **THEN** the `__webcompy_data__` script SHALL include `"templates/card.html"` in `resources`
+- **AND** the value SHALL be the base64 of the file bytes
 
-#### Scenario: Previously generated page's resources do not leak
-- **WHEN** SSG generates page A (loading `documents/a.md`) and then page B (loading `documents/b.md`)
-- **THEN** page B's payload `resources` SHALL contain `"documents/b.md"` but NOT `"documents/a.md"` (in the default per-context transfer mode)
-- **AND** page A's payload SHALL contain `"documents/a.md"` only
+#### Scenario: [Contract] Failed load does not appear in payload
 
-### Requirement: SSG SHALL support an opt-in full text-resource transfer mode
+- **WHEN** a component loads `"missing.html"` and the load raises
+- **THEN** `resources` SHALL NOT contain `"missing.html"` after server rendering
 
-Static site generation SHALL support an opt-in mode in which every allow-listed text resource is embedded in every generated page's transfer payload, regardless of which resources the page itself loaded. In this mode, client-side navigation SHALL NOT issue resource fetches for allow-listed text resources, because the browser port resolves them from the payload. Text resources SHALL be identified by a framework-fixed extension allowlist (`.md`, `.markdown`, `.txt`, `.json`, `.csv`, `.yaml`, `.yml`, `.toml`, `.svg`, `.html`, `.xml`), and binary resources SHALL be excluded. The transfer mode SHALL be configurable via the build configuration; the text-resource classification is fixed by the framework and may be extended in future framework versions. The default mode SHALL remain per-context ("used") transfer.
+#### Scenario: [Contract] Same resource loaded twice appears once in payload
 
-#### Scenario: Full text-resource transfer enabled
-- **WHEN** SSG runs with the full text-resource transfer mode enabled
-- **AND** the resource allow-list contains `documents/a.md` through `documents/z.md`
-- **THEN** every generated page's payload SHALL contain all of those markdown resources
+- **WHEN** two components load `"templates/card.html"` during the same server render pass
+- **THEN** `resources` SHALL contain a single entry for `"templates/card.html"`
+
+#### Scenario: [Contract] Previously generated page's resources do not leak
+
+- **WHEN** SSG generates page A loading `documents/a.md` and then page B loading `documents/b.md`
+- **THEN** page B `resources` SHALL contain `"documents/b.md"` but NOT `"documents/a.md"` in the default used-transfer mode
+- **AND** page A `resources` SHALL contain `"documents/a.md"` only
+
+### Requirement: SSG SHALL support an opt-in full text-resource transfer mode [REQ-HYDRATE-018]
+
+- **Boundary**: `contract`
+
+SSG SHALL support an opt-in `all-text` transfer mode embedding every allow-listed text resource (`.md`, `.markdown`, `.txt`, `.json`, `.csv`, `.yaml`, `.yml`, `.toml`, `.svg`, `.html`, `.xml`) in every page and excluding binary resources, with the default `used` mode embedding only resources loaded by that page. An oversize resource SHALL still be embedded and a warning SHALL be issued.
+
+#### Scenario: [Contract] Full text-resource transfer enabled
+
+- **WHEN** SSG runs with `all-text` mode enabled and the allow-list contains `documents/a.md` through `documents/z.md`
+- **THEN** every generated page payload SHALL contain all of those markdown resources
 - **AND** the output SHALL be identical regardless of route generation order
 
-#### Scenario: Navigation issues no resource fetch in full-transfer mode
-- **WHEN** a user lands on any generated page of a site built with the full text-resource transfer mode
-- **AND** navigates client-side to another page whose component loads an allow-listed text resource
+#### Scenario: [Contract] Navigation issues no resource fetch in full-transfer mode
+
+- **WHEN** a user lands on a generated page built with `all-text` mode
+- **AND** navigates client-side to a page whose component loads an allow-listed text resource
 - **THEN** the resource SHALL resolve from the transferred payload or browser cache
 - **AND** no request to the resource endpoint SHALL be issued
 
-#### Scenario: Binary resources are excluded from full transfer
-- **WHEN** the resource allow-list contains `assets/logo.png`
-- **AND** the full text-resource transfer mode is enabled
+#### Scenario: [Contract] Binary resources are excluded from full transfer
+
+- **WHEN** the allow-list contains `assets/logo.png` and `all-text` mode is enabled
 - **THEN** generated payloads SHALL NOT contain `assets/logo.png`
 
-### Requirement: Payload compression shall apply to the resources field
+### Requirement: Payload compression shall apply to the resources field [REQ-HYDRATE-019]
 
-The existing `compression_threshold` mechanism (gzip envelope triggered above the size threshold, via the `__webcompy_compressed__` flag) SHALL apply to v3 payloads including the new `resources` field. No special-case compression logic SHALL be added for `resources` specifically.
+- **Boundary**: `contract`
 
-#### Scenario: Large resources trigger compression
+Payload compression SHALL apply uniformly to the whole version 3 payload, including `resources`, when its size exceeds the configured threshold. No resource-specific compression path SHALL exist.
+
+#### Scenario: [Contract] Large resources trigger compression
+
 - **WHEN** the unencoded payload size exceeds the configured `compression_threshold`
-- **THEN** the serialized output SHALL be gzipped and base64-encoded with the `__webcompy_compressed__` envelope
-- **AND** the `resources` field SHALL be included in the gzipped output
-
-## Limitations
-
-Only `Signal`, `ReactiveList`, and `ReactiveDict` values created via the `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` composables are transferred. Signals created outside these composables (e.g., `count = Signal(0)` directly, or `use_async_result` internal state) are NOT captured for transfer. The composables register created signals in `Context._transferable_signals`, which `Component.__setup()` merges into `__signal_members__` for collection by `collect_transfer_data()`.
-
-Restored values bypass `set_value()` so downstream reactive notifications do not fire — the transferred values represent a coherent SSR snapshot that is rebuilt deterministically on the browser.
+- **THEN** the serialized output SHALL be zlib-compressed and base64-encoded in the `__webcompy_compressed__` envelope
+- **AND** decompressing the output SHALL yield JSON containing the `resources` field

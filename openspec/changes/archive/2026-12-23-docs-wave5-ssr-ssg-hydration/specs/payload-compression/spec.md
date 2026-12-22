@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement: serialize_payload shall support optional gzip compression [REQ-COMPRESS-001]
+### Requirement: serialize_payload shall support optional zlib compression [REQ-COMPRESS-001]
 
 - **Boundary**: `contract`
 

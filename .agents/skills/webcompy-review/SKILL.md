@@ -86,23 +86,23 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Async Signal Callback Execution** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **No Bare Asyncio Scheduling** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`, `async-scheduler-invariants/spec.md`
 - **Async Dynamic Element Refresh** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
-- **Hydration Guard** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `hydration-data-transfer/spec.md`
+- **Hydration Guard** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`
 - **Node Cache Strict is-None Check** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **DI Scope Rules** — `di-injection/spec.md`, `render-context-invariants/spec.md`
-- **Hydration** — `hydration-data-transfer/spec.md`
+- **Hydration** — `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`
 - **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `teleport/spec.md`, `teleport-testing/spec.md`
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
 - **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
 - **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `template-engine-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
-- **Transfer Codec** — `transfer-codec/spec.md`
+- **Transfer Codec** — `transfer-codec/spec.md`, `transfer-codec-testing/spec.md`
 - **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-api-client/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`
 - **RPC Contract Binding** — `rpc-contracts/spec.md`, `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`
 - **RPC WebSocket Rejoin & Cursor Integrity** — `rpc-websocket/spec.md`, `json-rpc/spec.md`
 - **Signal Value Transfer** — `signal-value-transfer/spec.md`, `signal-value-transfer-testing/spec.md`
-- **Payload Compression** — `payload-compression/spec.md`
+- **Payload Compression** — `payload-compression/spec.md`, `payload-compression-testing/spec.md`
 - **ResourcePort** — `resource-port/spec.md`, `resource-port-testing/spec.md`
 - **RouterView** — `router/spec.md`
 - **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-hooks-testing/spec.md`, `router-testing/spec.md`
@@ -141,7 +141,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
 - **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `browser-api-testing/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
-- **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `web-workers-testing/spec.md`, `transfer-codec/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`, `rpc-contracts/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `pwa/spec.md`
+- **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `web-workers-testing/spec.md`, `transfer-codec/spec.md`, `transfer-codec-testing/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`, `rpc-contracts/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `pwa/spec.md`
 - **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `app-config/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
 - **External Worker Package Isolation & Static AST Validation** — `app-config/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `app-config/spec.md`
@@ -153,10 +153,10 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Release Intent Gate** — `release-process-invariants/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
-- **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
+- **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
 - **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md`
 - **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`
-- **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `ssg-via-ssr/spec.md`
+- **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `ssg-via-ssr/spec.md`, `ssg-via-ssr-testing/spec.md`
 
 UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture-invariants/spec.md` and `theme-system/spec.md`, `theme-system-testing/spec.md`.
 
