@@ -6,255 +6,303 @@ Server-Sent Events (SSE) let a server push messages to the browser over a long-l
 
 ## Requirements
 
-### Requirement: use_event_source shall return a connection handle that is an async iterator of SSEvent
+### Requirement: use_event_source shall return a connection handle that is an async iterator of SSEvent [REQ-SSE-001]
 
-The framework SHALL provide `use_event_source(url, *, events=("message",), max_queue=None)` importable from `webcompy` and `webcompy.realtime`, returning a connection-handle object that:
+- **Boundary**: `api`
 
-- is itself an `AsyncIterator[SSEvent]`, so `async for ev in handle:` yields every received event in arrival order (occurrence semantics: duplicates are preserved, no equality suppression);
-- exposes `.state: Signal[ConnectionState]` where `ConnectionState` is an enum with at least `CONNECTING`, `OPEN`, and `CLOSED` members; the state signal follows normal cell semantics;
-- exposes `.close() -> None`.
+`use_event_source` SHALL be importable from `webcompy` and `webcompy.realtime` and SHALL return a handle that is an `AsyncIterator[SSEvent]`, preserves duplicates in arrival order, exposes `state` as a `Signal[ConnectionState]` (`CONNECTING`/`OPEN`/`RECONNECTING`/`CLOSED`), and exposes `close()`. It SHALL NOT register a hydration-transfer entry.
 
-The iterator surface is the primary API; users who need cell semantics SHALL bridge explicitly via `signal-stream` utilities (`to_signal`, `to_reactive_list`). The handle SHALL NOT register any hydration-transfer entry.
+#### Scenario: [API] Iterating received events
 
-#### Scenario: Iterating received events
 - **WHEN** a component calls `es = use_event_source("/events")` and the server sends two identical `message` events with data `"ping"`
-- **THEN** `async for ev in es:` SHALL yield both events (no deduplication)
+- **THEN** `async for ev in es:` SHALL yield both events
 - **AND** each yielded item SHALL be an `SSEvent`
 
-#### Scenario: State is a signal
+#### Scenario: [API] State is a signal
+
 - **WHEN** the underlying connection opens
 - **THEN** `es.state.value` SHALL become `ConnectionState.OPEN`
-- **AND** reactive consumers of `es.state` SHALL be notified
+- **AND** subscribers of `es.state` SHALL be notified
 
-#### Scenario: Import paths
+#### Scenario: [API] Import paths
+
 - **WHEN** a developer imports `use_event_source`
 - **THEN** it SHALL be importable from both `webcompy` and `webcompy.realtime`
 
-### Requirement: SSEvent shall carry event type, data, and last event id
+### Requirement: SSEvent shall carry event type, data, and last event id [REQ-SSE-002]
 
-`SSEvent` SHALL be a frozen dataclass with fields `event: str`, `data: str`, and `last_event_id: str`. The `events` parameter of `use_event_source` SHALL select which SSE event types are delivered; `("message",)` SHALL be the default. Events whose type is not in `events` SHALL NOT be delivered to the iterator.
+- **Boundary**: `api`
 
-#### Scenario: Default delivers message events
+`SSEvent` SHALL be a frozen dataclass with `event: str`, `data: str`, and `last_event_id: str` fields. The `events` argument SHALL select delivered event types, defaulting to `("message",)`; events outside that set SHALL NOT be delivered.
+
+#### Scenario: [API] Default delivers message events
+
 - **WHEN** `use_event_source("/events")` is called without `events`
 - **AND** the server sends a `message` event with data `"hello"` and id `"7"`
 - **THEN** the iterator SHALL yield `SSEvent(event="message", data="hello", last_event_id="7")`
 
-#### Scenario: Named event types are selectable
+#### Scenario: [API] Named event types are selectable
+
 - **WHEN** `use_event_source("/events", events=("status",))` is called
 - **AND** the server sends a `status` event and a `message` event
 - **THEN** only the `status` event SHALL be delivered
 
-### Requirement: A shared connection registry shall multiplex subscribers per app DI scope
+### Requirement: A shared connection registry shall multiplex subscribers per app DI scope [REQ-SSE-003]
 
-The framework SHALL maintain a connection registry scoped to the app DI scope (never module-global), keyed by `(transport, key_component)`, where the SSE transport's key component is the URL for GET connections and `(url, method, body, normalized headers)` for non-GET connections. Header normalization SHALL lower-case header names so equivalent headers spelled differently key identically, and SHALL treat `None` and `{}` as equivalent. For a given key:
+- **Boundary**: `contract`
 
-- the first subscriber SHALL open one underlying connection through the transport;
-- subsequent `use_event_source` calls with the same key SHALL attach to the same underlying connection without opening another. For `EventSource` (GET) connections, provided they request no event types beyond those already registered; fetch-based (non-GET) connections SHALL filter per subscriber and SHALL never reopen for event-type changes;
-- when a subsequent GET subscriber requests event types not covered by the existing `EventSource` connection, the registry SHALL close the existing underlying connection and open a new one with the union of all currently requested event types; subscribers of the same URL then share the reopened connection;
-- each subscriber SHALL receive its own FIFO queue, and the transport callback SHALL enqueue every event into every live subscriber queue, so a slow consumer SHALL NOT block or starve other subscribers;
-- the registry SHALL reference-count subscribers: the underlying connection SHALL be closed when and only when the last subscriber detaches.
+A per-app-DI-scope registry SHALL be keyed by `(transport, url)` (GET) or `(transport, (url, method, body, headers))` (non-GET), header names lower-cased; `None` headers equal `{}`. The first subscriber SHALL open one connection; later subscribers SHALL share it, GET reopening once with the union on new types and fetch never reopening, closing only at last detach.
 
-The registry and its keying SHALL be transport-agnostic so that additional realtime transports can reuse it without modifying this capability's requirements.
+#### Scenario: [Contract] Two consumers share one connection
 
-#### Scenario: Two consumers share one connection
 - **WHEN** two components call `use_event_source("/events")` within the same app DI scope
 - **THEN** exactly one underlying `EventSource` connection SHALL be opened
 - **AND** both iterators SHALL receive every event independently
 
-#### Scenario: Last detach closes the connection
-- **WHEN** two subscribers share a connection and both call `.close()`
-- **THEN** the underlying connection SHALL be closed after the second `.close()`
-- **AND** it SHALL remain open after only the first `.close()`
+#### Scenario: [Contract] Last detach closes the connection
 
-#### Scenario: Different URLs do not share
+- **WHEN** two subscribers share a connection and both call `.close()`
+- **THEN** the underlying connection SHALL remain open after the first `.close()`
+- **AND** it SHALL be closed after the second `.close()`
+
+#### Scenario: [Contract] Different URLs do not share
+
 - **WHEN** `use_event_source("/a")` and `use_event_source("/b")` are called
 - **THEN** two separate underlying connections SHALL be opened
 
-#### Scenario: New event types reopen the shared connection with the union
+#### Scenario: [Contract] New event types reopen the shared connection with the union
+
 - **WHEN** subscriber A calls `use_event_source("/events", events=("message",))` and subscriber B then calls `use_event_source("/events", events=("status",))` within the same app DI scope
 - **THEN** the first call SHALL open one underlying connection
 - **AND** the second call SHALL close that connection and open a new one whose listeners cover both `message` and `status`
 - **AND** both subscribers SHALL receive only the event types they requested
 
-#### Scenario: Non-GET connections with different bodies do not share
+#### Scenario: [Contract] Non-GET connections with different bodies do not share
+
 - **WHEN** `use_event_source("/query", method="POST", body="a")` and `use_event_source("/query", method="POST", body="b")` are called within the same app DI scope
 - **THEN** two separate underlying fetch connections SHALL be opened
 
-#### Scenario: Identical non-GET requests share
+#### Scenario: [Contract] Identical non-GET requests share
+
 - **WHEN** two components call `use_event_source("/query", method="POST", body="a")` within the same app DI scope
 - **THEN** exactly one underlying fetch connection SHALL be opened
 
-#### Scenario: Non-GET connections with different headers do not share
+#### Scenario: [Contract] Non-GET connections with different headers do not share
+
 - **WHEN** `use_event_source("/query", method="POST", body="a", headers={"Authorization": "x"})` and `use_event_source("/query", method="POST", body="a", headers={"Authorization": "y"})` are called within the same app DI scope
 - **THEN** two separate underlying fetch connections SHALL be opened
 
-#### Scenario: Non-GET connections with equivalent headers share
+#### Scenario: [Contract] Non-GET connections with equivalent headers share
+
 - **WHEN** `use_event_source("/query", method="POST", body="a", headers={"Content-Type": "application/json"})` and `use_event_source("/query", method="POST", body="a", headers={"content-type": "application/json"})` are called within the same app DI scope
 - **THEN** exactly one underlying fetch connection SHALL be opened
 
-### Requirement: Subscriber queues shall be unbounded by default with opt-in drop-oldest capping
+### Requirement: Subscriber queues shall be unbounded by default with opt-in drop-oldest capping [REQ-SSE-004]
 
-Each subscriber queue SHALL be unbounded by default. When `max_queue` is an `int`, the subscriber's queue SHALL keep only the newest `max_queue` events (drop-oldest, `collections.deque(maxlen=N)` semantics). Capping SHALL be per subscriber: one capped subscriber SHALL NOT affect other subscribers of the same connection.
+- **Boundary**: `api`
 
-#### Scenario: Unbounded default preserves every event
-- **WHEN** a subscriber consumes slowly and 100 events arrive before the first `__anext__`
+Each subscriber queue SHALL be unbounded when `max_queue` is `None`. When `max_queue` is an `int`, that subscriber's queue SHALL retain only the newest `max_queue` events, dropping oldest first; capping SHALL NOT affect other subscribers.
+
+#### Scenario: [API] Unbounded default preserves every event
+
+- **WHEN** a subscriber consumes slowly and 100 events arrive before first consumption
 - **THEN** all 100 events SHALL be delivered in order
 
-#### Scenario: max_queue drops oldest
+#### Scenario: [API] max_queue drops oldest
+
 - **WHEN** `use_event_source("/events", max_queue=2)` is used and three events arrive before consumption
 - **THEN** the iterator SHALL yield only the second and third events
 
-### Requirement: close() shall detach only the caller's own subscription
+### Requirement: close() shall detach only the caller's own subscription [REQ-SSE-005]
 
-Calling `.close()` on a connection handle SHALL remove the caller's subscriber queue and decrement the registry reference count, and SHALL NOT close the underlying connection while other subscribers remain. After `.close()`, the caller's iterator SHALL finish (raise `StopAsyncIteration` on the next `__anext__`). `.close()` SHALL be idempotent.
+- **Boundary**: `api`
 
-#### Scenario: Close detaches self only
+`close()` SHALL detach only the caller's subscription, leaving the underlying connection open while other subscribers remain. The caller's iterator SHALL then finish, and repeated `close()` calls SHALL NOT raise.
+
+#### Scenario: [API] Close detaches self only
+
 - **WHEN** subscribers A and B share a connection and A calls `.close()`
 - **THEN** A's iterator SHALL finish
 - **AND** B SHALL keep receiving events
 - **AND** the underlying connection SHALL remain open
 
-#### Scenario: Close is idempotent
+#### Scenario: [API] Close is idempotent
+
 - **WHEN** `.close()` is called twice on the same handle
 - **THEN** no exception SHALL be raised
 
-### Requirement: Absence of an app DI scope shall degrade to a private connection with a warning
+### Requirement: Absence of an app DI scope shall degrade to a private connection with a warning [REQ-SSE-006]
 
-When `use_event_source` is called and no app DI scope is available, the composable SHALL emit a `UserWarning` and SHALL create a dedicated, non-shared connection for that call instead of using the registry. The returned handle SHALL otherwise behave identically (iterator, `.state`, `.close()`), except that `.close()` closes the private connection directly.
+- **Boundary**: `api`
 
-#### Scenario: Standalone usage warns and still works
+When no app DI scope is available, `use_event_source` SHALL emit a `UserWarning`. With a resolvable non-noop port it SHALL open a dedicated non-shared connection behaving identically otherwise, whose `close()` closes that private connection directly; without a resolvable port it SHALL return an empty handle with `state` equal to `CLOSED` and open no connection.
+
+#### Scenario: [API] Standalone usage warns and still works
+
 - **WHEN** `use_event_source("/events")` is called outside any app DI scope
 - **THEN** a `UserWarning` SHALL be emitted
 - **AND** a working connection handle SHALL be returned
 - **AND** a second such call SHALL open a second, independent connection
 
-#### Scenario: No port and no scope returns an empty closed handle
-- **WHEN** `use_event_source("/events")` is called in an environment where neither an `EventSourcePort` nor an app DI scope is resolvable
+#### Scenario: [API] No port and no scope returns an empty closed handle
+
+- **WHEN** `use_event_source("/events")` is called where neither an `EventSourcePort` nor an app DI scope is resolvable
 - **THEN** a `UserWarning` SHALL be emitted
-- **AND** a handle with an immediately-finished empty iterator and `state == ConnectionState.CLOSED` SHALL be returned
+- **AND** a handle with an immediately-finished empty iterator and `state` equal to `ConnectionState.CLOSED` SHALL be returned
 - **AND** no connection SHALL be opened
 
-### Requirement: URLs shall be passed through to the browser-native EventSource without base_url prefixing
+### Requirement: URLs shall be passed through to the browser-native EventSource without base_url prefixing [REQ-SSE-007]
 
-On the browser, the given URL (absolute or relative) SHALL be handed to the native `EventSource` constructor unchanged; the browser SHALL resolve relative URLs against the document URL. The composable SHALL NOT prepend `AppConfig.base_url` or otherwise rewrite the URL.
+- **Boundary**: `contract`
 
-#### Scenario: Relative URL resolves against the document
+`use_event_source` SHALL pass the URL unchanged to the EventSource port and SHALL NOT prepend `AppConfig.base_url`. The browser port SHALL pass a relative URL unchanged to the native `EventSource` constructor in the main context and SHALL resolve it against the worker location in a worker context.
+
+#### Scenario: [Contract] Relative URL resolves against the document
+
 - **WHEN** `use_event_source("/events")` is called on a page served at `/app/`
 - **THEN** the native `EventSource` SHALL be constructed with the string `"/events"` unchanged
 
-### Requirement: SSR shall return an empty finished handle with a warning and no hydration transfer
+### Requirement: SSR shall return an empty finished handle with a warning and no hydration transfer [REQ-SSE-008]
 
-During SSR/SSG (no browser environment), `use_event_source` SHALL NOT access browser APIs: it SHALL return a handle whose iterator finishes immediately, whose `.state` is `ConnectionState.CLOSED`, and SHALL emit a warning. The handle, its state, and any received events SHALL NOT be collected into the hydration transfer payload. The SSR degradation SHALL apply when no `EventSourcePort` resolves or when the resolved port is the server no-op implementation; a non-noop port resolved outside the browser (e.g., a testing fake) SHALL open a connection through that port instead of degrading.
+- **Boundary**: `contract`
 
-#### Scenario: SSG produces no connection
+Outside a live client, when no applicable port resolves or the resolved port is no-op, `use_event_source` SHALL emit a warning, SHALL NOT open a connection, and SHALL return a handle whose iterator finishes immediately, whose `state` is `CLOSED`, with no hydration-transfer entry. A non-noop port resolved outside the browser SHALL open a connection through that port.
+
+#### Scenario: [Contract] SSG produces no connection
+
 - **WHEN** a page using `use_event_source` is statically generated
 - **THEN** no `EventSource` SHALL be constructed
-- **AND** the handle's iterator SHALL be empty and `.state.value` SHALL be `ConnectionState.CLOSED`
+- **AND** the handle's iterator SHALL be empty with `state` equal to `ConnectionState.CLOSED`
 - **AND** the hydration payload SHALL contain no entry for the handle
 
-#### Scenario: Non-noop port outside the browser is not SSR
-- **WHEN** `use_event_source` is called in a non-browser environment where a non-noop `EventSourcePort` (e.g., the `webcompy_testing` fake) resolves
+#### Scenario: [Contract] Non-noop port outside the browser is not SSR
+
+- **WHEN** `use_event_source` is called outside the browser where a non-noop `EventSourcePort` (a testing fake) resolves
 - **THEN** the composable SHALL NOT return the SSR empty handle
-- **AND** the composable SHALL open a connection through the resolved port
+- **AND** it SHALL open a connection through the resolved port
 
-### Requirement: Component-scoped subscriptions shall be detached on component destroy
+### Requirement: Component-scoped subscriptions shall be detached on component destroy [REQ-SSE-009]
 
-When `use_event_source` is called inside an active component setup context, the subscription SHALL be detached automatically on component destroy via `on_before_destroy` (chained with any existing hook). Abandoned iterators (e.g., `async for` exited via `break` without `aclose()`) SHALL be protected by `weakref.finalize`-based detachment so the registry reference count cannot leak.
+- **Boundary**: `api`
 
-#### Scenario: Component destroy detaches the subscription
+When `use_event_source` is called inside an active component setup, the subscription SHALL detach on component destroy through `on_before_destroy` cleanup chained with any existing hook. An abandoned handle that is garbage-collected SHALL also detach, so early iteration exit SHALL NOT leave the shared connection open.
+
+#### Scenario: [API] Component destroy detaches the subscription
+
 - **WHEN** a component using `use_event_source` is destroyed
 - **THEN** its subscriber queue SHALL be removed from the registry
 - **AND** if it was the last subscriber, the underlying connection SHALL be closed
-#### Scenario: Abandoned iterator does not leak the reference count
 
-- **WHEN** a consumer iterates with `async for` and exits via `break` without calling `.close()`, and the handle is garbage-collected
-- **THEN** the registry reference count SHALL be decremented as if `.close()` had been called
+#### Scenario: [API] Abandoned iterator does not leak the reference count
 
-### Requirement: use_event_source shall reject invalid events and max_queue arguments
+- **WHEN** a consumer exits an `async for` loop via `break` without calling `.close()` and the handle is garbage-collected
+- **THEN** the subscription SHALL be detached as if `.close()` had been called
 
-`use_event_source` SHALL validate its optional arguments before opening or resolving any connection. Passing `events` as a bare `str` SHALL raise `TypeError`; passing `events=()` SHALL raise `ValueError`; an `events` element that is not a non-empty `str` SHALL raise `TypeError`. `max_queue` SHALL be `None` or an `int` greater than or equal to 1; any other value SHALL raise `TypeError`, and an `int` less than 1 SHALL raise `ValueError`. Validation SHALL happen before any connection is opened: an invalid call SHALL NOT open an underlying connection, SHALL NOT resolve a port, and SHALL NOT emit a warning.
+### Requirement: use_event_source shall reject invalid events and max_queue arguments [REQ-SSE-010]
 
-#### Scenario: Bare string events is rejected
+- **Boundary**: `api`
+
+Validation SHALL precede port resolution, connection opening, and warnings. A bare-string `events`, or a non-string or empty element, SHALL raise `TypeError`; `events=()` SHALL raise `ValueError`. `max_queue` SHALL be `None` or an `int` excluding `bool`, of at least 1: other types SHALL raise `TypeError` and values below 1 SHALL raise `ValueError`.
+
+#### Scenario: [API] Bare string events is rejected
 
 - **WHEN** a developer calls `use_event_source("/events", events="message")`
 - **THEN** a `TypeError` SHALL be raised
 - **AND** no connection SHALL be opened
 
-#### Scenario: Empty events is rejected
+#### Scenario: [API] Empty events is rejected
 
 - **WHEN** a developer calls `use_event_source("/events", events=())`
 - **THEN** a `ValueError` SHALL be raised
 - **AND** no connection SHALL be opened
 
-#### Scenario: max_queue below the minimum is rejected
+#### Scenario: [API] max_queue below the minimum is rejected
 
-- **WHEN** a developer calls `use_event_source("/events", max_queue=0)` or `max_queue=-1`
-- **THEN** a `ValueError` SHALL be raised
+- **WHEN** a developer calls `use_event_source("/events", max_queue=0)`, `max_queue=-1`, `max_queue=True`, or `max_queue="5"`
+- **THEN** values below 1 SHALL raise `ValueError` and `bool` or string values SHALL raise `TypeError`
 - **AND** no connection SHALL be opened
 
-### Requirement: use_event_source shall support non-GET requests through a fetch-based transport
+### Requirement: use_event_source shall support non-GET requests through a fetch-based transport [REQ-SSE-011]
 
-`use_event_source` SHALL additionally accept `method: str = "GET"`, `body: str | None = None`, and `headers: dict[str, str] | None = None` keyword arguments. When `method` is `"GET"`, the composable SHALL behave exactly as before (browser-native `EventSource` transport). When `method` is any other non-empty string, the composable SHALL open a fetch-based SSE connection through the framework's streaming fetch capability, sending `body` as the request body and `headers` as request headers, and SHALL parse the response with the `sse-parser` codec, delivering events to subscribers as `SSEvent` instances with `last_event_id` taken from the parsed `id:` field. Passing `body` or `headers` together with `method="GET"` SHALL raise `ValueError`. Passing a `method` that is not a non-empty string SHALL raise `TypeError`. Validation SHALL happen before any connection is opened, before any port is resolved, and before any warning is emitted.
+- **Boundary**: `api`
 
-#### Scenario: POST request with a body is sent via fetch
+`method="GET"` SHALL use the EventSource transport; any other non-empty `method` SHALL open a fetch connection sending `body`/`headers`, parsing SSE into `SSEvent` items. Passing `body` or `headers` with GET SHALL raise `ValueError`; a non-string or empty `method` SHALL raise `TypeError`. Validation SHALL precede any connection, port resolution, or warning.
+
+#### Scenario: [API] POST request with a body is sent via fetch
+
 - **WHEN** `use_event_source("/query", method="POST", body='{"q":"x"}', headers={"Content-Type": "application/json"}, events=("result",))` is called in the browser
 - **THEN** a fetch-based connection SHALL be opened with `POST /query`, the given body and headers
 - **AND** `result` events from the SSE response SHALL be delivered as `SSEvent` items
 
-#### Scenario: GET with body is rejected
+#### Scenario: [API] GET with body is rejected
+
 - **WHEN** `use_event_source("/events", body="x")` is called
 - **THEN** a `ValueError` SHALL be raised
 - **AND** no connection SHALL be opened
 
-#### Scenario: GET path remains native EventSource
+#### Scenario: [API] GET path remains native EventSource
+
 - **WHEN** `use_event_source("/events")` is called in the browser
-- **THEN** the connection SHALL be opened through the native `EventSource` API exactly as before this change
+- **THEN** the connection SHALL be opened through the native `EventSource` API
 
-### Requirement: Fetch-based SSE connections shall reconnect with Last-Event-ID until explicitly closed
+### Requirement: Fetch-based SSE connections shall reconnect with Last-Event-ID until explicitly closed [REQ-SSE-012]
 
-A fetch-based connection SHALL expose state transitions `CONNECTING` → `OPEN` → `RECONNECTING` (on connection loss) → `OPEN`, and `CLOSED` only via explicit closure. When the fetch request fails to open, or the response status is not successful, or the response is not a `text/event-stream`-compatible body, or the body stream ends or errors, the connection SHALL enter `RECONNECTING` and SHALL retry after an exponential backoff delay (base 1 second, cap 30 seconds, uniform jitter factor in [0.5, 1.0], unlimited attempts). Reconnect attempts SHALL include a `Last-Event-ID` header carrying the most recent parsed event id once any id has been received. Only `.close()` (or the equivalent detachment/component-destroy paths) SHALL terminate the retry loop and set `CLOSED`.
+- **Boundary**: `contract`
 
-#### Scenario: Body stream end triggers reconnect, not close
-- **WHEN** a fetch-based connection's response body stream ends (server finished the response)
+A fetch-based connection SHALL expose `CONNECTING`, then `OPEN`, then `RECONNECTING` after any handshake or stream failure, retrying with exponential backoff (base 1 second, cap 30 seconds, jitter in [0.5, 1.0], unlimited attempts) and sending `Last-Event-ID` once an event id is received. Only explicit close SHALL terminate retries with `CLOSED`.
+
+#### Scenario: [Contract] Body stream end triggers reconnect, not close
+
+- **WHEN** a fetch-based connection's response body stream ends
 - **THEN** `state` SHALL become `RECONNECTING`
 - **AND** a new fetch request SHALL be issued after a backoff delay
 - **AND** `state` SHALL return to `OPEN` once that request's response starts streaming
 
-#### Scenario: Reconnect carries the last event id
+#### Scenario: [Contract] Reconnect carries the last event id
+
 - **WHEN** a fetch-based connection has received an event with id `"7"` and the stream then ends
 - **THEN** the reconnect request SHALL include the header `Last-Event-ID: 7`
 
-#### Scenario: Unsuccessful handshake enters the retry loop
+#### Scenario: [Contract] Unsuccessful handshake enters the retry loop
+
 - **WHEN** the initial fetch request of a fetch-based connection receives a `500` status
 - **THEN** `state` SHALL become `RECONNECTING` and retries SHALL be scheduled
 - **AND** the retry loop SHALL continue until the connection is closed
 
-#### Scenario: Close terminates the retry loop
+#### Scenario: [Contract] Close terminates the retry loop
+
 - **WHEN** `.close()` is called on a fetch-based connection handle while it is `RECONNECTING`
 - **THEN** no further fetch requests SHALL be issued
 - **AND** `state` SHALL be `CLOSED`
 
-### Requirement: Fetch-based SSE connections shall filter events per subscriber without reopening
+### Requirement: Fetch-based SSE connections shall filter events per subscriber without reopening [REQ-SSE-013]
 
-Fetch-based connections SHALL read the full event stream once per underlying connection and SHALL deliver each parsed event only to subscribers whose requested `events` set contains the event's type. Because filtering is per-subscriber, a new subscriber requesting additional event types SHALL NOT cause the underlying fetch-based connection to reopen. Per-subscriber queues (`max_queue` semantics), reference counting, `close()` detachment, component-destroy cleanup, abandoned-iterator finalization, SSR/SSG degradation (empty finished handle, `CLOSED`, warning, no hydration transfer), and non-noop-port-outside-browser behavior SHALL apply to fetch-based connections exactly as they apply to `EventSource` connections.
+- **Boundary**: `contract`
 
-#### Scenario: Event types are filtered per subscriber on a shared fetch connection
-- **WHEN** subscriber A uses `events=("a",)` and subscriber B uses `events=("b",)` on the same non-GET request
+Fetch-based connections SHALL read the stream once per underlying connection and deliver each event only to subscribers whose `events` set contains its type, so a subscriber requesting new types SHALL NOT reopen the connection. Queue, close, destroy, abandoned-handle, and SSR behavior SHALL match GET connections.
+
+#### Scenario: [Contract] Event types are filtered per subscriber on a shared fetch connection
+
+- **WHEN** subscriber A uses `events=("a",)` and subscriber B then uses `events=("b",)` on the same non-GET request
 - **THEN** one underlying fetch connection SHALL be opened
 - **AND** an event of type `a` SHALL be delivered only to A
 - **AND** an event of type `b` SHALL be delivered only to B
 - **AND** the connection SHALL NOT reopen when B attaches
 
-#### Scenario: SSR degradation applies to non-GET requests
+#### Scenario: [Contract] SSR degradation applies to non-GET requests
+
 - **WHEN** `use_event_source("/query", method="POST", body="{}")` is called during SSR/SSG
 - **THEN** a `UserWarning` SHALL be emitted
-- **AND** an immediately-finished empty handle with `state == ConnectionState.CLOSED` SHALL be returned
+- **AND** an immediately-finished empty handle with `state` equal to `ConnectionState.CLOSED` SHALL be returned
 - **AND** no fetch request SHALL be issued
 
-### Requirement: Non-GET URLs shall not be prefixed with base_url
+### Requirement: Non-GET URLs shall not be prefixed with base_url [REQ-SSE-014]
 
-For fetch-based connections, the given URL (absolute or relative) SHALL be passed to the streaming fetch capability unchanged; relative URLs SHALL resolve against the document URL. The composable SHALL NOT prepend `AppConfig.base_url` or otherwise rewrite the URL.
+- **Boundary**: `contract`
 
-#### Scenario: Relative POST URL resolves against the document
+For fetch-based connections, `use_event_source` SHALL pass the URL unchanged to the streaming fetch port and SHALL NOT prepend `AppConfig.base_url` or rewrite it; relative URLs SHALL resolve against the document URL in the main context.
+
+#### Scenario: [Contract] Relative POST URL resolves against the document
+
 - **WHEN** `use_event_source("/query", method="POST", body="{}")` is called on a page served at `/app/`
-- **THEN** the fetch request SHALL be issued for the string `"/query"` unchanged
+- **THEN** the fetch request SHALL be issued in the main context for the string `"/query"` unchanged

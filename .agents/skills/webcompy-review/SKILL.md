@@ -76,10 +76,10 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Element Signal Ownership** — `elements/spec.md`, `elements-testing/spec.md`, `reactive/spec.md`, `reactive-testing/spec.md`
 - **Event Handler Leaks** — `elements/spec.md`, `elements-testing/spec.md`
 - **Readonly Signal & Event Source Lifecycle** — `readonly-signal/spec.md`, `readonly-signal-testing/spec.md`
-- **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `websocket-composable/spec.md`, `sse-parser/spec.md`
+- **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `sse-composable-testing/spec.md`, `websocket-composable/spec.md`, `websocket-composable-testing/spec.md`, `sse-parser/spec.md`, `sse-parser-testing/spec.md`
 - **FetchPort Streaming Contract** — `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `fetch-middleware-testing/spec.md`, `rpc-middleware/spec.md`, `rpc-middleware-testing/spec.md`
-- **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
+- **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`, `typed-realtime-testing/spec.md`
 - **Error Handling** — `error-handling/spec.md`
 - **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-invariants/spec.md`, `async-rendering-testing/spec.md`
 - **Async Rendering Pipeline** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
@@ -97,7 +97,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
 - **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `template-engine-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
 - **Transfer Codec** — `transfer-codec/spec.md`, `transfer-codec-testing/spec.md`
-- **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-api-client/spec.md`
+- **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-response-testing/spec.md`, `typed-api-client/spec.md`, `typed-api-client-testing/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`, `json-rpc-testing/spec.md`
 - **RPC Contract Binding** — `rpc-contracts/spec.md`, `rpc-contracts-testing/spec.md`, `json-rpc/spec.md`, `json-rpc-testing/spec.md`, `rpc-websocket/spec.md`, `rpc-websocket-testing/spec.md`, `rpc-streaming/spec.md`, `rpc-streaming-testing/spec.md`
 - **RPC WebSocket Rejoin & Cursor Integrity** — `rpc-websocket/spec.md`, `rpc-websocket-testing/spec.md`, `json-rpc/spec.md`, `json-rpc-testing/spec.md`
