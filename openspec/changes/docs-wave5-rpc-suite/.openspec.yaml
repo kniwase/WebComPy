@@ -1,0 +1,5 @@
+schema: spec-driven
+created: '2026-12-22'
+x-wave: wave-5
+x-pr: PR 5-3
+skip_specs: true  # Temporary until specs/ deltas are authored in this Wave
