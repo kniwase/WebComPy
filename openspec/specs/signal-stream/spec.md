@@ -6,103 +6,114 @@ Provide bidirectional conversion between occurrence-based event streams and WebC
 
 ## Requirements
 
-### Requirement: to_signal shall bridge an iterable source into a Signal with a mandatory initial value
+### Requirement: to_signal shall bridge an iterable source into a Signal with a mandatory initial value [REQ-SIGSTR-001]
 
-`to_signal(source, initial)` SHALL accept an `AsyncIterable[T]` or a plain `Iterable[T]` and SHALL return a `StreamResult[T]` exposing `.value: Signal[T]` (initialized to `initial`), `.error: Signal[Exception | None]` (initialized to `None`), and `.finished: Signal[bool]` (initialized to `False`). The initial value is mandatory: there SHALL be no default, so the result type is always `Signal[T]` and the UI always has a renderable value before the first item arrives. A single pump task SHALL be scheduled eagerly at creation via the framework's async scheduling path (`aio_run`). As the source yields items, the pump SHALL assign each item to `.value`, making it visible through normal reactivity. Because `.value` is a Signal, the signal equality contract applies: an item equal to the current value SHALL NOT notify consumers (cell semantics, by design).
+- **Boundary**: `api`
 
-#### Scenario: Bridging an async generator into a signal
+`to_signal(source, initial)` SHALL accept an async or plain iterable and return a result whose value signal starts at the mandatory `initial`, whose error signal starts as `None`, and whose finished signal starts as `False`. Consumption SHALL start at creation, and each item SHALL be assigned to the value signal.
 
-- **WHEN** a component creates `result = to_signal(agen(), 0)` where `agen()` yields `1`, `2`, `3`
-- **THEN** `result.value.value` SHALL be `0` immediately after creation
-- **AND** as the pump consumes the source, `result.value.value` SHALL become `1`, then `2`, then `3`, with reactive consumers notified on each change
+#### Scenario: [API] Bridging an async generator into a signal
 
-#### Scenario: Equal consecutive items are not re-notified (cell semantics)
+- **WHEN** a component creates `to_signal` over a source yielding `1`, `2`, `3` with initial `0`
+- **THEN** the value signal SHALL be `0` immediately and SHALL become `1`, `2`, then `3` as items arrive
 
-- **WHEN** a bridged source yields two consecutive items that compare equal
-- **THEN** the second item SHALL be assigned but SHALL NOT trigger change notification, consistent with the signal equality contract
-- **AND** users needing every occurrence SHALL use `to_reactive_list` or `to_async_iter` instead
+#### Scenario: [API] Equal consecutive items are not re-notified
 
-#### Scenario: Source exhaustion marks finished
+- **WHEN** a source yields two consecutive equal items
+- **THEN** the second assignment SHALL NOT notify consumers
+- **AND** callers needing every occurrence SHALL use `to_reactive_list` or `to_async_iter`
 
-- **WHEN** the source iterable is exhausted without error
-- **THEN** `result.finished.value` SHALL become `True` and `result.error.value` SHALL remain `None`
+#### Scenario: [API] Source exhaustion marks finished
 
-#### Scenario: Plain sync iterable is accepted
+- **WHEN** the source is exhausted without error
+- **THEN** the finished signal SHALL be `True` and the error signal SHALL remain `None`
 
-- **WHEN** `to_signal([1, 2, 3], 0)` is called with a plain iterable
-- **THEN** the pump SHALL consume it item by item (yielding control between items so the event loop is not starved) and `.value` SHALL settle at `3` with `finished` becoming `True`
+#### Scenario: [API] Plain sync iterable is accepted
 
-### Requirement: to_signal shall surface pump errors via an AsyncResult-style error signal
+- **WHEN** `to_signal([1, 2, 3], 0)` consumes a plain iterable
+- **THEN** consumption SHALL yield control between items and the value signal SHALL settle at `3` with finished `True`
 
-When the pump raises an exception from the source, `to_signal` SHALL record it on `.error` and set `.finished` to `True`, and SHALL stop pumping. The exception SHALL NOT propagate into the render tree. Cancellation (via `aclose()` or component destroy) SHALL stop the pump silently without setting `.error`.
+### Requirement: to_signal shall surface pump errors via an AsyncResult-style error signal [REQ-SIGSTR-002]
 
-#### Scenario: Source raises mid-stream
+- **Boundary**: `api`
 
-- **WHEN** a bridged async generator yields `1` and then raises `ValueError("boom")`
-- **THEN** `result.value.value` SHALL be `1`, `result.error.value` SHALL be the `ValueError` instance, and `result.finished.value` SHALL be `True`
+When the source raises, `to_signal` SHALL store the exception on the error signal, set finished to `True`, and stop consuming without propagating the exception. Cancellation through `aclose()` or component destroy SHALL stop consumption without setting the error signal.
 
-#### Scenario: Cancellation is silent
+#### Scenario: [API] Source raises mid-stream
 
-- **WHEN** `result.aclose()` is called (or the owning component is destroyed) while the pump is waiting on the source
-- **THEN** the pump SHALL stop without setting `.error` and without raising into caller code
+- **WHEN** a source yields `1` and then raises `ValueError`
+- **THEN** the value signal SHALL be `1`, the error signal SHALL hold that exception, and finished SHALL be `True`
 
-### Requirement: to_reactive_list shall accumulate items with optional drop-oldest capping
+#### Scenario: [API] Cancellation stops without error
 
-`to_reactive_list(source, *, maxlen=None)` SHALL accept an `AsyncIterable[T]` or `Iterable[T]` and SHALL return a `StreamListResult[T]` exposing `.items: ReactiveList[T]`, `.error: Signal[Exception | None]`, and `.finished: Signal[bool]`. Every source item SHALL be appended to `.items` (occurrence semantics: duplicates are kept). When `maxlen` is an `int`, the list SHALL keep only the newest `maxlen` items by removing from the front (drop-oldest, `collections.deque(maxlen=N)` semantics). When `maxlen` is `None` (default), the list SHALL grow unbounded; this is deliberate and SHALL be documented with guidance to set `maxlen` for long-lived streams. Error, finished, scheduling, and cleanup behavior SHALL match `to_signal`.
+- **WHEN** `aclose()` is called while consumption is waiting on the source
+- **THEN** consumption SHALL stop, the error signal SHALL remain `None`, finished SHALL remain `False`, and no exception SHALL propagate
 
-#### Scenario: Accumulating a chat log
+### Requirement: to_reactive_list shall accumulate items with optional drop-oldest capping [REQ-SIGSTR-003]
 
-- **WHEN** a component creates `result = to_reactive_list(ws_messages)` and the source yields `"hi"`, `"hi"`, `"bye"`
-- **THEN** `list(result.items)` SHALL equal `["hi", "hi", "bye"]` (duplicate occurrence preserved)
+- **Boundary**: `api`
 
-#### Scenario: maxlen keeps the newest N items
+`to_reactive_list(source, maxlen=None)` SHALL accept an async or plain iterable and return a result whose items list appends every item in arrival order, preserving duplicates. With an integer `maxlen`, only the newest `maxlen` items SHALL be retained. Error, finished, and cancellation behavior SHALL match `to_signal`.
 
-- **WHEN** `to_reactive_list(source, maxlen=2)` consumes items `1`, `2`, `3`
-- **THEN** `list(result.items)` SHALL equal `[2, 3]`
+#### Scenario: [API] Accumulating a chat log
 
-### Requirement: to_async_iter shall bridge signal updates into an async iterator
+- **WHEN** a source yields `"hi"`, `"hi"`, `"bye"`
+- **THEN** the items list SHALL equal `["hi", "hi", "bye"]`
 
-`to_async_iter(sig, *, emit_initial=False, maxlen=None)` SHALL return an `AsyncIterator[T]` whose items correspond to *updates* of `sig` observed via `on_after_updating`. Updates are delivered in order, one queue item per update. Writes suppressed by the signal equality contract produce no item. When `emit_initial=True`, the signal's current value SHALL be enqueued once at subscription time before any subsequent update. The internal queue SHALL be unbounded by default; when `maxlen` is an `int` and the queue is full, the oldest queued item SHALL be dropped to make room (drop-oldest). Items produced before subscription SHALL NOT be replayed (other than the `emit_initial` current value). When the iterator is closed (`aclose()` / `async for` abandonment) or the owning component is destroyed, the signal subscription SHALL be removed via `consumer_destroy` so no further items are enqueued and no leak remains.
+#### Scenario: [API] maxlen keeps the newest items
 
-#### Scenario: Consuming signal updates with async for
+- **WHEN** `to_reactive_list(source, maxlen=2)` consumes `1`, `2`, `3`
+- **THEN** the items list SHALL equal `[2, 3]`
 
-- **WHEN** a consumer runs `async for v in to_async_iter(sig)` and `sig.value` is set to `1`, then `2`
-- **THEN** the loop body SHALL observe `1` and then `2`, in order
+### Requirement: to_async_iter shall bridge signal updates into an async iterator [REQ-SIGSTR-004]
 
-#### Scenario: Equal consecutive writes produce no item
+- **Boundary**: `api`
 
-- **WHEN** `sig.value` is set to the same value twice in a row
-- **THEN** the iterator SHALL yield at most one item for those writes (signal-level dedup applies upstream)
+`to_async_iter(sig, emit_initial=False, maxlen=None)` SHALL yield signal updates in order, one item per notified update, with subscription beginning at creation. With `emit_initial=True` the first item SHALL be the current value when iteration begins. With an integer `maxlen`, a full pending queue SHALL drop its oldest item.
 
-#### Scenario: emit_initial delivers the current value first
+#### Scenario: [API] Consuming signal updates with async for
 
-- **WHEN** `to_async_iter(sig, emit_initial=True)` is created while `sig.value == 5`
-- **THEN** the first awaited item SHALL be `5`
+- **WHEN** a consumer iterates `to_async_iter(sig)` while the signal is set to `1`, then `2`
+- **THEN** the consumer SHALL receive `1` and then `2`, in order
 
-#### Scenario: Slow consumer with maxlen drops oldest
+#### Scenario: [API] Equal consecutive writes produce no item
+
+- **WHEN** the signal is set to the same value twice in a row
+- **THEN** the iterator SHALL yield at most one item for those writes
+
+#### Scenario: [API] emit_initial delivers the current value first
+
+- **WHEN** `to_async_iter(sig, emit_initial=True)` is iterated while the signal value is `5`
+- **THEN** the first item SHALL be `5`
+
+#### Scenario: [API] Slow consumer with maxlen drops oldest
 
 - **WHEN** `to_async_iter(sig, maxlen=2)` buffers updates `1`, `2`, `3` before the consumer awaits
-- **THEN** the consumer SHALL receive `2` and then `3` (oldest dropped)
+- **THEN** the consumer SHALL receive `2` and then `3`
 
-### Requirement: Bridges created in component setup shall be torn down on component destroy
+### Requirement: Bridges created in component setup shall be torn down on component destroy [REQ-SIGSTR-005]
 
-When any of the three utilities is called during component setup (active component context present), the bridge SHALL register cleanup on the component's `on_before_destroy` lifecycle — chaining with any existing hook as established by the storage composables — so the pump task is cancelled and/or the signal subscription is destroyed automatically. When called outside component setup, the caller SHALL be responsible for calling `aclose()` on the returned object (or iterator). No module-level registries SHALL be introduced (No-New-Globals invariant).
+- **Boundary**: `contract`
 
-#### Scenario: Component destroy cancels the bridge
+A bridge created during component setup SHALL register teardown on the component destroy lifecycle, cancelling consumption or removing the subscription. A bridge created outside setup SHALL remain active until `aclose()` is called, and no module-level registry SHALL retain it.
 
-- **WHEN** a component creates a bridge in setup and is later destroyed
-- **THEN** the pump task SHALL be cancelled (or the subscription removed) and no further updates SHALL be delivered
+#### Scenario: [Contract] Component destroy cancels the bridge
 
-#### Scenario: Standalone usage requires explicit aclose
+- **WHEN** a bridge is created in setup and the component is destroyed
+- **THEN** the bridge teardown SHALL run and no further updates SHALL be delivered
 
-- **WHEN** a bridge is created outside any component context and the source is infinite
+#### Scenario: [Contract] Standalone usage requires explicit aclose
+
+- **WHEN** a bridge is created outside any component context over an infinite source
 - **THEN** the bridge SHALL remain active until `aclose()` is called
 
-### Requirement: Bridged results shall not participate in hydration transfer
+### Requirement: Bridged results shall not participate in hydration transfer [REQ-SIGSTR-006]
 
-Signals and lists produced by these utilities are derived client-side views and SHALL NOT be collected for hydration transfer (same rule as `Computed`). During server-side rendering, `to_signal`/`to_reactive_list` with finite sources MAY be pumped by the render context's scheduler, but their results SHALL NOT be serialized into the hydration payload.
+- **Boundary**: `contract`
 
-#### Scenario: SSG output contains no bridged state
+Signals and lists produced by these bridges are client-side derived views and SHALL NOT be collected into the hydration transfer payload during server-side rendering or static generation.
+
+#### Scenario: [Contract] SSG output contains no bridged state
 
 - **WHEN** a page using `to_signal` is statically generated
-- **THEN** the hydration payload SHALL NOT contain the bridged signal's value as transferable state
+- **THEN** the hydration payload SHALL NOT contain the bridged value as transferable state

@@ -72,10 +72,10 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Dual Environment** — `architecture-invariants/spec.md`
 - **No New Globals** — `architecture-invariants/spec.md`, `di-injection/spec.md`
 - **RenderContext Isolation** — `render-context/spec.md`, `render-context-invariants/spec.md`
-- **Reactive Contracts** — `reactive/spec.md`, `effect/spec.md`
-- **Element Signal Ownership** — `elements/spec.md`, `elements-testing/spec.md`, `reactive/spec.md`
+- **Reactive Contracts** — `reactive/spec.md`, `reactive-testing/spec.md`, `reactive-invariants/spec.md`, `effect/spec.md`, `effect-testing/spec.md`
+- **Element Signal Ownership** — `elements/spec.md`, `elements-testing/spec.md`, `reactive/spec.md`, `reactive-testing/spec.md`
 - **Event Handler Leaks** — `elements/spec.md`, `elements-testing/spec.md`
-- **Readonly Signal & Event Source Lifecycle** — `readonly-signal/spec.md`
+- **Readonly Signal & Event Source Lifecycle** — `readonly-signal/spec.md`, `readonly-signal-testing/spec.md`
 - **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `websocket-composable/spec.md`, `sse-parser/spec.md`
 - **FetchPort Streaming Contract** — `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
@@ -101,7 +101,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`
 - **RPC Contract Binding** — `rpc-contracts/spec.md`, `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`
 - **RPC WebSocket Rejoin & Cursor Integrity** — `rpc-websocket/spec.md`, `json-rpc/spec.md`
-- **Signal Value Transfer** — `signal-value-transfer/spec.md`
+- **Signal Value Transfer** — `signal-value-transfer/spec.md`, `signal-value-transfer-testing/spec.md`
 - **Payload Compression** — `payload-compression/spec.md`
 - **ResourcePort** — `resource-port/spec.md`, `resource-port-testing/spec.md`
 - **RouterView** — `router/spec.md`

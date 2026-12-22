@@ -10,180 +10,164 @@ This capability extends the hydration data transfer to include `Signal`, `Reacti
 
 ## Requirements
 
-### Requirement: Signal values shall be collected from __signal_members__ during SSR
+### Requirement: Signal values shall be collected during SSR [REQ-SIGXFER-001]
 
-During SSR/SSG, after the render tree completes and `await_pending()` finishes, the framework SHALL traverse the component tree and collect Signal values from each `Component`'s `__signal_members__` registry. For each `(attr_name, signal)` pair, the Signal's `_value` SHALL be encoded via `encode()` from `webcompy.hydration._codec` and stored in the payload as `signals[transfer_id][attr_name] = encoded_value`, where `transfer_id` is the component's per-instance transfer identity (see "Per-instance transfer identity"). Only `Signal`, `ReactiveList`, and `ReactiveDict` instances (subclasses of `SignalBase`) SHALL be collected.
+- **Boundary**: `contract`
 
-The `__signal_members__` registry SHALL be populated by the `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` composables via `Context._transferable_signals` during component setup. The `Component.__setup()` method SHALL merge `context._transferable_signals` into `self.__signal_members__` after the setup function returns. For async components, the merge SHALL also occur after the async body resolves in `_render()`.
+After the rendered tree completes on the server, collection SHALL place each transfer-registered `Signal`, `ReactiveList`, and `ReactiveDict` value in the hydration payload under that component instance's transfer id and signal key. Computed values SHALL NOT be collected. Encoding to the `__webcompy_`-tagged JSON form SHALL occur during payload serialization.
 
-Two instances of the same component in one rendered tree SHALL produce two distinct payload entries; collection SHALL NOT overwrite one instance's values with another's.
+#### Scenario: [Contract] Collecting a Signal value created via use_state()
 
-#### Scenario: Collecting Signal values created via use_state() composable
-- **WHEN** `collect_transfer_data(root)` traverses a `Component` whose setup called `count = use_state(lambda: 5)`
-- **THEN** the payload's `signals` section SHALL contain `{transfer_id: {"<auto-key>": 5}}` for that instance's transfer id
+- **WHEN** SSR renders a component whose setup called `count = use_state(lambda: 5)` with no explicit key
+- **THEN** the payload `signals` section SHALL contain `{transfer_id: {"<auto-key>": 5}}` for that instance
 
-#### Scenario: Collecting Signal values with explicit key
+#### Scenario: [Contract] Collecting a Signal value with an explicit key
+
 - **WHEN** a component setup called `count = use_state("count", lambda: 5)`
-- **THEN** the payload's `signals` section SHALL contain `{transfer_id: {"count": 5}}`
+- **THEN** the payload `signals` section SHALL contain `{transfer_id: {"count": 5}}`
 
-#### Scenario: Collecting ReactiveList values created via use_reactive_list()
+#### Scenario: [Contract] Collecting a ReactiveList value created via use_reactive_list()
+
 - **WHEN** a component setup called `items = use_reactive_list(lambda: [1, 2, 3])`
-- **THEN** the payload's `signals` section SHALL include `{transfer_id: {"<key>": [1, 2, 3]}}`
+- **THEN** the payload `signals` section SHALL include `{transfer_id: {"<key>": [1, 2, 3]}}`
 
-#### Scenario: Collecting ReactiveDict values created via use_reactive_dict()
+#### Scenario: [Contract] Collecting a ReactiveDict value created via use_reactive_dict()
+
 - **WHEN** a component setup called `settings = use_reactive_dict(lambda: {"theme": "dark"})`
-- **THEN** the payload's `signals` section SHALL include `{transfer_id: {"<key>": {"theme": "dark"}}}`
+- **THEN** the payload `signals` section SHALL include `{transfer_id: {"<key>": {"theme": "dark"}}}`
 
-#### Scenario: Collecting Computed cached values
-- **WHEN** a component setup called `doubled = use_computed(lambda: count.value * 2)` where `count` was set to `5`
-- **AND** the Computed has been evaluated during render (cached value is 10)
-- **THEN** the payload's `signals` section SHALL NOT include the computed value (only transfer sources, not derivations)
+#### Scenario: [Contract] Computed cached values are not collected
 
-#### Scenario: Non-serializable Signal value is dropped with warning
-- **WHEN** a Signal holds a value that the codec cannot encode (e.g., a file handle)
-- **AND** `collect_transfer_data(root)` processes it
-- **THEN** the Signal SHALL be excluded from the payload
+- **WHEN** a component setup called `doubled = use_computed(lambda: count.value * 2)` where `count` is `5` and the computed value `10` was evaluated during render
+- **THEN** the payload `signals` section SHALL NOT include the computed entry
+
+#### Scenario: [Contract] Non-serializable Signal value is dropped with a warning
+
+- **WHEN** a Signal holds a value that transfer encoding cannot encode, such as a file handle, and payload serialization processes it
+- **THEN** the Signal SHALL be excluded from the serialized payload
 - **AND** a warning SHALL be logged
 
-#### Scenario: Component with no composable calls
-- **WHEN** a `Component` has no `use_state()`, `use_reactive_list()`, or `use_reactive_dict()` calls in its setup
-- **THEN** the payload's `signals` section SHALL contain an empty dict `{}` for that component's transfer id (or omit it entirely)
+#### Scenario: [Contract] Component with no composable calls has no payload entry
 
-#### Scenario: Two instances of the same component are collected independently
-- **WHEN** one rendered tree contains two instances of a component whose setup called `use_state("count", ...)`
-- **THEN** the payload's `signals` section SHALL contain two entries with distinct transfer ids
-- **AND** each entry SHALL hold its own instance's value
+- **WHEN** a component has no `use_state()`, `use_reactive_list()`, or `use_reactive_dict()` calls in its setup
+- **THEN** the payload `signals` section SHALL NOT contain an entry for that component's transfer id
 
-### Requirement: Signal values shall be restored on the browser after component setup
+#### Scenario: [Contract] Two instances of the same component are collected independently
 
-During the initial browser hydration window, the `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` composables SHALL check `HYDRATION_SIGNAL_DATA_KEY` (via `inject()`) during component setup, before the factory is invoked. For each composable call:
+- **WHEN** one rendered tree contains two instances of a component whose setup called `use_state("count", ...)` with values `1` and `2`
+- **THEN** the payload `signals` section SHALL contain two entries with distinct transfer ids, each holding its own instance's value
 
-1. The framework SHALL compute the component's per-instance transfer id (see "Per-instance transfer identity").
-2. If `payload[transfer_id][key]` exists, the factory SHALL be **skipped** and the signal SHALL be created directly with the restored value: `Signal(restored_value)` (or `ReactiveList(restored_value)` / `ReactiveDict(restored_value)` for collection composables).
-3. If the key is not found (server-side, client-side navigation, or non-transferable context), the factory SHALL run: `Signal(factory())` (or corresponding constructor for collection types).
-4. The restored value SHALL be an **independent copy** of the payload value: mutating the restored `Signal` / `ReactiveList` / `ReactiveDict` value SHALL NOT mutate the hydration payload, and each restore from the same payload entry SHALL yield the original value.
+### Requirement: Signal values shall be restored on the browser after component setup [REQ-SIGXFER-002]
 
-Restoration SHALL only occur while the initial hydration window is open. The hydration window opens before the initial render pass creates or hydrates the component tree and closes when the initial render pass (including the render-task drain that gates the hydration reveal) completes, whether it succeeds or fails. Component setups that run after the window has closed — including client-side navigations and dynamically created components — SHALL NOT consult the transfer payload: the factory SHALL run even if the payload contains a matching entry.
+- **Boundary**: `contract`
 
-The restored value SHALL be the post-codec-decode Python object (deserialize_payload already applies `decode()`). No additional decoding is needed in composables.
+During the initial hydration window only, a transfer composable call SHALL restore the payload value for the component instance's transfer id and signal key without invoking its factory, yielding an independent copy. Outside that window, on the server, or when no matching entry exists, the factory SHALL run.
 
-The `_restore_signals()` method SHALL be **removed** from `Component._render()`. Restoration is fully handled by the factory-skip mechanism during setup.
+#### Scenario: [Contract] Factory skip eliminates the flash of the default value
 
-Auto transfer keys SHALL be stable across the SSR environment and the browser environment: the key SHALL be derived from the call site's module identity and position (module name, line, and column), NOT from the module's absolute filesystem path, which differs between the SSR checkout and the browser wheel bundle. Different call sites within the same module SHALL produce distinct keys; the same call site SHALL produce the same key in both environments. The key SHALL NOT contain an absolute filesystem path. Module-identity keys assume the call site lives in a package module with a stable dotted name: for a script executed as `__main__`, the module name differs between the SSR checkout and the browser wheel bundle, so transfer restoration is not guaranteed for single-file apps (package-structured apps are the supported deployment for transferable composables).
+- **WHEN** a setup calls `count = use_state(lambda: 0)`, the payload contains a value for that instance and key, and setup runs during the initial hydration window
+- **THEN** the factory SHALL NOT be invoked, the `Signal` SHALL hold the restored value, and the first render SHALL read the restored value
 
-#### Scenario: Factory skip eliminates flash
-- **WHEN** a component setup calls `count = use_state(lambda: 0)` (default 0)
-- **AND** the transfer payload contains a value for this component instance's transfer id and signal key
-- **AND** the setup runs during the initial hydration window
-- **THEN** the factory SHALL be skipped
-- **AND** the `Signal` SHALL be created with the restored value
-- **AND** the first render SHALL read the restored value (no flash of default)
+#### Scenario: [Contract] Factory runs on the server
 
-#### Scenario: Factory runs on server
-- **WHEN** `use_state(lambda: read_cookie("theme"))` is called during SSR
-- **AND** `HYDRATION_SIGNAL_DATA_KEY` is not provided (server context)
-- **THEN** the factory SHALL run, reading the cookie
-- **AND** the resulting `Signal` SHALL hold the cookie value
+- **WHEN** `use_state(lambda: read_cookie("theme"))` is called during SSR with no hydration payload provided
+- **THEN** the factory SHALL run and the resulting `Signal` SHALL hold the cookie value
 
-#### Scenario: Factory runs on browser client-side navigation
+#### Scenario: [Contract] Factory runs on browser client-side navigation
+
 - **WHEN** `use_state(lambda: read_cookie("theme"))` is called during client-side navigation after the initial hydration window has closed
-- **THEN** the factory SHALL run
-- **AND** the resulting `Signal` SHALL hold the browser-computed value
-- **AND** this SHALL hold even if the initial page's payload contains an entry for the same component name
+- **THEN** the factory SHALL run and the `Signal` SHALL hold the browser-computed value, even if the initial payload contains an entry for the same component name
 
-#### Scenario: Restoring a signal whose auto key matches across environments
-- **WHEN** a component setup called `count = use_state(lambda: 0)` during SSR with the call site in module `mypkg.components.counter`
-- **AND** the browser loads the same component from the wheel bundle where the same call site lives in module `mypkg.components.counter` (different filesystem path)
-- **AND** the transfer payload contains a value for this component instance's key
-- **THEN** the factory SHALL be skipped and the signal SHALL be created with the restored value
+#### Scenario: [Contract] Restoring a signal whose auto key matches across environments
 
-#### Scenario: Auto key does not embed the filesystem path
+- **WHEN** a setup called `count = use_state(lambda: 0)` during SSR in module `mypkg.components.counter`, the browser loads the same call site from a different filesystem path under the same module name, and the payload contains a value for that key
+- **THEN** the factory SHALL NOT be invoked and the signal SHALL be created with the restored value
+
+#### Scenario: [Contract] Auto key does not embed the filesystem path
+
 - **WHEN** an auto transfer key is generated for a `use_state()` call site
-- **THEN** the key SHALL be based on the call site's module name (and line/column position), which is identical across environments
-- **AND** the key SHALL NOT contain the absolute filesystem path of the source file
+- **THEN** the key SHALL be based on the call site's module name and line/column position and SHALL NOT contain the absolute filesystem path of the source file
 
-#### Scenario: Two call sites on the same line produce distinct keys
+#### Scenario: [Contract] Two call sites on the same line produce distinct keys
+
 - **WHEN** a setup function calls `use_state()` twice on the same source line
-- **THEN** the two signals SHALL receive distinct transfer keys
-- **AND** both values SHALL be transferred and restored independently
+- **THEN** the two signals SHALL receive distinct transfer keys and both values SHALL be transferred and restored independently
 
-#### Scenario: ReactiveList factory skip
-- **WHEN** a component setup calls `items = use_reactive_list(lambda: [])` (default empty list)
-- **AND** the transfer payload contains `{"<key>": [1, 2, 3]}` for this component instance
-- **THEN** the factory SHALL be skipped
-- **AND** a `ReactiveList` SHALL be created with `[1, 2, 3]`
-- **AND** mutation methods (`append`, `pop`, etc.) SHALL work normally on the restored instance
+#### Scenario: [Contract] ReactiveList factory skip
 
-#### Scenario: Mutating a restored collection does not corrupt the payload
-- **WHEN** a `ReactiveList` is restored from a payload entry containing `[1, 2]`
-- **AND** `append(3)` is called on the restored instance
-- **THEN** the payload entry SHALL still contain `[1, 2]`
-- **AND** restoring from the same payload entry again SHALL yield a `ReactiveList` with `[1, 2]`
+- **WHEN** a setup calls `items = use_reactive_list(lambda: [])` and the payload contains `{"<key>": [1, 2, 3]}` for that instance
+- **THEN** the factory SHALL NOT be invoked, a `ReactiveList` SHALL be created with `[1, 2, 3]`, and mutation methods such as `append` and `pop` SHALL work on the restored instance
 
-#### Scenario: Restoration does not trigger notifications
-- **WHEN** a Signal is created with a restored value via `Signal(restored)`
-- **THEN** no `on_before_updating` / `on_after_updating` callbacks SHALL fire
-- **AND** no downstream `Computed` signals SHALL recompute
-- **AND** no `CallbackConsumerNode` instances SHALL be triggered
+#### Scenario: [Contract] Mutating a restored collection does not corrupt the payload
 
-#### Scenario: Composable outside component context degrades gracefully
-- **WHEN** `use_state(factory)` is called outside a component setup function (`_active_component_context` is `None`)
-- **THEN** the factory SHALL always run (no payload check)
-- **AND** the `Signal` SHALL be created without transfer registration
-- **AND** a `UserWarning` SHALL be emitted ("use_state() called outside component setup; signal will not be transferred")
-- **AND** no error SHALL be raised
+- **WHEN** a `ReactiveList` restored from a payload entry containing `[1, 2]` has `append(3)` called on it
+- **THEN** the payload entry SHALL still contain `[1, 2]` and restoring from the same entry again SHALL yield `[1, 2]`
 
-#### Scenario: use_state() MUST NOT be called from on_after_rendering hooks
-- **WHEN** `use_state(factory)` is called inside `@on_after_rendering` (or any post-setup hook) instead of the setup function
-- **THEN** the `_active_component_context` SHALL be `None`
-- **AND** the composable SHALL emit a `UserWarning` and return a non-transferable `Signal`
-- **AND** this scenario documents the intended usage: `use_state()` and related composables SHALL be called from the component setup function (synchronously or inside an `await` of an async setup), not from lifecycle hooks
+#### Scenario: [Contract] Restoration does not trigger notifications
 
-#### Scenario: Stale payload value from the initial page is not restored after navigation
-- **WHEN** the initial page contained a component whose `use_state()` value was transferred
-- **AND** the user navigates client-side to a route whose tree contains a new instance of the same component
+- **WHEN** a Signal is created with a restored value
+- **THEN** no `on_before_updating` or `on_after_updating` callbacks SHALL fire, no downstream `Computed` SHALL recompute, and no callback consumer SHALL be triggered
+
+#### Scenario: [Contract] Composable outside component setup runs the factory and warns
+
+- **WHEN** `use_state(factory)` is called outside a component setup function
+- **THEN** the factory SHALL run, the `Signal` SHALL be created without transfer registration, a `UserWarning` SHALL state that the signal will not be transferred, and no error SHALL be raised
+
+#### Scenario: [Contract] Composable called from a post-render hook warns and runs the factory
+
+- **WHEN** `use_state(factory)` is called inside an `on_after_rendering` hook instead of the setup function
+- **THEN** a `UserWarning` SHALL be emitted, a non-transferable `Signal` holding the factory value SHALL be returned, and transferable composables SHALL be called from setup, synchronously or inside an awaited async setup, not from lifecycle hooks
+
+#### Scenario: [Contract] Stale payload value from the initial page is not restored after navigation
+
+- **WHEN** the initial page transferred a component's `use_state()` value and the user navigates client-side to a route whose tree contains a new instance of the same component
 - **THEN** the new instance's `use_state()` SHALL run its factory instead of restoring the initial page's value
 
-### Requirement: Signal collection shall occur after await_pending and before ctx.dispose
+### Requirement: Signal collection shall occur after pending async work settles and before render-context disposal [REQ-SIGXFER-003]
 
-On the server, `collect_transfer_data()` SHALL be called after `await scheduler.await_pending()` completes (so that async-resolved Signal values are settled) and before `ctx.dispose()` (so that the component tree and its Signal instances are still accessible).
+- **Boundary**: `contract`
 
-#### Scenario: Collection timing in generate_html
-- **WHEN** `generate_html()` runs the SSR pipeline
-- **THEN** the call order SHALL be: `await ctx._root._render()` → `await scheduler.await_pending()` → `collect_transfer_data(root)` → `ctx.dispose()`
+On the server, collection SHALL run after scheduled async work has settled, so that async-resolved Signal values are final, and before the render context is disposed, while the rendered component tree is still accessible.
 
-### Requirement: TransferPayload shall include a signals section at version 2
+#### Scenario: [Contract] Collection timing in SSR HTML generation
 
-`TransferPayload` SHALL include a `signals: dict[str, dict[str, Any]]` field mapping component ID to a dict of `{key: encoded_value}`. The `__webcompy_transfer_version__` SHALL be `2` for payloads containing the `signals` section. The `deserialize_payload()` function SHALL accept both version 1 (no `signals` section) and version 2 (with `signals` section) payloads.
+- **WHEN** SSR HTML generation renders the document
+- **THEN** the observable order SHALL be: the tree renders, pending async work settles, transfer data is collected, and the render context is disposed
 
-#### Scenario: Version 2 payload structure
-- **WHEN** `serialize_payload()` produces a payload with Signal values
-- **THEN** the JSON SHALL include `"__webcompy_transfer_version__": 2`
-- **AND** a `"signals"` key SHALL be present
+### Requirement: TransferPayload shall include a signals section at version 3 [REQ-SIGXFER-004]
 
-#### Scenario: Version 1 payload backward compatibility
-- **WHEN** `deserialize_payload()` receives a version 1 JSON string (no `signals` key)
-- **THEN** the `TransferPayload.signals` field SHALL default to an empty dict `{}`
-- **AND** no Signal restoration SHALL occur
+- **Boundary**: `contract`
 
-### Requirement: Per-instance transfer identity
+The transfer payload SHALL include a `signals` mapping from transfer id to `{key: encoded_value}`, with `__webcompy_transfer_version__` equal to `3` in payloads produced by the current serializer. Payload deserialization SHALL accept versions `1`, `2`, and `3`; only versions `2` and above SHALL expose signal entries.
 
-Each component instance SHALL be assigned a transfer id of the form `<generate_id(component_name)>#<ordinal>`, where `ordinal` is a per-render-context, per-component-name creation-order counter starting at `0`. The transfer id SHALL be assigned before the component's setup function runs, so composables can use it during setup. SSR collection and browser restoration SHALL both use the transfer id as the payload key, so the N-th instance of a component created during hydration restores the N-th instance's values collected during SSR. Both sides rely on matching creation order between SSR rendering and the initial browser hydration pass; trees whose creation order differs between server and browser (e.g., environment-conditional subtrees) are unsupported, consistent with DOM hydration adoption.
+#### Scenario: [Contract] Version 3 payload structure
 
-The transfer id SHALL be scoped to hydration transfer only: the existing `component_id` used for scoped-CSS attributes (`webcompy-cid-*`) and hydration diagnostics SHALL remain the definition-stable `generate_id(component_name)` without an ordinal.
+- **WHEN** payload serialization produces a payload with Signal values
+- **THEN** the JSON SHALL include `"__webcompy_transfer_version__": 3` and a `"signals"` key SHALL be present
 
-When no render context is available (e.g., unit tests constructing components directly), the transfer id SHALL fall back to the bare `generate_id(component_name)` form.
+#### Scenario: [Contract] Version 1 payload backward compatibility
 
-#### Scenario: Two instances restore their own values
-- **WHEN** SSR renders two instances of component `Counter` with `use_state("count", ...)` values 1 and 2 (in creation order)
-- **AND** the browser hydrates the same tree
-- **THEN** the first-created `Counter` instance SHALL restore `1`
-- **AND** the second-created `Counter` instance SHALL restore `2`
+- **WHEN** payload deserialization receives a version `1` JSON string with no `signals` key
+- **THEN** the signals mapping SHALL default to `{}` and no Signal restoration SHALL occur
+- **AND** a version `2` payload's signals entries SHALL be preserved on deserialization
 
-#### Scenario: Transfer id does not leak into scoped CSS attributes
+### Requirement: Per-instance transfer identity [REQ-SIGXFER-005]
+
+- **Boundary**: `contract`
+
+Each component instance SHALL be assigned a transfer id of the form `webcompy-cid-<md5(name)>#<ordinal>`, where `ordinal` is a per-render creation-order counter per component name starting at `0`, assigned before setup runs. Server collection and browser restoration SHALL both key by this id; matching creation order in both environments is required.
+
+#### Scenario: [Contract] Two instances restore their own values
+
+- **WHEN** SSR renders two instances of component `Counter` with `use_state("count", ...)` values `1` and `2` in creation order and the browser hydrates the same tree
+- **THEN** the first-created `Counter` instance SHALL restore `1` and the second-created `Counter` instance SHALL restore `2`
+
+#### Scenario: [Contract] Transfer identity does not alter scoped CSS attributes
+
 - **WHEN** a component with scoped styles is rendered
 - **THEN** its DOM node SHALL carry the definition-stable `webcompy-cid-<md5(name)>` attribute without any ordinal suffix
 
-#### Scenario: Fallback to bare component id without a render context
-- **WHEN** a component is constructed in a unit test without an active render context
-- **THEN** its transfer id SHALL be `generate_id(component_name)` (no ordinal suffix)
+#### Scenario: [Contract] Fallback to the bare component id without a render context
+
+- **WHEN** a component is constructed without an active render context, as in a unit test constructing components directly
+- **THEN** its transfer id SHALL be `webcompy-cid-<md5(name)>` with no ordinal suffix

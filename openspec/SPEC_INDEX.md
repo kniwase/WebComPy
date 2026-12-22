@@ -196,7 +196,10 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `architecture-invariants` | Permanent dual-environment invariants: dual-environment model, PEP 562 lazy top-level imports, project structure, CLI workflows, `.zip` `files` / `.whl` `packages` delivery, hydration |
 | `release-process-invariants` | Single permanent `main` + workflow-managed `release` pointer branch, lockstep PEP 440 versioning & internal pin tooling across all 6 published workspace distributions, strict changelog & Release Intent Gate, least-privilege DAG-ordered OIDC PyPI/tag pipeline, manual GitHub Releases, and dev docs banner + `noindex` variant |
 | `reactive` | Reactive state primitives and change propagation |
+| `reactive-testing` | Verification specification tracing every requirement in `reactive` to deterministic tier-3 pass criteria |
+| `reactive-invariants` | Permanent epoch/dirty discipline and edge-active snapshot invariants |
 | `effect` | Side-effecting functions with automatic reactive dependency tracking |
+| `effect-testing` | Verification specification tracing every requirement in `effect` to deterministic tier-3 pass criteria |
 | `components` | Component definition styles, props, slots, scoped CSS, lifecycle |
 | `components-testing` | Verification specification tracing every requirement in `components` to deterministic tier-1/tier-2 pass criteria |
 | `custom-element-components` | Named Light DOM custom elements (`BrowserCustomElementPort`): wrapper boundaries, multiple roots, document-connection hooks, observed attributes, non-`eval` registration (`Reflect.construct`), synchronous boot-conflict detection, hydration ordering |
@@ -305,7 +308,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `transition-testing` | Verification specification tracing every requirement in `transition` to deterministic pass criteria |
 | `hydration-data-transfer` | Server-to-browser data transfer for `AsyncResult` states, `FetchPort` response caches (excluding non-textual/binary/WCPB responses from baked SSR transfer), and `Signal` values via versioned payload injection |
 | `signal-value-transfer` | Collection and restoration of `Signal`/`Computed`/`ReactiveList`/`ReactiveDict` values across the hydration boundary via `__signal_members__` |
+| `signal-value-transfer-testing` | Verification specification tracing every requirement in `signal-value-transfer` to deterministic tier-1 pass criteria |
 | `signal-stream` | Bidirectional conversion between occurrence-based streams and signals: `to_signal`, `to_reactive_list`, `to_async_iter`, with AsyncResult-style error/completion signals, drop-oldest capping, and lifecycle cleanup |
+| `signal-stream-testing` | Verification specification tracing every requirement in `signal-stream` to deterministic tier-1 pass criteria |
 | `sse-composable` | `use_event_source` composable sharing per-app SSE connections: reference-counted registry keyed by `(transport, url)`, per-subscriber pull-based queues, connection-handle async iterator with `.state` signal and `.close()`, `SSEvent` dataclass, SSR no-op fallback, and fetch-based POST support with EventSource-style reconnection |
 | `sse-parser` | Framework-internal `text/event-stream` codec: incremental, boundary-safe parser (`event`/`data`/`id`, comments, CRLF, id persistence, trailing-partial discard) and a matching frame formatter, both pure Python |
 | `websocket-composable` | `use_websocket` composable for bidirectional text messaging over a shared, reference-counted connection (with exclusive binary frame routing for internal binary-capable subscribers such as `RpcWsClient`): protocols-aware registry keying, client-side reconnection with exponential backoff and jitter, `.last_close` close introspection, disconnected send policy with opt-in buffering, and SSR no-op fallback |
@@ -313,6 +318,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `web-workers-testing` | Verification specification tracing every requirement in `web-workers` to deterministic pass criteria |
 | `typed-realtime` | Typed message send/receive for realtime composables: `message_type` dataclass contract, typed-response body wire envelope, strict-by-default reconstruction, skip-on-error `.last_error` surfacing, and app-scoped realtime type allowlist |
 | `readonly-signal` | Read-only reactive values with an external-only update channel: `use_readonly_signal`, `use_window_event`, `use_document_event`, with lifecycle-bound listener cleanup and no hydration transfer |
+| `readonly-signal-testing` | Verification specification tracing every requirement in `readonly-signal` to deterministic tier-1 pass criteria |
 | `transfer-codec` | Layered serialization engine (encode/decode) preserving Python type fidelity across the hydration boundary via `__webcompy_`-tagged JSON |
 | `payload-compression` | Optional gzip compression of the hydration data transfer payload via stdlib `zlib`/`base64`, threshold-based activation, `__webcompy_compressed__` envelope flag |
 | `ssg-via-ssr` | SSG via SSR: shared `BuildArtifacts` (including generated worker bootstrap payloads/mappings), ASGITransport route fetching, prod/dev ASGI app modes |
