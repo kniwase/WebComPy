@@ -6,7 +6,7 @@
 
 ## Why
 
-To prevent AI coding agents from weakening protected BDD/Invariant tests during future feature implementation (Phase 3), CI must mechanically block skips, xfails, `# type: ignore`, private imports, mock assertions, and unapproved edits in protected layers.
+To prevent AI coding agents from weakening protected BDD/Invariant tests (`tests/acceptance/`, `tests/invariants/`, `runtime/tests/`) during future feature implementation (Phase 3), CI must mechanically block skips, xfails, `# type: ignore` / `@ts-ignore` / `@ts-expect-error`, private imports, mock assertions, missing `TEST-*` traceability, and unapproved edits in protected layers.
 
 ## What Changes
 
@@ -19,11 +19,11 @@ None directly addressed (completes SDD/BDD/TDD foundation).
 ## Non-goals
 
 - No new framework feature behavior or breaking public API changes.
-- Do not silently fix implementation bugs discovered during verification; document verified current behavior and file a separate GitHub Issue.
+- Do not silently fix implementation bugs discovered during verification; document verified current behavior and file a separate GitHub Discussion per `CONTRIBUTING.md`.
 - No OpenSpec `schema fork` (keep default `schema: spec-driven`).
 
 ## Verification Strategy
 
-- Run `npx --no-install openspec validate --changes` before apply/archive.
-- Run `python3 scripts/audit_specs.py --strict --checks 1` and targeted `--only <specs> --check-legacy` checks on all touched specs.
-- Keep `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` synchronized with all added, merged, or retired capabilities.
+- Run `python3 scripts/check_protected_tests.py` (covering `tests/acceptance/`, `tests/invariants/`, and `runtime/tests/`) and the 1-to-1 `TEST-*` traceability checker across `openspec/specs/*-testing/spec.md`, `tests/acceptance/`, `runtime/tests/`, `tests/browser/`, and `e2e/`.
+- Verify `.github/workflows/ci.yml` `detect-scope` and gate jobs trigger properly on `runtime/tests/`-only and `openspec/specs/*-testing/`-only diffs, as well as blocking unapproved protected-test edits.
+- Verify full CI green across `openspec`, `openspec-check`, `lint`, `typecheck`, `runtime-check`, `test`, `browser-tests`, `e2e-matrix`, `check_protected_tests.py`, and `audit_specs.py --strict --check-legacy`.

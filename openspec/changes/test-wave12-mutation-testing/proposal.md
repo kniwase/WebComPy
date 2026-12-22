@@ -6,7 +6,7 @@
 
 ## Why
 
-Line coverage does not verify whether acceptance tests actually reject regressions. Scoped mutation testing (`mutmut` for Python and `StrykerJS` for active TypeScript `runtime/`) provides deterministic calibration at >= 80% Mutation Score.
+Line coverage does not verify whether acceptance tests actually reject regressions. Scoped mutation testing (`mutmut` for Python across `packages/*/src/` and `StrykerJS` for TypeScript `runtime/`) provides deterministic calibration at >= 80% Mutation Score.
 
 ## What Changes
 
@@ -19,11 +19,11 @@ None directly addressed (test calibration).
 ## Non-goals
 
 - No new framework feature behavior or breaking public API changes.
-- Do not silently fix implementation bugs discovered during verification; document verified current behavior and file a separate GitHub Issue.
+- Do not silently fix implementation bugs discovered during verification; document verified current behavior and file a separate GitHub Discussion per `CONTRIBUTING.md`.
 - No OpenSpec `schema fork` (keep default `schema: spec-driven`).
 
 ## Verification Strategy
 
-- Run `npx --no-install openspec validate --changes` before apply/archive.
-- Run `python3 scripts/audit_specs.py --strict --checks 1` and targeted `--only <specs> --check-legacy` checks on all touched specs.
-- Keep `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` synchronized with all added, merged, or retired capabilities.
+- Verify `uv lock --check` after adding `mutmut` and confirm `mutmut` executes cleanly against `tier-2`/`tier-3` modules under `packages/*/src/` and `tests/acceptance/`.
+- Verify root `package-lock.json` sync and `StrykerJS` (`@stryker-mutator/core` + `@stryker-mutator/vitest-runner`) execution against `runtime/src/` and `runtime/tests/` (Vitest 4.x).
+- Confirm target modules reach `>= 80%` Mutation Score, `.github/workflows/mutation-nightly.yml` parses cleanly, and `git diff --stat -- packages/ runtime/src/` remains empty.

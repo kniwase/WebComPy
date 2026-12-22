@@ -1,6 +1,14 @@
 # Tasks: Wave 9: Physically Separate Tests into 4 Layers (acceptance / invariants / unit / e2e)
 
-- [ ] 1. Create `tests/acceptance/api/`, `tests/acceptance/contracts/`, `tests/invariants/`, and `tests/unit/` with shared `conftest.py` fixtures.
-- [ ] 2. Triage all 304 flat `tests/test_*.py` files: remove low-value config/import-only tests, move internal algorithm tests to `tests/unit/`, and move public/port tests to `tests/acceptance/` or `tests/invariants/`.
-- [ ] 3. Remove obsolete PyScript references across the 30 flagged test files and align `runtime/tests/*.test.ts` as Boundary C contract tests.
-- [ ] 4. Update `openspec/specs/test-execution-paths-invariants/spec.md` and `pyproject.toml` pytest paths; verify `uv run python -m pytest` and `npm -w runtime run test` pass with 0 flat `tests/test_*.py` remaining.
+- [ ] **T1. Create 4-layer directory skeleton and isolate `conftest.py` fixtures** (<= 1.5h): Create `tests/acceptance/api/`, `tests/acceptance/contracts/`, `tests/invariants/`, and `tests/unit/`; keep root `tests/conftest.py` minimal (`pytest_ignore_collect` + safe state reset), move private-import fixtures (`FakePyScript`, `_raw`, `_active_di_scope`, etc.) to `tests/unit/conftest.py`, and create public-only `tests/acceptance/conftest.py`.
+  - Verification: `uv run python -m pytest tests/ --collect-only -q | tail -n 5`
+- [ ] **T2a. Triage & migrate first half of flat `tests/test_*.py` files (core runtime, reactive, DOM, router) + `tests/files/`** (<= 2h): Remove low-value config/import-only tests, move internal algorithm tests to `tests/unit/`, and move public/port/invariant tests to `tests/acceptance/{api,contracts}/` or `tests/invariants/` (including `tests/files/`).
+  - Verification: `uv run python -m pytest tests/ --tb=short`
+- [ ] **T2b. Triage & migrate remaining flat `tests/test_*.py` files (server, CLI, RPC, data, UI) and verify `tests/conformance/`** (<= 2h): Complete migration so `0` flat `tests/test_*.py` files remain directly under `tests/`, keep `tests/conformance/` intact, and clean up stale untracked `tests/e2e/` / `tests/e2e_docs/` artifacts.
+  - Verification: `test -z "$(ls tests/test_*.py 2>/dev/null)" && uv run python -m pytest tests/ --tb=short`
+- [ ] **T3. Strip obsolete PyScript references across tests & align `runtime/tests/*.test.ts`** (<= 1.5h): Remove obsolete PyScript / `ENVIRONMENT = "pyscript"` references across the flagged `tests/**/*.py` files (`34`/`36` files) and classify `runtime/tests/*.test.ts` (8 Vitest files) as Boundary C contract tests.
+  - Verification: `uv run python -m pytest tests/ --tb=short && npm -w runtime run test`
+- [ ] **T4. Regenerate `tests/.dualrun/` baselines and narrow `[tool.pyright]` `exclude`** (<= 1h): Regenerate `tests/.dualrun/eligible.txt` and `tests/.dualrun/ineligible.json` to match the 4-layer paths, update `pyproject.toml` `[tool.pyright]` `exclude` so `tests/acceptance/` and `tests/invariants/` are type-checked, and verify browser-test import/probe rules.
+  - Verification: `uv run pyright && uv run ruff check . && uv run python scripts/check-browser-imports.py && uv run python -m pytest tests/ --tb=short`
+- [ ] **T5. Remove `skip_specs: true`, author `test-execution-paths-invariants` delta spec, and archive** (<= 1h): Remove temporary `skip_specs: true` from `.openspec.yaml`, author `specs/test-execution-paths-invariants/spec.md` (`INV-TESTPATH-*`), sync & archive the change, and update `openspec/SPEC_INDEX.md` / `.agents/skills/webcompy-review/SKILL.md`.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only test-execution-paths-invariants --check-legacy && python3 scripts/check-doc-spec-refs.py && git diff --stat -- packages/ runtime/src/`

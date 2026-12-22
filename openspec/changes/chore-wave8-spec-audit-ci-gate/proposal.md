@@ -6,7 +6,7 @@
 
 ## Why
 
-After Waves 1-7 refresh all 122 specs, CI still enforces only Check 1 (Delta headers). Enabling all 9 checks of `scripts/audit_specs.py --strict --check-legacy` and `openspec validate --all --strict` prevents regression into private leaks, vague wording, >500-char prose, or missing `-testing` specs.
+After Waves 1-7 refresh all post-Wave-7 specs, CI still enforces only Check 1 (Delta headers). Enabling all 9 checks of `scripts/audit_specs.py --strict --check-legacy` and `openspec validate --specs --strict` / `--all --strict` prevents regression into private leaks, vague wording, >500-char prose, unregistered domain prefixes, or missing `-testing` specs.
 
 ## What Changes
 
@@ -19,12 +19,12 @@ None directly addressed.
 ## Non-goals
 
 - **No production code changes** (`packages/` and `runtime/src/` MUST remain untouched).
-- Do not silently fix implementation bugs discovered during verification; document verified current behavior and file a separate GitHub Issue.
+- Do not silently fix implementation bugs discovered during verification; document verified current behavior and file a separate GitHub Discussion per `CONTRIBUTING.md`.
 - No OpenSpec `schema fork` (keep default `schema: spec-driven`).
 - Do not refactor or move test files (deferred to Waves 9-13).
 
 ## Verification Strategy
 
-- Run `npx --no-install openspec validate --changes` before apply/archive.
-- Run `python3 scripts/audit_specs.py --strict --checks 1` and targeted `--only <specs> --check-legacy` checks on all touched specs.
-- Keep `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` synchronized with all added, merged, or retired capabilities.
+- Run `python3 scripts/audit_specs.py --strict --check-legacy` across all post-Wave-7 specs (Target: `0` issues across Checks 1–9).
+- Run `npx --no-install openspec validate --specs --strict` and `npx --no-install openspec validate --changes --strict` (and verify `--all --strict` against any unarchived Wave 9–13 changes).
+- Run `python3 scripts/check-doc-spec-refs.py`, `python3 scripts/check_llms_docs.py`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and `git diff --stat -- packages/ runtime/src/`.
