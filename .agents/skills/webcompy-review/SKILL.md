@@ -81,7 +81,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
 - **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
 - **Error Handling** — `error-handling/spec.md`
-- **Lifecycle Ordering** — `components/spec.md`, `async-rendering/spec.md`
+- **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`
 - **Async Rendering Pipeline** — `async-rendering/spec.md`
 - **Async Signal Callback Execution** — `async-rendering/spec.md`
 - **No Bare Asyncio Scheduling** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`, `async-scheduler-invariants/spec.md`
@@ -95,7 +95,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
 - **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
-- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
+- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `template-engine-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
 - **Transfer Codec** — `transfer-codec/spec.md`
 - **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-api-client/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`
@@ -107,7 +107,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **RouterView** — `router/spec.md`
 - **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`
 - **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`
-- **Custom Element Components** — `custom-element-components/spec.md`, `components/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
+- **Custom Element Components** — `custom-element-components/spec.md`, `custom-element-components-testing/spec.md`, `components/spec.md`, `components-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
 - **Overlay Instance Identity & Toggle Ownership** — `ui-overlay/spec.md`
 - **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`
@@ -125,14 +125,14 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
 - **Testing Module** — `testing-module/spec.md`, `testing-module-testing/spec.md`
 - **Inspect CLI Independence** — `inspect-cli/spec.md`
-- **Template Engine** — `template-engine/spec.md`
-- **CSS Text Templates** — `template-engine/spec.md`
-- **Markdown Port & Default Parser** — `template-engine/spec.md`, `markdown-conformance/spec.md`
+- **Template Engine** — `template-engine/spec.md`, `template-engine-testing/spec.md`
+- **CSS Text Templates** — `template-engine/spec.md`, `template-engine-testing/spec.md`
+- **Markdown Port & Default Parser** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-conformance/spec.md`
 - **GFM Conformance Harness** — `markdown-conformance/spec.md`
-- **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `markdown-document/spec.md`
-- **MarkdownForElement** — `template-engine/spec.md`
-- **Template Binder Control Flow** — `template-engine/spec.md`
-- **Template Binder Component Tag Resolution** — `template-engine/spec.md`
+- **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-document/spec.md`
+- **MarkdownForElement** — `template-engine/spec.md`, `template-engine-testing/spec.md`
+- **Template Binder Control Flow** — `template-engine/spec.md`, `template-engine-testing/spec.md`
+- **Template Binder Component Tag Resolution** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **Forms** — `forms/spec.md`
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
 - **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`

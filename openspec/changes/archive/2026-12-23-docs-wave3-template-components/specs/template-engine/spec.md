@@ -30,7 +30,7 @@
 Void elements SHALL NOT open a child scope. The trailing-slash form SHALL produce the same node as the void form.
 | Form | Produced node |
 | --- | --- |
-| `<br>` | newline text node |
+| `<br>` | newline element (`<br>`) |
 | `<img>`, `<input>` | `Element` with attributes, no children expected |
 | `<img ... />` | same `Element` as the void form |
 

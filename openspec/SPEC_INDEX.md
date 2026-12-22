@@ -198,11 +198,15 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `reactive` | Reactive state primitives and change propagation |
 | `effect` | Side-effecting functions with automatic reactive dependency tracking |
 | `components` | Component definition styles, props, slots, scoped CSS, lifecycle |
+| `components-testing` | Verification specification tracing every requirement in `components` to deterministic tier-1/tier-2 pass criteria |
 | `custom-element-components` | Named Light DOM custom elements (`BrowserCustomElementPort`): wrapper boundaries, multiple roots, document-connection hooks, observed attributes, non-`eval` registration (`Reflect.construct`), synchronous boot-conflict detection, hydration ordering |
+| `custom-element-components-testing` | Verification specification tracing every requirement in `custom-element-components` to deterministic tier-1/tier-2 pass criteria |
 | `composables` | Reusable stateful logic functions (`use_state`, `use_local_storage`, `use_session_storage`, etc.) backed by injectable `StoragePort` (`STORAGE_PORT_KEY`) for browser and worker contexts |
+| `composables-testing` | Verification specification tracing every requirement in `composables` to deterministic tier-1/tier-2 pass criteria |
 | `indexed-db-storage` | Asynchronous binary key-value persistence (`IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, `use_indexed_db`, `FakeIndexedDBPort`) across main thread, Compute Worker, SSR, and tests |
 | `i18n` | Reactive internationalization core: DI-managed `I18nManager` with locale Signal and `use_i18n` controller, dot-path catalogs with `{param}` interpolation, CLDR plurals via a built-in table with pipe shorthand and opt-in Babel adapter, fallback chain, and cookie-only locale persistence with deterministic SSR/hydration parity |
 | `template-engine` | HTML template parsing and variable interpolation that produces reactive WebComPy Element trees |
+| `template-engine-testing` | Verification specification tracing every requirement in `template-engine` to deterministic tier-3 pass criteria |
 | `markdown-document` | Markdown frontmatter parsing, `load_markdown_document` (with scrollable table wrapping and opt-in heading permalinks), TOC extraction (excluding anchor glyphs), opt-in `prose.css` typography preset and overflow containment |
 | `markdown-conformance` | Byte-exact cmark-gfm compatibility of `DefaultMarkdownParser` HTML output, strict-xfail suite |
 | `elements` | DOM element creation, reactive updates, conditional/list rendering, and `DomNodeRef.get_bounding_client_rect()` (`BoundingClientRect`) layout measurement |

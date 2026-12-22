@@ -10,1296 +10,1264 @@ The template engine is syntactic sugar over WebComPy's Element/Component system:
 
 ## Requirements
 
-### Requirement: Template engine shall parse HTML strings into Element trees
+### Requirement: Template parsing shall return exactly one root element [REQ-TMPL-001]
 
-`render_template(source: str, context: dict[str, Any]) -> Element` SHALL parse HTML template strings and return WebComPy `Element` trees using `html.parser.HTMLParser`. The returned value SHALL be a single `Element` instance suitable as a component root.
+- **Boundary**: `api`
 
-#### Scenario: Basic HTML structure
+`render_template(source, context=None)` SHALL parse an HTML string and return exactly one root `Element`. Whitespace-only top-level text SHALL be skipped.
+
+#### Scenario: [API] Basic tree
+
 - **WHEN** `render_template("<div><p>Hello</p></div>", {})` is called
-- **THEN** it SHALL return `Element("div", {}, children=[Element("p", {}, [TextElement("Hello")])])`
+- **THEN** it SHALL return `Element("div", {}, [Element("p", {}, [TextElement("Hello")])])`
 
-#### Scenario: Single root element only
-- **WHEN** the template has multiple top-level elements (`<div></div><div></div>`)
-- **THEN** `WebComPyException` SHALL be raised with message "Template must have exactly one root element"
+#### Scenario: [API] Surrounding whitespace skipped
 
-#### Scenario: Whitespace around root element
-- **WHEN** the template has whitespace-only text nodes before or after the root element
-- **THEN** those whitespace nodes SHALL be skipped and the root element SHALL be returned
+- **WHEN** whitespace-only text surrounds the single root element
+- **THEN** that text SHALL be skipped and the root element SHALL be returned
 
-#### Scenario: Leading/trailing non-whitespace text
-- **WHEN** the template has non-whitespace text before or after the root element (e.g., `"text<div></div>text"`)
-- **THEN** `WebComPyException` SHALL be raised
+#### Scenario: [API] Multiple roots or stray text rejected
 
-### Requirement: Template engine shall handle void elements and self-closing tags
+- **WHEN** the source has two top-level elements or non-whitespace top-level text
+- **THEN** `WebComPyException` SHALL be raised stating exactly one root element is required
 
-The template engine SHALL correctly handle void HTML elements (which have no end tag) and self-closing tag syntax.
+### Requirement: Void and self-closing tags shall not open child scope [REQ-TMPL-002]
 
-#### Scenario: Void elements without closing slash
-- **WHEN** the template contains `<br>`, `<img src="x">`, `<input type="text">`
-- **THEN** the tree builder SHALL NOT push void elements onto the element stack
-- **AND** `<br>` SHALL produce `NewLine()` not `Element("br")`
-- **AND** `<img>`, `<input>` SHALL produce `Element` instances with their attributes
+- **Boundary**: `contract`
 
-#### Scenario: Self-closing tags
-- **WHEN** the template contains `<img src="x" />` with trailing slash
-- **THEN** the element SHALL be created via `handle_startendtag` and SHALL NOT be pushed onto the stack
+Void elements SHALL NOT open a child scope. The trailing-slash form SHALL produce the same node as the void form.
+| Form | Produced node |
+| --- | --- |
+| `<br>` | newline element (`<br>`) |
+| `<img>`, `<input>` | `Element` with attributes, no children expected |
+| `<img ... />` | same `Element` as the void form |
 
-### Requirement: Template engine shall handle boolean attributes
+#### Scenario: [Contract] Void elements
 
-Boolean HTML attributes (e.g., `disabled`, `checked`) that have no value SHALL be converted to `True` for the attribute dict. An attribute with an explicit empty-string value (`alt=""`) is NOT boolean and SHALL be preserved as the empty string `""`.
+- **WHEN** `<br>`, `<img src="x">`, and `<input type="text">` appear
+- **THEN** `<br>` SHALL produce a newline node and the others SHALL produce `Element` nodes with their attributes
 
-#### Scenario: Boolean attribute conversion
-- **WHEN** the template contains `<input disabled>`
-- **THEN** the attribute SHALL be `{"disabled": True}` (which `_proc_attr` converts to `""` in the DOM)
+#### Scenario: [Contract] Self-closing equivalence
 
-#### Scenario: Boolean attribute with explicit value
-- **WHEN** the template contains `<input disabled="disabled">`
-- **THEN** the attribute SHALL be `{"disabled": "disabled"}` (string value preserved)
+- **WHEN** `<img src="x" />` appears
+- **THEN** an `Element` SHALL be created and no scope SHALL remain open for following siblings
 
-#### Scenario: Empty-string attribute value is not boolean
-- **WHEN** the template contains `<img alt="">`
-- **THEN** the attribute SHALL be `{"alt": ""}` (empty string, not `True`)
+### Requirement: Boolean attributes shall preserve value distinction [REQ-TMPL-003]
 
-### Requirement: Template engine shall skip HTML comments
+- **Boundary**: `api`
 
-HTML comments (`<!-- ... -->`) SHALL be ignored and SHALL NOT produce any nodes in the Element tree.
+An attribute without a value SHALL become `True`. An explicit value, including the empty string, SHALL remain a string.
+| Source form | Attribute value |
+| --- | --- |
+| `<input disabled>` | `True` |
+| `<input disabled="disabled">` | `"disabled"` |
+| `<img alt="">` | `""` |
 
-#### Scenario: Comment skipping
-- **WHEN** the template contains `<!-- this is a comment -->`
-- **THEN** no node SHALL be created for the comment
+#### Scenario: [API] Bare boolean attribute
 
-### Requirement: Template engine shall reject CDATA content elements
+- **WHEN** `<input disabled>` appears
+- **THEN** the attribute SHALL be `{"disabled": True}`
 
-`<script>`, `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, and `<xmp>` tags SHALL be rejected with a `WebComPyException`.
+#### Scenario: [API] Valued attributes stay strings
 
-#### Scenario: Script tag rejection
-- **WHEN** the template contains `<script>alert(1)</script>`
-- **THEN** `WebComPyException` SHALL be raised with a message recommending `scoped_style` or `raw_html` as alternatives
+- **WHEN** `<input disabled="disabled">` or `<img alt="">` appears
+- **THEN** the attribute SHALL be `"disabled"` or `""` respectively, never `True`
 
-#### Scenario: Style tag rejection
-- **WHEN** the template contains `<style>body{color:red}</style>`
-- **THEN** `WebComPyException` SHALL be raised
+### Requirement: HTML comments shall produce no nodes [REQ-TMPL-004]
 
-### Requirement: Template engine shall support variable interpolation in text content
+- **Boundary**: `contract`
 
-`{{ varname }}` and `{{ a.b.c }}` (dot notation) SHALL interpolate variables from the context into text content. Single-segment plain paths that resolve to a Signal SHALL pass the Signal directly to `TextElement` for reactive updates. Multi-segment plain paths where an intermediate segment resolves to a Signal SHALL unwrap the Signal (read `.value`) and continue resolution, wrapping the result in an implicit `Computed` so downstream text updates reactively when the intermediate Signal changes. `{{ }}` holes SHALL additionally accept the safe expression subset (per the expression-language requirement), with Signal-referencing expressions wrapped in an implicit `Computed`.
+HTML comments SHALL be ignored during parsing and SHALL NOT produce any node in the element tree.
 
-#### Scenario: Signal in text content
-- **WHEN** `render_template("<p>{{ count }}</p>", {"count": Signal(5)})` is called
-- **THEN** `TextElement(Signal(5))` SHALL be created, preserving reactive binding
+#### Scenario: [Contract] Comment ignored
 
-#### Scenario: String in text content
-- **WHEN** `render_template("<p>{{ name }}</p>", {"name": "Alice"})` is called
-- **THEN** `TextElement("Alice")` SHALL be created
+- **WHEN** the source contains `<!-- note -->`
+- **THEN** no node SHALL be created for the comment and siblings SHALL be unaffected
 
-#### Scenario: Element as variable
-- **WHEN** `render_template("<div>{{ card }}</div>", {"card": Element("span", {}, [TextElement("x")])})` is called
-- **THEN** the `Element("span")` SHALL be placed as a direct child of the `<div>`
+### Requirement: Content-bearing raw tags shall be rejected [REQ-TMPL-005]
 
-#### Scenario: Component as variable
-- **WHEN** a context variable contains a `Component` instance
-- **THEN** the Component SHALL be placed as a direct child in the Element tree
+- **Boundary**: `api`
 
-#### Scenario: Missing variable
-- **WHEN** a template references `{{ undefined_var }}` that is not in the context
-- **THEN** `KeyError` SHALL be raised with a message listing the available variable names
+`<script>`, `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, and `<xmp>` SHALL raise `WebComPyException`. The `<script>` message SHALL recommend the framework raw-body and scoped-style alternatives.
 
-#### Scenario: None variable
-- **WHEN** a context variable is `None`
+#### Scenario: [API] Script rejected with guidance
+
+- **WHEN** the source contains `<script>alert(1)</script>`
+- **THEN** `WebComPyException` SHALL be raised recommending `scoped_style` or `raw_html`
+
+#### Scenario: [API] Other listed tags rejected
+
+- **WHEN** the source contains `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, or `<xmp>`
+- **THEN** `WebComPyException` SHALL be raised for each listed tag
+
+### Requirement: Text interpolation shall resolve values by kind [REQ-TMPL-006]
+
+- **Boundary**: `api`
+
+`{{ path }}` and `{{ expression }}` in text SHALL resolve against the context. The resolved value kind SHALL determine the produced node.
+| Resolved value | Produced child |
+| --- | --- |
+| plain string or number | static text |
+| single-segment `Signal` | reactive text bound to that signal |
+| `Element` or `Component` | that node as a direct child |
+| `None` | nothing at that position |
+| dotted dict key or object attribute | static text of the resolved value |
+
+#### Scenario: [API] Signal text stays reactive
+
+- **WHEN** `<p>{{ count }}</p>` is rendered with `Signal(5)`
+- **THEN** a text node bound to the signal SHALL be produced
+
+#### Scenario: [API] Plain and node values
+
+- **WHEN** `{{ name }}` is a string, or `{{ card }}` is an `Element` or `Component`
+- **THEN** static text SHALL be produced for the string and the node SHALL be a direct child for the element
+
+#### Scenario: [API] Missing variable named
+
+- **WHEN** `{{ undefined_var }}` is not in the context
+- **THEN** `KeyError` SHALL be raised listing the available variable names
+
+#### Scenario: [API] None inserts nothing
+
+- **WHEN** a `{{ }}` value is `None`
 - **THEN** nothing SHALL be inserted at that position
 
-#### Scenario: Dot notation with dict
-- **WHEN** `{{ user.name }}` is used with `user` being `{"name": "Alice"}`
-- **THEN** dict key access SHALL resolve `user["name"]` → `"Alice"`
+### Requirement: Hyphenated tags shall resolve as components [REQ-TMPL-007]
 
-#### Scenario: Dot notation with object attribute
-- **WHEN** `{{ user.name }}` is used with `user` being a dataclass/NamedTuple
-- **THEN** `getattr(user, "name")` SHALL be used
+- **Boundary**: `api`
 
-#### Scenario: Dotted path with intermediate Signal
-- **WHEN** `{{ user.profile.name }}` is used where `user.profile` resolves to a `Signal({"name": "Alice"})`
-- **THEN** the intermediate Signal SHALL be unwrapped (`.value` read) and the remaining segment `name` SHALL resolve to `"Alice"`
+Non-HTML tags SHALL convert kebab-case to PascalCase and look up registered components; HTML tags SHALL never look up. A hyphenated miss SHALL raise `WebComPyException` naming the lookup, available names, and the PascalCase rule.
 
-#### Scenario: Reactive dotted path with intermediate Signal
-- **WHEN** `{{ user.profile.name }}` has an intermediate `Signal` at the `.profile` position and that Signal is updated
-- **THEN** the rendered text SHALL update reactively via an implicit `Computed` that re-resolves the remaining segments through the unwrapped Signal
+| Tag kind | Outcome |
+| --- | --- |
+| registered | component instance |
+| hyphenated miss | `WebComPyException` |
+| non-hyphenated unknown | plain `Element` |
+| self-closing component | empty default slot |
 
-#### Scenario: Expression in text content
-- **WHEN** `render_template("<p>{{ price * quantity }}</p>", {"price": 100, "quantity": 3})` is called
-- **THEN** the text content SHALL be `"300"`
+#### Scenario: [API] Component resolved
 
-### Requirement: Template engine shall resolve non-HTML tags as components via ComponentStore
+- **WHEN** `<user-card>` is used and `UserCard` is registered
+- **THEN** a `UserCard` instance SHALL be embedded as a child
 
-Tags not in the `HtmlTags` literal SHALL be resolved as component references. The component name SHALL be converted from kebab-case to PascalCase and looked up in the DI-accessible `ComponentStore`.
+#### Scenario: [API] Hyphenated miss rejected
 
-#### Scenario: Component tag resolution
-- **WHEN** `<user-card>` is used and `UserCard` is registered in the ComponentStore
-- **THEN** the `UserCard` component SHALL be instantiated and embedded as a child element
+- **WHEN** `<my-widget>` is used with no matching component
+- **THEN** `WebComPyException` SHALL include `MyWidget`, the available names, and the PascalCase guidance
 
-#### Scenario: Component not found with hyphen
-- **WHEN** `<my-widget>` is used but no component matches in ComponentStore
-- **THEN** `WebComPyException` SHALL be raised with a message that includes the looked-up component name, the available component names, and guidance that component tags require PascalCase component function names (kebab-case tag `<my-widget>` resolves to `MyWidget`)
+#### Scenario: [API] Unknown plain tag and self-closing component
 
-#### Scenario: Unknown tag without hyphen
-- **WHEN** `<widget>` is used and not found in ComponentStore or HtmlTags
-- **THEN** the tag SHALL be treated as a regular HTML element (`Element("widget", ...)`)
+- **WHEN** `<widget>` is unregistered, or `<user-card title="Hi" />` is registered
+- **THEN** `<widget>` SHALL be a plain `Element` and the component SHALL receive no default slot content
 
-#### Scenario: Self-closing component tag
-- **WHEN** `<user-card title="Hi" />` is used with self-closing syntax
-- **THEN** the component SHALL be instantiated with no default slot content
+### Requirement: Component attributes shall become static or dynamic props [REQ-TMPL-008]
 
-#### Scenario: HTML tags unaffected
-- **WHEN** `<div>`, `<p>`, `<span>`, etc. are used
-- **THEN** they SHALL continue to be treated as HTML elements (no ComponentStore lookup)
+- **Boundary**: `api`
 
-### Requirement: Component tags shall support static and dynamic props
+Plain attributes SHALL be literal props; colon attributes SHALL be dynamic props with kebab-case names converted to snake_case. Interpolated props SHALL be reactive only with a referenced signal.
 
-Component attributes SHALL be converted to component props. Plain attributes SHALL be literal strings. `:`-prefixed attributes SHALL be variable references from the context.
+| Form | Prop |
+| --- | --- |
+| `title="Hello"` | `"Hello"` |
+| `:count="n"` | context value, signal kept |
+| `:item-count="items"` | `item_count` key |
+| interpolated, signal | reactive prop |
+| interpolated, plain | static string |
 
-#### Scenario: Static prop
-- **WHEN** `<user-card title="Hello">` is used
-- **THEN** `props = {"title": "Hello"}` SHALL be passed to the component
+#### Scenario: [API] Static and dynamic props
 
-#### Scenario: Dynamic prop with Signal
-- **WHEN** `<user-card :count="my_count">` is used and `my_count` is a Signal
-- **THEN** `props = {"count": context["my_count"]}` SHALL be passed (Signal preserved for reactivity)
+- **WHEN** `<user-card title="Hello" :count="n" :item-count="items">` is rendered
+- **THEN** props SHALL be `{"title": "Hello", "count": n, "item_count": items}` with a signal value preserved
 
-#### Scenario: Prop name kebab to snake_case conversion
-- **WHEN** `<user-card :item-count="items">` is used
-- **THEN** the prop name SHALL be converted from `item-count` to `item_count` in the props dict
+#### Scenario: [API] Interpolated prop reactivity
 
-#### Scenario: Interpolation in component attribute with Signal
-- **WHEN** `<user-card title="Hello {{ name }}">` is used with `name` being a `Signal`
-- **THEN** `resolve_attr` SHALL be called on the attribute parts
-- **AND** a `Computed` SHALL be generated and passed as `props["title"]`
-- **AND** the prop SHALL update reactively when the Signal changes
+- **WHEN** `title="Hello {{ name }}"` uses a signal, then a plain string
+- **THEN** the signal case SHALL update reactively and the plain case SHALL be the static string
 
-#### Scenario: Interpolation in component attribute without Signal
-- **WHEN** `<user-card title="Hello {{ name }}">` is used with `name` being `"Alice"`
-- **THEN** the prop value SHALL be the static string `"Hello Alice"`
+### Requirement: Component body shall be passed as the default slot [REQ-TMPL-009]
 
-### Requirement: Component body shall be passed as default slot
+- **Boundary**: `api`
 
-The children of a component tag SHALL be parsed and passed as the default slot content.
+Component children SHALL be parsed and passed as the default slot content. Multiple children SHALL be wrapped in one fragment for the slot.
 
-#### Scenario: Default slot
-- **WHEN** `<user-card title="Hi"><p>Content</p></user-card>` is used
-- **THEN** `slots = {"default": lambda: Element("p", {}, [TextElement("Content")])}` SHALL be passed
+#### Scenario: [API] Single default slot child
 
-#### Scenario: Multiple children in default slot
+- **WHEN** `<user-card title="Hi"><p>Content</p></user-card>` is rendered
+- **THEN** the `default` slot SHALL produce the paragraph element
+
+#### Scenario: [API] Multiple default slot children
+
 - **WHEN** the component body has multiple elements
-- **THEN** they SHALL be wrapped in a `FragmentElement` within the slot generator
+- **THEN** the slot SHALL produce one fragment containing all children in order
 
-### Requirement: Template engine shall support variable interpolation in attribute values
+### Requirement: Attribute interpolation shall be reactive only with signals [REQ-TMPL-010]
 
-`{{ }}` in attribute values SHALL accept the safe expression subset. Attribute interpolation SHALL produce reactive `Computed` signals when any referenced variable is a `SignalBase` (including Signals referenced inside expressions). When no Signal is referenced, static string evaluation SHALL be used.
+- **Boundary**: `api`
 
-#### Scenario: Single Signal in attribute
-- **WHEN** `class="{{ cls }}"` is used with `cls` being `Signal("active")`
-- **THEN** a `Computed` SHALL be generated that evaluates to `str(cls.value)`
-- **AND** the `Computed` SHALL be passed as the attribute value
-- **AND** the DOM attribute SHALL update reactively when `cls` changes
+`{{ }}` in attributes SHALL accept the safe subset. Any signal SHALL make the value reactive; otherwise it SHALL be static. `None` SHALL contribute empty text.
 
-#### Scenario: Mixed literal and Signal
-- **WHEN** `class="card {{ cls }}"` is used with `cls` being `Signal("active")`
-- **THEN** a `Computed` SHALL be generated that evaluates to `f"card {cls.value}"`
-- **AND** the attribute SHALL update reactively when `cls` changes
+| Values | Result |
+| --- | --- |
+| signal(s) | reactive computed |
+| plain string or int | converted static string |
+| `None` with literal | literal plus empty |
 
-#### Scenario: Multiple Signals in one attribute
-- **WHEN** `data-label="{{ a }} {{ b }}"` is used with both `a` and `b` being Signals
-- **THEN** a single `Computed` SHALL be generated that depends on both Signals
-- **AND** the attribute SHALL update when either Signal changes
+#### Scenario: [API] Single and mixed signal attributes
 
-#### Scenario: No Signal in attribute (static)
-- **WHEN** `class="{{ cls }}"` is used with `cls` being `"static-string"` (plain str)
-- **THEN** static string evaluation SHALL be used (no `Computed` created)
-- **AND** the attribute value SHALL be `"static-string"`
+- **WHEN** `class="{{ cls }}"` or `class="card {{ cls }}"` uses `Signal("active")`
+- **THEN** a reactive computed attribute SHALL be produced and SHALL update when the signal changes
 
-#### Scenario: Integer in attribute (static)
-- **WHEN** `data-index="{{ idx }}"` is used with `idx` being `42`
-- **THEN** the resolved attribute SHALL be `"42"` (static, no Computed)
+#### Scenario: [API] Multiple signals in one attribute
 
-#### Scenario: Mixed literal and non-Signal variable
-- **WHEN** `class="card {{ cls }}"` is used with `cls` being `"active"` (plain str)
-- **THEN** the resolved attribute value SHALL be `"card active"` (static)
+- **WHEN** `data-label="{{ a }} {{ b }}"` uses two signals
+- **THEN** one computed value depending on both signals SHALL update when either changes
 
-#### Scenario: None variable in attribute hole
-- **WHEN** `class="{{ cls }}"` is used with `cls` being `None` or `Signal(None)`
-- **THEN** the attribute SHALL be rendered as the empty string `""`
-- **AND** for `Signal(None)`, a `Computed` SHALL be generated that evaluates to `""` and updates reactively
-- **AND** for `class="card {{ cls }}"` with `cls=None`, the resolved attribute SHALL be `"card "` (literal prefix preserved, hole rendered as empty)
+#### Scenario: [API] Static attribute values
 
-#### Scenario: Expression with Signal in attribute
-- **WHEN** `style="width: {{ ratio * 100 }}%"` is used with `ratio` being `Signal(0.5)`
-- **THEN** a `Computed` SHALL be generated evaluating to `"width: 50%"` (via `format_value` rules)
-- **AND** the attribute SHALL update when `ratio` changes
+- **WHEN** `class="{{ cls }}"` uses a plain string, or `data-index="{{ idx }}"` uses `42`
+- **THEN** the static values `"static-string"` and `"42"` SHALL be produced with no computed wrapper
 
-### Requirement: Template expression language shall evaluate a safe Python expression subset
+#### Scenario: [API] None and signal expressions
 
-`{{ }}` holes SHALL accept expressions parsed via `ast.parse(source, mode="eval")` at template compile time and validated against a whitelist of node types: `BinOp`, `BoolOp`, `UnaryOp`, `Compare` (including `in`/`not in`/`is`/`is not`), `IfExp`, `Subscript`, `Attribute`, `Call`, `List`, `Tuple`, `Dict`, `Set`, `Name`, and `Constant`. Comprehensions, lambdas, assignment expressions, and any node type outside the whitelist SHALL be rejected with `WebComPyException` at compile time. Call targets SHALL be restricted to `Name` or `Attribute` nodes, and no attribute segment anywhere in an expression SHALL begin with `_`.
+- **WHEN** `class="card {{ cls }}"` uses `None`, or `style="width: {{ ratio * 100 }}%"` uses `Signal(0.5)`
+- **THEN** the first SHALL be `"card "` and the second SHALL be a reactive `"width: 50%"`
 
-Hole extraction SHALL use a depth-aware scanner that tracks `{`/`}` nesting depth and skips braces inside string literals, so nested dict/set literals (e.g., `{{ {'a': {'b': 2}} }}`) are extracted as a single hole.
+### Requirement: Template expressions shall accept only the safe subset [REQ-TMPL-011]
 
-#### Scenario: Arithmetic expression
-- **WHEN** `render_template("<p>{{ count + 1 }}</p>", {"count": 5})` is called
-- **THEN** the text content SHALL be `"6"`
+- **Boundary**: `api`
 
-#### Scenario: Subscript expression
-- **WHEN** `render_template("<p>{{ items[0] }}</p>", {"items": ["a", "b"]})` is called
-- **THEN** the text content SHALL be `"a"`
+Holes SHALL accept arithmetic, boolean, comparison, conditional, subscript, attribute, name or attribute calls, and list, tuple, dict, and set literals. Comprehensions, lambdas, walrus, and underscore-prefixed attributes SHALL raise `WebComPyException` at compile time.
 
-#### Scenario: Method call expression
-- **WHEN** `render_template("<p>{{ name.upper() }}</p>", {"name": "alice"})` is called
-- **THEN** the text content SHALL be `"alice".upper()` → `"ALICE"`
+| Construct | Outcome |
+| --- | --- |
+| allowed | evaluated |
+| comprehension, lambda, walrus | compile rejection |
+| underscore attribute | compile rejection |
+| syntax error | rejection with detail |
 
-#### Scenario: Nested dict literal extracted correctly
-- **WHEN** the template contains `{{ {'a': {'b': 2}}['a']['b'] }}`
-- **THEN** the hole SHALL be extracted as one expression and evaluate to `2`
+#### Scenario: [API] Arithmetic, subscript, and call
 
-#### Scenario: Whitelist rejection
-- **WHEN** the template contains `{{ [x for x in items] }}` or `{{ (lambda: 1)() }}`
+- **WHEN** `<p>{{ count + 1 }}</p>`, `{{ items[0] }}`, or `{{ name.upper() }}` is rendered
+- **THEN** the texts `"6"`, `"a"`, and `"ALICE"` SHALL be produced for the matching contexts
+
+#### Scenario: [API] Rejected constructs
+
+- **WHEN** `{{ [x for x in items] }}`, `{{ (lambda: 1)() }}`, or `{{ x.__class__ }}` appears
 - **THEN** `WebComPyException` SHALL be raised at compile time naming the unsupported construct
 
-#### Scenario: Dunder access rejected
-- **WHEN** the template contains `{{ x.__class__ }}` or `{{ x._secret() }}`
+#### Scenario: [API] Syntax error at compile time
+
+- **WHEN** `{{ count + }}` appears
+- **THEN** `WebComPyException` SHALL be raised at compile time with the parse failure detail
+
+### Requirement: Hole boundaries shall respect nesting and string literals [REQ-TMPL-012]
+
+- **Boundary**: `contract`
+
+Hole extraction SHALL track brace nesting and SHALL skip braces inside string literals, so nested dict literals and brace characters in strings form exactly one hole.
+
+#### Scenario: [Contract] Nested dict literal is one hole
+
+- **WHEN** the source contains `{{ {'a': {'b': 2}}['a']['b'] }}`
+- **THEN** one hole SHALL be extracted and SHALL evaluate to `2`
+
+#### Scenario: [Contract] Braces inside strings stay inside
+
+- **WHEN** a hole contains a string literal holding `}` or `{{` characters
+- **THEN** the hole SHALL end only at its closing delimiter and SHALL evaluate as one expression
+
+### Requirement: Pipe filters shall apply the built-in registry [REQ-TMPL-013]
+
+- **Boundary**: `api`
+
+`value | filter(args)` SHALL apply a built-in filter, left operand first; chaining SHALL work. Unregistered right operands SHALL mean bitwise-or. Registry names SHALL beat same-named context variables. No registration entry point SHALL exist.
+
+| Right operand | Meaning |
+| --- | --- |
+| registered filter | filter application |
+| unregistered name | bitwise-or |
+| context name clash | registry wins |
+
+#### Scenario: [API] Simple, argument, and chained filters
+
+- **WHEN** `{{ name | upper }}`, `{{ items | join(', ') }}`, or `{{ name | trim | upper }}` is rendered
+- **THEN** the texts `"ALICE"`, `"a, b"`, and `"ALICE"` SHALL be produced
+
+#### Scenario: [API] Non-filter bitwise-or fallback
+
+- **WHEN** `{{ flags | mask }}` uses `0b1100` and unregistered `mask`=`0b1010`
+- **THEN** the result SHALL be `14`
+
+#### Scenario: [API] Registry precedence
+
+- **WHEN** `{{ name | upper }}` is rendered and the context also defines `upper`
+- **THEN** the registered `upper` filter SHALL be applied
+
+### Requirement: Signal expressions shall re-evaluate reactively [REQ-TMPL-014]
+
+- **Boundary**: `api`
+
+A plain path ending in a signal SHALL pass it through. A dotted path crossing a signal SHALL re-resolve reactively. Signal-bearing expressions SHALL re-evaluate; signal-free ones SHALL evaluate once. Reads during evaluation SHALL register dependencies.
+
+| Form | Binding |
+| --- | --- |
+| final signal | pass-through |
+| crossing signal | reactive re-resolution |
+| signal expression | reactive re-evaluation |
+| no signal | one-time value |
+
+#### Scenario: [API] Reactive arithmetic
+
+- **WHEN** `<p>{{ count + 1 }}</p>` uses `Signal(5)` and the signal becomes `10`
+- **THEN** the text SHALL change from `"6"` to `"11"`
+
+#### Scenario: [API] Plain path pass-through
+
+- **WHEN** `<p>{{ count }}</p>` uses `Signal(5)`
+- **THEN** the signal SHALL be passed through unwrapped, not wrapped in a computed value
+
+#### Scenario: [API] Signal-free expression is static
+
+- **WHEN** `<p>{{ a + b }}</p>` uses plain `1` and `2`
+- **THEN** the static text `"3"` SHALL be produced with no computed wrapper
+
+#### Scenario: [API] Crossing-signal paths re-resolve
+
+- **WHEN** `{{ user.profile.name }}` crosses a signal, or `{{ user.name + '!' }}` reads a signal value
+- **THEN** the rendered text SHALL update when the crossed or read signal changes
+
+### Requirement: Template comments shall be stripped before parsing [REQ-TMPL-015]
+
+- **Boundary**: `contract`
+
+`{# ... #}` spans SHALL be removed before parsing in both template and Markdown paths and SHALL NOT produce nodes. Spans inside raw blocks SHALL be preserved as literal text.
+
+#### Scenario: [Contract] Comment removed including nested syntax
+
+- **WHEN** `<p>Hello {# note #} World</p>` or `{# {{ x }} {% if y %} #}<p>ok</p>` is rendered
+- **THEN** only the surrounding real content SHALL render, with no comment node
+
+#### Scenario: [Contract] Comment inside raw preserved
+
+- **WHEN** `{% raw %}{# not a comment #}{% endraw %}` is rendered
+- **THEN** the literal `{# not a comment #}` SHALL be rendered
+
+### Requirement: Raw blocks shall emit literal template syntax [REQ-TMPL-016]
+
+- **Boundary**: `api`
+
+`{% raw %}...{% endraw %}` content SHALL be emitted without hole, directive, or comment processing. HTML tags inside SHALL still parse as elements. An unclosed raw block SHALL raise `WebComPyException` at compile time.
+
+#### Scenario: [API] Literal holes and directives
+
+- **WHEN** `{% raw %}{{ not_a_var }}{% endraw %}` or `{% raw %}{% if x %}{% endraw %}` is rendered
+- **THEN** the literal text SHALL be rendered with no lookup or conditional execution
+
+#### Scenario: [API] Tags inside raw still parse
+
+- **WHEN** `{% raw %}<b>{{ x }}</b>{% endraw %}` is rendered
+- **THEN** a `<b>` element SHALL be created containing literal `{{ x }}`
+
+#### Scenario: [API] Unclosed raw rejected
+
+- **WHEN** `{% raw %}{{ x }}` has no `{% endraw %}`
 - **THEN** `WebComPyException` SHALL be raised at compile time
 
-#### Scenario: Expression syntax error at compile time
-- **WHEN** the template contains `{{ count + }}`
-- **THEN** `WebComPyException` SHALL be raised at compile time with the parse error detail
+### Requirement: Event attributes shall bind context callables [REQ-TMPL-017]
 
-### Requirement: Template expressions shall support Jinja2-style filters
+- **Boundary**: `api`
 
-A `BinOp(BitOr)` node whose right operand is a `Name` registered in the built-in filter registry, or a `Call` whose func is such a `Name`, SHALL be reinterpreted as a filter application, with the left operand as the first filter argument and any call arguments appended. A `BitOr` whose right operand does not match a registered filter SHALL evaluate as a plain Python bitwise-or. Filter registry names SHALL take precedence over context variables on the right of `|`. The built-in registry SHALL provide at minimum: `upper`, `lower`, `title`, `capitalize`, `trim`, `length`, `join`, `default`, `replace`, `round`, `int`, `float`, `string`, `first`, `last`, `abs`. Filter chaining (`a | b | c`) SHALL work via left-associativity. The registry SHALL be internal; no user-registration API is provided.
+`@event="name"` SHALL resolve the named callable from the context and register it for that event. A missing name SHALL raise `KeyError`. Interpolation inside the value SHALL raise `WebComPyException`. A non-callable value SHALL raise `WebComPyException` naming the observed type.
 
-#### Scenario: Simple filter
-- **WHEN** `render_template("<p>{{ name | upper }}</p>", {"name": "alice"})` is called
-- **THEN** the text content SHALL be `"ALICE"`
+#### Scenario: [API] Click handler bound
 
-#### Scenario: Filter with arguments
-- **WHEN** `render_template("<p>{{ items | join(', ') }}</p>", {"items": ["a", "b"]})` is called
-- **THEN** the text content SHALL be `"a, b"`
+- **WHEN** `<button @click="on_click">Btn</button>` is rendered with a callable `on_click`
+- **THEN** the element SHALL have `events={"click": handler}`
 
-#### Scenario: Filter chain
-- **WHEN** `{{ name | trim | upper }}` is used with `name` being `"  alice  "`
-- **THEN** the result SHALL be `"ALICE"`
+#### Scenario: [API] Missing handler
 
-#### Scenario: Non-filter BitOr falls back to bitwise-or
-- **WHEN** `{{ flags | mask }}` is used with `flags` being `0b1100`, `mask` being `0b1010`, and `mask` not a registered filter
-- **THEN** the result SHALL be `0b1110` (14)
-
-#### Scenario: Filter registry precedence over context variable
-- **WHEN** `{{ name | upper }}` is used and the context also contains a variable named `upper`
-- **THEN** the registered `upper` filter SHALL be applied (registry wins)
-
-### Requirement: Signal-referencing expressions shall re-evaluate reactively via implicit Computed
-
-Each hole, condition, or iterable target SHALL be classified at bind time. A **plain path** (only `Name`/`Attribute` chain) whose final resolved value is a Signal SHALL pass the Signal through unwrapped (single-segment paths like `{{ count }}`); a plain path where an intermediate segment resolves to a Signal SHALL wrap the remaining resolution in an implicit `Computed` that unwraps the intermediate Signal and re-resolves on change. A **true expression** (any other form) whose referenced context values include a `SignalBase` SHALL be wrapped in a `Computed` closure that re-evaluates the expression; a true expression without Signal references SHALL be evaluated once. During expression evaluation, encountering a `SignalBase` SHALL read `.value` (unwrap), registering the dependency via the active-consumer mechanism. Unwrapping a `ReactiveList`/`ReactiveDict` yields the raw collection (coarse dependency).
-
-#### Scenario: Reactive arithmetic
-- **WHEN** `render_template("<p>{{ count + 1 }}</p>", {"count": Signal(5)})` is called
-- **THEN** a `Computed` SHALL back the text node
-- **AND** setting `count.value = 10` SHALL update the rendered text to `"11"`
-
-#### Scenario: Non-Signal expression evaluates once
-- **WHEN** `render_template("<p>{{ a + b }}</p>", {"a": 1, "b": 2})` is called
-- **THEN** the text SHALL be the static `"3"` with no `Computed` created
-
-#### Scenario: Plain path keeps pass-through behavior
-- **WHEN** `render_template("<p>{{ count }}</p>", {"count": Signal(5)})` is called
-- **THEN** `TextElement(Signal(5))` SHALL be created directly (Signal passed through, not wrapped in `Computed`)
-
-#### Scenario: Signal mid-expression unwrapped
-- **WHEN** `{{ user.name + '!' }}` is used with `user.name` resolving to a `Signal`
-- **THEN** evaluation SHALL read `.value` and the expression SHALL re-evaluate when that Signal changes
-
-#### Scenario: Intermediate Signal in dotted path unwrapped
-- **WHEN** `{{ user.profile.name }}` is used and `user.profile` resolves to a `Signal`
-- **THEN** `resolve_var` SHALL return a `Computed` that unwraps the intermediate Signal and resolves the remaining segments
-- **AND** the rendered text SHALL update when the intermediate Signal changes
-
-### Requirement: Template engine shall support {# #} comments
-
-`{# ... #}` spans SHALL be stripped from the template source before parsing, in both `render_template` and `render_markdown` paths, and SHALL NOT produce any node. Comments inside `{% raw %}` blocks SHALL be preserved as literal text.
-
-#### Scenario: Comment stripped
-- **WHEN** the template contains `<p>Hello {# this is a comment #} World</p>`
-- **THEN** the rendered text SHALL be `"Hello  World"` with no node for the comment
-
-#### Scenario: Comment spanning template syntax
-- **WHEN** the template contains `{# {{ x }} {% if y %} #}<p>ok</p>`
-- **THEN** the entire comment SHALL be removed and only `<p>ok</p>` SHALL render
-
-#### Scenario: Comment inside raw block preserved
-- **WHEN** the template contains `{% raw %}{# not a comment #}{% endraw %}`
-- **THEN** the literal text `{# not a comment #}` SHALL be rendered
-
-### Requirement: Template engine shall support {% raw %} blocks for literal output
-
-`{% raw %}...{% endraw %}` SHALL emit their content without `{{ }}`, `{% %}`, or `{# #}` processing. Tags inside raw blocks SHALL still parse as HTML elements; only template-syntax processing is disabled. An unclosed `{% raw %}` SHALL raise `WebComPyException` at compile time.
-
-#### Scenario: Literal double-brace output
-- **WHEN** the template contains `<p>{% raw %}{{ not_a_var }}{% endraw %}</p>`
-- **THEN** the rendered text SHALL be the literal `{{ not_a_var }}` with no context lookup
-
-#### Scenario: Literal directive output
-- **WHEN** the template contains `{% raw %}{% if x %}{% endraw %}`
-- **THEN** the literal text `{% if x %}` SHALL be rendered and no conditional SHALL be executed
-
-#### Scenario: Tags inside raw still parse
-- **WHEN** the template contains `{% raw %}<b>{{ x }}</b>{% endraw %}`
-- **THEN** a `<b>` element SHALL be created whose text is the literal `{{ x }}`
-
-#### Scenario: Unclosed raw block
-- **WHEN** the template contains `{% raw %}{{ x }}` with no `{% endraw %}`
-- **THEN** `WebComPyException` SHALL be raised at compile time
-
-### Requirement: Template engine shall support event handler binding
-
-`@event_name="handler_var"` attributes SHALL resolve the named callable from the context and set it as a DOM event handler.
-
-#### Scenario: Click handler
-- **WHEN** `render_template('<button @click="on_click">Btn</button>', {"on_click": handler})` is called
-- **THEN** the resulting `Element` SHALL have `events={"click": handler}`
-
-#### Scenario: Missing event handler
-- **WHEN** `@click="missing_handler"` references a name not in the context
+- **WHEN** `@click="missing_handler"` names no context entry
 - **THEN** `KeyError` SHALL be raised
 
-#### Scenario: `{{ }}` interpolation in `@event` value
-- **WHEN** `@click="{{ handler }}"` references a handler name via `{{ }}` interpolation
-- **THEN** `WebComPyException` SHALL be raised at bind time with a message indicating that `{{ }}` interpolation is not supported in `@event` attributes
+#### Scenario: [API] Interpolation and non-callable rejected
 
-#### Scenario: Non-callable `@event` handler value
-- **WHEN** `@click="handler_var"` resolves to a non-callable value (e.g., an integer or string)
-- **THEN** `WebComPyException` SHALL be raised at bind time with a message indicating the handler is not callable and listing the observed type
+- **WHEN** `@click="{{ handler }}"` is used, or the named value is not callable
+- **THEN** `WebComPyException` SHALL be raised in each case, naming the observed type for the non-callable case
 
-### Requirement: Template engine shall support DomNodeRef binding
+### Requirement: Ref attributes shall bind DOM node references [REQ-TMPL-018]
 
-`:ref="ref_var"` attributes SHALL resolve the named `DomNodeRef` from the context and set it as the element's ref.
+- **Boundary**: `api`
 
-#### Scenario: Ref binding
-- **WHEN** `render_template('<input :ref="my_ref">', {"my_ref": DomNodeRef()})` is called
-- **THEN** the resulting `Element` SHALL have `ref=my_ref`
+`:ref="name"` SHALL resolve the named `DomNodeRef` from the context and set it as the element reference. Interpolation inside the value SHALL raise `WebComPyException` at bind time.
 
-#### Scenario: `{{ }}` interpolation in `:ref` value
-- **WHEN** `:ref="{{ ref_var }}"` references a ref name via `{{ }}` interpolation
-- **THEN** `WebComPyException` SHALL be raised at bind time with a message indicating that `{{ }}` interpolation is not supported in `:ref` attributes
+#### Scenario: [API] Ref bound
 
-### Requirement: Template engine shall accept locals() as context
+- **WHEN** `<input :ref="my_ref">` is rendered with a `DomNodeRef`
+- **THEN** the element SHALL carry that reference object
 
-The `context` dict argument SHALL accept the result of `locals()` called within a component setup function, enabling implicit variable capture.
+#### Scenario: [API] Ref interpolation rejected
 
-#### Scenario: locals() usage
-- **WHEN** `render_template("<p>{{ count }}</p>", locals())` is called from a component setup where `count = use_state(lambda: 0)` exists
+- **WHEN** `:ref="{{ ref_var }}"` is used
+- **THEN** `WebComPyException` SHALL state that interpolation is not supported in `:ref` attributes
+
+### Requirement: Template context shall accept a locals mapping [REQ-TMPL-019]
+
+- **Boundary**: `api`
+
+The context argument SHALL accept the mapping returned by `locals()` inside a component setup function, enabling implicit variable capture.
+
+#### Scenario: [API] Locals capture
+
+- **WHEN** `render_template("<p>{{ count }}</p>", locals())` runs where `count` is a setup local
 - **THEN** `count` SHALL be accessible from the template
 
-### Requirement: Template engine shall cache compiled Template ASTs
+### Requirement: Repeated compilation shall reuse the compiled form [REQ-TMPL-020]
 
-Template strings SHALL be parsed into Template ASTs and cached by source string. Subsequent calls with the same source SHALL reuse the cached AST.
+- **Boundary**: `contract`
 
-#### Scenario: Cache hit
-- **WHEN** `render_template` is called twice with the same template string
-- **THEN** parsing SHALL occur only on the first call; the second call SHALL reuse the cached AST
+Identical template sources SHALL reuse one compiled form. Repeated rendering of the same source SHALL produce equal element trees without requiring re-parsing.
 
-### Requirement: Template engine shall apply textwrap.dedent
+#### Scenario: [Contract] Same source renders equally
 
-Template strings SHALL have `textwrap.dedent` applied before parsing to normalize indentation from triple-quoted Python strings.
+- **WHEN** the same template string is rendered twice
+- **THEN** both trees SHALL be equal and the second render SHALL reuse the compiled form
 
-#### Scenario: Dedent application
-- **WHEN** a template string has leading whitespace from Python indentation
-- **THEN** `textwrap.dedent` SHALL remove common leading whitespace before parsing
+### Requirement: Common indentation shall be removed before parsing [REQ-TMPL-021]
 
-### Requirement: Template engine shall treat unknown tags leniently
+- **Boundary**: `contract`
 
-Tags not in the HtmlTags literal SHALL be treated as regular HTML elements. An exception applies for hyphenated tags: tags containing a hyphen (`-`) that are not found in the ComponentStore SHALL raise a `WebComPyException` (see component tag resolution below). Non-hyphenated unknown tags SHALL NOT raise an error.
+Sources SHALL have common leading indentation removed before parsing and SHALL be normalized for cache lookup, so sources differing only by common indentation SHALL render equal trees.
 
-#### Scenario: Unknown non-hyphenated tag
-- **WHEN** the template contains `<widget>text</widget>` and "widget" is not in HtmlTags or ComponentStore
+#### Scenario: [Contract] Dedented rendering
+
+- **WHEN** an indented triple-quoted template source is rendered
+- **THEN** common leading whitespace SHALL be removed and the tree SHALL equal the unindented rendering
+
+### Requirement: Unknown non-hyphenated tags shall remain plain elements [REQ-TMPL-022]
+
+- **Boundary**: `contract`
+
+A tag absent from the HTML tag set and from registered components SHALL be a plain element when it contains no hyphen. A hyphenated miss SHALL raise `WebComPyException` listing available component names.
+
+#### Scenario: [Contract] Non-hyphenated unknown tag
+
+- **WHEN** `<widget>text</widget>` matches no HTML tag or component
 - **THEN** `Element("widget", {}, [TextElement("text")])` SHALL be created
 
-#### Scenario: Unknown hyphenated tag
-- **WHEN** the template contains `<my-widget>text</my-widget>` and "MyWidget" is not registered in ComponentStore
-- **THEN** `WebComPyException` SHALL be raised with a message listing available component names
+#### Scenario: [Contract] Hyphenated unknown tag
 
-### Requirement: FragmentElement shall render multiple children transparently without a DOM wrapper
+- **WHEN** `<my-widget>text</my-widget>` has no registered `MyWidget`
+- **THEN** `WebComPyException` SHALL be raised listing available component names
 
-`FragmentElement` SHALL be a `DynamicElement` subclass that has no DOM node of its own and renders its children sequentially in the parent element. After `refactor-element-foundations` (which widens the child-node type alias to `ElementAbstract`), `FragmentElement` is automatically valid as `ElementChildren` without a separate type-alias addition.
+### Requirement: Fragments shall render children without a wrapper node [REQ-TMPL-023]
 
-#### Scenario: Fragment renders children in parent
-- **WHEN** a `FragmentElement([Element("p", {}, []), Element("span", {}, [])])` is rendered inside a `<div>`
-- **THEN** the `<p>` and `<span>` SHALL be rendered as direct children of the `<div>`
-- **AND** no wrapper DOM node SHALL be created
+- **Boundary**: `contract`
 
-#### Scenario: Fragment with single child
-- **WHEN** a `FragmentElement` contains exactly one child
-- **THEN** that child SHALL be rendered normally in the parent
+A fragment SHALL have no DOM node of its own and SHALL render its children in order inside the parent element. Zero children SHALL render nothing in fresh rendering and in hydration, with no error.
+| Child count | Rendered result |
+| --- | --- |
+| zero | no DOM nodes |
+| one | that child in the parent |
+| many | all children in order, no wrapper |
 
-#### Scenario: Fragment with zero children
-- **WHEN** a `FragmentElement` contains no children
-- **THEN** nothing SHALL be rendered (no DOM nodes created)
+#### Scenario: [Contract] Many children without wrapper
 
-#### Scenario: Fragment with zero children during hydration
-- **WHEN** a `FragmentElement` contains no children and the page is being hydrated
-- **THEN** `_hydrate_node()` SHALL return without creating any DOM nodes
-- **AND** no error SHALL be raised
+- **WHEN** a fragment with paragraph and span children is rendered inside a `div`
+- **THEN** both children SHALL be direct children of the `div` with no wrapper node
 
-#### Scenario: Fragment children hydrate via DynamicElement._hydrate_node
-- **WHEN** a `FragmentElement` with children is hydrated
-- **THEN** each child SHALL be hydrated via the standard `DynamicElement._hydrate_node()` path
-- **AND** unmounted children SHALL be scheduled via `AsyncSchedulerPort`
+#### Scenario: [Contract] Zero and one child
 
-### Requirement: Template engine shall support conditional rendering via {% if %} blocks
+- **WHEN** a fragment with zero children is rendered or hydrated, or with exactly one child
+- **THEN** zero SHALL create no nodes and raise no error; one SHALL render that child normally
 
-`{% if expr %}`, `{% elif expr %}`, `{% else %}`, `{% endif %}` SHALL provide conditional rendering. Conditions SHALL accept the safe expression subset in addition to dotted paths. Conditions resolving to (or Computed-wrapping) a `SignalBase` SHALL use `switch()` for reactive updates. Non-Signal conditions SHALL be evaluated at bind time.
+### Requirement: Conditional blocks shall select branches reactively or statically [REQ-TMPL-024]
 
-#### Scenario: Reactive if with Signal condition
-- **WHEN** `{% if show %}...{% endif %}` is used and `show` is a `Signal` in the context
-- **THEN** `switch()` SHALL be generated with the Signal as the case condition
-- **AND** the branch content SHALL update reactively when the Signal changes
+- **Boundary**: `api`
 
-#### Scenario: Static if with plain bool
-- **WHEN** `{% if flag %}...{% endif %}` is used and `flag` is `True` (plain bool)
-- **THEN** the branch content SHALL be included in the Element tree
-- **AND** no `switch()` SHALL be generated (non-reactive)
+`{% if %}`, `{% elif %}`, and `{% else %}` SHALL select the first truthy branch. Signal conditions SHALL update reactively; plain conditions SHALL evaluate once. A missing `{% endif %}` SHALL raise.
 
-#### Scenario: Static if with falsy value
-- **WHEN** `{% if flag %}...{% endif %}` is used and `flag` is `False`
-- **THEN** no children SHALL be produced for that branch
+| Condition | Binding |
+| --- | --- |
+| signal or expression | reactive |
+| plain truthy or falsy | static |
+| mixed chain | reactive path |
 
-#### Scenario: If-elif-else chain
-- **WHEN** `{% if a %}A{% elif b %}B{% else %}C{% endif %}` is used
-- **THEN** the first truthy branch SHALL be rendered
-- **AND** if no branch is truthy, the `{% else %}` branch SHALL be rendered
+#### Scenario: [API] Reactive branches
 
-#### Scenario: Multiple elements in branch
-- **WHEN** an `{% if %}` branch contains multiple HTML elements
-- **THEN** the elements SHALL be wrapped in a `FragmentElement` for the `switch()` generator
+- **WHEN** `{% if show %}...{% endif %}` uses a signal, or `{% if count > 3 %}` uses `Signal(5)`
+- **THEN** the branch SHALL toggle reactively when the signal changes
 
-#### Scenario: Dot notation in condition
-- **WHEN** `{% if item.visible %}` is used
-- **THEN** `resolve_var("item.visible", ctx)` SHALL be called to evaluate the condition
+#### Scenario: [API] Static branches and chains
 
-#### Scenario: Expression condition with Signal
-- **WHEN** `{% if count > 3 %}big{% endif %}` is used with `count` being `Signal(5)`
-- **THEN** a `Computed` evaluating `count.value > 3` SHALL be used as the reactive case condition
-- **AND** the branch SHALL toggle when `count` crosses the threshold
+- **WHEN** `{% if a %}A{% elif b %}B{% else %}C{% endif %}` uses plain values
+- **THEN** the first truthy branch, or the `{% else %}` branch, SHALL be included exactly once
 
-#### Scenario: Expression condition without Signal
-- **WHEN** `{% if items | length > 0 %}...{% endif %}` is used with `items` being a plain list
-- **THEN** the condition SHALL be evaluated once at bind time (non-reactive)
+#### Scenario: [API] Missing endif rejected
 
-#### Scenario: Mixed Signal and static conditions in if-elif chain
-- **WHEN** an if-elif chain contains both Signal and plain value conditions (e.g., `{% if signal_a %}A{% elif plain_bool %}B{% endif %}`)
-- **THEN** the reactive path (`switch()`) SHALL be used
-- **AND** `SwitchCasesSignal` (`_switch.py:23`) SHALL be widened from `list[tuple[SignalBase[Any], NodeGenerator]]` to `list[tuple[Any, NodeGenerator]]` so that mixed-type conditions can be passed to `SwitchElement.__init__` without a cast
-- **AND** plain value conditions SHALL be evaluated with `truth()` at evaluation time (not wrapped in a Signal)
-
-#### Scenario: Malformed if block (missing endif)
 - **WHEN** `{% if x %}...` has no matching `{% endif %}`
-- **THEN** a `WebComPyException` SHALL be raised
+- **THEN** `WebComPyException` SHALL be raised
 
-### Requirement: Template engine shall support list iteration via {% for %} blocks
+### Requirement: Iteration blocks shall expand iterables reactively or statically [REQ-TMPL-025]
 
-`{% for item in iterable %}`, `{% endfor %}` SHALL provide iteration; the iterable target SHALL accept the safe expression subset in addition to dotted paths. `ReactiveList`/`ReactiveDict` iterables SHALL use `repeat()` for reactive updates. Expression iterables referencing Signals SHALL be wrapped in `Computed` and passed to `repeat()`. Plain `list`/`dict` SHALL use list comprehension.
+- **Boundary**: `api`
 
-#### Scenario: Reactive for with ReactiveList
-- **WHEN** `{% for item in items %}...{% endfor %}` is used and `items` is a `ReactiveList`
-- **THEN** `repeat()` SHALL be generated with the ReactiveList
-- **AND** the list content SHALL update reactively when items are added/removed
+`{% for %}` SHALL iterate the target. Reactive collections and signal expressions SHALL update reactively; plain collections SHALL expand once. One-variable dict iteration SHALL bind values; two-variable form SHALL bind key and value.
 
-#### Scenario: Reactive for with ReactiveDict
-- **WHEN** `{% for value in my_dict %}...{% endfor %}` is used and `my_dict` is a `ReactiveDict`
-- **THEN** `repeat()` SHALL be generated with the ReactiveDict
+| Iterable | Binding |
+| --- | --- |
+| reactive list or dict | reactive rows |
+| signal expression | reactive rows |
+| plain collection | one-time expansion |
+| dict, one variable | values |
+| dict, two variables | key plus value |
 
-#### Scenario: Static for with plain list
-- **WHEN** `{% for item in plain_list %}...{% endfor %}` is used and `plain_list` is a `list`
-- **THEN** children SHALL be generated via list comprehension (non-reactive)
-- **AND** no `repeat()` SHALL be used
+#### Scenario: [API] Reactive list rows
 
-#### Scenario: Multiple elements per iteration (reactive)
-- **WHEN** the `{% for %}` body contains multiple elements and the iterable is reactive
-- **THEN** each iteration's children SHALL be wrapped in a `FragmentElement` within the `repeat()` template
+- **WHEN** `{% for item in items %}<p>{{ item.name }}</p>{% endfor %}` uses a `ReactiveList`
+- **THEN** rows SHALL update when items are added or removed, with `item` bound in each body
 
-#### Scenario: Multiple elements per iteration (static)
-- **WHEN** the `{% for %}` body contains multiple elements and the iterable is static
-- **THEN** all elements SHALL be appended directly to the parent's children list
+#### Scenario: [API] Static list expansion
 
-#### Scenario: Loop variable available in body
-- **WHEN** `{% for item in items %}<p>{{ item.name }}</p>{% endfor %}` is used
-- **THEN** `item` SHALL be added to the binding context for the body
-- **AND** `{{ item.name }}` SHALL resolve within the loop body
+- **WHEN** the same loop uses a plain list
+- **THEN** children SHALL be produced once with the same values and no reactive wrapper
 
-#### Scenario: Dot notation in iterable reference
-- **WHEN** `{% for post in user.posts %}` is used
-- **THEN** `resolve_var("user.posts", ctx)` SHALL resolve the iterable
+#### Scenario: [API] Dict unpacking and element values
 
-#### Scenario: Expression iterable with Signal
-- **WHEN** `{% for item in items[:3] %}...{% endfor %}` is used with `items` being a `ReactiveList`
-- **THEN** the slice expression SHALL be wrapped in a `Computed` and passed to `repeat()`
-- **AND** the rendered rows SHALL update when `items` changes
+- **WHEN** `{% for key, value in my_dict %}` uses a `ReactiveDict`, including an `Element` value
+- **THEN** both variables SHALL be bound reactively and the element SHALL be a direct child, not stringified
 
-#### Scenario: Nested control flow
-- **WHEN** `{% for item in items %}{% if item.visible %}<li>{{ item.name }}</li>{% endif %}{% endfor %}` is used
-- **THEN** the `{% if %}` SHALL be correctly nested inside the `{% for %}` body and evaluated per iteration
+#### Scenario: [API] Signal expression iterable and nesting
 
-#### Scenario: Malformed for block (missing endfor)
+- **WHEN** `{% for item in items[:3] %}` uses a reactive source, with a nested per-item `{% if %}`
+- **THEN** rows SHALL update reactively and the inner condition SHALL evaluate per iteration
+
+#### Scenario: [API] Missing endfor rejected
+
 - **WHEN** `{% for item in items %}...` has no matching `{% endfor %}`
-- **THEN** a `WebComPyException` SHALL be raised
+- **THEN** `WebComPyException` SHALL be raised
 
-#### Scenario: Dict key-value unpacking
-- **WHEN** `{% for key, value in my_dict %}<p>{{ key }}: {{ value }}</p>{% endfor %}` is used with `my_dict` being a `ReactiveDict`
-- **THEN** `repeat()` SHALL be generated using the `Callable[[V, K], ElementChildren]` overload
-- **AND** both `key` and `value` SHALL be available as loop variables in the body context
-- **AND** the body SHALL update reactively when dict entries change
+### Requirement: Loop metadata shall reflect current position [REQ-TMPL-026]
 
-#### Scenario: ReactiveDict value that is an Element rendered as child
-- **WHEN** `{% for v in d %}{{ v }}{% endfor %}` is used with a `ReactiveDict` whose values include `Element` or `Component` instances
-- **THEN** each Element/Component SHALL be placed as a direct child element (not stringified)
-- **AND** scalar values SHALL continue to render as text with reactive updates
+- **Boundary**: `api`
 
-#### Scenario: ReactiveDict loop value keeps fresh value semantics
-- **WHEN** a `ReactiveDict` key is updated with a new value (including a nested `Signal` value) while a loop over the dict is rendered
-- **THEN** the loop body SHALL observe the current stored value (not a stale callback argument), unwrapping nested `Signal` values
-- **AND** the rendered content SHALL update reactively
+Inside a loop body, `loop` SHALL expose `index`, `index0`, `revindex`, `revindex0`, `first`, `last`, and `length` for the current item in static, reactive-list, reactive-dict, and Markdown list-body loops.
+| Attribute | Meaning |
+| --- | --- |
+| `index` / `index0` | 1-based / 0-based position |
+| `revindex` / `revindex0` | 1-based / 0-based position from the end |
+| `first` / `last` | boundary flags |
+| `length` | total iteration count |
 
-### Requirement: `{% for %}` loops shall expose loop metadata
+#### Scenario: [API] Static metadata values
 
-Inside a `{% for %}` body, a `loop` metadata object SHALL be available with the attributes `loop.index` (1-based position), `loop.index0` (0-based position), `loop.revindex` (1-based position from the end), `loop.revindex0` (0-based position from the end), `loop.first` (true on the first iteration), `loop.last` (true on the last iteration), and `loop.length` (total iteration count). Metadata SHALL always reflect the item's current position:
+- **WHEN** a static loop renders `{{ loop.index }}`, `{{ loop.first }}`, and `{{ loop.last }}` over three items
+- **THEN** positions SHALL be 1, 2, 3 with first and last true only at their boundaries
 
-- In static loops (plain `list`/`dict`), metadata values SHALL be exact at expansion time.
-- In `ReactiveList` loops (unkeyed, full-rebuild semantics), metadata values SHALL be exact after every refresh.
-- In `ReactiveDict` loops (key-based reconciliation reuses child DOM across add/remove/reorder), metadata SHALL update reactively so that reused children observe correct positions, lengths, and first/last flags after any mutation.
+#### Scenario: [API] Reactive updates after mutation
 
-Metadata SHALL be available in HTML template loops (`render_template` and markdown text paths) and in markdown list-body for-loops (`MarkdownForElement`).
+- **WHEN** a `ReactiveList` gains an item, or a `ReactiveDict` is reordered reusing children
+- **THEN** positions, lengths, and flags SHALL show the new exact values without stale metadata
 
-#### Scenario: Static loop metadata
-- **WHEN** `render_template("<ul>{% for x in items %}<li>{{ loop.index }}: {{ x }}</li>{% endfor %}</ul>", {"items": ["a", "b"]})` is called
-- **THEN** the rendered items SHALL be `<li>1: a</li>` and `<li>2: b</li>`
+#### Scenario: [API] Markdown list-body metadata
 
-#### Scenario: First and last flags
-- **WHEN** a `{% for %}` body uses `{{ loop.first }}` and `{{ loop.last }}` over a 3-item list
-- **THEN** `loop.first` SHALL be true only for the first item and `loop.last` SHALL be true only for the last item
-
-#### Scenario: ReactiveDict metadata updates on reorder
-- **WHEN** a `{% for v in d %}` loop over a `ReactiveDict` renders `{{ loop.index }}` for each item
-- **AND** the dict is mutated so that key order changes (or keys are added/removed)
-- **THEN** reused children SHALL display updated positions, lengths, and first/last flags without being re-created
-
-#### Scenario: ReactiveList metadata after mutation
-- **WHEN** a `{% for item in items %}` loop over a `ReactiveList` renders `{{ loop.index }}`
-- **AND** an item is appended
-- **THEN** the rebuilt children SHALL show exact 1-based positions and an updated `loop.length`
-
-#### Scenario: Metadata in markdown list-body for-loops
-- **WHEN** a markdown `{% for item in items %}` list-body block references `{{ loop.index }}`
+- **WHEN** a Markdown list-body loop references `{{ loop.index }}`
 - **THEN** each iteration SHALL render its 1-based position
 
-### Requirement: Loop metadata shadowing shall follow innermost-wins semantics
+### Requirement: Inner loop metadata shall shadow outer metadata [REQ-TMPL-027]
 
-In nested `{% for %}` loops, the inner loop's `loop` SHALL shadow the outer loop's `loop` within the inner body. A user-declared loop variable named `loop` SHALL shadow the metadata object within that loop body. Outside any `{% for %}`, a context variable named `loop` SHALL be unaffected.
+- **Boundary**: `api`
 
-#### Scenario: Nested loops
-- **WHEN** nested `{% for %}` loops both reference `{{ loop.index }}`
-- **THEN** the reference inside the inner loop body SHALL resolve to the inner loop's position
+In nested loops the inner `loop` SHALL shadow the outer `loop` inside the inner body. A loop variable named `loop` SHALL shadow the metadata object. Outside any loop, a context variable named `loop` SHALL be unaffected.
 
-#### Scenario: User loop variable named loop
-- **WHEN** a template uses `{% for loop in items %}{{ loop }}{% endfor %}`
-- **THEN** `loop` SHALL resolve to each item (the loop variable shadows the metadata)
+#### Scenario: [API] Nested innermost wins
 
-### Requirement: Template engine shall reject unsupported Jinja2 directives
+- **WHEN** nested loops both reference `{{ loop.index }}`
+- **THEN** the inner reference SHALL resolve to the inner position
 
-Directive spans whose name is a recognized Jinja2 tag that WebComPy does not support — `extends`, `block`/`endblock`, `macro`/`endmacro`, `call`/`endcall`, `include`, `import`, `from`, `set`, `with`/`endwith`, `filter`/`endfilter`, `do`, `trans`/`endtrans`, `pluralize`, `autoescape`/`endautoescape`, `debug` — SHALL raise `WebComPyException` at compile time. The message SHALL concisely state that the directive is not supported; no design rationale is required in the message. This applies to both `render_template` and the markdown rendering path.
+#### Scenario: [API] User variable named loop
 
-#### Scenario: extends rejected
-- **WHEN** a template contains `{% extends "base.html" %}`
-- **THEN** `WebComPyException` SHALL be raised at compile time with a message stating `{% extends %}` is not supported
+- **WHEN** `{% for loop in items %}{{ loop }}{% endfor %}` runs, and a context `loop` is used outside any loop
+- **THEN** inside SHALL resolve to each item; outside SHALL resolve to the context value
 
-#### Scenario: block rejected in markdown
-- **WHEN** markdown source contains `{% block content %}`
-- **THEN** `WebComPyException` SHALL be raised stating the directive is not supported
+### Requirement: Unsupported inheritance directives shall be rejected [REQ-TMPL-028]
 
-### Requirement: Template engine shall reject unknown directives
+- **Boundary**: `api`
 
-A `{% word %}` span whose name matches neither the supported directives (`if`, `elif`, `else`, `endif`, `for`, `endfor`) nor the known-unsupported list SHALL raise `WebComPyException` at compile time with a concise "unknown directive" message. Literal `{%` output SHALL remain available via `{% raw %}`. Directive rejection applies to text content; `{%` inside attribute values SHALL remain literal.
+Recognized but unsupported directives `extends`, `block`, `macro`, `call`, `include`, `import`, `from`, `set`, `with`, `filter`, `do`, `trans`, `pluralize`, `autoescape`, and `debug` SHALL raise `WebComPyException` at compile time stating the directive is not supported, in template and Markdown paths.
 
-#### Scenario: Typo rejected
-- **WHEN** a template contains `{% endfo %}`
-- **THEN** `WebComPyException` SHALL be raised at compile time identifying the unknown directive
+#### Scenario: [API] Extends rejected
 
-#### Scenario: Literal percent-brace via raw
-- **WHEN** a template contains `{% raw %}{% anything %}{% endraw %}`
-- **THEN** the content SHALL render literally without error
+- **WHEN** the source contains `{% extends "base.html" %}`
+- **THEN** `WebComPyException` SHALL state that `{% extends %}` is not supported
 
-#### Scenario: Directive-like span in attribute stays literal
-- **WHEN** a template contains `<div title="{% extends %}">`
-- **THEN** no directive error SHALL be raised and the attribute value SHALL remain literal
+#### Scenario: [API] Block rejected in Markdown
 
-### Requirement: CSS text shall be parsed into scoped style dict structure
+- **WHEN** Markdown source contains `{% block content %}`
+- **THEN** `WebComPyException` SHALL state that the directive is not supported
 
-The framework SHALL provide a `css_text(source: str) -> dict[str, StyleDict]` function that parses CSS text strings into the existing `StyleDict` (nested dict) format. The parser SHALL handle all CSS constructs supported by WebComPy's scoped_style system, including selectors, combinator selectors, pseudo-classes/elements, at-rules (`@media`, `@supports`, `@container`, `@keyframes`), and nested rules. `textwrap.dedent` SHALL be applied to the source before parsing. The return type `dict[str, StyleDict]` matches the `scoped_style` setter type (`_generator.py:253`).
+### Requirement: Unknown directives shall be rejected [REQ-TMPL-029]
 
-#### Scenario: Basic selectors and properties
-- **WHEN** `css_text(".btn { color: red; }")` is called
-- **THEN** it SHALL return `{".btn": {"color": "red"}}`
+- **Boundary**: `api`
 
-#### Scenario: Pseudo-class nesting
-- **WHEN** `css_text(".btn:hover { background: blue; }")` is called
-- **THEN** it SHALL return `{".btn:hover": {"background": "blue"}}`
+A directive matching neither the supported set nor the known-unsupported set SHALL raise `WebComPyException` at compile time identifying it as unknown. Literal output SHALL remain available through raw blocks. Directive-like text inside attribute values SHALL remain literal.
 
-#### Scenario: Nested pseudo-class (implicit nesting)
-- **WHEN** `css_text(".btn { color: red; :hover { background: blue; } }")` is called
-- **THEN** it SHALL return `{".btn": {"color": "red", ":hover": {"background": "blue"}}}`
+#### Scenario: [API] Typo directive rejected
 
-#### Scenario: At-rule
-- **WHEN** `css_text("@media (max-width: 768px) { .btn { font-size: 12px; } }")` is called
-- **THEN** it SHALL return `{"@media (max-width: 768px)": {".btn": {"font-size": "12px"}}}`
+- **WHEN** the source contains `{% endfo %}`
+- **THEN** `WebComPyException` SHALL identify the unknown directive
 
-#### Scenario: @keyframes
-- **WHEN** `css_text("@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }")` is called
-- **THEN** it SHALL return `{"@keyframes spin": {"0%": {"transform": "rotate(0deg)"}, "100%": {"transform": "rotate(360deg)"}}}`
+#### Scenario: [API] Literal forms preserved
 
-#### Scenario: Nested at-rules
-- **WHEN** `css_text("@media (max-width: 768px) { @supports (display: grid) { .btn { display: grid; } } }")` is called
-- **THEN** nested at-rules SHALL be parsed into nested dict structure
+- **WHEN** `{% raw %}{% anything %}{% endraw %}` or `<div title="{% extends %}">` is rendered
+- **THEN** the text SHALL render literally with no directive error
 
-#### Scenario: Combinator selectors
-- **WHEN** `css_text(".a > .b { color: red; }")` is called
-- **THEN** it SHALL return `{".a > .b": {"color": "red"}}`
+### Requirement: CSS text shall parse into selector-keyed style dictionaries [REQ-TMPL-030]
 
-#### Scenario: CSS comments stripped
-- **WHEN** `css_text("/* comment */ .btn { color: red; }")` is called
-- **THEN** comments SHALL be stripped and the result SHALL be `{".btn": {"color": "red"}}`
+- **Boundary**: `api`
 
-#### Scenario: At-rule with paren-contained colon
-- **WHEN** `@media (max-width: 768px)` contains `:` inside parentheses
-- **THEN** the parser SHALL NOT treat the internal `:` as a property separator
+`css_text(source)` SHALL return selector-keyed nested dictionaries matching the scoped-style type, after dedent. Comments SHALL be stripped; parenthesized colons SHALL NOT split declarations.
 
-#### Scenario: File-based CSS via load_text composition
-- **WHEN** a developer writes `css_text(await load_text("styles/button.css"))` inside an async component setup
-- **THEN** `load_text` SHALL read the file content (via `ResourcePort`) and `css_text` SHALL parse the returned string
-- **AND** on the server, the read SHALL be recorded by `ServerResourcePort` for hydration payload embedding
-- **AND** on the browser, the same `load_text` call SHALL resolve from the hydration payload (no fetch needed if the resource was read during SSR)
+| Construct | Key shape |
+| --- | --- |
+| pseudo or combinator rule | full selector key |
+| nested pseudo rule | nested parent key |
+| media, supports, container | at-rule key |
+| keyframes | stops under keyframes key |
 
-### Requirement: CSS text templates shall support {{ }} variable interpolation
+#### Scenario: [API] Selectors, pseudo-classes, and combinators
 
-The framework SHALL provide a `css_text_template(source: str, context: dict) -> Callable[[], dict[str, StyleDict]]` function. The returned factory SHALL resolve `{{ varname }}` holes from the context using `resolve_holes` (from `_holes.py`), parse the resolved CSS text to `dict[str, StyleDict]`, and be suitable for use with `reactive_scoped_style`. `ReactiveScopedStyleFunc` (`_reactive_scoped_style.py:61`) SHALL be corrected from `Callable[[], StyleDict]` to `Callable[[], dict[str, StyleDict]]` so that `css_text_template`'s return type is directly assignable. This aligns the alias with the runtime contract of `render_css()` / `_apply_scope()` which iterate `.items()` over the factory return value (selector-keyed top-level dict).
+- **WHEN** `css_text` receives `.btn`, `.btn:hover`, and `.a > .b` rules
+- **THEN** each SHALL return its selector key with the exact declarations
 
-#### Scenario: Factory resolves {{ }} before parsing
-- **WHEN** `css_text_template(".btn { color: {{ color }}; }", {"color": Signal("blue")})` returns a factory
-- **AND** the factory is called
-- **THEN** `{{ color }}` SHALL be resolved to `"blue"` by reading `color.value`
-- **AND** the result SHALL be `{".btn": {"color": "blue"}}`
+#### Scenario: [API] Nested and at-rules
 
-#### Scenario: Signal dependency tracking in factory
-- **WHEN** the returned factory is wrapped in `reactive_scoped_style` (creating a `Computed`)
-- **AND** a referenced Signal changes
-- **THEN** the `Computed` SHALL re-evaluate the factory, re-resolve `{{ }}`, and re-parse CSS
-- **AND** the `<style>` element SHALL update reactively
+- **WHEN** `css_text` receives an implicit `:hover` nest, nested media plus supports, and `@keyframes spin`
+- **THEN** nested dictionaries SHALL mirror the nesting with exact stop and declaration values
 
-### Requirement: css_text and css_text_template shall be exported from webcompy.template
+#### Scenario: [API] Comments and parenthesized colons
+
+- **WHEN** `css_text` receives a leading comment and `@media (max-width: 768px)`
+- **THEN** comments SHALL be absent and the media prelude SHALL remain one key
+
+#### Scenario: [API] File composition through load_text
+
+- **WHEN** css text is obtained with `load_text` in an async setup then passed to `css_text`
+- **THEN** the server SHALL record the read for hydration and the browser SHALL resolve the same text from the payload
+
+### Requirement: CSS text templates shall resolve holes before parsing [REQ-TMPL-031]
+
+- **Boundary**: `api`
+
+`css_text_template(source, context)` SHALL return a synchronous factory. Each call SHALL resolve holes by reading signal values, then parse the resolved text. The factory SHALL NOT create its own computed wrapper; wrapping it for reactive scoped styling SHALL make the style update when a referenced signal changes.
+
+#### Scenario: [API] Factory resolves before parsing
+
+- **WHEN** the factory for `.btn { color: {{ color }}; }` with `Signal("blue")` is called
+- **THEN** it SHALL return `{".btn": {"color": "blue"}}`
+
+#### Scenario: [API] Reactive style updates
+
+- **WHEN** the factory is wrapped for reactive scoped styling and the signal changes
+- **THEN** the style element SHALL re-resolve and re-parse to the new exact declarations
+
+### Requirement: CSS text helpers shall be importable from the template package [REQ-TMPL-032]
+
+- **Boundary**: `api`
 
 Both `css_text` and `css_text_template` SHALL be importable from `webcompy.template`.
 
-#### Scenario: Import
-- **WHEN** a developer writes `from webcompy.template import css_text, css_text_template`
-- **THEN** both functions SHALL be available
+#### Scenario: [API] Import succeeds
 
-### Requirement: DefaultMarkdownParser shall convert Markdown to HTML
+- **WHEN** a module executes `from webcompy.template import css_text, css_text_template`
+- **THEN** both names SHALL be available and callable
 
-`DefaultMarkdownParser.render(source)` SHALL convert Markdown text to HTML strings using a two-phase CommonMark parser (block structure per the container-stack algorithm; inline content per the delimiter-run algorithm), extended with the GFM extensions (tables, task list items, strikethrough, autolinks, disallowed raw HTML). `textwrap.dedent` SHALL be applied to multi-line sources at the framework layer (`render_markdown`) only; the parser itself SHALL NOT dedent. Tabs SHALL be handled per CommonMark (advance to the next 4-column stop, with partial-tab support); no global tab-to-spaces normalization SHALL be performed.
+### Requirement: Block Markdown shall convert to HTML per CommonMark and GFM blocks [REQ-TMPL-033]
 
-Inline parsing SHALL be implemented as a character-scanning tokenizer followed by delimiter-stack processing (not sequential regex substitution), and SHALL be linear-time for adversarial inputs.
+- **Boundary**: `contract`
 
-#### Scenario: ATX headings
+The built-in parser SHALL follow CommonMark blocks plus GFM tables and task lists. It SHALL NOT dedent; the entry point SHALL dedent multi-line sources. Tabs SHALL use 4-column stops with partial tabs.
 
-- **WHEN** source contains `# Title` through `###### Sub`
-- **THEN** the output SHALL be `<h1>Title</h1>` through `<h6>Sub</h6>`
-- **AND** closing hash sequences preceded by a space (`## Title ##`) SHALL be stripped
-- **AND** `#hashtag` (no space after `#`) SHALL NOT be a heading (CommonMark requires a space)
+| Construct | Output |
+| --- | --- |
+| ATX or setext heading | `h1` to `h6` |
+| fenced or indented code | `pre` with `code` |
+| lists | `start` when not 1 |
+| table or task item | GFM markup, checkbox |
 
-#### Scenario: Setext headings
+#### Scenario: [Contract] Headings
 
-- **WHEN** source contains `Title` followed by an underline of `=` characters
-- **THEN** the output SHALL be `<h1>Title</h1>`
-- **AND** an underline of `-` characters SHALL produce `<h2>Title</h2>` (not a thematic break)
+- **WHEN** source contains `# Title`, `## Title ##`, `#hashtag`, and a setext underline
+- **THEN** ATX levels SHALL be produced, closing hashes stripped, `#hashtag` SHALL NOT be a heading, and setext SHALL map `=` to `h1` and `-` to `h2`
 
-#### Scenario: Paragraphs and line breaks
-- **WHEN** source contains consecutive non-blank lines
-- **THEN** they SHALL be joined into `<p>text</p>` with soft breaks preserved as newlines per spec
-- **AND** a line ending in two or more spaces or a backslash SHALL produce `<br>` (hard break)
+#### Scenario: [Contract] Paragraphs and breaks
 
-#### Scenario: Fenced code blocks
+- **WHEN** consecutive lines, doubled trailing spaces, and a trailing backslash appear
+- **THEN** lines SHALL join in one paragraph with soft newlines preserved and `<br>` for hard breaks
 
-- **WHEN** source contains lines between ``` or `~~~` fences (3+ characters, up to 3 spaces indent)
-- **THEN** the output SHALL be `<pre><code>content</code></pre>`
-- **AND** the fence info string's first word (entity-decoded) SHALL be emitted as `<code class="language-{word}">` when present
-- **AND** the closing fence SHALL be at least as long as the opening fence and of the same character
+#### Scenario: [Contract] Code blocks
 
-#### Scenario: Indented code blocks
+- **WHEN** fenced blocks with info words and indented blocks appear
+- **THEN** both SHALL produce `pre` and `code` markup with the language class when present
 
-- **WHEN** source contains lines indented by 4+ columns outside a list context
-- **THEN** they SHALL be emitted as `<pre><code>` blocks per CommonMark indented-code rules (including blank-line handling and interruption rules)
+#### Scenario: [Contract] Lists and containers
 
-#### Scenario: Lists
+- **WHEN** bullet and ordered lists, nested blockquotes, and containers holding lists or code appear
+- **THEN** nesting SHALL follow the container rules, ordered `start` SHALL appear when needed, and lazy lines SHALL join the open paragraph
 
-- **WHEN** source contains `-`/`+`/`*` bullet items or `1.`/`1)` ordered items
-- **THEN** the output SHALL follow CommonMark list rules (marker consistency, `<ol start="N">` when N != 1, loose vs tight rendering, block children inside items)
-- **AND** tabs SHALL be normalized per column rules for indent calculation (never a fixed 2-space rule)
+#### Scenario: [Contract] Breaks, HTML blocks, and references
 
-#### Scenario: Nested and mixed container structures
+- **WHEN** thematic breaks, HTML blocks, component tags, and link reference definitions appear
+- **THEN** breaks SHALL produce `hr`, HTML and component tags SHALL pass through to their end conditions, and definitions SHALL produce no output
 
-- **WHEN** source contains nested blockquotes (`> > inner`), blockquotes containing lists/headings/code, lazy continuation lines, or lists containing fenced code/headings/blockquotes
-- **THEN** the container stack SHALL produce the CommonMark-specified nesting
-- **AND** lazy continuation lines SHALL attach to the open paragraph per spec
+#### Scenario: [Contract] GFM tables and task lists
 
-#### Scenario: Thematic breaks
+- **WHEN** a table with delimiters and mismatched rows, plus `[ ]` and `[x]` items appear
+- **THEN** table markup SHALL follow GFM cell rules and task items SHALL begin with the static checkbox input
 
-- **WHEN** source contains `---`, `***`, `___`, or spaced variants (`* * *`, `- - -`) on their own line (0-3 spaces indent)
-- **THEN** the output SHALL be `<hr>`
-- **AND** a `-`-based line directly under a paragraph line SHALL be a setext underline instead
+### Requirement: Inline Markdown shall convert to HTML per CommonMark and GFM inlines [REQ-TMPL-034]
 
-#### Scenario: HTML blocks
+- **Boundary**: `contract`
 
-- **WHEN** source contains any of the seven CommonMark HTML block types (including multi-line comments, processing instructions, declarations, and CDATA)
-- **THEN** they SHALL be preserved as-is through their spec-defined end condition
-- **AND** component tags (`<user-card>`) SHALL continue to pass through unchanged
+Inline parsing SHALL use delimiter runs for emphasis, strong, strikethrough, code spans, escapes, entities, links, images, and autolinks. Inline destinations SHALL require allowed schemes; autolinks SHALL deny only `javascript:`, `data:`, and `vbscript:`.
 
-#### Scenario: Link reference definitions absorbed
+| Form | Result |
+| --- | --- |
+| emphasis or strong | `em`, `strong` |
+| code span | literal `code` |
+| links and images | resolved `a`, `img` |
+| autolink | trimmed link |
 
-- **WHEN** source contains link reference definitions (`[label]: destination "title"`)
-- **THEN** they SHALL produce no HTML output
-- **AND** the definitions SHALL be retained on the parse result for inline resolution
+#### Scenario: [Contract] Emphasis forms
 
-#### Scenario: GFM tables
+- **WHEN** `*em*`, `**strong**`, `***both***`, nested emphasis, and `foo_bar_baz` appear
+- **THEN** `em` and `strong` SHALL be produced per the delimiter rules and intraword underscores SHALL remain literal
 
-- **WHEN** source contains a header row, a valid delimiter row (`| --- | :-: | ---: |`), and zero or more body rows
-- **THEN** the output SHALL be `<table><thead><tr><th>...` per GFM, with column alignment reflected per GFM output conventions and cell contents inline-rendered
-- **AND** rows with mismatched cell counts SHALL be handled per GFM (excess dropped, missing filled empty)
+#### Scenario: [Contract] Code spans, escapes, and entities
 
-#### Scenario: GFM task list items
+- **WHEN** variable-length code spans, `\*`, `&copy;`, and numeric references appear
+- **THEN** code content SHALL stay literal and escaped while escapes and entities SHALL resolve outside code
 
-- **WHEN** a list item begins with `[ ]`, `[x]`, or `[X]` followed by whitespace
-- **THEN** the item SHALL begin with `<input type="checkbox" disabled="">` (plus `checked=""` when checked) per GFM
-- **AND** the checkbox SHALL be static HTML with no reactive binding
+#### Scenario: [Contract] Links and images
 
-#### Scenario: Emphasis and strong via delimiter runs
-- **WHEN** source contains `*`/`_` delimiters in any spec-valid configuration
-- **THEN** `<em>`/`<strong>` SHALL be produced per the CommonMark delimiter algorithm, including `***bold-italic***`, nested forms (`*a **b** c*`), and intraword underscore rules (`foo_bar_baz` remains literal; `_em_` and `__strong__` are active)
-- **NOTE**: Symmetric delimiter runs of length ≥4 (e.g. `****foo****`) produce nested `<strong>` levels matching commonmark.js/py and markdown-it behavior, rather than collapsing to a single level (as cmark-gfm does). This is a documented ecosystem-wide divergence: the portable reference implementations (commonmark.js, commonmark.py) share the same nested behavior; only the C cmark-gfm collapses. The WebComPy parser matches the broader ecosystem. See `openspec/changes/refactor-markdown-inline-parser/specs/markdown-conformance/spec.md` for the deviation catalog.
+- **WHEN** inline, reference, image, and titled destinations appear
+- **THEN** `a` and `img` elements SHALL carry the resolved destinations, titles, and normalized labels
 
-#### Scenario: GFM strikethrough
-- **WHEN** source contains `~` or `~~` delimiters per the GFM extension
-- **THEN** `<del>` SHALL be produced per the delimiter algorithm
+#### Scenario: [Contract] Autolinks and scheme policy
 
-#### Scenario: Code spans
-- **WHEN** source contains backtick strings of any length (`` `a` ``, `` ``a`b`` ``)
-- **THEN** matching variable-length code spans SHALL be produced per spec
-- **AND** content SHALL be HTML-escaped but otherwise literal (no emphasis, entities, or template processing inside)
+- **WHEN** angle autolinks, extended autolinks, and a disallowed inline scheme appear
+- **THEN** autolinks SHALL link with trimmed punctuation, other valid schemes SHALL link, and disallowed forms SHALL render as literal text
 
-#### Scenario: Backslash escapes and entities
-- **WHEN** source contains backslash-escaped punctuation (`\*`) or entity/numeric references (`&copy;`, `&#65;`, `&#x41;`)
-- **THEN** escapes SHALL yield the literal punctuation character and references SHALL resolve per spec (via stdlib `html.entities`), except inside code spans/blocks where both remain literal
+### Requirement: Markdown rendering shall return a reactive element tree [REQ-TMPL-035]
 
-#### Scenario: Links and images
-- **WHEN** source contains inline links/images with balanced-paren or `<...>` destinations and optional titles (`"..."`, `'...'`, `(...)`), or full/collapsed/shortcut reference links
-- **THEN** `<a href>`/`<img src>` SHALL be produced per spec, with titles and reference resolution via the block-layer definition table (CommonMark label normalization)
+- **Boundary**: `api`
 
-#### Scenario: Autolinks and GFM extended autolinks
-- **WHEN** source contains `<scheme:...>`, `<email>`, `www.example.com`, bare URLs, or bare email addresses
-- **THEN** links SHALL be produced per CommonMark/GFM rules including trailing-punctuation trimming
-- **AND** destinations from inline links, reference links, and images SHALL pass the URL scheme allow-list (`http`/`https`/`mailto`/relative/`#fragment`); disallowed schemes render as literal text (no element)
-- **AND** destinations from CommonMark angle-bracket autolinks and GFM extended autolinks SHALL be subject to a deny-list only (`javascript:`/`data:`/`vbscript:` render as literal text); any other syntactically valid scheme (e.g. `irc:`, `ftp:`, unknown schemes) produces a link per the GFM spec, because autolinks display their URL as text and thus carry no phishing surface
+`render_markdown(source, context)` SHALL return reactive elements. One result SHALL be returned directly; many SHALL be returned as one fragment with no extra wrapper. Interpolation SHALL bind reactively, and component tags in Markdown HTML SHALL resolve as components.
 
-#### Scenario: GFM disallowed raw HTML
-- **WHEN** source contains raw HTML tags in the GFM disallowed set (`title`, `textarea`, `style`, `xmp`, `iframe`, `noembed`, `noframes`, `script`, `plaintext`) as **inline HTML** or as **HTML blocks of types 2-7**
-- **THEN** the leading `<` of those tags SHALL be entity-escaped (`&lt;`) in the Markdown→HTML output
-- **AND** HTML blocks of **type 1** (`<script>`, `<pre>`, `<style>`, `<textarea>` raw-text containers) SHALL pass through verbatim, because the GFM spec suite pins verbatim output for those examples (filtering them would break conformance)
-- **AND** the template binding layer's rejection of `script`/`style`/`iframe`/`noembed`/`noframes`/`xmp` remains as a separate, unchanged policy; note that `<textarea>`, `<title>`, and `<plaintext>` type-1 blocks are NOT rejected by the binding layer and therefore flow into the DOM verbatim (residual raw-HTML surface; rely on a downstream HTML sanitizer if Markdown is untrusted)
+#### Scenario: [API] Single root with interpolation
 
-### Requirement: render_markdown shall produce reactive Element trees from Markdown
-
-`render_markdown(source: str, context: dict) -> ElementAbstract` SHALL render Markdown templates into reactive Element trees. The pipeline SHALL be: Markdown → HTML (via MarkdownPort) → strip directive paragraphs → parse HTML with multi-root support → bind → FragmentElement wrapping for multi-root. When Markdown produces a single top-level element, an `Element` SHALL be returned directly. When Markdown produces multiple top-level elements, a `FragmentElement` SHALL be returned containing all root elements.
-
-`{% for %}` blocks whose body is a Markdown list (lines starting with `-`, `*`, `+`, or digit`.`/`)`) SHALL be routed to `MarkdownForElement` for merged single-`<ul>` output with collection-level reactivity (superseding the Change 6 baseline of one `<ul>` per iteration via `repeat()`). All other `{% for %}` blocks (headings, paragraphs, HTML blocks) SHALL continue to use the standard `repeat()` path (unchanged from Change 6).
-
-#### Scenario: Basic Markdown rendering (single element)
 - **WHEN** `render_markdown("# Hello {{ name }}", {"name": "World"})` is called
-- **THEN** an `Element("h1", ..., [TextElement("Hello World")])` SHALL be returned
+- **THEN** an `h1` element containing `Hello World` SHALL be returned
 
-#### Scenario: Basic Markdown rendering (multiple elements)
-- **WHEN** `render_markdown("# Title\n\nText.", ctx)` is called
-- **THEN** a `FragmentElement([Element("h1", ...), Element("p", ...)])` SHALL be returned
+#### Scenario: [API] Multiple roots as fragment
 
-#### Scenario: Component root usage with wrapper
-- **WHEN** a developer returns `html.ARTICLE({}, render_markdown("..", ctx))` from a component setup
-- **THEN** the FragmentElement SHALL render transparently inside `<article>`
-- **AND** no extra `<div>` wrapper SHALL appear in the DOM
+- **WHEN** multi-block Markdown is rendered, directly or inside a wrapper element
+- **THEN** a fragment with all roots SHALL be returned and SHALL render with no extra wrapper node
 
-#### Scenario: Multi-root Markdown returned directly from a component setup
-- **WHEN** a developer returns `render_markdown("# Title\n\nText.", ctx)` directly from a component setup (producing multiple top-level elements → `FragmentElement`)
-- **THEN** the FragmentElement SHALL be accepted as the component's child content
-- **AND** the fragment's children SHALL render inside the component's custom-element wrapper
-- **AND** no component-root type error SHALL be raised
+#### Scenario: [API] Markdown interpolation and components
 
-#### Scenario: {{ }} interpolation in Markdown
-- **WHEN** `render_markdown("## {{ title }}", {"title": Signal("Home")})` is called
-- **THEN** a reactive `TextElement(Signal("Home"))` SHALL be produced inside `<h2>`
+- **WHEN** `## {{ title }}` uses a signal, or `<user-card title="Hello" />` appears
+- **THEN** the heading text SHALL update reactively and the component tag SHALL resolve through the component store
 
-#### Scenario: {% for %} over Markdown list body produces a single <ul> (supersedes Change 6 baseline of one `<ul>` per iteration via `repeat()`)
-- **WHEN** source contains `{% for item in items %}\n- {{ item }}\n{% endfor %}`
-- **THEN** the for-body SHALL be detected as a list body and routed to `MarkdownForElement`
-- **AND** the rendered children SHALL contain a **single** `<ul>` element with N `<li>` children (merged)
-- **AND** `<li>` content SHALL be reactive (fine-grained `TextElement` updates on field changes)
-- **AND** appending/removing items to/from the iterable SHALL trigger a block re-render via `_refresh()`
+### Requirement: Markdown list-body loops shall merge into one list element [REQ-TMPL-036]
 
-#### Scenario: Component tags in Markdown HTML blocks
-- **WHEN** source contains `<user-card title="Hello" />`
-- **THEN** the component tag SHALL be preserved through Markdown parsing
-- **AND** `render_template` SHALL resolve it via ComponentStore (Change 3)
+- **Boundary**: `contract`
 
-#### Scenario: File-based Markdown via load_text composition
-- **WHEN** a developer writes `render_markdown(await load_text("page.md"), ctx)` inside an async component setup
-- **THEN** `load_text` SHALL read the file content and `render_markdown` SHALL parse the returned string
-- **AND** on the server, the read SHALL be recorded for hydration; on the browser, the same call SHALL resolve from the payload
+A Markdown loop whose body lines are list items SHALL render as one merged list element. Any other Markdown loop body SHALL use the standard reactive iteration path. Detection SHALL use the same list-item grammar as block parsing, including `+` and task markers.
 
-### Requirement: render_markdown shall support opt-in heading id injection
+#### Scenario: [Contract] List body merged
 
-`render_markdown` SHALL accept a keyword-only `heading_ids: bool = False` option. When `True`, every `<h1>`–`<h6>` element in the rendered tree SHALL receive an `id` attribute containing a slug derived from the heading's text content. When `False` (default), heading elements SHALL be rendered exactly as today, preserving cmark-gfm conformance of the default output.
+- **WHEN** a `{% for %}` body consists of `-`, `+`, or ordered item lines
+- **THEN** one list element with merged item children SHALL be produced
 
-Slugs SHALL be generated as follows: Unicode-aware lowercasing, runs of whitespace replaced with single `-` characters, all characters that are not alphanumeric or `-` removed. Duplicate slugs within one document SHALL receive `-2`, `-3`, … suffixes in document order. Slug generation SHALL be deterministic for identical input.
+#### Scenario: [Contract] Non-list body uses standard iteration
 
-#### Scenario: Heading ids injected when enabled
+- **WHEN** the body consists of headings, paragraphs, or HTML blocks with a reactive conditional
+- **THEN** the standard reactive path SHALL be used and the conditional SHALL update reactively
+
+### Requirement: Heading identifiers shall be opt-in slugs [REQ-TMPL-037]
+
+- **Boundary**: `api`
+
+`render_markdown(..., heading_ids=True)` SHALL add a slug `id` to every heading. Slugs SHALL lowercase Unicode text, replace whitespace runs with `-`, remove characters that are not alphanumeric or `-`, keep existing ids reserved, and suffix duplicates in document order. The default SHALL add no `id`.
+
+#### Scenario: [API] Ids injected when enabled
 
 - **WHEN** `render_markdown("# Getting Started", heading_ids=True)` is called
-- **THEN** the rendered `<h1>` element has `id="getting-started"`
+- **THEN** the `h1` SHALL have `id="getting-started"`
 
-#### Scenario: Default behavior unchanged
+#### Scenario: [API] Default unchanged
 
-- **WHEN** `render_markdown("# Getting Started")` is called without options
-- **THEN** the rendered `<h1>` element has no `id` attribute
+- **WHEN** the same source is rendered without options
+- **THEN** the heading SHALL have no `id` attribute
 
-#### Scenario: Duplicate heading slugs are deduplicated
+#### Scenario: [API] Duplicates and non-ASCII text
 
-- **WHEN** a document contains two headings with the same text and `heading_ids=True`
-- **THEN** the first heading receives the base slug and the second receives the slug with a `-2` suffix
+- **WHEN** two identical headings and a CJK heading render with `heading_ids=True`
+- **THEN** ids SHALL be the base slug, the `-2` suffix form, and the CJK-retaining slug respectively
 
-#### Scenario: Non-ASCII heading text
+### Requirement: Code block components shall be opt-in replacements [REQ-TMPL-038]
 
-- **WHEN** a heading contains CJK characters and `heading_ids=True`
-- **THEN** the slug retains the alphanumeric CJK characters so the heading remains addressable
+- **Boundary**: `api`
 
-### Requirement: render_markdown shall support opt-in code block highlighting
+With `code_blocks=True`, each fenced block SHALL be replaced by a code-block component receiving the literal code text and language. The default SHALL render plain `pre` and `code` markup. Code content SHALL remain literal with no interpolation or directive processing.
 
-`render_markdown` SHALL accept a keyword-only `code_blocks: bool = False` option. When `True`, every `<pre>` element whose sole significant child is a `<code class="language-{lang}">` element SHALL be replaced by a `CodeBlock` component receiving the literal code text and `lang`. When `False` (default), fenced code blocks SHALL render as plain `<pre><code>` exactly as today.
+#### Scenario: [API] Fenced code replaced
 
-The extracted code content SHALL remain literal: it MUST NOT be subject to `{{ }}` interpolation or directive processing at any point.
+- **WHEN** a python fenced block renders with `code_blocks=True`
+- **THEN** a code-block component with `lang="python"` and the literal text SHALL replace the `pre` subtree
 
-#### Scenario: Fenced code replaced with CodeBlock
+#### Scenario: [API] Default plain markup
 
-- **WHEN** `render_markdown` is called with `code_blocks=True` on a document containing a ` ```python ` fenced block
-- **THEN** the output tree contains a `CodeBlock` element with `lang="python"` and the literal code text instead of a `<pre><code>` subtree
+- **WHEN** the same document renders without options
+- **THEN** a plain `pre` and `code` subtree SHALL be produced
 
-#### Scenario: Default behavior unchanged
+#### Scenario: [API] Code content stays literal
 
-- **WHEN** `render_markdown` is called without options on a document containing a fenced block
-- **THEN** the output contains a plain `<pre><code class="language-python">` subtree
+- **WHEN** fenced content contains `{{ name }}` and `code_blocks=True`
+- **THEN** the component SHALL receive the text verbatim with no interpolation
 
-#### Scenario: Code content stays literal
+### Requirement: Copyable code blocks shall require code block replacement [REQ-TMPL-039]
 
-- **WHEN** a fenced block contains text resembling template syntax (e.g. `{{ name }}`) and `code_blocks=True`
-- **THEN** the `CodeBlock` receives the text verbatim with no interpolation attempted
+- **Boundary**: `api`
 
-### Requirement: render_markdown shall support opt-in class map injection
+`copyable_code_blocks=True` alongside `code_blocks=True` SHALL mark each replaced code-block component as copyable. Copyable alone SHALL NOT replace any block.
 
-`render_markdown` SHALL accept a keyword-only `classes: Mapping[str, str] | None = None` option mapping tag names to CSS class strings. When provided, every rendered element whose tag name is a key of the mapping SHALL have the mapped classes merged into its `class` attribute. Classes SHALL be merged additively with any classes already present on the element. When `None` (default), no classes are injected.
+#### Scenario: [API] Copyable replacement
 
-#### Scenario: Classes injected for mapped tags
+- **WHEN** a fenced block renders with `code_blocks=True, copyable_code_blocks=True`
+- **THEN** the replacement component SHALL carry copyable enabled with the same literal text and language
 
-- **WHEN** `render_markdown(source, classes={"table": "doc-table"})` renders a GFM table
-- **THEN** the `<table>` element's `class` attribute includes `doc-table`
+#### Scenario: [API] Copyable alone inert
 
-#### Scenario: Merge with existing classes
+- **WHEN** a fenced block renders with only `copyable_code_blocks=True`
+- **THEN** plain `pre` and `code` markup SHALL be produced unchanged
 
-- **WHEN** an element already carries a class (e.g. `<code class="language-python">`) and its tag is mapped
-- **THEN** the resulting `class` attribute contains both the original and the mapped classes
+### Requirement: Class maps shall merge classes into matched elements [REQ-TMPL-040]
 
-#### Scenario: Default behavior unchanged
+- **Boundary**: `api`
 
-- **WHEN** `render_markdown` is called without `classes`
-- **THEN** rendered elements carry only the classes emitted by the parser today
+The `classes` option SHALL merge the mapped class string into every element whose tag is a key, additively with existing classes. Without the option no classes SHALL be injected.
 
-### Requirement: {% %} directives shall not be wrapped in paragraph tags
+#### Scenario: [API] Mapped and existing classes merged
 
-Line-by-line `{% %}` directives (e.g., `{% for item in items %}`) that would be wrapped in `<p>` tags by the Markdown parser SHALL have those `<p>` wrappers removed before passing to `render_template`.
+- **WHEN** a table renders with `classes={"table": "doc-table"}`, and a language code element is also mapped
+- **THEN** each matched element SHALL carry both any existing classes and the mapped classes
 
-#### Scenario: {% for %} directive unwrapped
-- **WHEN** Markdown processing produces `<p>{% for item in items %}</p>`
-- **THEN** the `<p>` wrapper SHALL be stripped to `{% for item in items %}`
+#### Scenario: [API] Default no injection
 
-#### Scenario: {% if %} with text preserved
-- **WHEN** Markdown produces `<p>{% if x %}visible text{% endif %}</p>`
-- **THEN** the `<p>` SHALL NOT be stripped (directive has sibling text content)
+- **WHEN** Markdown renders without `classes`
+- **THEN** elements SHALL carry only parser-emitted classes
 
-### Requirement: MarkdownForElement shall merge for-loop list bodies into a single block element
+### Requirement: Directive-only paragraphs shall be unwrapped [REQ-TMPL-041]
 
-`MarkdownForElement` SHALL be a `DynamicElement` subclass in `webcompy/template/_markdown_for.py` that renders `{% for %}` blocks over Markdown list bodies as a single `<ul>` (or `<ol>`) with merged `<li>` children. It SHALL concatenate per-item Markdown text, render the merged text via `MarkdownPort`, bind the result via `_render_nodes`, and set the bound children as its child elements. The element SHALL follow `SwitchElement` lifecycle patterns for callback node management and async `_refresh`.
+- **Boundary**: `contract`
 
-#### Scenario: Ordered list merging via MarkdownForElement
-- **WHEN** `render_markdown("{% for item in items %}\n1. {{ item }}\n{% endfor %}", ctx)` is called
-- **THEN** a single `<ol>` with merged `<li>` children SHALL be produced
+Markdown intermediate paragraphs containing only one directive SHALL have their paragraph wrapper removed before template binding. A paragraph with sibling text beside directives SHALL keep its wrapper.
 
-#### Scenario: Field-level reactivity (no block re-render)
-- **WHEN** a `{% for %}` list body contains `{{ item.name }}` where `item.name` is a `Signal`
-- **THEN** changing `item.name.value` SHALL update the corresponding `TextElement` in the DOM fine-grained
-- **AND** `MarkdownForElement._refresh` SHALL NOT be triggered (no collection change)
+#### Scenario: [Contract] Directive paragraph unwrapped
 
-#### Scenario: Collection reactivity (block re-render)
-- **WHEN** the iterable is a `ReactiveList` and a new item is appended
-- **THEN** the `MarkdownForElement` SHALL re-render the entire merged block
-- **AND** the `<ul>` SHALL contain the new item in its `<li>` children
+- **WHEN** intermediate output is `<p>{% for item in items %}</p>`
+- **THEN** bare `{% for item in items %}` SHALL reach binding
 
-### Requirement: Markdown for-expansion shall use expression-scoped loop-variable renaming
+#### Scenario: [Contract] Paragraph with text kept
 
-Per-item loop variable references in `{{ }}` SHALL be renamed with a per-iteration prefix (`__wmdf_{N}_{varname}`) scoped to template expressions only. The synthetic keys SHALL be injected into the binding context.
+- **WHEN** intermediate output is `<p>{% if x %}visible text{% endif %}</p>`
+- **THEN** the paragraph SHALL NOT be stripped
 
-#### Scenario: Loop variable renamed per iteration
-- **WHEN** `{% for item in items %}- {{ item.name }}{% endfor %}` is expanded with items=[obj0, obj1]
-- **THEN** the per-item body SHALL emit `- {{ __wmdf_0_item.name }}` and `- {{ __wmdf_1_item.name }}`
-- **AND** context SHALL contain `__wmdf_0_item = obj0` and `__wmdf_1_item = obj1`
+### Requirement: Merged list loops shall update fields without block rebuilds [REQ-TMPL-042]
 
-#### Scenario: Renaming scoped to template expressions only
-- **WHEN** the body Markdown prose contains the word "item" outside `{{ }}`
-- **THEN** the prose SHALL NOT be renamed (only `{{ }}` / `{% %}` spans are renamed)
+- **Boundary**: `contract`
 
-#### Scenario: Tuple unpacking
-- **WHEN** `{% for k, v in my_dict %}- {{ k }}: {{ v }}{% endfor %}` is used
-- **THEN** both `k` and `v` SHALL be renamed per iteration (`__wmdf_N_k`, `__wmdf_N_v`)
-- **AND** both SHALL be available in the body context
+A merged Markdown list loop SHALL render one list element. Changing a field inside an item SHALL update only that text. Changing the collection SHALL rebuild the merged block.
 
-### Requirement: List-body detection shall route for-loops to MarkdownForElement or repeat()
+#### Scenario: [Contract] Ordered merge
 
-The `render_markdown` pipeline SHALL detect whether a `{% for %}` body is a list body and route accordingly: list bodies → `MarkdownForElement`; non-list bodies → standard `repeat()`. List-body detection SHALL use the block parser's list-item start condition as its single source of truth (no separate marker regex), so detection and parsing can never diverge.
+- **WHEN** an ordered Markdown loop body renders
+- **THEN** one ordered list with merged items SHALL be produced
 
-#### Scenario: List body detected and routed to MarkdownForElement
-- **WHEN** a `{% for %}` body consists of list-item lines per the block grammar (`-`, `*`, `+`, or ordered markers, including task-list markers)
-- **THEN** a `MarkdownForElement` SHALL be created
+#### Scenario: [Contract] Field update without rebuild
 
-#### Scenario: Non-list body routed to repeat()
-- **WHEN** a `{% for %}` body consists of heading lines (`#`), paragraphs (plain text), or HTML blocks (`<div>`)
-- **THEN** the standard `repeat()` path SHALL be used (fully reactive with reactive `{% if %}`)
+- **WHEN** `{{ item.name }}` reads a signal field and that signal changes
+- **THEN** only the corresponding text SHALL update and the block SHALL NOT rebuild
 
-#### Scenario: Non-list for preserves reactive if
-- **WHEN** a non-list `{% for %}` body contains `{% if item.show %}...{% endif %}`
-- **THEN** the `{% if %}` SHALL be bound via `switch()` and SHALL reactively update on `item.show` change
+### Requirement: Loop-variable renaming shall isolate each iteration [REQ-TMPL-043]
 
-### Requirement: Nested for-loops and if-in-for shall be handled in list-body for
+- **Boundary**: `contract`
 
-Nested `{% for %}` inside a list-body `{% for %}` SHALL be recursively expanded. `{% if %}` inside a list-body `{% for %}` SHALL be statically evaluated per item during expansion.
+Each iteration SHALL bind its loop variables (including tuple unpacking) under isolated generated keys scoped to template expressions only. Prose outside expressions SHALL NOT be renamed.
 
-#### Scenario: Nested for in list body
-- **WHEN** a list-body `{% for %}` body contains another `{% for %}`
-- **THEN** the inner `{% for %}` SHALL be recursively expanded as a nested `MarkdownForElement`
-- **AND** naming SHALL be composite (`__wmdf_{outer}_{inner}_varname`)
+#### Scenario: [Contract] Per-iteration isolation
 
-#### Scenario: If-in-for static evaluation
-- **WHEN** a list-body `{% for %}` body contains `{% if item.active %}- {{ item.name }}{% endif %}`
-- **THEN** the `{% if %}` SHALL be evaluated statically per item during expansion
-- **AND** if `item.active` is falsy for iteration N, that iteration's `- {{ item.name }}` SHALL NOT be emitted
-- **AND** the if SHALL re-evaluate on collection change (block re-render)
+- **WHEN** items render `- {{ item.name }}` for two items
+- **THEN** each item text SHALL come from its own iteration value
 
-#### Scenario: HTML-block escape hatch for reactive list-item conditional
-- **WHEN** a developer needs reactive list-item conditionals
-- **THEN** they SHALL use `<ul>{% for item in items %}{% if item.active %}<li>{{ item.name }}</li>{% endif %}{% endfor %}</ul>` (HTML block)
-- **AND** this SHALL use `repeat()` + `switch()` for full reactivity
+#### Scenario: [Contract] Prose unchanged and tuple unpacking
 
-### Requirement: __wmdf_ prefix shall be reserved for framework-generated context keys
+- **WHEN** prose contains the word item outside expressions, and `{% for k, v in my_dict %}` renders pairs
+- **THEN** prose SHALL be unchanged and both `k` and `v` SHALL resolve per iteration
 
-All synthetic context keys generated by Markdown for-expansion SHALL use the `__wmdf_` prefix. User-supplied context keys with this prefix MAY collide with framework-generated keys.
+### Requirement: Nested and conditional list bodies shall expand per item [REQ-TMPL-044]
 
-#### Scenario: Reserved prefix documented
-- **WHEN** a developer reviews the template engine documentation
-- **THEN** `__wmdf_` SHALL be listed as a reserved prefix for framework-generated context keys
+- **Boundary**: `contract`
 
-### Requirement: MarkdownForElement shall re-render on collection change with lifecycle hooks deferred
+Nested loops inside a Markdown list body SHALL expand recursively with composite isolation. Conditionals inside SHALL evaluate statically per item during expansion and re-evaluate on collection change. Reactive per-item conditionals SHALL use the HTML-block form with standard iteration and switching.
 
-When the iterable is reactive (`ReactiveList`/`ReactiveDict`), `MarkdownForElement` SHALL register an `on_after_updating` callback that triggers `_refresh()`. The `_refresh` SHALL defer `on_after_rendering` lifecycle hooks during reactivation (matching `SwitchElement` behavior). For synchronous invocation of `_refresh` from `on_after_updating` callbacks, `MarkdownForElement` SHALL use the shared `_run_refresh_sync` helper from `webcompy.elements.types._dynamic`, rather than duplicating the async-to-sync wrapper logic.
+#### Scenario: [Contract] Nested loops expanded
 
-#### Scenario: Callback registered on reactive iterable
-- **WHEN** `MarkdownForElement` renders with a `ReactiveList` iterable
-- **THEN** an `on_after_updating` callback SHALL be registered on the `ReactiveList`
-- **AND** the callback SHALL invoke `_refresh()`
-- **AND** the callback node SHALL be stored in `_callback_nodes` and destroyed on element cleanup
+- **WHEN** a list-body loop contains an inner loop
+- **THEN** the inner body SHALL expand per outer and inner item with isolated values
 
-#### Scenario: Static iterable skips callback registration
-- **WHEN** `MarkdownForElement` renders with a plain `list` iterable
-- **THEN** no `on_after_updating` callback SHALL be registered
-- **AND** `_refresh` SHALL NOT be called on iterable change (block is static snapshot)
+#### Scenario: [Contract] Static per-item conditional
 
-#### Scenario: on_after_rendering deferred during refresh
-- **WHEN** `_refresh()` is triggered by a collection change (not initial render)
-- **THEN** `on_after_rendering` lifecycle hooks SHALL be deferred via `start_defer_after_rendering` / `end_defer_after_rendering`
+- **WHEN** a list body contains `{% if item.active %}- {{ item.name }}{% endif %}` and the collection changes
+- **THEN** falsy items SHALL be omitted, shown items SHALL render, and the result SHALL re-evaluate on collection change
 
-### Requirement: Template engine shall validate colon-prefixed attributes on HTML elements
+#### Scenario: [Contract] HTML escape hatch
 
-On HTML elements, the recognized `:`-prefixed attributes SHALL be `:ref` and `:bind`. Any other `:`-prefixed attribute SHALL raise `WebComPyException` at bind time with a message naming the attribute and suggesting `{{ }}` interpolation as the alternative. The value resolved via `:ref` SHALL be a `DomNodeRef` instance; any other type SHALL raise `WebComPyException` at bind time naming the variable and its observed type. The value resolved via `:bind` SHALL be a writable `Signal` instance; any other type SHALL raise `WebComPyException` at bind time naming the variable and its observed type. Neither `:ref` nor `:bind` SHALL accept `{{ }}` interpolation inside the attribute value.
+- **WHEN** reactive list-item conditionals are needed
+- **THEN** the HTML form using `ul`, loop, and conditional SHALL update reactively per item
 
-#### Scenario: Non-ref non-bind colon attribute rejected
-- **WHEN** the template contains `<div :class="cls">`
-- **THEN** `WebComPyException` SHALL be raised at bind time
-- **AND** the message SHALL name `:class` and suggest using `class="{{ cls }}"` interpolation
+### Requirement: Generated loop keys shall use a reserved prefix [REQ-TMPL-045]
 
-#### Scenario: Ref binding type validation
-- **WHEN** `render_template('<input :ref="r">', {"r": "not-a-ref"})` is called
-- **THEN** `WebComPyException` SHALL be raised at bind time naming `r` and its observed type (`str`)
+- **Boundary**: `contract`
 
-#### Scenario: Bind attribute resolves to a Signal
-- **WHEN** `render_template('<input :bind="text">', {"text": Signal("hi")})` is called
-- **THEN** the produced element SHALL behave exactly like `html.INPUT({":bind": text})` (two-way binding per the elements spec)
+All framework-generated per-iteration context keys SHALL use the reserved `__wmdf_` prefix. User keys with that prefix MAY collide with generated keys and be overwritten.
 
-#### Scenario: Bind attribute type validation
-- **WHEN** `render_template('<input :bind="text">', {"text": "literal"})` is called
-- **THEN** `WebComPyException` SHALL be raised at bind time naming `text` and its observed type (`str`)
+#### Scenario: [Contract] Reserved prefix collision
 
-#### Scenario: Interpolation inside :bind rejected
-- **WHEN** the template contains `<input :bind="{{ text }}">`
-- **THEN** `WebComPyException` SHALL be raised at bind time stating `{{ }}` interpolation is not supported in `:bind` attributes
+- **WHEN** a user context key begins with the reserved prefix for a bound iteration
+- **THEN** the generated value SHALL win for that iteration key
 
-#### Scenario: Component tags unaffected
-- **WHEN** a `:`-prefixed attribute appears on a component tag (e.g., `<user-card :count="n">`)
-- **THEN** it SHALL continue to be bound as a dynamic prop (no error)
+### Requirement: Merged list loops shall re-render on collection change [REQ-TMPL-046]
 
-### Requirement: Template engine shall reject malformed HTML with descriptive errors
+- **Boundary**: `contract`
 
-Mismatched closing tags, unclosed elements at end of input, and stray closing tags SHALL raise `WebComPyException` instead of being silently recovered or ignored. Error messages SHALL name the offending tag and, for mismatches, the expected open tag.
+When the iterable is reactive, appending or removing items SHALL re-render the merged block after the change, with after-rendering hooks deferred until re-render completes. A plain iterable SHALL remain a static snapshot.
 
-#### Scenario: Mismatched closing tag
-- **WHEN** the template contains `<div><b>bold</div></b>`
-- **THEN** `WebComPyException` SHALL be raised with a message indicating `</div>` was encountered while `<b>` was open
+#### Scenario: [Contract] Collection change rebuilds
 
-#### Scenario: Unclosed element at EOF
-- **WHEN** the template contains `<div><p>hi` with no closing tags
-- **THEN** `WebComPyException` SHALL be raised listing the unclosed tag(s)
+- **WHEN** a reactive list gains an item in a merged Markdown loop
+- **THEN** the single list SHALL contain the new item and hooks SHALL run after the rebuild
 
-#### Scenario: Stray closing tag
-- **WHEN** the template contains `<div>text</span></div>`
-- **THEN** `WebComPyException` SHALL be raised naming the stray `</span>`
+#### Scenario: [Contract] Static iterable snapshot
 
-### Requirement: Template engine shall provide descriptive errors for unsupported expressions and invalid iterables
+- **WHEN** a plain list backs a merged Markdown loop
+- **THEN** no rebuild SHALL occur and the rendered items SHALL remain the initial snapshot
 
-Template-originated binding failures SHALL raise `WebComPyException` (not raw `TypeError`/`KeyError`) with the offending variable or expression named. Expression syntax errors and whitelist violations in `{{ }}` holes SHALL be reported at compile time; in `{% if %}`/`{% elif %}`/`{% for %}` directives they SHALL be reported at bind time. `{% for %}` targets that are not iterable SHALL produce an error naming the variable and its type. `{{ }}` spans matching brace syntax but failing expression parsing SHALL raise `WebComPyException` in text content and directive positions.
+### Requirement: Colon attributes on HTML elements shall be restricted and validated [REQ-TMPL-047]
 
-#### Scenario: Invalid expression in if condition
-- **WHEN** the template contains `{% if a >> > b %}`
-- **THEN** `WebComPyException` SHALL be raised at bind time naming the expression and the parse failure
+- **Boundary**: `api`
 
-#### Scenario: Non-iterable for target
-- **WHEN** `{% for item in items %}` is used and `items` resolves to `None` or `5`
-- **THEN** `WebComPyException` SHALL be raised naming `items` and its observed type
+Only `:ref` and `:bind` SHALL be recognized on HTML elements; others SHALL raise naming the attribute. `:ref` SHALL require `DomNodeRef`, `:bind` a writable signal, else an error naming variable and type. Interpolation in either SHALL be rejected; components SHALL keep colon props.
 
-#### Scenario: Unsupported expression in hole
-- **WHEN** the template contains `<p>{{ [x for x in items] }}</p>`
-- **THEN** `WebComPyException` SHALL be raised at compile time stating that comprehensions are not supported
+| Attribute | Valid | Invalid |
+| --- | --- | --- |
+| `:ref` | `DomNodeRef` | error with type |
+| `:bind` | writable signal | error with type |
+| other colon name | none | error with name |
 
-### Requirement: Template engine shall reject event handler attributes with modifiers
+#### Scenario: [API] Unknown colon attribute rejected
 
-`@event` attribute names containing a modifier suffix (e.g., `@click.stop`, `@keyup.enter`) SHALL raise `WebComPyException` at bind time instead of registering a never-firing event name. The message SHALL name the attribute and state that event modifiers are not supported.
+- **WHEN** `<div :class="cls">` is rendered
+- **THEN** `WebComPyException` SHALL name `:class` and suggest `class="{{ cls }}"`
 
-#### Scenario: Modifier rejected
-- **WHEN** the template contains `<button @click.stop="handler">`
-- **THEN** `WebComPyException` SHALL be raised naming `@click.stop` and stating that modifiers are not supported
+#### Scenario: [API] Ref and bind type validation
 
-### Requirement: Template AST cache shall distinguish parse functions
+- **WHEN** `:ref` receives a string, and `:bind` receives a plain string
+- **THEN** each SHALL raise `WebComPyException` naming the variable and observed type `str`
 
-The template AST cache key SHALL incorporate the identity of the parse function, so that a custom `parse_fn` and the default parser never share a cache entry for the same source string.
+#### Scenario: [API] Valid bind behavior
 
-#### Scenario: Custom parse function does not collide with default
-- **WHEN** `render_template` is called with source `S` using the default parser, then with source `S` using a custom `parse_fn`
-- **THEN** the custom `parse_fn` SHALL be invoked (not served the default parser's cached AST)
+- **WHEN** `<input :bind="text">` uses a writable signal
+- **THEN** the element SHALL behave as two-way bound, and interpolation inside `:bind` SHALL raise `WebComPyException`
 
-### Requirement: Markdown code blocks and code spans shall be protected from template processing
+#### Scenario: [API] Component tags unaffected
 
-Fenced code blocks and inline code spans produced by `DefaultMarkdownParser` SHALL NOT be subject to `{{ }}` interpolation or `{% %}` directive execution when the resulting HTML is bound by `render_template`. Template-syntax-looking text inside code SHALL be rendered literally.
+- **WHEN** `<user-card :count="n">` is rendered
+- **THEN** the attribute SHALL bind as a dynamic prop with no error
 
-#### Scenario: Hole inside fenced code block
-- **WHEN** `render_markdown` is called with a fenced code block containing `{{ x }}` and context `{"x": "secret"}`
-- **THEN** the rendered `<pre><code>` content SHALL contain the literal text `{{ x }}`
-- **AND** the value `secret` SHALL NOT appear in the output
+### Requirement: Malformed HTML shall raise descriptive errors [REQ-TMPL-048]
 
-#### Scenario: Directive inside fenced code block
-- **WHEN** a fenced code block contains `{% if y %}text{% endif %}`
-- **THEN** the directive SHALL NOT be executed
-- **AND** the `<pre><code>` element SHALL remain a single intact block containing the literal directive text
+- **Boundary**: `api`
 
-#### Scenario: Hole inside inline code span
-- **WHEN** a paragraph contains `` `{{ x }}` `` as a code span
-- **THEN** the `<code>` content SHALL be the literal text `{{ x }}`
+Mismatched closing tags, unclosed elements at end of input, and stray closing tags SHALL raise `WebComPyException`. Messages SHALL name the offending tag and, for mismatches, the expected open tag.
 
-### Requirement: Markdown inline tokenization shall be order-independent and spoof-resistant
+#### Scenario: [API] Mismatched closing tag
 
-Inline Markdown processing SHALL correctly nest previously-tokenized elements inside later-tokenized ones regardless of processing order (e.g., italic containing bold, strikethrough containing bold). Internal placeholder keys SHALL never appear in rendered output, and SHALL be constructed so user input cannot collide with or spoof them.
+- **WHEN** `<div><b>bold</div></b>` is rendered
+- **THEN** `WebComPyException` SHALL state `</div>` was encountered while `<b>` was open
 
-#### Scenario: Italic containing bold
-- **WHEN** the source contains `*a **b** c*`
-- **THEN** the output SHALL be `<em>a <strong>b</strong> c</em>`
-- **AND** no placeholder text (e.g., `__WEBCOMPY_INLINE_`) SHALL appear in the output
+#### Scenario: [API] Unclosed element at end
 
-#### Scenario: Strikethrough containing bold
-- **WHEN** the source contains `~~a **b** c~~`
-- **THEN** the output SHALL be `<del>a <strong>b</strong> c</del>`
+- **WHEN** `<div><p>hi` ends without closing tags
+- **THEN** `WebComPyException` SHALL list the unclosed tags
 
-#### Scenario: Placeholder spoofing impossible
-- **WHEN** the source text contains a string resembling an internal placeholder key alongside real inline markup
-- **THEN** the literal user text SHALL be preserved as-is
-- **AND** only genuine markup SHALL be converted
+#### Scenario: [API] Stray closing tag
 
-### Requirement: Markdown links and images shall restrict URL schemes
+- **WHEN** `<div>text</span></div>` is rendered
+- **THEN** `WebComPyException` SHALL name the stray `</span>`
 
-`DefaultMarkdownParser` SHALL only emit `href`/`src` attributes for URLs with an allowed scheme: `http:`, `https:`, `mailto:`, relative URLs (no scheme), and fragment identifiers (`#...`). URLs with any other scheme (including `javascript:`, `data:`, `vbscript:`) SHALL NOT produce a link or image element; the link text SHALL be rendered as plain text instead.
+### Requirement: Binding failures shall raise descriptive template errors [REQ-TMPL-049]
 
-#### Scenario: javascript URL neutralized
-- **WHEN** the source contains `[click](javascript:alert(1))`
-- **THEN** no `<a>` element with a `javascript:` href SHALL be emitted
-- **AND** the text `click` SHALL be rendered as plain text
+- **Boundary**: `api`
 
-#### Scenario: Allowed schemes unaffected
-- **WHEN** the source contains links with `https:`, `http:`, `mailto:`, relative (`/docs`, `./page.md`), and fragment (`#section`) URLs
-- **THEN** all SHALL render as normal `<a href>` elements
+Template-originated binding failures SHALL raise `WebComPyException` naming the variable or expression. Hole failures SHALL be reported at compile time; condition and iteration failures SHALL be reported at bind time. A non-iterable loop target SHALL name the variable and its type.
 
-### Requirement: Markdown list handling shall be consistent and lossless
+#### Scenario: [API] Invalid condition expression
 
-The block parser SHALL recognize `+` as an unordered list marker (consistent with the for-body list detector). Multi-line list-item text SHALL be joined with a single space. Ordered lists SHALL preserve the first item's number via a `start` attribute when it differs from 1. Spaced horizontal-rule patterns (`* * *`, `- - -`, `_ _ _`) SHALL be recognized as `<hr>` before list or paragraph handling.
+- **WHEN** `{% if a >> > b %}` is rendered
+- **THEN** `WebComPyException` SHALL be raised at bind time naming the expression and parse failure
 
-#### Scenario: Plus-marker list
-- **WHEN** the source contains `+ one` and `+ two`
-- **THEN** the output SHALL be `<ul><li>one</li><li>two</li></ul>`
+#### Scenario: [API] Non-iterable loop target
 
-#### Scenario: Plus-marker for-loop body
-- **WHEN** `render_markdown` processes `{% for i in items %}` with body lines starting with `+ `
-- **THEN** the merged output SHALL be a single `<ul>` with `<li>` children (not paragraphs)
+- **WHEN** `{% for item in items %}` resolves `items` to `None` or `5`
+- **THEN** `WebComPyException` SHALL name `items` and its observed type
 
-#### Scenario: Multi-line list item
-- **WHEN** the source contains `- foo` followed by an indented continuation line `  bar`
-- **THEN** the output SHALL be `<li>foo bar</li>` (single-space joined)
+#### Scenario: [API] Unsupported hole construct
 
-#### Scenario: Ordered list start number
-- **WHEN** the source contains `3. three` and `4. four`
-- **THEN** the output SHALL be `<ol start="3"><li>three</li><li>four</li></ol>`
+- **WHEN** `<p>{{ [x for x in items] }}</p>` is rendered
+- **THEN** `WebComPyException` SHALL be raised at compile time stating comprehensions are not supported
 
-#### Scenario: Spaced horizontal rule
-- **WHEN** the source contains `* * *` or `- - -` on its own line
-- **THEN** the output SHALL be `<hr>` (not a `<ul>` or paragraph)
+### Requirement: Event modifiers shall be rejected [REQ-TMPL-050]
 
-### Requirement: Template expression language limitations shall be documented
+- **Boundary**: `api`
 
-The template expression grammar is a safe Python-expression subset (per the expression-language requirement). Comprehensions, lambdas, assignment expressions, Jinja2 tests (`is defined`), the `~` operator, and custom filter registration are unsupported, as stated in this spec. Method calls from templates can mutate state (developer-authored templates, same exposure as Jinja2). Filter names take precedence over context variables on the right of `|`. This requirement is self-contained: the spec itself is the authoritative documentation and SHALL NOT reference external documentation pages.
+An `@event` name carrying a modifier suffix such as `.stop` or `.enter` SHALL raise `WebComPyException` at bind time naming the attribute and stating modifiers are not supported.
 
-#### Scenario: Unsupported syntax errors, not silent output
-- **WHEN** a template uses a comprehension, lambda, or walrus expression
-- **THEN** a descriptive `WebComPyException` SHALL be raised at compile time (per the error-quality requirement)
-- **AND** this spec SHALL list these constructs as unsupported
+#### Scenario: [API] Modifier rejected
 
-#### Scenario: Filter precedence documented
-- **WHEN** a context variable shares its name with a registered filter
-- **THEN** the registered filter SHALL take precedence on the right of `|` (as stated in this spec)
+- **WHEN** `<button @click.stop="handler">` is rendered
+- **THEN** `WebComPyException` SHALL name `@click.stop` and state modifiers are not supported
 
-### Requirement: For-loop semantics limitations shall be documented
+### Requirement: Compiled forms shall be distinguished by parser identity [REQ-TMPL-051]
 
-One-variable iteration over a dict (`{% for v in my_dict %}`) iterates **values** (not keys, matching the `repeat()` overload contract). Two-variable unpacking is supported only for dict iterables. `{% else %}` on for, `break`/`continue`, and iteration over `list[tuple]` with unpacking are NOT supported, as stated in this spec. Loop metadata (`loop.index` and related attributes) IS supported per the loop-metadata requirement. This requirement is self-contained: the spec itself is the authoritative documentation and SHALL NOT reference external documentation pages.
+- **Boundary**: `contract`
 
-#### Scenario: Dict value iteration is the contract
+Compiled forms SHALL be keyed by both normalized source and parser identity, so a custom parse function and the default parser SHALL never share an entry for the same source.
 
-- **WHEN** `{% for v in my_dict %}` is used with a dict or `ReactiveDict`
-- **THEN** `v` SHALL bind to each value (an intentional divergence from Python's key iteration, stated in this spec)
+#### Scenario: [Contract] Custom parser does not collide
 
-#### Scenario: for-else remains unsupported
-- **WHEN** a template places `{% else %}` inside a `{% for %}` block
-- **THEN** it SHALL be treated as a malformed control-flow structure (error or rejection), NOT as Jinja2's empty-iteration branch
+- **WHEN** one source is compiled with the default parser, then with a counting custom parse function
+- **THEN** the custom function SHALL be invoked and SHALL NOT receive the default compiled form
 
-### Requirement: Scoped-CSS limitations shall be documented
+### Requirement: Markdown code content shall be protected from template processing [REQ-TMPL-052]
 
-Selectors targeting `:root`, `html`, or `body` in `scoped_style`/`css_text` are dead rules (the cid attribute exists only on component elements); use app-level styles (`app.style`) instead. Duplicate selectors/properties/at-rule keys in `css_text` source are last-wins. Statement at-rules (`@import`, `@charset`) are dropped. Keyframe names are global (same-named `@keyframes` in different components collide). This requirement is self-contained: the spec itself is the authoritative documentation and SHALL NOT reference external documentation pages.
+- **Boundary**: `contract`
 
-#### Scenario: :root rule documented as inert
+Fenced code blocks and inline code spans from Markdown SHALL NOT undergo hole or directive processing during binding. Template-like text inside SHALL render literally.
 
-- **WHEN** a developer writes `:root { --x: 1; }` in scoped CSS
-- **THEN** the rule SHALL be emitted scoped (`:root[cid]`, matching nothing)
-- **AND** the spec's recommendation SHALL be to use app-level styles (`app.style`) instead
+#### Scenario: [Contract] Fenced code protected
 
-### Requirement: HTML parsing limitations shall be documented
+- **WHEN** a fenced block containing `{{ x }}` or `{% if y %}text{% endif %}` renders with `x` bound
+- **THEN** the literal syntax SHALL appear in the code element and the bound value SHALL NOT appear
 
-SVG/MathML foreign content is unsupported (tag/attribute case is lowercased, breaking case-sensitive SVG names like `viewBox`/`linearGradient`, and elements are created without namespace support); construct SVG via `raw_html()` or the element API instead. `textwrap.dedent` interacts destructively with intentional indentation inside `<pre>` in triple-quoted templates. HTML entities decoded by the parser (e.g., `&#123;`) become live `{{ }}` holes; `{% raw %}` is the correct literal-`{{` mechanism. `{# ... #}` spans inside Markdown raw-HTML passthrough blocks are stripped (matching Jinja2 comment behavior), while Markdown code blocks/spans remain protected. This requirement is self-contained: the spec itself is the authoritative documentation and SHALL NOT reference external documentation pages.
+#### Scenario: [Contract] Inline code span protected
 
-#### Scenario: SVG case corruption documented
-- **WHEN** a template contains `<svg viewBox="0 0 1 1">`
-- **THEN** the attribute SHALL be lowercased (`viewbox`)
-- **AND** the spec's recommendation SHALL be to construct SVG via `raw_html()` or the element API instead
+- **WHEN** a paragraph contains a code span holding `{{ x }}`
+- **THEN** the code element SHALL contain the literal `{{ x }}`
 
-#### Scenario: Entity-decoded hole documented
-- **WHEN** a template contains `&#123;&#123; x &#125;&#125;` with `x` in the context
-- **THEN** the decoded `{{ x }}` SHALL be interpolated
-- **AND** the spec's direction SHALL be to use `{% raw %}` for literal `{{` output
+### Requirement: Inline nesting shall be order-independent and marker-free [REQ-TMPL-053]
 
-#### Scenario: Markdown raw-HTML comment stripping documented
+- **Boundary**: `contract`
+
+Inline processing SHALL nest earlier elements inside later ones in any order. Internal marker text SHALL never appear in output, and user text resembling a marker SHALL be preserved literally.
+
+#### Scenario: [Contract] Nested emphasis and strikethrough
+
+- **WHEN** `*a **b** c*` and `~~a **b** c~~` are rendered
+- **THEN** outputs SHALL be `<em>a <strong>b</strong> c</em>` and `<del>a <strong>b</strong> c</del>` with no marker text
+
+#### Scenario: [Contract] Marker-like user text preserved
+
+- **WHEN** source text resembles an internal marker beside real markup
+- **THEN** the user text SHALL remain literal and only genuine markup SHALL convert
+
+### Requirement: Markdown link schemes shall be restricted [REQ-TMPL-054]
+
+- **Boundary**: `contract`
+
+Inline link and image destinations SHALL emit elements only for `http:`, `https:`, `mailto:`, relative, and fragment URLs. Any other scheme SHALL produce plain text with no link or image element.
+
+#### Scenario: [Contract] JavaScript URL neutralized
+
+- **WHEN** `[click](javascript:alert(1))` is rendered
+- **THEN** no anchor with a `javascript:` href SHALL be emitted and `click` SHALL be plain text
+
+#### Scenario: [Contract] Allowed schemes unaffected
+
+- **WHEN** `https:`, `http:`, `mailto:`, relative, and fragment links render
+- **THEN** each SHALL render as a normal anchor element
+
+### Requirement: Markdown lists shall be lossless and marker-consistent [REQ-TMPL-055]
+
+- **Boundary**: `contract`
+
+The `+` marker SHALL form unordered lists like loop detection. Multi-line items SHALL join with one space; ordered lists SHALL keep a non-1 start. Spaced rules SHALL be recognized before lists.
+
+| Input | Output |
+| --- | --- |
+| `+` lines | unordered items |
+| continuation line | space-joined text |
+| `3.` start | `start="3"` |
+| `* * *` line | horizontal rule |
+
+#### Scenario: [Contract] Plus-marker lists everywhere
+
+- **WHEN** `+ one` lines render directly and in a Markdown loop body
+- **THEN** both SHALL produce one unordered list with merged items
+
+#### Scenario: [Contract] Continuation, start, and spaced rule
+
+- **WHEN** a continued item, a `3.` start, and `* * *` appear in one document
+- **THEN** the item SHALL be space-joined, `start="3"` SHALL appear, and the rule SHALL be a horizontal break
+
+### Requirement: Expression limitations shall reject unsupported constructs [REQ-TMPL-056]
+
+- **Boundary**: `api`
+
+Beyond the safe subset, Jinja2 tests such as `is defined`, the `~` concatenation operator, and user filter registration SHALL be unsupported. Template method calls MAY mutate state because templates are developer-authored.
+
+#### Scenario: [API] Unsupported forms raise
+
+- **WHEN** `{{ x ~ y }}` or `{{ x is defined }}` is rendered
+- **THEN** `WebComPyException` SHALL be raised instead of silent output
+
+### Requirement: Iteration limitations shall follow the value-iteration contract [REQ-TMPL-057]
+
+- **Boundary**: `api`
+
+One-variable dict iteration SHALL bind values. Two-variable unpacking SHALL apply only to dict iterables. Loop `{% else %}`, `break`, `continue`, and unpacking over a list of tuples SHALL NOT be supported.
+
+#### Scenario: [API] Dict value iteration
+
+- **WHEN** `{% for v in my_dict %}` runs over a dict or reactive dict
+- **THEN** `v` SHALL bind each value in iteration order
+
+#### Scenario: [API] For-else unsupported
+
+- **WHEN** `{% else %}` appears inside a `{% for %}` block
+- **THEN** the structure SHALL be rejected as malformed rather than treated as an empty-iteration branch
+
+### Requirement: Scoped CSS limitations shall be observable in parsed output [REQ-TMPL-058]
+
+- **Boundary**: `api`
+
+Selectors `:root`, `html`, and `body` SHALL be emitted scoped and therefore match nothing; app-level styles SHALL be used instead. Duplicate selectors, properties, and at-rule keys SHALL be last-wins. Statement at-rules SHALL be dropped. Keyframe names SHALL be global across components.
+| Input | Parsed outcome |
+| --- | --- |
+| `:root` rule | scoped key matching no element |
+| duplicate selector | last block wins |
+| `@import` statement | dropped |
+
+#### Scenario: [API] Root rule inert
+
+- **WHEN** `:root { --x: 1; }` is parsed as scoped CSS
+- **THEN** the emitted key SHALL be the scoped form matching nothing
+
+#### Scenario: [API] Duplicates and statement at-rules
+
+- **WHEN** one source repeats a selector and contains `@import`
+- **THEN** only the last block SHALL remain and the import SHALL be absent
+
+### Requirement: HTML parsing limitations shall be observable in output [REQ-TMPL-059]
+
+- **Boundary**: `contract`
+
+SVG and MathML case SHALL be lowercased without namespaces; use raw HTML or the element API. Dedent SHALL affect indented `pre` content. Entity-decoded braces SHALL become holes; raw blocks stay literal. `{# #}` in raw-HTML blocks SHALL be stripped; code stays protected.
+
+| Input | Outcome |
+| --- | --- |
+| `<svg viewBox>` | `viewbox` attribute |
+| entity-encoded braces | live hole |
+| comment in raw HTML | stripped span |
+
+#### Scenario: [Contract] SVG case lowered
+
+- **WHEN** `<svg viewBox="0 0 1 1">` is rendered
+- **THEN** the attribute SHALL be `viewbox`
+
+#### Scenario: [Contract] Entity-decoded hole and raw remedy
+
+- **WHEN** `&#123;&#123; x &#125;&#125;` renders with `x` bound
+- **THEN** the decoded hole SHALL interpolate, and raw-block form SHALL render literal braces
+
+#### Scenario: [Contract] Raw-HTML comment stripped
+
 - **WHEN** a Markdown raw-HTML block contains `{# ... #}`
-- **THEN** the span SHALL be stripped during template binding
-- **AND** this spec SHALL state it as intentional, matching Jinja2 comment semantics
+- **THEN** the span SHALL be stripped during binding
 
-### Requirement: Interpolation shall register signal reads made inside called functions
+### Requirement: Signal reads inside called functions shall register dependencies [REQ-TMPL-060]
 
-The interpolation binder SHALL treat an expression as reactive when any Signal is read during its evaluation, including reads that occur inside a function the expression calls (e.g. `{{ t("nav.home") }}` where `t` reads a locale Signal). Such interpolations SHALL re-evaluate when a read Signal changes. Expressions that read no Signal SHALL remain statically bound.
+- **Boundary**: `api`
 
-#### Scenario: Function-call interpolation is reactive
+An interpolation SHALL be reactive when any signal is read during its evaluation, including reads inside a called function. An expression reading no signal SHALL remain statically bound.
 
-- **WHEN** a template renders `{{ t("nav.home") }}` where `t` reads a `Signal[str]` and returns a message, and the Signal value changes
-- **THEN** the rendered text SHALL update to the new message without a manual refresh
+#### Scenario: [API] Function-call reads reactive
 
-#### Scenario: Signal-free expressions stay static
+- **WHEN** `{{ t("nav.home") }}` calls a function reading a locale signal, then the signal changes
+- **THEN** the text SHALL update to the new message without manual refresh
 
-- **WHEN** a template renders `{{ compute() }}` where `compute` reads no Signal
-- **THEN** the interpolation SHALL remain statically bound (no Computed wrapper)
+#### Scenario: [API] Signal-free call static
 
-### Requirement: DefaultMarkdownParser segment rendering shall use a bounded LRU cache
+- **WHEN** `{{ compute() }}` calls a function reading no signal
+- **THEN** the interpolation SHALL remain statically bound with no computed wrapper
 
-When `render_markdown()` processes a plain Markdown segment using the built-in stateless `DefaultMarkdownParser` (`type(parser) is DefaultMarkdownParser`), it SHALL consult and populate a bounded LRU HTML-segment cache keyed by normalized segment text (covering rendered HTML with directive paragraphs stripped) so repeated renders of identical static Markdown skip redundant CommonMark parsing. Custom or subclassed `MarkdownPort` implementations SHALL bypass this cache completely, and `webcompy.template._cache.clear_cache()` SHALL clear both template AST caches and Markdown HTML caches.
+### Requirement: Markdown segment caching shall apply only to the built-in parser [REQ-TMPL-061]
 
-#### Scenario: Repeated DefaultMarkdownParser renders hit cached HTML output
-- **WHEN** `render_markdown()` renders the same plain Markdown document twice using `DefaultMarkdownParser`
-- **THEN** the rendered element structure SHALL be identical on both calls
-- **AND** the second render SHALL reuse the cached parsed HTML without invoking `DefaultMarkdownParser.render` a second time
-- **AND** calling `clear_cache()` SHALL evict the cached entry
+- **Boundary**: `contract`
 
-#### Scenario: Custom MarkdownPort implementations bypass the HTML segment cache
-- **WHEN** a custom `MarkdownPort` implementation (not `DefaultMarkdownParser`) is provided via `MARKDOWN_PORT_KEY`
-- **AND** `render_markdown()` is called twice with identical Markdown input
-- **THEN** the custom parser's `render()` method SHALL be invoked on every call without returning stale cached output
+Plain Markdown segments rendered by the exact built-in parser SHALL use a bounded least-recently-used cache keyed by segment text including stripped directive paragraphs. Subclassed and custom parsers SHALL bypass the cache on every call. Clearing caches SHALL evict both compiled templates and Markdown segments.
 
-### Requirement: Compile-time static template subtrees shall bind to hybrid static-subtree Elements
-During template compilation, non-component purely static `TemplateElement` subtrees (no `{{ }}`, `{% if %}`/`{% for %}`, `@event`, `:ref`/`:bind`, hyphenated component tags, HTML5 parser boundaries, or descendants inside `<svg>`/`<math>` foreign namespaces except under `<foreignObject>`) SHALL be annotated with an immutable static-subtree descriptor and descendant tag set. `_analyze_static_subtree()` SHALL propagate `foreign_ns: Literal["svg", "math"] | None` so foreign descendants never receive `_StaticChildrenSpec`. Single-text static elements SHALL use direct text metadata; empty/void elements SHALL remain ordinary elements.
+#### Scenario: [Contract] Built-in parser reuses segments
 
-#### Scenario: Nested static HTML template subtree skips child element allocation at bind time
-- **WHEN** `render_template()` or `render_markdown()` binds a template fragment containing nested static tags such as `<p>Hello <strong>world</strong> and <code>x</code></p>`
-- **AND** none of `strong` or `code` match registered components in `ComponentStore`
-- **THEN** binding SHALL return a root `Element("p", ...)` carrying an unmaterialized static-subtree descriptor without eagerly instantiating inner `Element` or `TextElement` objects
-- **AND** accessing `_children` later SHALL still produce `Element("strong", ...)` and `Element("code", ...)` parity
+- **WHEN** the same Markdown renders twice with the built-in parser, then caches clear
+- **THEN** trees SHALL be identical, the parser SHALL render once before clearing, and clearing SHALL evict the entry
 
-#### Scenario: Single-text static element skips TextElement allocation
-- **WHEN** a template binds a static element with a single literal text child such as `<p>Plain text</p>`
-- **THEN** binding SHALL represent the text content directly on the root `Element` without eagerly creating a `TextElement` instance
-- **AND** SSR HTML, `textContent`, and lazy `._children` access SHALL match `<p>Plain text</p>` identically
+#### Scenario: [Contract] Custom parser bypasses
 
-#### Scenario: Registered non-hyphenated component inside subtree disables static collapsing
-- **WHEN** a template contains `<div><badge>New</badge></div>` and `"badge"` is registered as a component in the active `ComponentStore`
-- **THEN** binding SHALL detect the tag intersection with `ComponentStore.components` and bind children normally so the `Badge` component is invoked
+- **WHEN** a custom parser port renders identical Markdown twice
+- **THEN** its render method SHALL run on every call with no stale reuse
 
-#### Scenario: HTML5 parser boundary constructs bypass `<template>` batching for SSR/CSR parity
-- **WHEN** a static template subtree is a `<table>` containing bare `<tr>` children without explicit `<tbody>`/`<thead>`/`<tfoot>`, or `<pre>\ncode</pre>`, `<listing>`, `<textarea>`, `<svg>`, `<math>`, `<template>`, `<noscript>`, or `<keygen>`
-- **THEN** that boundary element SHALL bind through standard element construction (or batch only safe inner rows/children) so implicit `<tbody>` insertion, leading-newline stripping, or foreign-namespace parsing cannot diverge between SSR and CSR
+### Requirement: Static subtrees shall render identically to ordinary binding [REQ-TMPL-062]
 
-#### Scenario: Empty elements bypass static-subtree descriptor
-- **WHEN** a template binds a childless element such as `<hr>` or `<div class="spacer"></div>`
-- **THEN** it SHALL bind directly via standard `Element` construction without static-subtree metadata
+- **Boundary**: `contract`
 
-#### Scenario: Static descendants inside SVG or MathML avoid HTML template innerHTML corruption
-- **WHEN** `_analyze_static_subtree()` compiles `<svg><g><path d="..."/></g></svg>` or `<math><mrow><mi>x</mi></mrow></math>` (and optionally an HTML subtree inside `<foreignObject>`)
-- **THEN** `foreign_ns` propagation SHALL prevent assigning `_StaticChildrenSpec` to `<g>` or `<mrow>` so `BrowserDOMPort` preserves SVG/MathML namespaces, while HTML subtrees inside `<foreignObject>` MAY still collapse normally
+Purely static non-component subtrees SHALL equal ordinary binding in tree, HTML, and text, including single-text, empty, and later children access. A registered component descendant SHALL disable collapsing. Boundary and foreign constructs SHALL keep browser semantics and namespaces.
+
+| Kind | Outcome |
+| --- | --- |
+| static, single-text, empty | identical output |
+| component descendant | component invoked |
+| table, `pre`, foreign | browser-consistent |
+
+
+#### Scenario: [Contract] Nested static parity
+
+- **WHEN** `<p>Hello <strong>world</strong> and <code>x</code></p>` binds with no matching components
+- **THEN** the tree, HTML, and later children SHALL equal ordinary binding element by element
+
+#### Scenario: [Contract] Single-text and empty parity
+
+- **WHEN** `<p>Plain text</p>` and `<hr>` or `<div class="spacer"></div>` bind
+- **THEN** HTML and `textContent` SHALL match ordinary binding exactly
+
+#### Scenario: [Contract] Component descendant disables collapsing
+
+- **WHEN** `<div><badge>New</badge></div>` binds with `Badge` registered
+- **THEN** the `Badge` component SHALL be invoked
+
+#### Scenario: [Contract] Boundary constructs keep browser semantics
+
+- **WHEN** a table with bare rows, a `pre` with leading newline, and `<svg>` or `<math>` subtrees bind
+- **THEN** implicit table structure, newline handling, and namespaces SHALL match browser parsing for server and client rendering
