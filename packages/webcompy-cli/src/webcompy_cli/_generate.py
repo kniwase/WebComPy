@@ -84,24 +84,53 @@ async def generate_static_site(app: WebComPyApp | None = None):
         build_config.app_package_path,
         static_files_dir,
     )
-    copy_static_files(
+    static_relative_paths = get_static_files(
         static_files_dir,
-        dist_dir,
-        relative_paths=get_static_files(
-            static_files_dir,
-            allow_secret_like_files=static_allow,
-        ),
-        verbose=True,
         allow_secret_like_files=static_allow,
     )
+    if not build_config.single_file:
+        copy_static_files(
+            static_files_dir,
+            dist_dir,
+            relative_paths=static_relative_paths,
+            verbose=True,
+            allow_secret_like_files=static_allow,
+        )
 
-    serving = create_asgi_app(app, build_config, mode="prod")
+    serving = create_asgi_app(
+        app,
+        build_config,
+        mode="prod",
+        single_file=build_config.single_file,
+    )
     artifacts = serving.artifacts
     assert artifacts is not None
 
+    if build_config.single_file:
+        has_static_files = bool(static_relative_paths)
+        has_relative_resources = bool(artifacts.resource_allow_list) or any(
+            isinstance(entry, str) and entry.strip() and not entry.startswith(("http://", "https://"))
+            for entry in (build_config.resources or ())
+        )
+        if has_static_files or has_relative_resources:
+            print(
+                f"Warning: single_file=True does not inline files under '{build_config.static_files_dir}/' "
+                "or relative-URL entries in 'resources'; those assets will not resolve when opening "
+                "dist/index.html standalone (e.g. over file://).",
+                file=sys.stderr,
+                flush=True,
+            )
+        if getattr(serving, "static_route_paths", ()):
+            print(
+                "Warning: single_file=True skips virtual static_routes; only dist/index.html is emitted.",
+                file=sys.stderr,
+                flush=True,
+            )
+
     app._ssg_full_text_resources = _collect_full_text_resources(app, build_config, artifacts)
 
-    materialize_build_assets(artifacts, build_config.app_package_path, dist_dir, verbose=True)
+    if not build_config.single_file:
+        materialize_build_assets(artifacts, build_config.app_package_path, dist_dir, verbose=True)
 
     base_url_path = app.config.base_url.strip("/")
     url_prefix = f"/{base_url_path}" if base_url_path else ""
@@ -121,7 +150,7 @@ async def generate_static_site(app: WebComPyApp | None = None):
             transport=httpx.ASGITransport(app=serving.asgi),
             base_url="http://test",
         ) as client:
-            if app.router_mode == "history" and app.routes:
+            if not build_config.single_file and app.router_mode == "history" and app.routes:
                 route_variants = app.router.__route_variants__ if app.router is not None else None
                 for i, (p, _, _, _, _) in enumerate(app.routes):
                     variants = route_variants[i] if route_variants is not None else None
@@ -146,20 +175,23 @@ async def generate_static_site(app: WebComPyApp | None = None):
                 html_path.open("w", encoding="utf8").write(response.text)
                 print(html_path)
 
-            for rel_path in getattr(serving, "static_route_paths", ()):
-                response = await client.get(f"{url_prefix}/{rel_path}")
-                if response.status_code != 200:
-                    raise WebComPyException(
-                        f"Failed to export virtual static route '/{rel_path}': HTTP {response.status_code}"
-                    )
-                dst = dist_dir / rel_path
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_bytes(response.content)
-                print(dst)
+            if not build_config.single_file:
+                for rel_path in getattr(serving, "static_route_paths", ()):
+                    response = await client.get(f"{url_prefix}/{rel_path}")
+                    if response.status_code != 200:
+                        raise WebComPyException(
+                            f"Failed to export virtual static route '/{rel_path}': HTTP {response.status_code}"
+                        )
+                    dst = dist_dir / rel_path
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(response.content)
+                    print(dst)
     finally:
         app._ssg_full_text_resources = None
+        if artifacts.cdn_temp_dir_obj is not None:
+            artifacts.cdn_temp_dir_obj.cleanup()
 
-    if build_config.pwa.enabled:
+    if build_config.pwa.enabled and not build_config.single_file:
         write_pwa_outputs(build_config, app, artifacts, dist_dir, precache_dir=dist_dir, verbose=True)
 
     print("done")

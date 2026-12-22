@@ -101,6 +101,7 @@ def create_asgi_app(
     mode: Literal["prod", "dev"] = "prod",
     prebuilt_dir: str | Path | None = None,
     serve_assets: bool = True,
+    single_file: bool = False,
 ) -> _ServingApp:
     """Create the ASGI application for serving the WebComPy app.
 
@@ -124,6 +125,8 @@ def create_asgi_app(
             when runtime static-route overrides are needed).
         serve_assets: Whether asset and prebuilt static routes should be
             served by the ASGI application.
+        single_file: Whether generated HTML embeds inline JS, CSS, manifest,
+            and Base64 archives for single-file distribution.
 
     Returns:
         A ``_ServingApp`` wrapping the ASGI app and its serving metadata.
@@ -403,6 +406,9 @@ def create_asgi_app(
         worker_packages=artifacts.worker_packages,
         worker_dep_archives=artifacts.worker_dep_archives,
         worker_lockfile_url=artifacts.worker_lockfile_url,
+        single_file=single_file,
+        app_package_files=artifacts.app_package_files if single_file else None,
+        worker_script_files=artifacts.worker_script_files if single_file else None,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML
