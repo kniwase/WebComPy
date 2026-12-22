@@ -121,8 +121,8 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
-- **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
-- **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`
+- **I18n Cookie-Only Locale Parity** — `i18n/spec.md`, `i18n-testing/spec.md`
+- **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `theme-system-testing/spec.md`, `design-tokens/spec.md`, `design-tokens-testing/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`
 - **Testing Module** — `testing-module/spec.md`, `testing-module-testing/spec.md`
 - **Inspect CLI Independence** — `inspect-cli/spec.md`
 - **Template Engine** — `template-engine/spec.md`, `template-engine-testing/spec.md`
@@ -133,7 +133,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **MarkdownForElement** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **Template Binder Control Flow** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **Template Binder Component Tag Resolution** — `template-engine/spec.md`, `template-engine-testing/spec.md`
-- **Forms** — `forms/spec.md`
+- **Forms** — `forms/spec.md`, `forms-testing/spec.md`
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
 - **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
 - **PyExec Harness Confinement** — `inspect-pyexec/spec.md`
@@ -158,7 +158,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`
 - **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `ssg-via-ssr/spec.md`
 
-UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture-invariants/spec.md` and `theme-system/spec.md`.
+UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture-invariants/spec.md` and `theme-system/spec.md`, `theme-system-testing/spec.md`.
 
 ## General Review Perspectives
 

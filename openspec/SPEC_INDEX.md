@@ -208,6 +208,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `composables-testing` | Verification specification tracing every requirement in `composables` to deterministic tier-1/tier-2 pass criteria |
 | `indexed-db-storage` | Asynchronous binary key-value persistence (`IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, `use_indexed_db`, `FakeIndexedDBPort`) across main thread, Compute Worker, SSR, and tests |
 | `i18n` | Reactive internationalization core: DI-managed `I18nManager` with locale Signal and `use_i18n` controller, dot-path catalogs with `{param}` interpolation, CLDR plurals via a built-in table with pipe shorthand and opt-in Babel adapter, fallback chain, and cookie-only locale persistence with deterministic SSR/hydration parity |
+| `i18n-testing` | Verification specification tracing every requirement in `i18n` to deterministic pass criteria |
 | `template-engine` | HTML template parsing and variable interpolation that produces reactive WebComPy Element trees |
 | `template-engine-testing` | Verification specification tracing every requirement in `template-engine` to deterministic tier-3 pass criteria |
 | `markdown-document` | Markdown frontmatter parsing, `load_markdown_document` (with scrollable table wrapping and opt-in heading permalinks), TOC extraction (excluding anchor glyphs), opt-in `prose.css` typography preset and overflow containment |
@@ -219,6 +220,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
 | `error-handling-testing` | Verification specification tracing every requirement in `error-handling` to deterministic tier-1 pass criteria |
 | `forms` | Field wrapper, built-in validators, Form aggregation, `:bind` integration |
+| `forms-testing` | Verification specification tracing every requirement in `forms` to deterministic pass criteria |
 | `head-vdom` | Declarative head element management via `HeadElement` VDOM |
 | `head-vdom-testing` | Verification specification tracing every requirement in `head-vdom` to deterministic pass criteria |
 | `router` | Client-side routing, hash/history modes, path params, dual dictionary-table and decorator/imperative registration (`@page`, `add_page`, `add_lazy_page`, `include_router`, `@not_found`), `SubRouter` modular grouping, lazy compilation, RouterLink active state, hover/focus chain & resource preloading |
@@ -297,7 +299,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `app-styles-testing` | Verification specification tracing every requirement in `app-styles` to deterministic pass criteria |
 | `css-architecture-invariants` | Fixed CSS `@layer` order (`reset, tokens, components, prose, webcompy-scope`), layered reset/components/code-block stylesheets, unlayered dynamic styles, and versioned `index.css` link placement before scoped styles |
 | `design-tokens` | Light/dark CSS custom property token system (`tokens.css` / `_tokens.py`), WCAG 2.1 AA contrast, `:root` `color-scheme` and native form control defaults |
+| `design-tokens-testing` | Verification specification tracing every requirement in `design-tokens` to deterministic pass criteria |
 | `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence with synchronous pre-paint resolution, and static/SSG theme hydration parity |
+| `theme-system-testing` | Verification specification tracing every requirement in `theme-system` to deterministic pass criteria |
 | `testing-module` | TestRenderer, fake ports (`FakeFetchPort` `byte_streams`/`stream_bytes`, `FakeWebSocketPort` binary `emit_binary`/`sent_frames`), InProcessWorkerPort (multi-channel DI inheritance, shared Single-Writer pooling, P2P bridging, `resolve_entrypoints`, `register_entrypoint`, auto-resolution of `"__webcompy_executor__"`), and scope helpers for browserless testing |
 | `testing-module-testing` | Verification specification tracing every `REQ-TESTMOD-*` testing-package requirement to deterministic tier-1 pass criteria |
 | `server-fetch-asgi` | Self-site fetch via ASGI transport during SSR/SSG, page-route blocking |
