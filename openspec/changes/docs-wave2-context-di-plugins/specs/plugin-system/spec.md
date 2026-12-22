@@ -140,7 +140,7 @@ Class-level `get_fetch_middlewares()` and `get_rpc_middlewares()` SHALL default 
 
 - **Boundary**: `contract`
 
-`webcompy_server` SHALL export `ServerPlugin` (`name`, async `on_startup`/`on_shutdown`, `get_server_rpc_middlewares`), `compose_server_lifespan`, and `create_webcompy_lifespan` in `contrib.fastapi`, absent from browser wheels; the runner SHALL own one `server_scope`, start in order, roll back started plugins on failure, shut down in reverse, then dispose it.
+`webcompy_server` SHALL export `ServerPlugin` (`name`, async `on_startup`/`on_shutdown`, `get_server_rpc_middlewares`) and `compose_server_lifespan` at top level, and `create_webcompy_lifespan` in its FastAPI contrib submodule, absent from browser wheels; the runner SHALL own one `server_scope`, start in order, roll back started plugins on failure, shut down in reverse, then dispose it.
 
 #### Scenario: [Contract] ServerPlugin provisions a shared pool on startup and disposes it in reverse order on shutdown
 
