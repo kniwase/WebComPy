@@ -2,8 +2,8 @@
 
 ## 1. Configuration and Validation
 
-- [ ] 1.1 Add `single_file: bool = False` to `WebComPyBuildConfig` (`packages/webcompy-cli/src/webcompy_cli/config/_build_config.py`), `webcompy_config.py` handling, and `webcompy generate --single-file` CLI flag.
-- [ ] 1.2 Add mutual-exclusion validation on `WebComPyBuildConfig` rejecting `single_file=True` with `standalone=True`, resolved `wasm_serving="local"`, resolved `runtime_serving="local"`, `pwa.enabled=True`, or a configured `"history"` router (`self.app.router is not None and self.app.router_mode != "hash"`), while allowing routerless apps (`self.app.router is None`), and emit a warning while ignoring `single_file=True` in `webcompy start` / `webcompy prebuild`.
+- [x] 1.1 Add `single_file: bool = False` to `WebComPyBuildConfig` (`packages/webcompy-cli/src/webcompy_cli/config/_build_config.py`), `webcompy_config.py` handling, and `webcompy generate --single-file` CLI flag.
+- [x] 1.2 Add mutual-exclusion validation on `WebComPyBuildConfig` rejecting `single_file=True` with `standalone=True`, resolved `wasm_serving="local"`, resolved `runtime_serving="local"`, `pwa.enabled=True`, or a configured `"history"` router (`self.app.router is not None and self.app.router_mode != "hash"`), while allowing routerless apps (`self.app.router is None`), and emit a warning while ignoring `single_file=True` in `webcompy start` / `webcompy prebuild`.
 
 ## 2. Single-File HTML Emitter, Inline Loader, and Escaping
 

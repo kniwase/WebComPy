@@ -508,7 +508,11 @@ def _apply_cli_overrides(build_config: WebComPyBuildConfig, args: dict[str, Any]
     wheel_mode = args.get("wheel_mode")
     if wheel_mode is not None:
         build_config.wheel_mode = wheel_mode
+    single_file = args.get("single_file")
+    if single_file is not None:
+        build_config.single_file = single_file
     build_config.resolve_standalone()
+    build_config.validate_single_file()
 
 
 def _create_dev_asgi_app() -> ASGIApp:
@@ -588,6 +592,13 @@ def run_server(app: WebComPyApp | None = None):
 
     prebuilt_arg = args.get("prebuilt")
     if prebuilt_arg is not None:
+        if build_config.single_file:
+            print(
+                "Warning: single_file=True applies only to 'webcompy generate'; "
+                "ignoring single_file and continuing in standard server mode.",
+                file=sys.stderr,
+                flush=True,
+            )
         incompatible: list[tuple[str, bool]] = [
             ("--dev", bool(args.get("dev"))),
             ("--serve-all-deps / --no-serve-all-deps", args.get("serve_all_deps") is not None),
@@ -623,6 +634,13 @@ def run_server(app: WebComPyApp | None = None):
         uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
     else:
         _apply_cli_overrides(build_config, args)
+        if build_config.single_file:
+            print(
+                "Warning: single_file=True applies only to 'webcompy generate'; "
+                "ignoring single_file and continuing in standard server mode.",
+                file=sys.stderr,
+                flush=True,
+            )
 
         port = args.get("port") or build_config.server.port
         assert app is not None
