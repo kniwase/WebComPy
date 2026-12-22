@@ -125,17 +125,17 @@ Each demo iframe SHALL show a loading overlay in static HTML before Pyodide star
 - **THEN** the host runtime SHALL remove `#webcompy-loading` from the DOM
 - **AND** the demo app content SHALL become visible
 
-### Requirement: Demo pages SHALL use same content width as home page [REQ-DEMOISO-008]
+### Requirement: Demo pages SHALL render inside the shared documents layout column [REQ-DEMOISO-008]
 
 - **Boundary**: `end-user`
 
-Each demo page SHALL render inside the shared docs shell within the `page-container` column, so demo content and home content share the same constrained width on wide screens.
+Each demo or example page SHALL render as a child of the documents route inside the shared documents layout content column. The standalone home page SHALL use its own narrower page column. Demo and home content widths SHALL NOT be required to match.
 
-#### Scenario: [EndUser] Demo width matches home width
+#### Scenario: [EndUser] Demo content sits in the documents layout column
 
-- **WHEN** a user views a demo page on a wide screen
-- **THEN** the demo content width SHALL match the home page content width
-- **AND** both SHALL sit inside the shared `page-container` column
+- **WHEN** a user views a demo or example page
+- **THEN** the demo content SHALL be inside the shared documents layout main column
+- **AND** the home page content SHALL be inside its separate narrower home column
 
 ### Requirement: Demo iframes SHALL load framework design tokens and synchronize with parent theme changes [REQ-DEMOISO-009]
 
@@ -308,8 +308,8 @@ One static shell SHALL serve all demos: it SHALL validate the app name, resolve 
 **Migration**: See the ADDED requirement with the same title (`REQ-DEMOISO-007`).
 
 ### Requirement: Demo pages SHALL use same content width as home page
-**Reason**: Refreshed in place with ID and boundary; verified-absent container claim replaced with shared page-container wording.
-**Migration**: See the ADDED requirement with the same title (`REQ-DEMOISO-008`).
+**Reason**: Claim corrected to verified current behavior with requirement ID and boundary; equal-width assertion removed because home and documents layouts use different columns. Bootstrap container wording dropped.
+**Migration**: See the ADDED requirement `Demo pages SHALL render inside the shared documents layout column` (`REQ-DEMOISO-008`).
 
 ### Requirement: Demo iframes SHALL load framework design tokens and synchronize with parent theme changes
 **Reason**: Refreshed in place with ID and boundary; vague wording removed.
