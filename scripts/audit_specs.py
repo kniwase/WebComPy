@@ -158,7 +158,7 @@ def is_docs_or_demo(cap: str) -> bool:
 
 
 def expand_only_caps(only_caps: set[str] | None) -> set[str] | None:
-    """Include paired -testing / -invariants / base capability names for --only."""
+    """Include paired behavior <-> -testing capability names for --only."""
     if not only_caps:
         return None
     expanded = set(only_caps)
@@ -166,15 +166,8 @@ def expand_only_caps(only_caps: set[str] | None) -> set[str] | None:
         kind = spec_kind(cap)
         if kind == "behavior":
             expanded.add(f"{cap}-testing")
-            expanded.add(f"{cap}-invariants")
         elif kind == "testing":
-            base = cap[: -len("-testing")]
-            expanded.add(base)
-            expanded.add(f"{base}-invariants")
-        elif kind == "invariants":
-            base = cap[: -len("-invariants")]
-            expanded.add(base)
-            expanded.add(f"{base}-testing")
+            expanded.add(cap[: -len("-testing")])
     return expanded
 
 
