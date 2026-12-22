@@ -163,6 +163,8 @@ export interface LoadingControllerLike {
   dispose(): void;
 }
 
+export type WorkerResetField = "packages" | "files" | "js_modules";
+
 export interface WorkerSpawnOptions {
   readonly name: string;
   readonly role?: string;
@@ -171,6 +173,7 @@ export interface WorkerSpawnOptions {
   readonly script_url?: string;
   readonly entrypoint?: string;
   readonly config?: WorkerConfigLayer;
+  readonly reset_fields?: readonly WorkerResetField[];
   readonly pyodide?: PyodideConfig;
   readonly sys_path_prepend?: readonly string[];
   readonly aliveTimeoutMs?: number;

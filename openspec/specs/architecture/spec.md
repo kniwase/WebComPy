@@ -2,11 +2,11 @@
 
 ## Purpose
 
-WebComPy runs Python code in two environments: the browser (via PyScript/Emscripten) where the application actually executes and manipulates the DOM, and the server (standard CPython) used for development tooling and static site generation. The dual-environment architecture is the foundational structural decision — every module in the `webcompy` core, from reactive state to routing, must work identically in both contexts, while environment-specific concerns (DOM access, PyScript bootstrapping, HTML serialization) are confined to clearly separated packages. The `webcompy-server`, `webcompy-cli`, and `webcompy-testing` packages are explicitly server-only and do NOT need to work in the browser.
+WebComPy runs Python code in two environments: the browser (via direct Pyodide/Emscripten) where the application actually executes and manipulates the DOM, and the server (standard CPython) used for development tooling and static site generation. The dual-environment architecture is the foundational structural decision — every module in the `webcompy` core, from reactive state to routing, must work identically in both contexts, while environment-specific concerns (DOM access, Pyodide host runtime bootstrapping, HTML serialization) are confined to clearly separated packages. The `webcompy-server`, `webcompy-cli`, and `webcompy-testing` packages are explicitly server-only and do NOT need to work in the browser.
 
 From a developer's perspective, this means writing Python once and having it work everywhere. The framework absorbs the complexity: developers define components, state, and routing, and the framework renders to DOM nodes in the browser or HTML strings on the server, all from the same source code.
 
-**What WebComPy does not yet provide:** No fine-grained partial Web API availability checks — while runtime axes are exposed via `IS_EMSCRIPTEN`, `IS_WORKER`, and `ENVIRONMENT`, per-API availability probing (for example, gracefully degrading code that only needs `localStorage`) is not provided.
+**What WebComPy does not yet provide:** No fine-grained partial Web API availability checks — while runtime axes are exposed via `ENVIRONMENT`, `IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`, and `IS_EMSCRIPTEN`, per-API availability probing (for example, gracefully degrading code that only needs `localStorage`) is not provided.
 
 ## Requirements
 

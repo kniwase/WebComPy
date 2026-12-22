@@ -2,7 +2,7 @@
 
 ## Purpose
 
-WebComPy is a Python front-end framework that runs entirely in the browser via PyScript. It enables developers to build single-page web applications using Python — for state management, UI composition, routing, and event handling — without writing JavaScript.
+WebComPy is a Python front-end framework that runs entirely in the browser directly on Pyodide. It enables developers to build single-page web applications using Python — for state management, UI composition, routing, and event handling — without writing JavaScript.
 
 A front-end framework exists to solve a fundamental problem: as web applications grow beyond simple pages, developers need structured ways to manage state, compose UIs, handle navigation, and keep the interface consistent with the underlying data. Without a framework, these concerns become tangled — manual DOM updates, ad-hoc state variables, and fragile event handlers that break when the application changes.
 

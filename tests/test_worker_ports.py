@@ -697,6 +697,96 @@ async def test_browser_worker_port_preserves_file_js_module_tombstones_and_inter
 
 
 @pytest.mark.asyncio
+async def test_browser_worker_port_preserves_reset_fields_after_none_clear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, _channels, _handles, spawn_calls = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        worker_configs_meta=json.dumps(
+            {
+                "replace-all": {
+                    "packages": None,
+                    "files": None,
+                    "js_modules": None,
+                },
+                "empty-after-clear": {
+                    "packages": None,
+                    "files": None,
+                    "js_modules": None,
+                },
+            }
+        ),
+    )
+    port = bw_mod.BrowserWorkerPort()
+
+    worker_replace = WebWorker(
+        "replace-all",
+        script="/workers/replace.py",
+        config={
+            "packages": ["scipy"],
+            "files": {"/extra.py": "./extra.py", "/dropped.py": None},
+            "js_modules": {"/extra.js": "extraMod", "/dropped.js": None},
+        },
+    )
+    conn = await port.spawn(worker_replace)
+    await conn.close()
+    assert spawn_calls[0]["reset_fields"] == ["packages", "files", "js_modules"]
+    cfg = spawn_calls[0]["config"]
+    assert cfg["packages"] == ["scipy"]
+    assert cfg["files"] == {"https://example.test/extra.py": "./extra.py"}
+    assert cfg["js_modules"] == {"https://example.test/extra.js": "extraMod"}
+
+    worker_empty = WebWorker(
+        "empty-after-clear",
+        script="/workers/empty.py",
+        config={
+            "packages": [],
+            "files": {},
+            "js_modules": {},
+        },
+    )
+    conn2 = await port.spawn(worker_empty)
+    await conn2.close()
+    assert "reset_fields" not in spawn_calls[1]
+    cfg2 = spawn_calls[1]["config"]
+    assert cfg2["packages"] is None
+    assert cfg2["files"] is None
+    assert cfg2["js_modules"] is None
+
+
+@pytest.mark.asyncio
+async def test_browser_worker_port_normalizes_each_config_layer_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.worker import WebWorker
+
+    bw_mod, _proxies, _channels, _handles, _spawn_calls = _make_fake_browser(monkeypatch)
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        worker_configs_meta=json.dumps({"once": {"packages": ["numpy"]}}),
+    )
+    original_normalize = bw_mod._normalize_config_layer
+    calls: list[dict[str, object]] = []
+
+    def _counting_normalize(raw: object, origin: str, *, worker_name: str = "") -> dict[str, object]:
+        calls.append({"raw": raw, "origin": origin, "worker_name": worker_name})
+        return original_normalize(raw, origin, worker_name=worker_name)
+
+    monkeypatch.setattr(bw_mod, "_normalize_config_layer", _counting_normalize)
+    port = bw_mod.BrowserWorkerPort()
+
+    worker = WebWorker("once", script="/workers/once.py", config={"packages": ["scipy"]})
+    conn = await port.spawn(worker)
+    await conn.close()
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
 async def test_browser_worker_port_inherit_config_false_builds_isolated_pyodide_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

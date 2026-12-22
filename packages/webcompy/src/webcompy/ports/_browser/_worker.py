@@ -174,10 +174,11 @@ def _merge_config_layers(
     origin: str,
     *,
     worker_name: str = "",
+    normalized: bool = False,
 ) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     for raw_layer in layers:
-        layer = _normalize_config_layer(raw_layer, origin, worker_name=worker_name)
+        layer = raw_layer if normalized else _normalize_config_layer(raw_layer, origin, worker_name=worker_name)
         for key, value in layer.items():
             if key == "files":
                 if value is None:
@@ -618,66 +619,86 @@ class BrowserWorkerPort(WorkerPort):
                 norm_layers = [
                     _normalize_config_layer(raw_layer, origin, worker_name=worker.name) for raw_layer in layers
                 ]
-                merged_cfg = _merge_config_layers(norm_layers, origin, worker_name=worker.name)
+                merged_cfg = _merge_config_layers(norm_layers, origin, worker_name=worker.name, normalized=True)
                 if "index_url" not in merged_cfg:
                     interp = merged_cfg.get("interpreter")
                     if isinstance(interp, str) and interp.strip():
                         merged_cfg["index_url"] = _interpreter_to_index_url(interp)
                 lockfile_cleared: bool | None = None
                 packages_cleared = False
+                packages_reset_base = False
                 files_cleared = False
+                files_reset_base = False
                 file_tombstones: set[str] = set()
                 js_modules_cleared = False
+                js_modules_reset_base = False
                 js_module_tombstones: set[str] = set()
                 for layer in norm_layers:
                     if "lockfile_url" in layer or "lockFileURL" in layer:
                         raw_lock = layer["lockfile_url"] if "lockfile_url" in layer else layer["lockFileURL"]
                         lockfile_cleared = raw_lock is None
                     if "packages" in layer:
-                        packages_cleared = layer["packages"] is None
+                        if layer["packages"] is None:
+                            packages_cleared = True
+                            packages_reset_base = True
+                        else:
+                            packages_cleared = False
                     if "files" in layer:
                         raw_files = layer["files"]
                         if raw_files is None:
                             files_cleared = True
+                            files_reset_base = True
                             file_tombstones.clear()
                         elif isinstance(raw_files, Mapping):
                             files_cleared = False
-                            for src, dst in raw_files.items():
-                                if dst is None:
-                                    file_tombstones.add(src)
-                                else:
-                                    file_tombstones.discard(src)
+                            if not files_reset_base:
+                                for src, dst in raw_files.items():
+                                    if dst is None:
+                                        file_tombstones.add(src)
+                                    else:
+                                        file_tombstones.discard(src)
                     if "js_modules" in layer:
                         raw_js = layer["js_modules"]
                         if raw_js is None:
                             js_modules_cleared = True
+                            js_modules_reset_base = True
                             js_module_tombstones.clear()
                         elif isinstance(raw_js, Mapping):
                             js_modules_cleared = False
-                            for mod_key, mod_val in raw_js.items():
-                                if mod_val is None:
-                                    js_module_tombstones.add(mod_key)
-                                else:
-                                    js_module_tombstones.discard(mod_key)
+                            if not js_modules_reset_base:
+                                for mod_key, mod_val in raw_js.items():
+                                    if mod_val is None:
+                                        js_module_tombstones.add(mod_key)
+                                    else:
+                                        js_module_tombstones.discard(mod_key)
+                reset_fields: list[str] = []
                 if lockfile_cleared:
                     merged_cfg["lockfile_url"] = None
-                if packages_cleared:
+                if packages_cleared or (packages_reset_base and "packages" not in merged_cfg):
                     merged_cfg["packages"] = None
-                if files_cleared:
+                elif packages_reset_base:
+                    reset_fields.append("packages")
+                if files_cleared or (files_reset_base and not merged_cfg.get("files")):
                     merged_cfg["files"] = None
+                elif files_reset_base:
+                    reset_fields.append("files")
                 elif file_tombstones:
                     merged_files = dict(merged_cfg.get("files", {}))
                     for src in file_tombstones:
                         merged_files[src] = None
                     merged_cfg["files"] = merged_files
-                if js_modules_cleared:
+                if js_modules_cleared or (js_modules_reset_base and not merged_cfg.get("js_modules")):
                     merged_cfg["js_modules"] = None
+                elif js_modules_reset_base:
+                    reset_fields.append("js_modules")
                 elif js_module_tombstones:
                     merged_js = dict(merged_cfg.get("js_modules", {}))
                     for mod_key in js_module_tombstones:
                         merged_js[mod_key] = None
                     merged_cfg["js_modules"] = merged_js
                 spawn_opts["config"] = merged_cfg
+                if reset_fields:
+                    spawn_opts["reset_fields"] = reset_fields
         else:
             iso_cfg = _normalize_worker_config(
                 self._browser,

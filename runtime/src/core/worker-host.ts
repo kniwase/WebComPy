@@ -5,6 +5,7 @@ import type {
   WorkerErrorMessage,
   WorkerHandle,
   WorkerHostLike,
+  WorkerResetField,
   WorkerSpawnOptions,
   WorkersManifest,
 } from "./types";
@@ -165,6 +166,24 @@ function mergeConfigIntoPyodide(
   };
 }
 
+function applyResetFields(
+  base: PyodideConfig,
+  resetFields: readonly WorkerResetField[],
+): PyodideConfig {
+  const resetSet = new Set<WorkerResetField>(resetFields);
+  return {
+    index_url: base.index_url,
+    ...(base.lockfile_url !== undefined ? { lockfile_url: base.lockfile_url } : {}),
+    ...(base.packages !== undefined && !resetSet.has("packages")
+      ? { packages: base.packages }
+      : {}),
+    ...(base.files !== undefined && !resetSet.has("files") ? { files: base.files } : {}),
+    ...(base.js_modules !== undefined && !resetSet.has("js_modules")
+      ? { js_modules: base.js_modules }
+      : {}),
+  };
+}
+
 function formatWorkerError(name: string, data: Record<string, unknown>): Error {
   const err = data as Partial<WorkerErrorMessage>;
   const phase = typeof err.phase === "string" && err.phase ? `[${err.phase}] ` : "";
@@ -210,14 +229,24 @@ export class WorkerHost implements WorkerHostLike {
         `Worker '${options.name}' requires either script_url or entrypoint for Pyodide compute workers`,
       );
     }
-    const pyodideConfig =
-      runtime === "pyodide"
-        ? options.pyodide !== undefined
-          ? options.pyodide
-          : this.defaultPyodide !== undefined
-            ? mergeConfigIntoPyodide(this.defaultPyodide, config)
-            : undefined
-        : undefined;
+    let pyodideConfig: PyodideConfig | undefined;
+    if (runtime === "pyodide") {
+      if (options.pyodide !== undefined) {
+        pyodideConfig = options.pyodide;
+      } else if (this.defaultPyodide !== undefined) {
+        let acc = this.defaultPyodide;
+        if (manifestEntry?.config !== undefined) {
+          acc = mergeConfigIntoPyodide(acc, manifestEntry.config);
+        }
+        if (options.reset_fields !== undefined && options.reset_fields.length > 0) {
+          acc = applyResetFields(acc, options.reset_fields);
+        }
+        if (options.config !== undefined) {
+          acc = mergeConfigIntoPyodide(acc, options.config);
+        }
+        pyodideConfig = acc;
+      }
+    }
     const sysPathPrepend =
       runtime === "pyodide"
         ? (options.sys_path_prepend ??

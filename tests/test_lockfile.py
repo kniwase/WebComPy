@@ -332,19 +332,19 @@ class TestValidateLocalEnvironment:
 class TestRuntimeAssetEntry:
     def test_to_dict(self):
         entry = RuntimeAssetEntry(
-            url="https://pyscript.net/releases/2026.3.1/core.js",
+            url="https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs",
             sha256="abc123",
         )
         d = entry.to_dict()
-        assert d["url"] == "https://pyscript.net/releases/2026.3.1/core.js"
+        assert d["url"] == "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs"
         assert d["sha256"] == "abc123"
 
     def test_to_dict_with_null_sha256(self):
         entry = RuntimeAssetEntry(
-            url="https://pyscript.net/releases/2026.3.1/core.js",
+            url="https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs",
         )
         d = entry.to_dict()
-        assert d["url"] == "https://pyscript.net/releases/2026.3.1/core.js"
+        assert d["url"] == "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs"
         assert d["sha256"] is None
 
     def test_from_dict(self):
@@ -354,9 +354,9 @@ class TestRuntimeAssetEntry:
         assert entry.sha256 == "def456"
 
     def test_from_dict_without_sha256(self):
-        data = {"url": "https://pyscript.net/releases/2026.3.1/core.js"}
+        data = {"url": "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs"}
         entry = RuntimeAssetEntry.from_dict(data)
-        assert entry.url == "https://pyscript.net/releases/2026.3.1/core.js"
+        assert entry.url == "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs"
         assert entry.sha256 is None
 
 
@@ -377,12 +377,12 @@ class TestLockfileRuntimeServing:
             pyodide_version="0.29.3",
             runtime_serving="local",
             runtime_assets={
-                "core.js": RuntimeAssetEntry(
-                    url="https://pyscript.net/releases/2026.3.1/core.js",
+                "pyodide.asm.wasm": RuntimeAssetEntry(
+                    url="https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.asm.wasm",
                     sha256="abc123",
                 ),
                 "pyodide.mjs": RuntimeAssetEntry(
-                    url="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.mjs",
+                    url="https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs",
                     sha256="def456",
                 ),
             },
@@ -392,9 +392,12 @@ class TestLockfileRuntimeServing:
         loaded = load_lockfile(path)
         assert loaded is not None
         assert loaded.runtime_serving == "local"
-        assert "core.js" in loaded.runtime_assets
-        assert loaded.runtime_assets["core.js"].url == "https://pyscript.net/releases/2026.3.1/core.js"
-        assert loaded.runtime_assets["core.js"].sha256 == "abc123"
+        assert "pyodide.asm.wasm" in loaded.runtime_assets
+        assert (
+            loaded.runtime_assets["pyodide.asm.wasm"].url
+            == "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.asm.wasm"
+        )
+        assert loaded.runtime_assets["pyodide.asm.wasm"].sha256 == "abc123"
 
     def test_runtime_assets_absent_in_cdn_mode_output(self, tmp_path):
         lockfile = Lockfile(
@@ -411,8 +414,8 @@ class TestLockfileRuntimeServing:
             pyodide_version="0.29.3",
             runtime_serving="local",
             runtime_assets={
-                "core.js": RuntimeAssetEntry(
-                    url="https://pyscript.net/releases/2026.3.1/core.js",
+                "pyodide.mjs": RuntimeAssetEntry(
+                    url="https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs",
                     sha256="abc123",
                 ),
             },
@@ -421,7 +424,7 @@ class TestLockfileRuntimeServing:
         save_lockfile(lockfile, path)
         data = json.loads(path.read_text(encoding="utf-8"))
         assert "runtime_assets" in data
-        assert "core.js" in data["runtime_assets"]
+        assert "pyodide.mjs" in data["runtime_assets"]
 
     def test_v2_lockfile_raises_migration_error(self, tmp_path):
         from webcompy_cli._exception import WebComPyCliException
