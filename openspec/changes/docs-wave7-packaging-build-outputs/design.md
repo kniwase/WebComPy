@@ -5,3 +5,4 @@
 ## Consolidation & Migration Decisions
 
 - `package-kind` and `project-local-cache` were reclassified from Wave 1 as genuine CLI/build behavioral specs.
+- Replace stale PyScript-era terms across `project-local-cache`, `dependency-resolver`, `package-kind`, `wheel-builder`, and `pwa` (`{pyscript_version}`, `core.js`/`core.css`, `py-config.packages`, and retired `in_pyodide_cdn` booleans) with verified `v0.0.20` Direct Pyodide contracts (`PYODIDE_VERSION`, `PackageKind`, `#wc-manifest`, and `/_webcompy-runtime/`).
