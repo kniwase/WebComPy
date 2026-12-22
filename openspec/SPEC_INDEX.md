@@ -1,6 +1,6 @@
 # WebComPy Specification Index
 
-`openspec/specs/` is the single source of truth for WebComPy requirements and API naming. Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architecture/spec.md`, then consult the tables below for subsystem specs and invariants.
+`openspec/specs/` is the single source of truth for WebComPy requirements and API naming. Always start with `openspec/specs/architecture-invariants/spec.md`, then consult the tables below for subsystem specs and invariants.
 
 ## Framework Invariants
 
@@ -9,8 +9,8 @@ The authoritative requirements live in the owning specs — see the File → Spe
 table below and the `.agents/skills/webcompy-review/SKILL.md` invariant headings for
 the per-area reference.
 
-- **Dual Environment** — `architecture/spec.md`
-- **No New Globals** — `architecture/spec.md`, `di-scope/spec.md`
+- **Dual Environment** — `architecture-invariants/spec.md`
+- **No New Globals** — `architecture-invariants/spec.md`, `di-scope/spec.md`
 - **RenderContext Isolation** — `render-context/spec.md`
 - **Reactive Contracts** — `reactive/spec.md`, `effect/spec.md`
 - **Element Signal Ownership** — `elements/spec.md`, `reactive/spec.md`
@@ -46,14 +46,13 @@ the per-area reference.
 - **Scoped CSS** — `scoped-css-incremental/spec.md`, `reactive-scoped-style/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
-- **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process/spec.md`
+- **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
 - **Node Cache Strict is-None Check** — `async-rendering/spec.md`
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
 - **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
 - **PyExec Harness Confinement** — `inspect-pyexec/spec.md`
-- **No Overview Gap List** — `overview/spec.md`
-- **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings/spec.md`
+- **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
 - **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
@@ -62,19 +61,19 @@ the per-area reference.
 - **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `transfer-codec/spec.md`, `di-scope/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `rpc-contracts/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `pwa/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
-- **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
+- **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture-invariants/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
 - **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`
 - **External Worker Package Isolation & Static AST Validation** — `config-separation/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`
 - **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `config-separation/spec.md`
 - **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-websocket/spec.md`, `json-rpc/spec.md`, `rpc-middleware/spec.md`
 - **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
-- **Release Intent Gate** — `release-process/spec.md`
+- **Release Intent Gate** — `release-process-invariants/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `port-abstraction/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`
-- **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology/spec.md`
-- **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology/spec.md`, `meta-package-extras/spec.md`, `release-process/spec.md`
+- **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md`
+- **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`
 - **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ssg-via-ssr/spec.md`
 
 ## File → Spec Mapping
@@ -83,13 +82,13 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 
 | Changed files | Specs to read |
 |---|---|
-| `webcompy/__init__.py` | `architecture/spec.md` |
+| `webcompy/__init__.py` | `architecture-invariants/spec.md` |
 | `webcompy/signal/` | `reactive/spec.md`, `effect/spec.md`, `signal-value-transfer/spec.md`, `error-handling/spec.md` |
 | `webcompy/signal/_readonly.py` | `readonly-signal/spec.md`, `reactive/spec.md` |
 | `webcompy/events/` | `readonly-signal/spec.md` |
 | `webcompy/files/` | `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `readonly-signal/spec.md` |
 | `webcompy/storage/` | `composables/spec.md`, `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
-| `webcompy/ui/_styles/` | `css-architecture/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
+| `webcompy/ui/_styles/` | `css-architecture-invariants/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
 | `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md`, `app-styles/spec.md` |
 | `webcompy/ui/headless/`, `webcompy/ui/components/` | `ui-primitives/spec.md` |
 | `webcompy/ui/headless/_overlay_utils.py`, `webcompy/ui/headless/_modal.py`, `_drawer.py`, `_dropdown.py`, `_toast.py`, `webcompy/ui/components/_modal.py`, `_drawer.py`, `_dropdown.py`, `_toast.py`, `webcompy/ui/composables/_toast.py` | `ui-overlay/spec.md`, `ui-primitives/spec.md` |
@@ -138,16 +137,16 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ports/_worker.py`, `webcompy/ports/_browser/_worker.py`, `webcompy_server/ports/_worker.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `web-workers/spec.md`, `browser-probes/spec.md` |
 | `webcompy/ports/_storage.py`, `webcompy/ports/_browser/_storage.py`, `webcompy_server/ports/_storage.py` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `composables/spec.md`, `app-styles/spec.md`, `single-file-html-output/spec.md` |
 | `webcompy/ports/_indexed_db.py`, `webcompy/ports/_browser/_indexed_db.py`, `webcompy_server/ports/_indexed_db.py` | `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `browser-probes/spec.md` |
-| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `composables/spec.md`, `architecture/spec.md`, `indexed-db-storage/spec.md` |
+| `webcompy/ports/` | `port-abstraction/spec.md`, `port-provisioning/spec.md`, `async-scheduler/spec.md`, `scroll-restoration/spec.md`, `transition/spec.md`, `custom-element-components/spec.md`, `fetch-middleware/spec.md`, `composables/spec.md`, `architecture-invariants/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy/ports/_markdown.py` | `port-abstraction/spec.md` |
 | `webcompy/ports/_resource.py`, `webcompy/ports/_browser/_resource.py`, `webcompy_server/ports/_resource.py` | `resource-port/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md` |
 | `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `plugin-system/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy_server/_plugin.py` | `plugin-system/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
 | `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md` |
-| `runtime/`, `webcompy_server/_runtime/` | `ts-runtime/spec.md`, `loading-screen/spec.md`, `release-process/spec.md`, `single-file-html-output/spec.md` |
+| `runtime/`, `webcompy_server/_runtime/` | `ts-runtime/spec.md`, `loading-screen/spec.md`, `release-process-invariants/spec.md`, `single-file-html-output/spec.md` |
 | `webcompy_server/_runtime_assets.py` | `ts-runtime/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `cli/spec.md` |
-| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md`, `server-fetch-asgi/spec.md`, `single-file-html-output/spec.md` |
+| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture-invariants/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md`, `server-fetch-asgi/spec.md`, `single-file-html-output/spec.md` |
 | `webcompy_server/contrib/` | `typed-response/spec.md`, `plugin-system/spec.md` |
 | `webcompy_server/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
 | `webcompy_server/rpc/_dispatcher.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
@@ -169,8 +168,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `config-separation/spec.md` |
 | `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `ts-runtime/spec.md` |
 | `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
-| `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology/spec.md` |
-| `webcompy_data_server/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology/spec.md`, `meta-package-extras/spec.md`, `release-process/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |
+| `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md` |
+| `webcompy_data_server/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |
 | `tests/` (unit), `e2e/` (E2E) | `test-execution-paths/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
 | `tests/browser/`, `webcompy_testing/browser_runner/` | `browser-test-harness/spec.md`, `test-execution-paths/spec.md` |
 | `webcompy_cli/_browser_test_harness.py` | `browser-test-harness/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md` |
@@ -178,25 +177,24 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_version_sweep.py`, `scripts/run-browser-version-sweep.sh` | `browser-probes/spec.md` |
 | `webcompy_cli/_inspect_pyexec.py`, `webcompy_testing/browser_runner/` (evaluate) | `inspect-pyexec/spec.md`, `browser-test-harness/spec.md` |
 | `tests/browser/probes/` | `browser-probes/spec.md`, `browser-test-harness/spec.md` |
-| `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process/spec.md` |
+| `docs_app/` | `docs-site-home/spec.md`, `docs-site-documents/spec.md`, `docs-migration-guide/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process-invariants/spec.md` |
 | `docs_app/static/_demos/` | `demo-iframe-isolation/spec.md`, `docs-site-documents/spec.md`, `theme-system/spec.md`, `design-tokens/spec.md`, `web-workers/spec.md`, `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md` |
 | `templates/` | `docs-site-documents/spec.md`, `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `cli/spec.md` |
 | `e2e/docs/` | `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `test-execution-paths/spec.md` |
-| `.github/workflows/`, `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`, `CHANGELOG.md` | `release-process/spec.md` |
-| `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings/spec.md`, `docs-api-reference/spec.md` |
+| `.github/workflows/`, `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`, `CHANGELOG.md` | `release-process-invariants/spec.md` |
+| `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings-invariants/spec.md`, `docs-api-reference/spec.md` |
 | `scripts/generate_api_reference.py` | `docs-api-reference/spec.md` |
 | `scripts/check_llms_docs.py` | `docs-llms-txt/spec.md` |
-| other directories (`exception/`, `utils/`, `logging.py`) | `overview/spec.md`, `architecture/spec.md`, `browser-api/spec.md`, `prebuild/spec.md` |
+| other directories (`exception/`, `utils/`, `logging.py`) | `architecture-invariants/spec.md`, `browser-api/spec.md`, `prebuild/spec.md` |
 
-Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architecture/spec.md`.
+Always start with `openspec/specs/architecture-invariants/spec.md`.
 
 ## Current Specs
 
 | Spec | Description |
 |---|---|
-| `overview` | Framework purpose, core promises, development lifecycle; Purpose-section governance (no gap lists) |
-| `architecture` | Dual-environment model, PEP 562 lazy top-level imports, project structure, CLI workflows, `.zip` `files` / `.whl` `packages` delivery, hydration |
-| `release-process` | Single permanent `main` + workflow-managed `release` pointer branch, lockstep PEP 440 versioning & internal pin tooling across all 6 published workspace distributions, strict changelog & Release Intent Gate, least-privilege DAG-ordered OIDC PyPI/tag pipeline, manual GitHub Releases, and dev docs banner + `noindex` variant |
+| `architecture-invariants` | Permanent dual-environment invariants: dual-environment model, PEP 562 lazy top-level imports, project structure, CLI workflows, `.zip` `files` / `.whl` `packages` delivery, hydration |
+| `release-process-invariants` | Single permanent `main` + workflow-managed `release` pointer branch, lockstep PEP 440 versioning & internal pin tooling across all 6 published workspace distributions, strict changelog & Release Intent Gate, least-privilege DAG-ordered OIDC PyPI/tag pipeline, manual GitHub Releases, and dev docs banner + `noindex` variant |
 | `reactive` | Reactive state primitives and change propagation |
 | `effect` | Side-effecting functions with automatic reactive dependency tracking |
 | `components` | Component definition styles, props, slots, scoped CSS, lifecycle |
@@ -250,7 +248,6 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `docs-migration-guide` | Migration guides under `/documents/migration/`: FastAPI + Jinja2 architecture shift, ASGI strangler strategies, live mocked before/after comparison, conversion tables, exact template compatibility/error matrix, and phased exit-criteria checklist |
 | `docs-api-reference` | Generated-plus-authored `/documents/api/` reference skeletons (`scripts/_api_surface.py`, `scripts/generate_api_reference.py`, `--check` CI drift gate, full public API coverage across all six workspace packages incl. `/documents/api/data-packages`, author-region preservation, and non-duplication with conceptual guides) |
 | `docs-llms-txt` | LLM-readable documentation endpoints under `docs_app/` (`/llms.txt`, `/llms-small.txt`, `/llms-full.txt`, URL-mirrored `.md` pages), discovery links across site/README/docstrings/metadata/CLI across all six workspace packages, CI sync validation (`scripts/check_llms_docs.py`), and `docs_app/llms_preamble.md` maintenance rules |
-| `internal-naming` | Correct English spelling of internal/private API identifiers |
 | `package-kind` | `PackageKind` enum for classifying browser dependencies |
 | `lockfile` | Reproducible builds via `webcompy-lock.json` (`version = 3`, `pyodide_version` only, explicit migration error on `version = 2`, auto-regeneration on `version = 1`/legacy, 5 Pyodide core files in `runtime_assets`, optional `"workers"` section, external worker `pyproject.toml` sync comparison, and bidirectional validation) |
 | `wheel-builder` | Deterministic single-pass PEP 427 Python wheel and zero-`.dist-info` content-hashed `.zip` archives (main and per-worker `worker_{slug}_deps-*.zip`) |
@@ -270,7 +267,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `ts-runtime` | TypeScript runtime (`runtime/`): 3-pass Vite single-file bundles committed under `webcompy_server/_runtime/` with SHA-256 manifest, immutable `/_webcompy-runtime/` serving, direct Pyodide loader with parallel `loadAsset`, `#wc-pre-paint` manifest + synchronous `pre-paint.<hash>.js`, eval-free `defineCustomElement` host bridge, `WorkerHost` + `worker-entry.<hash>.js` with built-in `"executor"` role and `runtime: "js"` extension hook, and Strict CSP compatibility |
 | `reactive-scoped-style` | Per-component reactive scoped style via dedicated style element |
 | `app-styles` | App-level reactive style injection via unlayered dynamic styles and declarative zero-JS pre-paint variants (`PrePaintStyle`, `pre_paint_vars`, `use_pre_paint_style`) rendered via `#wc-pre-paint` JSON + synchronous `pre-paint.<hash>.js` |
-| `css-architecture` | Fixed CSS `@layer` order (`reset, tokens, components, prose, webcompy-scope`), layered reset/components/code-block stylesheets, unlayered dynamic styles, and versioned `index.css` link placement before scoped styles |
+| `css-architecture-invariants` | Fixed CSS `@layer` order (`reset, tokens, components, prose, webcompy-scope`), layered reset/components/code-block stylesheets, unlayered dynamic styles, and versioned `index.css` link placement before scoped styles |
 | `design-tokens` | Light/dark CSS custom property token system (`tokens.css` / `_tokens.py`), WCAG 2.1 AA contrast, `:root` `color-scheme` and native form control defaults |
 | `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence with synchronous pre-paint resolution, and static/SSG theme hydration parity |
 | `testing-module` | TestRenderer, fake ports (`FakeFetchPort` `byte_streams`/`stream_bytes`, `FakeWebSocketPort` binary `emit_binary`/`sent_frames`), InProcessWorkerPort (multi-channel DI inheritance, shared Single-Writer pooling, P2P bridging, `resolve_entrypoints`, `register_entrypoint`, auto-resolution of `"__webcompy_executor__"`), and scope helpers for browserless testing |
@@ -298,8 +295,8 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `browser-probes` | Environment probe battery under `tests/browser/probes/` codifying Pyodide browser contracts (including non-COI Web Workers + `MessageChannel` + `Transferable` handshakes and P2P worker-to-worker `MessageChannel` zero-copy transfers) as a hard-gate suite, plus a manually-triggered version-bump sweep diffing probe outcomes across the pinned and a candidate Pyodide version (`WEBCOMPY_PYODIDE_CANDIDATE`) |
 | `inspect-pyexec` | `webcompy inspect pyexec`: single-shot and REPL evaluation of Python code inside the harness Pyodide interpreter with structured JSON output; confined to the harness session, independent from `inspect-cli` |
 | `browser-test-harness` | Direct-Pyodide in-browser unit testing: harness server (local Pyodide assets, `/_webcompy-runtime/` bundles, `#wc-manifest` v2, manifest, harness page), in-page runner with `app`/`dom_root` fixtures and per-test isolation, pytest dispatch over `window.__webcompy_test__.run_one`, wheel vs source-mount supply modes (excluding `_runtime/`), crash containment, and console-error capture |
-| `doc-spec-references` | Governance of how universal docs reference `openspec/specs/`; retired API-name blocklist; `scripts/check-doc-spec-refs.py` guardrail |
-| `api-docstrings` | Docstring coverage and Google-style structure for public interfaces of all four packages; ban on OpenSpec artifact references in docstrings and comments; stdlib-only strict checker with migration baseline (`scripts/check-docstrings.py`); same-PR docstring-implementation sync with must-fix inconsistency blocking approval |
+| `doc-spec-references-invariants` | Governance of how universal docs reference `openspec/specs/`; retired API-name blocklist; `scripts/check-doc-spec-refs.py` guardrail |
+| `api-docstrings-invariants` | Docstring coverage and Google-style structure for public interfaces of all six published packages; ban on OpenSpec artifact references in docstrings and comments; stdlib-only strict checker with migration baseline (`scripts/check-docstrings.py`); same-PR docstring-implementation sync with must-fix inconsistency blocking approval |
 | `code-block` | `CodeBlock` component rendering syntax-highlighted code as framework-managed token spans (direct children of `<code>`, wrapper-free static token batching, and zero-signal `DomNodeRef` copy button updates), plus the `highlight()` HTML-string API with dual `tok-*`/Pygments classes |
 | `ui-primitives` | Two-layer first-party UI components: headless contract (behavior-only with structural CSS, `data-state` vocabularies, `class_name` pass-through), themed composition with token-based defaults, three import paths, stylesheet delivery through `/_webcompy-ui/`, and the Spinner pair |
 | `ui-composables` | Theme composable (`use_theme()` returning `(Signal[Theme], ThemeController)`) under `webcompy.ui.composables` |
@@ -313,8 +310,7 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `webcompy-data-local-sync` | Single-Writer `SqliteWorkerConnection` (lazy `sqlite3`, raw-SQL isolation, `set_authorizer` + `PRAGMA query_only = ON` read-only guard, `leaf_worker_guard` DAG check, `_conn_lock` serialization, synchronous `COMMIT`-turn `serialize()`, `"immediate"`/`"debounced"` durability + `flush()` barrier, validated `.db` export/import), atomic `TableSyncSpec`/`SyncEngine`/`use_table_sync` (`replace` & watermark `upsert`), and Layer 4 `SqliteTestHarness` |
 | `webcompy-data-server-core` | CPython `webcompy-data-server` Pure Glue core: optional 3-tier stdlib `tomllib` `connections.toml` loader and flat `WEBCOMPY_CONN_<NAME>__<FIELD>` overrides, safe `${ENV}`/`${ENV:-default}` expansion, unknown-key validation, `SecretValue` masking & POSIX `*_file` checks, `entry_points`-extensible `ConnectorRegistry` (`sqlite`, `dbapi`, `async_client`), `BaseConnection` + declarative import-time bindings, fail-closed multi-tenant `ServerCacheStore`, `DataServerPlugin` lifecycle & driver error sanitization, `build_dataset_ticket`, and Layer 1/2 `FakeConnection` / `InMemorySQLiteConnection` |
 | `webcompy-data-connectors` | Zero-driver-dependency universal server adapters: PEP 249 `DBAPIConnection` (`DBAPIConnectionProto`/`DBAPICursorProto`, `factory` or pool `borrow`, bounded `ThreadPoolExecutor` off-loop execution, transparent SQL/param passthrough, commit/rollback, `fetchmany` streaming, duck-typed Arrow IPC `ArrowTableBytes` with lazy `pyarrow`), stdlib `SQLiteConnection` preset, and generic `AsyncClientConnection[TClient]` (`open_fn`, `close_fn`, `healthcheck_fn`, `request_scope_fn`) |
-| `package-topology` | Six-package uv workspace layout (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`, `webcompy-data`, `webcompy-data-server`) with zero third-party DB driver dependencies and optional `arrow` extra on `webcompy-data-server` |
-| `meta-package-extras` | Optional installation extras on `webcompy` (`server`, `cli`, `testing`, `data`, `data-server`, `full`) in lockstep with core |
+| `package-topology-invariants` | Six-package uv workspace layout (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`, `webcompy-data`, `webcompy-data-server`) with zero third-party DB driver dependencies, lockstep installation extras, and optional `arrow` extra on `webcompy-data-server` |
 | `single-file-html-output` | Opt-in self-contained single `index.html` SSG output (`single_file=True` / `--single-file`): inline JS/CSS/`@import`-expanded `index.css`/`#wc-manifest`/Base64 `inline:` archives, context-specific escaping, `file://` `storage_unavailable` fallback, `single_file`-scoped Blob Workers, mutual-exclusion config validation, and `static/`/relative-`resources` warnings |
 
 ## Domain ID Prefix Registry

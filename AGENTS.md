@@ -95,14 +95,14 @@ uv run python -m webcompy inspect pyexec "print(2+2)"                           
 
 ### Release & Maintenance
 
-See `openspec/specs/release-process/spec.md`, `openspec/specs/browser-dualrun/spec.md`, and `openspec/specs/browser-probes/spec.md` for full requirements (including Pyodide version bump sweeps and dual-run baseline updates).
+See `openspec/specs/release-process-invariants/spec.md`, `openspec/specs/browser-dualrun/spec.md`, and `openspec/specs/browser-probes/spec.md` for full requirements (including Pyodide version bump sweeps and dual-run baseline updates).
 
 ```bash
 python3 scripts/bump_version.py <version>                                      # Set lockstep version & internal pins (then run uv lock)
 python3 scripts/bump_version.py --check --base-ref origin/main                 # Validate version, internal pins & strict PEP 440 increase
 python3 scripts/bump_version.py --list-changes                                 # List Conventional Commits since latest v* tag
 python3 scripts/changelog_section.py <version> --strict                        # Validate & extract dated CHANGELOG.md section
-python3 scripts/verify_built_distributions.py --version <v> --dist-dir <dir>   # Inspect all 4 wheels/sdists + clean-venv smoke test
+python3 scripts/verify_built_distributions.py --version <v> --dist-dir <dir>   # Inspect all 6 wheels/sdists + clean-venv smoke test
 ```
 
 ## CI Pipeline
@@ -167,7 +167,7 @@ are skipped — only OpenSpec validation and AI review run.
 
 `openspec/specs/` is the authoritative specification for all framework behavior. Before modifying or reviewing code:
 
-1. Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architecture/spec.md`.
+1. Always start with `openspec/specs/architecture-invariants/spec.md`.
 2. Consult [openspec/SPEC_INDEX.md](openspec/SPEC_INDEX.md) for the complete **Framework Invariants**, **File → Spec Mapping**, and **Current Specs** index, and read every owning `openspec/specs/<name>/spec.md` for the files you touch.
 3. OpenSpec authoring rules (3-spec layout, Boundary labels, 500-char 5 principles, and 2-commit TDD guidance) live solely in `openspec/config.yaml`.
 4. Local spec validation commands: `npx --no-install openspec validate --specs`, `npx --no-install openspec validate --changes`, and `python3 scripts/audit_specs.py --strict --checks 1`.
@@ -182,7 +182,7 @@ are skipped — only OpenSpec validation and AI review run.
 
 Types: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `style`, `perf`.
 
-`main` is the single permanent default integration branch (squash-merge friendly, no back-merge PRs). Release PRs into `main` use `chore/release-<version>` (e.g., `chore/release-0.0.14`). Optional out-of-band patch branches use `support/<major>.<minor>.x` with `hotfix/*` PRs. The `release` branch is a workflow-managed pointer to the latest stable released commit (never PR target). See `openspec/specs/release-process/spec.md`.
+`main` is the single permanent default integration branch (squash-merge friendly, no back-merge PRs). Release PRs into `main` use `chore/release-<version>` (e.g., `chore/release-0.0.14`). Optional out-of-band patch branches use `support/<major>.<minor>.x` with `hotfix/*` PRs. The `release` branch is a workflow-managed pointer to the latest stable released commit (never PR target). See `openspec/specs/release-process-invariants/spec.md`.
 
 ### Commit Messages
 

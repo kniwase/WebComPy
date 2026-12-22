@@ -35,7 +35,7 @@ Read the PR context for intent and background. Then read `.github/PULL_REQUEST_T
 
 ### Step 4: Read corresponding specs
 
-Read the corresponding specs from `openspec/specs/`. Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architecture/spec.md`. Use specs as a checklist: verify no "SHALL" requirement is violated.
+Read the corresponding specs from `openspec/specs/`. Always start with `openspec/specs/architecture-invariants/spec.md`. Use specs as a checklist: verify no "SHALL" requirement is violated.
 
 ### Step 5: Read Change artifacts (if applicable)
 
@@ -69,8 +69,8 @@ Bugs in baseline code that the PR did not modify SHALL be 🔵 Note with a recom
 
 Watch for these WebComPy-specific issues that generic reviewers miss. The authoritative requirements live in the owning specs — the headings below map each invariant to its spec file(s). Read the corresponding spec (Step 4) as the checklist; headings are navigation aids, not the requirements themselves.
 
-- **Dual Environment** — `architecture/spec.md`
-- **No New Globals** — `architecture/spec.md`, `di-scope/spec.md`
+- **Dual Environment** — `architecture-invariants/spec.md`
+- **No New Globals** — `architecture-invariants/spec.md`, `di-scope/spec.md`
 - **RenderContext Isolation** — `render-context/spec.md`
 - **Reactive Contracts** — `reactive/spec.md`, `effect/spec.md`
 - **Element Signal Ownership** — `elements/spec.md`, `reactive/spec.md`
@@ -119,7 +119,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Scoped CSS Incremental** — `scoped-css-incremental/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
-- **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process/spec.md`
+- **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
 - **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
@@ -137,8 +137,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
 - **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
 - **PyExec Harness Confinement** — `inspect-pyexec/spec.md`
-- **No Overview Gap List** — `overview/spec.md`
-- **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings/spec.md`
+- **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
 - **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
@@ -146,20 +145,20 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`
 - **External Worker Package Isolation & Static AST Validation** — `config-separation/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
-- **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
+- **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture-invariants/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
 - **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `config-separation/spec.md`
 - **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-websocket/spec.md`, `json-rpc/spec.md`, `rpc-middleware/spec.md`
 - **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
-- **Release Intent Gate** — `release-process/spec.md`
+- **Release Intent Gate** — `release-process-invariants/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `port-abstraction/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`
-- **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology/spec.md`
-- **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology/spec.md`, `meta-package-extras/spec.md`, `release-process/spec.md`
+- **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md`
+- **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`
 - **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ssg-via-ssr/spec.md`
 
-UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture/spec.md` and `theme-system/spec.md`.
+UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture-invariants/spec.md` and `theme-system/spec.md`.
 
 ## General Review Perspectives
 
