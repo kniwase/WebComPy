@@ -1,0 +1,13 @@
+{
+  "name": "webcompy-workspace",
+  "private": true,
+  "workspaces": [
+    "runtime"
+  ],
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.1"
+  }
+}
