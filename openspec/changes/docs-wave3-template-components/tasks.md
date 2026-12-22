@@ -1,10 +1,16 @@
 # Tasks: Wave 3 (Batch 3B): Refresh Template Engine, Components, Composables, and Custom Elements
 
-- [ ] **T1. Verify current behavior in source & tests** (<= 2h): Inspect source modules and existing tests for `template-engine`, `components`, `composables`, `custom-element-components` so every refreshed Requirement and edge case reflects verified `v0.0.20` behavior (file an Issue for any bug found; do not edit code).
+- [ ] **T1a. Verify source & tests for `template-engine`** (<= 2h): Inspect `webcompy/template/` and template tests so every Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2. Author refreshed specs & 1-to-1 `-testing` / `-invariants` specs** (<= 2h): Apply `openspec/config.yaml` rules (unique `[REQ|TEST|INV-<DOMAIN>-<NNN>]` IDs, `- **Boundary**:`, `[EndUser|API|Contract]` prefixes, <=500-char prose bodies via 5 compression rules, 0 private symbols/paths, 0 vague words, 0 legacy PyScript terms, deterministic `Pass-Criteria`).
-  - Verification: `python3 scripts/audit_specs.py --only template-engine components composables custom-element-components --check-legacy`
-- [ ] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 1h): Update File → Spec Mapping, Current Specs, Framework Invariants, and domain ID prefix registry.
-  - Verification: `npx --no-install openspec validate --changes && python3 scripts/audit_specs.py --strict --checks 1`
-- [ ] **T5. Archive Change & confirm zero Delta leaks** (<= 0.5h): Run `npx --no-install openspec archive docs-wave3-template-components` and confirm zero production code diffs and zero audit issues on touched specs.
-  - Verification: `npx --no-install openspec validate --specs && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`
+- [ ] **T1b. Verify source & tests for `components`, `composables`, and `custom-element-components`** (<= 2h): Inspect `webcompy/components/`, `webcompy/storage/`, and custom-element tests.
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [ ] **T2a. Remove `skip_specs: true` and refresh `template-engine` + `template-engine-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`, compress 22 `>500`-char reqs and strip 31 leaks in `template-engine` (`REQ-TMPL-*`, `tier-3`), and author 1-to-1 `template-engine-testing` (`TEST-TMPL-*`).
+  - Verification: `npx --no-install openspec validate --changes`
+- [ ] **T2b. Refresh `components` + `components-testing`** (<= 2h): Refresh `components` (`REQ-COMP-*`, compressing 9 `>500`-char reqs and stripping 19 leaks) and author 1-to-1 `components-testing` (`TEST-COMP-*`).
+  - Verification: `npx --no-install openspec validate --changes`
+- [ ] **T2c. Refresh `composables` and `custom-element-components` + `-testing` specs and sync deltas** (<= 2h): Refresh `composables` (`REQ-COMPOSABLE-*`) + `composables-testing` and `custom-element-components` (`REQ-CE-*`) + `custom-element-components-testing`, then sync deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only template-engine template-engine-testing components components-testing composables composables-testing custom-element-components custom-element-components-testing --check-legacy`
+- [ ] **T3. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and domain ID prefix registry.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [ ] **T4. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave3-template-components`) and confirm zero strict validation warnings on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only template-engine template-engine-testing components components-testing composables composables-testing custom-element-components custom-element-components-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`

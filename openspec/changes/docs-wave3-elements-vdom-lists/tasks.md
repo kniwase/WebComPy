@@ -1,12 +1,18 @@
 # Tasks: Wave 3 (Batch 3A): Refresh Elements, Virtual DOM, and List Reconciliation & Consolidate Fragmented DOM Specs
 
-- [ ] **T1. Verify current behavior in source & tests** (<= 2h): Inspect source modules and existing tests for `elements`, `virtual-dom`, `element-preserve-children`, `nested-dynamic-element`, `list-reconciliation`, `dict-repeat-overload` so every refreshed Requirement and edge case reflects verified `v0.0.20` behavior (file an Issue for any bug found; do not edit code).
+- [ ] **T1a. Verify source & tests for `elements`, `element-preserve-children`, and `nested-dynamic-element`** (<= 2h): Inspect `webcompy/elements/` and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2. Author refreshed specs & 1-to-1 `-testing` / `-invariants` specs** (<= 2h): Apply `openspec/config.yaml` rules (unique `[REQ|TEST|INV-<DOMAIN>-<NNN>]` IDs, `- **Boundary**:`, `[EndUser|API|Contract]` prefixes, <=500-char prose bodies via 5 compression rules, 0 private symbols/paths, 0 vague words, 0 legacy PyScript terms, deterministic `Pass-Criteria`).
-  - Verification: `python3 scripts/audit_specs.py --only elements virtual-dom element-preserve-children nested-dynamic-element list-reconciliation dict-repeat-overload --check-legacy`
-- [ ] **T3. Retire merged/obsolete capabilities & update references** (<= 1h): Verify `.openspec.yaml` has `retire_capabilities: true`, remove retired capability references (`element-preserve-children`, `nested-dynamic-element`, `dict-repeat-overload`) from docs/skills/indexes.
-  - Verification: `python3 scripts/check_llms_docs.py`
-- [ ] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 1h): Update File → Spec Mapping, Current Specs, Framework Invariants, and domain ID prefix registry.
-  - Verification: `npx --no-install openspec validate --changes && python3 scripts/audit_specs.py --strict --checks 1`
-- [ ] **T5. Archive Change & confirm zero Delta leaks** (<= 0.5h): Run `npx --no-install openspec archive docs-wave3-elements-vdom-lists` and confirm zero production code diffs and zero audit issues on touched specs.
-  - Verification: `npx --no-install openspec validate --specs && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`
+- [ ] **T1b. Verify source & tests for `virtual-dom`, `list-reconciliation`, and `dict-repeat-overload`** (<= 1.5h): Inspect `webcompy_server/ports/`, `webcompy/elements/types/_repeat.py`, and existing tests.
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [ ] **T2a. Remove `skip_specs: true` and refresh `elements` Requirements 1–25 (incl. absorbed `element-preserve-children` & `nested-dynamic-element`)** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml` and rewrite the first half of `elements` (`REQ-ELEM-*`, eliminating private `_render`/`_refresh`/`_hydrate_node` references and >500-char bodies).
+  - Verification: `npx --no-install openspec validate --changes`
+- [ ] **T2b. Complete `elements` Requirements 26+ and author `elements-testing`** (<= 2h): Complete `elements` (`REQ-ELEM-*`) and author 1-to-1 `elements-testing` (`TEST-ELEM-*`) with deterministic `Pass-Criteria`.
+  - Verification: `npx --no-install openspec validate --changes`
+- [ ] **T2c. Refresh `virtual-dom` and `list-reconciliation` (absorbing `dict-repeat-overload`) + `-testing` specs and sync deltas** (<= 2h): Refresh `virtual-dom` (`REQ-VDOM-*`) + `virtual-dom-testing`, and `list-reconciliation` (`REQ-LIST-*`, `tier-3`) + `list-reconciliation-testing`, then sync deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only elements elements-testing virtual-dom virtual-dom-testing list-reconciliation list-reconciliation-testing --check-legacy`
+- [ ] **T3. Retire merged capabilities & update references** (<= 0.5h): Verify `.openspec.yaml` has `retire_capabilities: true`, remove `openspec/specs/element-preserve-children/`, `openspec/specs/nested-dynamic-element/`, and `openspec/specs/dict-repeat-overload/`, and update references in `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `.agents/skills/webcompy-browser-development/SKILL.md:35`.
+  - Verification: `python3 scripts/check-doc-spec-refs.py`
+- [ ] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and verify domain ID prefix registry.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [ ] **T5. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave3-elements-vdom-lists`) and confirm zero strict validation warnings on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only elements elements-testing virtual-dom virtual-dom-testing list-reconciliation list-reconciliation-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`
