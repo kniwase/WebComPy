@@ -6,241 +6,242 @@ The ResourcePort provides an async, injectable abstraction for reading applicati
 
 ## Requirements
 
-### Requirement: A `ResourcePort` ABC provides async access to application resource files
+### Requirement: A `ResourcePort` ABC provides async access to application resource files [REQ-RESPORT-001]
 
-The framework SHALL provide a `ResourcePort` abstract base class in `webcompy/ports/_resource.py`. The class SHALL expose two asynchronous methods:
+- **Boundary**: `contract`
 
-```python
-class ResourcePort(ABC):
-    async def load_text(self, path: str) -> str: ...
-    async def load_bytes(self, path: str) -> bytes: ...
-```
+`ResourcePort` SHALL define async `load_text(path) -> str` and async `load_bytes(path) -> bytes` for package-relative POSIX paths with no leading slash and no `..` segment. Implementations SHALL raise `ResourceNotFoundError` naming the path for invalid paths and unavailable resources.
 
-`path` SHALL be a package-relative POSIX-style path (forward slashes, no leading slash, no `..` segments). Implementations SHALL raise `ResourceNotFoundError` when `path` is invalid or the resource does not exist.
+#### Scenario: [Contract] ABC cannot be instantiated directly
 
-#### Scenario: ABC cannot be instantiated directly
 - **WHEN** a developer calls `ResourcePort()`
-- **THEN** `TypeError` SHALL be raised due to the abstract `load_text` and `load_bytes` methods
+- **THEN** `TypeError` SHALL be raised
 
-#### Scenario: Successful text load returns UTF-8 decoded str
-- **WHEN** `await port.load_text("templates/card.html")` is called on a port implementation with the resource available
-- **THEN** the file's UTF-8 decoded text contents SHALL be returned as `str`
+#### Scenario: [Contract] Successful text load returns UTF-8 decoded str
 
-#### Scenario: Successful bytes load returns raw bytes
-- **WHEN** `await port.load_bytes("assets/icons/star.png")` is called on a port implementation with the resource available
-- **THEN** the file's raw bytes SHALL be returned as `bytes`
-- **AND** no decoding SHALL be performed
+- **WHEN** `await port.load_text("templates/card.html")` succeeds
+- **THEN** the resource SHALL be returned as UTF-8 decoded `str`
 
-#### Scenario: Resource not found
-- **WHEN** `await port.load_text("missing.html")` is called and the resource does not exist
-- **THEN** `ResourceNotFoundError` SHALL be raised with a message that includes the requested path
+#### Scenario: [Contract] Successful bytes load returns raw bytes
 
-#### Scenario: Invalid path rejected
-- **WHEN** `await port.load_text("/etc/passwd")` or `await port.load_text("../secret.txt")` is called
-- **THEN** `ResourceNotFoundError` SHALL be raised before any filesystem, payload, or fetch access occurs
+- **WHEN** `await port.load_bytes("assets/icons/star.png")` succeeds
+- **THEN** the raw bytes SHALL be returned with no decoding
 
-### Requirement: A `RESOURCE_PORT_KEY` is provided for DI lookup
+#### Scenario: [Contract] Resource not found
 
-`webcompy/ports/_keys.py` SHALL define `RESOURCE_PORT_KEY = InjectKey[ResourcePort]("webcompy-port-resource")`. The key SHALL be importable from `webcompy.ports` and SHALL be usable with both `inject()` and `provide()`.
+- **WHEN** `await port.load_text("missing.html")` targets a missing resource
+- **THEN** `ResourceNotFoundError` SHALL be raised with the requested path in the message
 
-#### Scenario: Key uniqueness
+#### Scenario: [Contract] Invalid path rejected
+
+- **WHEN** a port receives `"/etc/passwd"` or `"../secret.txt"`
+- **THEN** `ResourceNotFoundError` SHALL be raised before payload, fetch, or filesystem access
+
+### Requirement: A `RESOURCE_PORT_KEY` is provided for DI lookup [REQ-RESPORT-002]
+
+- **Boundary**: `api`
+
+`RESOURCE_PORT_KEY` SHALL be an `InjectKey[ResourcePort]` importable from `webcompy.ports`, distinct from every other port key, and usable with `inject()` and `provide()` to resolve the registered `ResourcePort` instance.
+
+#### Scenario: [API] Key uniqueness
+
 - **WHEN** `RESOURCE_PORT_KEY` is imported alongside the other port keys
-- **THEN** it SHALL be a distinct `InjectKey` instance from the existing port keys
+- **THEN** it SHALL be a distinct `InjectKey` instance from every other port key
 
-#### Scenario: Key injection
-- **WHEN** `inject(RESOURCE_PORT_KEY)` is called in a `RenderContext` that has registered the port
+#### Scenario: [API] Key injection
+
+- **WHEN** `inject(RESOURCE_PORT_KEY)` runs in a scope that provided a port
 - **THEN** the registered port instance SHALL be returned
 
-### Requirement: `ServerResourcePort` reads resources from the application package directory on disk
+### Requirement: `ServerResourcePort` reads resources from the application package directory on disk [REQ-RESPORT-003]
 
-`webcompy_server/ports/_resource.py` SHALL provide `class ServerResourcePort(ResourcePort)`. Its constructor SHALL accept `app_package_path: pathlib.Path`, `allow_list: frozenset[str]` (set of allow-listed package-relative paths), and `cache: bool = False`.
+- **Boundary**: `contract`
 
-`async load_text(path)` SHALL resolve `path` against `app_package_path`, validate the resolved path stays inside the package directory via `realpath` containment, validate membership in the allow-list, and read with `Path.read_text(encoding="utf-8")` when `cache=False` (default) or reuse a shared in-memory byte cache across `.fresh()` clones when `cache=True`. `async load_bytes(path)` SHALL do the same with `Path.read_bytes()`.
+`ServerResourcePort(app_package_path, allow_list, cache=False)` SHALL reject empty, absolute, backslash, `..`, non-allow-listed, and root-escaping paths with `ResourceNotFoundError`; read allow-listed files from `app_package_path` as UTF-8 text or raw bytes; record successful reads; and return a recording-isolated `fresh()` clone sharing cached bytes only when `cache=True`.
 
-`ServerResourcePort` SHALL additionally record every successful `(path, bytes)` read into a per-`RenderContext` accumulator exposed via a `get_recorded_resources() -> dict[str, bytes]` method (used by the SSR payload generator to populate the hydration `resources` field). Calling `.fresh()` SHALL always return a new `ServerResourcePort` with an empty per-request recording accumulator while preserving `app_package_path`, `allow_list`, and sharing the underlying read cache only when `cache=True`.
+#### Scenario: [Contract] Reading a server-side resource
 
-#### Scenario: Reading a server-side resource
-- **WHEN** `await ServerResourcePort(app_package_path=Path("/srv/myapp"), allow_list=frozenset({"templates/card.html"})).load_text("templates/card.html")` is called
-- **AND** the file `/srv/myapp/templates/card.html` exists
-- **THEN** the file's UTF-8 decoded contents SHALL be returned
+- **WHEN** `load_text("templates/card.html")` runs on a server port whose `app_package_path` contains that file and whose allow-list includes it
+- **THEN** the file contents SHALL be returned as UTF-8 decoded text
 
-#### Scenario: Reading outside the allow-list raises
-- **WHEN** `await port.load_text("secrets/webcompy_config.py")` is called
-- **AND** `secrets/webcompy_config.py` is not in the allow-list
-- **THEN** `ResourceNotFoundError` SHALL be raised without touching the filesystem
+#### Scenario: [Contract] Reading outside the allow-list raises
 
-#### Scenario: Path traversal rejected
-- **WHEN** `await port.load_text("../escape.txt")` is called
-- **THEN** `ResourceNotFoundError` SHALL be raised before any filesystem access
+- **WHEN** a server port receives a path absent from its allow-list
+- **THEN** `ResourceNotFoundError` SHALL be raised without filesystem access
 
-#### Scenario: Reads are not cached
-- **WHEN** `ServerResourcePort(..., cache=False)` (default) reads the same path twice and the file is modified on disk between calls
-- **THEN** the second call SHALL return the updated contents (no internal cache layer)
+#### Scenario: [Contract] Path traversal rejected
 
-#### Scenario: Opt-in cache shares bytes across fresh request clones while isolating recorded payloads
-- **WHEN** a `ServerResourcePort(..., cache=True)` instance reads `"a.html"` during request 1, and request 2 uses `port.fresh()` after `"a.html"` is cached and reads `"b.html"`
-- **THEN** request 2's `.fresh()` clone SHALL return `"a.html"` from the shared cache without re-reading disk if requested
-- **AND** request 2's `get_recorded_resources()` SHALL contain only `"b.html"` and SHALL NOT include `"a.html"` from request 1
+- **WHEN** a server port receives `"../escape.txt"`
+- **THEN** `ResourceNotFoundError` SHALL be raised before filesystem access
 
-#### Scenario: Successful loads are recorded
-- **WHEN** `await port.load_text("a.html")` and `await port.load_bytes("b.png")` succeed
-- **THEN** `port.get_recorded_resources()` SHALL return a dict containing both keys mapped to their raw bytes
+#### Scenario: [Contract] Reads are not cached by default
 
-#### Scenario: Failed loads are not recorded
-- **WHEN** `await port.load_text("missing.html")` raises `ResourceNotFoundError`
-- **THEN** `port.get_recorded_resources()` SHALL NOT contain `missing.html`
+- **WHEN** a `cache=False` server port reads one path twice and the file changes between reads
+- **THEN** the second read SHALL return the updated contents
 
-### Requirement: `load_text` and `load_bytes` are public async helpers exported from `webcompy`
+#### Scenario: [Contract] Opt-in cache shares bytes across fresh clones with isolated recordings
 
-`webcompy.resources.load_text(source: str | pathlib.Path) -> str` and `webcompy.resources.load_bytes(source: str | pathlib.Path) -> bytes` SHALL be async helpers that:
+- **WHEN** a `cache=True` port caches `"a.html"`, a `fresh()` clone later reads `"b.html"`, and the clone is asked for `"a.html"`
+- **THEN** the clone SHALL return `"a.html"` from the shared cache
+- **AND** the clone recordings SHALL contain only resources loaded through the clone
 
-1. Accept either a `str` (used as-is) or a `pathlib.Path` (converted to POSIX-style relative path via `.as_posix()` if the path is relative, or rejected if absolute).
-2. Reject paths containing `..` segments before delegating to the port.
-3. Internally `inject(RESOURCE_PORT_KEY)` to retrieve the port.
-4. Call `await port.load_text(path)` / `await port.load_bytes(path)` and return the result.
-5. Raise `WebComPyException` with a clear message if no `RESOURCE_PORT_KEY` is available in the current DI scope.
+#### Scenario: [Contract] Successful loads are recorded
 
-The functions SHALL also be re-exported from `webcompy` (top-level package) as `load_text` and `load_bytes` for convenience.
+- **WHEN** `load_text` and `load_bytes` succeed on one server port instance
+- **THEN** `get_recorded_resources()` SHALL map both paths to their raw bytes
 
-#### Scenario: Helper with str path
-- **WHEN** `await load_text("templates/card.html")` is called from inside an async component setup with a configured `ResourcePort`
-- **THEN** the equivalent of `await port.load_text("templates/card.html")` SHALL be executed
-- **AND** the returned string SHALL be passed to `render_template` (the caller's responsibility)
+#### Scenario: [Contract] Failed loads are not recorded
 
-#### Scenario: Helper with relative pathlib.Path
-- **WHEN** `await load_text(Path("templates") / "card.html")` is called
-- **THEN** the path SHALL be normalized to POSIX form `"templates/card.html"` before being passed to the port
+- **WHEN** a load raises `ResourceNotFoundError` on a server port instance
+- **THEN** `get_recorded_resources()` SHALL NOT contain the failed path
 
-#### Scenario: Helper with absolute pathlib.Path is rejected
-- **WHEN** `await load_text(Path("/etc/templates/card.html"))` is called
-- **THEN** `WebComPyException` SHALL be raised before contacting the port
+### Requirement: `load_text` and `load_bytes` are public async helpers exported from `webcompy` [REQ-RESPORT-004]
 
-#### Scenario: Missing ResourcePort raises WebComPyException
-- **WHEN** `await load_text("templates/card.html")` is called outside a `RenderContext` (no `RESOURCE_PORT_KEY` in scope)
-- **THEN** `WebComPyException` SHALL be raised with a message identifying the missing DI key
+- **Boundary**: `api`
 
-#### Scenario: Usage with render_template in async setup
-- **WHEN** a component writes:
-  ```python
-  @define_component()
-  async def Card(ctx):
-      tpl = await load_text("templates/card.html")
-      return render_template(tpl, locals())
-  ```
-- **THEN** `load_text` SHALL resolve the resource before `render_template` is called
-- **AND** the resulting `Element` tree SHALL be returned identically to inline-string usage
+`load_text(source)` and `load_bytes(source)` SHALL accept a `str` or relative `pathlib.Path`, normalize a relative `Path` to POSIX form, reject absolute `Path` values, `..` segments, and unsupported source types with `WebComPyException`, and delegate to the `ResourcePort` resolved by `RESOURCE_PORT_KEY`, raising `WebComPyException` when none is in scope. Both SHALL be importable from `webcompy`.
 
-#### Scenario: Top-level export accessible
-- **WHEN** a developer writes `from webcompy import load_text, load_bytes`
-- **THEN** the import SHALL succeed
-- **AND** both functions SHALL be coroutines defined in `webcompy.resources`
+#### Scenario: [API] Helper with str path
 
-### Requirement: Resource paths SHALL resolve identically across server and browser
+- **WHEN** `await load_text("templates/card.html")` runs with a configured `ResourcePort`
+- **THEN** the port `load_text` method SHALL be called with `"templates/card.html"` and its result returned
 
-The same `path: str` argument SHALL produce the same logical resource on `ServerResourcePort` and `BrowserResourcePort`. The server resolves against the configured `app_package_path`; the browser URL-fetches the same logical path. The two implementations SHOULD yield content-equal results for the same path under steady-state operation.
+#### Scenario: [API] Helper with relative pathlib.Path
 
-#### Scenario: Same path, same content
-- **WHEN** `await ServerResourcePort(...).load_text("a/b.html")` returns `"<p>hi</p>"`
-- **AND** `await BrowserResourcePort().load_text("a/b.html")` is called in a hydrated context where the same path is embedded in the payload
-- **THEN** the browser port SHALL return `"<p>hi</p>"` (or its bytes representation)
+- **WHEN** `await load_text(Path("templates") / "card.html")` runs
+- **THEN** the port SHALL receive the POSIX path `"templates/card.html"`
 
-#### Scenario: POSIX normalization
-- **WHEN** a helper is called with backslash separators
-- **THEN** the helper SHALL raise `WebComPyException` before reaching the port (paths are required to be POSIX-style)
+#### Scenario: [API] Helper with absolute pathlib.Path is rejected
 
-### Requirement: `ResourcePort` shall provide a `preload()` operation for browser cache priming
+- **WHEN** `await load_text(Path("/etc/templates/card.html"))` runs
+- **THEN** `WebComPyException` SHALL be raised before the port is contacted
 
-`ResourcePort` SHALL provide an async `preload(paths)` operation that primes the client-side caches for the given resource paths without blocking rendering. In the browser, preloading SHALL resolve each resource (from the hydration payload when present, otherwise via the resource endpoint, joining any existing in-flight fetch for the same path rather than issuing a duplicate request) and retain it so that a later (or concurrent) `load_text`/`load_bytes` for the same path completes without issuing a duplicate network round trip. On the server, `preload()` SHALL be a no-op. Preload failures SHALL NOT raise to the caller; they SHALL be logged or silently dropped so that prefetching never breaks the app.
+#### Scenario: [API] Missing ResourcePort raises WebComPyException
 
-#### Scenario: Browser preload primes the cache
-- **WHEN** `await port.preload(["documents/a.md"])` completes in the browser
-- **AND** a component later calls `await load_text("documents/a.md")`
-- **THEN** the content SHALL be served from the primed cache (or hydration payload)
-- **AND** no new network request SHALL be issued at load time
+- **WHEN** `await load_text("templates/card.html")` runs with no `RESOURCE_PORT_KEY` in scope
+- **THEN** `WebComPyException` SHALL be raised with a message identifying the missing key
 
-#### Scenario: Concurrent preload and load coalesce into one network request
-- **WHEN** `port.preload(["documents/a.md"])` is in flight in the browser and `await port.load_text("documents/a.md")` starts before the fetch completes
-- **THEN** `FetchPort.fetch()` SHALL be called only once for `"documents/a.md"`
-- **AND** both callers SHALL receive the completed response without duplicate network traffic
+#### Scenario: [API] Usage with template rendering in async setup
 
-#### Scenario: Server preload is a no-op
-- **WHEN** `await port.preload(["documents/a.md"])` is called during SSR
-- **THEN** it SHALL complete successfully without performing I/O
-- **AND** the render context's recorded resources SHALL be unaffected
+- **WHEN** a component awaits `load_text("templates/card.html")` in async setup before calling `render_template`
+- **THEN** the helper SHALL resolve the text before rendering and SHALL return the file contents
 
-#### Scenario: Preload failure is non-fatal
-- **WHEN** `await port.preload(["documents/missing.md"])` is called in the browser and the resource endpoint returns an error
-- **THEN** `preload()` SHALL NOT raise
-- **AND** a subsequent `load_text("documents/missing.md")` SHALL raise the usual `ResourceNotFoundError`
+#### Scenario: [API] Top-level export accessible
 
-### Requirement: `InMemoryServerResourcePort` serves embedded prebuild resources without filesystem access
+- **WHEN** a developer imports `load_text` and `load_bytes` from `webcompy`
+- **THEN** both imports SHALL succeed as async helpers
 
-`webcompy_server/ports/_resource.py` SHALL provide `class InMemoryServerResourcePort(ResourcePort)` initialized with an immutable mapping `resources: Mapping[str, bytes]` and `allow_list: frozenset[str]`. `load_text()` and `load_bytes()` SHALL validate paths identically to `ServerResourcePort` (POSIX relative path, no `..`, membership in `allow_list`), decode UTF-8 for `load_text()` (raising `ResourceNotFoundError` on decode errors or missing keys), record loaded bytes per instance into `get_recorded_resources()`, perform zero filesystem operations, and return a fresh isolated instance with shared read-only mappings on `.fresh()`.
+### Requirement: Resource paths SHALL resolve identically across server and browser [REQ-RESPORT-005]
 
-#### Scenario: InMemoryServerResourcePort serves embedded bytes and isolates per-request recordings
-- **WHEN** two requests use `.fresh()` clones of `InMemoryServerResourcePort({"a.html": b"<p>a</p>", "b.html": b"<p>b</p>"}, frozenset({"a.html", "b.html"}))`
-- **THEN** request 1 loading `"a.html"` and request 2 loading `"b.html"` SHALL succeed without filesystem I/O
-- **AND** each clone's `get_recorded_resources()` SHALL contain only the resource read during its request
+- **Boundary**: `contract`
 
-### Requirement: `BrowserResourcePort` reads resources from the hydration payload or fetches from the resource endpoint
+The same package-relative POSIX path SHALL identify the same logical resource on `ServerResourcePort` and `BrowserResourcePort`. When the resource is available in both environments, text results SHALL be equal `str` values and bytes results SHALL be equal `bytes` values.
 
-`webcompy/ports/_browser/_resource.py` SHALL provide `class BrowserResourcePort(base_url: str, *, resource_version: str | None = None)` inheriting from `ResourcePort` and usable in a live client environment (`is_live_client() == True`). Both `load_text` and `load_bytes` SHALL:
+#### Scenario: [Contract] Same path, same content
 
-1. Validate the path format (reject empty path, absolute path, `..` segments).
-2. Read `RESOURCE_DATA_KEY` from the DI scope (`InjectKey[dict[str, str]]`, base64-encoded bytes keyed by package-relative path). If the path is present, decode and return the content (text or bytes based on the called method).
-3. Return cached bytes from `_preloaded` when already fetched during the session.
-4. Otherwise, fetch `GET {base_url}_webcompy-resource/{path}` (appending `?v={resource_version}` when `resource_version` is non-empty) via the active `FetchPort` (`BrowserFetchPort`), coalescing concurrent in-flight fetches for the same path into a single `FetchPort.fetch()` request. On HTTP success, cache the fetched bytes in `_preloaded` and return the response content (text or bytes based on the called method, using `response.content` for bytes).
-5. On HTTP non-2xx, missing payload entry, or fetch error, raise `ResourceNotFoundError` with a message identifying the path and the steps attempted without leaving a stale entry in `_inflight`.
+- **WHEN** the server port and the browser port (from its hydration payload) load `"a/b.html"`
+- **THEN** both ports SHALL return `"<p>hi</p>"` as text and the same bytes via `load_bytes`
 
-#### Scenario: Embedded resource returned from payload
-- **WHEN** `BrowserResourcePort(base_url)` is constructed inside a `RenderContext` where `RESOURCE_DATA_KEY` is provided with `{"templates/card.html": base64("...")}`
-- **AND** `await port.load_text("templates/card.html")` is called
-- **THEN** the embedded decoded content SHALL be returned
-- **AND** no fetch SHALL be issued
+#### Scenario: [Contract] Backslash path rejected on the server
 
-#### Scenario: Embedded bytes returned from payload
-- **WHEN** `RESOURCE_DATA_KEY` is provided with `{"icons/star.png": base64(raw_bytes)}`
-- **AND** `await port.load_bytes("icons/star.png")` is called
-- **THEN** the decoded raw bytes SHALL be returned
-
-#### Scenario: Resource not in payload triggers fetch
-- **WHEN** `RESOURCE_DATA_KEY` does not contain `"templates/late.html"`
-- **AND** `await port.load_text("templates/late.html")` is called
-- **THEN** a GET request SHALL be issued to `{base_url}_webcompy-resource/templates/late.html` (or `{base_url}_webcompy-resource/templates/late.html?v={resource_version}` when `resource_version` is set)
-- **AND** on HTTP 200, the response body SHALL be returned as text
-
-#### Scenario: Versioned resource URL appends cache-busting query string
-- **WHEN** `BrowserResourcePort("/", resource_version="a1b2c3d4")` fetches `"documents/guide.md"` not present in `RESOURCE_DATA_KEY`
-- **THEN** `FetchPort.fetch()` SHALL be requested with `"/_webcompy-resource/documents/guide.md?v=a1b2c3d4"`
-
-#### Scenario: Fetch failure raises ResourceNotFoundError
-- **WHEN** the fetched endpoint returns HTTP 404 or the fetch raises
+- **WHEN** the server port receives a path containing a backslash separator
 - **THEN** `ResourceNotFoundError` SHALL be raised
-- **AND** the message SHALL indicate both the payload miss and the fetch failure
 
-#### Scenario: Live client environment required
-- **WHEN** `BrowserResourcePort("/")` is instantiated when `is_live_client()` is `False`
-- **THEN** `WebComPyException` SHALL be raised indicating the port requires a live client environment
+### Requirement: `ResourcePort` shall provide a `preload()` operation for browser cache priming [REQ-RESPORT-006]
 
-### Requirement: `RenderContext` provides the appropriate `ResourcePort` across browser and server
+- **Boundary**: `contract`
 
-`ServerRenderContext._register_ports` SHALL read `app._server_resource_port` (populated by `configure_server_context(app, *, resource_port=...)`); when non-`None`, it SHALL invoke `.fresh()` if available to isolate per-request resource recording, or wrap custom `ResourcePort` implementations lacking `.fresh()` or `get_recorded_resources()` in a per-request recording adapter so loaded resources are isolated per request and collected into the hydration payload. When `None` (e.g., test helpers that don't pass `resource_port`), the key is not provided and `inject(RESOURCE_PORT_KEY, default=None)` returns `None` cleanly. `BrowserRenderContext._register_ports` SHALL read the optional `meta[name="webcompy-resource-version"]` element's `content` attribute via `DOMPort` (ignoring missing or whitespace-only values), provide `RESOURCE_PORT_KEY` with a `BrowserResourcePort(base_url, resource_version=version)` constructed with `self._config.base_url`, and populate `RESOURCE_DATA_KEY` from the hydration payload's `resources` field if available.
+`ResourcePort.preload(paths)` SHALL be async. The base implementation and the server ports SHALL complete without I/O, raising, or recording. The browser port SHALL prime payload or fetched bytes for each valid path without raising on individual failures, and concurrent preload and load calls for one path SHALL coalesce into one fetch.
 
-#### Scenario: Server render context injection
-- **WHEN** a component runs inside `ServerRenderContext`
+#### Scenario: [Contract] Browser preload primes the cache
+
+- **WHEN** browser `preload(["documents/a.md"])` completes and a later `load_text("documents/a.md")` runs
+- **THEN** the content SHALL come from the payload or primed cache with no new fetch
+
+#### Scenario: [Contract] Concurrent preload and load coalesce into one network request
+
+- **WHEN** a browser preload for `"documents/a.md"` is in flight and `load_text` for the same path starts
+- **THEN** exactly one fetch SHALL be issued for that path and both callers SHALL receive the content
+
+#### Scenario: [Contract] Server preload is a no-op
+
+- **WHEN** `await port.preload(["documents/a.md"])` runs on a server port
+- **THEN** it SHALL complete without I/O and recordings SHALL be unaffected
+
+#### Scenario: [Contract] Preload failure is non-fatal
+
+- **WHEN** browser `preload(["documents/missing.md"])` targets a path whose fetch fails
+- **THEN** `preload()` SHALL NOT raise and a later `load_text("documents/missing.md")` SHALL raise `ResourceNotFoundError`
+
+### Requirement: `InMemoryServerResourcePort` serves embedded prebuild resources without filesystem access [REQ-RESPORT-007]
+
+- **Boundary**: `contract`
+
+`InMemoryServerResourcePort(resources, allow_list)` SHALL apply the same path validation as `ServerResourcePort`, serve allow-listed embedded bytes with no filesystem access, raise `ResourceNotFoundError` for missing keys, non-allow-listed paths, and UTF-8 decode failures, record successful loads per instance, and return a `fresh()` clone sharing the embedded bytes with empty recordings.
+
+#### Scenario: [Contract] Embedded bytes served with isolated per-request recordings
+
+- **WHEN** two `fresh()` clones share embedded entries `"a.html"` and `"b.html"` and each loads a different entry
+- **THEN** both loads SHALL succeed with no filesystem access and each clone recordings SHALL contain only its own load
+
+### Requirement: `BrowserResourcePort` reads resources from the hydration payload or fetches from the resource endpoint [REQ-RESPORT-008]
+
+- **Boundary**: `contract`
+
+`BrowserResourcePort(base_url, resource_version=None)` SHALL require a live client (`WebComPyException` otherwise), reject empty, absolute, and `..` paths, return base64 payload entries and cached bytes before fetching, and otherwise GET `{base_url}_webcompy-resource/{path}` plus `?v={resource_version}` when set, coalescing concurrent fetches and raising `ResourceNotFoundError` on fetch failure.
+
+#### Scenario: [Contract] Embedded resource returned from payload
+
+- **WHEN** the payload contains a base64 entry for `"templates/card.html"` and `load_text` runs
+- **THEN** the decoded content SHALL be returned and no fetch SHALL be issued
+
+#### Scenario: [Contract] Embedded bytes returned from payload
+
+- **WHEN** the payload contains a base64 entry for `"icons/star.png"` and `load_bytes` runs
+- **THEN** the decoded raw bytes SHALL be returned and no fetch SHALL be issued
+
+#### Scenario: [Contract] Resource not in payload triggers fetch
+
+- **WHEN** the payload lacks `"templates/late.html"` and `load_text` runs
+- **THEN** a GET SHALL be issued for `{base_url}_webcompy-resource/templates/late.html` and a successful response SHALL be returned as text
+
+#### Scenario: [Contract] Versioned resource URL appends cache-busting query string
+
+- **WHEN** a port with `resource_version="a1b2c3d4"` fetches `"documents/guide.md"` absent from the payload
+- **THEN** the fetch SHALL target `"/_webcompy-resource/documents/guide.md?v=a1b2c3d4"` for base URL `"/"`
+
+#### Scenario: [Contract] Fetch failure raises ResourceNotFoundError
+
+- **WHEN** the resource fetch returns a non-success status or raises
+- **THEN** `ResourceNotFoundError` SHALL be raised with the path and both the payload miss and fetch failure identified
+
+#### Scenario: [Contract] Live client environment required
+
+- **WHEN** `BrowserResourcePort` is constructed outside a live client
+- **THEN** `WebComPyException` SHALL be raised
+
+### Requirement: `RenderContext` provides the appropriate `ResourcePort` across browser and server [REQ-RESPORT-009]
+
+- **Boundary**: `contract`
+
+Server rendering SHALL provide a per-request isolated `ResourcePort` from the configured server port (`fresh()` clone when available, else a recording wrapper) and no port when none is configured. Browser rendering SHALL provide a `BrowserResourcePort` for the app base URL with the host resource version when present, else a non-empty meta version, plus payload resources when present.
+
+#### Scenario: [Contract] Server render context injection
+
+- **WHEN** a component runs inside a server render context with a configured resource port
 - **THEN** `inject(RESOURCE_PORT_KEY)` SHALL return a request-isolated `ResourcePort` instance
 
-#### Scenario: Custom ResourcePort without fresh or recording methods remains isolated across SSR requests
-- **WHEN** a host configures `create_prebuilt_asgi_app(..., resource_port=custom_port)` using a minimal `ResourcePort` subclass that only implements `load_text` and `load_bytes`
-- **AND** request 1 loads `"a.html"` while concurrent or subsequent request 2 loads `"b.html"`
-- **THEN** request 1's hydration payload SHALL contain `"a.html"` only and request 2's hydration payload SHALL contain `"b.html"` only
+#### Scenario: [Contract] Custom ResourcePort without fresh or recording methods remains isolated across SSR requests
 
-#### Scenario: Browser render context injection
-- **WHEN** a component runs inside `BrowserRenderContext`
-- **THEN** `inject(RESOURCE_PORT_KEY)` SHALL return a `BrowserResourcePort`
-- **AND** `inject(RESOURCE_DATA_KEY)` SHALL return the embedded resource dict from the hydration payload
+- **WHEN** a host configures a minimal `ResourcePort` implementing only `load_text` and `load_bytes`, and two requests load `"a.html"` and `"b.html"` respectively
+- **THEN** each request hydration payload SHALL contain only the resource loaded in that request
 
-#### Scenario: Browser render context forwards meta resource version
-- **WHEN** `<meta name="webcompy-resource-version" content="a1b2c3d4">` is present in the document head
-- **AND** `BrowserRenderContext` initializes its ports
+#### Scenario: [Contract] Browser render context injection
+
+- **WHEN** a component runs inside a browser render context
+- **THEN** `inject(RESOURCE_PORT_KEY)` SHALL return a `BrowserResourcePort` and `inject(RESOURCE_DATA_KEY)` SHALL return the payload resource mapping
+
+#### Scenario: [Contract] Browser render context forwards meta resource version
+
+- **WHEN** a `webcompy-resource-version` meta element holds `"a1b2c3d4"`, no host resource version is present, and browser ports initialize
 - **THEN** the provided `BrowserResourcePort` SHALL be configured with `resource_version="a1b2c3d4"`

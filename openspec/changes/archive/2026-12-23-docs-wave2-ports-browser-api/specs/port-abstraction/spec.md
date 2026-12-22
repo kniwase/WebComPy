@@ -81,9 +81,9 @@ Server ports SHALL match browser port signatures and return types. `ServerDOMPor
 - **WHEN** a `ServerHistoryPort` is constructed with `mode="history"` and `initial_path="/test"`
 - **THEN** the port `value` SHALL be `"/test"`
 
-#### Scenario: [Contract] ServerDOMPort macro tasks run synchronously
+#### Scenario: [Contract] Server host port macro tasks run synchronously
 
-- **WHEN** `schedule_macro_task(callback)` is called on the server port
+- **WHEN** `schedule_macro_task(callback)` is called on the server host port
 - **THEN** `callback` SHALL have run before `schedule_macro_task` returns
 
 ### Requirement: ServerCookiePort shall emit Set-Cookie headers during SSR [REQ-PORT-004]
