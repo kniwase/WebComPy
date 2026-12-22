@@ -22,9 +22,9 @@ Framework code SHALL NOT use `asyncio.create_task`, `asyncio.ensure_future`, or 
 ### Requirement: Allowlisted direct creation in ports, aio runners, and singleflight caches [INV-ASCHED-002]
 
 - **Boundary**: `contract`
-- **Scope**: `webcompy/ports/_browser/_async_scheduler.py`, `webcompy_server/ports/_async_scheduler.py`, `webcompy/aio/_aio.py` (`_aio_run_worker` and fallbacks), `webcompy_data/cache.py` (`ClientQueryCache`), `webcompy_data_server/cache.py` (`ServerCacheStore`)
+- **Scope**: `ports/_browser/_async_scheduler.py`, `webcompy_server/ports/_async_scheduler.py`, `aio/_aio.py` (`_aio_run_worker`, `_aio_run_task`), `webcompy_data/cache.py`, `webcompy_data_server/cache.py`, `webcompy_testing/_renderer.py`, `webcompy_testing/_worker.py` (peer tasks, `task_runner`)
 
-Direct creation SHALL be permitted only where the task is registered by a port, retained by an aio runner until completion, or shielded as a singleflight entry shared by concurrent callers.
+Direct creation SHALL be permitted only where a port registers the task, an aio or test-double runner retains it until completion, or a shielded singleflight entry shares it.
 
 #### Scenario: [Contract] Singleflight caches create a real shielded task
 
@@ -39,7 +39,7 @@ Direct creation SHALL be permitted only where the task is registered by a port, 
 ### Requirement: Owner-retained long-lived tasks outside the port [INV-ASCHED-003]
 
 - **Boundary**: `contract`
-- **Scope**: `webcompy/worker/_pool.py` (`runner_task`), `webcompy_server/rpc/_subscriptions.py` (`source_task`, `idle_task`, `sender_task`), `webcompy_server/rpc/_streams.py` (`stream_tasks`), `webcompy_server/rpc/_dispatcher.py`
+- **Scope**: `webcompy/worker/_pool.py` (`runner_task`), `webcompy_server/rpc/_subscriptions.py` (`_unstarted_cleanup_task`, `source_task`, `idle_task`, `sender_task`), `webcompy_server/rpc/_streams.py` (`stream_tasks`), `webcompy_server/rpc/_dispatcher.py`
 
 Long-lived tasks SHALL be stored on the owning slot, stream, subscription, or connection and cancelled or removed at owner end; the dispatcher pair SHALL be waited, then cancelled and gathered.
 
