@@ -113,6 +113,23 @@ class TestIncrementalDecoding:
         with pytest.raises(StopAsyncIteration):
             await stream.__anext__()
 
+    @pytest.mark.asyncio
+    async def test_chunk_value_passed_directly_without_bytes_coercion(self) -> None:
+        fake_js_uint8array = object()
+        recorded: list[tuple[Any, bool]] = []
+
+        class _RecordingDecoder:
+            def decode(self, data: Any = None, *, stream: bool = False) -> str:
+                recorded.append((data, stream))
+                return "decoded" if data is fake_js_uint8array else ""
+
+        reader = _ScriptedReader([_Chunk(False, fake_js_uint8array), _Chunk(True)])  # type: ignore[arg-type]
+        stream = _make_stream(reader, _RecordingDecoder())
+        assert await stream.__anext__() == "decoded"
+        with pytest.raises(StopAsyncIteration):
+            await stream.__anext__()
+        assert recorded == [(fake_js_uint8array, True), (None, False)]
+
 
 class TestCloseSemantics:
     @pytest.mark.asyncio

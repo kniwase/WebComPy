@@ -101,7 +101,7 @@ class _BrowserFetchStream(FetchStream):
                 if tail:
                     return tail
                 raise StopAsyncIteration
-            text = self._decoder.decode(bytes(result.value), stream=True)
+            text = self._decoder.decode(result.value, stream=True)
             if text:
                 return text
 
