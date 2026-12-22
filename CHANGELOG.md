@@ -16,6 +16,22 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.20] - 2026-12-22
+
+### Added
+
+- Added the decorator-based router API with `SubRouter`, lazy route compilation, path-derived custom element naming, `not_found` fallback, and verb-named navigation hook registration (#373).
+- Added the TypeScript host runtime foundation under `runtime/` with prebuilt `pre-paint.js`, `main.js`, and `worker-entry.js` bundles, the `#wc-manifest` v2 contract, and a dedicated Pyodide worker host (#376).
+- Added opt-in self-contained single-file HTML output (`WebComPyBuildConfig.single_file = True` / `webcompy generate --single-file`) that embeds runtime JS, `@import`-expanded framework CSS, `#wc-manifest`, and Base64 `inline:` archives into a single standalone `dist/index.html` backed by CDN Pyodide (#378).
+
+### Changed
+
+- Cut over from PyScript bootstrapping to direct Pyodide `314.0.3` loading via the TypeScript host runtime, introduced the three-value `ENVIRONMENT` API (`browser-main` / `browser-worker` / `server`), bumped lockfile/prebuild schemas, and preserved Strict CSP for standard builds (#377).
+
+### Removed
+
+- Removed the experimental `runtime_mode="micropython-worker"` hybrid runtime, the MicroPython main-thread renderer, the Remote DOM protocol, and worker-hosted app rendering (#375).
+
 ## [0.0.19] - 2026-12-19
 
 ### Added
