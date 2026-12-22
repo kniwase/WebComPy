@@ -2,7 +2,7 @@
 
 ## Welcome
 
-WebComPy is a Python frontend framework that runs in the browser via PyScript.
+WebComPy is a Python frontend framework that runs in the browser via Direct Pyodide (Emscripten) with a minimal TypeScript host runtime.
 This project assumes AI-assisted development — all contributors (human and AI agents)
 collaborate through the same workflows.
 
@@ -27,13 +27,15 @@ uv sync
 ```
 
 The project is a [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/)
-with four packages under `packages/`:
+with six packages under `packages/`:
 - `packages/webcompy/` — Core browser runtime (zero external deps)
 - `packages/webcompy-server/` — Server-side rendering
 - `packages/webcompy-cli/` — CLI tools (dev server, SSG, project init)
 - `packages/webcompy-testing/` — Testing utilities
+- `packages/webcompy-data/` — Pure-Python client data layer
+- `packages/webcompy-data-server/` — CPython server data glue
 
-To build a wheel for an individual package (e.g., for PyScript):
+To build a wheel for an individual package:
 
 ```bash
 uv build --package webcompy
@@ -252,7 +254,7 @@ and use distinct invocation paths:
 
 - Unit tests: `uv run python -m pytest tests/ --tb=short` (runs only tests under `tests/`)
 - Browser tests: `scripts/run-browser-tests.sh` (canonical entry point; auto-sets `WEBCOMPY_RUN_BROWSER=1`)
-  - Executes `tests/browser/**` inside a real PyScript runtime in headless Chromium
+  - Executes `tests/browser/**` inside a real Pyodide runtime in headless Chromium
   - Source-mount dev loop: `WEBCOMPY_BROWSER_SOURCE=1 scripts/run-browser-tests.sh`
   - Direct invocation (`uv run pytest tests/browser/`) fails with `pytest.UsageError`
     unless the `WEBCOMPY_RUN_BROWSER=1` environment variable is set
