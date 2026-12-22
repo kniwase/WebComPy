@@ -152,15 +152,22 @@ def _normalize_config_layer(
             if value is None:
                 normalized[key] = None
             elif isinstance(value, Mapping):
-                norm_js: dict[str, Any] = {}
-                for sub_key, sub_val in value.items():
-                    norm_key = _abs_url(str(sub_key), origin)
-                    if sub_val is None:
-                        norm_js[norm_key] = None
-                    elif isinstance(sub_val, Mapping):
-                        norm_js[norm_key] = {_abs_url(str(src), origin): mod for src, mod in sub_val.items()}
+                norm_js: dict[str, str | None] = {}
+                for mod_url, mod_name in value.items():
+                    norm_url = _abs_url(str(mod_url), origin)
+                    if mod_name is None:
+                        norm_js[norm_url] = None
+                    elif isinstance(mod_name, Mapping):
+                        raise WebComPyException(
+                            f"{prefix}config field 'js_modules' must be a flat {{url: module_name}} mapping "
+                            f"(nested mapping under {mod_url!r} is not supported)."
+                        )
+                    elif isinstance(mod_name, str):
+                        norm_js[norm_url] = mod_name
                     else:
-                        norm_js[norm_key] = sub_val
+                        raise WebComPyException(
+                            f"{prefix}config field 'js_modules' value for {mod_url!r} must be a string or None."
+                        )
                 normalized[key] = norm_js
             else:
                 raise WebComPyException(f"{prefix}config field 'js_modules' must be a mapping.")
@@ -198,28 +205,12 @@ def _merge_config_layers(
                 if value is None:
                     merged.pop("js_modules", None)
                 else:
-                    existing_js = merged.get("js_modules")
-                    merged_js = dict(existing_js) if isinstance(existing_js, Mapping) else {}
-                    for sub_key, sub_val in value.items():
-                        if sub_val is None:
-                            merged_js.pop(sub_key, None)
-                        elif isinstance(sub_val, Mapping) and isinstance(merged_js.get(sub_key), Mapping):
-                            sub_merged = dict(merged_js[sub_key])
-                            for mod_src, mod_name in sub_val.items():
-                                if mod_name is None:
-                                    sub_merged.pop(mod_src, None)
-                                else:
-                                    sub_merged[mod_src] = mod_name
-                            if sub_merged or not sub_val:
-                                merged_js[sub_key] = sub_merged
-                            else:
-                                merged_js.pop(sub_key, None)
-                        elif isinstance(sub_val, Mapping):
-                            sub_cleaned = {k: v for k, v in sub_val.items() if v is not None}
-                            if sub_cleaned or not sub_val:
-                                merged_js[sub_key] = sub_cleaned
+                    merged_js = dict(merged.get("js_modules", {}))
+                    for mod_url, mod_name in value.items():
+                        if mod_name is None:
+                            merged_js.pop(mod_url, None)
                         else:
-                            merged_js[sub_key] = sub_val
+                            merged_js[mod_url] = mod_name
                     if merged_js or not value:
                         merged["js_modules"] = merged_js
                     else:
@@ -244,8 +235,6 @@ def _merge_config_layers(
 
     if "packages" in merged and not merged["packages"]:
         del merged["packages"]
-    merged.setdefault("sync_main_only", True)
-    merged.setdefault("experimental_create_proxy", "auto")
     return merged
 
 

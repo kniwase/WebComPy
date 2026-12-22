@@ -113,7 +113,7 @@ When `worker.script` is non-empty, `BrowserWorkerPort.spawn()` SHALL use it dire
 
 ### Requirement: BrowserWorkerPort SHALL merge base, metadata, and explicit worker configurations by default
 
-When spawning a worker whose `inherit_config` is `True` (or omitted on a custom `WorkerDescriptor`), `BrowserWorkerPort.spawn()` SHALL forward merged config layers (from legacy `<meta name="webcompy-worker-configs">` when present and `worker.config` when non-`None`) to `WorkerHost.spawn()`, which merges them over the page `#wc-manifest.pyodide` base configuration. Root-relative leading-`/` URLs (excluding protocol-relative `//` URLs) in `interpreter`, `index_url`, `lockFileURL`, `lockfile_url`, `packages` entries, `files` mapping keys, and `js_modules` keys/sub-mapping keys SHALL be resolved against `window.location.origin`. Legacy `interpreter` values SHALL normalize to `index_url` (stripping a trailing `pyodide.mjs`), and explicit `None` values for `lockfile_url` / `lockFileURL` SHALL clear the inherited base lockfile URL.
+When spawning a worker whose `inherit_config` is `True` (or omitted on a custom `WorkerDescriptor`), `BrowserWorkerPort.spawn()` SHALL forward merged config layers (from legacy `<meta name="webcompy-worker-configs">` when present and `worker.config` when non-`None`) to `WorkerHost.spawn()`, which merges them over the page `#wc-manifest.pyodide` base configuration. Root-relative leading-`/` URLs (excluding protocol-relative `//` URLs) in `interpreter`, `index_url`, `lockFileURL`, `lockfile_url`, `packages` entries, `files` mapping keys, and `js_modules` mapping keys SHALL be resolved against `window.location.origin`. `js_modules` SHALL be a flat `{url: module_name}` mapping (`str` values, or `None` to remove an inherited entry); nested PyScript-style mappings or non-string values SHALL raise `WebComPyException` naming `worker.name`. Legacy `interpreter` values SHALL normalize to `index_url` (stripping a trailing `pyodide.mjs`), and explicit `None` values for `lockfile_url` / `lockFileURL` SHALL clear the inherited base lockfile URL.
 
 #### Scenario: WebWorker config adds packages while inheriting page files and runtime settings
 - **WHEN** the page `#wc-manifest.pyodide` specifies `index_url`, `lockfile_url`, and `files` without `packages`
@@ -128,6 +128,12 @@ When spawning a worker whose `inherit_config` is `True` (or omitted on a custom 
 - **WHEN** `<meta name="webcompy-worker-configs">` is absent or lacks an entry for `worker.name`
 - **THEN** `BrowserWorkerPort.spawn()` SHALL proceed cleanly using the remaining layers
 - **WHEN** `<meta name="webcompy-worker-configs">` contains invalid JSON, a non-object JSON payload, or a non-object value for `worker.name`
+- **THEN** `BrowserWorkerPort.spawn()` SHALL raise `WebComPyException` naming `worker.name`
+
+#### Scenario: Flat js_modules merges across layers and rejects nested PyScript mappings
+- **WHEN** `js_modules` is provided as a flat `{url: module_name}` mapping (with optional `None` tombstones) across config layers
+- **THEN** `BrowserWorkerPort.spawn()` SHALL resolve root-relative URL keys against `window.location.origin` and shallow-merge entries (honoring `None` removals) for `WorkerHost`
+- **WHEN** `js_modules` contains a nested mapping (such as `{"worker": {"/mod.js": "mod"}}`) or a non-string/non-`None` value
 - **THEN** `BrowserWorkerPort.spawn()` SHALL raise `WebComPyException` naming `worker.name`
 
 #### Scenario: Workers without external packages omit the packages key

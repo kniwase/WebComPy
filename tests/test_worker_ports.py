@@ -566,7 +566,7 @@ async def test_browser_worker_port_merges_meta_and_explicit_config_layers(
                     "packages": ["numpy", "/_webcompy-assets/packages/numpy.whl"],
                     "files": {"/_webcompy-app-package/worker_compute_deps.zip": "./_wc_worker_deps/*"},
                     "lockFileURL": "/_webcompy-assets/worker-lock.json",
-                    "js_modules": {"worker": {"/static/meta_w.js": "metaW"}},
+                    "js_modules": {"/static/meta_w.js": "metaW"},
                 }
             }
         ),
@@ -575,7 +575,7 @@ async def test_browser_worker_port_merges_meta_and_explicit_config_layers(
     worker_input: dict[str, Any] = {
         "packages": ["https://example.test/_webcompy-assets/packages/numpy.whl", "scipy"],
         "files": {"/extra.py": "./extra.py"},
-        "js_modules": {"worker": {"/static/override_w.js": "overrideW"}},
+        "js_modules": {"/static/override_w.js": "overrideW"},
     }
     worker = WebWorker("compute", script="/workers/compute.py", config=worker_input)
 
@@ -596,11 +596,11 @@ async def test_browser_worker_port_merges_meta_and_explicit_config_layers(
         "scipy",
     ]
     assert cfg["js_modules"] == {
-        "worker": {
-            "https://example.test/static/meta_w.js": "metaW",
-            "https://example.test/static/override_w.js": "overrideW",
-        }
+        "https://example.test/static/meta_w.js": "metaW",
+        "https://example.test/static/override_w.js": "overrideW",
     }
+    assert "sync_main_only" not in cfg
+    assert "experimental_create_proxy" not in cfg
     assert worker_input["packages"] == ["https://example.test/_webcompy-assets/packages/numpy.whl", "scipy"]
 
 
@@ -621,13 +621,15 @@ async def test_browser_worker_port_preserves_lockfile_none_clearing_and_empty_pa
     worker = WebWorker(
         "zip-only",
         script="/workers/zip_only.py",
-        config={"packages": None, "lockFileURL": None, "experimental_create_proxy": "auto"},
+        config={"packages": None, "lockFileURL": None},
     )
     conn = await port.spawn(worker)
     await conn.close()
     assert spawn_calls[0]["config"]["packages"] is None
     assert "lockFileURL" not in spawn_calls[0]["config"]
     assert spawn_calls[0]["config"]["lockfile_url"] is None
+    assert "sync_main_only" not in spawn_calls[0]["config"]
+    assert "experimental_create_proxy" not in spawn_calls[0]["config"]
 
     worker2 = WebWorker("empty-pkgs", script="/workers/empty.py", config={"packages": []})
     conn2 = await port.spawn(worker2)
@@ -827,7 +829,7 @@ async def test_browser_worker_port_inherit_config_false_builds_isolated_pyodide_
             "lockfile_url": "/custom/pyodide-lock.json",
             "packages": ["micropip"],
             "files": {"/app.zip": "./_wc_app/*"},
-            "js_modules": {"/m.js": "mod"},
+            "js_modules": {"/m.js": "mod", "/drop.js": None},
         },
         inherit_config=False,
     )
@@ -889,10 +891,34 @@ async def test_browser_worker_port_validates_config_fields_and_descriptor_inheri
         {"interpreter": 123},
         {"lockFileURL": ["bad"]},
         {"js_modules": ["not-a-mapping"]},
+        {"js_modules": {"worker": {"/static/meta_w.js": "metaW"}}},
+        {"js_modules": {"/m.js": 123}},
+        {"js_modules": {"/m.js": ["mod"]}},
+        {"js_modules": {"/m.js": True}},
         {"packages": bytearray(b"numpy")},
     ):
-        with pytest.raises(WebComPyException):
+        with pytest.raises(WebComPyException, match="bad-cfg"):
             await port.spawn(_FakeDescriptor(name="bad-cfg", script="/w.py", config=bad_cfg))
+
+    with pytest.raises(WebComPyException, match="bad-iso"):
+        await port.spawn(
+            SimpleNamespace(
+                name="bad-iso",
+                script="/w.py",
+                entrypoint="",
+                config={"js_modules": {"worker": {"/a.js": "modA"}}},
+                inherit_config=False,
+            )  # type: ignore[arg-type]
+        )
+
+    _install_page_elements(
+        monkeypatch,
+        bw_mod,
+        worker_configs_meta=json.dumps({"bad-meta-js": {"js_modules": {"worker": {"/a.js": "modA"}}}}),
+    )
+    with pytest.raises(WebComPyException, match="bad-meta-js"):
+        await port.spawn(_FakeDescriptor(name="bad-meta-js", script="/w.py"))
+    _install_page_elements(monkeypatch, bw_mod)
 
     bad_descriptor = SimpleNamespace(
         name="w",
@@ -924,11 +950,9 @@ async def test_browser_worker_port_handles_jsnull_query_selector_results(
     worker = WebWorker("no-meta", script="/workers/no_meta.py", config={"packages": ["numpy"]})
     conn = await port.spawn(worker)
     await conn.close()
-    assert spawn_calls[0]["config"] == {
-        "packages": ["numpy"],
-        "sync_main_only": True,
-        "experimental_create_proxy": "auto",
-    }
+    assert spawn_calls[0]["config"] == {"packages": ["numpy"]}
+    assert "sync_main_only" not in spawn_calls[0]["config"]
+    assert "experimental_create_proxy" not in spawn_calls[0]["config"]
 
     conn2 = await port.spawn(WebWorker("no-meta", entrypoint="app.workers:no_meta"))
     await conn2.close()
