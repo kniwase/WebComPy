@@ -91,7 +91,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **DI Scope Rules** — `di-injection/spec.md`, `render-context-invariants/spec.md`
 - **Hydration** — `hydration-data-transfer/spec.md`
-- **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `teleport/spec.md`
+- **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `teleport/spec.md`, `teleport-testing/spec.md`
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
 - **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
@@ -106,23 +106,23 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **ResourcePort** — `resource-port/spec.md`, `resource-port-testing/spec.md`
 - **RouterView** — `router/spec.md`
 - **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`
-- **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`
+- **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`, `teleport-testing/spec.md`
 - **Custom Element Components** — `custom-element-components/spec.md`, `custom-element-components-testing/spec.md`, `components/spec.md`, `components-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
 - **Overlay Instance Identity & Toggle Ownership** — `ui-overlay/spec.md`
 - **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`
 - **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`
 - **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-primitives/spec.md`
-- **Transition Sequence Contract** — `transition/spec.md`
+- **Transition Sequence Contract** — `transition/spec.md`, `transition-testing/spec.md`
 - **FragmentElement** — `elements/spec.md`, `elements-testing/spec.md`
-- **Scoped CSS** — `scoped-css-incremental/spec.md`, `reactive-scoped-style/spec.md`
-- **Scoped CSS Incremental** — `scoped-css-incremental/spec.md`
-- **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
+- **Scoped CSS** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`
+- **Scoped CSS Incremental** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`
+- **Head VDOM** — `head-vdom/spec.md`, `head-vdom-testing/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
-- **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
+- **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`
 - **Testing Module** — `testing-module/spec.md`, `testing-module-testing/spec.md`
 - **Inspect CLI Independence** — `inspect-cli/spec.md`
 - **Template Engine** — `template-engine/spec.md`, `template-engine-testing/spec.md`

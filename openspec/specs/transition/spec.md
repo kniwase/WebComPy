@@ -6,159 +6,167 @@ WebComPy provides a `Transition` element for CSS-class-driven enter/leave animat
 
 ## Requirements
 
-### Requirement: Transition shall drive a Vue-compatible enter class sequence for appearing children
+### Requirement: Transition shall drive a Vue-compatible enter class sequence for appearing children [REQ-TRANS-001]
 
-`Transition({"name": "<prefix>"}, child_generator)` SHALL be a public element exported from `webcompy.elements`, wrapping a generator that returns at most one child element or `None`. When a child appears due to a client-side state change, the framework SHALL mount the child's node, apply the class `{name}-enter-from`, and on the next animation frame replace it with `{name}-enter-active` and `{name}-enter-to`. When the enter duration elapses (end event or timeout, per the duration resolution requirement), the framework SHALL remove all three classes, leaving the node in its steady state. The class names SHALL follow Vue 3's `<Transition>` naming exactly.
+- **Boundary**: `api`
 
-#### Scenario: Enter sequence class order
+`Transition` SHALL be importable from `webcompy.elements`, accept a `name` prop and a generator returning at most one element or `None`. On a client-side appearance the node SHALL gain `{name}-enter-from`, swap at the next frame to `{name}-enter-active` and `{name}-enter-to`, then lose all three when duration resolves.
 
-- **WHEN** a Signal toggles from false to true and the Transition's generator yields a child element with `name` set to `fade`
-- **THEN** the mounted node SHALL first carry the class `fade-enter-from`
-- **AND** on the next animation frame SHALL carry `fade-enter-active` and `fade-enter-to` instead
-- **AND** after the enter duration elapses SHALL carry none of the three classes
+#### Scenario: [API] Enter sequence class order
 
-### Requirement: Transition shall intercept removal and drive a leave class sequence before deleting the node
+- **WHEN** a signal toggles false to true and the generator yields a child with `name` set to `fade`
+- **THEN** the mounted node SHALL first carry `fade-enter-from`
+- **AND** at the next frame it SHALL carry `fade-enter-active` and `fade-enter-to` instead
+- **AND** after duration resolves it SHALL carry none of the three classes
 
-When the generator stops yielding a child (returns `None`) while a child node exists, the framework SHALL NOT remove the node immediately. It SHALL apply `{name}-leave-from`, on the next animation frame replace it with `{name}-leave-active` and `{name}-leave-to`, keep the node mounted until the leave duration elapses (end event or timeout), and only then remove the node through the standard removal path (including callback-consumer destruction).
+### Requirement: Transition shall intercept removal and drive a leave class sequence before deleting the node [REQ-TRANS-002]
 
-#### Scenario: Leave sequence delays removal
+- **Boundary**: `end-user`
 
-- **WHEN** a Signal toggles from true to false while the Transition's child is mounted, with `name` set to `fade`
-- **THEN** the node SHALL remain in the document with class `fade-leave-from`, then `fade-leave-active` and `fade-leave-to` on the next animation frame
-- **AND** the node SHALL be removed from the document only after the leave duration elapses
+When the generator returns `None` with a child mounted, the node SHALL gain `{name}-leave-from`, swap at the next frame to `{name}-leave-active` and `{name}-leave-to`, and stay mounted until duration resolves; only then SHALL it be removed and its consumers destroyed. A provided `on_leave_end` callable SHALL run once at leave completion.
 
-#### Scenario: Removing the Transition itself while a child is present
+#### Scenario: [EndUser] Leave sequence delays removal
 
-- **WHEN** the Transition element is removed from the tree (e.g. its own condition becomes false) while a child node is mounted
-- **THEN** the child node SHALL be removed and its callback consumers destroyed without waiting for a leave sequence, and no orphaned node SHALL remain
+- **WHEN** a signal toggles true to false with `name` set to `fade` while the child is mounted
+- **THEN** the node SHALL remain with `fade-leave-from`, then `fade-leave-active` and `fade-leave-to` at the next frame
+- **AND** it SHALL be removed, with its consumers destroyed, only after duration resolves
 
-### Requirement: Transition shall keep node accounting consistent during sequences
+#### Scenario: [EndUser] Removing the Transition itself while a child is present
 
-While an enter or leave sequence runs, the Transition SHALL report its occupied node count as if the child were present, so sibling node indices remain valid. When a leave sequence completes and the node is removed, the Transition SHALL report zero occupied nodes and the parent SHALL re-index its children exactly once. During sequences no duplicate or missing sibling positions SHALL occur.
+- **WHEN** the Transition element is removed from the tree while a child node is mounted
+- **THEN** the child SHALL be removed and its consumers destroyed without a leave sequence or `on_leave_end`, leaving no orphaned node
 
-#### Scenario: Siblings stay stable during a leave
+### Requirement: Transition shall keep node accounting consistent during sequences [REQ-TRANS-003]
 
-- **WHEN** an element tree contains a text node, a Transition with a leaving child, and another text node in sequence
+- **Boundary**: `contract`
+
+During a sequence the Transition SHALL count as occupying one node so sibling positions stay valid. After leave removal it SHALL count as zero nodes and the parent SHALL re-index children exactly once, with no duplicated or skipped sibling position during a sequence.
+
+#### Scenario: [Contract] Siblings stay stable during a leave
+
+- **WHEN** a tree contains a text node, a Transition with a leaving child, and another text node in sequence
 - **THEN** the trailing text node SHALL keep its position while the leave runs
-- **AND** after the leave completes, the parent SHALL re-index once and the trailing text node SHALL occupy the position immediately after the Transition's (now empty) slot
+- **AND** after leave completes the parent SHALL re-index once and the trailing node SHALL sit immediately after the empty slot
 
-### Requirement: Child replacement shall be sequential, and interruption shall clean up
+### Requirement: Child replacement shall be sequential, and interruption shall clean up [REQ-TRANS-004]
 
-When the generator's result changes from one element to a different element, the old child SHALL complete or be terminated through its leave handling before the new child's enter sequence starts; the two children SHALL NOT occupy the tree simultaneously. When a new child appears while a leave sequence is in progress, the leaving node SHALL be finalized immediately (classes removed, node removed) before the enter sequence starts. When the generator re-yields an element with the same tag as the leaving child while a leave sequence is in progress, the leave SHALL NOT be interrupted: the leaving node SHALL remain mounted until the leave duration elapses, and the re-yielded element SHALL then mount and run its enter sequence. Outside a leave sequence, when the generator result changes between two elements with the same tag, the node SHALL be patched in place without a sequence, and the patched element SHALL call `_render()` so that unmatched new descendants are mounted and patched component lifecycle hooks fire. Signal-driven refresh rendering (both patching and initial mounting of a child) SHALL preserve the deferred-rendering mechanism: `on_after_rendering` hooks collected during the child render SHALL be scheduled via the host port's macro-task scheduler after the refresh's re-indexing, mirroring `SwitchElement._refresh`.
+- **Boundary**: `end-user`
 
-#### Scenario: Replacement leaves then enters
+Replacement SHALL be sequential: the old child's leave SHALL complete before the new child's enter, never occupying the slot together. A different-tag result during leave SHALL finalize the leaving node first; a same-tag result during leave SHALL wait pending until leave ends, then enter. Outside leave, same-tag results SHALL patch in place with no classes.
 
-- **WHEN** the generator yields element A and later yields element B without an intervening `None`
-- **THEN** element A's leave sequence SHALL run to completion (or interruption per this requirement) before element B's enter sequence starts
-- **AND** at no point SHALL both A's and B's nodes occupy the Transition's slot simultaneously
+#### Scenario: [EndUser] Replacement leaves then enters
 
-#### Scenario: Same-tag update during leave does not interrupt
+- **WHEN** the generator yields element A and later yields a different-tag element B with no intervening `None`
+- **THEN** A's leave sequence SHALL finish before B's enter sequence starts
+- **AND** A's and B's nodes SHALL NOT occupy the Transition slot at the same time
 
-- **GIVEN** a Transition whose generator yields a `div` element when either of two signals is true, and the child is leaving because both became false
-- **WHEN** the second signal becomes true again while the leave sequence is in progress
-- **THEN** the leaving node SHALL remain mounted until the leave duration elapses
-- **AND** after the leave completes, the element SHALL mount again and run its enter sequence
+#### Scenario: [EndUser] Same-tag update during leave does not interrupt
 
-#### Scenario: Same-tag patch renders new inner structure
+- **WHEN** a generator yields a `div` for either of two signals, both become false so it leaves, then the second becomes true during leave
+- **THEN** the leaving node SHALL stay mounted until duration resolves
+- **AND** it SHALL then mount again and run its enter sequence
 
-- **WHEN** a Transition's generator re-yields an element with the same tag whose inner structure changed (for example an inner `span` replaced by an `em`)
-- **THEN** the node SHALL be patched in place without a sequence
-- **AND** the new inner element SHALL appear in the DOM and the replaced one SHALL be removed
+#### Scenario: [EndUser] Same-tag patch renders new inner structure
 
-### Requirement: Transition shall render the steady state on initial render without an enter sequence
+- **WHEN** the generator re-yields a same-tag element whose inner `span` is replaced by an `em`
+- **THEN** the node SHALL patch in place with no sequence, the new inner element SHALL appear, and the replaced one SHALL be removed
+- **AND** the patched child's rendering hooks SHALL fire for the new inner structure
 
-During server-side rendering, static generation, hydration adoption, and the first browser render of the app, a Transition's current child (if any) SHALL be rendered without any transition classes, and no enter sequence SHALL run. Enter sequences SHALL run only for children created by client-side state changes after the initial render.
+### Requirement: Transition shall render the steady state on initial render without an enter sequence [REQ-TRANS-005]
 
-#### Scenario: SSR output has no transition classes
+- **Boundary**: `end-user`
 
-- **WHEN** a page containing a Transition with a present child is server-rendered
-- **THEN** the SSR HTML SHALL contain the child markup without any `{name}-enter-*` or `{name}-leave-*` classes
+Server rendering, static generation, hydration adoption, and the first browser render SHALL render the current child with no transition classes and no enter sequence. Enter SHALL run only for children created by client-side state changes after the initial render.
 
-#### Scenario: Hydrated content does not animate
+#### Scenario: [EndUser] SSR output has no transition classes
 
-- **WHEN** the application hydrates with a Transition whose child is already present
-- **THEN** the child SHALL appear without an enter sequence
+- **WHEN** a page with a Transition and a present child is server-rendered
+- **THEN** the HTML SHALL contain the child markup with no `{name}-enter-*` or `{name}-leave-*` class
 
-#### Scenario: First browser render does not animate
+#### Scenario: [EndUser] Hydrated content does not animate
 
-- **WHEN** a Transition with a present child is part of the initial client-side render of the app (no SSR)
-- **THEN** the child SHALL appear without an enter sequence
+- **WHEN** the app hydrates with a Transition whose child is already present
+- **THEN** the child SHALL appear with no enter sequence and no transition classes
 
-### Requirement: Transition shall validate the child shape and props
+#### Scenario: [EndUser] First browser render does not animate
 
-The generator SHALL return either `None` or a single element that owns exactly one real DOM node (`ElementBase`, including `Component` roots). Multi-node shapes (`DynamicElement` subclasses such as `Fragment`, `Teleport`, `switch`, `repeat`, `Suspense`) and non-element shapes (text nodes, signals, raw strings) SHALL raise a framework validation error (`WebComPyException`) when encountered. The `name` prop SHALL be a required non-empty string; the `duration` prop, when provided, SHALL be a non-negative number of milliseconds. Invalid props SHALL raise a framework validation error.
+- **WHEN** a present-child Transition is part of the initial client-side render with no SSR
+- **THEN** the child SHALL appear with no enter sequence and no transition classes
 
-#### Scenario: Invalid child shape is rejected
+### Requirement: Transition shall validate the child shape and props [REQ-TRANS-006]
 
-- **WHEN** a Transition's generator returns a `Fragment` (or another multi-node dynamic element)
-- **THEN** rendering or refreshing the Transition SHALL raise `WebComPyException`
-- **AND** no partial DOM insertion SHALL occur
+- **Boundary**: `api`
 
-#### Scenario: Missing name is rejected
+The generator SHALL return `None` or one single-node element, including a component root; multi-node dynamic elements, text, signals, and strings SHALL raise `WebComPyException` with no partial insertion. `name` SHALL be a non-empty string, `duration` a finite non-negative number if given, and `on_leave_end` callable if given.
 
-- **WHEN** `Transition({}, generator)` is constructed
+#### Scenario: [API] Invalid child shape is rejected
+
+- **WHEN** the generator returns a multi-node dynamic element instead of a single-node element
+- **THEN** rendering or refreshing SHALL raise `WebComPyException` with no partial DOM insertion
+
+#### Scenario: [API] Missing name is rejected
+
+- **WHEN** `Transition({}, generator)` is constructed without a `name`
 - **THEN** construction SHALL raise `WebComPyException`
 
-### Requirement: Transition durations shall resolve from prop, browser computed styles, or immediate removal with timeout
+### Requirement: Transition durations shall resolve from prop, browser computed styles, or immediate removal with timeout [REQ-TRANS-007]
 
-The enter/leave duration SHALL resolve in this order: (1) an explicit `duration` prop in milliseconds when provided; (2) otherwise, the longest duration parsed from the node's computed transition/animation styles in the browser (read synchronously via `TransitionPort.get_computed_style(node)` on main-thread ports); (3) otherwise, zero — the node finalizes immediately and a warning SHALL be logged. Regardless of the source, a timeout SHALL finalize each sequence even if `transitionend`/`animationend` events never arrive. When the duration resolves from computed styles, end events SHALL finalize the sequence only after every counted layer — each layer whose duration plus delay is positive — has delivered an at-target end event for the node; layers with zero duration and zero delay are not counted because their end events fire before the listeners attach, and animation layers whose `animation-iteration-count` is `infinite` are not counted because their end events never arrive (their durations still contribute to the resolved timeout). When the `duration` prop is used, the first at-target end event for the node SHALL finalize early. End-event listeners SHALL be removed upon finalization.
+- **Boundary**: `contract`
 
-Computed-style resolution SHALL count each layer's `transition-delay`/`animation-delay` together with its duration, matching when the end event would fire. Consequently a layer with zero duration and a positive delay still yields a positive resolution (no warning), and the sequence holds the node until the timeout finalizes it. When the delay list is shorter than the duration list, CSS repeat-last semantics SHALL apply: the last declared delay is reused for the remaining layers.
+Duration SHALL resolve from an explicit `duration` prop first, else the longest computed-style layer via sync or async port resolution (duration plus delay, repeat-last delay, infinite animations counted for timeout but not end events), else zero with a warning and immediate finalization; explicit zero SHALL finalize with no warning. A timeout SHALL always finalize.
 
-#### Scenario: Explicit duration prop wins
+#### Scenario: [Contract] Explicit duration prop wins
 
 - **WHEN** `Transition({"name": "fade", "duration": 100}, generator)` runs a leave sequence
-- **THEN** the node SHALL be removed approximately 100 milliseconds after the leave classes are applied, regardless of computed styles
+- **THEN** the node SHALL be removed when the injected timeout for that duration fires, regardless of computed styles
+- **AND** an explicit zero duration SHALL finalize at the frame swap with no warning logged
 
-#### Scenario: No applicable CSS removes immediately with a warning
+#### Scenario: [Contract] No applicable CSS removes immediately with a warning
 
-- **WHEN** no `duration` prop is given and the node's computed styles define no transition or animation
-- **THEN** the framework SHALL log a warning and finalize the sequence immediately
+- **WHEN** no `duration` prop is given and computed styles define no transition or animation
+- **THEN** a warning SHALL be logged and the sequence SHALL finalize immediately
 
-#### Scenario: Timeout finalizes when end events never fire
+#### Scenario: [Contract] Timeout finalizes when end events never fire
 
-- **WHEN** a leave sequence runs with a resolved positive duration but no `transitionend`/`animationend` event is delivered
-- **THEN** the timeout SHALL remove the node when the duration elapses
+- **WHEN** a sequence runs with a resolved positive duration and no end event is delivered to the child node
+- **THEN** the timeout SHALL finalize the sequence when the injected clock reaches the resolved duration
 
-#### Scenario: Finalization waits for all transition layers
+#### Scenario: [Contract] Finalization waits for all transition layers
 
-- **WHEN** a node's computed styles declare `transition-duration: 400ms, 1000ms` and only the shorter layer's `transitionend` event is delivered
-- **THEN** the sequence SHALL keep the transition classes applied
-- **AND** SHALL finalize only when the longer layer's end event arrives or the timeout elapses
+- **WHEN** computed styles declare two transition layers and only the shorter layer's end event is delivered at the node
+- **THEN** the transition classes SHALL remain applied
+- **AND** finalization SHALL wait for the longer layer's end event or the timeout
 
-#### Scenario: Infinite animation layers do not block finalization
+#### Scenario: [Contract] Infinite animation layers do not block finalization
 
-- **WHEN** a node's computed styles declare `transition-duration: 400ms` alongside `animation: 1s infinite`, and the `transitionend` event is delivered
-- **THEN** the sequence SHALL finalize immediately, without waiting for the never-arriving `animationend`
-- **AND** when no end event is delivered, the timeout at the resolved duration (the longer of the two layers) SHALL finalize the sequence
+- **WHEN** computed styles declare a finite transition layer alongside an infinite animation and the transition end event is delivered at the node
+- **THEN** the sequence SHALL finalize without waiting for an animation end event
+- **AND** with no end event, the timeout at the longest resolved layer SHALL finalize it
 
-### Requirement: Transition shall honor prefers-reduced-motion via BrowserMediaQueryPort
+### Requirement: Transition shall honor prefers-reduced-motion via BrowserMediaQueryPort [REQ-TRANS-008]
 
-The framework SHALL provide a media-query capability via `MEDIA_QUERY_PORT_KEY` (`BrowserMediaQueryPort` on main-thread PyScript and `False` on `ServerMediaQueryPort`) to detect `prefers-reduced-motion: reduce`. When reduced motion is preferred, `Transition` SHALL skip class sequences entirely: appearing children SHALL mount immediately without enter classes, and disappearing children SHALL be removed immediately without leave classes.
+- **Boundary**: `contract`
 
-#### Scenario: Reduced motion skips sequences
+The media-query port SHALL report reduced motion for `prefers-reduced-motion: reduce` in the browser and `False` on the server. When reduced motion is preferred, or no enabled transition port is present, sequences SHALL be skipped: children SHALL mount and be removed immediately with no transition classes.
 
-- **WHEN** the user's media preference is `prefers-reduced-motion: reduce` and a Transition's child appears and later disappears
-- **THEN** the child node SHALL be mounted and removed immediately without any transition classes being applied
+#### Scenario: [Contract] Reduced motion skips sequences
 
-### Requirement: Transition shall warn when the child's browser computed display prevents transitions
+- **WHEN** the media preference is `prefers-reduced-motion: reduce` and a child appears and later disappears, or the transition port is disabled
+- **THEN** the child SHALL mount and be removed immediately with no transition classes applied
 
-When the enter/leave duration resolves from computed styles (no explicit `duration` prop), `BrowserTransitionPort` SHALL read the child node's computed `display`. If the computed display is `contents` or `none`, CSS transitions and animations cannot run on the node and no `transitionend`/`animationend` events will fire; the framework SHALL log a warning naming the transition and advising a box-generating display (for a component child, declaring `display="block"` or another box value via the `define_component` display argument). The sequence SHALL still finalize via the timeout fallback without hanging.
+### Requirement: Transition shall warn when the child's browser computed display prevents transitions [REQ-TRANS-009]
 
-#### Scenario: Warning for a layout-transparent component child
+- **Boundary**: `api`
 
-- **WHEN** a `Transition` wraps a component whose wrapper computes to `display: contents` (the framework default) and the enter or leave sequence resolves its duration from computed styles
-- **THEN** a warning SHALL be logged naming the transition and advising a box-generating display value
-- **AND** the sequence SHALL finalize via the timeout fallback without hanging
+When duration resolves from computed styles with no explicit `duration`, a computed `display` of `contents` or `none` SHALL log a warning naming the transition and advising a box-generating display (for a component, a `display` argument such as `"block"`). The sequence SHALL still finalize via the timeout.
 
-#### Scenario: No warning for box-generating children
+#### Scenario: [API] Warning for a layout-transparent component child
 
-- **WHEN** a `Transition` wraps a child whose computed `display` generates a box (for example a component declared with `display="block"`)
-- **THEN** no display warning SHALL be logged
-- **AND** the enter/leave class sequence SHALL animate normally
+- **WHEN** a Transition wraps a component computing to `display: contents` and duration resolves from computed styles
+- **THEN** a warning naming the transition and advising a box-generating display SHALL be logged
+- **AND** the sequence SHALL finalize via the timeout without hanging
 
-## Limitations
+#### Scenario: [API] No warning for box-generating children
 
-End-event finalization waits for every style-resolved layer to complete by counting end events whose target is the transitioned node; it does not match individual `propertyName`/`animationName` values or event types. When `transition-property` is `all` and multiple durations are declared, browsers fire several end events per duration entry, so the counted total can be reached while the longest layer is still running; the timeout then finalizes the sequence at the resolved duration. An `animation-iteration-count: infinite` animation never delivers `animationend`, so a sequence never finalizes early from such a layer — when the infinite animation is defined on the transition classes themselves, finalization removes the classes and stops the animation (a visible snap); animations defined on the node's steady-state styles are unaffected by class removal. Counting per event type or matching by property is a possible future improvement.
-
-A signal-bound `class` attribute on the transitioned child can clobber transition classes mid-sequence. The attribute updater rewrites the entire `class` string when the bound signal changes, silently removing the `-enter-*`/`-leave-*` classes applied by the Transition. Class manipulation (`_add_classes`/`_remove_classes`) reads and writes the full `class` attribute without knowledge of signal-driven attributes, so users SHOULD NOT bind the transitioned child's `class` to a signal that changes while a sequence is active.
+- **WHEN** a Transition wraps a child whose computed `display` generates a box, such as a component declared with `display="block"`
+- **THEN** no display warning SHALL be logged and the class sequence SHALL run normally

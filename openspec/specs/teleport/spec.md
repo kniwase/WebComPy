@@ -6,224 +6,255 @@ WebComPy provides a `Teleport` element for relocating a subtree of DOM nodes to 
 
 ## Requirements
 
-### Requirement: Teleport shall render children under the resolved target node
+### Requirement: Teleport shall render children under the resolved target node [REQ-TELEPORT-001]
 
-`Teleport({"to": "<selector>"}, *children)` SHALL be a public element exported from `webcompy.elements`. At mount time it SHALL resolve the target node via the `DOMPort` `query_selector` with the `to` selector, and its children SHALL be mounted under the target node instead of under the Teleport's logical parent. The `to` value SHALL be a static string; reactive targets are not supported. Teleported children SHALL retain their component attribution (scoped-style attributes), reactive bindings, and event handlers after relocation, because relocation moves the DOM nodes themselves.
+- **Boundary**: `api`
 
-#### Scenario: Modal content renders under body
+`Teleport` SHALL be importable from `webcompy.elements`, accept a non-empty static string `to` selector and optional `ssr` flag, and at mount SHALL resolve `to` and mount children under that node, retaining scoped attributes, bindings, and handlers. An empty or non-string `to` SHALL raise `ValueError`.
+
+#### Scenario: [API] Modal content renders under body
 
 - **WHEN** a component renders `Teleport({"to": "body"}, modal_element)` inside a page component
-- **THEN** the modal's DOM node SHALL be a child of `<body>` in the rendered document
-- **AND** the modal SHALL NOT be a DOM descendant of the page component's root node
+- **THEN** the modal node SHALL be a child of `<body>`
+- **AND** the modal SHALL NOT be a descendant of the page root node
 
-#### Scenario: Reactive updates apply at the target
+#### Scenario: [API] Reactive updates apply at the target
 
-- **WHEN** a teleported child contains reactive content (e.g. a text interpolation bound to a Signal) and the Signal changes
-- **THEN** the update SHALL be applied to the DOM node under the target container
+- **WHEN** teleported reactive content bound to a signal changes
+- **THEN** the update SHALL apply to the node under the target
 - **AND** no duplicate node SHALL appear at the logical position
 
-#### Scenario: Scoped styles and event handlers survive relocation
+#### Scenario: [API] Scoped styles and event handlers survive relocation
 
 - **WHEN** a teleported element has scoped styles and an event handler
-- **THEN** its scoped-style attribute SHALL remain on the relocated node so document-global scoped style rules still match
-- **AND** the event handler SHALL fire when the relocated node is interacted with
+- **THEN** the scoped-style attribute SHALL remain so document-global rules match
+- **AND** the handler SHALL fire on the relocated node
 
-### Requirement: Teleport shall occupy exactly one static anchor node at its logical position
+#### Scenario: [API] Invalid target selector is rejected at construction
 
-The Teleport element SHALL contribute exactly one DOM node — a placeholder — at its logical position in the element tree, and SHALL report a node count of one regardless of how many nodes its teleported subtree contains or how that count changes over time. The placeholder SHALL be a comment node whose data is `webcompy-teleport-anchor` in both the server-rendered output and the browser-created anchor, so that the anchor slot survives HTML parsing without creating a layout box. Sibling node-index accounting SHALL therefore remain stable across any change inside the teleported subtree (conditional children, repeated children, async children).
+- **WHEN** `to` is an empty string or a non-string value
+- **THEN** construction SHALL raise `ValueError`
 
-#### Scenario: Sibling indices are stable while teleported content changes
+### Requirement: Teleport shall occupy exactly one static anchor node at its logical position [REQ-TELEPORT-002]
 
-- **WHEN** an element tree contains a text node, a Teleport, and another text node in sequence, and the teleported subtree gains or loses nodes
-- **THEN** the trailing text node SHALL remain at its correct position among the logical parent's child nodes
-- **AND** no re-indexing error or node drift SHALL occur at the logical position
+- **Boundary**: `contract`
 
-#### Scenario: Anchor is a placeholder, not rendered content
+Unless inline fallback applies, a Teleport SHALL contribute exactly one comment node with data `webcompy-teleport-anchor` at its logical position, in server-rendered and browser-created output. Its node count SHALL be one regardless of subtree size or changes, keeping sibling positions stable.
 
-- **WHEN** a Teleport with children is mounted
-- **THEN** the node at the logical position SHALL be a comment node with data `webcompy-teleport-anchor`
-- **AND** the anchor SHALL introduce no rendered content or text into the document
-- **AND** the teleported children SHALL exist only under the target container
+#### Scenario: [Contract] Sibling indices are stable while teleported content changes
 
-### Requirement: Server-side rendering shall emit teleported children at the resolved target by default
+- **WHEN** a tree contains a text node, a Teleport, and another text node, and the subtree gains or loses nodes
+- **THEN** the trailing text node SHALL remain at its correct sibling position
+- **AND** no node drift SHALL occur at the logical position
 
-During server-side rendering and static generation, a Teleport SHALL render its children's content under the resolved target node unless explicitly opted out via `"ssr": False` in its props. Emission SHALL occur after the application tree and document scaffold have fully rendered and pending async work has settled: the teleport registers itself in a per-render-context ordered registry during the main pass, and the HTML assembly drains that registry by resolving each `to` selector against the completed virtual document tree, rendering the children under the resolved target wrapped in start/end block markers, before serializing the final HTML. Whenever target resolution succeeds, the start/end marker pair SHALL be emitted even when the children initially render no nodes; content that arrives only after emission (e.g. deferred scheduled tasks or signal updates settling after the registry drain) SHALL land inside the delimited block, so hydration can claim it. Reactive initial state (including computed inline styles such as a closed dropdown's `display: none`) SHALL be evaluated normally so that emitted markup represents the true initial UI state. A Teleport whose target cannot be resolved on the server, or whose resolution is rejected, SHALL fall back to emitting only the anchor comment at its logical position (current behavior) after logging a warning. When emission succeeds, the logical position SHALL still contain exactly the anchor comment.
+#### Scenario: [Contract] Anchor is a placeholder, not rendered content
 
-#### Scenario: SSR output contains teleported content under the target
+- **WHEN** a Teleport with a resolved target is mounted
+- **THEN** the logical-position node SHALL be a comment node with data `webcompy-teleport-anchor`
+- **AND** the anchor SHALL introduce no rendered content
+- **AND** teleported children SHALL exist only under the target
 
-- **WHEN** a page containing `Teleport({"to": "body"}, modal)` is server-rendered with default props
-- **THEN** the SSR HTML SHALL contain the modal markup under `<body>`, delimited by block markers
-- **AND** the SSR HTML SHALL contain the anchor placeholder at the modal's logical position
-- **AND** the anchor SHALL remain the teleport's single node contribution at the logical position
+### Requirement: Server-side rendering shall emit teleported children at the resolved target by default [REQ-TELEPORT-003]
 
-#### Scenario: Opted-out teleport emits anchor only
+- **Boundary**: `contract`
 
-- **WHEN** a page contains `Teleport({"to": "body", "ssr": False}, child)` and is server-rendered
-- **THEN** the SSR HTML SHALL NOT contain the child's markup anywhere
-- **AND** the SSR HTML SHALL contain the anchor comment at the logical position
-- **AND** the child SHALL be mounted client-side during hydration as today
+SSR/SSG emission SHALL, by default, render children under the resolved target after the app tree and pending async work settle, delimited by block markers, while the anchor remains at the logical position. Explicit `ssr: False` SHALL emit the anchor only; unresolvable targets SHALL warn and emit the anchor only.
 
-#### Scenario: Unresolvable target falls back to anchor-only
+#### Scenario: [Contract] SSR output contains teleported content under the target
 
-- **WHEN** a Teleport with default props targets a selector that matches no node in the completed virtual document tree
-- **THEN** a warning SHALL be logged
-- **AND** the SSR HTML SHALL contain only the anchor comment for that teleport
-- **AND** the client SHALL mount the children itself during hydration without requiring any server-emitted block
+- **WHEN** `Teleport({"to": "body"}, modal)` is server-rendered with default props
+- **THEN** SSR HTML SHALL contain the modal markup under `<body>` delimited by markers
+- **AND** SSR HTML SHALL contain the anchor at the logical position as the single-node contribution
 
-#### Scenario: Async children settle before emission
+#### Scenario: [Contract] Opted-out teleport emits anchor only
 
-- **WHEN** a teleported child performs an async setup during server rendering
-- **THEN** the emitted markup SHALL reflect the setup's result
-- **AND** SSG error policy for errors surfacing from that child SHALL follow the standard SSG fail-fast behavior
+- **WHEN** `Teleport({"to": "body", "ssr": False}, child)` is server-rendered
+- **THEN** SSR HTML SHALL NOT contain the child markup anywhere
+- **AND** SSR HTML SHALL contain the anchor comment at the logical position
+- **AND** the child SHALL be mounted client-side during hydration
 
-#### Scenario: Initially-empty block keeps its markers and receives deferred content
+#### Scenario: [Contract] Unresolvable target falls back to anchor-only
 
-- **WHEN** a teleported child renders no nodes at emission time (e.g. a repeated list that is initially empty) and a scheduled task adds items during the settle that follows the registry drain
-- **THEN** the SSR HTML SHALL still contain the start/end marker pair for that teleport
-- **AND** the deferred items SHALL be serialized inside the delimited block
-- **AND** during hydration the Teleport SHALL claim the block and reproduce its content exactly once
+- **WHEN** the selector matches no node in the completed document or uses unsupported selector syntax
+- **THEN** a warning naming the selector SHALL be logged
+- **AND** SSR HTML SHALL contain only the anchor comment for that Teleport
+- **AND** the client SHALL mount the children during hydration without a server-emitted block
 
-### Requirement: Teleport block markers shall delimit emitted blocks for deterministic hydration consumption
+#### Scenario: [Contract] Async children settle before emission
 
-Each server-emitted Teleport block SHALL be delimited by a start marker comment and an end marker comment carrying a per-document ordinal and the URL-encoded `to` selector (`wc-teleport-block:<n>:<selector>` / `wc-teleport-block-end:<n>`), such that: markers survive HTML parsing as distinct comment nodes; ordinals are assigned in registry order, which equals the application's document-order traversal of Teleports and is identical in the server render pass and the client hydration pass; a hydration Teleport can locate its own block by scanning its resolved target for the first unclaimed start marker that matches its selector sequence. A Teleport SHALL be enqueued for emission at most once per server render context even when its element tree renders multiple times (e.g. a router-driven render pass followed by the main document render pass), so each Teleport produces exactly one block. Markers SHALL carry no styling or layout impact.
+- **WHEN** a teleported child performs async setup during server rendering
+- **THEN** emitted markup SHALL reflect the setup result
+- **AND** a child error SHALL propagate under standard SSG fail-fast behavior
 
-#### Scenario: Marker format survives parsing
+#### Scenario: [Contract] Initially-empty block keeps its markers and receives deferred content
 
-- **WHEN** the SSR output of a teleporting page is parsed by an HTML parser
-- **THEN** each emitted block boundary SHALL appear as a distinct comment node
+- **WHEN** a child renders no nodes at emission and a scheduled task adds items during the following settle
+- **THEN** SSR HTML SHALL still contain the start/end marker pair
+- **AND** deferred items SHALL be serialized inside the block
+- **AND** hydration SHALL claim the block and reproduce its content exactly once
+
+### Requirement: Teleport block markers shall delimit emitted blocks for deterministic hydration consumption [REQ-TELEPORT-004]
+
+- **Boundary**: `contract`
+
+Each emitted block SHALL be delimited by `wc-teleport-block:<ordinal>:<encoded-selector>` and `wc-teleport-block-end:<ordinal>` comments, where encoding percent-encodes the selector including `-`. Ordinals SHALL follow document order identically on server and client, each block SHALL be claimed at most once, and a Teleport SHALL be enqueued at most once per render context.
+
+#### Scenario: [Contract] Marker format survives parsing
+
+- **WHEN** SSR output of a teleporting page is parsed by an HTML parser
+- **THEN** each block boundary SHALL appear as a distinct comment node
 - **AND** no text-run merging around markers SHALL occur
 
-#### Scenario: Ordinals match between server and client passes
+#### Scenario: [Contract] Ordinals match between server and client passes
 
-- **WHEN** a page contains multiple Teleports, some sharing a target and some targeting different targets
-- **THEN** the ordinal assignment order in the SSR output SHALL equal the ordinal consumption order in the client hydration pass
-- **AND** each Teleport claims exactly one block, so every emitted block is consumed at most once
+- **WHEN** a page contains multiple Teleports sharing and differing in targets
+- **THEN** server ordinal order SHALL equal client consumption order
+- **AND** each Teleport SHALL claim exactly one block
 
-#### Scenario: Divergent ordinal discovery degrades safely
+#### Scenario: [Contract] Repeated rendering enqueues once
 
-- **WHEN** client hydration cannot find an unclaimed marker matching a Teleport (e.g. serving stale HTML generated before this change, or ordinals diverged due to out-of-tree DOM edits)
-- **THEN** the Teleport SHALL log a warning and mount its children via the normal client path
-- **AND** no duplicate visible content SHALL exist beyond the leftover inert server-emitted block, which remains part of the served document's original content
+- **WHEN** the element tree renders multiple times in one server render context
+- **THEN** each Teleport SHALL produce exactly one emitted block
 
-### Requirement: Server emission shall reject targets produced by the application subtree and head
+#### Scenario: [Contract] Divergent ordinal discovery falls back to client mount
 
-When a Teleport's `to` selector resolves, during server emission, to the application's own rendered subtree, to the app mount container itself, or to the `<head>` element, the resolver SHALL treat the target as rejected: log a warning naming the selector, skip emission, and emit only the anchor (same fallback as unresolvable targets). This enforces the documented rule that teleport targets must be stable nodes outside the reactive tree. Resolution MAY proceed for stable scaffolding containers outside the app subtree (typically `body`).
+- **WHEN** hydration cannot find an unclaimed marker for its ordinal and encoded selector, for example with stale HTML or out-of-tree DOM edits
+- **THEN** a warning SHALL be logged and children SHALL mount via the client path
+- **AND** the leftover served block SHALL remain in the document as served
 
-#### Scenario: Target inside app subtree is rejected
+### Requirement: Server emission shall reject targets produced by the application subtree and head [REQ-TELEPORT-005]
 
-- **WHEN** a component renders a container `<div id="inner-root">` and a Teleport targeting `#inner-root`, and the page is server-rendered
+- **Boundary**: `contract`
+
+Server emission SHALL reject a target that is the app mount container, a descendant of it, or inside `head`: it SHALL log a warning naming the selector, skip emission, and emit only the anchor. Stable scaffolding outside the app subtree, typically `body`, MAY receive emission.
+
+#### Scenario: [Contract] Target inside app subtree is rejected
+
+- **WHEN** a component renders `<div id="inner-root">` and a Teleport targeting `#inner-root` is server-rendered
 - **THEN** a warning naming `#inner-root` SHALL be logged
-- **AND** the SSR output SHALL emit only the anchor comment for that Teleport
-- **AND** the client SHALL resolve `#inner-root` normally at mount time and behave per existing client rules
+- **AND** SSR output SHALL emit only the anchor comment
+- **AND** the client SHALL resolve `#inner-root` normally at mount
 
-#### Scenario: Head target is rejected
+#### Scenario: [Contract] Head target is rejected
 
 - **WHEN** a Teleport targets `head` during server rendering
-- **THEN** a warning SHALL be logged
-- **AND** the SSR output SHALL contain no teleported content inside `<head>`
+- **THEN** a warning naming the selector SHALL be logged
+- **AND** SSR output SHALL contain no teleported content inside `<head>` and only the anchor for that Teleport
 
-### Requirement: Teleport shall degrade to inline rendering with a warning when the target is missing
+### Requirement: Teleport shall degrade to inline rendering with a warning when the target is missing [REQ-TELEPORT-006]
 
-When the `to` selector matches no node at mount time, the Teleport SHALL log a warning and SHALL render its children inline at the logical position (replacing the anchor with the children's nodes), so that functionality survives misconfiguration. The element SHALL NOT raise an exception into the render tree because of a missing target.
+- **Boundary**: `api`
 
-#### Scenario: Unknown selector falls back inline
+When `to` matches no node at mount, Teleport SHALL log a warning naming the selector, render children inline at the logical position in place of the anchor, and SHALL NOT raise into the render tree because of the missing target.
 
-- **WHEN** a component renders `Teleport({"to": "#nonexistent-root"}, child)` and no element matches the selector
-- **THEN** a warning SHALL be logged
-- **AND** the child SHALL render at the Teleport's logical position in the element tree
+#### Scenario: [API] Unknown selector falls back inline
 
-### Requirement: Multiple Teleports targeting the same node shall append in mount order
+- **WHEN** `Teleport({"to": "#nonexistent-root"}, child)` mounts and no element matches
+- **THEN** a warning naming the selector SHALL be logged
+- **AND** the child SHALL render at the Teleport logical position
 
-Multiple Teleports resolving to the same target SHALL render in mount order without post-mount reordering. Shared-target bookkeeping SHALL anchor blocks to live DOM child nodes and captured non-marker sibling anchors rather than numeric offsets or tail assumptions, so external DOM mutations SHALL NOT skew sibling positions. Remote-target children SHALL synchronize live indices before mount or dynamic refresh. Guarantees are scoped per `RenderContext` and exclude same-target nesting.
+### Requirement: Multiple Teleports targeting the same node shall append in mount order [REQ-TELEPORT-007]
 
-#### Scenario: Two teleports to body
+- **Boundary**: `end-user`
 
-- **WHEN** Teleport A mounts with content `A` targeting `body`, and afterwards Teleport B mounts with content `B` targeting `body`
-- **THEN** under `<body>`, content `A` SHALL precede content `B` among the teleported nodes
+Multiple Teleports to one target SHALL appear in mount order without post-mount reordering, each block contiguous and anchored to live target nodes so external insertions, appends, or removals do not skew positions. Remote-target children SHALL sync live indices before mount or dynamic refresh; guarantees are per render context and exclude same-target nesting.
 
-#### Scenario: Same-target nesting is not supported
+#### Scenario: [EndUser] Two teleports to body
+
+- **WHEN** Teleport A mounts content `A` to `body`, then Teleport B mounts content `B` to `body`
+- **THEN** under `<body>`, `A` SHALL precede `B` among teleported nodes
+
+#### Scenario: [EndUser] Same-target nesting is not supported
 
 - **WHEN** a Teleport nested inside another Teleport targets the same node as its ancestor
 - **THEN** the ordering guarantees of this requirement SHALL NOT apply
 - **AND** the nesting SHALL be restructured into sibling Teleports
 
-#### Scenario: Shared-target order is maintained while teleported subtrees change
+#### Scenario: [EndUser] Shared-target order is maintained while teleported subtrees change
 
-- **WHEN** Teleport A and Teleport B target the same node and mount in that order, and A's teleported subtree later grows or shrinks (e.g. a repeated child gains or loses items) before B's teleported subtree changes again
-- **THEN** each teleported node SHALL remain within its own teleport's block under the shared target
-- **AND** B's teleported content SHALL continue to follow A's teleported content in the target node, with no interleaving
+- **WHEN** Teleports A and B share a target in mount order and A's subtree later grows or shrinks before B changes again
+- **THEN** each node SHALL remain within its own block
+- **AND** B content SHALL continue to follow A content with no interleaving
 
-#### Scenario: Shared-target order is maintained while a teleported subtree is pending
+#### Scenario: [EndUser] Shared-target order is maintained while a teleported subtree is pending
 
-- **WHEN** Teleport A and Teleport B target the same node and mount in that order, A's teleported subtree contains an async-setup child whose rendering has not completed, and B's teleported subtree changes (e.g. a repeated child gains or loses items) during that window
-- **THEN** B's teleported content SHALL remain positioned after A's block under the shared target, with no interleaving
-- **AND** when A's pending child completes, its nodes SHALL be placed within A's own block, preceding B's content
-- **AND** subsequent changes to B's subtree SHALL keep both teleports' blocks contiguous
+- **WHEN** A contains an async-setup child not yet rendered and B changes during that window
+- **THEN** B content SHALL remain after A's block with no interleaving
+- **AND** when A's child completes, its nodes SHALL be placed within A's block before B
+- **AND** later B changes SHALL keep both blocks contiguous
 
-#### Scenario: External appends do not skew shared-target blocks
+#### Scenario: [EndUser] External appends do not skew shared-target blocks
 
-- **WHEN** a non-Teleport script or widget appends nodes to the shared target after Teleport A and Teleport B have mounted
-- **THEN** subsequent A/B block growth SHALL remain anchored at the respective block positions
+- **WHEN** a non-Teleport script or widget appends nodes to the shared target after A and B mount
+- **THEN** subsequent A/B growth SHALL remain anchored at the block positions
 - **AND** external nodes SHALL NOT be absorbed into either block
 
-#### Scenario: Preceding external node removal does not skew subsequent empty Teleport mount
+#### Scenario: [EndUser] Preceding external node removal does not skew subsequent empty Teleport mount
 
-- **WHEN** multiple SSR-emitted Teleports share `body` ahead of host elements (`#__webcompy_data__`, `<script type="py">`), `#__webcompy_data__` and a preceding `#webcompy-loading` element are removed after hydration claims the blocks, and a previously empty second Teleport wrapped in a dynamic container (`Transition`, `Switch`, `Repeat`, `Fragment`, `Suspense`, `ErrorBoundary`) subsequently mounts content
-- **THEN** the second Teleport SHALL synchronize against the first Teleport's live DOM position and insert immediately after the first Teleport's block
-- **AND** host nodes following the Teleport blocks (including `<script type="py">`) SHALL remain intact and in place
+- **WHEN** SSR-emitted Teleports share `body` ahead of host elements, `#__webcompy_data__` and a preceding `#webcompy-loading` are removed after hydration claims the blocks, and a previously empty second Teleport in a dynamic container mounts content
+- **THEN** the second Teleport SHALL sync to the first Teleport live position and insert immediately after its block
+- **AND** following host nodes, including the `py` script element, SHALL remain intact in place
 
-#### Scenario: Preceding external insertion does not skew subsequent Teleport growth
+#### Scenario: [EndUser] Preceding external insertion does not skew subsequent Teleport growth
 
-- **WHEN** Teleport A and Teleport B share `body` and an external node is subsequently inserted into `body` before Teleport A
-- **THEN** opening, closing, or mutating Teleport A or Teleport B SHALL anchor at each Teleport's live DOM position rather than stale numerical indices
+- **WHEN** Teleports A and B share `body` and an external node is inserted into `body` before A
+- **THEN** subsequent A/B opening, closing, or mutation SHALL anchor at live DOM positions, not stale numeric indices
 
-### Requirement: Removing a Teleport shall remove both teleported nodes and the anchor
+### Requirement: Removing a Teleport shall remove both teleported nodes and the anchor [REQ-TELEPORT-008]
 
-When a Teleport element is removed from the element tree (conditional removal, parent removal, reconciliation replacement), the framework SHALL remove the teleported child nodes from the target container and the anchor placeholder from the logical parent, and SHALL destroy the element's callback consumers through the standard removal path. No orphaned nodes SHALL remain under the target or at the logical position.
+- **Boundary**: `end-user`
 
-#### Scenario: Conditional removal cleans the target
+When a Teleport is removed by condition change, parent removal, or replacement, teleported nodes SHALL be removed from the target, the anchor SHALL be removed from the logical parent, and reactive bindings SHALL be destroyed. No Teleport-owned node SHALL remain under the target or at the logical position.
 
-- **WHEN** a Teleport rendered under a condition is removed because the condition becomes false
-- **THEN** the teleported nodes SHALL be removed from the target container
-- **AND** the anchor placeholder SHALL be removed from the logical parent
-- **AND** no node owned by the Teleport SHALL remain in the document
+#### Scenario: [EndUser] Conditional removal cleans the target
 
-### Requirement: Teleport targets shall be stable nodes outside the app's reactive tree
+- **WHEN** a conditional Teleport is removed because the condition becomes false
+- **THEN** teleported nodes SHALL be removed from the target
+- **AND** the anchor SHALL be removed from the logical parent
+- **AND** no Teleport-owned node SHALL remain in the document
 
-Documentation and the spec SHALL require `to` selectors to address stable nodes that are not produced or removed by the application's own rendering — typically `body` or a static element present in the host page. If a target node is removed by external means, the teleported content is detached with it; the framework SHALL NOT re-resolve or re-mount the target automatically.
+### Requirement: Teleport targets shall be stable nodes outside the app's reactive tree [REQ-TELEPORT-009]
 
-#### Scenario: Documented constraint for target selection
+- **Boundary**: `api`
+
+`to` SHALL address a stable node outside the app reactive tree, typically `body` or a static host-page element, that the app does not produce or remove. If external code removes the target, content is detached with it; Teleport SHALL NOT automatically re-resolve or re-mount the target.
+
+#### Scenario: [API] Documented constraint for target selection
 
 - **WHEN** a developer chooses a teleport target
-- **THEN** the documentation SHALL direct them to stable nodes outside the app's reactive tree (e.g. `body`)
-- **AND** the framework SHALL NOT provide automatic recovery if the target node is removed externally
+- **THEN** documentation SHALL direct them to stable nodes outside the app reactive tree, such as `body`
+- **AND** the framework SHALL NOT automatically recover if the target is removed externally
 
-### Requirement: Teleport DOM identity checks shall tolerate distinct host proxy wrappers
+### Requirement: Teleport DOM identity checks shall tolerate distinct host proxy wrappers [REQ-TELEPORT-010]
 
-Shared-target registry lookup, mounted-node ownership checks, and sibling-index scans SHALL compare DOM nodes via structural equality (`==`) rather than Python `id()` or `is` identity checks. When DOM bindings yield distinct wrapper instances across calls for the same underlying node, multiple Teleports targeting that container SHALL share one registry entry and accurately locate their mounted nodes and anchors.
+- **Boundary**: `contract`
 
-#### Scenario: Distinct proxy wrappers for the same target share a registry bucket
+DOM-node comparisons for shared-target lookup, mounted-node ownership, and sibling scans SHALL treat nodes as the same when structurally equal, including distinct host wrappers for one underlying node. Null nodes SHALL NOT match any node, including another null node.
 
-- **WHEN** two Teleports resolve `to="body"` via a `DOMPort` whose `query_selector`, `parentNode`, and `childNodes` return fresh distinct wrapper objects supporting `==` for the same underlying DOM node
-- **THEN** both Teleports SHALL register under the same shared-target entry in mount order
-- **AND** direct mounted-node counting and sibling anchor lookups SHALL recognize nodes owned by each Teleport despite wrapper non-identity
+#### Scenario: [Contract] Distinct proxy wrappers for the same target share a registry bucket
 
-### Requirement: Children mounting into a remote Teleport target shall preserve non-Teleport target siblings
+- **WHEN** two Teleports resolve `to="body"` through bindings returning fresh distinct wrappers that compare equal for the same underlying node
+- **THEN** both SHALL register under the same shared-target entry in mount order
+- **AND** mounted-node counting and sibling lookups SHALL recognize nodes owned by each Teleport despite wrapper non-identity
 
-For non-inline Teleports targeting an external container, child node resolution during mount, hydration fallback, or dynamic refresh SHALL skip existing-node probing (`_get_existing_node()`) on that target instead of adopting or removing target siblings, and dynamic-container hydration SHALL skip target text-run normalization. Inline-fallback Teleports SHALL retain normal probing. No persistent synthetic comments SHALL remain after SSR consumption.
+### Requirement: Children mounting into a remote Teleport target shall preserve non-Teleport target siblings [REQ-TELEPORT-011]
 
-#### Scenario: Opening an initially empty modal targeting body preserves host script elements
+- **Boundary**: `end-user`
 
-- **WHEN** an empty Teleport (`Modal` inside `Transition`) targeting `body` opens after `#webcompy-loading` and `#__webcompy_data__` are removed from `body` while `<script type="py" config="...">` remains in `body`
-- **THEN** mounting the modal element SHALL insert before `<script type="py" config="...">` without probing or calling `.remove()` on any host or `<script>` node in `body`
-- **AND** `document.querySelector('script[type="py"][config]')` SHALL remain present in `document.body`
+Children mounting, hydrating, or refreshing into a remote non-inline Teleport target SHALL NOT adopt, remove, coalesce, or overwrite pre-existing non-Teleport target siblings. Inline-fallback Teleports SHALL use normal sibling handling. No synthetic block comments SHALL remain after SSR consumption.
 
-#### Scenario: Concrete, text, and line-break children preserve foreign nodes in a remote target
+#### Scenario: [EndUser] Opening an initially empty modal targeting body preserves host script elements
 
-- **WHEN** a remote `Teleport({"to": "body"}, ...)` renders `ElementBase`, `TextElement`, or `NewLine` children (directly or inside a `DynamicElement`) into a `body` containing pre-existing foreign elements
-- **THEN** no pre-existing child in `body` SHALL be removed, coalesced, or overwritten as a hydration tag mismatch
+- **WHEN** an empty Teleport targeting `body` opens after `#webcompy-loading` and `#__webcompy_data__` are removed while a `py` script element with `config` remains in `body`
+- **THEN** the modal SHALL insert without removing host or script nodes
+- **AND** the `py` script element SHALL remain present in `body`
 
-#### Scenario: DynamicElement hydration text-run normalization is skipped on remote Teleport targets
+#### Scenario: [EndUser] Concrete, text, and line-break children preserve foreign nodes in a remote target
 
-- **WHEN** a `DynamicElement` child of a remote `Teleport` executes `_hydrate_node()` against a target containing host `#text` siblings
-- **THEN** `_normalize_hydration_text_runs` SHALL NOT modify, split, coalesce, or record mismatches against those host `#text` siblings
+- **WHEN** a remote Teleport renders element, text, or line-break children directly or inside a dynamic container into a target with pre-existing foreign elements
+- **THEN** no pre-existing target child SHALL be removed, coalesced, or overwritten as a hydration tag mismatch
+
+#### Scenario: [EndUser] Dynamic container hydration preserves host text siblings on remote targets
+
+- **WHEN** a dynamic container child of a remote Teleport hydrates against a target containing host text siblings
+- **THEN** host text siblings SHALL NOT be modified, split, coalesced, or recorded as mismatches

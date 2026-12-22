@@ -43,7 +43,7 @@ the per-area reference.
 - **FetchPort Streaming Contract** — `port-abstraction/spec.md`
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
 - **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
-- **Scoped CSS** — `scoped-css-incremental/spec.md`, `reactive-scoped-style/spec.md`
+- **Scoped CSS** — `reactive-scoped-style/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
@@ -103,7 +103,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `tests/conformance/` | `markdown-conformance/spec.md`, `template-engine/spec.md`, `test-execution-paths-invariants/spec.md` |
 | `webcompy/components/` | `components/spec.md`, `composables/spec.md`, `async-rendering/spec.md`, `reactive-scoped-style/spec.md`, `async-component-setup/spec.md`, `signal-value-transfer/spec.md`, `typed-api-client/spec.md`, `error-handling/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/components/_css_utils.py` | `components/spec.md`, `reactive-scoped-style/spec.md`, `custom-element-components/spec.md` |
-| `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `port-provisioning/spec.md`, `scoped-css-incremental/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
+| `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `port-provisioning/spec.md`, `reactive-scoped-style/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
 | `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `head-vdom/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/types/_refference.py` | `elements/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/types/_static.py` | `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md` |
@@ -217,6 +217,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `error-handling-testing` | Verification specification tracing every requirement in `error-handling` to deterministic tier-1 pass criteria |
 | `forms` | Field wrapper, built-in validators, Form aggregation, `:bind` integration |
 | `head-vdom` | Declarative head element management via `HeadElement` VDOM |
+| `head-vdom-testing` | Verification specification tracing every requirement in `head-vdom` to deterministic pass criteria |
 | `router` | Client-side routing, hash/history modes, path params, dual dictionary-table and decorator/imperative registration (`@page`, `add_page`, `add_lazy_page`, `include_router`, `@not_found`), `SubRouter` modular grouping, lazy compilation, RouterLink active state, hover/focus chain & resource preloading |
 | `router-hooks` | Navigation lifecycle callbacks and verb-named registration methods (`add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`) |
 | `router-testing` | Verification specification tracing `router` and `router-hooks` decorator/`SubRouter`/lazy-compilation requirements to concrete boundary classes and pass criteria |
@@ -282,12 +283,13 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `rpc-contracts` | Declarative RPC contracts (`Procedure`/`StreamingProcedure`/`Subscription`/`RpcCall`/`batch`/`notify`/`RpcTransport`/`RpcHttpClient`/`bind`) with registration validation and transport dispatch |
 | `rpc-streaming` | Finite, call-scoped streaming RPC responses: generator-function procedure registration with element-schema extraction, `RpcStream` typed async iterator with state and close semantics, HTTP SSE (`text/event-stream`), length-prefixed `WCPB` v1 binary HTTP streams (`application/vnd.webcompy.rpc-stream+bin` via `WcpbStreamDecoder`/`ByteFetchStream`), WebSocket transport, mid-stream error propagation, client cancellation, and SSR degradation to an empty finished stream |
 | `rpc-websocket` | JSON-RPC 2.0 over WebSocket: WS dispatcher endpoint with adaptive text JSON / `WCPB` v1 binary framing and bounded `StreamCallHub` backpressure, `RpcWsClient`, subscription streams with cursors, rejoin/catch-up/`resync_required`, application-level heartbeat, `force_close` |
-| `scoped-css-incremental` | Per-component `<style data-webcompy-cid="...">` injection |
 | `loading-screen` | Boot-time loading experience: presentation modes, interaction policies, staged progress, grace period and fade-out timing, dormant/wake-up treatment, stall watchdog, accessibility, custom-template toolkit contract |
 | `ts-runtime` | TypeScript runtime (`runtime/`): 3-pass Vite single-file bundles committed under `webcompy_server/_runtime/` with SHA-256 manifest, immutable `/_webcompy-runtime/` serving, direct Pyodide loader with parallel `loadAsset`, `#wc-pre-paint` manifest + synchronous `pre-paint.<hash>.js`, eval-free `defineCustomElement` host bridge, `WorkerHost` + `worker-entry.<hash>.js` with built-in `"executor"` role and `runtime: "js"` extension hook, and Strict CSP compatibility |
 | `ts-runtime-testing` | Verification specification tracing every requirement in `ts-runtime` to deterministic pass criteria |
 | `reactive-scoped-style` | Per-component reactive scoped style via dedicated style element |
+| `reactive-scoped-style-testing` | Verification specification tracing every requirement in `reactive-scoped-style` to deterministic pass criteria |
 | `app-styles` | App-level reactive style injection via unlayered dynamic styles and declarative zero-JS pre-paint variants (`PrePaintStyle`, `pre_paint_vars`, `use_pre_paint_style`) rendered via `#wc-pre-paint` JSON + synchronous `pre-paint.<hash>.js` |
+| `app-styles-testing` | Verification specification tracing every requirement in `app-styles` to deterministic pass criteria |
 | `css-architecture-invariants` | Fixed CSS `@layer` order (`reset, tokens, components, prose, webcompy-scope`), layered reset/components/code-block stylesheets, unlayered dynamic styles, and versioned `index.css` link placement before scoped styles |
 | `design-tokens` | Light/dark CSS custom property token system (`tokens.css` / `_tokens.py`), WCAG 2.1 AA contrast, `:root` `color-scheme` and native form control defaults |
 | `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence with synchronous pre-paint resolution, and static/SSG theme hydration parity |
@@ -298,7 +300,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `suspense` | Declarative async boundary showing fallback while children load, with SSR awaiting and hydration integration |
 | `suspense-testing` | Verification specification tracing every requirement in `suspense` to deterministic pass criteria |
 | `teleport` | Teleport element relocating a subtree via a single anchor placeholder, with default-on SSR block emission, proxy-safe live DOM anchoring, marker-delimited consumption, and host-node preservation |
+| `teleport-testing` | Verification specification tracing every requirement in `teleport` to deterministic pass criteria |
 | `transition` | CSS-class-driven enter/leave animations for a single conditional child via the `Transition` element, with delayed removal, duration resolution, node accounting, and reduced-motion support |
+| `transition-testing` | Verification specification tracing every requirement in `transition` to deterministic pass criteria |
 | `hydration-data-transfer` | Server-to-browser data transfer for `AsyncResult` states, `FetchPort` response caches (excluding non-textual/binary/WCPB responses from baked SSR transfer), and `Signal` values via versioned payload injection |
 | `signal-value-transfer` | Collection and restoration of `Signal`/`Computed`/`ReactiveList`/`ReactiveDict` values across the hydration boundary via `__signal_members__` |
 | `signal-stream` | Bidirectional conversion between occurrence-based streams and signals: `to_signal`, `to_reactive_list`, `to_async_iter`, with AsyncResult-style error/completion signals, drop-oldest capping, and lifecycle cleanup |
