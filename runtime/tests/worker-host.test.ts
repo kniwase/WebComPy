@@ -592,4 +592,104 @@ describe("WorkerHost", () => {
     handle.terminate();
     createObjectURL.mockRestore();
   });
+
+  it("does not allocate a Blob URL when spawn validation fails before worker creation", async () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL");
+    const workerFactory = vi.fn();
+
+    try {
+      const hostWithoutPyodide = new WorkerHost({
+        workersManifest: {
+          inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+          entries: {
+            calc: {
+              role: "compute",
+              script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+            },
+          },
+        },
+        workerFactory,
+      });
+
+      await expect(hostWithoutPyodide.spawn({ name: "unknown" })).rejects.toThrow(
+        /requires either script_url or entrypoint/,
+      );
+      await expect(hostWithoutPyodide.spawn({ name: "calc" })).rejects.toThrow(
+        /No Pyodide configuration available/,
+      );
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(workerFactory).not.toHaveBeenCalled();
+    } finally {
+      createObjectURL.mockRestore();
+    }
+  });
+
+  it("revokes Blob URL if workerFactory throws synchronously", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:single-file-worker-sync-err");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    try {
+      const host = new WorkerHost({
+        defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+        workersManifest: {
+          inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+          entries: {
+            calc: {
+              role: "compute",
+              script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+            },
+          },
+        },
+        workerFactory: () => {
+          throw new Error("workerFactory boom");
+        },
+      });
+
+      await expect(host.spawn({ name: "calc" })).rejects.toThrow("workerFactory boom");
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:single-file-worker-sync-err");
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
+
+  it("revokes Blob URL and terminates worker if channelFactory throws synchronously", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:single-file-worker-chan-err");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const fakeWorker = createFakeWorker();
+
+    try {
+      const host = new WorkerHost({
+        defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+        workersManifest: {
+          inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+          entries: {
+            calc: {
+              role: "compute",
+              script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+            },
+          },
+        },
+        workerFactory: () => fakeWorker.worker,
+        channelFactory: () => {
+          throw new Error("channelFactory boom");
+        },
+      });
+
+      await expect(host.spawn({ name: "calc" })).rejects.toThrow("channelFactory boom");
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:single-file-worker-chan-err");
+      expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
 });

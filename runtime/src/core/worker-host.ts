@@ -218,16 +218,10 @@ export class WorkerHost implements WorkerHostLike {
     const entryUrl =
       options.entry_url ?? manifestEntry?.entry_url ?? this.workersManifest?.default_entry_url;
     const inlineEntryCode = this.workersManifest?.inline_entry_code;
-    let spawnUrl = entryUrl;
-    let blobUrl: string | null = null;
-    if (!spawnUrl) {
-      if (typeof inlineEntryCode === "string" && inlineEntryCode.length > 0) {
-        const blob = new Blob([inlineEntryCode], { type: "text/javascript" });
-        blobUrl = URL.createObjectURL(blob);
-        spawnUrl = blobUrl;
-      } else {
-        throw new Error(`No entry_url configured for worker '${options.name}'`);
-      }
+    const usableInlineEntryCode =
+      typeof inlineEntryCode === "string" && inlineEntryCode.length > 0 ? inlineEntryCode : null;
+    if (!entryUrl && usableInlineEntryCode === null) {
+      throw new Error(`No entry_url configured for worker '${options.name}'`);
     }
 
     const config = mergeWorkerConfigForHost(manifestEntry?.config, options.config);
@@ -269,14 +263,8 @@ export class WorkerHost implements WorkerHostLike {
     const aliveTimeoutMs = options.aliveTimeoutMs ?? this.defaultAliveTimeoutMs;
     const readyTimeoutMs = options.readyTimeoutMs ?? this.defaultReadyTimeoutMs;
 
-    const worker = this.workerFactory(spawnUrl, { type: "module" });
-    const channel = this.channelFactory();
-    const port1 = channel.port1;
-    const port2 = channel.port2;
-    let port2Transferred = false;
-    let settled = false;
-
-    const cleanup = (): void => {
+    let blobUrl: string | null = null;
+    const revokeBlobUrl = (): void => {
       if (blobUrl !== null) {
         try {
           URL.revokeObjectURL(blobUrl);
@@ -285,6 +273,49 @@ export class WorkerHost implements WorkerHostLike {
         }
         blobUrl = null;
       }
+    };
+
+    let spawnUrl: string;
+    if (entryUrl) {
+      spawnUrl = entryUrl;
+    } else if (usableInlineEntryCode !== null) {
+      const blob = new Blob([usableInlineEntryCode], { type: "text/javascript" });
+      blobUrl = URL.createObjectURL(blob);
+      spawnUrl = blobUrl;
+    } else {
+      throw new Error(`No entry_url configured for worker '${options.name}'`);
+    }
+
+    let worker: Worker;
+    try {
+      worker = this.workerFactory(spawnUrl, { type: "module" });
+    } catch (err) {
+      revokeBlobUrl();
+      throw err;
+    }
+
+    let channel: MessageChannel;
+    let port1: MessagePort;
+    let port2: MessagePort;
+    try {
+      channel = this.channelFactory();
+      port1 = channel.port1;
+      port2 = channel.port2;
+    } catch (err) {
+      revokeBlobUrl();
+      try {
+        worker.terminate();
+      } catch {
+        void 0;
+      }
+      throw err;
+    }
+
+    let port2Transferred = false;
+    let settled = false;
+
+    const cleanup = (): void => {
+      revokeBlobUrl();
       try {
         port1.onmessage = null;
         port1.onmessageerror = null;
