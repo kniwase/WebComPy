@@ -167,7 +167,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `config-separation/spec.md`, `cli/spec.md`, `ts-runtime/spec.md` |
 | `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `config-separation/spec.md` |
 | `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `ts-runtime/spec.md` |
-| `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
+| `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `testing-module-testing/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
 | `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md` |
 | `webcompy_data_server/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |
 | `tests/` (unit), `e2e/` (E2E) | `test-execution-paths-invariants/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
@@ -271,6 +271,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `design-tokens` | Light/dark CSS custom property token system (`tokens.css` / `_tokens.py`), WCAG 2.1 AA contrast, `:root` `color-scheme` and native form control defaults |
 | `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence with synchronous pre-paint resolution, and static/SSG theme hydration parity |
 | `testing-module` | TestRenderer, fake ports (`FakeFetchPort` `byte_streams`/`stream_bytes`, `FakeWebSocketPort` binary `emit_binary`/`sent_frames`), InProcessWorkerPort (multi-channel DI inheritance, shared Single-Writer pooling, P2P bridging, `resolve_entrypoints`, `register_entrypoint`, auto-resolution of `"__webcompy_executor__"`), and scope helpers for browserless testing |
+| `testing-module-testing` | Verification specification tracing every `REQ-TESTMOD-*` testing-package requirement to deterministic tier-1 pass criteria |
 | `server-fetch-asgi` | Self-site fetch via ASGI transport during SSR/SSG, page-route blocking |
 | `asgi-embed` | Embedding a WebComPy serving app into a host ASGI application, including fetch-port wiring (`root_app`), `base_url`/prefix alignment, and blocked-path behavior |
 | `suspense` | Declarative async boundary showing fallback while children load, with SSR awaiting and hydration integration |
