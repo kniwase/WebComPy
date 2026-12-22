@@ -37,17 +37,13 @@ from dataclasses import asdict, dataclass
 # Compiled patterns
 # ---------------------------------------------------------------------------
 
-DELTA_HEADER_RE = re.compile(
-    r"^#{2,4}\s+(?:ADDED|MODIFIED|REMOVED|RENAMED)\b.*$", re.M
-)
+DELTA_HEADER_RE = re.compile(r"^#{2,4}\s+(?:ADDED|MODIFIED|REMOVED|RENAMED)\b.*$", re.M)
 REQUIREMENTS_SECTION_RE = re.compile(r"^##\s+Requirements\b", re.M)
 REQ_HEADER_RE = re.compile(r"^###\s+Requirement:\s*(.+)$", re.M)
 SCEN_HEADER_RE = re.compile(r"^####\s+Scenario:\s*(.+)$", re.M)
 
 ID_RE = re.compile(r"\[(REQ|TEST|INV)-([A-Z][A-Z0-9]{1,11})-(?:(FLOW)-)?(\d{3})\]")
-BOUNDARY_RE = re.compile(
-    r"^-\s+\*\*Boundary\*\*:\s*`(end-user|api|contract)`\s*$", re.M
-)
+BOUNDARY_RE = re.compile(r"^-\s+\*\*Boundary\*\*:\s*`(end-user|api|contract)`\s*$", re.M)
 BOUNDARY_TO_PREFIX = {
     "end-user": "[EndUser]",
     "api": "[API]",
@@ -82,9 +78,7 @@ COVERAGE_PCT_RE = re.compile(
     re.I,
 )
 
-LEGACY_TERM_RE = re.compile(
-    r"\b(pyscript|py-script|micropython|remote[-_ ]dom)\b", re.I
-)
+LEGACY_TERM_RE = re.compile(r"\b(pyscript|py-script|micropython|remote[-_ ]dom)\b", re.I)
 
 # Lightweight Docs/Demo specs exempt from mandatory 1-to-1 -testing
 DOCS_DEMO_PREFIXES = ("docs-", "demo-", "doc-")
@@ -189,9 +183,7 @@ def audit_all(
         # --- Check 1: Delta header leaks (entire file) ---
         for idx, line in enumerate(lines, 1):
             if DELTA_HEADER_RE.match(line):
-                issues.append(
-                    Issue(1, "delta_header", cap, idx, "Leftover delta header in main spec", line.strip())
-                )
+                issues.append(Issue(1, "delta_header", cap, idx, "Leftover delta header in main spec", line.strip()))
 
         # --- Check 5: Internal implementation leaks (behavior specs, Requirements section only) ---
         if kind == "behavior":
@@ -207,11 +199,25 @@ def audit_all(
                         if sym in BENIGN_PRIVATE_TOKENS or sym.startswith("__"):
                             continue
                         issues.append(
-                            Issue(5, "private_symbol", cap, idx, f"Private symbol `{sym}` in behavior spec", line.strip()[:120])
+                            Issue(
+                                5,
+                                "private_symbol",
+                                cap,
+                                idx,
+                                f"Private symbol `{sym}` in behavior spec",
+                                line.strip()[:120],
+                            )
                         )
                 for m in FILE_PATH_RE.finditer(line):
                     issues.append(
-                        Issue(5, "file_path", cap, idx, f"Source file path `{m.group(0)}` in behavior spec", line.strip()[:120])
+                        Issue(
+                            5,
+                            "file_path",
+                            cap,
+                            idx,
+                            f"Source file path `{m.group(0)}` in behavior spec",
+                            line.strip()[:120],
+                        )
                     )
 
         # --- Check 6: Prohibited vague words (Requirements section only) ---
@@ -220,13 +226,9 @@ def audit_all(
                 continue
             cleaned = strip_quoted_strings(line)
             for m in VAGUE_EN_RE.finditer(cleaned):
-                issues.append(
-                    Issue(6, "vague_word", cap, idx, f"Vague word '{m.group(0)}'", line.strip()[:120])
-                )
+                issues.append(Issue(6, "vague_word", cap, idx, f"Vague word '{m.group(0)}'", line.strip()[:120]))
             for m in VAGUE_JA_RE.finditer(cleaned):
-                issues.append(
-                    Issue(6, "vague_word", cap, idx, f"Vague word '{m.group(0)}'", line.strip()[:120])
-                )
+                issues.append(Issue(6, "vague_word", cap, idx, f"Vague word '{m.group(0)}'", line.strip()[:120]))
 
         # --- Check 8: Deterministic pass criteria in -testing ---
         if kind == "testing":
@@ -235,11 +237,20 @@ def audit_all(
                     continue
                 if NONDET_TIME_RE.search(line):
                     issues.append(
-                        Issue(8, "wall_clock_threshold", cap, idx, "Environment-dependent timing threshold in -testing", line.strip()[:120])
+                        Issue(
+                            8,
+                            "wall_clock_threshold",
+                            cap,
+                            idx,
+                            "Environment-dependent timing threshold in -testing",
+                            line.strip()[:120],
+                        )
                     )
                 if COVERAGE_PCT_RE.search(line):
                     issues.append(
-                        Issue(8, "coverage_pct", cap, idx, "Line/code coverage percentage in -testing", line.strip()[:120])
+                        Issue(
+                            8, "coverage_pct", cap, idx, "Line/code coverage percentage in -testing", line.strip()[:120]
+                        )
                     )
 
         # --- Check 9 (opt-in): Obsolete PyScript/MicroPython/remote-dom terms ---
@@ -254,8 +265,7 @@ def audit_all(
 
         # --- Split into Requirement blocks for Checks 2, 3, 4, 7 ---
         req_positions = [
-            (m.start(), m.group(1), no_code[: m.start()].count("\n") + 1)
-            for m in REQ_HEADER_RE.finditer(no_code)
+            (m.start(), m.group(1), no_code[: m.start()].count("\n") + 1) for m in REQ_HEADER_RE.finditer(no_code)
         ]
         total_reqs += len(req_positions)
 
@@ -275,7 +285,14 @@ def audit_all(
                 seen_ids[full_id].append((cap, line_no))
                 if id_type != expected_prefix:
                     issues.append(
-                        Issue(2, "wrong_id_prefix", cap, line_no, f"Expected {expected_prefix}-* in {kind} spec, got {full_id}", title[:100])
+                        Issue(
+                            2,
+                            "wrong_id_prefix",
+                            cap,
+                            line_no,
+                            f"Expected {expected_prefix}-* in {kind} spec, got {full_id}",
+                            title[:100],
+                        )
                     )
                 if kind == "behavior" and not flow_tag:
                     req_ids_by_cap[cap].add(f"{domain}-{num}")
@@ -299,7 +316,14 @@ def audit_all(
                 prose_len = len(" ".join(prose_lines))
                 if prose_len > 500:
                     issues.append(
-                        Issue(3, "body_over_500", cap, line_no, f"Requirement prose body is {prose_len} chars (>500)", title[:100])
+                        Issue(
+                            3,
+                            "body_over_500",
+                            cap,
+                            line_no,
+                            f"Requirement prose body is {prose_len} chars (>500)",
+                            title[:100],
+                        )
                     )
 
             scens = list(SCEN_HEADER_RE.finditer(block))
@@ -308,7 +332,14 @@ def audit_all(
                 m_bound = BOUNDARY_RE.search(body_part)
                 if not m_bound:
                     issues.append(
-                        Issue(4, "missing_boundary", cap, line_no, "Missing `- **Boundary**: `end-user` | `api` | `contract``", title[:100])
+                        Issue(
+                            4,
+                            "missing_boundary",
+                            cap,
+                            line_no,
+                            "Missing `- **Boundary**: `end-user` | `api` | `contract``",
+                            title[:100],
+                        )
                     )
                     expected_scen_prefix = None
                 else:
@@ -319,11 +350,27 @@ def audit_all(
                     sline = line_no + block[: sm.start()].count("\n")
                     if expected_scen_prefix and not stitle.startswith(expected_scen_prefix):
                         issues.append(
-                            Issue(4, "scenario_prefix_mismatch", cap, sline, f"Scenario must start with {expected_scen_prefix}", stitle[:100])
+                            Issue(
+                                4,
+                                "scenario_prefix_mismatch",
+                                cap,
+                                sline,
+                                f"Scenario must start with {expected_scen_prefix}",
+                                stitle[:100],
+                            )
                         )
-                    elif not expected_scen_prefix and not any(stitle.startswith(p) for p in BOUNDARY_TO_PREFIX.values()):
+                    elif not expected_scen_prefix and not any(
+                        stitle.startswith(p) for p in BOUNDARY_TO_PREFIX.values()
+                    ):
                         issues.append(
-                            Issue(4, "missing_scenario_prefix", cap, sline, "Scenario missing [EndUser]/[API]/[Contract] prefix", stitle[:100])
+                            Issue(
+                                4,
+                                "missing_scenario_prefix",
+                                cap,
+                                sline,
+                                "Scenario missing [EndUser]/[API]/[Contract] prefix",
+                                stitle[:100],
+                            )
                         )
 
     for full_id, locs in seen_ids.items():
@@ -341,9 +388,7 @@ def audit_all(
         if not reqs:
             testing_path = os.path.join(specs_root, f"{cap}-testing", "spec.md")
             if not os.path.exists(testing_path):
-                issues.append(
-                    Issue(7, "missing_testing_spec", cap, 1, f"Missing paired {cap}-testing/spec.md")
-                )
+                issues.append(Issue(7, "missing_testing_spec", cap, 1, f"Missing paired {cap}-testing/spec.md"))
         else:
             for r in sorted(reqs - tests):
                 issues.append(
@@ -355,7 +400,9 @@ def audit_all(
                 )
 
     summary = {
-        "specs_scanned": len([p for p in spec_paths if not only_caps or os.path.basename(os.path.dirname(p)) in only_caps]),
+        "specs_scanned": len(
+            [p for p in spec_paths if not only_caps or os.path.basename(os.path.dirname(p)) in only_caps]
+        ),
         "total_reqs": total_reqs,
         "total_scens": total_scens,
         "by_check": dict(sorted(Counter(i.check for i in issues).items())),
@@ -370,7 +417,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--specs-root", default="openspec/specs", help="Path to openspec/specs")
     parser.add_argument("--only", nargs="*", help="Only audit specific capability names")
     parser.add_argument("--checks", nargs="*", type=int, help="Filter to specific check numbers (1-9)")
-    parser.add_argument("--check-legacy", action="store_true", help="Enable Check 9 (obsolete PyScript/MicroPython terms)")
+    parser.add_argument(
+        "--check-legacy", action="store_true", help="Enable Check 9 (obsolete PyScript/MicroPython terms)"
+    )
     parser.add_argument("--strict", action="store_true", help="Exit with code 1 if any matching issue is found")
     parser.add_argument("--show-samples", type=int, default=0, help="Print N sample issues per check code")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON output")
@@ -390,7 +439,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.as_json:
         print(json.dumps({"summary": summary, "issues": [asdict(i) for i in issues]}, indent=2, ensure_ascii=False))
     else:
-        print(f"Scanned {summary['specs_scanned']} specs ({summary['total_reqs']} reqs, {summary['total_scens']} scenarios)")
+        print(
+            f"Scanned {summary['specs_scanned']} specs ({summary['total_reqs']} reqs, {summary['total_scens']} scenarios)"
+        )
         print(f"Total issues: {summary['total_issues']}")
         print("\nBy Check:")
         labels = {
