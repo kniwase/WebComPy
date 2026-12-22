@@ -1,38 +1,81 @@
 schema: spec-driven
 
 context: |
-  Tech stack: Python 3.12+, Pyodide (direct browser loading via TypeScript host runtime / Emscripten)
-  Frontend framework: WebComPy — component-based, reactive, SPA
-  Server: Starlette + uvicorn (dev server, SSG)
-  Package manager: uv
-  Conventions: conventional commits, type annotations throughout, docstrings required on all public interfaces in packages/*/src (Google style; no OpenSpec artifact references in docstrings/comments), no comments unless requested (docstrings are not comments)
+  Tech stack: Python 3.12+, Pyodide (direct browser loading via TypeScript host runtime / Emscripten), WebComPy (component-based, reactive SPA), TypeScript runtime (`runtime/`, Vite + Vitest + oxlint/oxfmt)
+  Server: Starlette + uvicorn (dev server, SSR, SSG, single-file HTML output)
+  Package managers: uv (Python), npm workspaces (root `package.json` with `workspaces: ["runtime"]`, unified root `package-lock.json`; root `devDependencies` pins `@fission-ai/openspec`, `runtime/package.json` owns TS runtime deps; use `npm ci --workspaces=false` for OpenSpec-only CI and `npm -w runtime run ...` for TS runtime)
+  Runtime axes: `IS_EMSCRIPTEN`, `IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`, 3-value `ENVIRONMENT`, and ContextVar-scoped `is_live_client()`
+  Conventions: conventional commits, strict pyright type annotations throughout, Google-style docstrings required on all public interfaces in packages/*/src (no OpenSpec IDs or artifact references in docstrings/comments), no comments unless requested (docstrings are not comments)
+
+  ## Behavior Boundaries (BDD)
+  - `end-user` (Boundary A): App end-user visible DOM, routing, loading/pre-paint, Strict CSP behavior
+  - `api` (Boundary B): Framework-user public API, types, CLI commands/flags, developer-facing errors
+  - `contract` (Boundary C): Cross-package / Port / TS `runtime/` (`__webcompy_host__`, `#wc-manifest`, `#wc-pre-paint`, `controlPort`) / IR internal contracts only (never private single-module helpers)
+
+  ## Spec Refresh & Terminology Policy
+  - Direct Pyodide + Minimal TS `runtime/` cutover is complete (`v0.0.20`). When refreshing any spec, replace obsolete PyScript / Hybrid / MicroPython terminology with Direct Pyodide and 3-value `ENVIRONMENT` contracts (the sole exception is the explicit standalone `<script type="py">` fallback requirement in `ts-runtime`)
+  - OpenSpec-specific authoring rules live solely in this `openspec/config.yaml`; `AGENTS.md` holds only pointers and commands
 
   ## Known Issues (to be resolved in future changes)
+  - Component IDs use `hashlib.md5(component_name)` (no collision resistance)
+  - `BrowserHistoryPort` relies on `__del__` for `popstate` proxy cleanup instead of explicit `dispose()`
+  - Module-level fallbacks (`_app_di_scope`, `_app_instance`) limit true multi-app isolation in browser environments
 
-  ### Signal System
-  - No element-level reactivity in ReactiveList/ReactiveDict — any mutation triggers full change notification (ReactiveList and ReactiveDict now expose _last_mutation metadata for incremental consumers)
-  - __purge_signal_members__ in SignalReceivable properly calls consumer_destroy() for cleanup
-
-  ### Component System
-  - Component IDs are MD5 hashes — not collision-proof
-
-  ### Element System
-  - No general virtual DOM diffing — updates are direct DOM manipulation; key-based reconciliation exists only for RepeatElement (list-reconciliation)
-  - SwitchElement replaces children when branch structures differ; matching structures reuse DOM nodes via patching
-
-  ### Router
-  - Location popstate proxy cleanup relies on `BrowserHistoryPort.__del__`, which may never run because the browser event target can retain the proxy and its callback; no explicit port/context disposal path removes the listener and destroys the proxy
-
-  ### General
-  - No fine-grained partial Web API availability checks (runtime axes are exposed via IS_EMSCRIPTEN, IS_BROWSER, IS_BROWSER_MAIN, IS_WORKER, IS_SERVER, 3-value ENVIRONMENT, and ContextVar-scoped is_live_client(), but per-API availability probing is not provided)
-  - Module-level fallbacks (_app_di_scope, _app_instance) hold only one app reference in browser environment, limiting true multi-app isolation
-
-# Per-artifact rules (optional)
 rules:
   proposal:
-    - Always include a "Known Issues Addressed" section when a change relates to any known issue
-    - Always include a "Non-goals" section
+    - 'Always include a "Known Issues Addressed" section when a change relates to any known issue'
+    - 'Always include a "Non-goals" section'
+    - 'Explicitly list affected Behavior Boundaries (`end-user` / `api` / `contract`)'
+    - 'For spec-refresh-only changes (Wave 0-8), explicitly state "No production code changes" in Non-goals'
+
+  specs:
+    - 'Follow the 3-spec flat sibling layout under `openspec/specs/`: `{cap}/spec.md` (observable behavior), `{cap}-testing/spec.md` (1-to-1 verification spec), and optional `{cap}-invariants/spec.md` (permanent architectural/implementation invariants)'
+    - 'Assign unique IDs to every Requirement heading registered in `openspec/SPEC_INDEX.md`: `[REQ-<DOMAIN>-<NNN>]` in `{cap}`, `[TEST-<DOMAIN>-<NNN>]` in `{cap}-testing` (strict 1-to-1 match; optional cross-cutting flows as `[TEST-<DOMAIN>-FLOW-<NNN>]`), and `[INV-<DOMAIN>-<NNN>]` in `{cap}-invariants`'
+    - 'Under every Requirement in `{cap}/spec.md`, declare `- **Boundary**: \`end-user\` | \`api\` | \`contract\`` (single boundary per Requirement; split if spanning multiple boundaries)'
+    - 'Prefix every Scenario heading in `{cap}/spec.md` with `[EndUser]`, `[API]`, or `[Contract]` matching its Requirement Boundary'
+    - 'Keep every Requirement prose body under 500 characters (target 150-350 chars; tables and code blocks excluded) by enforcing "1 Requirement = 1 Boundary = 1 atomic contract": (1) move rationale/Why to Purpose or design.md, (2) omit internal How/private symbols/call chains (move permanent constraints to `-invariants`), (3) split multi-concern paragraphs into separate Requirements, (4) move 2+ axis branching into a compact decision/state table, and (5) state only the universal contract rule in the body while placing concrete inputs, boundary values, and observable assertions in Scenarios'
+    - 'Use RFC 2119 keywords consistently (`SHALL` and `MUST` are treated as equivalent mandatory keywords; `GIVEN` is required only when preconditions or initial state exist)'
+    - 'Eliminate vague/subjective/open-ended words (e.g. appropriately, properly, cleanly, gracefully, fast, sensible, reasonable, etc., as needed) from Requirements and Scenarios'
+    - 'NEVER reference private `_symbol` internals (including dotted `Obj._method` calls), internal call chains, or source file paths in `{cap}/spec.md` (allowed only in `{cap}-invariants/spec.md` `Scope:` and `Exceptions:` lines; public HTTP namespaces `/_webcompy` and `/_webcompy-runtime` are exempt)'
+    - 'Replace obsolete PyScript / Hybrid / MicroPython references with Direct Pyodide and 3-value `ENVIRONMENT` contracts (except `ts-runtime` standalone `<script type="py">` fallback)'
+    - 'Explicitly specify applicable error/edge cases (empty, zero, upper bound, duplicate/idempotency, unauthorized, partial failure) and undefined-input rejection'
+    - 'In `{cap}-testing/spec.md`, specify single-ID `Traces`, `Tier` (`tier-1` / `tier-2` / `tier-3`), `Boundary-Classes`, and environment-independent deterministic `Pass-Criteria` (no wall-clock ms/seconds thresholds, no line-coverage %)'
+    - 'When refreshing existing specs without code changes, document only verified current behavior from source code and existing tests (file an Issue for any bug discovered rather than inventing or silently changing behavior)'
+
+  design:
+    - 'Record only temporary architectural rationale, trade-offs, alternatives considered, and migration notes'
+    - 'NEVER place permanent architectural or implementation invariants in `design.md`; move them to `{cap}-invariants/spec.md`'
+    - 'Ensure no design decision alters observable behavior undocumented in `specs`'
+
   tasks:
-    - Break tasks into chunks of max 2 hours
-    - When specs are added, modified, or removed, update openspec/SPEC_INDEX.md and .agents/skills/webcompy-review/SKILL.md to keep the file→spec mapping, Current Specs list, and Critical Framework Invariants in sync
-    - When a change modifies public APIs, core concepts, or docs_app/ content, include tasks to review/update docs_app/llms_preamble.md and verify python3 scripts/check_llms_docs.py passes
+    - 'Break tasks into chunks of max 2 hours'
+    - 'For implementation tasks, structure each task as a 2-commit TDD cycle: Commit 1 (Interface/Protocol stub + Meaningful Red test passing pyright/tsc and failing with NotImplementedError/AssertionError), then Commit 2 (Implementation + Green without weakening protected tests)'
+    - 'Include an explicit verification command for every task (e.g. `uv run pyright`, `uv run ruff check .`, `uv run python -m pytest ...`, `npm -w runtime run test`, `python3 scripts/audit_specs.py`)'
+    - 'When specs are added, modified, or removed, update `openspec/SPEC_INDEX.md` (including the domain ID prefix registry) and `.agents/skills/webcompy-review/SKILL.md` to keep file-to-spec mappings, Current Specs, and Critical Framework Invariants in sync'
+    - 'When a change modifies public APIs, core concepts, or `docs_app/` content, include tasks to review/update `docs_app/llms_preamble.md` and verify `python3 scripts/check_llms_docs.py` passes'
+
+operations:
+  apply:
+    guidance:
+      - 'NEVER weaken, skip, xfail, add `# type: ignore`, or alter assertions in protected tests (`tests/acceptance/`, `tests/invariants/`, `runtime/tests/`) during implementation; update specs first if a contract must change'
+      - 'Execute Commit 1 (Interface + Meaningful Red) and verify expected failure before writing implementation for Commit 2 (Implementation + Green)'
+      - 'Run `python3 scripts/audit_specs.py` alongside `uv run pyright`, `uv run ruff check .`, and (when `runtime/` is touched) `npm -w runtime run test` before marking tasks complete'
+  archive:
+    guidance:
+      - 'Run `npx --no-install openspec validate --all --strict` and `python3 scripts/audit_specs.py` before archiving'
+      - 'Set `retire_capabilities: true` in `.openspec.yaml` when retiring merged or obsolete capabilities'
+      - 'Confirm `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` reflect all added, merged, or retired capabilities'
+
+lifecycle:
+  actions:
+    audit-specs:
+      instructions: 'Run `python3 scripts/audit_specs.py --check-legacy` and the 10-item verifiability checklist against all modified specs; report any Delta header leaks, 500-char overflows, private symbols, source file paths, vague words, obsolete PyScript terms, missing Boundaries, or 1-to-1 REQ/TEST mismatches.'
+    sync-index:
+      instructions: 'Verify `openspec/SPEC_INDEX.md` (including domain ID prefixes) and `.agents/skills/webcompy-review/SKILL.md` are updated for all modified, merged, or retired capabilities.'
+  triggers:
+    - on: change.apply.completed
+      action: audit-specs
+      mode: auto
+    - on: change.archive.completed
+      action: sync-index
+      mode: suggest

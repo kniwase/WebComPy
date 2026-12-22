@@ -314,3 +314,17 @@ Always start with `openspec/specs/overview/spec.md` and `openspec/specs/architec
 | `package-topology` | Six-package uv workspace layout (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`, `webcompy-data`, `webcompy-data-server`) with zero third-party DB driver dependencies and optional `arrow` extra on `webcompy-data-server` |
 | `meta-package-extras` | Optional installation extras on `webcompy` (`server`, `cli`, `testing`, `data`, `data-server`, `full`) in lockstep with core |
 | `single-file-html-output` | Opt-in self-contained single `index.html` SSG output (`single_file=True` / `--single-file`): inline JS/CSS/`@import`-expanded `index.css`/`#wc-manifest`/Base64 `inline:` archives, context-specific escaping, `file://` `storage_unavailable` fallback, `single_file`-scoped Blob Workers, mutual-exclusion config validation, and `static/`/relative-`resources` warnings |
+
+## Domain ID Prefix Registry
+
+Authoritative registry of `<DOMAIN>` prefixes used in `[REQ|TEST|INV-<DOMAIN>-<NNN>]` requirement IDs (uppercase alphanumeric, max 12 chars, no collisions; see `openspec/config.yaml`):
+
+| Wave | Scope | Registered Prefixes (`<DOMAIN>`) |
+| :--- | :--- | :--- |
+| W1 | Invariants & Foundation | `ARCH`, `PKGTOP`, `CSSARCH`, `DOCSTR`, `RELEASE`, `DOCREF`, `TESTPATH`, `TESTMOD` |
+| W2 | Core, Ports & TS Runtime | `APP`, `CONFIG`, `LIFECYCLE`, `CTX`, `DI`, `PORT`, `RESPORT`, `BAPI`, `ERR`, `PLUGIN`, `ASYNC`, `WORKER`, `TSRT` |
+| W3 | DOM & Rendering | `ELEM`, `VDOM`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `SCOPEDCSS` |
+| W4 | State & Router | `REACT`, `ROSIG`, `EFFECT`, `SIGSTR`, `SIGXFER`, `ROUTER`, `RHOOKS`, `SCROLL`, `I18N`, `FORMS`, `THEME`, `TOKENS` |
+| W5 | Server, RPC & Data | `SSG`, `HYDRATE`, `CODEC`, `COMPRESS`, `ASGI`, `SFETCH`, `FETCHMW`, `JRPC`, `RPCCON`, `RPCMW`, `RPCSTR`, `RPCWS`, `SSE`, `WS`, `DATA`, `DATACTR`, `DATASYNC`, `DATASRV`, `IDB`, `FILEIO` |
+| W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER` |
+| W7 | CLI, Build & SingleHTML | `CLI`, `INSPECT`, `PREBUILD`, `LOCK`, `DEPRES`, `WHEEL`, `PWA`, `SINGLEHTML`, `LOADING` |
