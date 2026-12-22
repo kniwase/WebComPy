@@ -110,8 +110,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npx @fission-ai/openspec@latest validate --specs
-      - run: npx @fission-ai/openspec@latest validate --changes
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --workspaces=false
+      - run: npx --no-install openspec validate --specs
+      - run: npx --no-install openspec validate --changes
+      - run: python3 scripts/audit_specs.py --strict --checks 1
       - name: Validate docstring coverage
         run: python3 scripts/check-docstrings.py
       - name: Validate API reference sync
@@ -131,9 +135,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --workspaces=false
       - name: Detect completed but unarchived changes
         run: |
-          changes_json=$(npx @fission-ai/openspec@latest list --json 2>/dev/null)
+          changes_json=$(npx --no-install openspec list --json 2>/dev/null)
           complete_names=$(echo "$changes_json" | jq -r '.changes[] | select(.status == "complete") | .name')
           if [ -n "$complete_names" ]; then
             echo "::error::Completed changes must be archived before merging to main. Run the openspec-archive-change skill (or \`openspec archive\` CLI) for:"
@@ -273,11 +280,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: runtime/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Check and build TypeScript runtime
-        working-directory: runtime
         run: |
-          { npm ci && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build; } 2>&1 | tee ../ci-runtime-check.log
+          set -o pipefail
+          { npm ci -w runtime && npm -w runtime run lint && npm -w runtime run format:check && npm -w runtime run typecheck && npm -w runtime test && npm -w runtime run build; } 2>&1 | tee ci-runtime-check.log
           exit "${PIPESTATUS[0]}"
       - name: Verify committed runtime bundles are up to date
         run: |
@@ -545,11 +552,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
 
-      # Install OpenSpec CLI so the review agent can use it.
-      # Validation is already performed by the openspec/openspec-check jobs.
-      # Must not block the review job if install fails (use || true).
-      - run: npm install -g @fission-ai/openspec@latest || true
+      # Install pinned OpenSpec CLI from root workspace so the review agent can use it.
+      - run: npm ci --workspaces=false
+      - run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Download CI result artifacts
         uses: actions/download-artifact@v7
