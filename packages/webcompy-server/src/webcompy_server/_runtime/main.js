@@ -1,21 +1,21 @@
-function U(t, e, r, s, i = customElements) {
-  const o = i.get(t);
-  if (o !== void 0) {
-    if (o.webcompyDefinitionKey === r)
-      return o;
+function H(t, e, r, n, i = customElements) {
+  const s = i.get(t);
+  if (s !== void 0) {
+    if (s.webcompyDefinitionKey === r)
+      return s;
     throw new Error(`Custom element '${t}' is already defined with conflicting definition key`);
   }
-  const g = [...e];
-  class h extends HTMLElement {
-    static observedAttributes = g;
+  const y = [...e];
+  class l extends HTMLElement {
+    static observedAttributes = y;
     static webcompyDefinitionKey = r;
-    dispatch(c, d, l, a) {
-      const n = this.__webcompyBinding;
-      if (n && typeof n.notify == "function") {
-        c === 3 ? n.notify(c, d, l, a) : n.notify(c);
+    dispatch(u, d, a, o) {
+      const c = this.__webcompyBinding;
+      if (c && typeof c.notify == "function") {
+        u === 3 ? c.notify(u, d, a, o) : c.notify(u);
         return;
       }
-      typeof s == "function" && (c === 3 ? s(c, d, l, a) : s(c));
+      typeof n == "function" && (u === 3 ? n(u, d, a, o) : n(u));
     }
     connectedCallback() {
       this.dispatch(1);
@@ -23,26 +23,26 @@ function U(t, e, r, s, i = customElements) {
     disconnectedCallback() {
       this.dispatch(2);
     }
-    attributeChangedCallback(c, d, l) {
-      this.dispatch(3, c, d, l);
+    attributeChangedCallback(u, d, a) {
+      this.dispatch(3, u, d, a);
     }
   }
-  return i.define(t, h), h;
+  return i.define(t, l), l;
 }
-const q = {
+const K = {
   runtime_prepare: "Preparing Python runtime…",
   runtime_download: "Downloading Python runtime…",
   packages: "Installing packages…",
   runtime_ready: "Runtime ready…",
   app_start: "Starting app…"
-}, B = {
+}, J = {
   runtime_prepare: 35,
   runtime_download: 60,
   packages: 85,
   runtime_ready: 93,
   app_start: 97
-}, O = 97;
-class N {
+}, U = 97;
+class G {
   doc;
   win;
   root;
@@ -71,21 +71,21 @@ class N {
   onDomContentLoaded;
   constructor(e = {}) {
     this.doc = e.doc ?? document, this.win = e.win ?? window;
-    const r = e.manifest, s = r?.selector ?? "#webcompy-loading", i = s.startsWith("#") ? this.doc.getElementById(s.slice(1)) : this.doc.querySelector(s);
+    const r = e.manifest, n = r?.selector ?? "#webcompy-loading", i = n.startsWith("#") ? this.doc.getElementById(n.slice(1)) : this.doc.querySelector(n);
     if (this.root = i instanceof HTMLElement ? i : null, this.stagesEnabled = r?.stages ?? !0, this.timeoutSeconds = r?.timeout_seconds ?? 0, this.appSelector = e.appSelector ?? "", this.interaction = r?.interaction ?? this.root?.getAttribute("data-wc-interaction") ?? "", this.messages = {
-      ...q,
+      ...K,
       ...r?.messages ?? {}
     }, this.ceilings = {
-      ...B,
+      ...J,
       ...r?.stage_ceilings ?? {}
-    }, this.stageKeys = Object.keys(this.ceilings), this.ceiling = this.stagesEnabled ? this.ceilings.runtime_prepare ?? O : O, this.startTime = Date.now(), this.reducedMotion = typeof this.win.matchMedia == "function" && this.win.matchMedia("(prefers-reduced-motion: reduce)").matches, this.statusEl = this.queryChild("[data-wc-status]"), this.substatusEl = this.queryChild("[data-wc-substatus]"), this.barEl = this.queryChild("[data-wc-bar]"), this.timeoutEl = this.queryChild("[data-wc-timeout]"), this.reloadEl = this.queryChild("[data-wc-reload]"), this.onReloadClick = () => {
+    }, this.stageKeys = Object.keys(this.ceilings), this.ceiling = this.stagesEnabled ? this.ceilings.runtime_prepare ?? U : U, this.startTime = Date.now(), this.reducedMotion = typeof this.win.matchMedia == "function" && this.win.matchMedia("(prefers-reduced-motion: reduce)").matches, this.statusEl = this.queryChild("[data-wc-status]"), this.substatusEl = this.queryChild("[data-wc-substatus]"), this.barEl = this.queryChild("[data-wc-bar]"), this.timeoutEl = this.queryChild("[data-wc-timeout]"), this.reloadEl = this.queryChild("[data-wc-reload]"), this.onReloadClick = () => {
       this.win.location.reload();
     }, this.onDomContentLoaded = () => {
       this.applyMountState();
     }, !this.root)
       return;
-    const o = this.root.getAttribute("data-wc-fade")?.trim();
-    o ? this.root.style.setProperty("--wc-fade", `${o}ms`) : r?.fade_out_ms !== void 0 && this.root.style.setProperty("--wc-fade", `${r.fade_out_ms}ms`), this.timeoutEl && (this.timeoutEl.hidden = !0), this.reloadEl && this.reloadEl.addEventListener("click", this.onReloadClick), this.doc.readyState === "loading" ? this.doc.addEventListener("DOMContentLoaded", this.onDomContentLoaded) : this.applyMountState(), typeof MutationObserver < "u" && (this.observer = new MutationObserver(() => {
+    const s = this.root.getAttribute("data-wc-fade")?.trim();
+    s ? this.root.style.setProperty("--wc-fade", `${s}ms`) : r?.fade_out_ms !== void 0 && this.root.style.setProperty("--wc-fade", `${r.fade_out_ms}ms`), this.timeoutEl && (this.timeoutEl.hidden = !0), this.reloadEl && this.reloadEl.addEventListener("click", this.onReloadClick), this.doc.readyState === "loading" ? this.doc.addEventListener("DOMContentLoaded", this.onDomContentLoaded) : this.applyMountState(), typeof MutationObserver < "u" && (this.observer = new MutationObserver(() => {
       this.root?.hasAttribute("data-wc-complete") && this.dispose();
     }), this.observer.observe(this.root, {
       attributes: !0,
@@ -124,12 +124,12 @@ class N {
     if (r > 0) {
       const i = this.stageKeys[r - 1];
       if (i !== void 0) {
-        const o = this.ceilings[i];
-        o !== void 0 && this.setBar(o);
+        const s = this.ceilings[i];
+        s !== void 0 && this.setBar(s);
       }
     }
-    const s = this.ceilings[e];
-    s !== void 0 && (this.ceiling = s), this.showSub = e === "packages", this.statusEl && (this.statusEl.textContent = this.messages[e] ?? e);
+    const n = this.ceilings[e];
+    n !== void 0 && (this.ceiling = n), this.showSub = e === "packages", this.statusEl && (this.statusEl.textContent = this.messages[e] ?? e);
   }
   setSub(e) {
     this.disposed || !this.root || !this.stagesEnabled || !this.substatusEl || !this.showSub || (this.substatusEl.textContent = e, this.resetWatchdog());
@@ -144,35 +144,62 @@ class N {
     this.disposed || (this.disposed = !0, this.stopTimersAndObserver(), this.reloadEl && this.reloadEl.removeEventListener("click", this.onReloadClick), this.doc.removeEventListener("DOMContentLoaded", this.onDomContentLoaded));
   }
 }
-const z = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
-function R(t) {
+const Z = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
+function B(t) {
   return t.endsWith("/") ? t : `${t}/`;
 }
-function H(t) {
+function V(t) {
   const e = t.replace(/\\/g, "/"), r = e.lastIndexOf("/");
   return r <= 0 ? "/" : e.slice(0, r);
 }
-function K(t) {
-  const e = (t.split(/[?#]/, 1)[0] ?? t).toLowerCase();
-  return e.endsWith(".zip") || e.endsWith(".whl");
+function X(t) {
+  if (t.byteLength < 4) return !1;
+  const e = new Uint8Array(t, 0, 4);
+  return e[0] === 80 && e[1] === 75 && (e[2] === 3 && e[3] === 4 || e[2] === 5 && e[3] === 6);
 }
-function J(t) {
+function Y(t, e) {
+  if (t.startsWith("inline:")) {
+    const n = t.slice(7), i = n.indexOf(";base64,"), s = (i >= 0 ? n.slice(0, i) : n.split(",", 1)[0] ?? "").trim().toLowerCase();
+    return !!(s.endsWith(".zip") || s.endsWith(".whl") || e !== void 0 && X(e));
+  }
+  const r = (t.split(/[?#]/, 1)[0] ?? t).toLowerCase();
+  return r.endsWith(".zip") || r.endsWith(".whl");
+}
+function Q(t) {
+  if (!t.startsWith("inline:"))
+    throw new Error(`Invalid inline asset URI: '${t}'`);
+  const e = t.slice(7), r = ";base64,", n = e.indexOf(r);
+  let i;
+  if (n >= 0)
+    i = e.slice(n + r.length);
+  else {
+    const l = e.indexOf(",");
+    i = l >= 0 ? e.slice(l + 1) : e;
+  }
+  const s = atob(i.trim()), y = new Uint8Array(s.length);
+  for (let l = 0; l < s.length; l += 1)
+    y[l] = s.charCodeAt(l);
+  return y.buffer;
+}
+function ee(t) {
   return t === "*" || t === "/*" || t === "./*" ? "." : t.endsWith("/*") ? t.slice(0, -2) || "." : t;
 }
-async function G(t, e) {
-  const s = z.exec(t)?.[1]?.toLowerCase();
-  if (s && e && Object.prototype.hasOwnProperty.call(e, s)) {
-    const o = e[s];
-    if (o)
-      return o(t);
+async function te(t, e) {
+  const n = Z.exec(t)?.[1]?.toLowerCase();
+  if (n && e && Object.prototype.hasOwnProperty.call(e, n)) {
+    const s = e[n];
+    if (s)
+      return s(t);
   }
+  if (n === "inline")
+    return Q(t);
   const i = await fetch(t);
   if (!i.ok)
     throw new Error(`Failed to fetch asset '${t}': HTTP ${i.status}`);
   return i.arrayBuffer();
 }
-async function Z(t) {
-  const e = `${R(t)}pyodide.mjs`, r = await import(
+async function re(t) {
+  const e = `${B(t)}pyodide.mjs`, r = await import(
     /* @vite-ignore */
     e
   );
@@ -180,168 +207,168 @@ async function Z(t) {
     throw new Error(`Pyodide module '${e}' does not export loadPyodide()`);
   return { loadPyodide: r.loadPyodide };
 }
-async function V(t, e, r) {
+async function ie(t, e, r) {
   if (e.length === 0) return;
   try {
     await t.loadPackage(e);
     return;
   } catch {
   }
-  const s = [];
+  const n = [];
   for (const i of e) {
     r?.(i);
     try {
       await t.loadPackage(i);
     } catch {
-      s.push(i);
+      n.push(i);
     }
   }
-  if (s.length > 0) {
+  if (n.length > 0) {
     await t.loadPackage("micropip");
     const i = t.pyimport("micropip");
     if (typeof i != "object" || i === null || !("install" in i) || typeof i.install != "function")
       throw new Error("micropip module does not provide an install() function");
-    await i.install(s);
+    await i.install(n);
   }
 }
-async function X(t) {
-  const { config: e, resolvers: r, onStage: s, onSub: i } = t, o = t.importPyodideModule ?? Z, g = Object.entries(e.files ?? {}), h = {
-    indexURL: R(e.index_url)
+async function ne(t) {
+  const { config: e, resolvers: r, onStage: n, onSub: i } = t, s = t.importPyodideModule ?? re, y = Object.entries(e.files ?? {}), l = {
+    indexURL: B(e.index_url)
   };
-  e.lockfile_url !== void 0 && (h.lockFileURL = e.lockfile_url);
-  const [f, c] = await Promise.all([
-    o(e.index_url).then((a) => (s?.("runtime_download"), a.loadPyodide(h))),
+  e.lockfile_url !== void 0 && (l.lockFileURL = e.lockfile_url);
+  const [h, u] = await Promise.all([
+    s(e.index_url).then((o) => (n?.("runtime_download"), o.loadPyodide(l))),
     Promise.all(
-      g.map(async ([a, n]) => ({
-        source: a,
-        dest: n,
-        buffer: await G(a, r)
+      y.map(async ([o, c]) => ({
+        source: o,
+        dest: c,
+        buffer: await te(o, r)
       }))
     )
   ]);
-  for (const a of c)
-    if (K(a.source))
-      f.unpackArchive(a.buffer, "zip", {
-        extractDir: J(a.dest)
+  for (const o of u)
+    if (Y(o.source, o.buffer))
+      h.unpackArchive(o.buffer, "zip", {
+        extractDir: ee(o.dest)
       });
     else {
-      const n = H(a.dest);
-      n && f.FS.mkdirTree(n), f.FS.writeFile(a.dest, new Uint8Array(a.buffer));
+      const c = V(o.dest);
+      c && h.FS.mkdirTree(c), h.FS.writeFile(o.dest, new Uint8Array(o.buffer));
     }
   const d = e.packages ?? [];
-  d.length > 0 && (s?.("packages"), await V(f, d, i));
-  const l = t.sysPathPrepend ?? [];
-  if (l.length > 0) {
-    const a = JSON.stringify(l);
-    await f.runPythonAsync(
+  d.length > 0 && (n?.("packages"), await ie(h, d, i));
+  const a = t.sysPathPrepend ?? [];
+  if (a.length > 0) {
+    const o = JSON.stringify(a);
+    await h.runPythonAsync(
       `import sys
-for _p in reversed(${a}):
+for _p in reversed(${o}):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 `
     );
   }
-  return s?.("runtime_ready"), f;
+  return n?.("runtime_ready"), h;
 }
-function M(t) {
+function x(t) {
   if (typeof t != "object" || t === null || Array.isArray(t))
     return !1;
   const e = Object.getPrototypeOf(t);
   return e === Object.prototype || e === null;
 }
-function S(t) {
+function P(t) {
   if (Array.isArray(t))
-    return t.map((e) => S(e));
-  if (M(t)) {
+    return t.map((e) => P(e));
+  if (x(t)) {
     const e = {};
-    for (const [r, s] of Object.entries(t))
-      e[r] = S(s);
+    for (const [r, n] of Object.entries(t))
+      e[r] = P(n);
     return e;
   }
   return t;
 }
-function $(t, e) {
+function q(t, e) {
   const r = {};
-  for (const [s, i] of Object.entries(t))
-    r[s] = S(i);
-  for (const [s, i] of Object.entries(e)) {
+  for (const [n, i] of Object.entries(t))
+    r[n] = P(i);
+  for (const [n, i] of Object.entries(e)) {
     if (i === void 0)
       continue;
-    const o = r[s];
-    M(o) && M(i) ? r[s] = $(o, i) : r[s] = S(i);
+    const s = r[n];
+    x(s) && x(i) ? r[n] = q(s, i) : r[n] = P(i);
   }
   return r;
 }
-function Y(...t) {
+function se(...t) {
   let e = {};
   for (const r of t)
-    r !== void 0 && (e = $(e, r));
+    r !== void 0 && (e = q(e, r));
   return e;
 }
-const Q = 3e4, ee = 12e4;
-function P(t) {
+const oe = 3e4, ae = 12e4;
+function M(t) {
   return typeof t == "object" && t !== null;
 }
-function te(t) {
+function le(t) {
   let e = t.trim();
   return e.endsWith("pyodide.mjs") && (e = e.slice(0, -11)), !e || e.endsWith("/") ? e : `${e}/`;
 }
-function re(t, e) {
+function de(t, e) {
   if (e === null)
     return null;
   if (!Array.isArray(e))
     return e;
   const r = /* @__PURE__ */ new Set();
   if (Array.isArray(t))
-    for (const s of t)
-      typeof s == "string" && s.length > 0 && r.add(s);
-  for (const s of e)
-    typeof s == "string" && s.length > 0 && r.add(s);
+    for (const n of t)
+      typeof n == "string" && n.length > 0 && r.add(n);
+  for (const n of e)
+    typeof n == "string" && n.length > 0 && r.add(n);
   return Array.from(r);
 }
-function ie(t, e) {
-  const r = Y(t, e);
-  return e !== void 0 && ("packages" in e && e.packages !== void 0 && (r.packages = re(t?.packages, e.packages)), "lockFileURL" in e && !("lockfile_url" in e) ? (delete r.lockfile_url, r.lockFileURL = e.lockFileURL) : "lockfile_url" in e && !("lockFileURL" in e) && (delete r.lockFileURL, r.lockfile_url = e.lockfile_url), "interpreter" in e && !("index_url" in e) ? (delete r.index_url, r.interpreter = e.interpreter) : "index_url" in e && !("interpreter" in e) && (delete r.interpreter, r.index_url = e.index_url)), r;
+function ce(t, e) {
+  const r = se(t, e);
+  return e !== void 0 && ("packages" in e && e.packages !== void 0 && (r.packages = de(t?.packages, e.packages)), "lockFileURL" in e && !("lockfile_url" in e) ? (delete r.lockfile_url, r.lockFileURL = e.lockFileURL) : "lockfile_url" in e && !("lockFileURL" in e) && (delete r.lockFileURL, r.lockfile_url = e.lockfile_url), "interpreter" in e && !("index_url" in e) ? (delete r.index_url, r.interpreter = e.interpreter) : "index_url" in e && !("interpreter" in e) && (delete r.interpreter, r.index_url = e.index_url)), r;
 }
-function j(t, e) {
-  const r = e.index_url, s = e.interpreter, i = e.packages, o = e.files, g = "lockfile_url" in e || "lockFileURL" in e, h = "lockfile_url" in e ? e.lockfile_url : e.lockFileURL, f = e.js_modules, c = typeof r == "string" && r.length > 0 ? r : typeof s == "string" && s.trim().length > 0 ? te(s) : t.index_url;
+function $(t, e) {
+  const r = e.index_url, n = e.interpreter, i = e.packages, s = e.files, y = "lockfile_url" in e || "lockFileURL" in e, l = "lockfile_url" in e ? e.lockfile_url : e.lockFileURL, h = e.js_modules, u = typeof r == "string" && r.length > 0 ? r : typeof n == "string" && n.trim().length > 0 ? le(n) : t.index_url;
   let d = t.packages;
   if (i === null)
     d = void 0;
   else if (Array.isArray(i)) {
     const p = new Set(t.packages ?? []);
-    for (const u of i)
-      typeof u == "string" && u.length > 0 && p.add(u);
+    for (const m of i)
+      typeof m == "string" && m.length > 0 && p.add(m);
     d = Array.from(p);
   }
-  let l = t.files;
-  if (o === null)
-    l = void 0;
-  else if (P(o)) {
+  let a = t.files;
+  if (s === null)
+    a = void 0;
+  else if (M(s)) {
     const p = { ...t.files ?? {} };
-    for (const [u, w] of Object.entries(o))
-      w === null ? delete p[u] : typeof w == "string" && (p[u] = w);
-    l = p;
+    for (const [m, w] of Object.entries(s))
+      w === null ? delete p[m] : typeof w == "string" && (p[m] = w);
+    a = p;
   }
-  const a = g ? h === null ? void 0 : typeof h == "string" ? h : t.lockfile_url : t.lockfile_url;
-  let n = t.js_modules;
-  if (f === null)
-    n = void 0;
-  else if (P(f)) {
+  const o = y ? l === null ? void 0 : typeof l == "string" ? l : t.lockfile_url : t.lockfile_url;
+  let c = t.js_modules;
+  if (h === null)
+    c = void 0;
+  else if (M(h)) {
     const p = { ...t.js_modules ?? {} };
-    for (const [u, w] of Object.entries(f))
-      w === null ? delete p[u] : typeof w == "string" && (p[u] = w);
-    n = p;
+    for (const [m, w] of Object.entries(h))
+      w === null ? delete p[m] : typeof w == "string" && (p[m] = w);
+    c = p;
   }
   return {
-    index_url: c,
-    ...a !== void 0 ? { lockfile_url: a } : {},
+    index_url: u,
+    ...o !== void 0 ? { lockfile_url: o } : {},
     ...d !== void 0 && d.length > 0 ? { packages: d } : {},
-    ...l !== void 0 && Object.keys(l).length > 0 ? { files: l } : {},
-    ...n !== void 0 && Object.keys(n).length > 0 ? { js_modules: n } : {}
+    ...a !== void 0 && Object.keys(a).length > 0 ? { files: a } : {},
+    ...c !== void 0 && Object.keys(c).length > 0 ? { js_modules: c } : {}
   };
 }
-function se(t, e) {
+function ue(t, e) {
   const r = new Set(e);
   return {
     index_url: t.index_url,
@@ -351,11 +378,11 @@ function se(t, e) {
     ...t.js_modules !== void 0 && !r.has("js_modules") ? { js_modules: t.js_modules } : {}
   };
 }
-function W(t, e) {
-  const r = e, s = typeof r.phase == "string" && r.phase ? `[${r.phase}] ` : "", i = typeof r.error == "string" && r.error ? r.error : "Worker runtime error";
-  return new Error(`Worker '${t}' ${s}${i}`);
+function D(t, e) {
+  const r = e, n = typeof r.phase == "string" && r.phase ? `[${r.phase}] ` : "", i = typeof r.error == "string" && r.error ? r.error : "Worker runtime error";
+  return new Error(`Worker '${t}' ${n}${i}`);
 }
-class oe {
+class fe {
   workersManifest;
   defaultPyodide;
   defaultSysPathPrepend;
@@ -364,173 +391,209 @@ class oe {
   defaultAliveTimeoutMs;
   defaultReadyTimeoutMs;
   constructor(e = {}) {
-    this.workersManifest = e.workersManifest, this.defaultPyodide = e.defaultPyodide, this.defaultSysPathPrepend = e.defaultSysPathPrepend, this.workerFactory = e.workerFactory ?? ((r, s) => new Worker(r, s)), this.channelFactory = e.channelFactory ?? (() => new MessageChannel()), this.defaultAliveTimeoutMs = e.defaultAliveTimeoutMs ?? Q, this.defaultReadyTimeoutMs = e.defaultReadyTimeoutMs ?? ee;
+    this.workersManifest = e.workersManifest, this.defaultPyodide = e.defaultPyodide, this.defaultSysPathPrepend = e.defaultSysPathPrepend, this.workerFactory = e.workerFactory ?? ((r, n) => new Worker(r, n)), this.channelFactory = e.channelFactory ?? (() => new MessageChannel()), this.defaultAliveTimeoutMs = e.defaultAliveTimeoutMs ?? oe, this.defaultReadyTimeoutMs = e.defaultReadyTimeoutMs ?? ae;
   }
   async spawn(e) {
-    const r = this.workersManifest?.entries?.[e.name], s = e.runtime ?? r?.runtime ?? "pyodide", i = e.role ?? r?.role ?? "compute", o = e.entry_url ?? r?.entry_url ?? this.workersManifest?.default_entry_url;
-    if (!o)
+    const r = this.workersManifest?.entries?.[e.name], n = e.runtime ?? r?.runtime ?? "pyodide", i = e.role ?? r?.role ?? "compute", s = e.entry_url ?? r?.entry_url ?? this.workersManifest?.default_entry_url, y = this.workersManifest?.inline_entry_code, l = typeof y == "string" && y.length > 0 ? y : null;
+    if (!s && l === null)
       throw new Error(`No entry_url configured for worker '${e.name}'`);
-    const g = ie(r?.config, e.config), h = e.script_url ?? r?.script_url, f = e.entrypoint ?? r?.entrypoint;
-    if (s === "pyodide" && i !== "executor" && !h && !f)
+    const h = ce(r?.config, e.config), u = e.script_url ?? r?.script_url, d = e.entrypoint ?? r?.entrypoint;
+    if (n === "pyodide" && i !== "executor" && !u && !d)
       throw new Error(
         `Worker '${e.name}' requires either script_url or entrypoint for Pyodide compute workers`
       );
-    let c;
-    if (s === "pyodide") {
+    let a;
+    if (n === "pyodide") {
       if (e.pyodide !== void 0)
-        c = e.pyodide;
+        a = e.pyodide;
       else if (this.defaultPyodide !== void 0) {
-        let m = this.defaultPyodide;
-        r?.config !== void 0 && (m = j(m, r.config)), e.reset_fields !== void 0 && e.reset_fields.length > 0 && (m = se(m, e.reset_fields)), e.config !== void 0 && (m = j(m, e.config)), c = m;
+        let f = this.defaultPyodide;
+        r?.config !== void 0 && (f = $(f, r.config)), e.reset_fields !== void 0 && e.reset_fields.length > 0 && (f = ue(f, e.reset_fields)), e.config !== void 0 && (f = $(f, e.config)), a = f;
       }
     }
-    const d = s === "pyodide" ? e.sys_path_prepend ?? (e.pyodide === void 0 ? this.defaultSysPathPrepend : void 0) : void 0;
-    if (s === "pyodide" && c === void 0)
+    const o = n === "pyodide" ? e.sys_path_prepend ?? (e.pyodide === void 0 ? this.defaultSysPathPrepend : void 0) : void 0;
+    if (n === "pyodide" && a === void 0)
       throw new Error(`No Pyodide configuration available for worker '${e.name}'`);
-    const l = e.aliveTimeoutMs ?? this.defaultAliveTimeoutMs, a = e.readyTimeoutMs ?? this.defaultReadyTimeoutMs, n = this.workerFactory(o, { type: "module" }), p = this.channelFactory(), u = p.port1, w = p.port2;
-    let A = !1, v = !1;
-    const T = () => {
+    const c = e.aliveTimeoutMs ?? this.defaultAliveTimeoutMs, p = e.readyTimeoutMs ?? this.defaultReadyTimeoutMs;
+    let m = null;
+    const w = () => {
+      if (m !== null) {
+        try {
+          URL.revokeObjectURL(m);
+        } catch {
+        }
+        m = null;
+      }
+    };
+    let A;
+    if (s)
+      A = s;
+    else if (l !== null) {
+      const f = new Blob([l], { type: "text/javascript" });
+      m = URL.createObjectURL(f), A = m;
+    } else
+      throw new Error(`No entry_url configured for worker '${e.name}'`);
+    let g;
+    try {
+      g = this.workerFactory(A, { type: "module" });
+    } catch (f) {
+      throw w(), f;
+    }
+    let C, _, L;
+    try {
+      C = this.channelFactory(), _ = C.port1, L = C.port2;
+    } catch (f) {
+      w();
       try {
-        u.onmessage = null, u.onmessageerror = null, u.close();
+        g.terminate();
       } catch {
       }
-      if (!A)
+      throw f;
+    }
+    let F = !1, T = !1;
+    const O = () => {
+      w();
+      try {
+        _.onmessage = null, _.onmessageerror = null, _.close();
+      } catch {
+      }
+      if (!F)
         try {
-          w.close();
+          L.close();
         } catch {
         }
       try {
-        n.onmessage = null, n.onerror = null, n.onmessageerror = null, n.terminate();
+        g.onmessage = null, g.onerror = null, g.onmessageerror = null, g.terminate();
       } catch {
       }
     };
     try {
-      await new Promise((m, I) => {
-        let C = !1, L = !1, k = null, b = null;
-        const F = () => {
-          k !== null && (clearTimeout(k), k = null), b !== null && (clearTimeout(b), b = null);
-        }, x = () => {
-          n.onmessage = null, n.onerror = null, n.onmessageerror = null, u.onmessage = null, u.onmessageerror = null;
-        }, E = (_) => {
-          v || (v = !0, F(), x(), I(_));
+      await new Promise((f, N) => {
+        let W = !1, j = !1, b = null, S = null;
+        const I = () => {
+          b !== null && (clearTimeout(b), b = null), S !== null && (clearTimeout(S), S = null);
+        }, R = () => {
+          g.onmessage = null, g.onerror = null, g.onmessageerror = null, _.onmessage = null, _.onmessageerror = null;
+        }, v = (E) => {
+          T || (T = !0, I(), R(), N(E));
         };
-        n.onerror = (_) => {
-          const y = _.message || "Unhandled worker error";
-          E(new Error(`Worker '${e.name}' error: ${y}`));
-        }, n.onmessageerror = () => {
-          E(new Error(`Worker '${e.name}' message deserialization error`));
-        }, u.onmessageerror = () => {
-          E(new Error(`Worker '${e.name}' controlPort deserialization error`));
-        }, u.onmessage = (_) => {
-          const y = _.data;
-          if (P(y)) {
-            if (y.type === "__webcompy_ready__") {
-              L || (L = !0, v = !0, F(), x(), m());
+        g.onerror = (E) => {
+          const k = E.message || "Unhandled worker error";
+          v(new Error(`Worker '${e.name}' error: ${k}`));
+        }, g.onmessageerror = () => {
+          v(new Error(`Worker '${e.name}' message deserialization error`));
+        }, _.onmessageerror = () => {
+          v(new Error(`Worker '${e.name}' controlPort deserialization error`));
+        }, _.onmessage = (E) => {
+          const k = E.data;
+          if (M(k)) {
+            if (k.type === "__webcompy_ready__") {
+              j || (j = !0, T = !0, I(), R(), f());
               return;
             }
-            y.type === "wc_error" && E(W(e.name, y));
+            k.type === "wc_error" && v(D(e.name, k));
           }
         };
-        const D = () => {
-          const _ = {
+        const z = () => {
+          const E = {
             type: "wc_worker_boot",
             role: i,
             name: e.name,
-            ...c !== void 0 ? { pyodide: c } : {},
-            ...d !== void 0 && d.length > 0 ? { sys_path_prepend: d } : {},
-            ...h !== void 0 ? { script_url: h } : {},
-            ...f !== void 0 ? { entrypoint: f } : {},
-            ...Object.keys(g).length > 0 ? { config: g } : {}
+            ...a !== void 0 ? { pyodide: a } : {},
+            ...o !== void 0 && o.length > 0 ? { sys_path_prepend: o } : {},
+            ...u !== void 0 ? { script_url: u } : {},
+            ...d !== void 0 ? { entrypoint: d } : {},
+            ...Object.keys(h).length > 0 ? { config: h } : {}
           };
-          n.postMessage(_, [w]), A = !0, typeof u.start == "function" && u.start(), b = setTimeout(() => {
-            E(
+          g.postMessage(E, [L]), F = !0, typeof _.start == "function" && _.start(), S = setTimeout(() => {
+            v(
               new Error(
-                `Worker '${e.name}' ready handshake timed out after ${a}ms`
+                `Worker '${e.name}' ready handshake timed out after ${p}ms`
               )
             );
-          }, a);
+          }, p);
         };
-        n.onmessage = (_) => {
-          const y = _.data;
-          if (P(y)) {
-            if (y.type === "wc_worker_alive") {
-              if (C) return;
-              C = !0, k !== null && (clearTimeout(k), k = null), D();
+        g.onmessage = (E) => {
+          const k = E.data;
+          if (M(k)) {
+            if (k.type === "wc_worker_alive") {
+              if (W) return;
+              W = !0, b !== null && (clearTimeout(b), b = null), z();
               return;
             }
-            y.type === "wc_error" && E(W(e.name, y));
+            k.type === "wc_error" && v(D(e.name, k));
           }
-        }, k = setTimeout(() => {
-          E(
+        }, b = setTimeout(() => {
+          v(
             new Error(
-              `Worker '${e.name}' alive watchdog timed out after ${l}ms`
+              `Worker '${e.name}' alive watchdog timed out after ${c}ms`
             )
           );
-        }, l);
+        }, c);
       });
-    } catch (m) {
-      throw T(), m;
+    } catch (f) {
+      throw O(), f;
     }
     return {
       name: e.name,
       role: i,
-      runtime: s,
-      port: u,
-      worker: n,
-      terminate: T
+      runtime: n,
+      port: _,
+      worker: g,
+      terminate: O
     };
   }
 }
-function ne(t) {
+function he(t) {
   return typeof t != "object" || t === null || !("v" in t) || t.v !== 2 || !("app" in t) || typeof t.app != "object" || t.app === null || !("selector" in t.app) || typeof t.app.selector != "string" || !("module" in t.app) || typeof t.app.module != "string" || !("attr" in t.app) || typeof t.app.attr != "string" || !("pyodide" in t) || typeof t.pyodide != "object" || t.pyodide === null ? !1 : "index_url" in t.pyodide && typeof t.pyodide.index_url == "string";
 }
-function ae(t = document) {
+function pe(t = document) {
   const e = t.getElementById("wc-manifest");
   if (!e || !e.textContent)
     throw new Error("Missing <script id='wc-manifest'> manifest element");
   const r = JSON.parse(e.textContent);
-  if (!ne(r))
+  if (!he(r))
     throw new Error("Invalid WebComPy runtime manifest (expected v=2 with app and pyodide)");
   return r;
 }
-function le(t, e, r, s) {
+function me(t, e, r, n) {
   const i = r.navigator;
   if (!("serviceWorker" in i) || !i.serviceWorker) return;
-  const o = () => {
+  const s = () => {
     i.serviceWorker.register(t, { scope: e });
   };
-  s.readyState === "complete" ? o() : r.addEventListener("load", o);
+  n.readyState === "complete" ? s() : r.addEventListener("load", s);
 }
-function de(t, e) {
+function ye(t, e) {
   if (typeof EventSource > "u") return;
   new EventSource(t).addEventListener("error", () => {
     e.location.reload();
   });
 }
-function ce(t) {
+function ge(t) {
   return t instanceof Error && t.message ? t.message : String(t);
 }
-async function ue(t = {}) {
+async function we(t = {}) {
   const e = t.doc ?? document, r = t.win ?? window;
-  let s = null;
+  let n = null;
   try {
-    const i = ae(e);
-    i.loading && (s = new N({
+    const i = pe(e);
+    i.loading && (n = new G({
       doc: e,
       win: r,
       manifest: i.loading,
       appSelector: i.app.selector
-    })), i.pwa && (t.registerServiceWorker ?? ((a, n) => le(a, n, r, e)))(i.pwa.sw_url, i.pwa.scope), i.dev_reload_url && (t.setupDevReload ?? ((a) => de(a, r)))(i.dev_reload_url);
-    const o = await X({
+    })), i.pwa && (t.registerServiceWorker ?? ((o, c) => me(o, c, r, e)))(i.pwa.sw_url, i.pwa.scope), i.dev_reload_url && (t.setupDevReload ?? ((o) => ye(o, r)))(i.dev_reload_url);
+    const s = await ne({
       config: i.pyodide,
       ...i.app.sys_path_prepend !== void 0 ? { sysPathPrepend: i.app.sys_path_prepend } : {},
       ...t.resolvers !== void 0 ? { resolvers: t.resolvers } : {},
       ...t.importPyodideModule !== void 0 ? { importPyodideModule: t.importPyodideModule } : {},
-      ...s ? {
-        onStage: (l) => s?.setStage(l),
-        onSub: (l) => s?.setSub(l)
+      ...n ? {
+        onStage: (a) => n?.setStage(a),
+        onSub: (a) => n?.setSub(a)
       } : {}
-    }), g = new oe({
+    }), y = new fe({
       ...i.workers !== void 0 ? { workersManifest: i.workers } : {},
       defaultPyodide: i.pyodide,
       ...i.app.sys_path_prepend !== void 0 ? { defaultSysPathPrepend: i.app.sys_path_prepend } : {},
@@ -538,33 +601,33 @@ async function ue(t = {}) {
       ...t.channelFactory !== void 0 ? { channelFactory: t.channelFactory } : {}
     });
     globalThis.__webcompy_host__ = {
-      workerHost: g,
-      loading: s,
+      workerHost: y,
+      loading: n,
       resourceVersion: i.resource_version,
-      defineCustomElement: (l, a, n, p) => U(l, a, n, p, r.customElements)
-    }, s?.setStage("app_start");
-    const h = JSON.stringify(i.app.module), f = JSON.stringify(i.app.attr), c = JSON.stringify(i.app.selector), d = ["import importlib"];
+      defineCustomElement: (a, o, c, p) => H(a, o, c, p, r.customElements)
+    }, n?.setStage("app_start");
+    const l = JSON.stringify(i.app.module), h = JSON.stringify(i.app.attr), u = JSON.stringify(i.app.selector), d = ["import importlib"];
     return i.app.profile && d.push("import time", "_wc_runtime_ready = time.perf_counter()"), d.push(
-      `_wc_mod = importlib.import_module(${h})`,
-      `_wc_app = getattr(_wc_mod, ${f})`
+      `_wc_mod = importlib.import_module(${l})`,
+      `_wc_app = getattr(_wc_mod, ${h})`
     ), i.app.profile && d.push(
       'if hasattr(_wc_app, "_profile_data"):',
       '    _wc_app._profile_data["runtime_ready"] = _wc_runtime_ready'
     ), d.push(
       'if hasattr(_wc_app, "run"):',
-      `    _wc_app.run(selector=${c})`,
+      `    _wc_app.run(selector=${u})`,
       "elif callable(_wc_app):",
       "    _wc_app()"
-    ), await o.runPythonAsync(`${d.join(`
+    ), await s.runPythonAsync(`${d.join(`
 `)}
-`), o;
+`), s;
   } catch (i) {
-    const o = ce(i);
-    return console.error("WebComPy bootstrap failed:", i), s?.showError(o), null;
+    const s = ge(i);
+    return console.error("WebComPy bootstrap failed:", i), n?.showError(s), null;
   }
 }
-typeof document < "u" && typeof window < "u" && document.getElementById("wc-manifest") !== null && ue();
+typeof document < "u" && typeof window < "u" && document.getElementById("wc-manifest") !== null && we();
 export {
-  ue as bootstrapMain,
-  ae as parseWcManifest
+  we as bootstrapMain,
+  pe as parseWcManifest
 };

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import html as html_module
 import json
 import re
@@ -13,12 +14,14 @@ from urllib.parse import parse_qsl
 from webcompy.app._config import _LOADING_DEFAULTS, PluginScript
 from webcompy.components._component import Component, _active_app_context, _set_app_instance
 from webcompy.di import inject
+from webcompy.elements._head import _escape_script_text as _escape_js_script
+from webcompy.elements._head import _escape_style_text as _escape_style_content
 from webcompy.elements.typealias import ElementChildren
 from webcompy.elements.types import Element
 from webcompy.elements.types._base import ElementWithChildren
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
-from webcompy_server._runtime_assets import runtime_asset_url
+from webcompy_server._runtime_assets import load_runtime_manifest, read_runtime_file, runtime_asset_url
 from webcompy_server._teleport_emission import emit_teleport_blocks
 from webcompy_server.ports._dom import ServerDOMPort
 
@@ -324,8 +327,57 @@ _LOADING_STAGE_CEILINGS = {
 }
 
 
+_INDEX_CSS_IMPORT_RE = re.compile(r'@import\s+url\(\s*(["\'])\./([^"\'?#)]+)\1\s*\)\s*;')
+_INLINE_INDEX_CSS_MARKER = '<style data-webcompy-index-css="__wc_marker__"></style>'
+_PRE_PAINT_JSON_OPEN = '<script type="application/json" id="wc-pre-paint">'
+
+
 def _escape_json_script(payload: str) -> str:
     return payload.replace("</", "<\\/").replace("<!--", "\\u003c!--")
+
+
+def _inline_framework_index_css() -> str:
+    from webcompy.ui._styles import get_styles_files
+
+    styles_files = get_styles_files()
+    raw_index = styles_files.get("index.css", b"").decode("utf-8")
+
+    def _replace_import(match: re.Match[str]) -> str:
+        target = match.group(2)
+        target_bytes = styles_files.get(target)
+        if target_bytes is None:
+            return match.group(0)
+        return target_bytes.decode("utf-8")
+
+    return _escape_style_content(_INDEX_CSS_IMPORT_RE.sub(_replace_import, raw_index))
+
+
+def _extract_archive_bytes(
+    filename: str,
+    files_map: Mapping[str, bytes | tuple[bytes, str]] | None,
+) -> bytes:
+    if files_map is None or filename not in files_map:
+        raise WebComPyException(f"Missing inline asset bytes for {filename!r}")
+    entry = files_map[filename]
+    return entry[0] if isinstance(entry, tuple) else entry
+
+
+def _to_inline_uri(filename: str, data: bytes) -> str:
+    encoded = base64.b64encode(data).decode("ascii")
+    return f"inline:{filename};base64,{encoded}"
+
+
+def _inject_inline_pre_paint_script(head_html: str, pre_paint_js_code: str) -> str:
+    start_idx = head_html.find(_PRE_PAINT_JSON_OPEN)
+    if start_idx == -1:
+        return head_html
+    close_tag = "</script>"
+    end_idx = head_html.find(close_tag, start_idx + len(_PRE_PAINT_JSON_OPEN))
+    if end_idx == -1:
+        return head_html
+    insert_pos = end_idx + len(close_tag)
+    inline_tag = f"<script>{_escape_js_script(pre_paint_js_code)}</script>"
+    return f"{head_html[:insert_pos]}\n{inline_tag}{head_html[insert_pos:]}"
 
 
 _SPECIAL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -409,12 +461,13 @@ def _load_scripts(
     *,
     base_url: str = "",
     asset_hashes: dict[str, str] | None = None,
+    escape_js: bool = False,
 ):
     return [
         _HtmlElement(
             "script",
             _rewrite_script_attrs(attrs, base_url, asset_hashes),
-            script,
+            _escape_js_script(script) if (escape_js and script is not None) else script,
         )
         for attrs, script in scripts
     ]
@@ -425,31 +478,34 @@ def _render_plugin_script(
     *,
     base_url: str = "",
     asset_hashes: dict[str, str] | None = None,
+    escape_js: bool = False,
 ) -> _HtmlElement:
     attrs = _rewrite_script_attrs(ps.attrs, base_url, asset_hashes)
+    script_body = _escape_js_script(ps.script) if (escape_js and ps.script) else ps.script
     if ps.condition is None:
-        return _HtmlElement("script", attrs, ps.script)
+        return _HtmlElement("script", attrs, script_body)
+    condition = _escape_js_script(ps.condition) if escape_js else ps.condition
     target = "document.head" if (ps.in_head or ps.pre_paint) else "document.body"
     if "src" in attrs:
         js_parts: list[str] = [
             "(function(){",
-            f"  if ({ps.condition}) {{",
+            f"  if ({condition}) {{",
             "    var __wc_s = document.createElement('script');",
         ]
         for key, value in attrs.items():
             escaped = json.dumps(value)
             js_parts.append(f"    __wc_s.setAttribute({json.dumps(key)}, {escaped});")
-        if ps.script:
-            js_parts.append(f"    __wc_s.onload = function() {{ {ps.script} }};")
+        if script_body:
+            js_parts.append(f"    __wc_s.onload = function() {{ {script_body} }};")
         js_parts.append(f"    {target}.appendChild(__wc_s);")
         js_parts.extend(["  }", "})();"])
         return _HtmlElement("script", {}, "\n".join(js_parts))
-    if not ps.script:
+    if not script_body:
         return _HtmlElement("script", {})
     js_parts = [
         "(function(){",
-        f"  if ({ps.condition}) {{",
-        f"    {ps.script}",
+        f"  if ({condition}) {{",
+        f"    {script_body}",
         "  }",
         "})();",
     ]
@@ -552,6 +608,9 @@ async def generate_html(
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
+    single_file: bool = False,
+    app_package_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
+    worker_script_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
 ):
     """Generate the full HTML document for the application.
 
@@ -588,6 +647,14 @@ async def generate_html(
             ``.zip`` archive filenames under ``_webcompy-app-package/``.
         worker_lockfile_url: Optional Pyodide lockfile URL forwarded to workers
             with external packages when ``runtime_serving != "local"``.
+        single_file: Whether to emit a self-contained single HTML document
+            with inline JS, CSS, manifest, and Base64-encoded archives.
+        app_package_files: Mapping of app/framework/worker archive filenames to
+            raw bytes (or ``(bytes, media_type)`` tuples) embedded as ``inline:``
+            Base64 entries when ``single_file=True``.
+        worker_script_files: Mapping of generated worker script filenames to
+            raw bytes (or ``(bytes, media_type)`` tuples) embedded as ``inline:``
+            Base64 entries when ``single_file=True``.
 
     Returns:
         Rendered HTML string for the document.
@@ -617,34 +684,50 @@ async def generate_html(
             worker_packages,
             worker_dep_archives,
             worker_lockfile_url,
+            single_file,
+            app_package_files,
+            worker_script_files,
         )
         scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
         await scheduler.await_pending()
         assert ctx._root is not None
+        runtime_manifest = load_runtime_manifest() if single_file else None
         head_content_html = _rewrite_head_link_hrefs(
             ctx._root._head_element.get_head_content_html(
                 extra_pre_paint_html=pre_paint_plugin_html,
                 script_attr_rewriter=lambda attrs: _rewrite_script_attrs(attrs, ctx.config.base_url, asset_hashes),
-                pre_paint_script_src=runtime_asset_url(ctx.config.base_url, "pre-paint.js"),
+                pre_paint_script_src=(None if single_file else runtime_asset_url(ctx.config.base_url, "pre-paint.js")),
             ),
             ctx.config.base_url,
             asset_hashes,
         )
+        if single_file and runtime_manifest is not None:
+            pre_paint_js = read_runtime_file(runtime_manifest["pre-paint.js"]).decode("utf-8")
+            head_content_html = _inject_inline_pre_paint_script(head_content_html, pre_paint_js)
         scoped_styles_html = ctx._root._head_element.get_scoped_styles_html()
         html_output = html_output.replace("<head>", f"<head>\n{head_content_html}", 1)
         if scoped_styles_html:
-            index_css_href = _append_asset_version(
-                f"{ctx.config.base_url}_webcompy-ui/index.css",
-                ctx.config.base_url,
-                asset_hashes,
-            )
-            index_css_link_html = f'<link rel="stylesheet" href="{html_module.escape(index_css_href, quote=True)}">'
-            assert index_css_link_html in html_output
-            html_output = html_output.replace(
-                index_css_link_html,
-                f"{index_css_link_html}\n{scoped_styles_html}",
-                1,
-            )
+            if single_file:
+                index_css_open = "<style data-webcompy-index-css>"
+                open_pos = html_output.find(index_css_open)
+                assert open_pos != -1
+                close_pos = html_output.find("</style>", open_pos + len(index_css_open))
+                assert close_pos != -1
+                insert_pos = close_pos + len("</style>")
+                html_output = f"{html_output[:insert_pos]}\n{scoped_styles_html}{html_output[insert_pos:]}"
+            else:
+                index_css_href = _append_asset_version(
+                    f"{ctx.config.base_url}_webcompy-ui/index.css",
+                    ctx.config.base_url,
+                    asset_hashes,
+                )
+                index_css_link_html = f'<link rel="stylesheet" href="{html_module.escape(index_css_href, quote=True)}">'
+                assert index_css_link_html in html_output
+                html_output = html_output.replace(
+                    index_css_link_html,
+                    f"{index_css_link_html}\n{scoped_styles_html}",
+                    1,
+                )
         if prerender and ctx._root is not None:
             try:
                 payload_json = ctx._root._collect_transfer_data()
@@ -685,6 +768,9 @@ async def _generate_html_impl(
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
+    single_file: bool = False,
+    app_package_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
+    worker_script_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
 ):
     app = ctx._app
     base_url = ctx.config.base_url
@@ -707,15 +793,33 @@ async def _generate_html_impl(
 
     runtime_prefix = get_runtime_asset_prefix(PYODIDE_VERSION)
     pyodide_index_url = (
-        f"{base_url}{runtime_prefix}/pyodide/" if runtime_serving == "local" else f"{PYODIDE_CDN_BASE_URL}/"
+        f"{base_url}{runtime_prefix}/pyodide/"
+        if (runtime_serving == "local" and not single_file)
+        else f"{PYODIDE_CDN_BASE_URL}/"
     )
 
     app_wheel_url = f"{base_url}_webcompy-app-package/{wheel_filename}"
     use_files_zip = wheel_filename.endswith(".zip") and not pyodide_package_names
     pyodide_cfg: dict[str, object] = {"index_url": pyodide_index_url}
-    if use_files_zip:
+    if single_file:
+        files_map: dict[str, str] = {}
         if extra_wheel_filenames:
-            files_map: dict[str, str] = {}
+            for idx, name in enumerate(extra_wheel_filenames):
+                dest_dir = "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
+                files_map[_to_inline_uri(name, _extract_archive_bytes(name, app_package_files))] = dest_dir
+            files_map[_to_inline_uri(wheel_filename, _extract_archive_bytes(wheel_filename, app_package_files))] = (
+                "./_wc_app"
+            )
+        else:
+            files_map[_to_inline_uri(wheel_filename, _extract_archive_bytes(wheel_filename, app_package_files))] = "./"
+        pyodide_cfg["files"] = files_map
+        if pyodide_package_names:
+            pyodide_cfg["packages"] = list(pyodide_package_names)
+        if lockfile_url is not None and pyodide_package_names:
+            pyodide_cfg["lockfile_url"] = lockfile_url
+    elif use_files_zip:
+        if extra_wheel_filenames:
+            files_map = {}
             for idx, name in enumerate(extra_wheel_filenames):
                 dest_dir = "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
                 files_map[f"{base_url}_webcompy-app-package/{name}"] = dest_dir
@@ -734,10 +838,11 @@ async def _generate_html_impl(
             else:
                 py_packages.append(name)
         pyodide_cfg["packages"] = py_packages
-    if runtime_serving == "local":
-        pyodide_cfg["lockfile_url"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
-    elif lockfile_url is not None and not use_files_zip:
-        pyodide_cfg["lockfile_url"] = lockfile_url
+    if not single_file:
+        if runtime_serving == "local":
+            pyodide_cfg["lockfile_url"] = f"{base_url}{runtime_prefix}/pyodide/pyodide-lock.json"
+        elif lockfile_url is not None and not use_files_zip:
+            pyodide_cfg["lockfile_url"] = lockfile_url
 
     app_manifest: dict[str, object] = {
         "selector": ctx.config.selector,
@@ -746,7 +851,7 @@ async def _generate_html_impl(
     }
     if ctx.config.profile:
         app_manifest["profile"] = ctx.config.profile
-    if use_files_zip and extra_wheel_filenames:
+    if (use_files_zip or single_file) and extra_wheel_filenames:
         app_manifest["sys_path_prepend"] = _split_zip_import_paths(extra_wheel_filenames)
 
     worker_entries: dict[str, dict[str, object]] = {
@@ -758,7 +863,14 @@ async def _generate_html_impl(
             continue
         worker_entry: dict[str, object] = {"role": "compute"}
         if worker_scripts and name in worker_scripts:
-            worker_entry["script_url"] = f"{base_url}_webcompy-worker/{worker_scripts[name]}"
+            script_name = worker_scripts[name]
+            if single_file:
+                worker_entry["script_url"] = _to_inline_uri(
+                    script_name,
+                    _extract_archive_bytes(script_name, worker_script_files),
+                )
+            else:
+                worker_entry["script_url"] = f"{base_url}_webcompy-worker/{script_name}"
         worker_cfg: dict[str, object] = {}
         raw_pkgs = list(worker_packages.get(name, ())) if worker_packages else []
         if raw_pkgs:
@@ -773,9 +885,16 @@ async def _generate_html_impl(
                 worker_cfg["lockfile_url"] = worker_lockfile_url
         archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
         if archive_name:
-            worker_cfg["files"] = {
-                f"{base_url}_webcompy-app-package/{archive_name}": "./_wc_worker_deps",
-            }
+            if single_file:
+                worker_cfg["files"] = {
+                    _to_inline_uri(
+                        archive_name, _extract_archive_bytes(archive_name, app_package_files)
+                    ): "./_wc_worker_deps",
+                }
+            else:
+                worker_cfg["files"] = {
+                    f"{base_url}_webcompy-app-package/{archive_name}": "./_wc_worker_deps",
+                }
         if worker_cfg:
             worker_entry["config"] = worker_cfg
         worker_entries[name] = worker_entry
@@ -796,29 +915,45 @@ async def _generate_html_impl(
         "stage_ceilings": dict(_LOADING_STAGE_CEILINGS),
     }
 
+    runtime_manifest = load_runtime_manifest() if single_file else None
+    if single_file and runtime_manifest is not None:
+        workers_manifest: dict[str, object] = {
+            "inline_entry_code": read_runtime_file(runtime_manifest["worker-entry.js"]).decode("utf-8"),
+            "entries": worker_entries,
+        }
+    else:
+        workers_manifest = {
+            "default_entry_url": runtime_asset_url(base_url, "worker-entry.js"),
+            "entries": worker_entries,
+        }
+
     wc_manifest: dict[str, object] = {
         "v": 2,
         "app": app_manifest,
         "pyodide": pyodide_cfg,
-        "workers": {
-            "default_entry_url": runtime_asset_url(base_url, "worker-entry.js"),
-            "entries": worker_entries,
-        },
+        "workers": workers_manifest,
         "loading": loading_manifest,
     }
     if not dev_mode and resource_version:
         wc_manifest["resource_version"] = resource_version
-    if pwa_enabled:
+    if pwa_enabled and not single_file:
         wc_manifest["pwa"] = {"sw_url": f"{base_url}sw.js", "scope": base_url}
-    if dev_mode:
+    if dev_mode and not single_file:
         wc_manifest["dev_reload_url"] = f"{base_url}_webcompy_reload"
 
     manifest_json = _escape_json_script(json.dumps(wc_manifest, ensure_ascii=False, separators=(",", ":")))
-    main_js_url = html_module.escape(runtime_asset_url(base_url, "main.js"), quote=True)
-    app_loader_html = (
-        f'<script type="application/json" id="wc-manifest">{manifest_json}</script>\n'
-        f'<script type="module" src="{main_js_url}"></script>'
-    )
+    if single_file and runtime_manifest is not None:
+        main_js_code = _escape_js_script(read_runtime_file(runtime_manifest["main.js"]).decode("utf-8"))
+        app_loader_html = (
+            f'<script type="application/json" id="wc-manifest">{manifest_json}</script>\n'
+            f'<script type="module">{main_js_code}</script>'
+        )
+    else:
+        main_js_url = html_module.escape(runtime_asset_url(base_url, "main.js"), quote=True)
+        app_loader_html = (
+            f'<script type="application/json" id="wc-manifest">{manifest_json}</script>\n'
+            f'<script type="module" src="{main_js_url}"></script>'
+        )
 
     scripts_head.extend(ctx.head["script"])
     scripts_body.extend(ctx.scripts)
@@ -826,7 +961,12 @@ async def _generate_html_impl(
     plugin_head_scripts: list[_HtmlElement] = []
     plugin_body_scripts: list[_HtmlElement] = []
     for ps in (*ctx.config.scripts, *app._plugin_manager.scripts):
-        rendered_script = _render_plugin_script(ps, base_url=base_url, asset_hashes=asset_hashes)
+        rendered_script = _render_plugin_script(
+            ps,
+            base_url=base_url,
+            asset_hashes=asset_hashes,
+            escape_js=single_file,
+        )
         if ps.pre_paint:
             plugin_pre_paint_scripts.append(rendered_script)
         elif ps.in_head:
@@ -841,15 +981,18 @@ async def _generate_html_impl(
         custom_template = _resolve_loading_template(loading_config["template"], app_package_path)
         if custom_template is not None:
             _validate_loading_template(custom_template)
+    loading_css = _loading_base_css(loading_config, ctx.config.selector)
+    if single_file:
+        loading_css = _escape_style_content(loading_css)
     if custom_template is not None:
         custom_template = _inject_loading_template_attrs(custom_template, loading_config, loading_mode)
         loading_body: list[ElementChildren] = [
-            _HtmlElement("style", {}, _loading_base_css(loading_config, ctx.config.selector)),
+            _HtmlElement("style", {}, loading_css),
             _HtmlElement("div", {"id": "webcompy-loading", "data-wc-template-marker": ""}),
         ]
     else:
         loading_body = [
-            _HtmlElement("style", {}, _loading_base_css(loading_config, ctx.config.selector)),
+            _HtmlElement("style", {}, loading_css),
             _Loadscreen(
                 loading_mode,
                 _loading_structure(loading_config, loading_mode),
@@ -858,10 +1001,8 @@ async def _generate_html_impl(
         ]
 
     pwa_head_links: list[_HtmlElement] = []
-    if pwa_enabled:
+    if pwa_enabled and not single_file:
         pwa_head_links.append(_HtmlElement("link", {"rel": "manifest", "href": f"{base_url}manifest.webmanifest"}))
-
-    index_css_href = _append_asset_version(f"{base_url}_webcompy-ui/index.css", base_url, asset_hashes)
 
     meta_elements: list[_HtmlElement] = [
         _HtmlElement("meta", {"name": "color-scheme", "content": "light dark"}),
@@ -871,14 +1012,29 @@ async def _generate_html_impl(
             _HtmlElement("meta", {"name": "webcompy-resource-version", "content": resource_version}),
         )
 
-    runtime_preload_links = _build_runtime_preload_links(
-        base_url=base_url,
-        runtime_serving=runtime_serving,
-        runtime_prefix=runtime_prefix,
-        wheel_filename=wheel_filename,
-        extra_wheel_filenames=extra_wheel_filenames,
-        runtime_asset_files=runtime_asset_files,
+    head_children: list[ElementChildren] = []
+    if not single_file:
+        head_children.append(_HtmlElement("base", {"href": ctx.config.base_url}))
+    head_children.extend(meta_elements)
+    if single_file:
+        head_children.append(_HtmlElement("style", {"data-webcompy-index-css": "__wc_marker__"}))
+    else:
+        index_css_href = _append_asset_version(f"{base_url}_webcompy-ui/index.css", base_url, asset_hashes)
+        head_children.append(_HtmlElement("link", {"rel": "stylesheet", "href": index_css_href}))
+        runtime_preload_links = _build_runtime_preload_links(
+            base_url=base_url,
+            runtime_serving=runtime_serving,
+            runtime_prefix=runtime_prefix,
+            wheel_filename=wheel_filename,
+            extra_wheel_filenames=extra_wheel_filenames,
+            runtime_asset_files=runtime_asset_files,
+        )
+        head_children.extend(pwa_head_links)
+        head_children.extend(runtime_preload_links)
+    head_children.extend(
+        _load_scripts(scripts_head, base_url=base_url, asset_hashes=asset_hashes, escape_js=single_file)
     )
+    head_children.extend(plugin_head_scripts)
 
     document = _HtmlElement(
         "html",
@@ -886,23 +1042,14 @@ async def _generate_html_impl(
         _HtmlElement(
             "head",
             {},
-            _HtmlElement("base", {"href": ctx.config.base_url}),
-            *meta_elements,
-            _HtmlElement(
-                "link",
-                {"rel": "stylesheet", "href": index_css_href},
-            ),
-            *pwa_head_links,
-            *runtime_preload_links,
-            *_load_scripts(scripts_head, base_url=base_url, asset_hashes=asset_hashes),
-            *plugin_head_scripts,
+            *head_children,
         ),
         _HtmlElement(
             "body",
             body_attrs,
             *loading_body,
             app_root,
-            *_load_scripts(scripts_body, base_url=base_url, asset_hashes=asset_hashes),
+            *_load_scripts(scripts_body, base_url=base_url, asset_hashes=asset_hashes, escape_js=single_file),
             *plugin_body_scripts,
         ),
     )
@@ -921,6 +1068,14 @@ async def _generate_html_impl(
         await scheduler.await_pending()
 
     html_output = "<!doctype html>" + dom_port.render_html(dummy_root.childNodes[0])
+
+    if single_file:
+        assert _INLINE_INDEX_CSS_MARKER in html_output
+        html_output = html_output.replace(
+            _INLINE_INDEX_CSS_MARKER,
+            f"<style data-webcompy-index-css>{_inline_framework_index_css()}</style>",
+            1,
+        )
 
     if custom_template is not None:
         if _LOADING_TEMPLATE_MARKER not in html_output:

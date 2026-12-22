@@ -525,6 +525,13 @@ def prebuild_app(
 
     """
     target_dir = _resolve_output_dir(build_config.app_package_path, build_config.prebuild_dir, output_dir)
+    if build_config.single_file:
+        print(
+            "Warning: single_file=True applies only to 'webcompy generate'; "
+            "ignoring single_file and continuing in standard prebuild mode.",
+            file=sys.stderr,
+            flush=True,
+        )
     resolved_emit_path = (
         _validate_emit_python_path(emit_python_path, build_config.app_package_path)
         if emit_python_path is not None

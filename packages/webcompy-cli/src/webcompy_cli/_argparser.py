@@ -114,6 +114,13 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
         type=str,
         help="dist dir",
     )
+    parser_generate.add_argument(
+        "--single-file",
+        action="store_true",
+        default=None,
+        dest="single_file",
+        help="emit a self-contained single index.html with inline assets",
+    )
     _add_shared_build_args(parser_generate)
     parser_generate.set_defaults(__command_getter__=_command(subcommand_name))
 

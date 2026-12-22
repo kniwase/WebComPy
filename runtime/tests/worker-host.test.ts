@@ -518,4 +518,178 @@ describe("WorkerHost", () => {
     fakeChannel.port1.emit({ type: "__webcompy_ready__" });
     await spawnPromise;
   });
+
+  it("launches Blob Worker when inline_entry_code is set and revokes Blob URL on terminate", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:single-file-worker-1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+        entries: {
+          calc: {
+            role: "compute",
+            script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+          },
+        },
+      },
+      workerFactory,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "calc" });
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const blobArg = createObjectURL.mock.calls[0]?.[0];
+    expect(blobArg).toBeInstanceOf(Blob);
+    expect(workerFactory).toHaveBeenCalledWith("blob:single-file-worker-1", { type: "module" });
+
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await spawnPromise;
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    handle.terminate();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:single-file-worker-1");
+    handle.terminate();
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+  });
+
+  it("never creates Blob URLs when default_entry_url is configured", async () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL");
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          calc: { role: "compute", script_url: "/_webcompy-worker/calc.py" },
+        },
+      },
+      workerFactory,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "calc" });
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await spawnPromise;
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(workerFactory).toHaveBeenCalledWith("/_webcompy-runtime/worker-entry.js", {
+      type: "module",
+    });
+    handle.terminate();
+    createObjectURL.mockRestore();
+  });
+
+  it("does not allocate a Blob URL when spawn validation fails before worker creation", async () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL");
+    const workerFactory = vi.fn();
+
+    try {
+      const hostWithoutPyodide = new WorkerHost({
+        workersManifest: {
+          inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+          entries: {
+            calc: {
+              role: "compute",
+              script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+            },
+          },
+        },
+        workerFactory,
+      });
+
+      await expect(hostWithoutPyodide.spawn({ name: "unknown" })).rejects.toThrow(
+        /requires either script_url or entrypoint/,
+      );
+      await expect(hostWithoutPyodide.spawn({ name: "calc" })).rejects.toThrow(
+        /No Pyodide configuration available/,
+      );
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(workerFactory).not.toHaveBeenCalled();
+    } finally {
+      createObjectURL.mockRestore();
+    }
+  });
+
+  it("revokes Blob URL if workerFactory throws synchronously", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:single-file-worker-sync-err");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    try {
+      const host = new WorkerHost({
+        defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+        workersManifest: {
+          inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+          entries: {
+            calc: {
+              role: "compute",
+              script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+            },
+          },
+        },
+        workerFactory: () => {
+          throw new Error("workerFactory boom");
+        },
+      });
+
+      await expect(host.spawn({ name: "calc" })).rejects.toThrow("workerFactory boom");
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:single-file-worker-sync-err");
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
+
+  it("revokes Blob URL and terminates worker if channelFactory throws synchronously", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:single-file-worker-chan-err");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const fakeWorker = createFakeWorker();
+
+    try {
+      const host = new WorkerHost({
+        defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+        workersManifest: {
+          inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+          entries: {
+            calc: {
+              role: "compute",
+              script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+            },
+          },
+        },
+        workerFactory: () => fakeWorker.worker,
+        channelFactory: () => {
+          throw new Error("channelFactory boom");
+        },
+      });
+
+      await expect(host.spawn({ name: "calc" })).rejects.toThrow("channelFactory boom");
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:single-file-worker-chan-err");
+      expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
 });

@@ -13,9 +13,55 @@ function dirname(filePath: string): string {
   return normalized.slice(0, idx);
 }
 
-function isZipSource(source: string): boolean {
+function hasZipMagicBytes(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 4) return false;
+  const bytes = new Uint8Array(buffer, 0, 4);
+  return (
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
+  );
+}
+
+function isZipSource(source: string, buffer?: ArrayBuffer): boolean {
+  if (source.startsWith("inline:")) {
+    const rest = source.slice("inline:".length);
+    const semiIdx = rest.indexOf(";base64,");
+    const meta = (semiIdx >= 0 ? rest.slice(0, semiIdx) : (rest.split(",", 1)[0] ?? ""))
+      .trim()
+      .toLowerCase();
+    if (meta.endsWith(".zip") || meta.endsWith(".whl")) {
+      return true;
+    }
+    if (buffer !== undefined && hasZipMagicBytes(buffer)) {
+      return true;
+    }
+    return false;
+  }
   const clean = (source.split(/[?#]/, 1)[0] ?? source).toLowerCase();
   return clean.endsWith(".zip") || clean.endsWith(".whl");
+}
+
+export function decodeInlineAsset(source: string): ArrayBuffer {
+  if (!source.startsWith("inline:")) {
+    throw new Error(`Invalid inline asset URI: '${source}'`);
+  }
+  const rest = source.slice("inline:".length);
+  const marker = ";base64,";
+  const markerIdx = rest.indexOf(marker);
+  let base64Payload: string;
+  if (markerIdx >= 0) {
+    base64Payload = rest.slice(markerIdx + marker.length);
+  } else {
+    const commaIdx = rest.indexOf(",");
+    base64Payload = commaIdx >= 0 ? rest.slice(commaIdx + 1) : rest;
+  }
+  const binary = atob(base64Payload.trim());
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
 }
 
 function normalizeExtractDir(dest: string): string {
@@ -40,6 +86,9 @@ export async function loadAsset(
     if (resolver) {
       return resolver(source);
     }
+  }
+  if (scheme === "inline") {
+    return decodeInlineAsset(source);
   }
   const response = await fetch(source);
   if (!response.ok) {
@@ -137,7 +186,7 @@ export async function loadPyodideRuntime(
   ]);
 
   for (const file of fetchedFiles) {
-    if (isZipSource(file.source)) {
+    if (isZipSource(file.source, file.buffer)) {
       pyodide.unpackArchive(file.buffer, "zip", {
         extractDir: normalizeExtractDir(file.dest),
       });

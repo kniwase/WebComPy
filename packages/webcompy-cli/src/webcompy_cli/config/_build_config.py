@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import Literal
+from typing import Any, Literal
 
 from webcompy_cli.config._pwa_config import PWAConfig
 from webcompy_cli.config._server_config import LockfileSyncConfig, WebComPyServerConfig
@@ -88,6 +88,8 @@ class WebComPyBuildConfig:
         runtime_serving: How the PyScript/Pyodide runtime is served, or
             ``None`` to resolve from ``standalone``.
         standalone: Whether to serve all assets locally.
+        single_file: Whether ``webcompy generate`` emits a self-contained
+            single ``index.html`` with inline assets.
         wheel_mode: Wheel bundling mode.
         resource_transfer: How resource files are transferred to the
             browser.
@@ -129,6 +131,8 @@ class WebComPyBuildConfig:
         wasm_serving: How WASM packages are served.
         runtime_serving: How the PyScript/Pyodide runtime is served.
         standalone: Whether to serve all assets locally.
+        single_file: Whether ``webcompy generate`` emits a self-contained
+            single ``index.html`` with inline assets.
         wheel_mode: Wheel bundling mode.
         resource_transfer: How resource files are transferred.
         dist: Output directory for the static site.
@@ -157,6 +161,7 @@ class WebComPyBuildConfig:
     wasm_serving: Literal["cdn", "local"] | None = None
     runtime_serving: Literal["cdn", "local"] | None = None
     standalone: bool = False
+    single_file: bool = False
     wheel_mode: Literal["bundled", "split"] = "bundled"
     resource_transfer: Literal["used", "all-text"] = "used"
     dist: str = "dist"
@@ -210,6 +215,59 @@ class WebComPyBuildConfig:
             self.runtime_serving if self.runtime_serving is not None else _UNSET
         )
         self.resolve_standalone()
+        self.validate_single_file()
+
+    def validate_single_file(self) -> None:
+        """Validate ``single_file`` against mutually exclusive build options.
+
+        Raises:
+            WebComPyException: If ``single_file`` is not a boolean, or if
+                ``single_file=True`` is combined with ``standalone=True``,
+                resolved ``wasm_serving="local"``, resolved
+                ``runtime_serving="local"``, ``pwa.enabled=True``, or a
+                configured ``"history"`` router.
+
+        """
+        if not isinstance(self.single_file, bool):
+            from webcompy.exception import WebComPyException
+
+            raise WebComPyException(f"Invalid single_file: expected bool, got {type(self.single_file).__name__}")
+        if not self.single_file:
+            return
+        self._validate_single_file_constraints()
+
+    def _validate_single_file_constraints(self, *, app: Any | None = None) -> None:
+        from webcompy.exception import WebComPyException
+
+        if self.standalone:
+            raise WebComPyException(
+                "Cannot enable single_file=True with standalone=True: "
+                "single_file requires CDN Pyodide and cannot bundle local standalone assets."
+            )
+        if self.wasm_serving == "local":
+            raise WebComPyException(
+                "Cannot enable single_file=True with wasm_serving='local': "
+                "single_file requires CDN Pyodide WASM packages."
+            )
+        if self.runtime_serving == "local":
+            raise WebComPyException(
+                "Cannot enable single_file=True with runtime_serving='local': single_file requires CDN Pyodide runtime."
+            )
+        if self.pwa.enabled:
+            raise WebComPyException(
+                "Cannot enable single_file=True with pwa.enabled=True: "
+                "PWA manifest and service worker files are incompatible with single-file HTML output."
+            )
+        target_app = self.app if app is None else app
+        if (
+            target_app is not None
+            and getattr(target_app, "router", None) is not None
+            and getattr(target_app, "router_mode", None) != "hash"
+        ):
+            raise WebComPyException(
+                "Cannot enable single_file=True with router_mode='history': "
+                "single_file requires router=None or router_mode='hash'."
+            )
 
     def resolve_standalone(self):
         """Resolve implicit serving modes from the ``standalone`` flag."""

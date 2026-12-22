@@ -1575,6 +1575,9 @@ class FakeStoragePort(StoragePort):
             quota/privacy mode failures without writing.
         fail_on_remove: When ``True``, ``remove_item`` logs a warning without
             removing.
+        storage_unavailable: When ``True``, simulates restricted Web Storage
+            (e.g., ``file://`` / ``null`` origin) where reads return ``None``
+            and writes/subscriptions are non-fatal no-ops.
 
     Attributes:
         local: Mutable dictionary storing ``"local"`` area entries.
@@ -1582,6 +1585,7 @@ class FakeStoragePort(StoragePort):
         set_calls: Recorded ``(area, key, value)`` write attempts.
         remove_calls: Recorded ``(area, key)`` removal attempts.
         noop: Always ``False`` unless explicitly overridden for testing.
+        storage_unavailable: Whether storage access is marked unavailable.
 
     """
 
@@ -1593,8 +1597,10 @@ class FakeStoragePort(StoragePort):
         fail_on_read: bool = False,
         fail_on_write: bool = False,
         fail_on_remove: bool = False,
+        storage_unavailable: bool = False,
     ) -> None:
         self.noop: bool = False
+        self.storage_unavailable: bool = storage_unavailable
         self.local: dict[str, str] = dict(local_initial or {})
         self.session: dict[str, str] = dict(session_initial or {})
         self.set_calls: list[tuple[StorageArea, str, str]] = []
@@ -1618,7 +1624,7 @@ class FakeStoragePort(StoragePort):
             Stored string, or ``None`` when absent.
 
         """
-        if self.fail_on_read:
+        if self.storage_unavailable or self.fail_on_read:
             return None
         return self._area_dict(area).get(key)
 
@@ -1631,6 +1637,8 @@ class FakeStoragePort(StoragePort):
             value: String payload to persist.
 
         """
+        if self.storage_unavailable:
+            return
         if self.fail_on_write:
             _logger.warning("webcompy storage: failed to write key %r", key)
             return
@@ -1645,6 +1653,8 @@ class FakeStoragePort(StoragePort):
             key: Storage key name.
 
         """
+        if self.storage_unavailable:
+            return
         if self.fail_on_remove:
             _logger.warning("webcompy storage: failed to remove key %r", key)
             return
@@ -1666,6 +1676,8 @@ class FakeStoragePort(StoragePort):
             Idempotent unsubscribe callable.
 
         """
+        if self.storage_unavailable:
+            return lambda: None
         self._subscribers.setdefault(key, []).append(callback)
         active = True
 

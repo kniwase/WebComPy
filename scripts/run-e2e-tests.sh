@@ -57,6 +57,7 @@ declare -A E2E_GROUPS=(
   ["pwa"]="e2e/core/test_pwa.py"
   ["prebuild"]="e2e/core/test_prebuild.py"
   ["web-workers"]="e2e/core/test_web_workers.py"
+  ["single-file"]="e2e/core/test_single_file.py"
   ["data-layer"]="e2e/core/test_data_layer_dual_mode.py"
 )
 

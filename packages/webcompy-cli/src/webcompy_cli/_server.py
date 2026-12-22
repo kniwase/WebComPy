@@ -101,6 +101,7 @@ def create_asgi_app(
     mode: Literal["prod", "dev"] = "prod",
     prebuilt_dir: str | Path | None = None,
     serve_assets: bool = True,
+    single_file: bool = False,
 ) -> _ServingApp:
     """Create the ASGI application for serving the WebComPy app.
 
@@ -124,15 +125,29 @@ def create_asgi_app(
             when runtime static-route overrides are needed).
         serve_assets: Whether asset and prebuilt static routes should be
             served by the ASGI application.
+        single_file: Whether generated HTML embeds inline JS, CSS, manifest,
+            and Base64 archives for single-file distribution.
 
     Returns:
         A ``_ServingApp`` wrapping the ASGI app and its serving metadata.
 
     Raises:
         WebComPyException: If ``prebuilt_dir`` is combined with ``mode="dev"``,
-            or if manifest/mount/route validation fails.
+            if ``single_file=True`` is combined with ``prebuilt_dir``,
+            ``mode="dev"``, or incompatible ``build_config``/router options, or
+            if manifest/mount/route validation fails.
 
     """
+    if not isinstance(single_file, bool):
+        raise WebComPyException(f"Invalid single_file: expected bool, got {type(single_file).__name__}")
+    if single_file:
+        if mode == "dev":
+            raise WebComPyException("Cannot use single_file=True with mode='dev'; single_file requires mode='prod'.")
+        if prebuilt_dir is not None:
+            raise WebComPyException(
+                "Cannot use single_file=True with prebuilt_dir; prebuilt artifacts require standard serving."
+            )
+        build_config._validate_single_file_constraints(app=app)
     server_plugins = _resolve_server_plugins(build_config.server.plugins)
     if prebuilt_dir is not None:
         if mode == "dev":
@@ -403,6 +418,9 @@ def create_asgi_app(
         worker_packages=artifacts.worker_packages,
         worker_dep_archives=artifacts.worker_dep_archives,
         worker_lockfile_url=artifacts.worker_lockfile_url,
+        single_file=single_file,
+        app_package_files=artifacts.app_package_files if single_file else None,
+        worker_script_files=artifacts.worker_script_files if single_file else None,
     )
 
     # Mutable cache for hash-mode pre-rendered HTML
@@ -508,7 +526,11 @@ def _apply_cli_overrides(build_config: WebComPyBuildConfig, args: dict[str, Any]
     wheel_mode = args.get("wheel_mode")
     if wheel_mode is not None:
         build_config.wheel_mode = wheel_mode
+    single_file = args.get("single_file")
+    if single_file is not None:
+        build_config.single_file = single_file
     build_config.resolve_standalone()
+    build_config.validate_single_file()
 
 
 def _create_dev_asgi_app() -> ASGIApp:
@@ -588,6 +610,13 @@ def run_server(app: WebComPyApp | None = None):
 
     prebuilt_arg = args.get("prebuilt")
     if prebuilt_arg is not None:
+        if build_config.single_file:
+            print(
+                "Warning: single_file=True applies only to 'webcompy generate'; "
+                "ignoring single_file and continuing in standard server mode.",
+                file=sys.stderr,
+                flush=True,
+            )
         incompatible: list[tuple[str, bool]] = [
             ("--dev", bool(args.get("dev"))),
             ("--serve-all-deps / --no-serve-all-deps", args.get("serve_all_deps") is not None),
@@ -623,6 +652,13 @@ def run_server(app: WebComPyApp | None = None):
         uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
     else:
         _apply_cli_overrides(build_config, args)
+        if build_config.single_file:
+            print(
+                "Warning: single_file=True applies only to 'webcompy generate'; "
+                "ignoring single_file and continuing in standard server mode.",
+                file=sys.stderr,
+                flush=True,
+            )
 
         port = args.get("port") or build_config.server.port
         assert app is not None

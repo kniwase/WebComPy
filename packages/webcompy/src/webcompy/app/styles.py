@@ -245,7 +245,7 @@ def _read_pre_paint_storage_value(spec: PrePaintStyle) -> str | None:
     storage_port = inject(STORAGE_PORT_KEY, default=None)
     raw_str: str | None = None
     if storage_port is not None:
-        if storage_port.noop:
+        if storage_port.noop or storage_port.storage_unavailable:
             return None
         try:
             raw_str = storage_port.get_item(area, spec.key)
@@ -303,7 +303,7 @@ def _write_pre_paint_storage_value(
     area: StorageArea = "local" if spec.storage == "local_storage" else "session"
     s_port = storage_port if storage_port is not None else inject(STORAGE_PORT_KEY, default=None)
     if s_port is not None:
-        if s_port.noop:
+        if s_port.noop or s_port.storage_unavailable:
             return
         try:
             s_port.set_item(area, spec.key, json.dumps(value))

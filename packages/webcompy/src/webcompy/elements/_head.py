@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -32,6 +33,18 @@ def _first_component_style_index(head_el: DOMNode) -> int:
         if attr is not None or attr_rx is not None:
             return i
     return -1
+
+
+_CLOSING_STYLE_RE = re.compile(r"</(style)", re.IGNORECASE)
+_CLOSING_SCRIPT_RE = re.compile(r"</(script)", re.IGNORECASE)
+
+
+def _escape_style_text(css: str) -> str:
+    return _CLOSING_STYLE_RE.sub(lambda m: f"<\\/{m.group(1)}", css)
+
+
+def _escape_script_text(script: str) -> str:
+    return _CLOSING_SCRIPT_RE.sub(lambda m: f"<\\/{m.group(1)}", script)
 
 
 def _resolve_content(content: str | Computed[str]) -> str:
@@ -513,7 +526,7 @@ class HeadElement(ElementWithChildren):
             binding = self._pre_paint_bindings.get(idx)
             if binding is not None:
                 el.setAttribute("data-webcompy-ssr-variant", binding[1])
-            el.textContent = _resolve_content(content)
+            el.textContent = _escape_style_text(_resolve_content(content))
             parts.append(port.render_html(el))
 
         if self._pre_paint_bindings:
@@ -535,7 +548,7 @@ class HeadElement(ElementWithChildren):
             for k, v in final_attrs.items():
                 el.setAttribute(k, v)
             if script is not None:
-                el.textContent = script
+                el.textContent = _escape_script_text(script)
             parts.append(port.render_html(el))
 
         if extra_pre_paint_html:
@@ -577,7 +590,7 @@ class HeadElement(ElementWithChildren):
             if css:
                 el = port.create_element("style")
                 el.setAttribute("data-webcompy-cid", cid)
-                el.textContent = css
+                el.textContent = _escape_style_text(css)
                 parts.append(port.render_html(el))
 
             for idx, rx_style in enumerate(getattr(gen, "_reactive_styles", [])):
@@ -586,7 +599,7 @@ class HeadElement(ElementWithChildren):
                 attr_value = f"{cid}-{idx}"
                 el = port.create_element("style")
                 el.setAttribute("data-webcompy-cid-rx", attr_value)
-                el.textContent = rx_style.render_css(cid)
+                el.textContent = _escape_style_text(rx_style.render_css(cid))
                 parts.append(port.render_html(el))
 
         return "\n".join(parts)

@@ -395,6 +395,8 @@ jobs:
             files: e2e/core/test_prebuild.py
           - name: web-workers
             files: e2e/core/test_web_workers.py
+          - name: single-file
+            files: e2e/core/test_single_file.py
           - name: data-layer
             files: e2e/core/test_data_layer_dual_mode.py
         serving_mode: [prod, static]
