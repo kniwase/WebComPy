@@ -6,228 +6,277 @@ Demos run in isolated iframe PyScript contexts with independent dependencies, lo
 
 ## Requirements
 
-### Requirement: Demos SHALL run in isolated iframe contexts
-Each demo SHALL execute in its own `<iframe>` element with an independent PyScript runtime context. The parent (nav shell) page SHALL NOT load numpy or matplotlib as global dependencies. Each iframe SHALL declare only the packages required by that specific demo.
+### Requirement: Demos SHALL run in isolated iframe contexts [REQ-DEMOISO-001]
 
-#### Scenario: Nav shell loads without heavy dependencies
-- **WHEN** a user visits the docs_app home page
-- **THEN** the PyScript config SHALL NOT include numpy or matplotlib in its packages list
-- **AND** the nav shell SHALL render without waiting for numpy or matplotlib to download
+- **Boundary**: `end-user`
 
-#### Scenario: Lightweight demo iframe starts fast
-- **WHEN** a user navigates to `/sample/helloworld`
-- **THEN** the page SHALL render an iframe whose `src` points to `/_demos/standard.html?app=helloworld`
-- **AND** the iframe SHALL only load the WebComPy framework wheel as a Pyodide package
+Each demo SHALL run in its own iframe with an independent Direct Pyodide context. The parent docs shell SHALL load only the framework archive, never `numpy` or `matplotlib`; each iframe SHALL declare only the extra packages its demo needs.
 
-#### Scenario: Heavy demo iframe loads additional packages from CDN
-- **WHEN** a user navigates to `/sample/matplotlib`
-- **THEN** the iframe SHALL include `"numpy"` and `"matplotlib"` CDN package names in its PyScript packages list
-- **AND** these SHALL be loaded from CDN while the WebComPy framework wheel is loaded from local origin
+#### Scenario: [EndUser] Nav shell loads without heavy dependencies
 
-### Requirement: Demo app code SHALL be loaded via src attribute
+- **WHEN** a user visits the documentation home page
+- **THEN** the parent configuration SHALL NOT list `numpy` or `matplotlib` as packages
+- **AND** the nav shell SHALL render without waiting for either package to download
 
-The `<script type="py">` SHALL have its `src` attribute set to `/_demos/{app}/app.py`. Demo application source files SHALL NOT be loaded via `files` mappings or inline Python code.
+#### Scenario: [EndUser] Lightweight demo iframe loads framework only
 
-#### Scenario: app.py is loaded directly by PyScript
-- **WHEN** the iframe's PyScript initializes
-- **THEN** it SHALL fetch and execute `/_demos/{app}/app.py` via the `src` attribute
-- **AND** `app.py` SHALL construct `WebComPyApp(root_component=...)` and call `app.run()` at module level
-- **AND** the component SHALL render inside the iframe's `#webcompy-app` div
+- **WHEN** a user opens the `helloworld` demo page
+- **THEN** the page SHALL render an iframe with `src` set to `/_demos/standard.html?app=helloworld`
+- **AND** the iframe SHALL load only the framework archive as its package
 
-### Requirement: No files config in iframe
+#### Scenario: [EndUser] Heavy demo iframe loads extra packages
 
-The iframe's PyScript `files` config SHALL NOT map demo application source files or demo data files (such as JSON fixtures); data file access SHALL use absolute HTTP URLs such as `HttpClient.get("/_demos/fetch_sample/sample.json")`. Only the inherited framework `.zip` archive (`{ [fwArchive]: "./*" }`) MAY appear in `files`, except `local_sqlite_analytics`, which MAY additionally map `webcompy_data.zip` (`"./*"`) and shared worker modules (`__init__.py`, `contracts.py`, `compute_tasks.py`).
+- **WHEN** a user opens the `matplotlib_sample` demo page
+- **THEN** the iframe packages SHALL include `numpy` and `matplotlib`
+- **AND** the framework archive SHALL load from the local origin while the extra packages resolve from the CDN
 
-#### Scenario: Data files are accessed via absolute HTTP URLs
-- **WHEN** the fetch sample demo runs
-- **THEN** it SHALL use `HttpClient.get("/_demos/fetch_sample/sample.json")`
-- **AND** SHALL NOT rely on PyScript's `files` virtual filesystem mapping for demo data files
+### Requirement: Demo app code SHALL be loaded via src attribute [REQ-DEMOISO-002]
 
-#### Scenario: Local SQLite Analytics maps webcompy_data.zip and shared worker modules
+- **Boundary**: `contract`
+
+Demo entry code SHALL enter the iframe through the manifest `files` mapping from `/_demos/{app}/app.py` to the entry module executed at boot. Demo source SHALL NOT be inlined as page strings.
+
+#### Scenario: [Contract] Entry module boots the demo app
+
+- **WHEN** the iframe runtime initializes for `helloworld`
+- **THEN** the manifest `files` SHALL map `/_demos/helloworld/app.py` to the entry module
+- **AND** the entry module SHALL construct `WebComPyApp` and call `app.run()` at module level
+- **AND** the component SHALL render inside `#webcompy-app`
+
+### Requirement: No files config in iframe [REQ-DEMOISO-003]
+
+- **Boundary**: `contract`
+
+The manifest `files` mapping SHALL contain only the demo entry file, the inherited framework archive, and declared shared modules. Demo data files SHALL NOT be mapped; data access SHALL use absolute HTTP URLs.
+
+#### Scenario: [Contract] Data files are accessed over HTTP
+
+- **WHEN** the `fetch_sample` demo runs
+- **THEN** it SHALL request `/_demos/fetch_sample/sample.json` with `HttpClient.get`
+- **AND** it SHALL NOT rely on a `files` mapping for demo data files
+
+#### Scenario: [Contract] SQLite analytics maps archive and shared modules
+
 - **WHEN** `standard.html?app=local_sqlite_analytics` initializes
-- **THEN** `config.files` SHALL include `/_demos/local_sqlite_analytics/webcompy_data.zip` (`"./*"`) alongside the shared worker modules (`__init__.py`, `contracts.py`, `compute_tasks.py`) without mapping `app.py`
+- **THEN** `files` SHALL include `/_demos/local_sqlite_analytics/webcompy_data.zip` mapped to `./`
+- **AND** `files` SHALL include the shared modules `contracts.py` and `compute_tasks.py`
 
-### Requirement: Demo source code SHALL be fetched for display
-The demo source code SHALL be fetched from `demo_path` via `HttpClient.get` at runtime for the SyntaxHighlighting code display. No source code strings SHALL be embedded in page components.
+### Requirement: Demo source code SHALL be fetched for display [REQ-DEMOISO-004]
 
-#### Scenario: Source code is displayed alongside iframe
-- **WHEN** a user visits `/sample/helloworld`
+- **Boundary**: `end-user`
+
+The demo page SHALL fetch display source from the demo `app.py` URL at runtime and render it in a syntax-highlighted code block. Page components SHALL NOT embed demo source literals.
+
+#### Scenario: [EndUser] Source is displayed beside the iframe
+
+- **WHEN** a user visits the `helloworld` example page
 - **THEN** the page SHALL contain an iframe with `src="/_demos/standard.html?app=helloworld"`
-- **AND** the page SHALL contain a syntax-highlighted code block showing the source fetched from `/_demos/helloworld/app.py`
-- **AND** the page component SHALL NOT contain any source code string literal
+- **AND** the code block SHALL show source fetched from `/_demos/helloworld/app.py`
+- **AND** the page component SHALL NOT contain any demo source string literal
 
-### Requirement: IFrame assets SHALL be shared via browser cache
-All iframe assets SHALL be served from identical versioned URLs as the parent page. The browser cache SHALL serve iframe requests from cache after the parent page has loaded them.
+### Requirement: IFrame assets SHALL be shared via browser cache [REQ-DEMOISO-005]
 
-#### Scenario: Framework wheel is cached for iframe use
-- **WHEN** the parent page loads the WebComPy framework wheel
-- **AND** an iframe requests the same URL
-- **THEN** the browser SHALL serve the wheel from cache without a network request
+- **Boundary**: `contract`
 
-#### Scenario: PyScript core.js is cached for iframe use
-- **WHEN** the parent page loads `core.js` from `/_webcompy-assets/{PYSCRIPT_VERSION}/core.js`
-- **AND** an iframe requests the identical inherited `core.js` URL
-- **THEN** the browser SHALL serve `core.js` from cache without a network request
+Iframe assets SHALL use identical versioned URLs as the parent page so the browser cache serves repeat iframe requests without network fetches.
 
-### Requirement: Lightweight demos SHALL use local Pyodide; heavy demos SHALL use CDN Pyodide
-Demo iframes with no extra packages SHALL inherit `interpreter` and `lockFileURL` from the parent document pointing to locally-served versioned Pyodide assets, enabling browser cache sharing with the parent page. Demos with extra packages (numpy, matplotlib) SHALL omit `interpreter` and `lockFileURL`, causing PyScript to use CDN Pyodide where bare package names resolve correctly.
+#### Scenario: [Contract] Framework archive is served from cache
 
-#### Scenario: Lightweight demo uses local Pyodide
-- **WHEN** `standard.html?app=helloworld` loads under a parent page served with `runtime_serving="local"`
-- **THEN** the config SHALL include `interpreter: "/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide.mjs"`
-- **AND** the config SHALL include `lockFileURL: "/_webcompy-assets/{PYSCRIPT_VERSION}/pyodide/pyodide-lock.json"`
-- **AND** Pyodide SHALL initialize from the same origin, using browser cache
+- **WHEN** the parent page loads the framework archive
+- **AND** an iframe requests the identical archive URL
+- **THEN** the browser SHALL serve the archive from cache without a network request
 
-#### Scenario: Heavy demo uses CDN Pyodide
-- **WHEN** `standard.html?app=matplotlib_sample` loads
-- **THEN** the config SHALL NOT include `interpreter` or `lockFileURL`
-- **AND** PyScript SHALL use default CDN Pyodide
-- **AND** bare package names `"numpy"` and `"matplotlib"` SHALL resolve from the CDN
+#### Scenario: [Contract] Runtime module script is served from cache
 
-### Requirement: Demo iframes SHALL display a loading screen during Pyodide initialization
-Each demo iframe SHALL display a loading screen overlay immediately when the iframe loads, before Pyodide initializes. The demo loading screen SHALL visually match the framework's refined default `overlay` presentation (compact spinner on a lightly translucent backdrop) while keeping the `#webcompy-loading` element contract. The loading screen SHALL be automatically removed by the framework when `AppDocumentRoot._render()` completes its first render.
+- **WHEN** the parent page loads the versioned runtime module script
+- **AND** an iframe requests the identical inherited URL
+- **THEN** the browser SHALL serve the script from cache without a network request
 
-#### Scenario: Loading screen appears before Pyodide starts
-- **WHEN** an iframe loads `standard.html`
-- **THEN** a `<div id="webcompy-loading">` SHALL be present in the static HTML
-- **AND** the loading overlay SHALL be visible immediately without waiting for JavaScript
+### Requirement: Lightweight demos SHALL use local Pyodide; heavy demos SHALL use CDN Pyodide [REQ-DEMOISO-006]
 
-#### Scenario: Loading screen is removed after demo renders
-- **WHEN** the demo's `WebComPyApp` completes `app.run()`
-- **THEN** the framework's `_render()` method SHALL remove `#webcompy-loading` from the DOM
+- **Boundary**: `contract`
+
+Lightweight demos with no extra packages SHALL inherit the parent `index_url` and `lockfile_url` for locally served versioned Pyodide assets. Demos with extra packages SHALL use the CDN Pyodide index so bare package names resolve.
+
+#### Scenario: [Contract] Lightweight demo inherits local index
+
+- **WHEN** `helloworld` loads under a parent page with local runtime serving
+- **THEN** `index_url` SHALL point to the local `/_webcompy-assets/{version}/` Pyodide directory
+- **AND** `lockfile_url` SHALL point to the local lockfile under the same versioned prefix
+- **AND** Pyodide SHALL initialize from the same origin
+
+#### Scenario: [Contract] Heavy demo uses CDN index
+
+- **WHEN** `matplotlib_sample` loads
+- **THEN** `index_url` SHALL point to the CDN Pyodide index
+- **AND** the bare package names `numpy` and `matplotlib` SHALL resolve from the CDN
+
+### Requirement: Demo iframes SHALL display a loading screen during Pyodide initialization [REQ-DEMOISO-007]
+
+- **Boundary**: `end-user`
+
+Each demo iframe SHALL show a loading overlay in static HTML before Pyodide starts, using a spinner on a translucent backdrop. The host runtime SHALL remove `#webcompy-loading` after the first demo render completes.
+
+#### Scenario: [EndUser] Loading screen appears before Pyodide starts
+
+- **WHEN** an iframe loads the demo shell
+- **THEN** a `div` with id `webcompy-loading` SHALL be present in the static HTML
+- **AND** the overlay SHALL be visible immediately without waiting for JavaScript
+
+#### Scenario: [EndUser] Loading screen is removed after the demo renders
+
+- **WHEN** the demo app completes `app.run()` and its first render
+- **THEN** the host runtime SHALL remove `#webcompy-loading` from the DOM
 - **AND** the demo app content SHALL become visible
 
-### Requirement: Demo pages SHALL use same content width as home page
-Each demo page component SHALL wrap its content in a `<div class="container">` so that wide screens see the same constrained content width as the home page. Bootstrap's `.container` provides responsive `max-width` breakpoints.
+### Requirement: Demo pages SHALL render inside the shared documents layout column [REQ-DEMOISO-008]
 
-#### Scenario: Demo page content matches home page width
-- **WHEN** a user views a demo page on a wide screen
-- **THEN** the demo page content SHALL have responsive `max-width` from Bootstrap `.container`
-- **AND** the content width SHALL match the home page content width
+- **Boundary**: `end-user`
 
-### Requirement: Demo iframes SHALL load framework design tokens and synchronize with parent theme changes
+Each demo or example page SHALL render as a child of the documents route inside the shared documents layout content column. The standalone home page SHALL use its own narrower page column. Demo and home content widths SHALL NOT be required to match.
 
-The `docs_app/static/_demos/standard.html` shell SHALL load the framework design tokens/base stylesheet (`/_webcompy-ui/index.css`) and mirror the active theme from its same-origin parent document (reading the parent `<style data-webcompy-dynamic>` rule on startup and watching parent style updates via `MutationObserver`, with `webcompy-theme` cookie fallback when opened directly). Both the `#webcompy-loading` screen and the mounted demo app SHALL react immediately when the user toggles the parent site's theme between light, dark, and system modes.
+#### Scenario: [EndUser] Demo content sits in the documents layout column
 
-#### Scenario: Live parent theme toggle updates mounted demo iframe
+- **WHEN** a user views a demo or example page
+- **THEN** the demo content SHALL be inside the shared documents layout main column
+- **AND** the home page content SHALL be inside its separate narrower home column
 
-- **WHEN** a user views any docs page with an embedded `/_demos/standard.html?app=...` iframe and toggles the site theme from light to dark (or dark to light)
-- **THEN** the iframe's `<style data-webcompy-dynamic>` rule SHALL update automatically to match the parent document without reloading the iframe
-- **AND** background, text, border, and form-control colors inside the iframe SHALL switch cleanly to the newly selected theme
+### Requirement: Demo iframes SHALL load framework design tokens and synchronize with parent theme changes [REQ-DEMOISO-009]
 
-#### Scenario: Opening standard.html standalone falls back cleanly
+- **Boundary**: `end-user`
 
-- **WHEN** `standard.html?app=helloworld` is opened without a same-origin parent frame
-- **THEN** it SHALL still initialize using `/_webcompy-ui/index.css` and `webcompy-theme` / OS preference without raising JavaScript errors
+The demo shell SHALL load `/_webcompy-ui/index.css` and mirror the parent theme from `style[data-webcompy-dynamic]` at startup and on parent style changes. Without a parent frame it SHALL fall back to the `webcompy-theme` cookie and OS preference.
 
-### Requirement: Demo apps SHALL honor design tokens and fix cross-component scoped styling boundaries
+#### Scenario: [EndUser] Live parent theme toggle updates the mounted demo
 
-All demo apps under `docs_app/static/_demos/` SHALL derive surface, text, border, and accent colors from theme CSS variables (or define explicit light/dark-safe tokens matching WCAG 2.1 AA contrast `>= 4.5:1`) and SHALL NOT pass parent-only `scoped_style` classes across component `webcompy-cid` boundaries where child components or slotted subtrees would remain unstyled. Furthermore, the `routing` demo SHALL display a non-empty root path (`"/"`) on initial load and style its child route panels cleanly.
+- **WHEN** a user toggles the site theme between light and dark on a page with an embedded demo iframe
+- **THEN** the iframe dynamic style SHALL update to match the parent without reloading the iframe
+- **AND** background, text, border, and form-control colors SHALL switch to the selected theme
 
-#### Scenario: Interactive demos remain legible in dark and OS-inverted themes
+#### Scenario: [EndUser] Standalone shell uses cookie fallback
 
-- **WHEN** `fetch_sample`, `transition`, `storage_sync`, `todo`, `teleport`, `matplotlib_sample`, `ui_form_controls`, `rpc_middleware_mock`, `fetch_middleware_mock`, `i18n_playground`, `web_workers`, and `todo_tutorial/step1..step6` render inside an iframe under both light and dark modes (across OS light and OS dark preferences)
-- **THEN** all readable text, status badges, buttons, inputs, modals, and dropdowns SHALL maintain at least 4.5:1 foreground-to-background contrast
+- **WHEN** the shell is opened without a same-origin parent frame
+- **THEN** it SHALL initialize with `/_webcompy-ui/index.css` plus the `webcompy-theme` cookie or OS preference
+- **AND** initialization SHALL complete without script errors
 
-#### Scenario: Cross-component styles apply to child routes, slots, and task lists
+### Requirement: Demo apps SHALL honor design tokens and fix cross-component scoped styling boundaries [REQ-DEMOISO-010]
 
-- **WHEN** `routing` child route views, `migration_users` slotted directory cards/rows, and `todo_tutorial/step3..step6` task lists render in a browser
-- **THEN** the rendered elements SHALL carry matching scoped styles on their owning components (or shared demo stylesheet) rather than silently failing due to parent `webcompy-cid` attribute mismatch
+- **Boundary**: `end-user`
 
-### Requirement: Demo iframes SHALL size responsively without vertical clipping
+Demo apps SHALL take surface, text, border, and accent colors from theme variables or explicit tokens meeting 4.5:1 contrast. Scoped styles SHALL target the owning component so child routes, slots, and lists receive them.
 
-`DemoDisplay` in `docs_app` SHALL size embedded demo iframes based on measured demo content height (via safe same-origin `ResizeObserver` / height synchronization capped/scrolled gracefully on narrow viewports) or sufficient per-demo minimum height so interactive demos taller than `400px` (`forms`, `http-fetch`, `matplotlib_sample`, `i18n-playground`, `migration_users`) are not clipped on initial render.
+#### Scenario: [EndUser] Interactive demos stay legible in both themes
 
-#### Scenario: Tall demo iframes expand to fit their content
+- **WHEN** interactive demos render inside an iframe under light mode and dark mode across OS preferences
+- **THEN** readable text, badges, buttons, inputs, modals, and dropdowns SHALL maintain at least 4.5:1 foreground-to-background contrast
 
-- **WHEN** a user opens `/documents/examples/forms` or `/documents/examples/http-fetch`
-- **THEN** the embedded `<iframe>` height SHALL accommodate the rendered demo UI without clipping primary controls below `400px`
+#### Scenario: [EndUser] Child routes and slots carry owning styles
 
-### Requirement: Web Worker showcase demo SHALL execute in an isolated standard.html iframe without registering workers on the docs shell
+- **WHEN** `routing` child views, `migration_users` slotted cards, and tutorial task lists render
+- **THEN** the rendered elements SHALL carry styles from their owning component or the shared demo stylesheet
 
-`standard.html` SHALL whitelist `"web_workers": []` to run `/_demos/web_workers/app.py` in an isolated iframe spawning `WebWorker("compute", script="/_demos/web_workers/worker.py")`. `worker.py` SHALL add `"."` to `sys.path` and guard `run_worker(...)` under `if IS_WORKER:` for CPython `TestRenderer` unit tests, while `docs_app/app.py` registers no user-defined workers.
+### Requirement: Demo iframes SHALL size responsively without vertical clipping [REQ-DEMOISO-011]
 
-#### Scenario: Docs shell pages emit zero worker metadata while showcase spawns real PyWorker
+- **Boundary**: `end-user`
 
-- **WHEN** a user visits `/documents/advanced/web-workers` or `/documents/examples/web-workers`
-- **THEN** the parent `docs_app` document SHALL NOT contain `/_webcompy-worker/` script tags and `<meta name="webcompy-workers">` SHALL contain only the built-in `"__webcompy_executor__"` entry with zero user-registered demo workers
-- **AND** the embedded `/_demos/standard.html?app=web_workers` iframe SHALL spawn `/_demos/web_workers/worker.py` as a Pyodide Web Worker and execute Unary RPC, `StreamingProcedure`, and zero-copy transferable `bytes` calls cleanly
+The demo shell SHALL size each auto-resize iframe to the measured demo content height, clamped between 360px and 1600px, so interactive demos taller than 400px are not clipped on initial render.
 
-#### Scenario: Worker demo executes under CPython TestRenderer without starting worker loop
+#### Scenario: [EndUser] Tall demo iframes expand to fit content
 
-- **WHEN** `tests/test_docs_demos.py` imports `static._demos.web_workers.worker` under CPython and renders `WebWorkersDemo` with `TestRenderer`
-- **THEN** `IS_WORKER` is `False` so module-level `run_worker()` is skipped
-- **AND** `TestRenderer.worker_port` (`InProcessWorkerPort`) executes Unary, Streaming, and binary contracts in-process
+- **WHEN** a user opens the `forms` or `http-fetch` example
+- **THEN** the embedded iframe height SHALL exceed 400px
+- **AND** primary controls SHALL remain visible without vertical clipping
 
-### Requirement: Matplotlib in Worker demo shall boot zero-micropip in an isolated iframe and load Matplotlib in PyWorker
+### Requirement: Web Worker showcase demo SHALL execute in an isolated standard.html iframe without registering workers on the docs shell [REQ-DEMOISO-012]
 
-`docs_app/static/_demos/standard.html` SHALL whitelist `"worker_matplotlib": []` while keeping `"matplotlib_sample": ["numpy", "matplotlib"]` and `"web_workers": []` unchanged. `/_demos/worker_matplotlib/app.py` SHALL boot without `micropip` on the main thread and lazily spawn `/_demos/worker_matplotlib/worker.py` with layered `config={"packages": ["numpy", "matplotlib"], "interpreter": None, "lockFileURL": None}`, PNG `bytes` RPC, WCAG 2.1 AA tokens, and `if IS_WORKER:`.
+- **Boundary**: `contract`
 
-#### Scenario: Main thread stays zero-micropip while lazy PyWorker renders Matplotlib PNG
+The shell SHALL whitelist `web_workers` with no extra packages and run its app in an isolated iframe spawning `/_demos/web_workers/worker.py`. The worker script SHALL guard entry under `IS_WORKER`; the docs shell SHALL register zero user workers.
 
-- **WHEN** a user opens `/documents/examples/worker-matplotlib` and clicks to render the chart inside `/_demos/standard.html?app=worker_matplotlib`
-- **THEN** the parent `docs_app` page SHALL NOT contain `/_webcompy-worker/` script tags and `<meta name="webcompy-workers">` SHALL contain only `"__webcompy_executor__"` with zero user-registered workers
-- **AND** the iframe main thread SHALL report `"micropip" in sys.modules` as `False` both at mount and after worker chart rendering
-- **AND** the worker SHALL inherit the iframe's framework `.zip` archive, load CDN `numpy` and `matplotlib`, and return PNG `bytes` rendered visibly in the iframe
+#### Scenario: [Contract] Shell registers zero user workers
 
-#### Scenario: Worker Matplotlib demo executes under CPython TestRenderer and preserves existing demos
+- **WHEN** a user visits a web-workers documentation page
+- **THEN** the parent document SHALL NOT contain `/_webcompy-worker/` script tags
+- **AND** the `webcompy-workers` meta SHALL list only `__webcompy_executor__`
+- **AND** the iframe SHALL spawn `/_demos/web_workers/worker.py` and execute its RPC contracts
 
-- **WHEN** `tests/test_docs_demos.py` imports `static._demos.worker_matplotlib.worker` under CPython and checks `standard.html`
-- **THEN** `worker_matplotlib` SHALL run through `TestRenderer` + `InProcessWorkerPort` without starting a worker loop (when `numpy`/`matplotlib` are installed locally)
-- **AND** `matplotlib_sample` (`["numpy", "matplotlib"]`) and `web_workers` (`[]`) SHALL remain intact in `standard.html`
+#### Scenario: [Contract] CPython rendering skips the worker loop
 
-### Requirement: Local SQLite & Parallel Analytics demo SHALL execute in an isolated standard.html iframe with webcompy_data.zip and __webcompy_executor__
+- **WHEN** the worker demo renders under CPython test rendering
+- **THEN** `IS_WORKER` SHALL be false and the worker loop SHALL NOT start
+- **AND** the in-process transport SHALL execute the unary, streaming, and binary contracts
 
-`docs_app/static/_demos/standard.html` SHALL whitelist `"local_sqlite_analytics": []`, inject `<meta name="webcompy-workers" content='{"__webcompy_executor__": "/_demos/local_sqlite_analytics/_wc_executor.py"}'>`, and load `/_demos/local_sqlite_analytics/app.py` using PyScript's bundled stdlib `sqlite3` (zero external CDN packages) and `db_worker.py` (`if IS_WORKER:` guarded for CPython `TestRenderer`). `docs_app/app.py` SHALL NOT depend on `webcompy_data` or register `sales-db`.
+### Requirement: Matplotlib in Worker demo shall boot zero-micropip in an isolated iframe and load Matplotlib in PyWorker [REQ-DEMOISO-013]
 
-#### Scenario: Isolated iframe runs SqliteWorkerConnection and WorkerPoolExecutor P2P without polluting docs shell
+- **Boundary**: `contract`
 
-- **WHEN** a user opens `/documents/examples/local-sqlite-analytics`
-- **THEN** the parent `docs_app` document SHALL NOT contain `/_webcompy-worker/` script tags and `<meta name="webcompy-workers">` SHALL contain only `"__webcompy_executor__"` with zero user-registered workers
-- **AND** `/_demos/standard.html?app=local_sqlite_analytics` SHALL initialize `SqliteWorkerConnection`, persist snapshots via `IndexedDBPort`, execute `TableSyncSpec` (`replace` / `upsert`), and run parallel `WorkerPoolExecutor` P2P aggregations via `inject_worker_peer`
+The shell SHALL whitelist `worker_matplotlib` with no main-thread packages while `matplotlib_sample` keeps `numpy` and `matplotlib`. The app SHALL spawn its worker lazily with config `{"packages": ["numpy", "matplotlib"], "interpreter": None, "lockFileURL": None}`.
 
-### Requirement: Demo shell SHALL be a single static HTML with dynamic PyScript injection
+#### Scenario: [Contract] Main thread stays package-free while worker renders
 
-A single static HTML file (`standard.html`) SHALL serve all demos by declaring `<script type="py">`, resolving the parent `"webcompy-"` archive URL (`files` keys or `packages`), `core.js`, `core.css`, and local `interpreter`/`lockFileURL`, setting `src` + `config`, and appending `<script type="module">` (`core.js`). For `.zip` archives with empty `extra`, `config` SHALL set `files: { [fwArchive]: "./*" }` without `packages`; with extra packages, `config` SHALL pair `files` with `packages`.
+- **WHEN** a user opens the worker-matplotlib example and renders the chart
+- **THEN** the parent page SHALL register zero user workers, listing only `__webcompy_executor__`
+- **AND** `"micropip" in sys.modules` SHALL be `False` at mount and after worker rendering
+- **AND** the worker SHALL return PNG `bytes` rendered visibly in the iframe
 
-#### Scenario: App name is validated against a whitelist
-- **WHEN** `standard.html?app=evil` is loaded
-- **THEN** JS SHALL reject the app name
-- **AND** display "Invalid app name."
+#### Scenario: [Contract] CPython rendering preserves existing demos
+
+- **WHEN** the demo renders under CPython test rendering
+- **THEN** the contracts SHALL run in-process without starting a worker loop
+- **AND** `matplotlib_sample` SHALL keep `["numpy", "matplotlib"]` and `web_workers` SHALL keep `[]` in the whitelist
+
+### Requirement: Local SQLite & Parallel Analytics demo SHALL execute in an isolated standard.html iframe with webcompy_data.zip and __webcompy_executor__ [REQ-DEMOISO-014]
+
+- **Boundary**: `contract`
+
+The shell SHALL whitelist `local_sqlite_analytics` with no CDN packages, map `webcompy_data.zip` and shared modules, and register only the `__webcompy_executor__` worker entry. The docs shell SHALL NOT depend on the data package.
+
+#### Scenario: [Contract] Isolated iframe runs SQLite worker analytics
+
+- **WHEN** a user opens the local-SQLite analytics example page
+- **THEN** the parent document SHALL register zero user workers, listing only `__webcompy_executor__`
+- **AND** the iframe SHALL initialize `SqliteWorkerConnection`, persist snapshots to IndexedDB, run `TableSyncSpec` replace and upsert, and run parallel aggregations
+
+### Requirement: Demo shell SHALL be a single static HTML with dynamic Direct Pyodide injection [REQ-DEMOISO-015]
+
+- **Boundary**: `contract`
+
+One static shell SHALL serve all demos: it SHALL validate the app name, resolve the parent `#wc-manifest`, validate runtime URLs, build `files` and `packages`, then inject a manifest script and the runtime module script.
+
+#### Scenario: [Contract] App name is validated against a whitelist
+
+- **WHEN** `standard.html?app=evil` loads
+- **THEN** the shell SHALL display `Invalid app name.`
 - **AND** Pyodide SHALL NOT be initialized
 
-#### Scenario: Wheel URL is resolved from parent DOM
-- **WHEN** `standard.html` loads
-- **THEN** JS SHALL access `window.parent.document.querySelector('script[type="py"][config]')`
-- **AND** SHALL parse the JSON config and extract the framework archive URL containing `"webcompy-"` from `config.files` keys or `config.packages`
-- **AND** if not found under `/_webcompy-app-package/`, hide `#webcompy-loading` and display a standalone guidance card linking back to the documentation examples page without initializing PyScript
+#### Scenario: [Contract] Parent manifest supplies runtime configuration
 
-#### Scenario: Parent runtime URLs are validated before injection
-- **WHEN** `standard.html` loads with a valid app and wheel/framework archive URL
-- **THEN** JS SHALL extract the parent `core.js` script `src` and `core.css` stylesheet `href`
-- **AND** validate both against allowed prefixes (`/_webcompy-assets/<version>/...` or `https://pyscript.net/releases/<version>/...`)
-- **AND** if a valid `core.js` URL is not found, display "Runtime URL not found." without loading PyScript
+- **WHEN** the shell loads under a documentation page
+- **THEN** it SHALL read the parent `#wc-manifest` entry
+- **AND** it SHALL extract the framework archive URL containing `webcompy-` plus `index_url` and `lockfile_url`
+- **AND** a missing archive SHALL show a guidance card linking to the examples index without initializing Pyodide
 
-#### Scenario: Extra packages come from a hardcoded whitelist
-- **WHEN** `?app=helloworld` is loaded under a `.whl` parent config
+#### Scenario: [Contract] Runtime URLs are validated before injection
+
+- **WHEN** the app name is valid but no valid runtime module URL is found
+- **THEN** the shell SHALL display `Runtime URL not found.`
+- **AND** it SHALL NOT load the runtime module script
+
+#### Scenario: [Contract] Extra packages come from a hardcoded whitelist
+
+- **WHEN** `?app=helloworld` loads under a wheel parent configuration
 - **THEN** packages SHALL be `[wheel_url]`
-- **WHEN** `?app=matplotlib_sample` is loaded under a `.whl` parent config
+- **WHEN** `?app=matplotlib_sample` loads under a wheel parent configuration
 - **THEN** packages SHALL be `[wheel_url, "numpy", "matplotlib"]`
 
-#### Scenario: Lightweight demo iframe inherits zip framework archive without packages
-- **WHEN** `?app=helloworld` loads under a parent page delivering `webcompy-0+sha.<hash8>.zip`
-- **THEN** the iframe config SHALL set `files` to `{ [fwArchive]: "./*" }` and SHALL omit `packages`
+#### Scenario: [Contract] Zip archive uses files mode without packages
 
-#### Scenario: Heavy demo iframe combines inherited zip framework archive with CDN packages
-- **WHEN** `?app=matplotlib_sample` loads under a parent page delivering `webcompy-0+sha.<hash8>.zip`
-- **THEN** the iframe config SHALL set `files` to `{ [fwArchive]: "./*" }` and `packages` to `["numpy", "matplotlib"]`
+- **WHEN** `?app=helloworld` loads under a parent delivering a `webcompy-*.zip` archive
+- **THEN** `files` SHALL map the archive to `./` alongside the demo entry file
+- **AND** `packages` SHALL be omitted
 
-#### Scenario: PyScript config uses JSON via script attribute
-- **WHEN** the `<script type="py">` element has its `config` attribute set
-- **THEN** the value SHALL be a valid JSON string with `experimental_create_proxy`, either `packages`, `files`, or both depending on the inherited framework archive and `APP_PACKAGES`, and (for local-runtime lightweight demos) `interpreter` and `lockFileURL`
-- **AND** SHALL NOT use `<py-config>` tags or TOML format
+#### Scenario: [Contract] Manifest precedes the module script
 
-#### Scenario: DOM order ensures attributes are populated before PyScript
-- **WHEN** the HTML is parsed
-- **THEN** `<script type="py">` SHALL appear before the config-injecting inline `<script>`
-- **AND** the inline `<script>` SHALL set `src` and `config` synchronously before appending `<script type="module" src="...">` so PyScript observes the populated attributes
+- **WHEN** the shell HTML is parsed and the app is valid
+- **THEN** the `#wc-manifest` script SHALL be inserted before the runtime module script
+- **AND** the module script SHALL load only after the manifest is present in the DOM

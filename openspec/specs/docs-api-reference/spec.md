@@ -6,39 +6,45 @@ Maintains the generated-plus-authored API Reference documentation layer under `/
 
 ## Requirements
 
-### Requirement: Generated skeletons shall back the API Reference pages
+### Requirement: Generated skeletons shall back the API Reference pages [REQ-DOCSAPI-001]
 
-A script `scripts/generate_api_reference.py` SHALL resolve the public API surface (reusing the shared resolver with the docstring checker) and emit/update Markdown skeleton sections for the API Reference pages: per public symbol a heading, signature line, and docstring-derived parameter/returns/raises listing, leaving author regions untouched. Running the script with `--check` SHALL exit non-zero when any committed page's generated region differs from current code.
+- **Boundary**: `api`
 
-#### Scenario: Public API changes without reference refresh
+A generator SHALL resolve the public API surface through the shared resolver and emit skeleton sections with heading, signature, and docstring-derived parameter, return, and exception listings per symbol, leaving author regions untouched. Its check mode SHALL exit non-zero when any committed generated region differs from current code.
 
-- **WHEN** a public symbol signature changes in `packages/*/src` and the reference pages are regenerated with `--check`
-- **THEN** the check fails listing the drifted pages and symbols
+#### Scenario: [API] API change without refresh fails the check
 
-#### Scenario: Author prose survives regeneration
+- **WHEN** a public signature changes and the generator check runs
+- **THEN** the check SHALL fail listing the drifted pages and symbols
 
-- **WHEN** the generator runs against a page containing `<!-- author:start -->` regions
-- **THEN** only generated regions are rewritten and author regions are preserved verbatim
+#### Scenario: [API] Author prose survives regeneration
 
-### Requirement: The API Reference category shall cover all four packages
+- **WHEN** the generator runs against a page with author regions
+- **THEN** only generated regions SHALL be rewritten and author regions SHALL be preserved verbatim
 
-`docs_app` SHALL register an `API Reference` category at `/documents/api/` whose pages cover all six workspace packages: core runtime packages (`app`/`config`, `components`, `elements` including `BoundingClientRect` and `DomNodeRef.get_bounding_client_rect`, `signal`, `template`, `router`+`di` including `/documents/api/elements-and-routing` documenting `SubRouter` and the decorator/imperative registration and verb hook methods on `Router` (`page`, `add_page`, `add_lazy_page`, `include_router`, `not_found`, `add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`), data-layer and `worker` modules including `inject_worker_peer` and `PeerChannelRequest`, and `utils` including `is_live_client`), `webcompy.ui` (theme, code block, components, styles), server/CLI packages (`webcompy_server`, `webcompy_cli`, `rpc`, `hydration`, and `ports` including `StoragePort`, `STORAGE_PORT_KEY`, and `ServerStoragePort`), `webcompy_testing` (including `FakeStoragePort` and `InProcessWorkerPort`), and data packages (`/documents/api/data-packages` for `webcompy_data` and `webcompy_data_server`). Each page SHALL list symbols alphabetically within topic clusters and cross-link to the Basic/Advanced pages (including `/documents/basic/routing`, `/documents/advanced/routing-deep-dive`, and data-layer guides) that teach the concepts.
+### Requirement: The API Reference category shall cover all six packages [REQ-DOCSAPI-002]
 
-#### Scenario: Complete public API surface coverage check passes with zero drift
+- **Boundary**: `contract`
 
-- **WHEN** `uv run python scripts/generate_api_reference.py --check` and `tests/test_docs_api_reference.py` run
-- **THEN** every symbol in the resolved public API surface across `webcompy`, `webcompy_server`, `webcompy_cli`, `webcompy_testing`, `webcompy_data`, and `webcompy_data_server` SHALL appear on exactly one API Reference page with zero unmapped, ambiguous, or drifted symbols
+The docs app SHALL register an API Reference category covering all six workspace packages: core runtime and UI, server and CLI, testing, and the two data packages, with symbols listed alphabetically within topic clusters and cross-links to conceptual pages. Routing reference SHALL document the router registration and hook methods, and data reference SHALL cover the data client and server packages.
 
-#### Scenario: Complete public API surface coverage check passes with `SubRouter` exported
+#### Scenario: [Contract] Complete coverage check passes with zero drift
 
-- **WHEN** `uv run python scripts/generate_api_reference.py --check` and `uv run pytest tests/test_docs_api_reference.py` run after exporting `SubRouter` from `webcompy.router`
-- **THEN** `SubRouter` and all public `Router` methods SHALL appear in `docs_app/documents/api_core_elements_routing.md` with zero unmapped, ambiguous, or drifted symbols
+- **WHEN** the generator check and its coverage tests run
+- **THEN** every resolved public symbol across all six packages SHALL appear on exactly one reference page with zero unmapped or drifted symbols
 
-### Requirement: The reference layer shall not duplicate conceptual prose
+#### Scenario: [Contract] Router exports are documented
 
-API Reference pages SHALL confine hand-written content to lookup aids (links, see-also, deprecation notes); explanatory prose SHALL live in Basic/Advanced pages and be referenced by link.
+- **WHEN** coverage tests run after the sub-router export
+- **THEN** the sub-router type and every public router method SHALL appear on the elements-and-routing reference page
 
-#### Scenario: Conceptual prose lives elsewhere
+### Requirement: The reference layer shall not duplicate conceptual prose [REQ-DOCSAPI-003]
 
-- **WHEN** an API Reference page needs to explain reactivity semantics
-- **THEN** it links to the Basic reactive-state page instead of restating the explanation
+- **Boundary**: `end-user`
+
+API Reference pages SHALL confine hand-written content to lookup aids such as links and deprecation notes. Explanatory prose SHALL live on conceptual pages and be referenced by link.
+
+#### Scenario: [EndUser] Explanation is linked, not restated
+
+- **WHEN** a reference page needs to explain a concept
+- **THEN** it SHALL link to the conceptual page instead of restating the explanation
