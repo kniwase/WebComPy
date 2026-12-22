@@ -80,9 +80,18 @@ COVERAGE_PCT_RE = re.compile(
 
 LEGACY_TERM_RE = re.compile(r"\b(pyscript|py-script|micropython|remote[-_ ]dom)\b", re.I)
 
-# Lightweight Docs/Demo specs exempt from mandatory 1-to-1 -testing
-DOCS_DEMO_PREFIXES = ("docs-", "demo-", "doc-")
-DOCS_DEMO_EXACT = {"overview"}
+# Lightweight Docs/Demo/Harness specs exempt from mandatory 1-to-1 -testing
+DOCS_DEMO_PREFIXES = ("docs-", "demo-")
+LIGHTWEIGHT_EXEMPT_CAPS = {
+    "overview",
+    "e2e-testing",
+    "browser-test-harness",
+    "browser-dualrun",
+    "browser-probes",
+}
+
+# Capabilities ending in `-testing` that are standalone behavior/contract specs
+TESTING_SUFFIX_EXCEPTIONS = {"e2e-testing"}
 
 # Known benign tokens that start with `_` (HTML targets + public HTTP namespaces)
 BENIGN_PRIVATE_TOKENS = {
@@ -92,11 +101,18 @@ BENIGN_PRIVATE_TOKENS = {
     "_top",
     "_webcompy",
     "_webcompy-runtime",
+    "_webcompy-ui",
+    "_webcompy-worker",
+    "_webcompy-rpc",
+    "_webcompy-resource",
+    "_webcompy-app-package",
+    "_webcompy-assets",
+    "_webcompy-test",
     "_demos",
 }
 
 # Specs that intentionally mention legacy runtime for compatibility/fallback
-LEGACY_EXEMPT_CAPS = {"ts-runtime"}
+LEGACY_EXEMPT_CAPS = {"ts-runtime", "ts-runtime-testing"}
 
 
 @dataclass
@@ -130,7 +146,7 @@ def strip_quoted_strings(line: str) -> str:
 
 
 def spec_kind(cap: str) -> str:
-    if cap.endswith("-testing"):
+    if cap.endswith("-testing") and cap not in TESTING_SUFFIX_EXCEPTIONS:
         return "testing"
     if cap.endswith("-invariants"):
         return "invariants"
@@ -138,7 +154,42 @@ def spec_kind(cap: str) -> str:
 
 
 def is_docs_or_demo(cap: str) -> bool:
-    return cap.startswith(DOCS_DEMO_PREFIXES) or cap in DOCS_DEMO_EXACT
+    return cap.startswith(DOCS_DEMO_PREFIXES) or cap in LIGHTWEIGHT_EXEMPT_CAPS
+
+
+def expand_only_caps(only_caps: set[str] | None) -> set[str] | None:
+    """Include paired -testing / -invariants / base capability names for --only."""
+    if not only_caps:
+        return None
+    expanded = set(only_caps)
+    for cap in list(only_caps):
+        kind = spec_kind(cap)
+        if kind == "behavior":
+            expanded.add(f"{cap}-testing")
+            expanded.add(f"{cap}-invariants")
+        elif kind == "testing":
+            base = cap[: -len("-testing")]
+            expanded.add(base)
+            expanded.add(f"{base}-invariants")
+        elif kind == "invariants":
+            base = cap[: -len("-invariants")]
+            expanded.add(base)
+            expanded.add(f"{base}-testing")
+    return expanded
+
+
+def load_registered_domains(specs_root: str) -> set[str] | None:
+    """Extract registered <DOMAIN> prefixes from SPEC_INDEX.md if present."""
+    index_path = os.path.join(os.path.dirname(os.path.abspath(specs_root)), "SPEC_INDEX.md")
+    if not os.path.exists(index_path):
+        return None
+    with open(index_path, encoding="utf-8") as fp:
+        content = fp.read()
+    marker = "## Domain ID Prefix Registry"
+    if marker not in content:
+        return None
+    section = content[content.index(marker) :]
+    return set(re.findall(r"`([A-Z][A-Z0-9]{1,11})`", section))
 
 
 def requirements_start_line(text: str) -> int:
@@ -154,6 +205,8 @@ def audit_all(
     only_caps: set[str] | None = None,
     check_legacy: bool = False,
 ) -> tuple[list[Issue], dict]:
+    only_caps = expand_only_caps(only_caps)
+    registered_domains = load_registered_domains(specs_root)
     spec_paths = sorted(glob.glob(os.path.join(specs_root, "*", "spec.md")))
     issues: list[Issue] = []
 
@@ -291,6 +344,17 @@ def audit_all(
                             cap,
                             line_no,
                             f"Expected {expected_prefix}-* in {kind} spec, got {full_id}",
+                            title[:100],
+                        )
+                    )
+                if registered_domains is not None and domain not in registered_domains:
+                    issues.append(
+                        Issue(
+                            2,
+                            "unregistered_domain_prefix",
+                            cap,
+                            line_no,
+                            f"Domain prefix '{domain}' is not registered in SPEC_INDEX.md",
                             title[:100],
                         )
                     )
