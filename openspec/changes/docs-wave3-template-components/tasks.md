@@ -1,10 +1,10 @@
 # Tasks: Wave 3 (Batch 3B): Refresh Template Engine, Components, Composables, and Custom Elements
 
-- [ ] **T1a. Verify source & tests for `template-engine`** (<= 2h): Inspect `webcompy/template/` and template tests so every Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1a. Verify source & tests for `template-engine`** (<= 2h): Inspect `webcompy/template/` and template tests so every Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T1b. Verify source & tests for `components`, `composables`, and `custom-element-components`** (<= 2h): Inspect `webcompy/components/`, `webcompy/storage/`, and custom-element tests.
+- [x] **T1b. Verify source & tests for `components`, `composables`, and `custom-element-components`** (<= 2h): Inspect `webcompy/components/`, `webcompy/storage/`, and custom-element tests.
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2a. Remove `skip_specs: true` and refresh `template-engine` + `template-engine-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`, compress 22 `>500`-char reqs and strip 31 leaks in `template-engine` (`REQ-TMPL-*`, `tier-3`), and author 1-to-1 `template-engine-testing` (`TEST-TMPL-*`).
+- [x] **T2a. Remove `skip_specs: true` and refresh `template-engine` + `template-engine-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`, compress 22 `>500`-char reqs and strip 31 leaks in `template-engine` (`REQ-TMPL-*`, `tier-3`), and author 1-to-1 `template-engine-testing` (`TEST-TMPL-*`).
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T2b. Refresh `components` + `components-testing`** (<= 2h): Refresh `components` (`REQ-COMP-*`, compressing 9 `>500`-char reqs and stripping 19 leaks) and author 1-to-1 `components-testing` (`TEST-COMP-*`).
   - Verification: `npx --no-install openspec validate --changes`
