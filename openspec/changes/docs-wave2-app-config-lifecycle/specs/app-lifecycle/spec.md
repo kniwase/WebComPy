@@ -155,39 +155,23 @@ On the server, each request SHALL create a fresh render context owning all mutab
 
 - **Boundary**: `api`
 
-Server entry points SHALL be module-level functions `create_asgi_app(app, server_config=None)` and `run_server(app)` accepting a `WebComPyApp`; dev mode SHALL be controlled by `ServerConfig.dev`, with no conversion between config types.
+Server entry points SHALL be module-level functions `create_asgi_app(app, build_config, *, mode="prod")` and `run_server(app=None)`. Serving mode SHALL be selected by the mode argument; port and live-reload behavior SHALL come from the server configuration carried by the build configuration. When the app is omitted, configuration SHALL be discovered from a single config module.
 
 #### Scenario: [API] Creating an ASGI app from a WebComPyApp
 
-- **WHEN** `create_asgi_app(app)` is called on the server
-- **THEN** an ASGI application SHALL be returned
-- **AND** it SHALL serve all routes, static files, and app packages with default server config
+- **WHEN** `create_asgi_app(app, build_config)` is called on the server
+- **THEN** an ASGI application SHALL be returned serving all routes, static files, and app packages
 
-#### Scenario: [API] Creating an ASGI app with custom server config
+#### Scenario: [API] Creating an ASGI app in dev mode
 
-- **WHEN** `ServerConfig(port=3000, dev=True)` is passed
-- **THEN** the app SHALL serve on port 3000 with hot reload enabled
+- **WHEN** `create_asgi_app(app, build_config, mode="dev")` is called with server configuration setting a custom port
+- **THEN** the app SHALL serve on that port with live reload enabled
 
 #### Scenario: [API] Starting a dev server with run_server
 
-- **WHEN** `run_server(app)` or the CLI start command runs
+- **WHEN** `run_server(app)` runs, or `run_server()` runs without an app
 - **THEN** a server SHALL start on the configured port (default 8080)
-- **AND** hot reload SHALL be enabled by dev config or the `--dev` flag
-- **AND** CLI flags SHALL override config file values
-
-#### Scenario: [API] Starting a dev server via CLI with app_import_path
-
-- **WHEN** the CLI starts and project config defines `app_import_path`
-- **THEN** the CLI SHALL discover the app instance via `app_import_path`
-- **AND** app config SHALL come from the project config file
-- **AND** server config SHALL come from the server config file when present
-
-#### Scenario: [API] Starting a dev server via CLI with --app flag
-
-- **WHEN** the CLI starts with `--app my_app.bootstrap:app`
-- **THEN** the CLI SHALL import that module and use its `app` attribute
-- **AND** the project config file SHALL NOT be required
-- **AND** server config SHALL be searched in the app package first, then the project root
+- **AND** the omitted-app form SHALL discover app and build configuration from the explicit config module path when given, otherwise the default config module
 
 ### Requirement: The SSG entry point shall be a module-level function [REQ-LIFECYCLE-006]
 
@@ -207,11 +191,10 @@ Static generation SHALL use the module-level `generate_static_site(app=None)`, d
 - **WHEN** the build output directory is configured as `out`
 - **THEN** output SHALL be written to `out`, resolved relative to the app package path
 
-#### Scenario: [API] Generating via CLI with config files
+#### Scenario: [API] Generating via CLI with config discovery
 
-- **WHEN** the CLI generate command runs
-- **THEN** the app SHALL be discovered via the project config file or `--app`
-- **AND** generate config SHALL come from the server config file (app package first with `--app`)
+- **WHEN** the CLI generate command runs without an app argument
+- **THEN** the app and build configuration SHALL be discovered from the explicit config module path when given, otherwise the default config module
 
 ### Requirement: WebComPyApp shall forward AppDocumentRoot properties [REQ-LIFECYCLE-007]
 

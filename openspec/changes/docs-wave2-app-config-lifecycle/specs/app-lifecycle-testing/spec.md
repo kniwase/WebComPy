@@ -55,7 +55,7 @@ Verification specification for application lifecycle requirements: each requirem
 - **Traces**: `REQ-LIFECYCLE-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: default and custom ASGI configs serve routes; CLI discovery and flag precedence match stated cases.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: ASGI factory requires app and build config; dev mode and custom port apply; omitted app discovers via the single config module.
 
 #### Scenario: Traced requirement 005 holds
 - **WHEN** the api behavior for module-level server entry point is exercised through the public API
@@ -66,7 +66,7 @@ Verification specification for application lifecycle requirements: each requirem
 - **Traces**: `REQ-LIFECYCLE-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: output has per-route HTML, wheel, and static files, no CNAME/.nojekyll, and honors a custom out dir.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: output has per-route HTML and wheel, honors a custom out dir, and omitted app discovers via the single config module.
 
 #### Scenario: Traced requirement 006 holds
 - **WHEN** the api behavior for module-level ssg entry point is exercised through the public API
