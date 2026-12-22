@@ -297,17 +297,21 @@ Cached DOM node reuse SHALL test absence by identity: a present node SHALL be re
 - **THEN** the lookup SHALL return the cached node without creating a new element
 - **AND** the attached DOM element SHALL NOT be replaced by a detached duplicate
 
-### Requirement: DOM node repositioning shall guard cached node and parent by identity [REQ-ASYNCR-015]
+### Requirement: DOM node repositioning shall guard cached node by identity and require a truthy parent [REQ-ASYNCR-015]
 
 - **Boundary**: `contract`
 
-Node repositioning SHALL skip only when the cached node is absent by identity, and SHALL accept a parent whose wrapper evaluates falsy while present. A present parent SHALL receive the node at the target index; an absent cached node or parent SHALL make repositioning a no-op.
+Node repositioning SHALL skip when the cached node is absent by identity. After the null-parent fallback, a null or falsy parent SHALL make repositioning a no-op with no error; a truthy present parent SHALL receive the node at the target index.
 
-#### Scenario: [Contract] Parent wrapper evaluates falsy
+#### Scenario: [Contract] Falsy parent makes repositioning a no-op
 
 - **WHEN** repositioning resolves a parent wrapper that wraps a valid DOM node but evaluates as falsy in a boolean context
-- **THEN** the present parent SHALL be accepted
-- **AND** the node SHALL be inserted at the target index
+- **THEN** the node SHALL NOT be moved and no error SHALL be raised
+
+#### Scenario: [Contract] Truthy parent receives the node at the target index
+
+- **WHEN** repositioning resolves a truthy present parent
+- **THEN** the node SHALL be inserted at the target index
 
 ### Requirement: Reconcile shall remove replaced children's DOM nodes when removal fails [REQ-ASYNCR-016]
 

@@ -179,7 +179,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **Traces**: `REQ-ASYNCR-015`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: repositioning with a present-but-falsy parent wrapper inserts the node at the exact target index in the browser harness, and repositioning with an absent cached node or absent parent changes nothing and raises nothing.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: absent cached node is a no-op; a null or falsy parent is a no-op with the node unmoved; a truthy present parent receives the node at the exact target index.
 
 #### Scenario: Traced requirement 015 holds
 
