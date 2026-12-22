@@ -1,10 +1,10 @@
 # Tasks: Wave 3 (Batch 3A): Refresh Elements, Virtual DOM, and List Reconciliation & Consolidate Fragmented DOM Specs
 
-- [ ] **T1a. Verify source & tests for `elements`, `element-preserve-children`, and `nested-dynamic-element`** (<= 2h): Inspect `webcompy/elements/` and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1a. Verify source & tests for `elements`, `element-preserve-children`, and `nested-dynamic-element`** (<= 2h): Inspect `webcompy/elements/` and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T1b. Verify source & tests for `virtual-dom`, `list-reconciliation`, and `dict-repeat-overload`** (<= 1.5h): Inspect `webcompy_server/ports/`, `webcompy/elements/types/_repeat.py`, and existing tests.
+- [x] **T1b. Verify source & tests for `virtual-dom`, `list-reconciliation`, and `dict-repeat-overload`** (<= 1.5h): Inspect `webcompy_server/ports/`, `webcompy/elements/types/_repeat.py`, and existing tests.
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2a. Remove `skip_specs: true` and refresh `elements` Requirements 1–25 (incl. absorbed `element-preserve-children` & `nested-dynamic-element`)** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml` and rewrite the first half of `elements` (`REQ-ELEM-*`, eliminating private `_render`/`_refresh`/`_hydrate_node` references and >500-char bodies).
+- [x] **T2a. Remove `skip_specs: true` and refresh `elements` Requirements 1–25 (incl. absorbed `element-preserve-children` & `nested-dynamic-element`)** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml` and rewrite the first half of `elements` (`REQ-ELEM-*`, eliminating private `_render`/`_refresh`/`_hydrate_node` references and >500-char bodies).
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T2b. Complete `elements` Requirements 26+ and author `elements-testing`** (<= 2h): Complete `elements` (`REQ-ELEM-*`) and author 1-to-1 `elements-testing` (`TEST-ELEM-*`) with deterministic `Pass-Criteria`.
   - Verification: `npx --no-install openspec validate --changes`
