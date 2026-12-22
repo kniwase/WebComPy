@@ -223,8 +223,10 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `head-vdom-testing` | Verification specification tracing every requirement in `head-vdom` to deterministic pass criteria |
 | `router` | Client-side routing, hash/history modes, path params, dual dictionary-table and decorator/imperative registration (`@page`, `add_page`, `add_lazy_page`, `include_router`, `@not_found`), `SubRouter` modular grouping, lazy compilation, RouterLink active state, hover/focus chain & resource preloading |
 | `router-hooks` | Navigation lifecycle callbacks and verb-named registration methods (`add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`) |
+| `router-hooks-testing` | Verification specification tracing every requirement in `router-hooks` to deterministic pass criteria |
 | `router-testing` | Verification specification tracing `router` and `router-hooks` decorator/`SubRouter`/lazy-compilation requirements to concrete boundary classes and pass criteria |
 | `scroll-restoration` | Window scroll management across navigations (`BrowserScrollManager`): scroll-to-top on push, position restore on Back/Forward, `scrollRestoration="manual"`, config opt-out, post-render scheduling with bounded height-clamped retry |
+| `scroll-restoration-testing` | Verification specification tracing every requirement in `scroll-restoration` to deterministic pass criteria |
 | `app` | Application bootstrapping, hydration, head management |
 | `app-testing` | Verification specification tracing every requirement in `app` to deterministic tier-1 pass criteria |
 | `app-lifecycle` | App start/run/shutdown across browser and server entry points |

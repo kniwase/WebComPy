@@ -8,583 +8,752 @@ WebComPy provides two routing modes — hash mode for simple deployments (like s
 
 ## Requirements
 
-### Requirement: The router shall synchronize the browser URL with displayed content
-When the URL changes — whether through user navigation (clicking links, using browser back/forward) or programmatic navigation — the router SHALL determine which page component to display and render it.
+### Requirement: The router shall synchronize the browser URL with displayed content [REQ-ROUTER-001]
 
-For app-initiated navigations, `RouterLink` activation SHALL call `Router.__set_path__()` without directly invoking `window.history.pushState`; the browser URL update SHALL be performed by the navigation pipeline after guards pass (see `router-hooks`): pushed for normal navigations, replaced for redirects. The anchor's `href` attribute generation SHALL be unchanged, so open-in-new-tab, copy-link, and SSR-rendered links behave identically. Validation of `params`/`query` argument shapes on activation SHALL be preserved, and non-JSON-serializable `params` SHALL log a warning with history state set to `None`.
+- **Boundary**: `end-user`
 
-#### Scenario: Clicking a navigation link
+When the URL changes (link click, browser back/forward, programmatic), `Router` SHALL render the matched page without a full reload. Activation SHALL go through the router; history SHALL be pushed normally and replaced for redirects after guards pass. Non-JSON-serializable `params` SHALL log a warning and store state `None`.
+
+#### Scenario: [EndUser] Clicking a navigation link
+
 - **WHEN** a user clicks a `RouterLink`
 - **THEN** the browser URL SHALL update without a full page reload
-- **AND** the page component matching the new URL SHALL replace the currently displayed page
+- **AND** the page component matching the new URL SHALL replace the displayed page
 
-#### Scenario: Using browser back/forward buttons
+#### Scenario: [EndUser] Using browser back/forward buttons
+
 - **WHEN** a user presses the browser back button
 - **THEN** the router SHALL detect the URL change via `popstate`
 - **AND** the previously displayed page component SHALL be restored
 
-#### Scenario: Cancelled navigation leaves address bar unchanged
+#### Scenario: [EndUser] Cancelled navigation leaves address bar unchanged
+
 - **WHEN** a guard cancels a `RouterLink` navigation to `/admin`
 - **THEN** the browser address bar SHALL remain on the current URL
 
-#### Scenario: Programmatic navigation updates address bar
+#### Scenario: [EndUser] Programmatic navigation updates address bar
+
 - **WHEN** app code calls `app.set_path("/about")` and guards pass
 - **THEN** the browser address bar SHALL show the `/about` URL
 
-#### Scenario: Anchor href unchanged
+#### Scenario: [EndUser] Anchor href unchanged
+
 - **WHEN** a `RouterLink` is rendered
-- **THEN** its `href` attribute SHALL be generated exactly as before (mode prefix, base_url, query encoding)
+- **THEN** its `href` SHALL equal the mode-prefixed, base-url applied, query-encoded target URL
 
-### Requirement: The router shall support hash-based and history-based routing
-Hash mode SHALL use `#/path` URLs that work without server configuration. History mode SHALL use clean `/path` URLs that require server-side routing support.
+### Requirement: The router shall support hash-based and history-based routing [REQ-ROUTER-002]
 
-#### Scenario: Deploying with hash mode
+- **Boundary**: `api`
+
+`Router(mode="hash")` SHALL produce `#/path` URLs requiring no server configuration. `Router(mode="history")` SHALL produce clean `/path` URLs and SHALL require server fallback routing to the app entry point.
+
+#### Scenario: [API] Deploying with hash mode
+
 - **WHEN** an app is configured with `Router(mode="hash")`
 - **THEN** all `RouterLink` URLs SHALL use the `#/path` format
 - **AND** the app SHALL work on any static hosting service without server configuration
 
-#### Scenario: Deploying with history mode
+#### Scenario: [API] Deploying with history mode
+
 - **WHEN** an app is configured with `Router(mode="history")`
 - **THEN** `RouterLink` URLs SHALL use clean `/path` format
-- **AND** the server SHALL be configured to redirect all routes to the app's entry point
+- **AND** the server SHALL redirect all routes to the app entry point
 
-### Requirement: Route definitions shall support path parameters
-Developers SHALL be able to define routes with dynamic segments (e.g., `/users/{id}`) that capture values from the URL and pass them to page components.
+### Requirement: Route definitions shall support path parameters [REQ-ROUTER-003]
 
-#### Scenario: Navigating to a user profile
+- **Boundary**: `api`
+
+Route paths SHALL support dynamic segments such as `/users/{id}`. Captured values SHALL pass to the page component as `path_params`. `RouterLink` with `path_params` SHALL substitute segment values into its target path.
+
+#### Scenario: [API] Navigating to a user profile
+
 - **WHEN** a route is defined as `/users/{id}` and the URL is `/users/42`
 - **THEN** the page component SHALL receive `path_params={"id": "42"}` in its router context
 - **AND** `RouterLink(to="/users/{id}", path_params=id_reactive)` SHALL generate `/users/42`
 
-### Requirement: RouterPage shall support nested children
-`RouterPage` SHALL accept an optional `children: list[RouterPage]` (recursive). Child paths SHALL be joined under the parent path (`/docs` + `/guide` → `/docs/guide`). A child with path `""` SHALL be the index route, rendered when the parent path matches exactly. A parent page that has `children` SHALL NOT be rendered as a leaf itself; a bare parent-path request with no index child SHALL fall through to the router-level default. Flat page definitions (no `children`) SHALL behave exactly as before.
+### Requirement: RouterPage shall support nested children [REQ-ROUTER-004]
 
-#### Scenario: Joined paths
+- **Boundary**: `api`
+
+`RouterPage` SHALL accept recursive `children`. Child paths SHALL join under the parent path; a child with path `""` SHALL be the index route for the exact parent path. A page with `children` SHALL NOT render as a leaf; without an index child, the exact parent path SHALL use the router default.
+
+#### Scenario: [API] Joined paths
+
 - **WHEN** a page `{path: "/docs", component: DocsLayout, children: [{path: "/guide", component: GuidePage}]}` is defined and the URL is `/docs/guide`
 - **THEN** the match chain SHALL be `[DocsLayout, GuidePage]`
 
-#### Scenario: Index route
+#### Scenario: [API] Index route
+
 - **WHEN** `/docs` has an index child `{path: "", component: DocsIndex}` and the URL is `/docs`
 - **THEN** the match chain SHALL be `[DocsLayout, DocsIndex]`
 
-#### Scenario: Bare parent without index falls to default
+#### Scenario: [API] Bare parent without index falls to default
+
 - **WHEN** `/docs` has children but no `""` index child and the URL is exactly `/docs`
 - **THEN** the router-level default SHALL be rendered
 
-#### Scenario: Flat routes unchanged
+#### Scenario: [API] Flat routes unchanged
+
 - **WHEN** pages are defined without `children`
-- **THEN** matching, rendering, and context SHALL behave exactly as single-level chains
+- **THEN** matching, rendering, and context SHALL equal single-level chain behavior
 
-### Requirement: Route context shall provide URL information to page components
-Each page component SHALL receive a router context containing the current path, path parameters, query parameters, and navigation state.
+### Requirement: Route context shall provide URL information to page components [REQ-ROUTER-005]
 
-#### Scenario: Accessing route information in a component
+- **Boundary**: `api`
+
+Each page component SHALL receive a router context exposing the current `path`, `path_params`, `query`, and navigation `params` state.
+
+#### Scenario: [API] Accessing route information in a component
+
 - **WHEN** a user navigates to `/search?q=python&page=2`
 - **THEN** the page component SHALL receive `context.props.path` as the full path
 - **AND** `context.props.query` as `{"q": "python", "page": "2"}`
 - **AND** `context.props.path_params` as any path parameters
 
-### Requirement: RouterContext path_params shall accumulate ancestor params
-The `RouterContext` passed to a level-N component SHALL contain `path_params` merged from levels 0 through N (child wins on name collision). `path` SHALL be the full current path; `query` and `params` (state) SHALL be navigation-level values shared by all levels.
+### Requirement: RouterContext path_params shall accumulate ancestor params [REQ-ROUTER-006]
 
-#### Scenario: Child sees ancestor param
-- **WHEN** the URL is `/users/42/docs/7` matching `/users/{uid}` → `/docs/{doc_id}`
-- **THEN** the leaf component's `context.props.path_params` SHALL contain both `uid` (`"42"`) and `doc_id` (`"7"`)
+- **Boundary**: `api`
 
-### Requirement: Navigation shall support passing state between pages
-When navigating via `RouterLink`, developers SHALL be able to pass state data that persists across navigation events (accessible via `history.state`).
+A level-N component context SHALL contain `path_params` merged from levels 0 through N, with the child winning on name collision. `path`, `query`, and `params` SHALL be navigation-level values shared by all levels.
 
-#### Scenario: Passing data between pages
+#### Scenario: [API] Child sees ancestor param
+
+- **WHEN** the URL is `/users/42/docs/7` matching `/users/{uid}` -> `/docs/{doc_id}`
+- **THEN** the leaf component `path_params` SHALL contain `uid` `"42"` and `doc_id` `"7"`
+
+### Requirement: Navigation shall support passing state between pages [REQ-ROUTER-007]
+
+- **Boundary**: `api`
+
+`RouterLink` `params` holding JSON-serializable data SHALL be stored in `history.state` on navigation. The destination page SHALL read the data from its context `params`.
+
+#### Scenario: [API] Passing data between pages
+
 - **WHEN** a `RouterLink` includes `params` with JSON-serializable data
 - **THEN** that data SHALL be stored in `history.state`
-- **AND** the destination page SHALL be able to access it via `context.props.params`
+- **AND** the destination page SHALL access it via `context.props.params`
 
-### Requirement: The router shall support lazy-loaded route components
-Developers SHALL be able to define routes that defer module import until the route is first matched, reducing initial startup time. A `lazy()` helper SHALL accept an absolute module path string (e.g., `"myapp.pages.docs:DocsPage"`) and a `caller_file` parameter, returning a `LazyComponentGenerator` (subclass of `ComponentGenerator`) that defers `importlib.import_module()` until first use.
+### Requirement: The router shall support lazy-loaded route components [REQ-ROUTER-008]
 
-`LazyComponentGenerator._resolve()` SHALL perform the actual import and cache the result. `_preload()` SHALL resolve without rendering, enabling speculative loading.
+- **Boundary**: `api`
 
-The `import_path` parameter in `lazy()` SHALL use an absolute dotted module path. Relative paths (starting with `.`) SHALL NOT be supported.
+`lazy(import_path, caller_file)` SHALL return a lazy `ComponentGenerator` whose module imports only on first render or preload. `import_path` SHALL be an absolute `module:Attribute` path; relative paths SHALL be rejected. Format errors SHALL raise `WebComPyRouterException` at call time.
 
-`lazy()` SHALL validate the `import_path` format at call time, raising `WebComPyRouterException` if the format is invalid (missing `:` separator, empty module path, or empty attribute name). Module existence and attribute type validation SHALL occur at `_resolve()` time (when the module is actually imported).
+#### Scenario: [API] Defining a lazy route
 
-#### Scenario: Defining a lazy route
-- **WHEN** a developer writes `Router({"path": "/docs", "component": lazy("myapp.pages.docs:DocsPage", __file__)})`
+- **WHEN** a developer writes `RouterPage(path="/docs", component=lazy("myapp.pages.docs:DocsPage", __file__))`
 - **THEN** the `myapp.pages.docs` module SHALL NOT be imported at startup
 - **AND** on first navigation to `/docs`, the module SHALL be imported and `DocsPage` SHALL be rendered
 
-#### Scenario: Invalid import_path format
+#### Scenario: [API] Invalid import_path format
+
 - **WHEN** a developer writes `lazy("DocsPage", __file__)` (missing module path)
-- **THEN** `WebComPyRouterException` SHALL be raised at call time with a descriptive error message
+- **THEN** `WebComPyRouterException` SHALL be raised at call time
 
-#### Scenario: Lazy route resolves to non-ComponentGenerator
+#### Scenario: [API] Lazy route resolves to non-ComponentGenerator
+
 - **WHEN** `lazy("myapp.pages.docs:some_function", __file__)` resolves to a non-`ComponentGenerator` attribute
-- **THEN** `WebComPyRouterException` SHALL be raised at resolution time indicating the attribute is not a `ComponentGenerator`
+- **THEN** `WebComPyRouterException` SHALL be raised at resolution time
 
-#### Scenario: Preloading a lazy route without rendering
-- **WHEN** `_preload()` is called on a `LazyComponentGenerator`
+#### Scenario: [API] Preloading a lazy route without rendering
+
+- **WHEN** preload is requested for a lazy route path and no navigation or render occurs
 - **THEN** the module SHALL be imported and cached without triggering a render
 
-### Requirement: The router shall auto-preload lazy routes after initial render
-When `Router` is created with `preload=True` (the default), the router SHALL automatically preload (resolve) all unresolved lazy routes that have not previously failed after the initial page render completes. In the browser, preloading SHALL be scheduled after the initial render's loading screen is removed, using `setTimeout(0)` to avoid blocking. In non-browser (SSG) environments, preloading SHALL happen immediately during `RouterView._on_set_parent()`.
+### Requirement: The router shall auto-preload lazy routes after initial render [REQ-ROUTER-009]
 
-#### Scenario: Auto-preloading lazy routes in the browser
-- **WHEN** a developer creates `Router({"path": "/", "component": HomePage}, {"path": "/docs", "component": lazy("myapp.pages.docs:DocsPage", __file__)}, preload=True)`
-- **THEN** after the home page renders and the loading screen is removed, `setTimeout(0)` SHALL be used to import the `myapp.pages.docs` module
-- **AND** subsequent navigation to `/docs` SHALL be instant (module already loaded)
+- **Boundary**: `api`
 
-#### Scenario: Auto-preloading disabled
+With `preload=True` (default), `Router` SHALL preload unresolved lazy routes after initial render; live-client preloading SHALL be scheduled as a macro task, otherwise immediate. With `preload=False`, lazy routes SHALL load only on first navigation. A failed preload SHALL NOT fail the app and SHALL be retried on navigation.
+
+#### Scenario: [API] Auto-preloading lazy routes in the browser
+
+- **WHEN** a developer creates `Router(RouterPage(path="/", component=HomePage), RouterPage(path="/docs", component=lazy("myapp.pages.docs:DocsPage", __file__)), preload=True)`
+- **THEN** after the home page renders, the `myapp.pages.docs` module SHALL be imported by a scheduled macro task
+- **AND** subsequent navigation to `/docs` SHALL find the module already loaded
+
+#### Scenario: [API] Auto-preloading disabled
+
 - **WHEN** a developer creates `Router(..., preload=False)`
-- **THEN** lazy routes SHALL NOT be auto-preloaded after the initial render
-- **AND** lazy routes SHALL only be imported on first navigation
+- **THEN** lazy routes SHALL NOT be auto-preloaded after initial render
+- **AND** lazy routes SHALL be imported only on first navigation
 
-#### Scenario: Auto-preloading in SSG
+#### Scenario: [API] Auto-preloading in SSG
+
 - **WHEN** `Router.preload_lazy_routes()` is called in a non-browser environment
-- **THEN** all unresolved lazy routes SHALL be resolved immediately (no `setTimeout`)
+- **THEN** all unresolved lazy routes SHALL be resolved immediately, with no macro task
 - **AND** all page components SHALL be available for SSG rendering
 
-#### Scenario: A lazy route fails to preload
-- **WHEN** preloading a `LazyComponentGenerator` fails (e.g., `ModuleNotFoundError`)
-- **THEN** the application SHALL NOT crash
-- **AND** the `LazyComponentGenerator._resolve_error` flag SHALL be set to `True`
-- **AND** other lazy routes SHALL continue to be preloaded without interruption
-- **AND** subsequent navigation to that route SHALL attempt resolution again via `_resolve()`
+#### Scenario: [API] A lazy route fails to preload
 
-### Requirement: RouterLink shall preload lazy routes on hover
-`RouterLink` SHALL bind `mouseenter` and `focus` event handlers (via the `events` parameter, which uses `addEventListener`) that preload the target route resolved by path. `Router` SHALL provide `preload_route(path)` (and retain `_get_component_for_path(path)` returning the target `ComponentGenerator`), and `RouterPage` SHALL accept an optional `resources: Sequence[str]` field declaring package-relative resource paths required by that route level. When preloading a target path, the router SHALL invoke `_preload()` on any unresolved `LazyComponentGenerator` in the matched route chain and, when a browser `ResourcePort` and `AsyncSchedulerPort` are present in the active DI scope, schedule `ResourcePort.preload(resources)` asynchronously for the deduplicated resource paths declared across matched chain levels.
+- **WHEN** preloading a lazy route fails (e.g., `ModuleNotFoundError`)
+- **THEN** the application SHALL NOT crash and later auto-preload passes SHALL skip that route
+- **AND** other lazy routes SHALL continue to preload
+- **AND** subsequent navigation to that route SHALL attempt resolution again
 
-#### Scenario: Hovering over a RouterLink with a lazy route
-- **WHEN** a user hovers over a `RouterLink` whose target component is a `LazyComponentGenerator`
-- **THEN** `_preload()` SHALL be called on the `LazyComponentGenerator`
-- **AND** the module SHALL begin importing in the background
-- **AND** navigation to that route SHALL use the cached import if it has completed
+### Requirement: RouterLink shall preload lazy routes on hover [REQ-ROUTER-010]
 
-#### Scenario: Hovering or focusing a RouterLink preloads declared route resources
-- **WHEN** a user hovers (`mouseenter`) or focuses (`focus`) a `RouterLink` targeting a route whose `RouterPage` chain declares `resources=["documents/a.md"]`
-- **THEN** `ResourcePort.preload(["documents/a.md"])` SHALL be scheduled asynchronously in the browser environment
-- **AND** subsequently navigating to that route SHALL consume the preloaded resource from cache without waiting on a second network round trip
+- **Boundary**: `end-user`
 
-#### Scenario: Hovering over a RouterLink with an eager route
-- **WHEN** a user hovers over a `RouterLink` whose target component is a regular `ComponentGenerator` with no declared `resources`
-- **THEN** no additional module import or resource preload SHALL be performed
+`RouterLink` SHALL preload its target route on `mouseenter` and `focus` via `Router.preload_route(path)`. Preloading SHALL resolve unresolved lazy components in the matched chain and, in live-client contexts with resource and scheduler ports present, SHALL schedule `ResourcePort.preload` for deduplicated chain `resources`.
 
-### Requirement: RouterLink shall support active-state styling
-`RouterLink` SHALL accept optional keyword arguments `active_class: str | SignalBase[str] | None = None` and `exact: bool = False`. While the link's target path matches the current route, the rendered anchor SHALL include the active class in its `class` attribute and SHALL carry `aria-current="page"`; when not active, neither SHALL be present. When `active_class` is `None`, the link SHALL render exactly as before (no subscription, no matching).
+#### Scenario: [EndUser] Hovering over a RouterLink with a lazy route
 
-Matching SHALL compare path portions only (query string ignored). With `exact=False` (default), a target `T` matches current path `C` when `C == T` or `C` starts with `T + "/"`. Both `C` and `T` SHALL be normalized (leading slash, no trailing slash) before comparison, so `to="/docs"` matches the current path `/docs/`. The root target `/` SHALL always be matched exactly. With `exact=True`, only `C == T` matches. When no route matches (`current_match is None`), the link SHALL NOT be active.
+- **WHEN** a user hovers over a `RouterLink` whose target component is lazy
+- **THEN** the target module SHALL be imported before navigation
+- **AND** navigation to that route SHALL use the cached import when import has completed
 
-Active state SHALL be reactive: after any client-side navigation, affected links SHALL update their attributes without user code. The initial SSR/SSG render SHALL compute active state from the request path so generated HTML is already correct.
+#### Scenario: [EndUser] Hovering or focusing a RouterLink preloads declared route resources
 
-#### Scenario: Prefix match activates parent link
+- **WHEN** a user hovers (`mouseenter`) or focuses (`focus`) a `RouterLink` targeting a route whose chain declares `resources=["documents/a.md"]`
+- **THEN** `ResourcePort.preload(["documents/a.md"])` SHALL be scheduled asynchronously in the browser
+- **AND** navigating to that route SHALL consume the cached resource with no second network request
+
+#### Scenario: [EndUser] Hovering over a RouterLink with an eager route
+
+- **WHEN** a user hovers over a `RouterLink` whose target component is eager and declares no `resources`
+- **THEN** no additional module import or resource preload SHALL occur
+
+### Requirement: RouterLink shall support active-state styling [REQ-ROUTER-011]
+
+- **Boundary**: `end-user`
+
+`RouterLink` SHALL accept `active_class=None`, `exact=False`. Active anchors SHALL carry the class and `aria-current="page"`; inactive SHALL carry neither. No subscription SHALL exist without `active_class`. SSR SHALL reflect the request path.
+
+| Case | Active |
+| :--- | :--- |
+| `exact=False`, `/docs` | equal or `/docs/` prefix |
+| `exact=True` | equal only |
+| target `/` | equal only |
+| query / trailing slash | ignored / normalized |
+| no match | never |
+
+#### Scenario: [EndUser] Prefix match activates parent link
+
 - **GIVEN** a `RouterLink` with `to="/docs"` and `active_class="active"`
 - **WHEN** the current route is `/docs/getting-started`
-- **THEN** the anchor's `class` SHALL include `active`
+- **THEN** the anchor `class` SHALL include `active`
 - **AND** the anchor SHALL carry `aria-current="page"`
 
-#### Scenario: Segment boundary prevents false positives
+#### Scenario: [EndUser] Segment boundary prevents false positives
+
 - **GIVEN** a `RouterLink` with `to="/docs"` and `active_class="active"`
 - **WHEN** the current route is `/docsx`
 - **THEN** the anchor SHALL NOT include `active` and SHALL NOT carry `aria-current`
 
-#### Scenario: Trailing slash normalization
+#### Scenario: [EndUser] Trailing slash normalization
+
 - **GIVEN** a `RouterLink` with `to="/docs"` and `active_class="active"`
 - **WHEN** the current route is `/docs/` (trailing slash)
 - **THEN** the anchor SHALL include `active`
 
-#### Scenario: Root link matches exactly
+#### Scenario: [EndUser] Root link matches exactly
+
 - **GIVEN** a `RouterLink` with `to="/"` and `active_class="active"`
 - **WHEN** the current route is `/about`
 - **THEN** the anchor SHALL NOT include `active`
 
-#### Scenario: Exact matching
+#### Scenario: [EndUser] Exact matching
+
 - **GIVEN** a `RouterLink` with `to="/docs"`, `active_class="active"`, and `exact=True`
 - **WHEN** the current route is `/docs/getting-started`
 - **THEN** the anchor SHALL NOT include `active`
 
-#### Scenario: Query string ignored
+#### Scenario: [EndUser] Query string ignored
+
 - **GIVEN** a `RouterLink` with `to="/search"` and `active_class="active"`
 - **WHEN** the current route is `/search?q=python`
 - **THEN** the anchor SHALL include `active`
 
-#### Scenario: Reactive update on navigation
+#### Scenario: [EndUser] Reactive update on navigation
+
 - **GIVEN** two links with `active_class`, pointing to `/a` and `/b`, rendered while on `/a`
 - **WHEN** the user navigates to `/b`
 - **THEN** the `/a` link SHALL lose the active class and `aria-current`
 - **AND** the `/b` link SHALL gain them
 
-#### Scenario: SSR renders correct initial state
+#### Scenario: [EndUser] SSR renders correct initial state
+
 - **GIVEN** a page with a `RouterLink` to `/about` with `active_class="active"`
 - **WHEN** the page is server-rendered for request path `/about`
-- **THEN** the generated HTML SHALL already include `class` containing `active` and `aria-current="page"`
+- **THEN** the generated HTML SHALL include `class` containing `active` and `aria-current="page"`
 
-### Requirement: RouterView shall be a DynamicElement (not an Element)
-`RouterView` SHALL extend `DynamicElement` instead of `Element`. This removes the unnecessary `<div webcompy-routerview>` wrapper from the DOM and provides the `_on_set_parent()` lifecycle hook. In non-browser environments, `_on_set_parent()` SHALL schedule auto-preload. In browser environments, auto-preload SHALL be deferred until after the initial render completes and the loading indicator is removed.
+### Requirement: RouterView shall be a DynamicElement (not an Element) [REQ-ROUTER-012]
 
-#### Scenario: RouterView does not produce a DOM node
+- **Boundary**: `end-user`
+
+`RouterView` SHALL be a `DynamicElement`, not an `Element`. It SHALL NOT create a wrapper DOM node; the matched component SHALL be placed directly in the parent node in browser rendering and in server-generated HTML.
+
+#### Scenario: [EndUser] RouterView does not produce a DOM node
+
 - **WHEN** a `RouterView` is rendered in the browser
 - **THEN** it SHALL NOT create a `<div>` element
 - **AND** the matched page component SHALL be positioned directly in the parent node
-- **AND** `RouterView._on_set_parent()` SHALL initialize children and, in non-browser environments, schedule lazy route preloading
 
-#### Scenario: RouterView SSG output
-- **WHEN** `generate_html()` produces output containing a `RouterView`
-- **THEN** the output SHALL NOT contain a `<div webcompy-routerview>` wrapper
-- **AND** the route content SHALL be rendered directly without an extra `<div>`
+#### Scenario: [EndUser] RouterView SSG output
 
-### Requirement: RouterView shall render its chain level by ancestor depth
-`RouterView` SHALL determine its depth by counting `RouterView` ancestors in the element tree (computed at match time, not in `_on_set_parent`, where the parent chain is incomplete during component setup). A depth-N `RouterView` SHALL render the component at chain level N of the current match. If the chain has N or fewer levels, the `RouterView` SHALL render nothing (not an error). Multiple `RouterView`s at the same depth SHALL each render their level of the single current match.
+- **WHEN** server HTML generation produces output containing a `RouterView`
+- **THEN** the output SHALL NOT contain a router-view wrapper `<div>`
+- **AND** the route content SHALL render directly with no extra `<div>`
 
-#### Scenario: Layout with nested view
+### Requirement: RouterView shall render its chain level by ancestor depth [REQ-ROUTER-013]
+
+- **Boundary**: `end-user`
+
+A `RouterView` SHALL render chain level N, where N is its count of `RouterView` ancestors computed at match time. If the chain has N or fewer levels, the view SHALL render nothing and SHALL NOT raise. Multiple views at depth N SHALL each render level N of the single current match.
+
+#### Scenario: [EndUser] Layout with nested view
+
 - **WHEN** the URL is `/docs/guide` matching chain `[DocsLayout, GuidePage]`
 - **THEN** the root `RouterView` (depth 0) SHALL render `DocsLayout`
 - **AND** the `RouterView` inside `DocsLayout` (depth 1) SHALL render `GuidePage`
 
-#### Scenario: View deeper than chain renders empty
+#### Scenario: [EndUser] View deeper than chain renders empty
+
 - **WHEN** a depth-2 `RouterView` exists but the match chain has 2 levels
 - **THEN** it SHALL render nothing and SHALL NOT raise
 
-### Requirement: Chain levels shall be reused only on identical match
-For each chain level, the mounted component instance SHALL be preserved across a navigation only when the level's route record, the accumulated `path_params` (levels 0..N), and the `query` dict are all identical to the previous navigation. Otherwise, that level and all deeper levels SHALL be destroyed and re-created. Preservation SHALL use signal identity (the same instance object), so no re-render or setup re-execution occurs for preserved levels. When a level is re-created, its descendants SHALL NOT be instantiated transiently before the remounting ancestor destroys the old subtree — each level SHALL be re-created at most once per navigation.
+### Requirement: Chain levels shall be reused only on identical match [REQ-ROUTER-014]
 
-#### Scenario: Sibling navigation preserves parent
-- **WHEN** navigating from `/docs/guide` to `/docs/api` (chain level 0 identical: `DocsLayout`, no params, same query)
-- **THEN** the `DocsLayout` instance SHALL be preserved (its state, scroll, and open UI persist)
+- **Boundary**: `end-user`
+
+A level SHALL persist only when route record, accumulated `path_params` (0..N), and `query` match the previous navigation, with no setup re-run; otherwise it and deeper levels SHALL remount once each.
+
+| Inputs | Result |
+| :--- | :--- |
+| all identical | preserve instance |
+| any differs at N | remount N and deeper |
+
+#### Scenario: [EndUser] Sibling navigation preserves parent
+
+- **WHEN** navigating from `/docs/guide` to `/docs/api` (level 0 identical: `DocsLayout`, no params, same query)
+- **THEN** the `DocsLayout` instance SHALL be preserved (state and open UI persist)
 - **AND** level 1 SHALL be destroyed and re-created as `ApiPage` (setup runs)
 
-#### Scenario: Param change remounts the level
+#### Scenario: [EndUser] Param change remounts the level
+
 - **WHEN** navigating from `/docs/api/x` to `/docs/api/y` with route `/docs/api/{name}`
-- **THEN** level 0 (`DocsLayout`) SHALL be preserved (its accumulated params are unchanged)
-- **AND** level 1 (`ApiPage`) SHALL be destroyed and re-created with fresh context (setup re-runs)
+- **THEN** level 0 (`DocsLayout`) SHALL be preserved (accumulated params unchanged)
+- **AND** level 1 (`ApiPage`) SHALL be destroyed and re-created with fresh context
 
-#### Scenario: Query change remounts
+#### Scenario: [EndUser] Query change remounts
+
 - **WHEN** navigating from `/docs/guide?tab=a` to `/docs/guide?tab=b`
-- **THEN** the level rendering `GuidePage` SHALL be remounted (query is part of context identity)
+- **THEN** the level rendering `GuidePage` SHALL be remounted
 
-#### Scenario: Ancestor param change remounts descendants
+#### Scenario: [EndUser] Ancestor param change remounts descendants
+
 - **WHEN** navigating from `/users/1/docs` to `/users/2/docs`
 - **THEN** the `/users/{uid}` level and ALL deeper levels SHALL be remounted
 
-#### Scenario: Descendant levels are re-created once per navigation
+#### Scenario: [EndUser] Descendant levels are re-created once per navigation
+
 - **WHEN** a query or ancestor-param change remounts an ancestor level
 - **THEN** the ancestor and each descendant level SHALL be re-created exactly once
-- **AND** no transient duplicate instance SHALL be created for any descendant level (setup SHALL NOT run twice for the same navigation)
+- **AND** setup SHALL NOT run twice for the same level in one navigation
 
-### Requirement: In-flight route renders shall be invalidated by newer navigation
-During a client-side navigation that mounts a new route component at a `RouterView`'s depth (including async components whose setup awaits network or resource I/O), `RouterView` SHALL keep the currently mounted outgoing route component and its DOM nodes intact and visible while rendering the incoming candidate component off-DOM in an isolated staging container (preventing partial mounts and preventing false adoption of outgoing SSR-prerendered DOM nodes).
+### Requirement: In-flight route renders shall be invalidated by newer navigation [REQ-ROUTER-015]
 
-`RouterView._on_match_changed()` SHALL track a per-view navigation generation, incrementing it for every match change, and SHALL track the active in-flight render task so that a superseding navigation (or view destruction) cancels the stale task immediately. Once the candidate's awaited `_render()` completes and its generation matches the latest navigation generation, `RouterView` SHALL atomically tear down the outgoing component, attach and position the new component's DOM nodes into the live parent, re-index children, and dispatch deferred `on_after_rendering` callbacks. If a newer navigation superseded or cancelled the awaited render (or if an intermediate navigation returned to the still-mounted identity before committing), the stale staging subtree SHALL be destroyed without touching the live DOM, `CancelledError` SHALL be handled cleanly without leaking to callers, and no deferred `on_after_rendering` callbacks or DOM positioning from the stale render SHALL commit. The deferred-rendering scope (`start_defer_after_rendering()` / `end_defer_after_rendering()`) SHALL always remain balanced even when the awaited render raises or is cancelled. When a navigation resolves to no component at the view's depth (`match is None` without a default fallback or `depth >= len(match.chain)`), `RouterView` SHALL tear down the outgoing component immediately.
+- **Boundary**: `end-user`
 
-#### Scenario: Outgoing route DOM stays visible without blank frames during async route load
+While an incoming route component renders asynchronously off-DOM, `RouterView` SHALL keep the outgoing component mounted and visible. A newer navigation SHALL cancel the stale render; only the latest generation SHALL commit DOM changes and deferred after-rendering callbacks. Stale renders SHALL be discarded without touching live DOM or leaking cancellation to callers.
+
+#### Scenario: [EndUser] Outgoing route DOM stays visible during async route load
+
 - **GIVEN** the user is viewing route `/a` rendered in `RouterView`
 - **WHEN** the user navigates to `/b` whose component setup awaits an asynchronous resource load
-- **THEN** while `/b`'s setup is awaiting, `/a`'s DOM nodes SHALL remain attached and visible (no empty view frame)
-- **AND** once `/b` completes off-DOM rendering, `/a` SHALL be destroyed and `/b`'s DOM nodes SHALL replace `/a` in the same turn
+- **THEN** while `/b` setup is awaiting, `/a` DOM nodes SHALL remain attached and visible (no empty view frame)
+- **AND** once `/b` completes off-DOM, `/a` SHALL be destroyed and `/b` DOM nodes SHALL replace `/a` in the same turn
 
-#### Scenario: Outgoing SSR-prerendered DOM nodes are not falsely adopted during staging
-- **GIVEN** the current route `/a` was hydrated from SSR HTML containing elements marked as prerendered DOM nodes
-- **WHEN** the user navigates client-side to `/b` with matching outer tag structure (such as `<div class="docs-page">`)
-- **THEN** `/b`'s off-DOM staging render SHALL create fresh nodes for `/b` without mutating or adopting `/a`'s live SSR-prerendered nodes before `/a` is removed
+#### Scenario: [EndUser] Outgoing SSR-prerendered DOM nodes are not falsely adopted during staging
 
-#### Scenario: Rapid navigation during an async route render
-- **WHEN** navigating from A to B where B's render is slow (async setup), then navigating from B to C while B's render is still awaiting
-- **THEN** B's in-flight render task SHALL be cancelled and B's unmounted staging subtree SHALL be disposed cleanly
-- **AND** B's stale render SHALL NOT commit DOM positioning or deferred `on_after_rendering` callbacks after C has committed
-- **AND** the defer scope SHALL be balanced (depth returns to its pre-navigation value) and callers such as signal dispatchers or `asyncio.gather` SHALL NOT receive an unhandled `CancelledError`
+- **GIVEN** route `/a` was hydrated from SSR HTML with prerendered DOM nodes
+- **WHEN** the user navigates to `/b` with matching outer tag structure (such as `<div class="docs-page">`)
+- **THEN** `/b` off-DOM staging SHALL create fresh nodes without mutating or adopting `/a` live SSR nodes before `/a` removal
 
-#### Scenario: Navigating back to still-mounted route before async render commits preserves mounted instance
+#### Scenario: [EndUser] Rapid navigation during an async route render
+
+- **WHEN** navigating from A to B where B render is slow (async setup), then navigating from B to C while B still awaits
+- **THEN** B in-flight render SHALL be cancelled and B staging subtree SHALL be disposed
+- **AND** B SHALL NOT commit DOM positioning or deferred `on_after_rendering` callbacks after C commits
+- **AND** no unhandled `CancelledError` SHALL reach signal dispatchers or `asyncio.gather` callers
+
+#### Scenario: [EndUser] Navigating back to still-mounted route before async commit preserves instance
+
 - **GIVEN** route A is mounted and navigation to slow async route B starts off-DOM staging
 - **WHEN** navigation returns to route A (same route identity) before B finishes rendering
-- **THEN** B's in-flight staging render SHALL be cancelled
-- **AND** the already-mounted instance of route A SHALL remain mounted without redundant teardown or remount
+- **THEN** B staging render SHALL be cancelled
+- **AND** the mounted instance of route A SHALL remain mounted with no teardown or remount
 
-### Requirement: RouterView shall subscribe through its own holder Computed
+### Requirement: RouterView shall subscribe through its own holder Computed [REQ-ROUTER-016]
 
-Each `RouterView` SHALL subscribe to `router.current_match` through its OWN holder `Computed` (`self._level_match = Computed(lambda: router.current_match.value)`) rather than registering directly on the shared `router.current_match`. The holder SHALL keep the view's subscription local to the view's lifetime — destroying the view SHALL destroy only its holder edge — and SHALL preserve per-view notification semantics.
+- **Boundary**: `contract`
 
-#### Scenario: View destruction removes only its own subscription
+Each `RouterView` SHALL subscribe to the current match through its own holder `Computed` rather than the shared match signal directly. Destroying a view SHALL remove only that view subscription; other views SHALL keep receiving match updates.
+
+#### Scenario: [Contract] View destruction removes only its own subscription
 
 - **WHEN** a `RouterView` is destroyed while other views at other depths remain mounted
-- **THEN** the destroyed view's holder `Computed` edge SHALL be removed from `router.current_match`
-- **AND** the remaining views' subscriptions SHALL continue to receive notifications
+- **THEN** only the destroyed view holder subscription edge SHALL be removed from the current match
+- **AND** remaining views SHALL continue to receive notifications
 
-### Requirement: Nested routes shall integrate with lazy loading, hooks, and SSG
-Lazy components (`lazy()`) SHALL be allowed at any tree level; preloading SHALL traverse the whole tree, deduplicating a `LazyComponentGenerator` shared by multiple sibling branches (preloaded at most once per traversal). Already-resolved lazy generators SHALL be re-registered into the active render-context component store on every resolution (idempotent by name), so a lazy component resolved during an earlier request remains registered in later requests' fresh stores. Router hooks SHALL fire once per navigation (not per level). `Router._clone_for_request()` SHALL copy the navigation hook registrations so hooks registered on `app.router` exist on the injected per-request router.
+### Requirement: Nested routes shall integrate with lazy loading, hooks, and SSG [REQ-ROUTER-017]
 
-#### Scenario: Lazy child preloads on hover
+- **Boundary**: `contract`
+
+Lazy components SHALL be allowed at any tree level; preload traversal SHALL visit the whole tree and resolve a shared lazy generator at most once per traversal. Resolved lazy generators SHALL re-register on every resolution. Navigation hooks SHALL fire once per navigation, not per level. Request-scoped clones SHALL copy hook registrations.
+
+#### Scenario: [Contract] Lazy child preloads on hover
+
 - **WHEN** a child route uses `lazy("app.pages.guide:GuidePage", __file__)` and a `RouterLink` to its full path is hovered
-- **THEN** the child module SHALL preload (existing hover behavior, resolved through the flattened routes)
+- **THEN** the child module SHALL preload through the flattened routes
 
-#### Scenario: Hooks fire once
+#### Scenario: [Contract] Hooks fire once
+
 - **WHEN** navigating from `/docs/guide` to `/docs/api`
 - **THEN** `before_route_change` and `after_route_change` SHALL each fire exactly once
 
-#### Scenario: SSG renders nested paths
-- **WHEN** `webcompy generate` runs with history-mode nested routes `/docs` → `["", "/guide"]`
+#### Scenario: [Contract] SSG renders nested paths
+
+- **WHEN** static generation runs with history-mode nested routes `/docs` -> `["", "/guide"]`
 - **THEN** static HTML SHALL be produced for `/docs/` and `/docs/guide/`, each with the full chain rendered
 
-#### Scenario: SSG expands nested dynamic parents
-- **WHEN** a nested route has a dynamic parent with `path_params` (e.g., `/users/{uid}` → `/docs` with `path_params=[{"uid": "alice"}, {"uid": "bob"}]`)
-- **THEN** `webcompy generate` SHALL produce one page per merged ancestor/leaf variant (`/users/alice/docs/` and `/users/bob/docs/`)
+#### Scenario: [Contract] SSG expands nested dynamic parents
+
+- **WHEN** a nested route has a dynamic parent with `path_params` (e.g., `/users/{uid}` -> `/docs` with `path_params=[{"uid": "alice"}, {"uid": "bob"}]`)
+- **THEN** static generation SHALL produce one page per merged ancestor/leaf variant (`/users/alice/docs/` and `/users/bob/docs/`)
 - **AND** `path_params` of multiple dynamic levels SHALL expand as the Cartesian product (child wins on name collision)
-- **AND** flat routes SHALL keep the previous single-level expansion unchanged
+- **AND** flat routes SHALL keep single-level expansion
 
-### Requirement: A default page shall be shown when no route matches
-When the current URL does not match any defined route, the router SHALL render a default component or display "Not Found".
+### Requirement: A default page shall be shown when no route matches [REQ-ROUTER-018]
 
-#### Scenario: Navigating to an undefined route
+- **Boundary**: `end-user`
+
+When no route matches, `Router` SHALL render the configured default component with current path and query context, or the text `Not Found` when no default is configured.
+
+#### Scenario: [EndUser] Navigating to an undefined route
+
 - **WHEN** the URL matches no defined route and no default component is provided
-- **THEN** the text "Not Found" SHALL be displayed
+- **THEN** the text `Not Found` SHALL be displayed
 
-#### Scenario: Navigating to an undefined route with a default component
+#### Scenario: [EndUser] Navigating to an undefined route with a default component
+
 - **WHEN** the URL matches no defined route and a default component is provided
-- **THEN** the default component SHALL be rendered with the current path and query information
+- **THEN** the default component SHALL be rendered with current path and query information
 
-### Requirement: ComponentGenerator private attributes shall use single-underscore naming
-`ComponentGenerator` SHALL use single-underscore private attributes (`_name`, `_id`, `_style`, `_registered`, `_component_def`) instead of name-mangled attributes (`__name`, `__id`, etc.). `ComponentStore` SHALL use `_components` instead of `__components`. This enables `LazyComponentGenerator` (a subclass) to access and delegate to these attributes properly. This is a behavior-preserving refactor with no public API change.
+### Requirement: ComponentGenerator private attributes shall use single-underscore naming [REQ-ROUTER-019]
 
-#### Scenario: Subclass accessing ComponentGenerator attributes
-- **WHEN** `LazyComponentGenerator` subclasses `ComponentGenerator`
-- **THEN** it SHALL be able to read and write `_name`, `_id`, `_style`, `_registered`, `_component_def` on the parent class
+- **Boundary**: `contract`
 
-### Requirement: Router receives HistoryPort via constructor
-`Router` SHALL accept a `HistoryPort` instance as a constructor parameter rather than creating a `Location` internally.
+Generator subclasses SHALL share base generator storage for name, identity, style, registration, and component definition. A lazy generator SHALL delegate these values to its resolved generator, so subclass access works after resolution with no public API change.
 
-#### Scenario: Router constructed with HistoryPort
+#### Scenario: [Contract] Subclass accessing ComponentGenerator attributes
+
+- **WHEN** `LazyComponentGenerator` resolves its target generator
+- **THEN** attribute access such as `scoped_style` reads and writes SHALL delegate to the resolved generator
+
+### Requirement: Router receives HistoryPort via constructor [REQ-ROUTER-020]
+
+- **Boundary**: `api`
+
+`Router` SHALL accept a `HistoryPort` via its `history` constructor parameter and SHALL use that port for path state and navigation commits. When `history` is provided, the port mode SHALL apply instead of the `mode` argument.
+
+#### Scenario: [API] Router constructed with HistoryPort
+
 - **WHEN** `Router(pages..., history=history_port)` is instantiated
-- **THEN** `self._history` SHALL reference the provided `HistoryPort`
-- **AND** `Router.__set_path__` SHALL delegate to `self._history.navigate()`
+- **THEN** the router SHALL navigate, push, and replace through the provided `HistoryPort`
+- **AND** the router mode SHALL equal the provided port mode
 
-### Requirement: Location class removed
-The `Location` class SHALL be removed. All path state and navigation functionality SHALL be provided by `HistoryPort`.
+### Requirement: Location class removed [REQ-ROUTER-021]
 
-#### Scenario: HistoryPort replaces Location references
-- **WHEN** code previously used `Location.__set_path__`
-- **THEN** it SHALL use `HistoryPort.navigate()` instead
+- **Boundary**: `contract`
 
-### Requirement: _browser/ directory removed
-The `webcompy/_browser/` directory SHALL be fully deleted. All remaining `browser` references in Router files SHALL be migrated to `context.window.*` or port injection.
+There SHALL be no router `Location` class. All path state and navigation SHALL be provided through `HistoryPort` (`value`, `state`, `navigate`, `push_url`, `replace_url`).
 
-#### Scenario: _browser/ directory does not exist
+#### Scenario: [Contract] HistoryPort replaces Location references
+
+- **WHEN** app code needs the current path, state, or a navigation
+- **THEN** it SHALL use `HistoryPort` `value`, `state`, and `navigate()` (push/replace variants for history writes)
+
+### Requirement: _browser/ directory removed [REQ-ROUTER-022]
+
+- **Boundary**: `contract`
+
+Router modules SHALL NOT depend on the removed browser module. Browser services (history, DOM, scheduling, resources) SHALL be obtained through injected ports.
+
+#### Scenario: [Contract] _browser/ directory does not exist
+
 - **WHEN** the framework is installed and imported
-- **THEN** `webcompy/_browser/` SHALL not exist on disk
+- **THEN** the removed browser directory SHALL NOT exist in the installed package
+- **AND** router imports SHALL succeed
 
-#### Scenario: Router files use context.window instead of browser
-- **WHEN** Router files need window-level browser APIs
-- **THEN** they SHALL access them via `pyscript.context.window` instead of the removed `browser` object
+#### Scenario: [Contract] Router files use ports instead of browser object
 
-### Requirement: use_router shall provide typed router access via DI
-`use_router()` SHALL be a composable function that returns the Router instance by calling `inject()` with the framework's router DI key. It SHALL raise `InjectionError` if no router is provided (i.e., the app was created without a router).
+- **WHEN** router code needs window-level browser services
+- **THEN** it SHALL obtain them via injected ports (history, DOM, scheduler) instead of a removed global browser object
 
-#### Scenario: Using use_router in a component
+### Requirement: use_router shall provide typed router access via DI [REQ-ROUTER-023]
+
+- **Boundary**: `api`
+
+`use_router()` SHALL return the `Router` instance provided under `RouterKey` in the active DI scope. When no router is provided, it SHALL raise `InjectionError`.
+
+#### Scenario: [API] Using use_router in a component
+
 - **WHEN** a component setup function calls `use_router()`
 - **AND** the app was created with a router
-- **THEN** the Router instance SHALL be returned
+- **THEN** the `Router` instance SHALL be returned
 
-#### Scenario: Using use_router without a router
+#### Scenario: [API] Using use_router without a router
+
 - **WHEN** a component setup function calls `use_router()`
 - **AND** the app was created without a router
 - **THEN** `InjectionError` SHALL be raised
 
-#### Scenario: use_router is a thin inject wrapper
-- **WHEN** a developer inspects the `use_router` implementation
-- **THEN** it SHALL be equivalent to `return inject(RouterKey)` where `RouterKey` is the framework's public router DI key
+#### Scenario: [API] use_router is a thin inject wrapper
 
-### Requirement: RouterView shall wrap each chain level in an implicit error boundary
+- **WHEN** a developer inspects the `use_router` result in a scope with a router
+- **THEN** the returned instance SHALL be identical to `inject(RouterKey)`
 
-Each route level component rendered by a `RouterView` SHALL be contained in an implicit error boundary (see the `error-handling` capability) whose fallback renders nothing. A failure in one level SHALL NOT destroy or unmount ancestor levels. The implicit boundary SHALL reset on navigation when in error state, so re-navigating (including re-selecting the current route) retries the level. The implicit boundary SHALL NOT alter the level-reuse rule: identity comparison, instance preservation, and remount semantics are unchanged; error state exists only on the boundary wrapping a preserved instance and is cleared by the navigation reset.
+### Requirement: RouterView shall wrap each chain level in an implicit error boundary [REQ-ROUTER-024]
 
-#### Scenario: Level failure isolated
+- **Boundary**: `end-user`
+
+Each chain level SHALL render inside an implicit error boundary with an empty fallback. A level failure SHALL leave ancestors mounted with state intact. The boundary SHALL reset on navigation preserving level identity, retrying the level; remounted levels SHALL start with no error state.
+
+#### Scenario: [EndUser] Level failure isolated
+
 - **WHEN** the component at chain level N raises during render
-- **THEN** levels 0..N-1 (layouts) SHALL remain mounted with their state intact
-- **AND** level N's view SHALL render empty
+- **THEN** levels 0..N-1 (layouts) SHALL remain mounted with state intact
+- **AND** level N view SHALL render empty
 
-#### Scenario: Navigation resets errored level
-- **WHEN** level N is in implicit-boundary error state and a navigation occurs that preserves level N's identity
-- **THEN** the implicit boundary SHALL reset and level N SHALL attempt to render again
+#### Scenario: [EndUser] Navigation resets errored level
 
-#### Scenario: Remount drops error state
-- **WHEN** a navigation changes level N's identity (param change)
+- **WHEN** level N is in boundary error state and a navigation preserves level N identity
+- **THEN** the boundary SHALL reset and level N SHALL attempt to render again
+
+#### Scenario: [EndUser] Remount drops error state
+
+- **WHEN** a navigation changes level N identity (param change)
 - **THEN** the new level-N instance SHALL render with no residual error state
 
-### Requirement: RouterView hydration shall adopt prerendered route content
+### Requirement: RouterView hydration shall adopt prerendered route content [REQ-ROUTER-025]
 
-During browser hydration, `RouterView._hydrate_node()` SHALL create the routed component for the current match (as its render does) and SHALL hydrate it through the standard `DynamicElement` hydration pass: the child (route boundary → page component) SHALL be adopted from the prerendered DOM when the structures match, and its hydration render SHALL be scheduled through the `ASYNC_SCHEDULER_PORT_KEY`. Prerendered route content SHALL NOT be removed from the DOM by hydration's node-count cleanup: because hydration creates the routed component before the parent container reconciles its child counts, the route content SHALL be accounted for and preserved.
+- **Boundary**: `end-user`
 
-#### Scenario: Sync route page SSR nodes survive hydration
+During browser hydration, `RouterView` SHALL create the routed component for the current match before the parent reconciles child counts. Prerendered route DOM SHALL be adopted when structures match and SHALL NOT be removed by hydration cleanup, for synchronous and asynchronous route components.
+
+#### Scenario: [EndUser] Sync route page SSR nodes survive hydration
+
 - **WHEN** the browser hydrates an SSR page whose route component is synchronous
 - **THEN** the prerendered DOM nodes of the route subtree SHALL be adopted (remain in the document)
-- **AND** the route component's hydration render SHALL complete its reactive setup
+- **AND** the route component hydration render SHALL complete its reactive setup
 
-#### Scenario: Async route page SSR nodes survive hydration
+#### Scenario: [EndUser] Async route page SSR nodes survive hydration
+
 - **WHEN** the browser hydrates an SSR page whose route component is async (`await` during setup, e.g., markdown loading)
-- **THEN** the prerendered route DOM SHALL remain in the document while the async setup resolves
+- **THEN** the prerendered route DOM SHALL remain in the document while async setup resolves
 - **AND** after resolution, the prerendered nodes SHALL be adopted (lazily) rather than removed and rebuilt
-- **AND** no removal of the route content SHALL occur during the hydration pass itself
+- **AND** no removal of route content SHALL occur during the hydration pass itself
 
-#### Scenario: Route content is present when the loading indicator is removed
+#### Scenario: [EndUser] Route content is present when the loading indicator is removed
+
 - **WHEN** `app.run()` hydrates a page and the scheduler drain runs before loading-indicator removal
 - **THEN** the routed content SHALL already be in the DOM at the moment the loading indicator is removed
 
-### Requirement: Hydrated route components shall complete setup via the hydration render
+### Requirement: Hydrated route components shall complete setup via the hydration render [REQ-ROUTER-026]
 
-The hydration render of a route component SHALL execute the component's render path (including lifecycle hook registration and any `use_async`/`use_computed` wiring NOT restored from the transfer payload) on top of the adopted DOM, preserving the interactive-update guarantee that led nested-routes to schedule renders explicitly. Adopted (mounted) state SHALL NOT cause the hydration render to be skipped.
+- **Boundary**: `end-user`
 
-#### Scenario: Interactive updates work on an adopted hydrated page
-- **WHEN** a route component's SSR DOM was adopted during hydration
+The hydration render SHALL execute the route component render path, including lifecycle registration and composable wiring not restored from the transfer payload, on the adopted DOM. Adopted state SHALL NOT skip the hydration render.
+
+#### Scenario: [EndUser] Interactive updates work on an adopted hydrated page
+
+- **WHEN** a route component SSR DOM was adopted during hydration
 - **AND** a user interaction changes a signal-driven part of the page after hydration
 - **THEN** the DOM SHALL update reactively (no silently dead controls)
 
-#### Scenario: on_before_rendering/on_after_rendering fire once during hydration render
+#### Scenario: [EndUser] on_before_rendering/on_after_rendering fire once during hydration render
+
 - **WHEN** a route component defines `on_before_rendering` / `on_after_rendering` hooks
 - **AND** its SSR DOM was adopted during hydration
 - **THEN** the hooks SHALL fire exactly once for the hydration render
 
-### Requirement: RouterPage shall support per-route prerender overrides with nested inheritance
+### Requirement: RouterPage shall support per-route prerender overrides with nested inheritance [REQ-ROUTER-027]
 
-`RouterPage` SHALL accept an optional `prerender: bool` field overriding the global build-time `prerender` setting for that route branch. `Router` SHALL validate that any provided `prerender` value is strictly a `bool` (`isinstance(value, bool)`), raising `WebComPyRouterException` otherwise. For nested route chains, `Router` SHALL resolve the effective per-route override by walking the matched chain from outermost ancestor to leaf node and selecting the last (innermost) explicit boolean value. When no node in a chain specifies `prerender`, the route's effective override SHALL be `None` (deferring to build configuration).
+- **Boundary**: `api`
 
-#### Scenario: Non-boolean prerender field fails at Router construction
-- **WHEN** a `RouterPage` passes a non-boolean `prerender` value such as `"static"` or `1` (note: in Python `1` is not a `bool`, whereas `True`/`False` are valid booleans)
+`RouterPage.prerender` SHALL be validated as a strict `bool` at `Router` construction; non-boolean values SHALL raise `WebComPyRouterException`. The effective chain override SHALL be the innermost explicit value, or `None` when no level specifies one.
+
+#### Scenario: [API] Non-boolean prerender field fails at Router construction
+
+- **WHEN** a `RouterPage` passes a non-boolean `prerender` value such as `"static"` or `1` (`1` is not a `bool`)
 - **THEN** `Router` initialization SHALL raise `WebComPyRouterException`
 
-#### Scenario: Nested routes inherit ancestor prerender override unless overridden by a child
+#### Scenario: [API] Nested routes inherit ancestor prerender override unless overridden by a child
+
 - **WHEN** a parent route `/admin` sets `prerender=False` and has child routes `""` (no `prerender` key) and `"/help"` (`prerender=True`)
 - **THEN** `/admin` SHALL resolve an effective override of `False`
 - **AND** `/admin/help` SHALL resolve an effective override of `True`
 
-### Requirement: Dual Official Route Registration APIs with Unified `RouterPage` IR
+### Requirement: Dual Official Route Registration APIs with Unified `RouterPage` IR [REQ-ROUTER-028]
 
-`Router` SHALL support both the existing declarative dictionary-table API (`Router(*pages: RouterPage, ...)`) and the imperative/decorator API (`@router.page`, `router.add_page`, `router.add_lazy_page`, `router.include_router`, `@router.not_found`) as first-class official APIs. Both registration paths MUST normalize into the same internal `RouterPage` list (`_pages`), and callers MUST be able to freely mix dictionary-table pages and decorator/imperative registrations on the same `Router` instance.
+- **Boundary**: `api`
 
-#### Scenario: Mixing dictionary-table pages and decorator pages on one Router
+`Router` SHALL support dictionary-table pages and decorator/imperative registration (`page`, `add_page`, `add_lazy_page`, `include_router`, `not_found`) as equivalent official APIs. Both paths SHALL normalize into one page table, and mixing both on one `Router` SHALL preserve registration order.
 
-- **WHEN** a `Router` is instantiated with `RouterPage(path="/legacy", component=LegacyPage)` and subsequently registers `@router.page("/modern")` and `router.include_router(sub)`
-- **THEN** the compiled route table SHALL contain `/legacy`, `/modern`, and all routes from `sub` in registration order, and navigation, `RouterView`, `RouterLink`, and SSG SHALL treat them identically
+#### Scenario: [API] Mixing dictionary-table pages and decorator pages on one Router
 
-### Requirement: Lazy Route Compilation and Subclass-Compatible Properties
+- **WHEN** a `Router` is instantiated with `RouterPage(path="/legacy", component=LegacyPage)` and then registers `@router.page("/modern")` and `router.include_router(sub)`
+- **THEN** the compiled route table SHALL contain `/legacy`, `/modern`, and all routes from `sub` in registration order, treated identically by navigation, `RouterView`, `RouterLink`, and SSG
 
-`Router` SHALL maintain a mutable internal `_pages: list[RouterPage]` list and a `_dirty: bool` flag. Mutating routes (`add_page`, `add_lazy_page`, `include_router`) MUST mark `_dirty = True`, and accessing `__routes__`, `__chains__`, or `__route_variants__` MUST lazily compile routes once via `_ensure_compiled()` and cache the results until the next mutation. `__pages__`, `__routes__`, `__chains__`, and `__route_variants__` MUST be exposed as `@property` getters paired with `@*.setter` methods so `Router` subclasses that directly assign `self.__routes__ = []` remain backward-compatible. `WebComPyApp.routes` MUST dynamically read `self._router.__routes__` rather than holding a constructor-time snapshot.
+### Requirement: Lazy Route Compilation and Subclass-Compatible Properties [REQ-ROUTER-029]
 
-#### Scenario: Routes registered after WebComPyApp creation are visible to app.routes
+- **Boundary**: `api`
+
+Route tables SHALL compile lazily: registration mutations SHALL mark compiled routes, chains, and variants stale, and reading `__routes__`, `__chains__`, or `__route_variants__` SHALL recompile once and cache until the next mutation. These properties SHALL accept direct assignment via setters. `WebComPyApp.routes` SHALL read the live router tables.
+
+#### Scenario: [API] Routes registered after WebComPyApp creation are visible to app.routes
 
 - **WHEN** `app = WebComPyApp(router=router)` is created before `@router.page("/late")` is registered
-- **THEN** accessing `app.routes` SHALL trigger lazy compilation and include `"/late"` without requiring `WebComPyApp` reconstruction
+- **THEN** accessing `app.routes` SHALL trigger lazy compilation and include `"/late"` with no `WebComPyApp` reconstruction
 
-#### Scenario: Router subclass directly assigning `__routes__` succeeds
+#### Scenario: [API] Router subclass directly assigning `__routes__` succeeds
 
 - **WHEN** a subclass of `Router` assigns `self.__routes__ = []` in `__init__` or a method
 - **THEN** the property setter SHALL accept the assignment without raising `AttributeError`
 
-### Requirement: `@page`, `add_page`, and `add_lazy_page` Registration Contract
+### Requirement: `@page`, `add_page`, and `add_lazy_page` Registration Contract [REQ-ROUTER-030]
 
-Both `Router` and `SubRouter` SHALL provide `@page(path, *, custom_element_name=None, display=None, path_params=None, meta=None, resources=None, prerender=None)`, `add_page(path, component, ...)`, and `add_lazy_page(path, import_path, caller_file, *, path_params=None, meta=None, resources=None, prerender=None)`. `@page` MUST accept either a raw sync/async setup function or an existing `ComponentGenerator` and MUST return a `ComponentGenerator` so attributes such as `.scoped_style` and direct unit-test invocation continue working. Passing a pre-decorated `ComponentGenerator` MUST NOT double-wrap it; simultaneously passing `custom_element_name` or `display` with a pre-decorated `ComponentGenerator` MUST raise `WebComPyRouterException`.
+- **Boundary**: `api`
 
-#### Scenario: Raw function decorated with `@router.page` returns a usable ComponentGenerator
+`Router` and `SubRouter` SHALL both provide `page`, `add_page`, and `add_lazy_page`. `page`/`add_page` SHALL accept a raw sync/async setup function or an existing `ComponentGenerator` and return a `ComponentGenerator` without double-wrapping. Passing `custom_element_name` or `display` with a pre-decorated generator SHALL raise `WebComPyRouterException`.
+
+#### Scenario: [API] Raw function decorated with `@router.page` returns a usable ComponentGenerator
 
 - **WHEN** a raw sync or async function `home(context: ComponentContext[RouterContext])` is decorated with `@router.page("/")`
 - **THEN** the returned object SHALL be a `ComponentGenerator` registered under `"/"`, supporting `.scoped_style` assignment and rendering via `RouterView`
 
-#### Scenario: Pre-decorated ComponentGenerator passed with conflicting element options fails closed
+#### Scenario: [API] Pre-decorated ComponentGenerator passed with conflicting element options fails closed
 
 - **WHEN** a `ComponentGenerator` created via `@define_component(custom_element_name="custom-home")` is passed to `@router.page("/", custom_element_name="other-home")` or `@router.page("/", display="block")`
-- **THEN** registration SHALL raise `WebComPyRouterException` without modifying `_pages`
+- **THEN** registration SHALL raise `WebComPyRouterException` without registering the route
 
-#### Scenario: Lazy page registered via `add_lazy_page`
+#### Scenario: [API] Lazy page registered via `add_lazy_page`
 
 - **WHEN** `sub.add_lazy_page("/heavy", "myapp.pages.heavy:HeavyPage", __file__, resources=["data.json"])` is called and `sub` is included on `router`
-- **THEN** the compiled route SHALL store a `LazyComponentGenerator` supporting `router.preload_lazy_routes()` and hover preloading
+- **THEN** the compiled route SHALL store a lazy `ComponentGenerator` supporting `router.preload_lazy_routes()` and hover preloading
 
-### Requirement: Strict `ComponentContext[TypedRouterContext]` Typing and `ComponentGenerator` Invariance Compatibility
+### Requirement: Strict `ComponentContext[TypedRouterContext]` Typing and `ComponentGenerator` Invariance Compatibility [REQ-ROUTER-031]
 
-Route decorators (`@page`, `@layout`, `@not_found`) MUST statically require raw functions to accept a single `ComponentContext[RouterContextT]` parameter where `RouterContextT` is bound to `TypedRouterContext[Any, Any, Any]` (covering `RouterContext` and `create_typed_route()` context types), and MUST reject functions taking `ComponentContext[None]`, `ComponentContext[int]`, or zero arguments under `pyright`. Because `ComponentGenerator[PropsType]` is invariant in `PropsType`, `add_page`, `SubRouter.__init__(layout=...)`, and `include_router(layout=...)` MUST accept `ComponentGenerator[RouterContextT]` generically so concrete components created via `create_typed_route()` pass static type checking with zero errors.
+- **Boundary**: `api`
 
-#### Scenario: Static type contract accepts valid signatures and rejects invalid signatures
+Route decorators SHALL statically require setup functions taking one `ComponentContext[RouterContextT]` parameter bound to `TypedRouterContext`. `ComponentContext[None]`, `ComponentContext[int]`, and zero-argument functions SHALL fail type checking, while concrete `create_typed_route()` generators SHALL pass through `add_page`, layout, and include parameters.
 
-- **WHEN** `pyright` checks sync/async `ComponentContext[RouterContext]` functions, `create_typed_route()` components, and invalid functions (`ComponentContext[None]`, `ComponentContext[int]`, zero-arg `def bad()`) passed to `@router.page`, `@sub.layout`, or `@router.not_found`
-- **THEN** all valid signatures SHALL produce 0 type errors and all invalid signatures SHALL produce type errors
+#### Scenario: [API] Static type contract accepts valid signatures and rejects invalid signatures
 
-### Requirement: Path-Derived Custom Element Naming and Cross-Module Function Name Isolation
+- **WHEN** `pyright` checks `ComponentContext[RouterContext]` functions, `create_typed_route()` components, and invalid functions (`ComponentContext[None]`, `ComponentContext[int]`, zero-arg `def bad()`) passed to `@router.page`, `@sub.layout`, or `@router.not_found`
+- **THEN** valid signatures SHALL produce 0 type errors and each invalid signature SHALL produce at least 1 type error
 
-When a raw function is passed to `@page`, `@sub.layout`, or `@router.not_found` without an explicit `custom_element_name`, the router MUST deterministically derive a valid custom element name matching `^[a-z][a-z0-9._-]*$` with at least one hyphen according to the following decision table:
+### Requirement: Path-Derived Custom Element Naming and Cross-Module Function Name Isolation [REQ-ROUTER-032]
 
-| Decorator | Effective Path (`SubRouter.prefix` + `path`) | Derived Custom Element Name | Rule |
-| :--- | :--- | :--- | :--- |
-| `@page` | `"/"` or `""` | `"home-page"` | Root default |
-| `@page` | `"/user/status"` | `"user-status-page"` | `/` -> `-`, lowercase, append `-page` |
-| `@page` | `"/users/{id}"` or `"/users/{userId}"` | `"users-id-page"` / `"users-user-id-page"` | Strip `{}` braces, convert `_` and camelCase to `-`, append `-page` |
-| `@page` | `"/404"` or `"/2026/news"` | `"page-404"` / `"page-2026-news"` | Non-alphabetic leading character -> prepend `"page-"` |
-| `@sub.layout` | `prefix="/documents"` | `"documents-layout"` | Prefix kebab-case + `"-layout"` |
-| `@sub.layout` | `prefix=""` or `"/"` | `"root-layout"` | Empty prefix default |
-| `@router.not_found` | N/A | `"not-found-page"` | Fixed default |
+- **Boundary**: `api`
 
-To prevent false `ComponentStore` duplicate-name errors when separate modules define identically named functions (e.g., `def index(...)`), `_resolve_route_component` MUST assign the derived custom element name as the component's internal `_name`. Genuine custom element tag collisions (e.g., `/users/id` and `/users/{id}` both deriving `users-id-page`) MUST raise an error guiding the caller to pass an explicit `custom_element_name`.
+Without an explicit `custom_element_name`, decorators SHALL derive the name from the effective path: slashes become hyphens, braces are stripped, underscores and camelCase become hyphens, names are lowercased, `-page` (or `-layout`) is appended, and a leading non-alphabetic character gets a `page-` prefix. Collisions SHALL raise directing callers to an explicit name.
 
-#### Scenario: Two modules define `def index` under different prefixes without collision
+#### Scenario: [API] Root and nested static paths derive page names
 
-- **WHEN** `SubRouter(prefix="/docs")` and `SubRouter(prefix="/blog")` each decorate a function named `def index(context: ComponentContext[RouterContext])` with `@sub.page("")`
-- **THEN** they SHALL register cleanly as `"docs-page"` and `"blog-page"` with no duplicate component name error
+- **WHEN** pages are registered at `"/"` and `"/user/status"` without `custom_element_name`
+- **THEN** the names SHALL be `"home-page"` and `"user-status-page"` respectively
 
-#### Scenario: Numeric-leading path and dynamic path parameter derive valid tags
+#### Scenario: [API] Two modules define `def index` under different prefixes without collision
+
+- **WHEN** `SubRouter(prefix="/docs")` and `SubRouter(prefix="/blog")` each decorate `def index(context: ComponentContext[RouterContext])` with `@sub.page("")`
+- **THEN** they SHALL register as `"docs-page"` and `"blog-page"` with no duplicate component name error
+
+#### Scenario: [API] Numeric-leading and dynamic paths derive valid tags
 
 - **WHEN** `@router.page("/2026/news")` and `@router.page("/users/{user_id}")` are registered without `custom_element_name`
-- **THEN** their generated custom element names SHALL be `"page-2026-news"` and `"users-user-id-page"`
+- **THEN** their custom element names SHALL be `"page-2026-news"` and `"users-user-id-page"`
 
-### Requirement: `SubRouter` Two-Mode Expansion (`layout` Nested vs Flat Prefix)
+#### Scenario: [API] Layout and not-found defaults derive fixed names
 
-`SubRouter(*pages, prefix="", layout=None, path_params=None, meta=None, resources=None, prerender=None)` SHALL be exported from `webcompy.router` and support `@sub.layout` (both bare `@sub.layout` and parameterized `@sub.layout(...)`). When included via `include_router(sub, ...)`, `SubRouter` MUST expand according to whether an effective `layout` is present:
+- **WHEN** a layout is registered under prefix `"/documents"` and under an empty prefix, and a not-found handler is registered
+- **THEN** the names SHALL be `"documents-layout"`, `"root-layout"`, and `"not-found-page"` respectively
 
-| Effective `layout` | Expansion Mode | Resulting `RouterPage` Structure |
+### Requirement: `SubRouter` Two-Mode Expansion (`layout` Nested vs Flat Prefix) [REQ-ROUTER-033]
+
+- **Boundary**: `api`
+
+`SubRouter` SHALL be exported from `webcompy.router` and SHALL support `@sub.layout` in bare and parameterized forms. Inclusion SHALL expand by effective layout per the table.
+
+| Effective `layout` | Mode | Result |
 | :--- | :--- | :--- |
-| Present (`SubRouter.layout` or `include_router(..., layout=...)`) | Nested `RouterView` mode | Single parent `RouterPage(path=effective_prefix, component=effective_layout, children=[...], ...)` producing multi-level `ChainEntry` chains |
-| `None` | Flat prefix mode | Each child route's path is prefixed with `effective_prefix` and emitted as a flat `RouterPage` |
+| present | Nested | One parent page at effective prefix with `children`; multi-level chains |
+| `None` | Flat prefix | Each child path prefixed; emitted as flat pages |
 
-#### Scenario: SubRouter with layout produces nested RouterView chain
+#### Scenario: [API] SubRouter with layout produces nested RouterView chain
 
-- **WHEN** `docs = SubRouter(prefix="/docs")` defines `@docs.layout` and `@docs.page("/{slug}")`, and is included via `router.include_router(docs)`
+- **WHEN** `docs = SubRouter(prefix="/docs")` defines `@docs.layout` and `@docs.page("/{slug}")`, included via `router.include_router(docs)`
 - **THEN** navigating to `"/docs/intro"` SHALL match a 2-level chain `[DocsLayout, ArticlePage]` preserving `DocsLayout` across sibling navigations
 
-#### Scenario: SubRouter without layout expands flat prefixed routes
+#### Scenario: [API] SubRouter without layout expands flat prefixed routes
 
-- **WHEN** `api = SubRouter(prefix="/v1")` defines `@api.page("/users")` with no layout and is included via `router.include_router(api)`
+- **WHEN** `api = SubRouter(prefix="/v1")` defines `@api.page("/users")` with no layout, included via `router.include_router(api)`
 - **THEN** navigating to `"/v1/users"` SHALL match a 1-level chain `[UsersPage]` at `"/v1/users"`
 
-### Requirement: `SubRouter` Group Default Inheritance, Include-Time Overrides, and Recursive Nesting
+### Requirement: `SubRouter` Group Default Inheritance, Include-Time Overrides, and Recursive Nesting [REQ-ROUTER-034]
 
-In flat prefix mode, group-level `prerender`, `meta`, `resources`, and `path_params` defined on a `SubRouter` MUST propagate to child routes without overriding explicit child values (`meta` merges shallowly parent-first with child keys winning; `path_params` (`list[dict[str, str]]`) merges via Cartesian product parent-first with child keys winning, matching `Router._compute_route_variants()`; `prerender` inherits only when child `prerender is None`; `resources` merges parent-first without duplicates). `include_router(sub, *, prefix="", layout=None, path_params=None, meta=None, resources=None, prerender=None)` MUST allow the parent to prepend an additional `prefix` and override/merge group settings at include time. `SubRouter.include_router(child_sub)` MUST support arbitrary recursive nesting and MUST raise `WebComPyRouterException` on self-inclusion or circular `SubRouter` graphs.
+- **Boundary**: `api`
 
-#### Scenario: Multi-level nested SubRouters with include-time prefix and prerender override
+Defaults SHALL merge with precedence child, include-time override, group default. `SubRouter.include_router` SHALL nest recursively and SHALL raise `WebComPyRouterException` on self-inclusion or cycles.
+
+| Field | Merge |
+| :--- | :--- |
+| `prerender` | only when child `None` |
+| `meta` | shallow, child wins |
+| `path_params` | Cartesian, parent-first, child wins |
+| `resources` | parent-first, deduplicated |
+
+#### Scenario: [API] Multi-level nested SubRouters with include-time prefix and prerender override
 
 - **WHEN** `child = SubRouter(prefix="/v2")` has `@child.page("/items")`, `parent = SubRouter(prefix="/api", prerender=False)` calls `parent.include_router(child)`, and `router.include_router(parent, prefix="/app")`
 - **THEN** the compiled route SHALL resolve at `"/app/api/v2/items"` with `prerender == False`
 
-#### Scenario: Self-inclusion or cyclic SubRouter raises WebComPyRouterException
+#### Scenario: [API] Self-inclusion or cyclic SubRouter raises WebComPyRouterException
 
-- **WHEN** `sub.include_router(sub)` is called (or `a.include_router(b)` followed by `b.include_router(a)`)
+- **WHEN** `sub.include_router(sub)` is called (or `a.include_router(b)` then `b.include_router(a)`)
 - **THEN** `WebComPyRouterException` SHALL be raised
 
-### Requirement: `@router.not_found` Fallback Registration
+### Requirement: `@router.not_found` Fallback Registration [REQ-ROUTER-035]
 
-`Router` SHALL provide `@router.not_found` supporting both bare (`@router.not_found`) and parameterized (`@router.not_found(custom_element_name=..., display=...)`) syntax to register the fallback component used when no route matches. The decorator MUST return the resulting `ComponentGenerator`, avoid double-wrapping pre-decorated `ComponentGenerator` instances, and default `custom_element_name` to `"not-found-page"`.
+- **Boundary**: `api`
 
-#### Scenario: Bare and parameterized `@router.not_found` render on unmatched paths
+`Router.not_found` SHALL support bare and parameterized decorator forms, return the registered `ComponentGenerator` without double-wrapping, and default the custom element name to `"not-found-page"`.
+
+#### Scenario: [API] Bare and parameterized `@router.not_found` render on unmatched paths
 
 - **WHEN** `@router.not_found` decorates `def missing(context: ComponentContext[RouterContext])`
-- **THEN** the component SHALL receive default custom element name `"not-found-page"` and SHALL render whenever navigation targets an unmatched path
+- **THEN** the component SHALL receive custom element name `"not-found-page"` and SHALL render on unmatched paths
 
-### Requirement: Request-Scoped Router Clones Preserve Dynamically Registered Routes
+### Requirement: Request-Scoped Router Clones Preserve Dynamically Registered Routes [REQ-ROUTER-036]
 
-`Router._clone_for_request()` MUST clone all dynamically registered `_pages` (from `@page`, `add_page`, `add_lazy_page`, and `include_router`) as well as the fallback registered via `@router.not_found`, so SSR and per-request DI clones resolve identical routes to the root `Router`.
+- **Boundary**: `contract`
 
-#### Scenario: SSR render resolves decorator and SubRouter routes via request clone
+A request-scoped router clone SHALL copy every registered page, including decorator, imperative, lazy, and included `SubRouter` routes, plus the `not_found` fallback, so per-request rendering resolves the same routes as the root `Router`.
 
-- **WHEN** `ServerRenderContext` renders a path registered via `@router.page` or `router.include_router(sub)`
-- **THEN** the rendered HTML SHALL contain the matched page's custom element tag and content
+#### Scenario: [Contract] SSR render resolves decorator and SubRouter routes via request clone
 
-### Requirement: `webcompy-cli` SSG and Prebuild Compatibility
+- **WHEN** server rendering renders a path registered via `@router.page` or `router.include_router(sub)`
+- **THEN** the rendered HTML SHALL contain the matched page custom element tag and content
 
-Lazy compilation and `SubRouter` expansion MUST remain 100% compatible with `webcompy-cli` (`_generate.py` and `_prebuild.py`) without modifying CLI code: `app.routes`, `router.__route_variants__`, `router.__chains__`, `router.get_route_prerender(index)`, and `router.preload_lazy_routes()` MUST reflect all decorator- and `SubRouter`-registered routes including group-inherited `prerender` flags and `resources`.
+### Requirement: `webcompy-cli` SSG and Prebuild Compatibility [REQ-ROUTER-037]
 
-#### Scenario: Route variants and prerender flags reflect SubRouter group defaults
+- **Boundary**: `contract`
+
+Lazy compilation and `SubRouter` expansion SHALL be visible to static generation with no CLI changes: `__route_variants__`, `__chains__`, `get_route_prerender(index)`, and `preload_lazy_routes()` SHALL reflect decorator and `SubRouter` registrations, including group-inherited `prerender` and `resources`.
+
+#### Scenario: [Contract] Route variants and prerender flags reflect SubRouter group defaults
 
 - **WHEN** `SubRouter(prefix="/docs", prerender=True, resources=["index.json"])` registers `@docs.page("/{slug}", path_params=[{"slug": "a"}, {"slug": "b"}])` and is included on `router`
-- **THEN** `router.__route_variants__` SHALL expand `"/docs/a"` and `"/docs/b"` with `get_route_prerender()` returning `True`
+- **THEN** `__route_variants__` SHALL expand `"/docs/a"` and `"/docs/b"` with `get_route_prerender()` returning `True`
