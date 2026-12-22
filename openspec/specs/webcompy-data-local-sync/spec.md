@@ -6,45 +6,63 @@ Defines the browser-local SQLite Single-Writer worker (`SqliteWorkerConnection`)
 
 ## Requirements
 
-### Requirement: SqliteWorkerConnection SHALL isolate SQL inside the worker and enforce engine-level read-only queries
+### Requirement: SqliteWorkerConnection SHALL isolate SQL inside the worker and enforce engine-level read-only queries [REQ-DATASYNC-001]
 
-`SqliteWorkerConnection` SHALL import `sqlite3` lazily inside the worker, restore persisted bytes from `inject(INDEXED_DB_PORT_KEY)` before running `schema_sql`, bind typed `QueryContract` and `MutationContract` handlers onto `worker.rpc` with zero raw-SQL RPC endpoints, forbid nested `WorkerPoolExecutor` calls (Leaf-Worker DAG rule), and wrap every `bind_query` call in `set_authorizer` + `PRAGMA query_only = ON` denying writes, DDL, and `ATTACH`.
+- **Boundary**: `contract`
 
-#### Scenario: Query handler attempting INSERT, DDL, or ATTACH is denied by SQLite set_authorizer
+`SqliteWorkerConnection` SHALL import `sqlite3` lazily in the worker, restore persisted bytes before `schema_sql`, bind only typed `QueryContract` and `MutationContract` handlers with no raw-SQL RPC, reject nested worker-pool calls, and run queries under the read-only authorizer and `PRAGMA query_only = ON`, denying writes, DDL, and `ATTACH`.
 
-- **WHEN** a handler bound via `conn.bind_query(contract, bad_handler)` attempts `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`, `DROP TABLE`, or `ATTACH DATABASE`
-- **THEN** SQLite SHALL reject the statement with `DatabaseError` (`not authorized`), leave database state unchanged, and restore normal authorizer state in `finally:` for subsequent `bind_mutation` calls
+#### Scenario: [Contract] Query handler attempting INSERT, DDL, or ATTACH is denied
 
-### Requirement: SqliteWorkerConnection SHALL serialize writes with 2-tier durability, flush barriers, and synchronous COMMIT-turn snapshots
+- **WHEN** a handler bound via `bind_query` attempts `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`, `DROP TABLE`, or `ATTACH DATABASE`
+- **THEN** the call SHALL raise `DatabaseError` as not authorized, database state SHALL equal its pre-call state, and a following mutation SHALL execute with normal write permission
+- **WHEN** a bound handler attempts nested worker-pool work inside the SQLite worker
+- **THEN** the attempt SHALL raise `RuntimeError` and no nested task SHALL run
 
-`SqliteWorkerConnection` SHALL serialize SQLite connection execution (both `bind_query` and mutations/imports/resets) under an `asyncio.Lock` (`_conn_lock`) so connection-global `set_authorizer`/`PRAGMA query_only` toggles and `BEGIN IMMEDIATE ... COMMIT` (`ROLLBACK` on error) transactions cannot interleave across `await` boundaries, while capturing `conn.serialize()` (or temp-file `backup()`) synchronously in the `COMMIT` turn before releasing `_conn_lock`. `durability="immediate"` SHALL await coalesced `IndexedDBPort.put()` after releasing `_conn_lock`; `durability="debounced"` SHALL return after `COMMIT` + sync snapshot and persist on timer or explicit `await source.flush()`.
+### Requirement: SqliteWorkerConnection SHALL serialize writes with 2-tier durability, flush barriers, and synchronous COMMIT-turn snapshots [REQ-DATASYNC-002]
 
-#### Scenario: Synchronous COMMIT-turn snapshot prevents concurrent await interleaving and flush barrier guarantees IndexedDB durability
+- **Boundary**: `contract`
 
-- **WHEN** multiple `WorkerPoolExecutor` tasks concurrently write batches to `SqliteWorkerConnection(..., durability="debounced")` via `inject_worker_peer(db_worker)` and the caller awaits `await worker_source.flush()`
-- **THEN** every snapshot SHALL reflect a clean post-`COMMIT` boundary with zero mid-transaction interleaving, and `IndexedDBPort.get(storage_key)` SHALL contain all committed rows immediately after `await worker_source.flush()` returns
+`SqliteWorkerConnection` SHALL serialize queries, mutations, imports, and resets so authorizer changes and `BEGIN IMMEDIATE` transactions cannot interleave, capture a snapshot in the `COMMIT` turn, roll back failed mutations, persist by durability mode, and make `flush()` await persistence of every committed snapshot.
 
-#### Scenario: Validated .db export_bytes and import_bytes interoperate with webcompy.files
+#### Scenario: [Contract] Synchronous COMMIT-turn snapshot and flush barrier
 
-- **WHEN** `export_bytes()` is called on `SqliteWorkerConnection` and passed to `import_bytes(data)` on another instance
-- **THEN** `import_bytes` SHALL verify the 16-byte `"SQLite format 3\x00"` header (raising `ValueError` on non-SQLite bytes without corrupting active state), deserialize the database, and persist it to `IndexedDBPort`
+- **WHEN** concurrent debounced writers commit batches and the caller awaits `flush()`
+- **THEN** every persisted snapshot SHALL reflect a post-`COMMIT` boundary with no mid-transaction rows, and the injected store at `storage_key` SHALL contain all committed rows when `flush()` returns
+- **WHEN** persisting a committed snapshot fails with a quota error from the injected store
+- **THEN** the committed rows SHALL remain queryable with no rollback of the `COMMIT`, an immediate-mode call SHALL raise the store error, a debounced timer failure SHALL emit `RuntimeWarning`, and a later `flush()` SHALL persist the rows once the store accepts writes
 
-### Requirement: TableSyncSpec and use_table_sync SHALL synchronize server datasets into SqliteWorkerConnection atomically
+#### Scenario: [Contract] Validated .db export_bytes and import_bytes interoperate
 
-`TableSyncSpec`, `SyncEngine`, `conn.bind_table_sync`, and `use_table_sync` SHALL pull data from a `server_source` `QueryContract` or `StreamingQueryContract` into `SqliteWorkerConnection`. `mode="replace"` SHALL replace target rows inside `BEGIN IMMEDIATE ... COMMIT`; `mode="upsert"` SHALL track cursors in `_webcompy_sync_meta(dataset, cursor, synced_at)` and apply upserts, tombstones, and cursor updates in one transaction before `flush()` and tag invalidation.
+- **WHEN** `export_bytes()` output is passed to `import_bytes(data)` on another connection
+- **THEN** imported rows SHALL equal exported rows, the image SHALL persist to the injected store, and a pending debounced persist from before import SHALL NOT overwrite imported state
+- **WHEN** `import_bytes(data)` receives bytes below 100 bytes, without the 16-byte SQLite header, or failing the integrity probe
+- **THEN** `ValueError` SHALL be raised and active database state SHALL equal its pre-import state
 
-#### Scenario: Watermark upsert synchronization applies delta rows and tombstones atomically and invalidates local queries
+### Requirement: TableSyncSpec and use_table_sync SHALL synchronize server datasets into SqliteWorkerConnection atomically [REQ-DATASYNC-003]
 
-- **WHEN** `use_table_sync` runs a `mode="upsert"` `TableSyncSpec` across an initial sync (`cursor=None -> "c1"`) and a delta sync (`cursor="c1" -> "c2"`) carrying updated rows and deleted IDs
-- **THEN** `_webcompy_sync_meta` and target table rows SHALL advance atomically to `"c2"`, persisted in `IndexedDBPort`, and active local `use_query` hooks matching `invalidates_tags` SHALL refresh automatically
-- **WHEN** a mid-sync failure occurs before `COMMIT`
-- **THEN** both table rows and `_webcompy_sync_meta` cursor SHALL roll back cleanly to `"c1"`
+- **Boundary**: `api`
 
-### Requirement: SqliteTestHarness SHALL provide sub-millisecond in-memory seed resets and failure .db artifact dumps for Layer 4 E2E tests
+`TableSyncSpec`, `SyncEngine`, `bind_table_sync`, and `use_table_sync` SHALL pull server query or streaming batches into `SqliteWorkerConnection`: `replace` swaps rows in one transaction; `upsert` applies rows, tombstones, and cursor in one transaction per batch, then `flush()` precedes tag invalidation.
 
-`webcompy_data.testing` SHALL export `SqliteTestHarness` supporting pre-built binary SQLite seed generation (`build_seed_bytes`), between-test in-memory database reset via `deserialize(seed_bytes)` without re-executing schema DDL or row inserts, and `dump_to(path)` exporting the current `.db` byte image on test failure for offline `sqlite3` CLI inspection.
+#### Scenario: [API] Watermark upsert synchronization applies delta rows and tombstones atomically
 
-#### Scenario: Resetting stateful E2E SQLite state between tests via deserialize and dumping on failure
+- **WHEN** `use_table_sync` runs `mode="upsert"` from cursor `None` to `"c1"`, then from `"c1"` to `"c2"` with updated rows and deleted IDs, including a primary key already present
+- **THEN** rows and the sync-metadata cursor SHALL advance to `"c2"`, persisted after `flush()`, exactly one row SHALL exist for the repeated primary key with the new values, and queries with configured invalidation tags SHALL refresh
+- **WHEN** a batch fails before `COMMIT` from a constraint error or duplicate key
+- **THEN** that batch rows and cursor SHALL roll back to the pre-batch cursor, and tag invalidation SHALL NOT run for the failed batch
+- **WHEN** a later streaming `upsert` batch fails after earlier batches committed
+- **THEN** earlier committed batches SHALL remain, the failed batch SHALL roll back, and the sync SHALL raise without `flush()` or tag invalidation for the failed batch
 
-- **WHEN** a test mutates rows through `WorkerDataSource(db_worker)`, calls `await harness.dump_to(tmp_path / "failed.db")`, and then calls `await harness.reset()`
-- **THEN** `failed.db` SHALL be a valid SQLite database containing the mutated rows, and after `await harness.reset()` subsequent queries SHALL observe the exact pristine seed state
+### Requirement: SqliteTestHarness SHALL provide sub-millisecond in-memory seed resets and failure .db artifact dumps for Layer 4 E2E tests [REQ-DATASYNC-004]
+
+- **Boundary**: `api`
+
+`SqliteTestHarness` SHALL build seed bytes from schema and an optional seed callback, reset live state to those bytes without re-running schema or seed inserts, validate seed bytes before replacing live state, and dump current database bytes to a caller path for offline inspection.
+
+#### Scenario: [API] Resetting stateful E2E SQLite state between tests and dumping on failure
+
+- **WHEN** a test mutates rows through the worker data source, calls `await harness.dump_to(path)`, then calls `await harness.reset()`
+- **THEN** the dumped file SHALL open as SQLite containing the mutated rows, queries after reset SHALL return the exact seed rows, and the persisted store SHALL still hold pre-reset bytes after a default reset
+- **WHEN** reset seed bytes fail header or integrity validation
+- **THEN** `ValueError` SHALL be raised and live state SHALL equal its pre-reset state

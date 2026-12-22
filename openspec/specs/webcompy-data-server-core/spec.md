@@ -6,52 +6,62 @@ Defines the CPython-only `webcompy-data-server` (`webcompy_data_server`) Pure Gl
 
 ## Requirements
 
-### Requirement: connections.toml loader SHALL enforce 3-tier precedence, __ env overrides, safe ${ENV} expansion, and unknown-key rejection
+### Requirement: connections.toml loader SHALL enforce 3-tier precedence, __ env overrides, safe ${ENV} expansion, and unknown-key rejection [REQ-DATASRV-001]
 
-`load_connections_config()` SHALL optionally parse TOML via stdlib `tomllib` discovering `WEBCOMPY_CONNECTIONS_FILE` (empty string disables file loading; missing explicit path fails closed) → `./connections.toml` (missing default file starts cleanly without error). It SHALL apply precedence `kwargs > WEBCOMPY_CONN_<NAME>__<FIELD> env > connections.toml > defaults`, expand `${ENV}`/`${ENV:-default}` without `eval`, and fail closed on unknown keys.
+- **Boundary**: `api`
 
-#### Scenario: Three-tier precedence, __ environment overrides, and fileless startup
+`load_connections_config()` SHALL discover `WEBCOMPY_CONNECTIONS_FILE` (empty value disables file loading; missing explicit path fails), otherwise `./connections.toml` when present. Precedence SHALL be kwargs > `WEBCOMPY_CONN_<NAME>__<FIELD>` > TOML > defaults. `${ENV}`/`${ENV:-default}` SHALL expand without `eval`; unknown keys SHALL raise `ConnectionConfigError`.
 
-- **WHEN** `connections.toml` configures `[connections.app_db]` with `timeout_seconds = 30`, `WEBCOMPY_CONN_APP_DB__TIMEOUT_SECONDS=15` is set, and `WEBCOMPY_CONN_LOCAL__TYPE=sqlite` defines a second connection with no file entry
-- **THEN** `app_db` SHALL resolve `timeout_seconds == 15` (unless overridden by explicit Python kwargs) and `local` SHALL load cleanly from environment variables even when no `connections.toml` exists on disk
+#### Scenario: [API] Three-tier precedence and env-only connection
 
-#### Scenario: Unknown configuration key or missing ${ENV} variable fails closed at startup
+- **WHEN** `[connections.app_db]` sets `timeout_seconds = 30`, `WEBCOMPY_CONN_APP_DB__TIMEOUT_SECONDS=15` is set, and `WEBCOMPY_CONN_LOCAL__TYPE=sqlite` has no TOML entry
+- **THEN** `app_db` SHALL resolve `timeout_seconds == 15` unless a kwargs override applies, and `local` SHALL resolve `type == "sqlite"` from environment alone
 
-- **WHEN** `[connections.app_db]` contains an unrecognized key `timeot_seconds = 10` or references `${UNSET_DB_PASSWORD}` without a `:-default` fallback
-- **THEN** `load_connections_config()` SHALL raise `ConnectionConfigError` naming the offending connection and key or missing variable before opening any connection
+#### Scenario: [API] Unknown key and missing env variable fail at load
 
-### Requirement: SecretValue and *_file secret loading SHALL prevent credential leakage and check POSIX file permissions
+- **WHEN** `[connections.app_db]` contains `timeot_seconds = 10` or `${UNSET_DB_PASSWORD}` without a `:-default` fallback
+- **THEN** `load_connections_config()` SHALL raise `ConnectionConfigError` naming the connection and the offending key or variable
 
-`SecretValue` SHALL return `"***"` / `"SecretValue('***')"` across `str()`, `repr()`, and `format()`, raise `TypeError` on `json.dumps`, and expose raw data only via `.get_secret_value()`. Secret fields SHALL support `<field>_file` loading, redact DSN passwords via `redact_dsn()`, and warn on POSIX group/other-readable secret files (failing closed when `strict_permissions=True`).
+### Requirement: SecretValue and *_file secret loading SHALL prevent credential leakage and check POSIX file permissions [REQ-DATASRV-002]
 
-#### Scenario: SecretValue masking, DSN password redaction, and strict POSIX *_file permission enforcement
+- **Boundary**: `api`
 
-- **WHEN** a connection configures `url = "postgresql+asyncpg://u:s3cr3t@db.internal:5432/app"` and `api_token_file` pointing to a `0o644` file under `strict_permissions = true`
-- **THEN** `str()`, `repr()`, and `redact_dsn()` outputs SHALL never contain `"s3cr3t"`, `json.dumps` on `SecretValue` SHALL raise `TypeError`, and `strict_permissions = true` SHALL reject the `0o644` secret file with `ConnectionConfigError` (succeeding once `0o600` is set)
+`SecretValue` SHALL return `***` from `str()`/`format()` and `SecretValue('***')` from `repr()`, raise `TypeError` from `json.dumps`, and expose raw only via `get_secret_value()`. Secret fields SHALL support `<field>_file`; `redact_dsn()` SHALL mask DSN passwords; POSIX group/other-readable secret files SHALL warn, or fail under `strict_permissions=True`.
 
-### Requirement: BaseConnection and ConnectorRegistry SHALL support open entry_points plugin discovery and uniform contract binding
+#### Scenario: [API] Secret masking and strict POSIX file check
 
-`ConnectorRegistry` SHALL register built-in connectors (`sqlite`, `dbapi`, `async_client`) lazily and discover external connectors via `register_connector(type_name, cls)` and `importlib.metadata.entry_points(group="webcompy_data.connectors")`. `BaseConnection[TClient]` SHALL support `scope="singleton" | "request"` (rejecting `cache_scope="global"` whenever `scope="request"`), `bind_query`, `bind_mutation`, `bind_streaming_query`, timeout enforcement, `healthcheck()`, and `close()`, alongside declarative import-time `bind_*` helpers validated in `DataServerPlugin.on_startup`.
+- **WHEN** a DSN password `s3cr3t` is passed to `redact_dsn()`, `SecretValue` rendering, and `api_token_file` is a `0o644` file with `strict_permissions=true`
+- **THEN** no rendering or redaction output SHALL contain `s3cr3t`, `json.dumps` on the `SecretValue` SHALL raise `TypeError`, and the `0o644` file SHALL be rejected while a `0o600` file SHALL load
 
-#### Scenario: Discovering a custom third-party connector via entry_points and binding contracts
+### Requirement: BaseConnection and ConnectorRegistry SHALL support open entry_points plugin discovery and uniform contract binding [REQ-DATASRV-003]
 
-- **WHEN** an external package advertises `clickhouse = "pkg.ch:ClickHouseConnection"` under `entry_points(group="webcompy_data.connectors")` and `connections.toml` declares `type = "clickhouse"`
-- **THEN** `ConnectorRegistry` SHALL resolve and instantiate `ClickHouseConnection` and bind `QueryContract`, `MutationContract`, and `StreamingQueryContract` handlers onto `ProcedureRegistry` (either directly or declaratively via `bind_query(..., connection=...)` validated at `DataServerPlugin.on_startup`)
+- **Boundary**: `contract`
 
-### Requirement: ServerCacheStore SHALL isolate per-user cached queries and fail closed when principal resolution is unavailable
+`ConnectorRegistry` SHALL lazily provide `sqlite`, `dbapi`, `async_client` and resolve `register_connector()` types plus `webcompy_data.connectors` entry points. `BaseConnection` SHALL support `singleton`/`request`, forbid `global` cache for request scope, and bind query/mutation/streaming contracts with timeout, `healthcheck()`, and `close()`.
 
-`ServerCacheStore` SHALL key cached `bind_query` results by `(conn.name, contract.name, principal_key, params_hash)` with singleflight deduplication, TTL expiration, and post-mutation tag invalidation. When `cache_scope == "user"` (default, and mandatory for `scope == "request"`), `ServerCacheStore` SHALL resolve `principal_key` via `principal_resolver(inject(RpcRequestContext))` and bypass caching whenever `principal_key` is `None` or empty.
+#### Scenario: [Contract] Entry-point connector and contract binding
 
-#### Scenario: User-scoped cache isolates principals and fails closed without an authenticated principal
+- **WHEN** a package advertises `clickhouse = "pkg.ch:ClickHouseConnection"` in group `webcompy_data.connectors` and configuration declares `type = "clickhouse"`
+- **THEN** `ConnectorRegistry` SHALL instantiate `ClickHouseConnection`, query/mutation/streaming bindings SHALL register on `ProcedureRegistry`, and declarative bindings SHALL be validated at `DataServerPlugin.on_startup`
 
-- **WHEN** user `"alice"` and user `"bob"` invoke the same `QueryContract` on a `cache_scope="user"` connection, followed by an unauthenticated call where `principal_resolver` returns `None`
-- **THEN** `"alice"` and `"bob"` SHALL never receive each other's cached rows, and the unauthenticated call SHALL execute uncached without reading from or writing to any shared anonymous cache bucket
+### Requirement: ServerCacheStore SHALL isolate per-user cached queries and fail closed when principal resolution is unavailable [REQ-DATASRV-004]
 
-### Requirement: DataServerPlugin and Layer 1-2 test doubles SHALL manage connection lifecycles, sanitize driver errors, and isolate host state
+- **Boundary**: `contract`
 
-`DataServerPlugin` SHALL implement `ServerPlugin` to initialize connections in `on_startup`, provide `inject_connection(name)`, close per-request leases via `inject(AsyncExitStack)`, sanitize non-`RpcError` driver exceptions (scrubbing DSNs, SQL text, and `SecretValue`s before returning JSON-RPC `-32603`), and close connections in reverse order in `on_shutdown`. `webcompy_data_server.testing` SHALL export `FakeConnection` and `InMemorySQLiteConnection` defaulting to `file_path=None, load_env=False`.
+`ServerCacheStore` SHALL key by `(conn.name, contract.name, principal_key, params_hash)`, with singleflight, TTL expiry, and tag invalidation. With `cache_scope="user"` (default; required for request scope), it SHALL obtain `principal_key` from `principal_resolver(RpcRequestContext)` and bypass cache when the resolver returns `None` or empty.
 
-#### Scenario: Request-scoped teardown, driver error sanitization, and host-isolated Layer 1-2 testing
+#### Scenario: [Contract] Per-user isolation and fail-closed cache bypass
 
-- **WHEN** a database handler running under `DataServerPlugin` and `test_rpc_context` raises a raw driver error containing `"postgresql://app:topsecret@10.0.0.5/prod"` and `"SELECT * FROM salaries"`
-- **THEN** the per-request session on `AsyncExitStack` SHALL close deterministically and the RPC response SHALL return sanitized `-32603` error text containing neither `"topsecret"`, `"10.0.0.5"`, nor `"salaries"`
+- **WHEN** `alice` and `bob` invoke the same `QueryContract` with `cache_scope="user"`, followed by a call whose resolver returns `None`
+- **THEN** they SHALL NOT receive each other's cached rows, and the later call SHALL execute uncached without reading or writing a shared anonymous bucket
+
+### Requirement: DataServerPlugin and Layer 1-2 test doubles SHALL manage connection lifecycles, sanitize driver errors, and isolate host state [REQ-DATASRV-005]
+
+- **Boundary**: `contract`
+
+`DataServerPlugin` SHALL open connections, validate bindings, close in reverse order, and convert non-`RpcError` errors to `-32603` without DSN passwords or SQL. `create_test_data_plugin()` SHALL default `file_path=None`/`load_env=False`; `FakeConnection` SHALL record calls; `InMemorySQLiteConnection` SHALL use `:memory:`; `build_dataset_ticket()` SHALL reject `ttl_seconds<=0`.
+
+#### Scenario: [Contract] Driver-error sanitization and request teardown
+
+- **WHEN** a handler under `DataServerPlugin` raises a driver error containing `"postgresql://app:topsecret@10.0.0.5/prod"` and `"SELECT * FROM salaries"`
+- **THEN** the request-scoped lease SHALL close on exit-stack teardown and the `-32603` response SHALL contain neither `topsecret`, `10.0.0.5`, nor `salaries`

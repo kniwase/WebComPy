@@ -6,56 +6,69 @@ Defines the pure-Python `webcompy-data` (`webcompy_data`) client data layer: dec
 
 ## Requirements
 
-### Requirement: webcompy_data SHALL provide typed QueryContract, MutationContract, StreamingQueryContract, and zero-dependency binary wrappers
+### Requirement: webcompy_data SHALL provide typed QueryContract, MutationContract, StreamingQueryContract, and zero-dependency binary wrappers [REQ-DATA-001]
 
-`webcompy_data` SHALL export `QueryContract[P, R]` (`stale_time`, `gc_time`, `tags`, `persist`), `MutationContract[P, R]` (`invalidates_tags`, `invalidates_contracts`), `StreamingQueryContract[P, Chunk]` (`tags`), `ArrowTableBytes`, `ParquetBytes`, and `DatasetTicket` using only `webcompy` and the Python standard library. Contracts SHALL wrap `Procedure`/`StreamingProcedure`, reject `_webcompy.*` and `__wcp_data__.*` names, and expose zero raw-SQL client endpoints.
+- **Boundary**: `api`
 
-#### Scenario: Declaring contracts and binary wrappers without importing sqlite3 or pyarrow
+`webcompy_data` SHALL export `QueryContract` (`stale_time`, `gc_time`, `tags`, `persist`), `MutationContract` (`invalidates_tags`, `invalidates_contracts`), and `StreamingQueryContract` (`tags`) wrapping `Procedure`/`StreamingProcedure`, plus `ArrowTableBytes`, `ParquetBytes`, and `DatasetTicket`, with no raw-SQL client endpoint.
 
-- **WHEN** application or schema code imports `webcompy_data` and constructs `QueryContract`, `MutationContract`, `StreamingQueryContract`, `ArrowTableBytes(data=b"...")`, `ParquetBytes(data=b"...")`, and `DatasetTicket(url="...", format="parquet")`
-- **THEN** neither `sqlite3` nor `pyarrow` SHALL be imported into `sys.modules`
-- **AND** `ArrowTableBytes` and `ParquetBytes` SHALL round-trip their `bytes` payloads zero-Base64 through `WCPB` v1 and Web Worker Transferable codecs
+#### Scenario: [API] Declaring contracts and binary wrappers without importing sqlite3 or pyarrow
 
-#### Scenario: Reserved internal contract prefixes are rejected at construction
+- **WHEN** application code imports `webcompy_data` and constructs `QueryContract`, `MutationContract`, `StreamingQueryContract`, `ArrowTableBytes(data=b"...")`, `ParquetBytes(data=b"...")`, and `DatasetTicket(url="...", format="parquet")`
+- **THEN** neither `sqlite3` nor `pyarrow` SHALL be present in `sys.modules`
+- **AND** `ArrowTableBytes` and `ParquetBytes` SHALL round-trip exact `bytes` payloads without Base64 expansion through WCPB v1 and Web Worker Transferable codecs
+
+#### Scenario: [API] Reserved internal contract prefixes are rejected at construction
 
 - **WHEN** `QueryContract("__wcp_data__.flush", EmptyParams, int)` or `MutationContract("_webcompy.exec", EmptyParams, int)` is constructed
 - **THEN** `ValueError` SHALL be raised identifying the reserved prefix
 
-### Requirement: DataSource DI SHALL decouple server and worker transports with root shared=True Pinning
+### Requirement: DataSource DI SHALL decouple server and worker transports with root shared=True Pinning [REQ-DATA-002]
 
-`webcompy_data` SHALL provide `DataSource`, `ServerDataSource` (`"http"`, `"ws"`, or custom `RpcTransport`), `WorkerDataSource(worker: WebWorker, *, name="default", pin=True)`, `provide_data_source()`, and `inject_data_source()`. `WorkerDataSource` SHALL require a `WebWorker` instance, enforce `shared=True`, acquire a `RenderContext`-lifetime pinned lease (`refs >= 1`) when provided in a `RenderContext`, and route automatically via `inject_worker_peer(worker, shared=True)` inside Web Workers.
+- **Boundary**: `contract`
 
-#### Scenario: Switching a UI component between ServerDataSource and WorkerDataSource via DI
+`DataSource`, `ServerDataSource` (`"http"`, `"ws"`, or custom `RpcTransport`), `WorkerDataSource(worker, pin=True)`, `provide_data_source()`, and `inject_data_source()` SHALL be exported. `WorkerDataSource` calls SHALL use `shared=True` leases, and calls from inside another worker SHALL route peer-to-peer with `shared=True`.
 
-- **WHEN** a component uses `use_query(list_orders, params)` and the root `RenderContext` provides `ServerDataSource()` in production or `WorkerDataSource(db_worker)` in Local-First / E2E tests
-- **THEN** the component SHALL execute unchanged against either transport, and multi-source screens calling `use_query(..., source="server")` and `use_query(..., source="local")` SHALL resolve each named `DataSource` independently
+#### Scenario: [Contract] Switching between ServerDataSource and WorkerDataSource via DI
 
-#### Scenario: Root WorkerDataSource Pinning prevents WorkerPoolExecutor scale-down from terminating the SQLite worker
+- **WHEN** a component uses `use_query(list_orders, params)` with `ServerDataSource()` provided at root in production or `WorkerDataSource(db_worker)` provided at root in tests
+- **THEN** the component SHALL execute without code changes against either transport
+- **AND** `use_query(..., source="server")` and `use_query(..., source="local")` SHALL resolve named sources independently
 
-- **WHEN** `provide_data_source(WorkerDataSource(db_worker, pin=True))` is registered on a `RenderContext` and ephemeral `WorkerPoolExecutor` tasks acquire P2P connections via `inject_worker_peer(db_worker)` and subsequently hit `idle_timeout`, `shutdown()`, or `cancel(force=True)`
-- **THEN** `db_worker`'s shared reference count on `_WorkerClientPool` SHALL remain `>= 1` and `db_worker` SHALL NOT be terminated until `RenderContext.dispose()` or `await source.close()`
+#### Scenario: [Contract] Root WorkerDataSource pinning survives ephemeral executor lifecycle events
 
-### Requirement: ClientQueryCache and IndexedDBCachePersistence SHALL provide per-context singleflight SWR caching and L2 persistence
+- **WHEN** `provide_data_source(WorkerDataSource(db_worker, pin=True))` is registered at root and ephemeral `WorkerPoolExecutor` peer tasks reach `db_worker`, followed by idle timeout, `shutdown()`, or forced cancel
+- **THEN** `db_worker` SHALL remain callable through the pinned source with exact results
+- **AND** `db_worker` SHALL NOT terminate until the last pinned owner closes or the render context is disposed
 
-`ClientQueryCache` SHALL be scoped per `DIScope` (zero module globals), deduplicating concurrent in-flight queries by `(source_name, contract.name, canonical_params_key)`, serving fresh entries within `stale_time`, revalidating stale or tag-invalidated entries in the background, and coordinating with SSR hydration. `IndexedDBCachePersistence` SHALL persist `persist=True` entries as raw `WCPB` bytes via `inject(INDEXED_DB_PORT_KEY)`, reconstruct cached values against `contract.result_type` via the schema-driven `from_json` / RPC type-allowlist decoder on L2 reads, and degrade safely to L1 on `StorageQuotaError`.
+### Requirement: ClientQueryCache and IndexedDBCachePersistence SHALL provide per-context singleflight SWR caching and L2 persistence [REQ-DATA-003]
 
-#### Scenario: Singleflight deduplication, SWR stale revalidation, and tag invalidation
+- **Boundary**: `contract`
+
+`ClientQueryCache` SHALL be scoped to the root DI scope of each context, keyed by `(source_name, contract.name, canonical_params_key)`, deduplicate concurrent fetches, serve fresh entries during `stale_time`, and revalidate stale or invalidated entries. `IndexedDBCachePersistence` SHALL persist `persist=True` entries to L2 for reload.
+
+#### Scenario: [Contract] Singleflight deduplication, SWR stale revalidation, and tag invalidation
 
 - **WHEN** two sibling components mount concurrently with `use_query(get_summary, SummaryParams(region="jp"))`
-- **THEN** only one underlying transport call SHALL execute and both components SHALL receive the result
-- **WHEN** a `MutationContract(..., invalidates_tags=("orders",))` succeeds via `use_mutation`
-- **THEN** all active `use_query` hooks tagged `"orders"` SHALL revalidate automatically
+- **THEN** exactly one transport call SHALL execute and both components SHALL receive the same result
+- **WHEN** a `MutationContract(..., invalidates_tags=("orders",))` succeeds through `use_mutation`
+- **THEN** active `use_query` hooks tagged `"orders"` SHALL revalidate
 
-#### Scenario: L2 IndexedDBCachePersistence hydrates offline/reload state and survives StorageQuotaError
+#### Scenario: [Contract] L2 persistence hydrates a fresh context and survives StorageQuotaError
 
-- **WHEN** `IndexedDBCachePersistence` is provided and a `QueryContract(..., persist=True)` with a typed dataclass or `ArrowTableBytes` result resolves once and a fresh `RenderContext` mounts over the same `IndexedDBPort`
-- **THEN** `use_query` SHALL populate immediately from L2 `IndexedDBPort` bytes (`from_cache == True`) reconstructed as the declared `contract.result_type` before background revalidation, and a `StorageQuotaError` on `put()` SHALL evict/degrade cleanly without crashing rendering
+- **WHEN** a `QueryContract(..., persist=True)` result resolves with persistence provided, then a fresh context mounts over the same IndexedDB port
+- **THEN** `use_query` SHALL expose the L2 value reconstructed as `contract.result_type` with `from_cache` `True`, and SHALL revalidate in the background when the entry is stale
+- **AND** a `StorageQuotaError` from the IndexedDB port SHALL NOT fail the fetch; the L1 result SHALL be returned
+- **AND** after one eviction-and-retry attempt, persistent quota failure SHALL degrade persistence to L1-only for that save
 
-### Requirement: Reactive hooks and FakeQueryClient SHALL support component lifecycle cleanup and zero-worker Layer 3 testing
+### Requirement: Reactive hooks and FakeQueryClient SHALL support component lifecycle cleanup and zero-worker Layer 3 testing [REQ-DATA-004]
 
-`webcompy_data` SHALL export `use_query`, `use_mutation`, `use_streaming_query`, and `webcompy_data.testing.FakeQueryClient`. Hooks SHALL accept static, `Signal`/`Computed`, or callable `params` and `enabled` values, cancel superseded streams, and detach subscriptions on `on_before_destroy`. `FakeQueryClient` SHALL implement `DataSource` for deterministic `TestRenderer` assertions without spawning workers or ASGI servers.
+- **Boundary**: `api`
 
-#### Scenario: Reactive signal parameters and component unmount clean up query and streaming subscriptions
+`use_query` and `use_streaming_query` SHALL accept static, `Signal`/`Computed`, or callable `params` and `enabled`, cancel superseded streams, and detach subscriptions on destroy. `use_mutation` SHALL invalidate declared tags and contracts on success. `FakeQueryClient` SHALL implement `DataSource` in memory without workers or ASGI servers.
 
-- **WHEN** `filter_sig = use_state(FilterParams("open"))` drives `use_query` and `use_streaming_query` under `TestRenderer` with `FakeQueryClient`
-- **THEN** updating `filter_sig.value = FilterParams("closed")` SHALL cancel/supersede the prior stream, record the new call on `FakeQueryClient`, update reactive signals, and detach all listeners on unmount
+#### Scenario: [API] Reactive parameters supersede streams and unmount detaches subscriptions
+
+- **WHEN** a `Signal` drives `use_query` and `use_streaming_query` under `TestRenderer` with `FakeQueryClient`, then the signal value changes
+- **THEN** the prior stream SHALL be superseded, the new call SHALL be recorded on `FakeQueryClient`, and hook signals SHALL update to the new result
+- **AND** component unmount SHALL detach query and streaming subscriptions

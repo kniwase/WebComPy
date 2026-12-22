@@ -2,26 +2,41 @@
 
 ## Purpose
 
-Asynchronous binary key-value persistence across main-thread PyScript, Compute Workers, SSR, and browserless tests via `IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, and the race-safe `use_indexed_db` (`IndexedDBState[T]`) composable.
+Asynchronous binary key-value persistence across main-thread Direct Pyodide, Compute Workers, SSR, and browserless tests via `IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, and the race-safe `use_indexed_db` (`IndexedDBState[T]`) composable.
 
 ## Requirements
 
-### Requirement: BrowserIndexedDBPort shall persist binary buffers across main-thread and worker runtimes with StorageQuotaError normalization
+### Requirement: BrowserIndexedDBPort shall persist binary buffers across main-thread and worker runtimes with StorageQuotaError normalization [REQ-IDB-001]
 
-`BrowserIndexedDBPort` SHALL operate via `globalThis.indexedDB` in any Emscripten main-thread or Compute Worker environment (`IS_EMSCRIPTEN and (is_live_client() or IS_WORKER)`), lazily opening a single ObjectStore (`db_name="webcompy-storage"`, `store_name="kv"` by default) without schema version migrations. `put(key, value)` SHALL store `bytes`, `bytearray`, or `memoryview` values as raw binary `Uint8Array` records and normalize DOM `QuotaExceededError` failures into `StorageQuotaError(WebComPyException)`. `get(key)` SHALL return `bytes` when present and `None` when absent. `keys(prefix="")` and `clear(prefix="")` SHALL filter by exact string prefix (`""` matching all keys). `close()` SHALL release any open `IDBDatabase` handle and FFI proxies.
+- **Boundary**: `contract`
 
-#### Scenario: Binary round-trip and prefix filtering preserve exact bytes
-- **WHEN** `await port.put("ds:a", b"\x00\xff\x10")`, `await port.put("ds:b", b"123")`, and `await port.put("other:c", b"999")` are executed
-- **THEN** `await port.get("ds:a")` SHALL return `b"\x00\xff\x10"`, `await port.keys(prefix="ds:")` SHALL return `["ds:a", "ds:b"]`, and after `await port.clear(prefix="ds:")`, `await port.keys()` SHALL return `["other:c"]`
+`BrowserIndexedDBPort` SHALL lazily open one IndexedDB store (defaults `webcompy-storage`/`kv`), usable from the browser main thread and Compute Workers when resolved through DI, and SHALL persist exact binary bytes via async `put`, `get`, `delete`, `keys`, `clear`, and `close`. A quota-exceeded `put` SHALL raise `StorageQuotaError` without storing the rejected value.
 
-### Requirement: use_indexed_db shall provide race-safe, coalesced reactive persistence without blocking hydration
+#### Scenario: [Contract] Binary round-trip and prefix filtering
 
-`webcompy.storage` SHALL export `use_indexed_db(key, default, *, auto_save=True, encode=None, decode=None) -> IndexedDBState[T]` where `IndexedDBState[T]` exposes `value: Signal[T]`, `ready: ReadonlySignal[bool]`, `saving: ReadonlySignal[bool]`, `error: ReadonlySignal[Exception | None]`, `async save() -> None`, `async remove() -> None`, and `async reload() -> None`. Supplying only one of `encode` or `decode` SHALL raise `ValueError`. Background initial loads and `auto_save` writes SHALL schedule with `render=False` on `AsyncSchedulerPort`. If `state.value.value` is mutated by user code before the initial `get(key)` resolves, the late initial `get(key)` result SHALL NOT overwrite the newer value. Rapid mutations while a `put()` is in flight SHALL coalesce in a single serialized write loop so the final persisted bytes always match the latest `state.value.value`. During SSR (`port.noop == True`), `use_indexed_db` SHALL return `state.value` seeded with `default` and `state.ready.value == False` without scheduling I/O.
+- **WHEN** `put("ds:a", b"\x00\xff\x10")`, `put("ds:b", b"123")`, and `put("other:c", b"999")` complete
+- **THEN** `get("ds:a")` SHALL equal `b"\x00\xff\x10"` and `keys(prefix="ds:")` SHALL equal `["ds:a", "ds:b"]`
+- **AND** after `clear(prefix="ds:")`, `keys()` SHALL equal `["other:c"]`; `get("missing")` SHALL be `None`; after `delete("other:c")`, `get("other:c")` SHALL be `None`
 
-#### Scenario: Early user mutation wins over a delayed initial IndexedDB read
-- **WHEN** `state = use_indexed_db("prefs", {"count": 0})` starts an async initial `get("prefs")` (which has stored `{"count": 1}`) and user code sets `state.value.value = {"count": 42}` before that initial `get` completes
-- **THEN** after pending tasks settle, `state.value.value` SHALL remain `{"count": 42}`, `state.ready.value` SHALL be `True`, and the persisted entry for `"prefs"` SHALL decode to `{"count": 42}`
+#### Scenario: [Contract] Quota-exceeded put raises StorageQuotaError and stores nothing
 
-#### Scenario: Quota failure surfaces on state.error without crashing the component
-- **WHEN** `state.value.value` is updated under a port whose quota is exceeded (`StorageQuotaError`)
-- **THEN** `state.error.value` SHALL be an instance of `StorageQuotaError` and `state.saving.value` SHALL return to `False`
+- **WHEN** a `put` exceeds the store quota
+- **THEN** the `put` SHALL raise `StorageQuotaError`
+- **AND** `get` of that key SHALL be `None` and any prior value under that key SHALL remain byte-identical
+
+### Requirement: use_indexed_db shall provide race-safe, coalesced reactive persistence without blocking hydration [REQ-IDB-002]
+
+- **Boundary**: `api`
+
+`use_indexed_db` SHALL return `IndexedDBState` with `value`, `ready`, `saving`, `error` signals and async `save`, `remove`, `reload` methods. Exactly one of `encode`/`decode` SHALL raise `ValueError`. Background I/O SHALL NOT block rendering; writes SHALL coalesce serialized to the latest value; a pre-load mutation SHALL win; a no-op port SHALL seed `default` with `ready == False`.
+
+#### Scenario: [API] Early user mutation wins over delayed initial read
+
+- **WHEN** `use_indexed_db("prefs", {"count": 0})` starts a delayed initial `get("prefs")` (stored `{"count": 1}`) and `state.value.value` is set to `{"count": 42}` before it resolves
+- **THEN** `state.value.value` SHALL remain `{"count": 42}` and `state.ready.value` SHALL be `True`
+- **AND** the persisted `"prefs"` entry SHALL decode to `{"count": 42}`
+
+#### Scenario: [API] Quota failure surfaces on state.error
+
+- **WHEN** `state.value.value` updates under a quota-exceeded port
+- **THEN** `state.error.value` SHALL be a `StorageQuotaError` instance and `state.saving.value` SHALL be `False`
