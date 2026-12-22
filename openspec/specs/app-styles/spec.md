@@ -1,7 +1,7 @@
 # app-styles Specification
 
 ## Purpose
-TBD - created by archiving change feat-reactive-app-style. Update Purpose after archive.
+App-level styles (`app.append_style`, `reactive_style`, and `reactive_block`) inject developer CSS into `<head>` as unlayered dynamic `<style>` elements, statically or reactively. Declarative pre-paint styles (`PrePaintStyle`, `pre_paint_vars`, and `use_pre_paint_style`) resolve a persisted variant synchronously before first paint without user JavaScript, via the `#wc-pre-paint` JSON manifest consumed by the synchronous pre-paint script.
 Note: This spec is the source of truth for the dynamic-style contract; see
 `openspec/specs/css-architecture-invariants/spec.md` for the `@layer` cascade order and
 the rule that dynamic styles are intentionally unlayered.

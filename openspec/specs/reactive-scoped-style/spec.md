@@ -1,7 +1,8 @@
 # reactive-scoped-style Specification
 
 ## Purpose
-TBD - created by archiving change feat-reactive-scoped-style. Update Purpose after archive.
+
+Reactive scoped styles let a component derive its scoped CSS from live signals: the style callable re-evaluates on tracked signal changes and updates its dedicated style element without re-rendering the component. Each component's static and reactive scoped CSS is emitted as separate per-component style elements keyed by component id, in server-rendered HTML and in the live client, so styles arrive incrementally for eagerly and lazily resolved components alike. Cascade layer placement of scoped CSS is defined by the CSS architecture invariants.
 ## Requirements
 ### Requirement: A function shall produce a reactive scoped style from a callable
 
