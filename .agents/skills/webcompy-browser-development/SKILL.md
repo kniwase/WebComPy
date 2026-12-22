@@ -36,7 +36,7 @@ Before modifying runtime code, read the relevant specs to ensure compliance:
 - `openspec/specs/router/spec.md` — Client-side routing modes and path params
 - `openspec/specs/router-hooks/spec.md` — before_route_change, after_route_change, on_route_error
 - `openspec/specs/browser-api/spec.md` — Browser environment detection
-- `openspec/specs/di-scope/spec.md` — DI resolution boundary and lifecycle
+- `openspec/specs/di-injection/spec.md` — DI resolution boundary and lifecycle
 - `openspec/specs/di-injection/spec.md` — provide/inject pattern
 - `openspec/specs/app-lifecycle/spec.md` — App start/run/shutdown
 - `openspec/specs/scroll-restoration/spec.md` — Push top-reset, popstate restore, and same-path hash preservation

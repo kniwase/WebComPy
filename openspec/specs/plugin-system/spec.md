@@ -6,141 +6,158 @@ The plugin system provides a formal extension mechanism for WebComPy application
 
 ## Requirements
 
-### Requirement: WebComPyPlugin shall provide a base class for framework extensions
+### Requirement: WebComPyPlugin shall provide a base class for framework extensions [REQ-PLUGIN-001]
 
-A `WebComPyPlugin` class SHALL be provided in the `webcompy.plugin` module. Plugins SHALL extend this base class to declare lifecycle hooks, DI providers, and conditional scripts.
+- **Boundary**: `api`
 
-#### Scenario: Creating a minimal plugin
+`WebComPyPlugin` SHALL be subclassed to declare class-level `get_providers()` and `get_scripts()` contributions and instance hooks `on_app_init(app)`, `on_render_context_init(ctx)`, and `on_app_ready(ctx)`, with `name=""`, `version="0.1.0"`, and no-op defaults.
+
+#### Scenario: [API] Creating a minimal plugin
+
 - **WHEN** a developer creates `class MyPlugin(WebComPyPlugin): pass`
-- **THEN** `name` SHALL default to `""` (empty string)
-- **AND** `version` SHALL default to `"0.1.0"`
-- **AND** all lifecycle hooks SHALL be no-ops by default
+- **THEN** `name` SHALL default to `""` and `version` SHALL default to `"0.1.0"`
+- **AND** the default providers and scripts SHALL be empty and the default hooks SHALL complete without error
 
-#### Scenario: Declaring plugin scripts
-- **WHEN** a plugin overrides `get_scripts()` to return `[PluginScript(attrs={"src": "..."})]`
-- **THEN** the returned `PluginScript` instances SHALL be collected by `PluginManager.scripts`
+#### Scenario: [API] Declaring plugin scripts
 
-#### Scenario: Declaring DI providers
-- **WHEN** a plugin overrides `get_providers()` to return `{my_key: lambda: MyService()}`
-- **THEN** the returned keys and factories SHALL be registered in the app's DI scope during `PluginManager.init_all()`
+- **WHEN** a plugin class overrides `get_scripts()` to return `[PluginScript(attrs={"src": "..."})]`
+- **THEN** the returned scripts SHALL be collected by `PluginManager.scripts` in plugin declaration order
 
-### Requirement: PluginManager shall manage plugin lifecycle and discovery
+#### Scenario: [API] Declaring DI providers
 
-A `PluginManager` class SHALL be provided that discovers plugins from import paths, collects their declarations, registers DI providers, and initializes lifecycle hooks.
+- **WHEN** a plugin class overrides `get_providers()` to return `{key: value}`
+- **THEN** each entry SHALL be provided as a value into each new render context DI scope when that context is created
+- **AND** providers SHALL NOT be registered during `PluginManager.init_all()`
 
-#### Scenario: Discovering plugins from AppConfig
-- **WHEN** `AppConfig.plugins` contains `["myapp.plugins:ErudaPlugin"]`
-- **AND** `PluginManager.discover(["myapp.plugins:ErudaPlugin"])` is called
-- **THEN** the `myapp.plugins` module SHALL be imported
-- **AND** `ErudaPlugin` SHALL be validated as a `WebComPyPlugin` subclass
-- **AND** the plugin SHALL be stored in the manager's internal list
+### Requirement: PluginManager shall manage plugin lifecycle and discovery [REQ-PLUGIN-002]
 
-#### Scenario: Invalid plugin path format
-- **WHEN** `AppConfig.plugins` contains `["invalid_path"]` (no `:` separator)
-- **THEN** `PluginManager.discover()` SHALL raise `WebComPyPluginException` with a descriptive error
+- **Boundary**: `api`
 
-#### Scenario: Plugin path points to non-plugin class
-- **WHEN** `AppConfig.plugins` contains `["myapp:SomeClass"]`
-- **AND** `SomeClass` is not a subclass of `WebComPyPlugin`
-- **THEN** `PluginManager.discover()` SHALL raise `WebComPyPluginException` with a descriptive error
+`PluginManager.discover(paths)` SHALL import each `"module:Class"` path in order and validate a `WebComPyPlugin` subclass; `init_all()` SHALL instantiate each discovered class in declaration order and call `on_app_init(app)` on each instance.
 
-#### Scenario: Initializing all plugins
-- **WHEN** `PluginManager.init_all()` is called
-- **THEN** providers from all discovered plugins SHALL be registered in the app's DI scope
-- **AND** `on_app_init(app)` SHALL be called on each plugin instance
-- **AND** plugins SHALL be initialized in declaration order
+#### Scenario: [API] Discovering plugins from WebComPyAppConfig
 
-#### Scenario: Collecting plugin scripts
+- **WHEN** `WebComPyAppConfig.plugins` contains `["myapp.plugins:ErudaPlugin"]` and `PluginManager.discover(["myapp.plugins:ErudaPlugin"])` is called
+- **THEN** the `myapp.plugins` module SHALL be imported, `ErudaPlugin` SHALL be validated as a `WebComPyPlugin` subclass, and the class SHALL be recorded in declaration order
+
+#### Scenario: [API] Invalid plugin path format
+
+- **WHEN** `WebComPyAppConfig.plugins` contains `["invalid_path"]` with no `:` separator, or `["module:"]` or `[":Class"]` with an empty part
+- **THEN** `PluginManager.discover()` SHALL raise `WebComPyPluginException`
+
+#### Scenario: [API] Plugin path points to non-plugin class
+
+- **WHEN** `WebComPyAppConfig.plugins` contains `["myapp:SomeClass"]` and `SomeClass` is not a `WebComPyPlugin` subclass
+- **THEN** `PluginManager.discover()` SHALL raise `WebComPyPluginException`
+
+#### Scenario: [API] Initializing all plugins
+
+- **WHEN** `PluginManager.init_all()` is called after discovery
+- **THEN** one instance per discovered class SHALL be created in declaration order and `on_app_init(app)` SHALL be called on each instance
+- **AND** `get_providers()` entries SHALL NOT be registered by `init_all()`
+
+#### Scenario: [API] Collecting plugin scripts
+
 - **WHEN** `PluginManager.scripts` is accessed after discovery
-- **THEN** all `PluginScript` instances from all plugins' `get_scripts()` SHALL be returned as a flat list
+- **THEN** all `PluginScript` instances from every plugin class `get_scripts()` SHALL be returned as one flat list in declaration order
 
-#### Scenario: Empty plugins list
-- **WHEN** `AppConfig.plugins` is empty or default `[]`
-- **THEN** `PluginManager.discover()` SHALL be a no-op
-- **AND** `PluginManager.scripts` SHALL return an empty list
-- **AND** no error SHALL be raised
+#### Scenario: [API] Empty plugins list
 
-### Requirement: Plugin initialization shall be integrated into the application bootstrap
+- **WHEN** `WebComPyAppConfig.plugins` is empty or its default `[]`
+- **THEN** no plugin SHALL be discovered or instantiated and `PluginManager.scripts` SHALL return `[]` without error
 
-`WebComPyApp` SHALL create a `PluginManager` and initialize plugins during its startup sequence, before the root component is created.
+### Requirement: Plugin initialization shall be integrated into the application bootstrap [REQ-PLUGIN-003]
 
-#### Scenario: Plugin initialization during app bootstrap
-- **WHEN** `WebComPyApp.__init__()` is called with `config=AppConfig(plugins=[...])`
-- **THEN** a `PluginManager` SHALL be created
-- **AND** `PluginManager.discover()` SHALL be called with the plugin paths
-- **AND** `PluginManager.init_all()` SHALL be called after DI scope setup and before `AppDocumentRoot` creation
+- **Boundary**: `contract`
 
-#### Scenario: Plugin scripts in generated HTML
-- **WHEN** `generate_html()` is called on an app with plugins
-- **THEN** `PluginManager.scripts` SHALL be collected and routed to the pre-paint `<head>` slot (for `pre_paint=True`), `scripts_head` (for `in_head=True` and `pre_paint=False`), and `scripts_body` (for `in_head=False` and `pre_paint=False`)
+`WebComPyApp` SHALL construct its `PluginManager` and, only when `WebComPyAppConfig.plugins` is non-empty, run discovery and `init_all()` during construction before any render context exists; per-context plugin initialization SHALL run at render-context creation.
+
+#### Scenario: [Contract] Plugin initialization during app bootstrap
+
+- **WHEN** `WebComPyApp` is constructed with `config=WebComPyAppConfig(plugins=[...])`
+- **THEN** a `PluginManager` SHALL be created and `discover()` SHALL be called with the configured paths
+- **AND** `init_all()` SHALL run during construction, before the first render context and its root component are created
+
+#### Scenario: [Contract] Plugin scripts in generated HTML
+
+- **WHEN** `generate_html()` runs for an app with plugins
+- **THEN** each plugin script SHALL be routed by its flags: `pre_paint=True` to the pre-paint head slot, `in_head=True` with `pre_paint=False` to head scripts, and `in_head=False` with `pre_paint=False` to body scripts
 - **AND** conditional scripts SHALL be rendered as wrapper `<script>` tags
 
-#### Scenario: Pre-paint plugin scripts execute before stylesheet links
-- **WHEN** a plugin returns `PluginScript(attrs={}, script="applyCustomState()", pre_paint=True)` from `get_scripts()`
-- **THEN** `generate_html()` SHALL emit the plugin script in `<head>` after dynamic `<style>` elements and before `<link rel="stylesheet">` tags
+#### Scenario: [Contract] Pre-paint plugin scripts execute before stylesheet links
 
-### Requirement: Plugin lifecycle shall support on_app_ready hook
+- **WHEN** a plugin returns `PluginScript(attrs={}, script="applyCustomState()", pre_paint=True)`
+- **THEN** `generate_html()` SHALL emit it in `<head>` after dynamic `<style>` elements and before `<link rel="stylesheet">` tags
 
-`WebComPyPlugin` SHALL provide an `on_app_ready(self, ctx)` hook, called from `app.run()` before the first render. This gives plugins access to the DOM mount point and browser APIs via the `RenderContext`. This is a breaking change from the original `on_app_ready(self, app)` signature (WebComPy is pre-stable software).
+### Requirement: Plugin lifecycle shall support on_app_ready hook [REQ-PLUGIN-004]
 
-#### Scenario: Debug toolbar initialization
-- **WHEN** a plugin defines `on_app_ready(self, ctx)`
-- **AND** `app.run()` is called in the browser
-- **THEN** `on_app_ready` SHALL be called with the `RenderContext` instance
-- **AND** the hook SHALL have access to browser DOM APIs via `ctx.di_scope`
+- **Boundary**: `api`
 
-### Requirement: Plugin lifecycle shall support per-request initialization
+`on_app_ready(ctx)` SHALL be a no-op instance hook invoked by `PluginManager.call_on_app_ready(ctx)` on each plugin instance in declaration order from `app.run()`, after the browser render context is created and before the first render.
 
-`WebComPyPlugin` SHALL provide an `on_render_context_init(self, ctx)` hook, called for each `RenderContext` creation. On the server, this is called per request. In the browser, it is called once during `app.run()`.
+#### Scenario: [API] Debug toolbar initialization
 
-#### Scenario: Plugin with per-request DI provider
-- **WHEN** a plugin defines `on_render_context_init(self, ctx)` and calls `ctx.di_scope.provide(my_key, my_value)`
-- **AND** multiple SSR requests are processed concurrently
-- **THEN** each request SHALL have its own DI provider value
-- **AND** values from one request SHALL NOT leak to another request
+- **WHEN** a plugin defines `on_app_ready(self, ctx)` and `app.run()` runs under Direct Pyodide in the browser
+- **THEN** `on_app_ready` SHALL be called once per instance with the active `RenderContext`
+- **AND** the hook SHALL be able to resolve browser values through `ctx.di_scope`
 
-### Requirement: PluginManager and WebComPyPlugin shall be exported in the public API
+### Requirement: Plugin lifecycle shall support per-request initialization [REQ-PLUGIN-005]
 
-`PluginManager` and `WebComPyPlugin` SHALL be exported from `webcompy.plugin` and accessible via `webcompy.app`.
+- **Boundary**: `contract`
 
-#### Scenario: Importing plugin classes
-- **WHEN** a developer writes `from webcompy.app import WebComPyPlugin`
-- **THEN** the import SHALL succeed
-- **WHEN** a developer writes `from webcompy.app import PluginManager`
-- **THEN** the import SHALL succeed
+`on_render_context_init(ctx)` SHALL be a no-op instance hook invoked during every render-context creation — once per server request and once for the single browser session context — after ports are registered in that context and before its root component is created.
 
+#### Scenario: [Contract] Plugin with per-request DI provider
 
-### Requirement: Plugins may declare fetch and RPC middlewares
+- **WHEN** a plugin defines `on_render_context_init(self, ctx)` and provides a value with `ctx.di_scope.provide(key, value)`, and multiple server requests are processed
+- **THEN** each request context SHALL resolve its own provided value
+- **AND** no provided value SHALL be visible in another request context
 
-`WebComPyPlugin` SHALL expose optional `get_fetch_middlewares()` and `get_rpc_middlewares()` hooks returning lists of middlewares. `PluginManager` SHALL aggregate hook results across plugin classes in `AppConfig.plugins` declaration order and register them on the corresponding middleware registries during render-context initialization, before chain assembly. The hooks are additive sugar over the registries and SHALL NOT interfere with `get_providers`.
+### Requirement: PluginManager and WebComPyPlugin shall be exported in the public API [REQ-PLUGIN-006]
 
-#### Scenario: Hook aggregation order matches declaration order
+- **Boundary**: `api`
 
-- **WHEN** `AppConfig.plugins = ["a:A", "b:B"]` and each declares one middleware
-- **THEN** the registry contains A's middleware before B's middleware
+`PluginManager`, `WebComPyPlugin`, and `WebComPyPluginException` SHALL be importable from `webcompy.plugin`; `PluginManager` and `WebComPyPlugin` SHALL also be importable from `webcompy.app`.
 
-#### Scenario: Default hooks are inert
+#### Scenario: [API] Importing plugin classes
 
-- **WHEN** a plugin does not override the new hooks
-- **THEN** no middleware is registered on its behalf
+- **WHEN** a developer writes `from webcompy.app import WebComPyPlugin`, `from webcompy.app import PluginManager`, or `from webcompy.plugin import WebComPyPluginException`
+- **THEN** each import SHALL succeed and bind the same class object as the `webcompy.plugin` export
 
-### Requirement: webcompy_server SHALL provide a server-only ServerPlugin lifecycle and ASGI lifespan composition
+### Requirement: Plugins may declare fetch and RPC middlewares [REQ-PLUGIN-007]
 
-`webcompy_server` SHALL export `ServerPlugin` (`name`, `on_startup`, `on_shutdown`, `get_server_rpc_middlewares`) and `compose_server_lifespan` (plus `create_webcompy_lifespan` in `contrib.fastapi`), excluded from browser wheels. ASGI apps SHALL own a `server_scope: DIScope`, run `on_startup` in order, wire `ServerRpcMiddleware`s onto HTTP/WS RPC endpoints, roll back started plugins on startup failure, and shut down in reverse order before `server_scope.dispose()`.
+- **Boundary**: `contract`
 
-#### Scenario: ServerPlugin provisions a shared pool on startup and disposes it in reverse order on shutdown
+Class-level `get_fetch_middlewares()` and `get_rpc_middlewares()` SHALL default to empty; during render-context initialization, after providers and `on_render_context_init` hooks, non-empty results SHALL be appended to the fetch and RPC middleware registries in plugin declaration order.
 
-- **WHEN** plugins `[PoolPlugin(), CachePlugin()]` are passed to `create_prebuilt_asgi_app` (or `WebComPyServerConfig.plugins`) and the ASGI `lifespan` enters and exits
-- **THEN** `PoolPlugin.on_startup(server_scope)` SHALL run before `CachePlugin.on_startup(server_scope)`
-- **AND** server RPC procedures SHALL resolve values provided on `server_scope` via `inject(...)`
+#### Scenario: [Contract] Hook aggregation order matches declaration order
+
+- **WHEN** `WebComPyAppConfig.plugins = ["a:A", "b:B"]` and each plugin class declares one fetch and one RPC middleware
+- **THEN** the fetch registry SHALL contain A's middleware before B's, and the RPC registry SHALL contain A's middleware before B's
+
+#### Scenario: [Contract] Default hooks are inert
+
+- **WHEN** a plugin does not override `get_fetch_middlewares()` or `get_rpc_middlewares()`
+- **THEN** no middleware SHALL be registered for that plugin and its `get_providers()` entries SHALL still be provided per render context
+
+### Requirement: webcompy_server SHALL provide a server-only ServerPlugin lifecycle and ASGI lifespan composition [REQ-PLUGIN-008]
+
+- **Boundary**: `contract`
+
+`webcompy_server` SHALL export `ServerPlugin` (`name`, async `on_startup`/`on_shutdown`, `get_server_rpc_middlewares`) and `compose_server_lifespan` at top level, and `create_webcompy_lifespan` in its FastAPI contrib submodule, absent from browser wheels; the runner SHALL own one `server_scope`, start in order, roll back started plugins on failure, shut down in reverse, then dispose it.
+
+#### Scenario: [Contract] ServerPlugin provisions a shared pool on startup and disposes it in reverse order on shutdown
+
+- **WHEN** plugins `[PoolPlugin(), CachePlugin()]` are passed as `server_plugins` to the prebuilt ASGI factory or as `WebComPyServerConfig.plugins` to the CLI ASGI factory, and the ASGI lifespan enters and exits
+- **THEN** `PoolPlugin.on_startup(server_scope)` SHALL run before `CachePlugin.on_startup(server_scope)` and server RPC procedures SHALL resolve values provided on `server_scope` via `inject(...)`
 - **AND** on shutdown `CachePlugin.on_shutdown(server_scope)` SHALL run before `PoolPlugin.on_shutdown(server_scope)` and `server_scope` SHALL be disposed
 
-#### Scenario: Startup failure rolls back previously started plugins cleanly
+#### Scenario: [Contract] Startup failure rolls back previously started plugins
 
 - **WHEN** `PluginA.on_startup` succeeds and `PluginB.on_startup` raises `RuntimeError("DB unreachable")`
-- **THEN** `PluginA.on_shutdown(server_scope)` SHALL be awaited and `server_scope.dispose()` SHALL execute before `RuntimeError("DB unreachable")` propagates out of ASGI startup
+- **THEN** `PluginA.on_shutdown(server_scope)` SHALL be awaited and `server_scope` SHALL be disposed before `RuntimeError("DB unreachable")` propagates out of ASGI startup
 
-#### Scenario: Composing ServerPlugins with a host FastAPI lifespan
+#### Scenario: [Contract] Composing ServerPlugins with a host FastAPI lifespan
 
 - **WHEN** a developer passes `lifespan=create_webcompy_lifespan(DataPlugin(), host_lifespan=my_fastapi_lifespan)` to `FastAPI(...)`
 - **THEN** `DataPlugin.on_startup` SHALL execute before entering `my_fastapi_lifespan`, and `DataPlugin.on_shutdown` SHALL execute after `my_fastapi_lifespan` exits
