@@ -248,6 +248,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `port-provisioning` | Subclass-polymorphic `_register_ports()` provisioning across `BrowserRenderContext` and `ServerRenderContext` with lazy `DIScope` callable factories for optional ports |
 | `port-provisioning-testing` | Verification specification tracing every requirement in `port-provisioning` to deterministic pass criteria |
 | `fetch-middleware` | Stackable `FetchMiddleware` chains around `FetchPort.fetch/stream/stream_bytes`: registries on DI, plugin hooks, `next(response=...)` interception (`Response`, `FetchStream`, `ByteFetchStream`) with hydration/blocked-path delegation, header-commit-time streaming resolution |
+| `fetch-middleware-testing` | Verification specification tracing every requirement in `fetch-middleware` to deterministic pass criteria |
 | `resource-port` | Async `ResourcePort` ABC + `ServerResourcePort`/`BrowserResourcePort` for app-package resource files, singleflight in-flight deduplication, and versioned `?v=<hash>` fetches (replaces legacy `load_asset`) |
 | `resource-port-testing` | Verification specification tracing every requirement in `resource-port` to deterministic pass criteria |
 | `virtual-dom` | Server-side virtual DOM tree for SSG and testing, CSS selector resolution over the virtual tree, and lazy static inner-HTML serialization/expansion |
@@ -305,7 +306,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `testing-module` | TestRenderer, fake ports (`FakeFetchPort` `byte_streams`/`stream_bytes`, `FakeWebSocketPort` binary `emit_binary`/`sent_frames`), InProcessWorkerPort (multi-channel DI inheritance, shared Single-Writer pooling, P2P bridging, `resolve_entrypoints`, `register_entrypoint`, auto-resolution of `"__webcompy_executor__"`), and scope helpers for browserless testing |
 | `testing-module-testing` | Verification specification tracing every `REQ-TESTMOD-*` testing-package requirement to deterministic tier-1 pass criteria |
 | `server-fetch-asgi` | Self-site fetch via ASGI transport during SSR/SSG, page-route blocking |
+| `server-fetch-asgi-testing` | Verification specification tracing every requirement in `server-fetch-asgi` to deterministic pass criteria |
 | `asgi-embed` | Embedding a WebComPy serving app into a host ASGI application, including fetch-port wiring (`root_app`), `base_url`/prefix alignment, and blocked-path behavior |
+| `asgi-embed-testing` | Verification specification tracing every requirement in `asgi-embed` to deterministic pass criteria |
 | `suspense` | Declarative async boundary showing fallback while children load, with SSR awaiting and hydration integration |
 | `suspense-testing` | Verification specification tracing every requirement in `suspense` to deterministic pass criteria |
 | `teleport` | Teleport element relocating a subtree via a single anchor placeholder, with default-on SSR block emission, proxy-safe live DOM anchoring, marker-delimited consumption, and host-node preservation |

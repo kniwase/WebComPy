@@ -78,7 +78,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Readonly Signal & Event Source Lifecycle** — `readonly-signal/spec.md`, `readonly-signal-testing/spec.md`
 - **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `websocket-composable/spec.md`, `sse-parser/spec.md`
 - **FetchPort Streaming Contract** — `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`
-- **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
+- **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `fetch-middleware-testing/spec.md`, `rpc-middleware/spec.md`
 - **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
 - **Error Handling** — `error-handling/spec.md`
 - **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-invariants/spec.md`, `async-rendering-testing/spec.md`
@@ -147,13 +147,13 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `app-config/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture-invariants/spec.md`, `browser-api/spec.md`, `browser-api-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
-- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `app-config/spec.md`
+- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `server-fetch-asgi-testing/spec.md`, `app-config/spec.md`
 - **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-websocket/spec.md`, `json-rpc/spec.md`, `rpc-middleware/spec.md`
 - **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `app-config/spec.md`
 - **Release Intent Gate** — `release-process-invariants/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
-- **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `fetch-middleware/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
+- **WCPB Content Negotiation, SSR Bake Exclusion, & Binary Stream Backpressure** — `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-websocket/spec.md`, `rpc-middleware/spec.md`, `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `fetch-middleware/spec.md`, `fetch-middleware-testing/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
 - **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md`
 - **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`
 - **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `ssg-via-ssr/spec.md`, `ssg-via-ssr-testing/spec.md`
