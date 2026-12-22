@@ -1,10 +1,10 @@
 # Tasks: Wave 2 (Batch 2B): Consolidate RenderContext & DI Specs and Refresh Plugin System
 
-- [ ] **T1a. Verify source & tests for `render-context`, `render-context-abc`, `di-injection`, and `di-scope`** (<= 1.5h): Inspect `app/_render_context.py`, `di/`, `components/_component.py`, and tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1a. Verify source & tests for `render-context`, `render-context-abc`, `di-injection`, and `di-scope`** (<= 1.5h): Inspect `app/_render_context.py`, `di/`, `components/_component.py`, and tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T1b. Verify source & tests for `plugin-system` and `plugin-script`** (<= 1h): Inspect `webcompy/plugin/`, `webcompy_server/_plugin.py`, and existing plugin tests.
+- [x] **T1b. Verify source & tests for `plugin-system` and `plugin-script`** (<= 1h): Inspect `webcompy/plugin/`, `webcompy_server/_plugin.py`, and existing plugin tests.
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2a. Remove `skip_specs: true` and author `render-context` + `-testing` + `-invariants` and `di-injection` + `-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; consolidate `render-context` (`REQ-CTX-*`, absorbing `render-context-abc`), `render-context-invariants` (`INV-CTX-*`), and `di-injection` (`REQ-DI-*`, absorbing `di-scope`) with 1-to-1 `-testing` specs per `openspec/config.yaml`.
+- [x] **T2a. Remove `skip_specs: true` and author `render-context` + `-testing` + `-invariants` and `di-injection` + `-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; consolidate `render-context` (`REQ-CTX-*`, absorbing `render-context-abc`), `render-context-invariants` (`INV-CTX-*`), and `di-injection` (`REQ-DI-*`, absorbing `di-scope`) with 1-to-1 `-testing` specs per `openspec/config.yaml`.
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T2b. Author refreshed `plugin-system` and `plugin-script` + `-testing` specs and sync deltas** (<= 1.5h): Refresh `plugin-system` (`REQ-PLUGIN-*`) and `plugin-script` (`REQ-PLGSCR-*`) alongside their 1-to-1 `-testing` specs, then sync deltas into `openspec/specs/`.
   - Verification: `python3 scripts/audit_specs.py --strict --only render-context render-context-testing render-context-invariants di-injection di-injection-testing plugin-system plugin-system-testing plugin-script plugin-script-testing --check-legacy`
