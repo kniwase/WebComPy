@@ -1,5 +1,9 @@
 # Spec Delta
 
+## Purpose
+
+Verification specification for error handling: each requirement traces exactly one `REQ-ERR-*` requirement to deterministic tier-1 pass criteria covering boundary catching, propagation order, event-handler routing, SSR/SSG policy, router implicit boundaries, hydration retry, and framework-exception bypass.
+
 ## ADDED Requirements
 
 ### Requirement: ErrorBoundary catch verification [TEST-ERR-001]

@@ -30,7 +30,7 @@ Before modifying server-side code, read the relevant specs to ensure compliance:
 
 - `openspec/specs/cli/spec.md` — Dev server, SSG, project scaffolding
 - `openspec/specs/project-config/spec.md` — Two-file project configuration
-- `openspec/specs/config-separation/spec.md` — Browser vs server config separation
+- `openspec/specs/app-config/spec.md` — Browser vs server config separation (`WorkerBuildConfig`, secret-file guard)
 - `openspec/specs/inspect-cli/spec.md` — Browser inspection CLI commands
 - `openspec/specs/app-config/spec.md` — AppConfig, ServerConfig, GenerateConfig
 

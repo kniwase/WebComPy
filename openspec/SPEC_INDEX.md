@@ -60,14 +60,14 @@ the per-area reference.
 - **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
 - **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
 - **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `transfer-codec/spec.md`, `di-scope/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `rpc-contracts/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `pwa/spec.md`
-- **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `config-separation/spec.md`
+- **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `app-config/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture-invariants/spec.md`, `browser-api/spec.md`, `port-provisioning/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `demo-iframe-isolation/spec.md`
-- **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`
-- **External Worker Package Isolation & Static AST Validation** — `config-separation/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`
-- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `config-separation/spec.md`
+- **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `app-config/spec.md`, `web-workers/spec.md`
+- **External Worker Package Isolation & Static AST Validation** — `app-config/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`
+- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `rpc-middleware/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `app-config/spec.md`
 - **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-websocket/spec.md`, `json-rpc/spec.md`, `rpc-middleware/spec.md`
-- **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md`
+- **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `wheel-builder/spec.md`, `app-config/spec.md`
 - **Release Intent Gate** — `release-process-invariants/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
@@ -143,7 +143,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_server/ports/` | `virtual-dom/spec.md`, `port-abstraction/spec.md`, `server-fetch-asgi/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `port-provisioning/spec.md`, `indexed-db-storage/spec.md` |
 | `webcompy_server/__init__.py` | `asgi-embed/spec.md`, `server-fetch-asgi/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `plugin-system/spec.md`, `rpc-middleware/spec.md` |
 | `webcompy_server/_plugin.py` | `plugin-system/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
-| `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `config-separation/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md` |
+| `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `app-config/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md` |
 | `runtime/`, `webcompy_server/_runtime/` | `ts-runtime/spec.md`, `loading-screen/spec.md`, `release-process-invariants/spec.md`, `single-file-html-output/spec.md` |
 | `webcompy_server/_runtime_assets.py` | `ts-runtime/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `cli/spec.md` |
 | `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture-invariants/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md`, `server-fetch-asgi/spec.md`, `single-file-html-output/spec.md` |
@@ -161,12 +161,12 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ajax/_sse.py` | `sse-parser/spec.md` |
 | `webcompy/ports/_fetch.py`, `webcompy/ports/_browser/_fetch.py` | `port-abstraction/spec.md` |
 | `webcompy_server/ports/_fetch.py` | `port-abstraction/spec.md`, `server-fetch-asgi/spec.md` |
-| `webcompy_cli/` | `cli/spec.md`, `app-config/spec.md`, `ts-runtime/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `project-config/spec.md`, `config-separation/spec.md`, `inspect-cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `json-rpc/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `single-file-html-output/spec.md` |
-| `webcompy_cli/_secret_guard.py` | `cli/spec.md`, `wheel-builder/spec.md`, `config-separation/spec.md` |
+| `webcompy_cli/` | `cli/spec.md`, `app-config/spec.md`, `ts-runtime/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `project-config/spec.md`, `inspect-cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `json-rpc/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `single-file-html-output/spec.md` |
+| `webcompy_cli/_secret_guard.py` | `cli/spec.md`, `wheel-builder/spec.md`, `app-config/spec.md` |
 | `webcompy_cli/_wheel_builder.py` | `wheel-builder/spec.md` |
-| `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `config-separation/spec.md`, `cli/spec.md`, `ts-runtime/spec.md` |
-| `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `config-separation/spec.md` |
-| `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `config-separation/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `ts-runtime/spec.md` |
+| `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `app-config/spec.md`, `cli/spec.md`, `ts-runtime/spec.md` |
+| `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `app-config/spec.md` |
+| `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `app-config/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `ts-runtime/spec.md` |
 | `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `testing-module-testing/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
 | `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md` |
 | `webcompy_data_server/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |
@@ -211,6 +211,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `dict-repeat-overload` | Efficient DOM reconciliation for `ReactiveDict` with `repeat()` |
 | `element-preserve-children` | `:preserve_children` attribute for externally-managed child DOM nodes |
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
+| `error-handling-testing` | Verification specification tracing every requirement in `error-handling` to deterministic tier-1 pass criteria |
 | `forms` | Field wrapper, built-in validators, Form aggregation, `:bind` integration |
 | `head-vdom` | Declarative head element management via `HeadElement` VDOM |
 | `router` | Client-side routing, hash/history modes, path params, dual dictionary-table and decorator/imperative registration (`@page`, `add_page`, `add_lazy_page`, `include_router`, `@not_found`), `SubRouter` modular grouping, lazy compilation, RouterLink active state, hover/focus chain & resource preloading |
@@ -218,10 +219,13 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `router-testing` | Verification specification tracing `router` and `router-hooks` decorator/`SubRouter`/lazy-compilation requirements to concrete boundary classes and pass criteria |
 | `scroll-restoration` | Window scroll management across navigations (`BrowserScrollManager`): scroll-to-top on push, position restore on Back/Forward, `scrollRestoration="manual"`, config opt-out, post-render scheduling with bounded height-clamped retry |
 | `app` | Application bootstrapping, hydration, head management |
+| `app-testing` | Verification specification tracing every requirement in `app` to deterministic tier-1 pass criteria |
 | `app-lifecycle` | App start/run/shutdown across browser and server entry points |
+| `app-lifecycle-testing` | Verification specification tracing every requirement in `app-lifecycle` to deterministic tier-1 pass criteria |
 | `app-config` | AppConfig, ServerConfig, GenerateConfig dataclasses |
-| `config-separation` | Separation of browser-relevant config from server-only build config, and `WorkerBuildConfig` per-worker dependencies and external `package_path` validation |
+| `app-config-testing` | Verification specification tracing every requirement in `app-config` to deterministic tier-1 pass criteria |
 | `project-config` | Two-file project configuration (`webcompy_config.py` and app module) |
+| `project-config-testing` | Verification specification tracing every requirement in `project-config` to deterministic tier-1 pass criteria |
 | `cli` | Dev server (with external worker reload watching), SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, `WorkerBuildConfig` / `WebComPyBuildConfig.workers` per-worker dependency and external package `.zip` isolation, static AST entrypoint validation, deterministic user Web Worker bootstrap generation/serving (`/_webcompy-worker/`, with built-in `"__webcompy_executor__"` handled directly by `worker-entry.js` `role="executor"`), `#wc-manifest` v2 emission, union local WASM resolution, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
 | `browser-api` | Browser, worker, and ContextVar-scoped live-client runtime detection (`IS_EMSCRIPTEN`, `IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`, 3-value `ENVIRONMENT`, `is_live_client()`), worker-safe console logging and `aio_run` scheduling (with `AsyncSchedulerPort` delegation in live-client workers), and lazy `_PyodideBrowserModule` live `window` proxy abstraction |
 | `render-context` | Request-scoped rendering state isolation (`RenderContext`, `BrowserRenderContext`, `ServerRenderContext`), per-context live-client state binding, disposal, and ContextVar signal graph fallbacks |

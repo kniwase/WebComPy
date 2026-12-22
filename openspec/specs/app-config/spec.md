@@ -6,455 +6,691 @@ Application configuration provides type-safe, validated settings for WebComPy ap
 
 ## Requirements
 
-### Requirement: Application configuration shall use type-safe dataclasses
-The framework SHALL provide `WebComPyAppConfig`, `WebComPyBuildConfig`, and `WebComPyServerConfig` dataclasses with validated fields and sensible defaults. `WebComPyAppConfig` SHALL contain only browser-relevant settings (`base_url`, `selector`, `profile`, `hydrate`, `scripts`, `plugins`) and be importable from `webcompy.app`. `WebComPyBuildConfig` SHALL contain build-time settings and be importable from `webcompy_cli.config` (legacy shim `webcompy.cli.config` also works). It SHALL accept the app's Python module object (`app_module`) as its first required positional argument and `app_var: str = "app"` for the instance variable name. `WebComPyServerConfig` SHALL contain ASGI server settings and be importable from `webcompy_cli.config` (legacy shim `webcompy.cli.config` also works). `WebComPyServerConfig` is a nested field of `WebComPyBuildConfig` via the `server` attribute. The former `AppConfig` (with mixed browser/server fields), `ServerConfig`, and `GenerateConfig` dataclasses are removed.
+### Requirement: Application configuration shall use type-safe dataclasses [REQ-CONFIG-001]
 
-#### Scenario: Creating a minimal application configuration
-- **WHEN** a developer creates `WebComPyAppConfig()` without explicit config
-- **THEN** default `WebComPyAppConfig` values SHALL be used (`base_url="/"`, `selector="#webcompy-app"`, `profile=False`, `hydrate=True`, `scripts=[]`, `plugins=[]`)
-- **AND** the app SHALL function correctly with these defaults
+- **Boundary**: `api`
 
-#### Scenario: Creating a build configuration
-- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` where `app_module` is the app module object (`import my_app.app as app_module`)
-- **THEN** `config.app_package_path` SHALL be `/path/to/my_app/` (from `Path(app_module.__file__).parent`)
-- **AND** `config.app` SHALL be the `WebComPyApp` instance from `getattr(app_module, "app")`
-- **AND** default `WebComPyBuildConfig` values SHALL be used
+`WebComPyAppConfig` (browser settings), `WebComPyBuildConfig` (build settings), and `WebComPyServerConfig` (ASGI server settings) SHALL be dataclasses with the defaults stated in this specification. `WebComPyBuildConfig` SHALL take the app module as its first required argument and SHALL nest server settings in its `server` field.
 
-#### Scenario: Configuring profiling and hydration
-- **WHEN** a developer creates `WebComPyAppConfig(profile=True, hydrate=False)`
-- **THEN** `profile` SHALL be stored as `True`
-- **AND** `hydrate` SHALL be stored as `False`
+#### Scenario: [API] Minimal application configuration defaults
 
-#### Scenario: Configuring base URL
-- **WHEN** a developer creates `WebComPyAppConfig(base_url="/myapp/")`
-- **THEN** `base_url` SHALL be normalized to `"/myapp/"`
+- **WHEN** a developer creates `WebComPyAppConfig()` without arguments
+- **THEN** `base_url` SHALL be `"/"`, `selector` SHALL be `"#webcompy-app"`, `profile` SHALL be `False`, `hydrate` SHALL be `True`, `scroll_restoration` SHALL be `True`, `scripts` SHALL be `[]`, `plugins` SHALL be `[]`, `theme` SHALL be `None`, `loading` SHALL be `None`, `compression_threshold` SHALL be `1024`, and `on_error` SHALL be `None`
 
-#### Scenario: Passing configuration to WebComPyApp
+#### Scenario: [API] Build configuration derives app and package path
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` where the app module file is `my_app/app.py` and the module attribute `app` holds the app instance
+- **THEN** `app_package_path` SHALL be the `my_app` directory and `app` SHALL be that module attribute value
+- **AND** `server` SHALL default to `WebComPyServerConfig()`
+
+#### Scenario: [API] Passing configuration to WebComPyApp
+
 - **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(base_url="/app/"))`
-- **THEN** the app SHALL use the provided configuration
-- **AND** the router SHALL use `base_url="/app/"` for URL handling
+- **THEN** `app.config.base_url` SHALL be `"/app/"`
+- **AND** the router SHALL use `"/app/"` as its base URL
 
-### Requirement: WebComPyAppConfig base_url shall normalize input
-`WebComPyAppConfig.base_url` SHALL accept strings with or without leading/trailing slashes and normalize them to the form `/path/` (or `/` for root).
+### Requirement: WebComPyAppConfig base_url shall normalize input [REQ-CONFIG-002]
 
-#### Scenario: Normalizing base URLs
-- **WHEN** a developer provides `base_url="myapp"`
-- **THEN** it SHALL be normalized to `"/myapp/"`
-- **WHEN** a developer provides `base_url="/myapp"`
-- **THEN** it SHALL be normalized to `"/myapp/"`
-- **WHEN** a developer provides `base_url=""`
-- **THEN** it SHALL be normalized to `"/"`
+- **Boundary**: `api`
 
-### Requirement: WebComPyAppConfig shall contain only browser-relevant settings
-`WebComPyAppConfig` SHALL be a lightweight dataclass containing only settings relevant to both browser and server environments: `base_url`, `selector`, `profile`, `hydrate`, `scripts`, and `plugins`. It SHALL be importable from `webcompy.app` without importing any server-only modules. `WebComPyAppConfig` SHALL NOT contain any fields related to build configuration, dependency management, or wheel packaging. Its import path SHALL NOT change — it remains `webcompy.app` (the `webcompy` core package).
+`WebComPyAppConfig.base_url` SHALL normalize any string to `/path/` form with leading and trailing slashes, or `/` when the slash-stripped value is empty.
 
-#### Scenario: Creating a minimal WebComPyAppConfig
+#### Scenario: [API] Normalizing base URLs
+
+- **WHEN** a developer provides `base_url="myapp"`, `base_url="/myapp"`, `base_url="myapp/"`, or `base_url="/myapp/"`
+- **THEN** `base_url` SHALL be `"/myapp/"` in each case
+- **WHEN** a developer provides `base_url=""` or `base_url="/"`
+- **THEN** `base_url` SHALL be `"/"` in each case
+
+### Requirement: WebComPyAppConfig shall contain only browser-relevant settings [REQ-CONFIG-003]
+
+- **Boundary**: `api`
+
+`WebComPyAppConfig` SHALL contain only `base_url`, `selector`, `profile`, `hydrate`, `scroll_restoration`, `scripts`, `plugins`, `theme`, `loading`, `compression_threshold`, and `on_error`. It SHALL NOT contain build, dependency, worker, or wheel-packaging fields, and SHALL be importable from `webcompy.app` without importing server-only modules.
+
+#### Scenario: [API] Minimal WebComPyAppConfig defaults
+
 - **WHEN** a developer creates `WebComPyAppConfig()`
-- **THEN** default values SHALL be `base_url="/"`, `selector="#webcompy-app"`, `profile=False`, `hydrate=True`, `scripts=[]`, `plugins=[]`
+- **THEN** the defaults SHALL equal those stated in REQ-CONFIG-001
 
-#### Scenario: Creating a WebComPyAppConfig with custom selector
+#### Scenario: [API] Custom selector stored
+
 - **WHEN** a developer creates `WebComPyAppConfig(selector="#my-widget")`
 - **THEN** `selector` SHALL be `"#my-widget"`
 
-#### Scenario: WebComPyAppConfig is importable in browser environment
-- **WHEN** a developer writes `from webcompy.app import WebComPyAppConfig` in PyScript
-- **THEN** the import SHALL succeed without importing any CLI or server modules
-- **AND** `sys.modules` SHALL NOT contain `webcompy_cli` or `webcompy_server`
+#### Scenario: [API] Browser-environment import loads no server-only modules
 
-### Requirement: WebComPyBuildConfig shall contain all build-time settings
-`WebComPyBuildConfig` SHALL be a dataclass containing all settings needed for SSR/SSG builds, wheel packaging, and dependency resolution. It SHALL accept the app's Python module object (`app_module`) as its first required positional argument and `app_var: str = "app"` as an optional keyword argument for the instance variable name. In `__post_init__`, it SHALL compute `app = getattr(app_module, app_var)` and `app_package_path = Path(app_module.__file__).parent`. It SHALL be importable from `webcompy_cli.config` (with legacy shim at `webcompy.cli.config`). `WebComPyBuildConfig` SHALL include fields from the former `AppConfig` (server-only fields), `GenerateConfig`, and `ServerConfig` (as a nested `server` field).
+- **WHEN** a developer writes `from webcompy.app import WebComPyAppConfig` in a browser environment
+- **THEN** the import SHALL succeed and `sys.modules` SHALL NOT contain `webcompy_cli` or `webcompy_server`
 
-#### Scenario: Creating a minimal WebComPyBuildConfig
-- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` where `app_module` is the `my_app.app` module object
-- **AND** `app_module.__file__` is `/path/to/my_app/app.py`
-- **THEN** `config.app_package_path` SHALL be `/path/to/my_app/` (computed from `Path(app_module.__file__).parent`)
-- **AND** `config.app` SHALL be the `WebComPyApp` instance from `getattr(app_module, "app")` (default `app_var`)
-- **AND** default values SHALL be `dependencies=None`, `dependencies_from=None`, `assets=None`, `version=None`, `serve_all_deps=True`, `wasm_serving=None`, `runtime_serving=None`, `standalone=False`, `wheel_mode="bundled"`, `dist="dist"`, `static_files_dir="static"`, `lockfile_sync_config=None`
-- **AND** `server` SHALL default to `WebComPyServerConfig()`
+#### Scenario: [API] No build-only fields exposed
 
-#### Scenario: Creating a WebComPyBuildConfig with custom app_var
+- **WHEN** a developer inspects a `WebComPyAppConfig()` instance
+- **THEN** it SHALL NOT expose `dependencies`, `workers`, or `allow_secret_like_files` attributes
+
+### Requirement: WebComPyBuildConfig shall contain all build-time settings [REQ-CONFIG-004]
+
+- **Boundary**: `api`
+
+`WebComPyBuildConfig` SHALL be importable from `webcompy_cli.config`, take the app module as first required argument plus `app_var="app"`, and derive the app instance and `app_package_path` from the module. It SHALL hold build, resource, serving, worker, and nested `server` settings.
+
+#### Scenario: [API] Minimal WebComPyBuildConfig defaults
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` for module file `my_app/app.py`
+- **THEN** `app_package_path` SHALL be the `my_app` directory and `app` SHALL be the module `app` attribute
+- **AND** `dependencies`, `dependencies_from`, `workers`, `resources`, `resource_exclude`, and `version` SHALL be `None`; `serve_all_deps` SHALL be `True`; `standalone` SHALL be `False`; `single_file` SHALL be `False`; `wheel_mode` SHALL be `"bundled"`; `resource_transfer` SHALL be `"used"`; `dist` SHALL be `"dist"`; `static_files_dir` SHALL be `"static"`; `prebuild_dir` SHALL be `".webcompy-build"`; `prerender` SHALL be `"none"`; `lockfile_sync_config` SHALL be `None`; `allow_secret_like_files` SHALL be `()`; `server` SHALL default to `WebComPyServerConfig()`
+
+#### Scenario: [API] Custom app_var selects the app instance
+
 - **WHEN** a developer creates `WebComPyBuildConfig(app_module, app_var="my_app_instance")`
-- **THEN** `config.app` SHALL be `getattr(app_module, "my_app_instance")`
+- **THEN** `app` SHALL be the `my_app_instance` module attribute
 
-#### Scenario: app_package_path derivation from app_module.__file__
-- **WHEN** `import my_app.app as app_module` and `app_module.__file__` is `/home/project/my_app/app.py`
-- **THEN** `config.app_package_path` SHALL be `/home/project/my_app/`
-- **AND** `config.app_package_path.name` SHALL be `"my_app"`
+#### Scenario: [API] Nested server config retained
 
-#### Scenario: Creating a WebComPyBuildConfig with nested server config
 - **WHEN** a developer creates `WebComPyBuildConfig(app_module, server=WebComPyServerConfig(port=3000, dev=True))`
-- **THEN** `server.port` SHALL be `3000`
-- **AND** `server.dev` SHALL be `True`
+- **THEN** `server.port` SHALL be `3000` and `server.dev` SHALL be `True`
 
-### Requirement: WebComPyServerConfig shall contain ASGI server settings
-`WebComPyServerConfig` SHALL be a lightweight dataclass with `port: int = 8080` and `dev: bool = False`. It SHALL be importable from `webcompy_cli.config` (legacy shim `webcompy.cli.config` also works). It SHALL be a nested field of `WebComPyBuildConfig` via the `server` attribute.
+#### Scenario: [API] Workers mapping retained on build config only
 
-#### Scenario: Creating a default WebComPyServerConfig
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, workers={"chart": WorkerBuildConfig(dependencies=["numpy"])})`
+- **THEN** `workers` SHALL retain the `"chart"` mapping and neither `WebComPyAppConfig` nor `dependencies` SHALL gain worker entries
+
+### Requirement: WebComPyServerConfig shall contain ASGI server settings [REQ-CONFIG-005]
+
+- **Boundary**: `api`
+
+`WebComPyServerConfig` SHALL be importable from `webcompy_cli.config`, SHALL NOT be importable from `webcompy.app`, and SHALL be nested in `WebComPyBuildConfig.server`. Its fields SHALL be `port=8080`, `dev=False`, `mounts=None`, and `plugins=()`.
+
+#### Scenario: [API] Default WebComPyServerConfig
+
 - **WHEN** a developer creates `WebComPyServerConfig()`
-- **THEN** `port` SHALL be `8080` and `dev` SHALL be `False`
+- **THEN** `port` SHALL be `8080`, `dev` SHALL be `False`, `mounts` SHALL be `None`, and `plugins` SHALL be `()`
 
-#### Scenario: WebComPyServerConfig is not importable from webcompy.app
+#### Scenario: [API] Not importable from webcompy.app
+
 - **WHEN** a developer attempts `from webcompy.app import WebComPyServerConfig`
 - **THEN** an `ImportError` SHALL be raised
 
-#### Scenario: WebComPyServerConfig is importable from webcompy_cli.config
+#### Scenario: [API] Importable from webcompy_cli.config
+
 - **WHEN** a developer writes `from webcompy_cli.config import WebComPyServerConfig`
 - **THEN** the import SHALL succeed
 
-### Requirement: WebComPyApp.run shall use selector from config
-`WebComPyApp.run()` SHALL mount the app using `self.config.selector` (defaulting to `"#webcompy-app"`) instead of accepting a `selector` parameter. The `selector` parameter SHALL be removed from `run()`.
+### Requirement: WebComPyApp.run shall use selector from config [REQ-CONFIG-006]
 
-#### Scenario: Running app with default selector
+- **Boundary**: `api`
+
+`WebComPyApp.run()` SHALL mount the app into `config.selector` when no selector argument is given. An explicit `selector` argument SHALL override `config.selector` for that call only.
+
+#### Scenario: [API] Running app with default selector
+
 - **WHEN** a developer calls `app.run()` with `WebComPyAppConfig(selector="#webcompy-app")`
 - **THEN** the app SHALL mount at the `#webcompy-app` element
 
-#### Scenario: Running app with custom selector
+#### Scenario: [API] Running app with custom selector
+
 - **WHEN** a developer calls `app.run()` with `WebComPyAppConfig(selector="#my-widget")`
 - **THEN** the app SHALL mount at the `#my-widget` element
 
-### Requirement: WebComPyApp.__init__ shall not accept profile or hydrate parameters
-`WebComPyApp.__init__` SHALL NOT accept `profile` or `hydrate` keyword arguments. These settings SHALL only be set via `WebComPyAppConfig`.
+#### Scenario: [API] Explicit selector argument overrides config
 
-#### Scenario: Creating app with profile via config
+- **WHEN** a developer calls `app.run(selector="#other")` on an app whose config selector is `#my-widget`
+- **THEN** the app SHALL mount at the `#other` element for that call
+
+### Requirement: WebComPyApp.__init__ shall not accept profile or hydrate parameters [REQ-CONFIG-007]
+
+- **Boundary**: `api`
+
+`WebComPyApp.__init__` SHALL NOT accept `profile` or `hydrate` keyword arguments. Both settings SHALL be set only through `WebComPyAppConfig`.
+
+#### Scenario: [API] Creating app with profile via config
+
 - **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(profile=True))`
 - **THEN** the app SHALL have profiling enabled
 
-#### Scenario: Creating app with hydrate via config
-- **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(hydrate=False))`
-- **THEN** the app SHALL have hydration disabled
+#### Scenario: [API] Creating app with hydrate via config
 
-#### Scenario: Passing profile or hydrate to __init__ raises TypeError
+- **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(hydrate=False))`
+- **THEN** the app SHALL have hydration disabled, subject to REQ-CONFIG-008
+
+#### Scenario: [API] Passing profile to __init__ raises TypeError
+
 - **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(), profile=True)`
 - **THEN** a `TypeError` SHALL be raised
 
-### Requirement: hydrate config field is effective only in live-client contexts
-The `hydrate` field of `WebComPyAppConfig` SHALL take effect only when `webcompy.utils.is_live_client()` is `True` (unless explicitly overridden on `app._hydrate` in tests). `WebComPyApp._hydrate` SHALL evaluate `bool(self._config.hydrate and is_live_client())` dynamically instead of snapshotting in `__init__`, returning `bool(self._config.hydrate)` when live and `False` otherwise.
+### Requirement: hydrate config field is effective only in live-client contexts [REQ-CONFIG-008]
 
-#### Scenario: `hydrate=True` in a live-client context
-- **WHEN** `is_live_client()` is `True` (on the PyScript main thread or inside a live-client `RenderContext`) and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)
-- **THEN** `WebComPyApp._hydrate` SHALL be `True`
-- **AND** `AppDocumentRoot._render()` SHALL call `child._hydrate_node()` and adopt prerendered DOM nodes
+- **Boundary**: `contract`
 
-#### Scenario: `hydrate=True` in server environment (SSG / dev server SSR) or compute worker
-- **WHEN** `is_live_client()` is `False` (during `webcompy generate`, `webcompy start` SSR, `TestRenderer`, or compute `WorkerServer`) and the developer configures `WebComPyAppConfig(hydrate=True)` (or accepts the default)
-- **THEN** `WebComPyApp._hydrate` SHALL be `False`
-- **AND** `AppDocumentRoot._render()` SHALL skip the `child._hydrate_node()` recursion
-- **AND** all children SHALL be rendered via `for child in self._children: await child._render()`
+The effective hydration setting SHALL equal `config.hydrate AND live-client`, evaluated at access time rather than captured at construction. Outside a live-client render context it SHALL be `False` regardless of `config.hydrate`.
 
-#### Scenario: `hydrate=False` in a live-client context
-- **WHEN** `is_live_client()` is `True` and the developer configures `WebComPyAppConfig(hydrate=False)`
-- **THEN** `WebComPyApp._hydrate` SHALL be `False`
-- **AND** `AppDocumentRoot._render()` SHALL skip the `child._hydrate_node()` recursion and render the DOM from scratch
+#### Scenario: [Contract] hydrate=True in a live-client context
 
-#### Scenario: Module-level `WebComPyApp` imported before entering a worker live-client RenderContext
-- **WHEN** `app = WebComPyApp(root_component=Root)` is instantiated at module import time while `ENVIRONMENT == "other"` and `is_live_client()` is `False`, and a `RenderContext` with `is_live_client == True` subsequently mounts `app`
-- **THEN** `app._hydrate` SHALL evaluate to `False` outside the context and `True` inside the live-client `RenderContext` without mutating shared `WebComPyApp` state
+- **WHEN** the active render context is a live client and `WebComPyAppConfig(hydrate=True)` is configured
+- **THEN** the effective hydration setting SHALL be `True`
+- **AND** rendering SHALL adopt prerendered DOM nodes
 
-### Requirement: SSR/SSG generated HTML shall use selector from config
-The SSR and SSG HTML generators SHALL use `app.config.selector` to determine the mount div ID. The generated `<div>` element SHALL use the ID from the selector (without the `#` prefix).
+#### Scenario: [Contract] hydrate=True outside a live-client context
 
-#### Scenario: Generating HTML with default selector
+- **WHEN** rendering runs on the server, in static generation, under the test renderer, or in a compute worker, and `WebComPyAppConfig(hydrate=True)` is configured
+- **THEN** the effective hydration setting SHALL be `False`
+- **AND** rendering SHALL NOT adopt prerendered DOM nodes
+
+#### Scenario: [Contract] hydrate=False in a live-client context
+
+- **WHEN** the active render context is a live client and `WebComPyAppConfig(hydrate=False)` is configured
+- **THEN** the effective hydration setting SHALL be `False`
+- **AND** rendering SHALL build the DOM without adopting prerendered nodes
+
+#### Scenario: [Contract] Module-level app evaluated per context
+
+- **WHEN** an app instance is created at module import time outside any live-client context and later mounts inside a live-client context with `hydrate=True`
+- **THEN** the effective hydration setting SHALL be `False` outside and `True` inside, without mutating shared app state
+
+### Requirement: SSR/SSG generated HTML shall use selector from config [REQ-CONFIG-009]
+
+- **Boundary**: `contract`
+
+SSR and SSG HTML generation SHALL use `app.config.selector` to set the mount element ID, with the leading `#` removed.
+
+#### Scenario: [Contract] Generating HTML with default selector
+
 - **WHEN** SSR/SSG generates HTML with `WebComPyAppConfig(selector="#webcompy-app")`
 - **THEN** the generated HTML SHALL contain `<div id="webcompy-app">`
 
-#### Scenario: Generating HTML with custom selector
+#### Scenario: [Contract] Generating HTML with custom selector
+
 - **WHEN** SSR/SSG generates HTML with `WebComPyAppConfig(selector="#my-widget")`
 - **THEN** the generated HTML SHALL contain `<div id="my-widget">`
 
-### Requirement: Library usage shall not require server-only imports
-When using WebComPy as a library in PyScript (importing via CDN or direct wheel), a developer SHALL only need to import from `webcompy.app`. No import from `webcompy_cli.config` or `webcompy_server` SHALL be required for library usage.
+### Requirement: Library usage shall not require server-only imports [REQ-CONFIG-010]
 
-#### Scenario: Library usage with minimal imports
-- **WHEN** a developer writes in PyScript:
-  ```python
-  from webcompy.app import WebComPyApp, WebComPyAppConfig
-  from my_component import MyComponent
+- **Boundary**: `api`
 
-  app = WebComPyApp(root_component=MyComponent, config=WebComPyAppConfig())
-  app.run()
-  ```
-- **THEN** no server-only modules SHALL be imported
-- **AND** the app SHALL mount and render correctly
+Library usage in a browser SHALL require only imports from `webcompy.app` plus the developer's own components. No import from `webcompy_cli.config` or `webcompy_server` SHALL be required.
 
-### Requirement: WebComPyBuildConfig.assets shall map keys to file paths
+#### Scenario: [API] Library usage with minimal imports
 
-`WebComPyBuildConfig.assets` SHALL accept an optional mapping of string keys to file paths relative to the app package directory. These assets SHALL be included in the bundled wheel and accessible at runtime via `load_asset`.
+- **WHEN** a developer imports `WebComPyApp` and `WebComPyAppConfig` from `webcompy.app`, constructs the app, and calls `run()`
+- **THEN** no server-only module SHALL be imported
+- **AND** the app SHALL mount and render
 
-#### Scenario: Configuring assets
+### Requirement: WebComPyBuildConfig shall not accept an assets mapping [REQ-CONFIG-011]
 
-- **WHEN** a developer provides `assets={"logo": "images/logo.png"}`
-- **THEN** the asset SHALL be included in the bundled wheel
-- **AND** `load_asset("logo")` SHALL return the file content as `bytes`
+- **Boundary**: `api`
 
-#### Scenario: Omitting assets
+`WebComPyBuildConfig` SHALL NOT accept an `assets` argument. Resource inclusion SHALL be controlled by the `resources` and `resource_exclude` fields instead of an assets mapping.
 
-- **WHEN** a developer does not provide `assets`
-- **THEN** `assets` SHALL default to `None`
-- **AND** no assets SHALL be included in the bundled wheel
+#### Scenario: [API] Passing assets raises TypeError
 
-### Requirement: WebComPyBuildConfig.dependencies shall default to None and support auto-population from pyproject.toml
-`WebComPyBuildConfig.dependencies` SHALL accept `None` as a default value (instead of `[]`). When `dependencies` is `None`, the CLI SHALL auto-populate it from `pyproject.toml` using the group specified by `dependencies_from`. When `dependencies` is explicitly set to a list, it SHALL be used as-is without reading `pyproject.toml`.
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, assets={"logo": "images/logo.png"})`
+- **THEN** a `TypeError` SHALL be raised naming the unexpected keyword argument
 
-#### Scenario: Auto-populating dependencies from pyproject.toml optional-dependencies
-- **WHEN** a developer creates `WebComPyBuildConfig(app, dependencies=None, dependencies_from="browser")`
-- **AND** `pyproject.toml` contains `[project.optional-dependencies] browser = ["numpy", "matplotlib"]`
-- **THEN** the CLI SHALL set `config.dependencies` to `["numpy", "matplotlib"]`
+#### Scenario: [API] Omitting assets exposes no assets attribute
 
-#### Scenario: Explicit dependencies take precedence
-- **WHEN** a developer creates `WebComPyBuildConfig(app, dependencies=["numpy"])`
-- **THEN** the CLI SHALL use `["numpy"]` as-is
-- **AND** no `pyproject.toml` dependency reading SHALL occur
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` without `assets`
+- **THEN** reading `config.assets` SHALL raise `AttributeError`
 
-### Requirement: WebComPyBuildConfig.dependencies_from shall default to None and read project.dependencies
-`WebComPyBuildConfig.dependencies_from` SHALL default to `None`. When `None`, `[project.dependencies]` from `pyproject.toml` is used. When set to a string value, `[project.optional-dependencies.{value}]` is used.
+### Requirement: WebComPyBuildConfig.dependencies shall default to None and support auto-population from pyproject.toml [REQ-CONFIG-012]
 
-#### Scenario: Default dependencies_from reads project.dependencies
-- **WHEN** `WebComPyBuildConfig(app, dependencies=None)` is created without `dependencies_from`
-- **THEN** `[project.dependencies]` from `pyproject.toml` SHALL be read
+- **Boundary**: `contract`
 
-### Requirement: Pure-Python packages in the Pyodide CDN shall be bundled when serve_all_deps is True
-When `serve_all_deps=True`, pure-Python packages available in the Pyodide CDN SHALL be bundled into the app wheel. This replaces the previous behavior where they were neither bundled nor loaded from the CDN, making them unavailable in the browser.
+`WebComPyBuildConfig.dependencies` SHALL default to `None`. When `None`, the CLI SHALL resolve dependencies from the project manifest group selected by `dependencies_from`. An explicit list SHALL be used unchanged without reading the manifest.
 
-#### Scenario: Pure-Python CDN package with serve_all_deps=True
-- **WHEN** `WebComPyBuildConfig(app, dependencies=["httpx"], serve_all_deps=True)` and `httpx` is a pure-Python package in the Pyodide CDN
-- **THEN** `httpx` SHALL be downloaded from the Pyodide CDN at build time
+#### Scenario: [Contract] Auto-populating dependencies from an optional-dependencies group
+
+- **WHEN** `WebComPyBuildConfig(app_module, dependencies=None, dependencies_from="browser")` is created and the manifest `[project.optional-dependencies]` contains `browser = ["numpy", "matplotlib"]`
+- **THEN** dependency resolution SHALL produce `["numpy", "matplotlib"]`
+
+#### Scenario: [Contract] Explicit dependencies take precedence
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, dependencies=["numpy"])`
+- **THEN** resolution SHALL use `["numpy"]` as-is
+- **AND** no manifest dependency reading SHALL occur
+
+### Requirement: WebComPyBuildConfig.dependencies_from shall default to None and read project.dependencies [REQ-CONFIG-013]
+
+- **Boundary**: `api`
+
+`WebComPyBuildConfig.dependencies_from` SHALL default to `None`. `None` SHALL select `[project.dependencies]`; a string SHALL select `[project.optional-dependencies.<value>]` from the project manifest.
+
+#### Scenario: [API] Default dependencies_from reads project.dependencies
+
+- **WHEN** `WebComPyBuildConfig(app_module, dependencies=None)` is created without `dependencies_from`
+- **THEN** resolution SHALL read `[project.dependencies]` from the project manifest
+
+#### Scenario: [API] Named group reads optional-dependencies
+
+- **WHEN** `dependencies_from="browser"` is configured
+- **THEN** resolution SHALL read `[project.optional-dependencies.browser]` from the project manifest
+
+### Requirement: Pure-Python packages in the Pyodide CDN shall be bundled when serve_all_deps is True [REQ-CONFIG-014]
+
+- **Boundary**: `contract`
+
+When `serve_all_deps=True`, pure-Python packages present in the Pyodide CDN distribution SHALL be downloaded at build time and bundled into the app wheel. When `False`, they SHALL NOT be bundled and SHALL be requested by plain package name at runtime.
+
+#### Scenario: [Contract] Pure-Python CDN package with serve_all_deps=True
+
+- **WHEN** `WebComPyBuildConfig(app_module, dependencies=["httpx"], serve_all_deps=True)` is built and `httpx` is a pure-Python package in the Pyodide CDN distribution
+- **THEN** `httpx` SHALL be downloaded at build time
 - **AND** `httpx` SHALL be bundled into the app wheel
 
-#### Scenario: Pure-Python CDN package with serve_all_deps=False
-- **WHEN** `WebComPyBuildConfig(app, dependencies=["httpx"], serve_all_deps=False)` and `httpx` is a pure-Python package in the Pyodide CDN
+#### Scenario: [Contract] Pure-Python CDN package with serve_all_deps=False
+
+- **WHEN** `WebComPyBuildConfig(app_module, dependencies=["httpx"], serve_all_deps=False)` is built and `httpx` is a pure-Python package in the Pyodide CDN distribution
 - **THEN** `httpx` SHALL NOT be bundled into the app wheel
 - **AND** `httpx` SHALL appear in `py-config.packages` as a plain package name
 
-### Requirement: WebComPyBuildConfig shall include a wasm_serving field for controlling WASM package delivery
-`WebComPyBuildConfig` SHALL include a `wasm_serving: Literal["cdn", "local"] | None = None` field. When `None` or `"cdn"`, WASM packages are loaded from the Pyodide CDN. When `"local"`, WASM package wheel files are downloaded at build time and served from the same origin.
+### Requirement: WebComPyBuildConfig shall include a wasm_serving field for controlling WASM package delivery [REQ-CONFIG-015]
 
-#### Scenario: Default CDN mode
-- **WHEN** a developer creates `WebComPyBuildConfig(app)` without `wasm_serving`
-- **THEN** WASM packages SHALL be loaded from the Pyodide CDN
+- **Boundary**: `api`
 
-#### Scenario: Local WASM serving mode
-- **WHEN** a developer creates `WebComPyBuildConfig(app, wasm_serving="local")`
-- **THEN** WASM packages SHALL be downloaded and served locally
+`WebComPyBuildConfig.wasm_serving` SHALL accept `"cdn"`, `"local"`, or `None`. After construction it SHALL resolve to `"cdn"` unless standalone resolution or an explicit `"local"` applies. `"local"` SHALL download WASM wheel files at build time for same-origin serving.
 
-### Requirement: WebComPyBuildConfig shall include a runtime_serving field for controlling PyScript/Pyodide runtime delivery
-`WebComPyBuildConfig` SHALL include a `runtime_serving: Literal["cdn", "local"] | None = None` field. When `None` (default), the effective value is `"cdn"`. When `"local"`, all runtime assets are downloaded at build time and served from the same origin.
+#### Scenario: [API] Default CDN mode
 
-#### Scenario: Default CDN mode
-- **WHEN** a developer creates `WebComPyBuildConfig(app)` without `runtime_serving`
-- **THEN** PyScript and Pyodide runtime assets SHALL be loaded from CDN URLs
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` without `wasm_serving`
+- **THEN** `wasm_serving` SHALL be `"cdn"`
 
-#### Scenario: Local runtime serving mode
-- **WHEN** a developer creates `WebComPyBuildConfig(app, runtime_serving="local")`
-- **THEN** all runtime assets SHALL be downloaded and served locally
+#### Scenario: [API] Local WASM serving mode
 
-### Requirement: WebComPyBuildConfig shall include a standalone flag for complete offline capability
-`WebComPyBuildConfig` SHALL include a `standalone: bool = False` field. When `True`, all local-serving modes are enabled simultaneously. Individual config options explicitly set by the developer SHALL take precedence over `standalone` defaults.
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, wasm_serving="local")`
+- **THEN** WASM wheel files SHALL be downloaded at build time and served from the same origin
 
-#### Scenario: Enabling standalone mode with defaults
-- **WHEN** a developer creates `WebComPyBuildConfig(app, standalone=True)` without overriding individual settings
-- **THEN** `serve_all_deps` SHALL be `True`
-- **AND** `wasm_serving` SHALL be `"local"`
-- **AND** `runtime_serving` SHALL be `"local"`
+### Requirement: WebComPyBuildConfig shall include a runtime_serving field for controlling runtime delivery [REQ-CONFIG-016]
 
-#### Scenario: Individual overrides take precedence
-- **WHEN** a developer creates `WebComPyBuildConfig(app, standalone=True, wasm_serving="cdn")`
-- **THEN** the explicit `wasm_serving="cdn"` SHALL take precedence
+- **Boundary**: `api`
 
-### Requirement: WebComPyBuildConfig shall include a wheel_mode field for controlling wheel bundling strategy
-`WebComPyBuildConfig` SHALL include a `wheel_mode: Literal["bundled", "split"] = "bundled"` field.
+`WebComPyBuildConfig.runtime_serving` SHALL accept `"cdn"`, `"local"`, or `None`. After construction it SHALL resolve to `"cdn"` unless standalone resolution or an explicit `"local"` applies. `"local"` SHALL download all runtime assets at build time for same-origin serving.
 
-#### Scenario: Default bundled mode
-- **WHEN** a developer creates `WebComPyBuildConfig(app)` without `wheel_mode`
+#### Scenario: [API] Default CDN mode
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` without `runtime_serving`
+- **THEN** `runtime_serving` SHALL be `"cdn"`
+- **AND** runtime assets SHALL be loaded from CDN URLs
+
+#### Scenario: [API] Local runtime serving mode
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, runtime_serving="local")`
+- **THEN** all runtime assets SHALL be downloaded at build time and served from the same origin
+
+### Requirement: WebComPyBuildConfig shall include a standalone flag for complete offline capability [REQ-CONFIG-017]
+
+- **Boundary**: `api`
+
+`WebComPyBuildConfig.standalone` SHALL default to `False`. When `True`, `serve_all_deps` SHALL be `True` and unset `wasm_serving`/`runtime_serving` SHALL resolve to `"local"`. Explicitly set serving values SHALL take precedence over standalone defaults.
+
+#### Scenario: [API] Enabling standalone mode with defaults
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, standalone=True)` without individual serving overrides
+- **THEN** `serve_all_deps` SHALL be `True`, `wasm_serving` SHALL be `"local"`, and `runtime_serving` SHALL be `"local"`
+
+#### Scenario: [API] Individual overrides take precedence
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, standalone=True, wasm_serving="cdn")`
+- **THEN** `wasm_serving` SHALL be `"cdn"`
+
+### Requirement: WebComPyBuildConfig shall include a wheel_mode field for controlling wheel bundling strategy [REQ-CONFIG-018]
+
+- **Boundary**: `api`
+
+`WebComPyBuildConfig.wheel_mode` SHALL be `"bundled"` (default) or `"split"`. `"bundled"` SHALL produce a single app wheel; `"split"` SHALL produce separate framework and app wheels.
+
+#### Scenario: [API] Default bundled mode
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` without `wheel_mode`
 - **THEN** a single bundled wheel SHALL be produced
 
-#### Scenario: Split mode
-- **WHEN** a developer creates `WebComPyBuildConfig(app, wheel_mode="split")`
-- **THEN** two wheels SHALL be produced: framework wheel and app wheel
+#### Scenario: [API] Split mode
 
-### Requirement: WebComPyAppConfig shall include a plugins field for declarative plugin discovery
-`WebComPyAppConfig` SHALL include a `plugins: list[str]` field that defaults to an empty list. Each string SHALL be an absolute module path with a colon-separated class name. Plugins are discovered and initialized by `PluginManager` during `WebComPyApp.__init__()`.
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, wheel_mode="split")`
+- **THEN** two wheels SHALL be produced: the framework wheel and the app wheel
 
-#### Scenario: Configuring plugins
-- **WHEN** a developer creates `WebComPyAppConfig(plugins=["myapp.plugins:ErudaPlugin"])`
-- **THEN** the plugin SHALL be discovered and initialized
+### Requirement: WebComPyAppConfig shall include a plugins field for declarative plugin discovery [REQ-CONFIG-019]
 
-### Requirement: WebComPyAppConfig shall include a scripts field for declarative conditional script loading
-`WebComPyAppConfig` SHALL include a `scripts: list[PluginScript]` field that defaults to an empty list. The `PluginScript` dataclass SHALL be defined in `webcompy.app._config` and exported in the public API.
+- **Boundary**: `api`
 
-#### Scenario: Default scripts value
+`WebComPyAppConfig.plugins` SHALL be a `list[str]` defaulting to `[]`. Each entry SHALL be a module path with a colon-separated class name, discovered and initialized during `WebComPyApp.__init__`.
+
+#### Scenario: [API] Configuring plugins
+
+- **WHEN** a developer creates `WebComPyAppConfig(plugins=["myapp.plugins:ErudaPlugin"])` and constructs the app
+- **THEN** the named plugin class SHALL be discovered and initialized
+
+### Requirement: WebComPyAppConfig shall include a scripts field for declarative conditional script loading [REQ-CONFIG-020]
+
+- **Boundary**: `api`
+
+`WebComPyAppConfig.scripts` SHALL be a `list[PluginScript]` defaulting to `[]`. `PluginScript` SHALL be exported from `webcompy.app` and SHALL carry script attributes, optional inline body, optional condition expression, head placement, and pre-paint placement.
+
+#### Scenario: [API] Default scripts value
+
 - **WHEN** a developer creates `WebComPyAppConfig()` without `scripts`
-- **THEN** `scripts` SHALL default to an empty list
+- **THEN** `scripts` SHALL default to `[]`
 
-### Requirement: WebComPyBuildConfig shall include a lockfile_sync_config field
-`WebComPyBuildConfig` SHALL include a `lockfile_sync_config: LockfileSyncConfig | None = None` field. `LockfileSyncConfig` SHALL be defined in `webcompy_cli.config` (legacy shim `webcompy.cli.config` also works) with `requirements_path: str | None = None` and `sync_group: str | None = None`.
+#### Scenario: [API] PluginScript importable from webcompy.app
 
-#### Scenario: Omitting lockfile_sync_config
-- **WHEN** a developer creates `WebComPyBuildConfig(app)` without `lockfile_sync_config`
-- **THEN** `lockfile_sync_config` SHALL default to `None`
-- **AND** lock file sync commands SHALL use auto-discovery
+- **WHEN** a developer writes `from webcompy.app import PluginScript` and constructs `PluginScript(attrs={"src": "x.js"}, in_head=True)`
+- **THEN** the import SHALL succeed and the instance SHALL retain those values
 
-### Requirement: App provides ports during bootstrap
-`WebComPyApp` SHALL instantiate and provide browser or server port implementations into `app.di_scope` during `__init__`. Port provisioning SHALL use `_render_context_class` injection through `_register_ports()` ABC method on `RenderContext`, not a direct `if/else` on `ENVIRONMENT`.
+### Requirement: WebComPyBuildConfig shall include a lockfile_sync_config field [REQ-CONFIG-021]
 
-#### Scenario: Browser ports provided
-- **WHEN** `WebComPyApp.__init__` runs in PyScript environment
-- **THEN** `BrowserDOMPort()`, `BrowserFFIPort()`, `BrowserFetchPort()`, `BrowserHistoryPort()` SHALL be provided into `app.di_scope` via `BrowserRenderContext._register_ports()`
-- **AND** all ports SHALL be available via `inject()` during subsequent rendering
+- **Boundary**: `api`
 
-#### Scenario: Server ports provided
-- **WHEN** `WebComPyApp.__init__` runs in server environment
-- **THEN** `ServerDOMPort()`, `ServerFFIPort()`, `ServerFetchPort()`, `ServerHistoryPort()` SHALL be provided into `app.di_scope` via `ServerRenderContext._register_ports()`
+`WebComPyBuildConfig.lockfile_sync_config` SHALL default to `None`. When set, it SHALL be a `LockfileSyncConfig` importable from `webcompy_cli.config` with `requirements_path=None` and `sync_group=None` defaults.
 
-#### Scenario: Ports provided before root component construction
+#### Scenario: [API] Omitting lockfile_sync_config
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module)` without `lockfile_sync_config`
+- **THEN** `lockfile_sync_config` SHALL be `None`
+- **AND** lock file sync SHALL use auto-discovery
+
+#### Scenario: [API] Explicit lockfile sync values retained
+
+- **WHEN** a developer passes `LockfileSyncConfig(requirements_path="reqs.txt", sync_group="browser")`
+- **THEN** both values SHALL be retained on the nested config object
+
+### Requirement: App provides ports during bootstrap [REQ-CONFIG-022]
+
+- **Boundary**: `contract`
+
+During `WebComPyApp.__init__`, the environment port implementations SHALL be provided through dependency injection before the root component is constructed, so the root component can inject every port during its first render.
+
+#### Scenario: [Contract] Browser ports provided
+
+- **WHEN** `WebComPyApp.__init__` runs in a browser environment
+- **THEN** `BrowserDOMPort`, `BrowserFFIPort`, `BrowserFetchPort`, and `BrowserHistoryPort` implementations SHALL be available via `inject()` during rendering
+
+#### Scenario: [Contract] Server ports provided
+
+- **WHEN** `WebComPyApp.__init__` runs in a server environment
+- **THEN** `ServerDOMPort`, `ServerFFIPort`, `ServerFetchPort`, and `ServerHistoryPort` implementations SHALL be available via `inject()` during rendering
+
+#### Scenario: [Contract] Ports provided before root component construction
+
 - **WHEN** `WebComPyApp.__init__` bootstraps the application
-- **THEN** ports SHALL be provided before `AppDocumentRoot` is constructed
+- **THEN** ports SHALL be provided before the root component is constructed
 - **AND** the root component SHALL have access to all ports during its first render
 
-### Requirement: WebComPyAppConfig.theme shall configure default theme and persistence behavior
+### Requirement: WebComPyAppConfig.theme shall configure default theme and persistence behavior [REQ-CONFIG-023]
 
-`WebComPyAppConfig` SHALL accept an optional `theme: dict | None` field. When provided, the dict SHALL accept the keys `default` (one of `"light"`, `"dark"`, `"system"`, defaulting to `"system"`) and `persist` (`True` or `False`, defaulting to `True`). When `persist=True`, theme changes SHALL be written to a `webcompy-theme` cookie; when `False`, theme changes SHALL NOT be persisted.
+- **Boundary**: `api`
 
-#### Scenario: Default theme configuration
+`WebComPyAppConfig.theme` SHALL accept `None` or a dict with `default` (`"light"`, `"dark"`, or `"system"`; default `"system"`) and `persist` (bool; default `True`). Invalid values SHALL raise `TypeError` or `ValueError` at construction. With `persist=True`, theme changes SHALL be written to a `webcompy-theme` cookie.
 
-- **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "dark"})`
-- **THEN** the application's `ThemeManager` SHALL be initialized with `Theme.DARK` when no `webcompy-theme` cookie is present
+#### Scenario: [API] Default theme configuration
+
+- **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "dark"})` and no `webcompy-theme` cookie is present
+- **THEN** the theme manager SHALL start at `Theme.DARK`
 - **AND** the `<html>` element SHALL be rendered with `data-theme="dark"` during SSR
 
-#### Scenario: Persistence disabled
+#### Scenario: [API] Persistence disabled
 
-- **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "light", "persist": False})`
-- **AND** a user toggles the theme to `Theme.DARK` via the UI
-- **THEN** the `<html>` element SHALL be updated to `data-theme="dark"`
+- **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "light", "persist": False})` and a user toggles the theme to dark
+- **THEN** the `<html>` element SHALL update to `data-theme="dark"`
 - **AND** no `webcompy-theme` cookie SHALL be written
-- **AND** on a subsequent page load, the theme SHALL return to `Theme.LIGHT`
+- **AND** on a subsequent page load the theme SHALL return to `Theme.LIGHT`
 
-### Requirement: WebComPyAppConfig shall expose compression_threshold for hydration payload compression
+#### Scenario: [API] Invalid theme default rejected
 
-`WebComPyAppConfig` SHALL include a `compression_threshold: int | None = 1024` field. The field controls the byte-length threshold above which the SSR/SSG hydration payload SHALL be gzip-compressed before embedding in the HTML. Setting `compression_threshold=None` or `0` SHALL disable compression entirely. The default value (`1024`) preserves the standard compression behavior.
+- **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "sepia"})`
+- **THEN** a `ValueError` SHALL be raised at construction
 
-#### Scenario: Default compression threshold
+### Requirement: WebComPyAppConfig shall expose compression_threshold for hydration payload compression [REQ-CONFIG-024]
 
-- **WHEN** a developer creates `WebComPyAppConfig()` without specifying `compression_threshold`
-- **THEN** `compression_threshold` SHALL default to `1024`
-- **AND** the SSR/SSG hydration payload SHALL be compressed when its serialized JSON byte length exceeds 1024 bytes
+- **Boundary**: `api`
 
-#### Scenario: Compression disabled by config
+`WebComPyAppConfig.compression_threshold` SHALL default to `1024`. The SSR/SSG hydration payload SHALL be gzip-compressed only when its serialized byte length exceeds the threshold. `None` or `0` SHALL disable compression.
 
-- **WHEN** a developer creates `WebComPyAppConfig(compression_threshold=None)`
-- **THEN** the SSR/SSG hydration payload SHALL NOT be compressed regardless of size
+#### Scenario: [API] Default compression threshold
 
-#### Scenario: Compression disabled by config threshold zero
+- **WHEN** a developer creates `WebComPyAppConfig()` without `compression_threshold`
+- **THEN** `compression_threshold` SHALL be `1024`
+- **AND** a payload whose serialized JSON exceeds 1024 bytes SHALL be compressed
 
-- **WHEN** a developer creates `WebComPyAppConfig(compression_threshold=0)`
-- **THEN** the SSR/SSG hydration payload SHALL NOT be compressed regardless of size
+#### Scenario: [API] Compression disabled by None or zero
 
-#### Scenario: Custom threshold via config
+- **WHEN** a developer creates `WebComPyAppConfig(compression_threshold=None)` or `compression_threshold=0`
+- **THEN** the hydration payload SHALL NOT be compressed regardless of size
+
+#### Scenario: [API] Custom threshold via config
 
 - **WHEN** a developer creates `WebComPyAppConfig(compression_threshold=4096)`
-- **THEN** the SSR/SSG hydration payload SHALL be compressed only when its serialized JSON byte length exceeds 4096 bytes
+- **THEN** the payload SHALL be compressed only when its serialized JSON byte length exceeds 4096 bytes
 
-### Requirement: WebComPyAppConfig shall accept a global on_error handler
+### Requirement: WebComPyAppConfig shall accept a global on_error handler [REQ-CONFIG-025]
 
-`WebComPyAppConfig` SHALL accept an optional `on_error: Callable[[Exception], Any] | None` field (default `None`). The handler SHALL be invoked for every error that completes the error-handling propagation walk unhandled (including event-handler errors not claimed by any `catch_events` boundary). When `on_error` is `None`, unhandled errors SHALL be logged (current behavior). Exceptions raised BY the `on_error` handler itself SHALL be logged and swallowed (the handler must never crash the app).
+- **Boundary**: `api`
 
-#### Scenario: Global handler receives uncontained error
+`WebComPyAppConfig.on_error` SHALL default to `None`. When set, it SHALL be called once with each exception that escapes all error boundaries. Exceptions raised by the handler itself SHALL be logged and SHALL NOT propagate. When `None`, unhandled errors SHALL be logged.
+
+#### Scenario: [API] Global handler receives uncontained error
+
 - **WHEN** a component raises with no engaging boundary and `on_error` is configured
 - **THEN** `on_error` SHALL be called with the exception exactly once per error
 
-#### Scenario: Default logging preserved
-- **WHEN** no `on_error` is configured and an uncontained error occurs
-- **THEN** the error SHALL be logged (behavior unchanged from today)
+#### Scenario: [API] Default logging preserved
 
-#### Scenario: Handler exception is contained
+- **WHEN** no `on_error` is configured and an uncontained error occurs
+- **THEN** the error SHALL be logged
+
+#### Scenario: [API] Handler exception is contained
+
 - **WHEN** the `on_error` handler itself raises
 - **THEN** the secondary exception SHALL be logged and SHALL NOT propagate
 
-### Requirement: WebComPyAppConfig shall accept a scroll_restoration flag
+### Requirement: WebComPyAppConfig shall accept a scroll_restoration flag [REQ-CONFIG-026]
 
-`WebComPyAppConfig` SHALL accept a `scroll_restoration: bool` field defaulting to `True`. When `True`, browser apps SHALL exhibit the scroll-restoration behavior defined by the `scroll-restoration` capability. When `False`, the framework SHALL NOT mutate `history.scrollRestoration` and SHALL NOT save or restore scroll positions.
+- **Boundary**: `api`
 
-#### Scenario: Default enabled
+`WebComPyAppConfig.scroll_restoration` SHALL default to `True`. When `True`, browser navigation SHALL save and restore scroll positions. When `False`, the framework SHALL NOT write `history.scrollRestoration` and SHALL NOT save or restore positions.
+
+#### Scenario: [API] Default enabled
+
 - **WHEN** an app is created without specifying `scroll_restoration`
 - **THEN** scroll restoration SHALL be active in the browser
 
-#### Scenario: Explicit opt-out
+#### Scenario: [API] Explicit opt-out
+
 - **WHEN** an app is created with `scroll_restoration=False`
-- **THEN** no scroll management SHALL occur and the browser's native behavior SHALL be left untouched
+- **THEN** no scroll position SHALL be saved or restored by the framework
 
-### Requirement: WebComPyAppConfig shall accept a loading configuration dict
+### Requirement: WebComPyAppConfig shall accept a loading configuration dict [REQ-CONFIG-027]
 
-`WebComPyAppConfig` SHALL accept an optional `loading: dict | None` field (default `None`). When provided, the dict SHALL be normalized and validated in `__post_init__` following the same pattern as the `theme` field. Recognized keys SHALL be: `mode` (`"auto"`, `"overlay"`, or `"content"`, default `"auto"`), `interaction` (`"block"`, `"inert"`, or `"passthrough"`, default `"block"`), `stages` (`bool`, default `True`), `dormant` (`bool`, default `True`), `messages` (`dict[str, str]` mapping stage keys defined by the `loading-screen` capability to display labels, default `{}`), `template` (preset name, HTML string, or app-package-relative file path; default `None`), `reveal_delay_ms` (`int` from 0 to 10000, default `350`), `fade_out_ms` (`int` from 0 to 10000, default `250`), and `timeout_seconds` (`int` from 0 to 3600, default `30`, where `0` disables the watchdog). Invalid keys, invalid value types, or out-of-range values SHALL raise a `TypeError` or `ValueError` at config construction time. The `loading` field SHALL be browser-relevant configuration importable from `webcompy.app` without server-only imports.
+- **Boundary**: `api`
 
-#### Scenario: Default loading configuration
+`WebComPyAppConfig.loading` SHALL default to `None`. A provided dict SHALL normalize at construction with defaults mode `"auto"`, interaction `"block"`, stages `True`, dormant `True`, messages `{}`, template `None`, reveal delay 350, fade-out 250, timeout 30. Unknown keys, wrong types, or out-of-range integers SHALL raise `TypeError` or `ValueError`.
+
+#### Scenario: [API] Default loading configuration
 
 - **WHEN** a developer creates `WebComPyAppConfig(loading={})`
-- **THEN** `loading` SHALL normalize to the documented defaults (mode `"auto"`, interaction `"block"`, stages `True`, dormant `True`, reveal delay 350ms, fade-out 250ms, timeout 30s)
+- **THEN** `loading` SHALL normalize to mode `"auto"`, interaction `"block"`, stages `True`, dormant `True`, reveal delay 350, fade-out 250, timeout 30
 
-#### Scenario: Configuring content mode with passthrough interaction
+#### Scenario: [API] Configuring content mode with passthrough interaction
 
 - **WHEN** a developer creates `WebComPyAppConfig(loading={"mode": "content", "interaction": "passthrough"})`
-- **THEN** the normalized config SHALL retain those values
-- **AND** unset keys SHALL receive their defaults
+- **THEN** the normalized config SHALL retain both values and SHALL fill every unset key with its default
 
-#### Scenario: Invalid mode rejected
+#### Scenario: [API] Invalid mode rejected
 
 - **WHEN** a developer creates `WebComPyAppConfig(loading={"mode": "fancy"})`
 - **THEN** a `ValueError` SHALL be raised
 
-#### Scenario: Invalid key rejected
+#### Scenario: [API] Invalid key rejected
 
 - **WHEN** a developer creates `WebComPyAppConfig(loading={"spinner": True})`
 - **THEN** a `ValueError` SHALL be raised identifying the unknown key
 
-#### Scenario: Invalid value type rejected
+#### Scenario: [API] Invalid value types rejected
 
-- **WHEN** a developer creates `WebComPyAppConfig(loading={"fade_out_ms": "250"})`
-- **THEN** a `TypeError` SHALL be raised
+- **WHEN** a developer creates `WebComPyAppConfig(loading={"fade_out_ms": "250"})` or `loading={"dormant": "yes"}`
+- **THEN** a `TypeError` SHALL be raised in each case
 
-#### Scenario: Invalid dormant type rejected
+### Requirement: Build configuration shall provide a resource transfer mode setting [REQ-CONFIG-028]
 
-- **WHEN** a developer creates `WebComPyAppConfig(loading={"dormant": "yes"})`
-- **THEN** a `TypeError` SHALL be raised
+- **Boundary**: `contract`
 
-### Requirement: Build configuration shall provide a resource transfer mode setting
+`WebComPyBuildConfig.resource_transfer` SHALL be `"used"` (default) or `"all-text"`. `"used"` SHALL embed only resources loaded by each page render context; `"all-text"` SHALL embed every allow-listed text resource in every SSG page. Invalid values SHALL raise an error naming the value and the valid modes. The dev/prod server SHALL always use `"used"`.
 
-`WebComPyBuildConfig` SHALL provide a resource transfer mode field (e.g., `resource_transfer`) selecting how resources are embedded into hydration payloads during SSG. The field SHALL accept at least `"used"` (default: each page's payload contains only the resources that page's render context loaded) and `"all-text"` (every generated page's payload contains every allow-listed text resource). Invalid values SHALL be rejected at configuration time with a clear error. The field SHALL NOT affect the dev/prod server, which always uses per-context ("used") transfer.
+#### Scenario: [Contract] Default mode is per-context transfer
 
-#### Scenario: Default mode is per-context transfer
 - **WHEN** a project configuration does not specify a resource transfer mode
 - **THEN** the mode SHALL default to `"used"`
-- **AND** each generated page's payload SHALL contain only resources that page loaded
+- **AND** each generated page payload SHALL contain only resources that page loaded
 
-#### Scenario: Opting into full text-resource transfer
+#### Scenario: [Contract] Opting into full text-resource transfer
+
 - **WHEN** a project configuration sets the resource transfer mode to `"all-text"`
-- **THEN** SSG SHALL embed every allow-listed text resource in every generated page's payload
+- **THEN** SSG SHALL embed every allow-listed text resource in every generated page payload
 
-#### Scenario: Invalid mode rejected
+#### Scenario: [Contract] Invalid mode rejected
+
 - **WHEN** a project configuration sets the resource transfer mode to an unsupported value
 - **THEN** configuration validation SHALL raise an error naming the invalid value and the supported modes
 
-### Requirement: CLI flags shall override supported build config values
-CLI flags SHALL override values from `WebComPyBuildConfig`. The following flags SHALL be supported: `--dev`, `--port`, `--dist`, `--config`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--standalone`, `--no-standalone`, and `--wheel-mode`.
+### Requirement: CLI flags shall override supported build config values [REQ-CONFIG-029]
 
-#### Scenario: Overriding with --no-serve-all-deps
+- **Boundary**: `api`
+
+CLI flags SHALL override `WebComPyBuildConfig` values for the session: `--dev`, `--port`, `--dist`, `--config`, `--serve-all-deps`, `--no-serve-all-deps`, `--wasm-serving`, `--runtime-serving`, `--standalone`, `--no-standalone`, and `--wheel-mode`.
+
+#### Scenario: [API] Overriding with --no-serve-all-deps
+
 - **WHEN** a developer runs `python -m webcompy start --dev --no-serve-all-deps`
-- **THEN** `WebComPyBuildConfig.serve_all_deps` SHALL be `False` for the session
+- **THEN** `serve_all_deps` SHALL be `False` for the session
 
-#### Scenario: Overriding with --wasm-serving local
+#### Scenario: [API] Overriding with --wasm-serving local
+
 - **WHEN** a developer runs `python -m webcompy start --dev --wasm-serving local`
-- **THEN** `WebComPyBuildConfig.wasm_serving` SHALL be `"local"` for the session
+- **THEN** `wasm_serving` SHALL be `"local"` for the session
 
-#### Scenario: Overriding with --runtime-serving local
+#### Scenario: [API] Overriding with --runtime-serving local
+
 - **WHEN** a developer runs `python -m webcompy start --dev --runtime-serving local`
-- **THEN** `WebComPyBuildConfig.runtime_serving` SHALL be `"local"` for the session
+- **THEN** `runtime_serving` SHALL be `"local"` for the session
 
-#### Scenario: Overriding with --standalone
+#### Scenario: [API] Overriding with --standalone
+
 - **WHEN** a developer runs `python -m webcompy generate --standalone`
-- **THEN** `WebComPyBuildConfig.standalone` SHALL be `True` for the session
+- **THEN** `standalone` SHALL be `True` for the session
 
-### Requirement: Single-file CLI flag overrides WebComPyBuildConfig
-`webcompy generate` SHALL support `--single-file` to override `WebComPyBuildConfig.single_file` to `True` for the build session.
+### Requirement: Single-file CLI flag overrides WebComPyBuildConfig [REQ-CONFIG-030]
 
-#### Scenario: Overriding with --single-file
+- **Boundary**: `api`
+
+`webcompy generate --single-file` SHALL override `WebComPyBuildConfig.single_file` to `True` for the build session, emitting one self-contained HTML file.
+
+#### Scenario: [API] Overriding with --single-file
+
 - **WHEN** a developer runs `python -m webcompy generate --single-file`
-- **THEN** `WebComPyBuildConfig.single_file` SHALL be `True` for the session
+- **THEN** `single_file` SHALL be `True` for the session
+
+### Requirement: WorkerBuildConfig dependencies and dependencies_from are mutually exclusive [REQ-CONFIG-031]
+
+- **Boundary**: `contract`
+
+`WorkerBuildConfig` SHALL be importable from `webcompy_cli.config` with `dependencies=None`, `dependencies_from=None`, and `package_path=None`, and SHALL be absent from `webcompy.app`. Setting both `dependencies` and `dependencies_from` SHALL raise `WebComPyCliException` at resolution. `dependencies_from` SHALL read `[project.optional-dependencies.<group>]` from the applicable project manifest.
+
+#### Scenario: [Contract] Explicit dependencies scoped to one worker
+
+- **WHEN** `WorkerBuildConfig(dependencies=["numpy", "matplotlib"])` is assigned to a registered worker name in `WebComPyBuildConfig.workers`
+- **THEN** resolution SHALL produce exactly that list for that worker only
+
+#### Scenario: [Contract] Dependency group read from manifest
+
+- **WHEN** `WorkerBuildConfig(dependencies_from="worker-chart")` is configured for a registered worker
+- **THEN** resolution SHALL read `[project.optional-dependencies.worker-chart]` from the applicable manifest
+
+#### Scenario: [Contract] Both dependencies and dependencies_from rejected
+
+- **WHEN** both `dependencies` and `dependencies_from` are set on one `WorkerBuildConfig` for a registered worker
+- **THEN** resolution SHALL raise `WebComPyCliException` naming the worker
+
+### Requirement: WorkerBuildConfig package_path shall resolve to a valid pure-Python package [REQ-CONFIG-032]
+
+- **Boundary**: `contract`
+
+`WorkerBuildConfig.package_path` SHALL accept a string or path, resolved relative to `app_package_path` when relative. Valid targets SHALL be a direct package directory, a `src`-layout package directory, or a flat-layout package directory, optionally with its own project manifest. Missing, ambiguous, overlapping, reserved-name, or native-binary targets SHALL raise `WebComPyCliException`.
+
+#### Scenario: [Contract] Valid layouts resolve to package name and directory
+
+- **WHEN** `package_path` points to a direct package directory, a `src`-layout package, or a flat-layout package with an optional project manifest
+- **THEN** resolution SHALL yield that package name and directory without copying worker code into the main app package
+
+#### Scenario: [Contract] Invalid targets rejected
+
+- **WHEN** `package_path` does not exist, holds multiple ambiguous packages, overlaps `app_package_path` as parent, child, or same directory, resolves to package name `webcompy` or the app package name, or contains `.so`, `.pyd`, or `.dylib` files
+- **THEN** resolution SHALL raise `WebComPyCliException` stating the path or purity violation
+
+### Requirement: WebComPyBuildConfig.allow_secret_like_files shall normalize sequences and reject bare strings [REQ-CONFIG-033]
+
+- **Boundary**: `api`
+
+`WebComPyBuildConfig.allow_secret_like_files` SHALL default to `()`. A sequence of non-empty strings SHALL normalize to a tuple. A bare `str` or `bytes`, a non-sequence, or a non-string or empty entry SHALL raise `WebComPyException` at construction. `WebComPyAppConfig` SHALL NOT expose this field.
+
+#### Scenario: [API] Sequence normalized to tuple
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, allow_secret_like_files=["fixtures/mock_credentials.json"])`
+- **THEN** `allow_secret_like_files` SHALL equal `("fixtures/mock_credentials.json",)`
+
+#### Scenario: [API] Bare string rejected
+
+- **WHEN** a developer creates `WebComPyBuildConfig(app_module, allow_secret_like_files=".env.example")`
+- **THEN** a `WebComPyException` SHALL be raised at construction
+
+### Requirement: WebComPyServerConfig.plugins shall accept a lazy factory [REQ-CONFIG-034]
+
+- **Boundary**: `api`
+
+`WebComPyServerConfig.plugins` SHALL default to `()` and SHALL accept either a sequence of server plugins or a zero-argument callable returning such a sequence. A callable SHALL be stored as given; server plugins SHALL NOT be added to `WebComPyAppConfig.plugins` or browser wheels.
+
+#### Scenario: [API] Lazy factory stored without leaking into browser config
+
+- **WHEN** a developer configures `WebComPyServerConfig(plugins=lambda: [MyDataServerPlugin()])`
+- **THEN** the config SHALL store the callable unchanged
+- **AND** `WebComPyAppConfig.plugins` SHALL remain unaffected
+
+#### Scenario: [API] Sequence stored as given
+
+- **WHEN** a developer configures `WebComPyServerConfig(plugins=[plugin])` with one server plugin instance
+- **THEN** `plugins` SHALL retain that sequence
+
+### Requirement: Browser and server configuration shall remain separated by import boundary [REQ-CONFIG-035]
+
+- **Boundary**: `contract`
+
+Browser configuration SHALL be importable from `webcompy.app` without importing `webcompy_cli.config` or `webcompy_server`; build and server configuration SHALL be importable from `webcompy_cli.config` only. Browser wheels SHALL contain no `webcompy_cli` or `webcompy_server` files. Permanent package-topology rules are governed by `package-topology-invariants` and `architecture-invariants`.
+
+#### Scenario: [Contract] Browser wheel contains only core configuration
+
+- **WHEN** a browser wheel is built
+- **THEN** no `webcompy_cli` or `webcompy_server` files SHALL be present
+- **AND** `WebComPyAppConfig` SHALL be available from `webcompy.app`
+- **AND** `WebComPyBuildConfig` and `WebComPyServerConfig` SHALL NOT be available in the browser environment
+
+#### Scenario: [Contract] Server runtime import does not pull the CLI package
+
+- **WHEN** a server or FaaS runtime imports the lightweight server runtime package entry points
+- **THEN** `webcompy_cli` SHALL NOT appear in `sys.modules`
+
+#### Scenario: [Contract] Legacy module path import fails
+
+- **WHEN** a developer writes `from webcompy.cli.config import WebComPyBuildConfig`
+- **THEN** an `ImportError` SHALL be raised
+
+### Requirement: WebComPyBuildConfig.workers shall reject unregistered worker names [REQ-CONFIG-036]
+
+- **Boundary**: `contract`
+
+`WebComPyBuildConfig.workers` SHALL be `None` or a mapping of registered worker names to `WorkerBuildConfig` instances. A key absent from the app worker registry, a non-mapping value, or an entry that is not a `WorkerBuildConfig` SHALL raise `WebComPyCliException` at build or lock resolution.
+
+#### Scenario: [Contract] Registered worker mapping retained
+
+- **WHEN** `WebComPyBuildConfig(app_module, workers={"chart": WorkerBuildConfig(dependencies=["numpy"])})` is constructed for a registered `chart` worker
+- **THEN** `workers` SHALL retain the mapping and worker dependencies SHALL NOT appear in `WebComPyAppConfig` or `dependencies`
+
+#### Scenario: [Contract] Unknown worker name rejected at resolution
+
+- **WHEN** `workers` contains a key matching no registered worker name
+- **THEN** build or lock resolution SHALL raise `WebComPyCliException` naming the unknown worker

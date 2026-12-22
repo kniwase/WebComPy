@@ -6,121 +6,234 @@ Bootstrapping is the process by which a WebComPy application comes to life. It b
 
 On the server side, bootstrapping enables static site generation — rendering the component tree to HTML strings that can be served without browser execution.
 ## Requirements
-### Requirement: The application entry point shall connect a root component to the DOM
-`WebComPyApp` SHALL accept a root component, optional router, and optional `AppConfig`, and create an application root that renders the component. `WebComPyApp` SHALL expose a `router` property returning the current `Router` instance (or `None` if no router is configured). During initialization, `WebComPyApp` SHALL create a `PluginManager` and initialize plugins specified in `AppConfig.plugins` before creating the `AppDocumentRoot`. The `run(selector)` method SHALL be the browser entry point, accepting a CSS selector (default `"#webcompy-app"`). `run()` SHALL call `on_app_ready(app)` on all initialized plugins before the first render. `on_app_ready` SHALL NOT be called during SSG. `HeadElement` SHALL manage the document `<head>` DOM element or HTML output declaratively, replacing the previous imperative `AppDocumentRoot` head methods. Forwarded properties (`routes`, `router_mode`, `set_path`, `head`, `scoped_styles`, `scripts`, `set_title`, `set_meta`, `append_link`, `append_script`, `set_head`, `update_head`) SHALL provide direct access to `AppDocumentRoot` functionality.
 
-#### Scenario: Starting an app without a router
+### Requirement: The application entry point shall connect a root component to the DOM [REQ-APP-001]
+
+- **Boundary**: `api`
+
+`WebComPyApp` SHALL accept keyword `root_component`, optional `router`, and optional `config`. It SHALL expose `router` as the configured `Router` or `None`, initialize plugins listed in `config.plugins` at construction, and run each plugin app-ready hook before the first render in `run()`, never during SSG.
+
+#### Scenario: [API] Starting an app without a router
+
 - **WHEN** a developer creates `WebComPyApp(root_component=MyApp)` and calls `app.run()`
 - **THEN** `MyApp` SHALL be rendered inside `<div id="webcompy-app">`
-- **AND** the app SHALL function as a single-page application with no routing
+- **AND** no routing SHALL be active
 
-#### Scenario: Starting an app with a router
+#### Scenario: [API] Starting an app with a router
+
 - **WHEN** a developer creates `WebComPyApp(root_component=MyApp, router=my_router)` and calls `app.run()`
 - **THEN** the router SHALL be connected to `RouterView` and `RouterLink`
 - **AND** URL-based navigation SHALL work
 
-#### Scenario: Starting an app with a custom mount selector
-- **WHEN** a developer creates `WebComPyApp(root_component=MyApp)` and calls `app.run("#my-app")`
-- **THEN** `MyApp` SHALL be rendered inside the element matching `#my-app`
-- **AND** the app SHALL function identically to using the default selector
+#### Scenario: [API] Plugin initialization and deferred head calls
 
-### Requirement: The application shall hydrate pre-rendered content
-When the browser finds existing DOM content inside the mount element, the application SHALL reuse those nodes rather than recreating them, enabling fast initial page loads.
+- **WHEN** `config.plugins` lists a plugin and head helpers are called before any render context exists
+- **THEN** the plugin SHALL be initialized at construction
+- **AND** the head calls SHALL be applied when a render context is created
+- **AND** forwarded properties `routes`, `router_mode`, `set_path`, `set_title`, `set_meta`, `append_link`, `append_script`, `set_head`, and `update_head` SHALL delegate to the active context
 
-#### Scenario: Hydrating a server-rendered page
+#### Scenario: [API] App-ready hooks do not run during SSG
+
+- **WHEN** SSG renders the app
+- **THEN** plugin app-ready hooks SHALL NOT be called
+
+### Requirement: The application shall hydrate pre-rendered content [REQ-APP-002]
+
+- **Boundary**: `contract`
+
+When the browser finds existing DOM content inside the mount element, the application SHALL reuse those nodes rather than recreating them, so server-rendered content is adopted in place.
+
+#### Scenario: [Contract] Hydrating a server-rendered page
+
 - **WHEN** the browser loads a pre-rendered page and `app.run()` is called
 - **THEN** the application SHALL adopt existing DOM nodes within the mount element
 - **AND** reactive bindings SHALL be attached to those nodes
-- **AND** no visible flash or content duplication SHALL occur
+- **AND** no duplicate content SHALL appear
 
-### Requirement: The loading indicator shall be removed on first render
-When the application finishes its first render, the `#webcompy-loading` element SHALL be removed from the DOM, revealing the fully rendered application. Removal SHALL follow the transition sequence defined by the `loading-screen` capability: the element SHALL fade out over the configured duration before removal, the mount element's `aria-busy` attribute SHALL be cleared, and any dormant content treatment SHALL be ended with a wake-up transition. Browser-side removal mechanics SHALL be driven by `data-wc-*` attributes on the loading element, falling back to framework defaults when the attributes are absent (e.g., library usage without CLI-generated HTML).
+### Requirement: The loading indicator shall be removed on first render [REQ-APP-003]
 
-#### Scenario: Initial page load with app.run()
-- **WHEN** a user opens a WebComPy app and `app.run()` is called
-- **THEN** loading chrome SHALL be subject to the grace period while PyScript initializes
-- **AND** once the app renders, the loading element SHALL fade out and be removed
+- **Boundary**: `contract`
 
-#### Scenario: Removal honors loading element attributes
+On first render, the `#webcompy-loading` element SHALL be removed following the configured fade sequence, the mount element `aria-busy` attribute SHALL be cleared, and dormant content SHALL end with a wake-up transition. Removal SHALL use `data-wc-*` attributes on the loading element, with framework defaults when they are absent.
+
+#### Scenario: [Contract] Initial page load with app.run()
+
+- **WHEN** a user opens a WebComPy app, the Direct Pyodide runtime initializes, and `app.run()` renders
+- **THEN** the loading element SHALL fade out and be removed
+- **AND** `aria-busy` SHALL be cleared from the mount element
+
+#### Scenario: [Contract] Removal honors loading element attributes
+
 - **WHEN** the generated `#webcompy-loading` element carries a custom fade duration attribute
 - **THEN** the removal sequence SHALL use that duration instead of the framework default
 
-#### Scenario: Library usage without generated HTML
+#### Scenario: [Contract] Library usage without generated HTML
+
 - **WHEN** `app.run()` completes in a page that has no `#webcompy-loading` element
-- **THEN** no error SHALL occur and the application SHALL render normally
+- **THEN** no error SHALL occur and the application SHALL render
 
-### Requirement: Browser-side DI scope and app context shall persist after initial render
-In the browser (PyScript) environment, the `_active_di_scope` and `_active_app_context` `ContextVar` bindings set during rendering SHALL NOT be reset after the initial render completes. This ensures that Signal callbacks and event handlers triggered from JS (which do not carry `ContextVar` bindings) can still resolve DI values and access the app instance. In the server/SSG environment, these `ContextVar` bindings SHALL be properly reset after rendering to maintain scope hygiene.
+### Requirement: Browser-side DI scope and app context shall persist after initial render [REQ-APP-004]
 
-#### Scenario: Signal callback resolves DI after initial render
-- **WHEN** a user clicks a `RouterLink` in the browser after `app.run()` has completed
-- **THEN** the `SwitchElement._refresh` callback SHALL be able to call `inject(_HEAD_PROPS_KEY)` successfully
-- **AND** the new page component SHALL be created with valid DI values
+- **Boundary**: `contract`
 
-#### Scenario: Module-level DI fallback for PyScript callbacks
-- **WHEN** a PyScript JS→Python callback fires and `_active_di_scope` `ContextVar` is unset
-- **THEN** `inject()` and `provide()` SHALL fall back to the module-level `_app_di_scope` reference
-- **AND** DI resolution SHALL succeed using the app's DI scope
+In the browser, DI scope and app context SHALL remain active after the initial render so JavaScript-initiated callbacks can inject values and reach the app. On the server, the same bindings SHALL be reset after rendering.
 
-### Requirement: The application shall manage the document head reactively
-When components set the document title or meta tags, those changes SHALL be reflected in the browser's document head. When a component is destroyed, its head entries SHALL be removed, and the most recently set title SHALL take effect. Head props SHALL be accessed via DI injection using `_HEAD_PROPS_KEY`, and each app SHALL have its own `HeadPropsStore` in its DI scope.
+#### Scenario: [Contract] Signal callback resolves DI after initial render
 
-#### Scenario: A page component sets the title
-- **WHEN** a component calls `context.set_title("My Page")`
-- **THEN** the document title SHALL update to "My Page"
-- **WHEN** the user navigates to a different page
-- **THEN** the previous page's title SHALL be removed and the new page's title SHALL take effect
+- **WHEN** a user activates a `RouterLink` in the browser after `app.run()` has completed
+- **THEN** the navigation callback SHALL resolve DI values for the new page
+- **AND** the new page component SHALL be created with those values
 
-### Requirement: The application shall support scoped CSS injection
-All registered components' scoped CSS SHALL be collected and injected into the document as per-component `<style>` elements identified by `data-webcompy-cid` attributes. Each app SHALL have its own `ComponentStore` in its DI scope, ensuring style collection is isolated per app. A single `<style id="webcompy-scoped-styles">` element SHALL contain the framework-level `*[hidden]{display:none}` utility rule, separate from per-component style elements.
+#### Scenario: [Contract] Fallback resolution for JavaScript callbacks
 
-#### Scenario: Rendering multiple components with scoped styles
+- **WHEN** a JavaScript-initiated callback fires with no active context binding
+- **THEN** `inject()` and `provide()` SHALL resolve through the most recently created app fallback scope
+
+### Requirement: The application shall manage the document head reactively [REQ-APP-005]
+
+- **Boundary**: `api`
+
+When components set the document title or meta tags, the changes SHALL be reflected in the document head. When a component is destroyed, its head entries SHALL be removed and the most recently set title SHALL take effect. Head props SHALL be obtained by DI injection, isolated per app.
+
+#### Scenario: [API] A page component sets the title
+
+- **WHEN** a component sets the title to `"My Page"` and the user navigates to a different page
+- **THEN** the document title SHALL first become `"My Page"`
+- **AND** after navigation the previous title SHALL be removed and the new page title SHALL take effect
+
+### Requirement: The application shall support scoped CSS injection [REQ-APP-006]
+
+- **Boundary**: `api`
+
+Scoped CSS from registered components SHALL be injected as per-component `<style data-webcompy-cid="...">` elements, collected in a per-app component store. The framework utility rule `*[hidden]{display:none}` SHALL live in a separate `<style id="webcompy-scoped-styles">` element.
+
+#### Scenario: [API] Rendering multiple components with scoped styles
+
 - **WHEN** components `A` and `B` each define scoped CSS
-- **THEN** each component's CSS SHALL appear in its own `<style data-webcompy-cid="...">` element in the document head
-- **AND** the `*[hidden]{display:none}` utility rule SHALL appear in `<style id="webcompy-scoped-styles">`
-- **AND** each style SHALL only affect elements within its respective component
+- **THEN** each component CSS SHALL appear in its own `<style data-webcompy-cid="...">` element
+- **AND** the `*[hidden]{display:none}` rule SHALL appear in `<style id="webcompy-scoped-styles">`
+- **AND** each style SHALL affect only elements within its own component
 
-#### Scenario: Lazy component resolved after initial render
+#### Scenario: [API] Lazy component resolved after initial render
+
 - **WHEN** a lazy-loaded component with scoped CSS is resolved during SPA navigation
 - **THEN** its `<style data-webcompy-cid="...">` element SHALL be injected into `<head>` on the next render cycle
 - **AND** no duplicate style elements SHALL be created
 
-### Requirement: Multiple WebComPy applications shall coexist without interference
-Each `WebComPyApp` instance SHALL have its own DI scope, Router, HeadPropsStore, ComponentStore, and deferred rendering state. Module level global singletons (`_root_di_scope`, `_default_component_store`, `RouterView._instance`) SHALL NOT be used as the *primary* mechanism for app-scoped state. The `_defer_after_rendering_depth` and `_deferred_after_rendering_callbacks` state SHALL be owned by the app instance, not by module globals. In the browser, module-level fallback references (`_app_di_scope`, `_app_instance`) exist because `ContextVar` bindings are not preserved across PyScript JS→Python callbacks; these fallbacks hold only the most recently created app's scope. In the server/SSG environment, full multi-app isolation is guaranteed through `ContextVar` bindings.
+### Requirement: Multiple WebComPy applications shall coexist without interference [REQ-APP-007]
 
-#### Scenario: Two apps on the same page
-- **WHEN** two `WebComPyApp` instances are created with different root components and both call `app.run()`
-- **THEN** each app SHALL render into its own mount element
-- **AND** each app SHALL have its own Router, ComponentStore, HeadPropsStore, and DI scope
+- **Boundary**: `api`
+
+Each `WebComPyApp` SHALL own its DI scope, router, head-props store, component store, and deferred rendering state. Per-app state SHALL NOT use module-level singletons as the primary mechanism; a browser fallback SHALL hold only the most recently created app scope, while server rendering SHALL isolate apps by context binding.
+
+#### Scenario: [API] Two apps on the same page
+
+- **WHEN** two `WebComPyApp` instances with different root components both call `app.run()`
+- **THEN** each app SHALL render into its own mount element with its own router, component store, head-props store, and DI scope
 - **AND** components in one app SHALL NOT see DI values from the other
 - **AND** setting the title in one app SHALL NOT affect the other
-- **AND** in the browser environment, if a Signal callback in one app loses its `ContextVar` binding, it MAY resolve DI values from the other app's scope (a known limitation of the module-level fallback mechanism)
+- **AND** a browser callback without a context binding MAY resolve values from the most recently created app scope
 
-#### Scenario: Two apps in the same server process
-- **WHEN** two `WebComPyApp` instances are created and both are used with `create_asgi_app()` or `generate_static_site()`
-- **THEN** each app SHALL produce independent output
-- **AND** each app SHALL have its own configuration, routes, and DI scope
+#### Scenario: [API] Two apps in the same server process
 
-### Requirement: Static site generation shall produce complete HTML pages
-The CLI SHALL render the application to HTML strings for each route, including PyScript bootstrapping code, dependency packages, and the loading screen. The SSG process SHALL enter the app's DI scope for the entire duration of HTML generation to ensure `inject()` calls succeed.
+- **WHEN** two `WebComPyApp` instances are used with `create_asgi_app()` or `generate_static_site()`
+- **THEN** each app SHALL produce independent output with its own configuration, routes, and DI scope
 
-#### Scenario: Generating a static site
+### Requirement: Static site generation shall produce complete HTML pages [REQ-APP-008]
+
+- **Boundary**: `contract`
+
+The CLI SHALL render each route to a complete HTML page including Direct Pyodide bootstrap code, package configuration, and the loading screen. SSG SHALL enter the app DI scope for the entire HTML generation so `inject()` succeeds.
+
+#### Scenario: [Contract] Generating a static site
+
 - **WHEN** the generate command is run
 - **THEN** each route SHALL produce an `index.html` with pre-rendered content
-- **AND** the HTML SHALL include `<script>` tags for PyScript and package configuration
-- **AND** a loading screen SHALL be shown until PyScript finishes initialization
-- **AND** the PyScript bootstrap code SHALL call `app.run()`
+- **AND** the HTML SHALL include Direct Pyodide bootstrap and package configuration
+- **AND** a loading screen SHALL be shown until the runtime finishes initialization
+- **AND** the bootstrap code SHALL call `app.run()`
 
-### Requirement: WebComPyApp shall provide append_style
+### Requirement: WebComPyApp shall provide append_style [REQ-APP-009]
 
-The framework SHALL provide `WebComPyApp.append_style(content: str | Computed[str])` method. The method SHALL register a CSS style string or reactive computed with the head element. The method SHALL be callable from the active render context OR be deferred if called outside (matching the existing `append_link` and `append_script` semantics).
+- **Boundary**: `api`
 
-#### Scenario: Calling append_style with the active context
+`WebComPyApp.append_style(content)` SHALL accept a CSS string, a `Computed[str]`, or a `PrePaintStyle` descriptor. It SHALL delegate to the active render context when one exists and SHALL defer the call until a render context is created when none exists.
+
+#### Scenario: [API] Calling append_style with the active context
+
 - **WHEN** `app.append_style(content)` is called while a render context is active
-- **THEN** the framework SHALL delegate to the render context's `append_style`
+- **THEN** the framework SHALL delegate to the render context `append_style`
 
-#### Scenario: Calling append_style without an active context
+#### Scenario: [API] Calling append_style without an active context
+
 - **WHEN** `app.append_style(content)` is called before `create_render_context()`
-- **THEN** the framework SHALL append the call to `_deferred_ops`
-- **AND** the call SHALL be applied when `create_render_context()` runs
+- **THEN** the call SHALL be applied when `create_render_context()` runs
 
+### Requirement: WebComPyApp.run shall use the configured selector when no selector argument is given [REQ-APP-010]
+
+- **Boundary**: `api`
+
+`run(selector=None)` SHALL mount at the explicit `selector` when given, otherwise at `config.selector` (default `"#webcompy-app"`). Calling `run()` outside a browser main thread SHALL raise `WebComPyException` and SHALL NOT render.
+
+#### Scenario: [API] Running with the default selector
+
+- **WHEN** a developer calls `app.run()` with `WebComPyAppConfig(selector="#webcompy-app")`
+- **THEN** the app SHALL mount at the `#webcompy-app` element
+
+#### Scenario: [API] Running with a custom configured selector
+
+- **WHEN** a developer calls `app.run()` with `WebComPyAppConfig(selector="#my-widget")`
+- **THEN** the app SHALL mount at the `#my-widget` element
+
+#### Scenario: [API] Explicit selector argument overrides config
+
+- **WHEN** a developer calls `app.run("#other")` with `WebComPyAppConfig(selector="#my-widget")`
+- **THEN** the app SHALL mount at the `#other` element
+
+#### Scenario: [API] Running outside a browser raises
+
+- **WHEN** `app.run()` is called outside a browser main thread
+- **THEN** `WebComPyException` SHALL be raised and nothing SHALL be rendered
+
+### Requirement: WebComPyApp constructor shall accept profile and hydrate only via configuration [REQ-APP-011]
+
+- **Boundary**: `api`
+
+`WebComPyApp` SHALL accept only keyword `root_component`, `router`, and `config`; it SHALL NOT accept `profile` or `hydrate` keywords. Those settings SHALL come only from `WebComPyAppConfig`, and `app.config` SHALL return the effective config, a default instance when omitted.
+
+#### Scenario: [API] Profile enabled via config
+
+- **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(profile=True))`
+- **THEN** profiling SHALL be enabled and `app.profile_data` SHALL NOT be `None`
+
+#### Scenario: [API] Hydrate disabled via config
+
+- **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(hydrate=False))`
+- **THEN** `app.config.hydrate` SHALL be `False`
+
+#### Scenario: [API] Profile keyword on the constructor raises
+
+- **WHEN** a developer creates `WebComPyApp(root_component=Root, profile=True)`
+- **THEN** a `TypeError` SHALL be raised
+
+#### Scenario: [API] Positional root component raises
+
+- **WHEN** a developer creates `WebComPyApp(Root)` positionally
+- **THEN** a `TypeError` SHALL be raised
+
+### Requirement: SSR/SSG generated HTML shall use the configured selector for the mount element [REQ-APP-012]
+
+- **Boundary**: `contract`
+
+SSR and SSG HTML SHALL derive the mount element id from `config.selector` without the leading `#`, and the runtime manifest SHALL carry `selector` equal to `config.selector` for the browser bootstrap call to `run()`.
+
+#### Scenario: [Contract] Generating HTML with the default selector
+
+- **WHEN** SSR/SSG generates HTML with `WebComPyAppConfig(selector="#webcompy-app")`
+- **THEN** the generated HTML SHALL contain `<div id="webcompy-app">`
+
+#### Scenario: [Contract] Generating HTML with a custom selector
+
+- **WHEN** SSR/SSG generates HTML with `WebComPyAppConfig(selector="#my-widget")`
+- **THEN** the generated HTML SHALL contain `<div id="my-widget">`
+- **AND** the runtime manifest `selector` SHALL equal `"#my-widget"`
