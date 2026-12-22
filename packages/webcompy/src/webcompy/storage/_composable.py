@@ -19,16 +19,43 @@ from webcompy.utils._environment import IS_BROWSER_MAIN, is_live_client
 T = TypeVar("T")
 
 
-def _local_storage() -> Any:
-    import js  # type: ignore[import-not-found]
+def _is_origin_null_browser() -> bool:
+    if not IS_BROWSER_MAIN:
+        return False
+    try:
+        return str(getattr(_browser_window(), "origin", "")) == "null"
+    except Exception:
+        return False
 
-    return js.window.localStorage
+
+def _warn_storage_unavailable(reason: str) -> None:
+    logging.warning(f"webcompy storage: storage_unavailable ({reason}); falling back to in-memory Signal")
+
+
+def _local_storage() -> Any:
+    if _is_origin_null_browser():
+        _warn_storage_unavailable("window.origin is 'null'")
+        return None
+    try:
+        import js  # type: ignore[import-not-found]
+
+        return js.window.localStorage
+    except Exception as err:
+        _warn_storage_unavailable(str(err))
+        return None
 
 
 def _session_storage() -> Any:
-    import js  # type: ignore[import-not-found]
+    if _is_origin_null_browser():
+        _warn_storage_unavailable("window.origin is 'null'")
+        return None
+    try:
+        import js  # type: ignore[import-not-found]
 
-    return js.window.sessionStorage
+        return js.window.sessionStorage
+    except Exception as err:
+        _warn_storage_unavailable(str(err))
+        return None
 
 
 def _browser_window() -> Any:
@@ -72,7 +99,12 @@ def _is_missing_js(raw: Any) -> bool:
 def _read_raw_value(storage: Any, area: StorageArea, key: str) -> str | None:
     if isinstance(storage, StoragePort):
         return storage.get_item(area, key)
-    raw = storage.getItem(key)
+    try:
+        raw = storage.getItem(key)
+    except Exception as err:
+        if "SecurityError" in f"{type(err).__name__}: {err}" or _is_origin_null_browser():
+            _warn_storage_unavailable(str(err))
+        return None
     if _is_missing(raw):
         return None
     return str(raw)
@@ -100,7 +132,10 @@ def _write(storage: Any, key: str, value: Any, *, area: StorageArea = "local") -
         return
     try:
         storage.setItem(key, payload)
-    except Exception:
+    except Exception as err:
+        if "SecurityError" in f"{type(err).__name__}: {err}" or _is_origin_null_browser():
+            _warn_storage_unavailable(str(err))
+            return
         logging.warning(f"webcompy storage: failed to write key {key!r}")
 
 
@@ -126,12 +161,15 @@ class _StorageSyncRegistry:
             del self._subscribers[key]
 
     def _ensure_attached(self) -> None:
-        if self._attached:
+        if self._attached or _is_origin_null_browser():
             return
-        window = _browser_window()
-        self._proxy = _create_event_proxy(self._dispatch)
-        window.addEventListener("storage", self._proxy)
-        self._attached = True
+        try:
+            window = _browser_window()
+            self._proxy = _create_event_proxy(self._dispatch)
+            window.addEventListener("storage", self._proxy)
+            self._attached = True
+        except Exception as err:
+            _warn_storage_unavailable(str(err))
 
     def _dispatch(self, event: Any) -> None:
         key = None if _is_missing_js(event.key) else str(event.key)
@@ -205,7 +243,7 @@ def _make(
 ) -> Signal[T]:
     if storage is None:
         return Signal(_resolve_default(default))
-    if isinstance(storage, StoragePort) and storage.noop:
+    if isinstance(storage, StoragePort) and (storage.noop or storage.storage_unavailable):
         return Signal(_resolve_default(default))
     sig: Signal[T] = Signal(_read(storage, key, default, area=area))
     applying_remote = False

@@ -20,10 +20,15 @@ class StoragePort(ABC):
     Attributes:
         noop: ``True`` on server/no-op ports so callers skip storage reads,
             writes, and cross-tab subscriptions.
+        storage_unavailable: ``True`` when browser Web Storage is inaccessible
+            (for example under ``file://`` / ``null`` origin or blocked by
+            storage policy) and storage operations degrade to in-memory
+            no-ops.
 
     """
 
     noop: bool = False
+    storage_unavailable: bool = False
 
     @abstractmethod
     def get_item(self, area: StorageArea, key: str) -> str | None:

@@ -8,7 +8,7 @@
 ## 2. Single-File HTML Emitter, Inline Loader, and Escaping
 
 - [ ] 2.1 Implement inline embedding of `pre-paint.js`, `main.js`, `worker-entry.js`, `index.css` (`<style data-webcompy-index-css>...</style>`), `#wc-manifest`, and Base64-encoded app/FW/worker archives (`inline:...`) in `webcompy_server/_html.py`.
-- [ ] 2.2 Implement `loadAsset("inline:...")` Base64 decoding, `file://` (`origin === "null"`) `storage_unavailable` fallback with zero relative `fetch()`, and `single_file=True`-only Blob Worker launching in `runtime/`.
+- [x] 2.2 Implement `loadAsset("inline:...")` Base64 decoding, `file://` (`origin === "null"`) `storage_unavailable` fallback with zero relative `fetch()`, and `single_file=True`-only Blob Worker launching in `runtime/`.
 - [ ] 2.3 Update `webcompy_server/_html.py:1340-1345` to insert `scoped_styles_html` immediately after `<style data-webcompy-index-css>...</style>` in `single_file=True` mode without raising `AssertionError`, preserving `@layer` order.
 - [ ] 2.4 Implement distinct JSON (`</` -> `<\/`), executable JS (case-insensitive `</script` -> `<\/script`), and `<style>` (case-insensitive `</style` -> `<\/style`) escaping helpers.
 - [ ] 2.5 Emit a CLI warning when `single_file=True` is used on a project containing `static/` files or relative-URL `resources`.

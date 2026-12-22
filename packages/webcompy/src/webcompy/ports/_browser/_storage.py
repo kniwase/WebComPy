@@ -27,6 +27,22 @@ class BrowserStoragePort(StoragePort):
         self._subscribers: dict[str, list[Callable[[str | None], None]]] = {}
         self._proxy: Any = None
         self._attached: bool = False
+        self.storage_unavailable: bool = False
+        self._storage_unavailable_warned: bool = False
+        if self._is_origin_null():
+            self._mark_storage_unavailable("window.origin is 'null'")
+
+    def _is_origin_null(self) -> bool:
+        try:
+            return str(getattr(self._browser.window, "origin", "")) == "null"
+        except Exception:
+            return False
+
+    def _mark_storage_unavailable(self, reason: str) -> None:
+        self.storage_unavailable = True
+        if not self._storage_unavailable_warned:
+            self._storage_unavailable_warned = True
+            logging.warning(f"webcompy storage: storage_unavailable ({reason}); falling back to in-memory state")
 
     def _is_missing(self, raw: Any) -> bool:
         return is_js_none(raw)
@@ -46,9 +62,18 @@ class BrowserStoragePort(StoragePort):
             Stored string, or ``None`` when absent or blocked by storage policy.
 
         """
+        if self.storage_unavailable:
+            return None
         try:
-            raw = self._get_storage(area).getItem(key)
-        except Exception:
+            storage = self._get_storage(area)
+        except Exception as err:
+            self._mark_storage_unavailable(str(err))
+            return None
+        try:
+            raw = storage.getItem(key)
+        except Exception as err:
+            if "SecurityError" in f"{type(err).__name__}: {err}" or self._is_origin_null():
+                self._mark_storage_unavailable(str(err))
             return None
         if self._is_missing(raw):
             return None
@@ -63,9 +88,19 @@ class BrowserStoragePort(StoragePort):
             value: String payload to write.
 
         """
+        if self.storage_unavailable:
+            return
         try:
-            self._get_storage(area).setItem(key, value)
-        except Exception:
+            storage = self._get_storage(area)
+        except Exception as err:
+            self._mark_storage_unavailable(str(err))
+            return
+        try:
+            storage.setItem(key, value)
+        except Exception as err:
+            if "SecurityError" in f"{type(err).__name__}: {err}" or self._is_origin_null():
+                self._mark_storage_unavailable(str(err))
+                return
             logging.warning(f"webcompy storage: failed to write key {key!r}")
 
     def remove_item(self, area: StorageArea, key: str) -> None:
@@ -76,17 +111,30 @@ class BrowserStoragePort(StoragePort):
             key: Storage key name.
 
         """
+        if self.storage_unavailable:
+            return
         try:
-            self._get_storage(area).removeItem(key)
-        except Exception:
+            storage = self._get_storage(area)
+        except Exception as err:
+            self._mark_storage_unavailable(str(err))
+            return
+        try:
+            storage.removeItem(key)
+        except Exception as err:
+            if "SecurityError" in f"{type(err).__name__}: {err}" or self._is_origin_null():
+                self._mark_storage_unavailable(str(err))
+                return
             logging.warning(f"webcompy storage: failed to remove key {key!r}")
 
     def _ensure_attached(self) -> None:
-        if self._attached:
+        if self._attached or self.storage_unavailable:
             return
-        self._proxy = self._ffi.create_proxy(self._dispatch)
-        self._browser.window.addEventListener("storage", self._proxy)
-        self._attached = True
+        try:
+            self._proxy = self._ffi.create_proxy(self._dispatch)
+            self._browser.window.addEventListener("storage", self._proxy)
+            self._attached = True
+        except Exception as err:
+            self._mark_storage_unavailable(str(err))
 
     def _detach_if_empty(self) -> None:
         if self._subscribers or not self._attached:
@@ -136,6 +184,8 @@ class BrowserStoragePort(StoragePort):
             Idempotent unsubscribe callback releasing the shared listener when empty.
 
         """
+        if self.storage_unavailable:
+            return lambda: None
         self._subscribers.setdefault(key, []).append(callback)
         self._ensure_attached()
         active = True

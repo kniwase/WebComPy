@@ -217,8 +217,17 @@ export class WorkerHost implements WorkerHostLike {
     const role = options.role ?? manifestEntry?.role ?? "compute";
     const entryUrl =
       options.entry_url ?? manifestEntry?.entry_url ?? this.workersManifest?.default_entry_url;
-    if (!entryUrl) {
-      throw new Error(`No entry_url configured for worker '${options.name}'`);
+    const inlineEntryCode = this.workersManifest?.inline_entry_code;
+    let spawnUrl = entryUrl;
+    let blobUrl: string | null = null;
+    if (!spawnUrl) {
+      if (typeof inlineEntryCode === "string" && inlineEntryCode.length > 0) {
+        const blob = new Blob([inlineEntryCode], { type: "text/javascript" });
+        blobUrl = URL.createObjectURL(blob);
+        spawnUrl = blobUrl;
+      } else {
+        throw new Error(`No entry_url configured for worker '${options.name}'`);
+      }
     }
 
     const config = mergeWorkerConfigForHost(manifestEntry?.config, options.config);
@@ -260,7 +269,7 @@ export class WorkerHost implements WorkerHostLike {
     const aliveTimeoutMs = options.aliveTimeoutMs ?? this.defaultAliveTimeoutMs;
     const readyTimeoutMs = options.readyTimeoutMs ?? this.defaultReadyTimeoutMs;
 
-    const worker = this.workerFactory(entryUrl, { type: "module" });
+    const worker = this.workerFactory(spawnUrl, { type: "module" });
     const channel = this.channelFactory();
     const port1 = channel.port1;
     const port2 = channel.port2;
@@ -268,6 +277,14 @@ export class WorkerHost implements WorkerHostLike {
     let settled = false;
 
     const cleanup = (): void => {
+      if (blobUrl !== null) {
+        try {
+          URL.revokeObjectURL(blobUrl);
+        } catch {
+          void 0;
+        }
+        blobUrl = null;
+      }
       try {
         port1.onmessage = null;
         port1.onmessageerror = null;

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from email.utils import format_datetime
 from urllib.parse import unquote
 
+from webcompy import logging
 from webcompy.exception import WebComPyException
 from webcompy.ports._browser._raw import browser as _raw_browser
 from webcompy.ports._cookie import CookiePort
@@ -52,14 +53,20 @@ class BrowserCookiePort(CookiePort):
             cookie += "; httponly"
         if samesite:
             cookie += f"; samesite={samesite}"
-        self._browser.document.cookie = cookie
+        try:
+            self._browser.document.cookie = cookie
+        except Exception:
+            logging.warning(f"webcompy cookie: failed to set cookie {name!r}")
 
     def delete(self, name: str, path: str = "/") -> None:
         self.set(name, "", max_age=0, path=path)
 
     def get_all(self) -> dict[str, str]:
         result: dict[str, str] = {}
-        raw = self._browser.document.cookie
+        try:
+            raw = self._browser.document.cookie
+        except Exception:
+            return result
         if raw:
             for item in raw.split("; "):
                 if "=" in item:

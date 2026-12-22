@@ -31,6 +31,7 @@ export interface WorkerManifestEntry {
 
 export interface WorkersManifest {
   readonly default_entry_url?: string;
+  readonly inline_entry_code?: string;
   readonly entries?: Readonly<Record<string, WorkerManifestEntry>>;
 }
 
