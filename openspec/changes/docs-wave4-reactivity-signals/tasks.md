@@ -1,10 +1,10 @@
 # Tasks: Wave 4 (Batch 4A): Refresh Reactivity, Signals, Effects, and Signal Transfer Specs
 
-- [ ] **T1a. Verify source & tests for `reactive`, `readonly-signal`, and `effect`** (<= 1.5h): Inspect `webcompy/signal/` and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1a. Verify source & tests for `reactive`, `readonly-signal`, and `effect`** (<= 1.5h): Inspect `webcompy/signal/` and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T1b. Verify source & tests for `signal-stream` and `signal-value-transfer`** (<= 1h): Inspect `webcompy/realtime/` stream conversions, `webcompy/hydration/`, and existing tests.
+- [x] **T1b. Verify source & tests for `signal-stream` and `signal-value-transfer`** (<= 1h): Inspect `webcompy/realtime/` stream conversions, `webcompy/hydration/`, and existing tests.
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2a. Remove `skip_specs: true` and refresh `reactive`, `readonly-signal`, and `effect` + `-testing` specs** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `reactive` (`REQ-REACT-*`, stripping 45 leaks), `readonly-signal` (`REQ-ROSIG-*`), and `effect` (`REQ-EFFECT-*`) alongside their 1-to-1 `-testing` specs per `openspec/config.yaml`.
+- [x] **T2a. Remove `skip_specs: true` and refresh `reactive`, `readonly-signal`, and `effect` + `-testing` specs** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `reactive` (`REQ-REACT-*`, stripping 45 leaks), `readonly-signal` (`REQ-ROSIG-*`), and `effect` (`REQ-EFFECT-*`) alongside their 1-to-1 `-testing` specs per `openspec/config.yaml`.
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T2b. Refresh `signal-stream` and `signal-value-transfer` + `-testing` specs and sync deltas** (<= 1.5h): Refresh `signal-stream` (`REQ-SIGSTR-*`) and `signal-value-transfer` (`REQ-SIGXFER-*`) alongside their `-testing` specs, then sync deltas into `openspec/specs/`.
   - Verification: `python3 scripts/audit_specs.py --strict --only reactive reactive-testing readonly-signal readonly-signal-testing effect effect-testing signal-stream signal-stream-testing signal-value-transfer signal-value-transfer-testing --check-legacy`
