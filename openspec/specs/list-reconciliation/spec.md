@@ -6,70 +6,160 @@ List and dict rendering are among the most common UI patterns, and when a reacti
 
 ## Requirements
 
-### Requirement: Key-based reconciliation shall reuse existing DOM elements for list items or dict entries with matching keys
-When a `repeat()` is created with a `key` function, an index key, or a `ReactiveDict`, the `RepeatElement` SHALL map each rendered child to its key. This also applies when `repeat()` receives a `ReactiveDict` — dict keys are used directly as reconciliation identifiers. Upon mutation, children whose keys still exist in the new list or dict SHALL be reused (their DOM nodes preserved) rather than destroyed and recreated. When a reused child element contains a nested `DynamicElement`, the nested element SHALL remain functional with its reactive callbacks intact.
+### Requirement: Key-based reconciliation shall reuse existing DOM elements for list items or dict entries with matching keys [REQ-LIST-001]
 
-#### Scenario: Appending an item to a keyed list
-- **WHEN** a developer creates `repeat(items, template, key=lambda item: item.id)` with 3 items
-- **AND** appends a 4th item via `items.append(new_item)`
-- **THEN** the 3 existing DOM nodes SHALL remain in place (no removal or re-creation)
-- **AND** a new DOM node SHALL be created and appended for the 4th item
+- **Boundary**: `end-user`
 
-#### Scenario: Removing an item from a keyed list
-- **WHEN** a developer creates `repeat(items, template, key=lambda item: item.id)` with 3 items [A, B, C]
-- **AND** removes item B via `items.pop(1)`
-- **THEN** the DOM nodes for items A and C SHALL be reused (not removed or re-created)
-- **AND** the DOM node for item B SHALL be removed
+When `repeat()` has a `key` function or receives a `ReactiveDict`, each child SHALL be mapped to its key (the dict key itself for dicts). After a mutation, a persisted key SHALL reuse the same DOM node, a removed key SHALL be removed, and a new key SHALL create a node at its iteration position.
 
-#### Scenario: Dict entry addition with keyed reconciliation
-- **WHEN** a developer creates `repeat(my_dict, template)` with 3 entries
-- **AND** adds a 4th entry via `my_dict["new"] = value`
-- **THEN** the 3 existing DOM nodes SHALL remain in place
+#### Scenario: [EndUser] Appending an item to a keyed list
+
+- **WHEN** `repeat(items, template, key=lambda item: item.id)` renders 3 items and a 4th item is appended
+- **THEN** the 3 existing DOM nodes SHALL be the identical node objects in the same positions
+- **AND** a new DOM node SHALL be appended for the 4th item
+
+#### Scenario: [EndUser] Removing an item from a keyed list
+
+- **WHEN** a keyed `repeat()` renders items A, B, C and item B is removed
+- **THEN** the DOM nodes for A and C SHALL be the identical node objects
+- **AND** the DOM node for B SHALL be removed from the parent
+
+#### Scenario: [EndUser] Dict entry addition with keyed reconciliation
+
+- **WHEN** `repeat(my_dict, template)` renders 3 entries and a 4th entry is added
+- **THEN** the 3 existing DOM nodes SHALL be the identical node objects
 - **AND** a new DOM node SHALL be created for the new entry
 
-#### Scenario: Dict entry removal with keyed reconciliation
-- **WHEN** a developer creates `repeat(my_dict, template)` with entries [A, B, C]
-- **AND** removes entry B via `del my_dict["B"]`
-- **THEN** the DOM nodes for entries A and C SHALL be reused
-- **AND** the DOM node for entry B SHALL be removed
+#### Scenario: [EndUser] Dict entry removal with keyed reconciliation
 
-### Requirement: repeat without a key shall fall back to full rebuild
-When a `repeat()` is created without a `key` function, the `RepeatElement` SHALL continue to remove all existing children and regenerate them from scratch on every list mutation, preserving backward compatibility.
+- **WHEN** `repeat(my_dict, template)` renders entries A, B, C and entry B is deleted
+- **THEN** the DOM nodes for A and C SHALL be the identical node objects
+- **AND** the DOM node for B SHALL be removed
 
-#### Scenario: Existing repeat usage without key
-- **WHEN** a developer creates `repeat(items, template)` without a `key` parameter
-- **AND** mutates the list
-- **THEN** all existing children SHALL be removed and regenerated from the template
+### Requirement: repeat without a key shall fall back to full rebuild [REQ-LIST-002]
 
-### Requirement: Duplicate keys shall raise an error
-If the `key` function returns the same key value for two or more items in the list, the framework SHALL raise a `WebComPyException` identifying the duplicate keys, preventing undefined reconciliation behavior.
+- **Boundary**: `end-user`
 
-#### Scenario: Key function returns duplicate keys
-- **WHEN** a developer creates `repeat(items, template, key=lambda item: item.category)` and two items have the same category
+When `repeat()` receives a list without a `key` function, each mutation SHALL remove every current child DOM node and regenerate each child from the template; no existing DOM node SHALL be reused.
+
+#### Scenario: [EndUser] Existing repeat usage without key
+
+- **WHEN** `repeat(items, template)` without a `key` parameter renders items and the list mutates
+- **THEN** every rendered DOM node SHALL be a new node object
+- **AND** the rendered content SHALL match the mutated list, including the new item
+
+### Requirement: Duplicate keys shall raise an error [REQ-LIST-003]
+
+- **Boundary**: `api`
+
+When an update to a keyed `repeat()` presents the same key for two or more items, reconciliation SHALL raise `WebComPyException` naming the duplicate key value, before reusing or removing any node for that update.
+
+#### Scenario: [API] Key function returns duplicate keys
+
+- **WHEN** a keyed `repeat()` renders with unique keys and an update adds an item whose key duplicates an existing item's key
 - **THEN** a `WebComPyException` SHALL be raised with a message including the duplicate key value
 
-### Requirement: Reused elements shall preserve their state
-When a keyed list item's DOM element is reused during reconciliation, the element's local state (input values, focus state, scroll position, CSS transitions) SHALL be preserved because the DOM node is not removed and re-created.
+### Requirement: Reused elements shall preserve their state [REQ-LIST-004]
 
-#### Scenario: Input value preserved on list mutation
-- **WHEN** a keyed list renders input elements for each item
-- **AND** a user types "hello" into the input for item B
-- **AND** a new item is appended to the list
-- **THEN** the input for item B SHALL still contain "hello"
+- **Boundary**: `end-user`
 
-### Requirement: Key function shall accept a callable extracting a string or int identifier
-The `repeat()` function SHALL accept an optional `key` parameter of type `Callable[[T], str | int]` that extracts a unique identifier from each list item.
+When reconciliation reuses a DOM node for a persisted key, state held only by that node SHALL persist unchanged, including a typed input value and focus, because the node undergoes no removal or re-creation.
 
-#### Scenario: Using a string key
-- **WHEN** a developer creates `repeat(users, template, key=lambda u: u.id)` where `u.id` is a string
-- **THEN** the string ID SHALL be used to match existing children to list items
+#### Scenario: [EndUser] Input value preserved on list mutation
 
-#### Scenario: Using an integer key
-- **WHEN** a developer creates `repeat(rows, template, key=lambda r: r.pk)` where `r.pk` is an integer
-- **THEN** the integer PK SHALL be used to match existing children to list items
+- **WHEN** a keyed list renders an input for each item, `"hello"` is typed into the input for item B, and a new item is appended
+- **THEN** the input for item B SHALL be the identical node object and SHALL still contain `"hello"`
 
-#### Scenario: Keyed list with switch inside each item
-- **WHEN** a developer creates `repeat(items, lambda item, key: switch(cases=[(item.active, lambda: ActiveView())]), key=lambda item: item.id)`
-- **AND** mutates the list (e.g., appends an item)
-- **THEN** existing items with their `switch` elements SHALL be preserved
-- **AND** the new item's `switch` SHALL react to its own reactive conditions independently
+#### Scenario: [EndUser] Input value preserved on dict mutation
+
+- **WHEN** a dict repeat renders an input for each entry, `"hello"` is typed into the input for entry `item-b`, and a new entry is added
+- **THEN** the input for entry `item-b` SHALL be the identical node object and SHALL still contain `"hello"`
+
+### Requirement: Key function shall accept a callable extracting a string or int identifier [REQ-LIST-005]
+
+- **Boundary**: `api`
+
+The `key` parameter of `repeat()` SHALL be a `Callable[[item], str | int]`; when `key` is given, the template SHALL receive `(item, key)` and the returned string or integer SHALL identify the item across updates.
+
+#### Scenario: [API] Using a string key
+
+- **WHEN** `repeat(users, template, key=lambda u: u.id)` is used where `u.id` is a string, and the list updates
+- **THEN** the string ids SHALL match existing children to list items
+
+#### Scenario: [API] Using an integer key
+
+- **WHEN** `repeat(rows, template, key=lambda r: r.pk)` is used where `r.pk` is an integer, and the list updates
+- **THEN** the integer keys SHALL match existing children to list items
+
+#### Scenario: [API] Keyed list with switch inside each item
+
+- **WHEN** a keyed `repeat()` renders a `switch` inside each item and an item is appended
+- **THEN** existing items with their `switch` elements SHALL be reused
+- **AND** the new item's `switch` SHALL react to its own reactive condition independently
+
+### Requirement: repeat() with a ReactiveDict shall accept value-only and value-key templates [REQ-LIST-006]
+
+- **Boundary**: `api`
+
+`repeat()` SHALL accept a `ReactiveDict[K, V]` where `K` is `str | int`, with a `(V)` template or a `(V, K)` template, using the dict key as the key; passing `key` with a dict sequence SHALL raise `ValueError`.
+
+#### Scenario: [API] Rendering a ReactiveDict with a value-only template
+
+- **WHEN** a developer writes `repeat(my_dict, lambda value: html.LI({}, value))`
+- **THEN** one DOM node SHALL be rendered for each value in `my_dict`, in dict order
+- **AND** the dict keys SHALL be used as reconciliation identifiers
+
+#### Scenario: [API] Rendering a ReactiveDict with a two-argument template
+
+- **WHEN** a developer writes `repeat(my_dict, lambda value, key: html.LI({}, value))`
+- **THEN** each template call SHALL receive its entry value and its dict key
+
+#### Scenario: [API] Passing key with a dict sequence is rejected
+
+- **WHEN** a developer writes `repeat(my_dict, template, key=lambda value: value)`
+- **THEN** a `ValueError` SHALL be raised whose message names the `key` argument
+
+### Requirement: Dict repeat shall reuse surviving nodes and match dict iteration order [REQ-LIST-007]
+
+- **Boundary**: `end-user`
+
+`repeat()` over a `ReactiveDict` SHALL reuse the identical DOM node for each persisted key, SHALL remove the node for a deleted key (including `pop` and `clear`), and SHALL order all child nodes to equal dict iteration order.
+
+#### Scenario: [EndUser] Reordering entries in a dict repeat
+
+- **WHEN** a dict repeat renders entries in order A, B, C and dict iteration order becomes C, A, B
+- **THEN** the DOM nodes for A, B, and C SHALL be the identical node objects
+- **AND** the parent child order SHALL be C, A, B
+
+#### Scenario: [EndUser] Popping an entry removes only its node
+
+- **WHEN** a dict repeat renders entries A, B, C and entry B is removed with `pop`
+- **THEN** the DOM nodes for A and C SHALL be the identical node objects
+- **AND** the DOM node for B SHALL be removed
+
+#### Scenario: [EndUser] Clearing a dict removes every node
+
+- **WHEN** a dict repeat renders entries and the dict is cleared with `clear`
+- **THEN** the parent SHALL contain no child nodes for that repeat
+
+### Requirement: DictMutation recording shall not change the update callback contract [REQ-LIST-008]
+
+- **Boundary**: `api`
+
+Each mutating `ReactiveDict` operation SHALL record a `DictMutation` with `op` (`set`, `delete`, `pop`, or `clear`), the affected `key`, and the set or removed `value` (`clear` records `None` for both); registered `on_after_updating` callbacks SHALL still receive the full dict value.
+
+#### Scenario: [API] Set item mutation record
+
+- **WHEN** a developer calls `my_dict["key1"] = "value1"` on a `ReactiveDict`
+- **THEN** the recorded mutation SHALL have `op` `set`, `key` `"key1"`, and `value` `"value1"`
+
+#### Scenario: [API] Clear mutation record
+
+- **WHEN** a developer calls `my_dict.clear()` on a `ReactiveDict`
+- **THEN** the recorded mutation SHALL have `op` `clear`, `key` `None`, and `value` `None`
+
+#### Scenario: [API] Existing on_after_updating callback unaffected
+
+- **WHEN** a developer registers `my_dict.on_after_updating(callback)` and calls `my_dict["key1"] = "value1"`
+- **THEN** the callback SHALL receive the full dict value as its argument
+- **AND** the callback SHALL NOT receive a `DictMutation` as an argument

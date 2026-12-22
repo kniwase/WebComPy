@@ -32,7 +32,7 @@ Before modifying runtime code, read the relevant specs to ensure compliance:
 - `openspec/specs/effect/spec.md` — Side-effect tracking and cleanup
 - `openspec/specs/elements/spec.md` — DOM element creation, reactive updates, conditional/list rendering
 - `openspec/specs/list-reconciliation/spec.md` — Key-based DOM reconciliation for lists
-- `openspec/specs/nested-dynamic-element/spec.md` — repeat/switch nesting at arbitrary depth
+- `openspec/specs/elements/spec.md` — repeat/switch nesting at arbitrary depth
 - `openspec/specs/router/spec.md` — Client-side routing modes and path params
 - `openspec/specs/router-hooks/spec.md` — before_route_change, after_route_change, on_route_error
 - `openspec/specs/browser-api/spec.md` — Browser environment detection

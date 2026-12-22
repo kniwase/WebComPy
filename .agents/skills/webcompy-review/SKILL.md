@@ -73,8 +73,8 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **No New Globals** — `architecture-invariants/spec.md`, `di-injection/spec.md`
 - **RenderContext Isolation** — `render-context/spec.md`, `render-context-invariants/spec.md`
 - **Reactive Contracts** — `reactive/spec.md`, `effect/spec.md`
-- **Element Signal Ownership** — `elements/spec.md`, `reactive/spec.md`
-- **Event Handler Leaks** — `elements/spec.md`
+- **Element Signal Ownership** — `elements/spec.md`, `elements-testing/spec.md`, `reactive/spec.md`
+- **Event Handler Leaks** — `elements/spec.md`, `elements-testing/spec.md`
 - **Readonly Signal & Event Source Lifecycle** — `readonly-signal/spec.md`
 - **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `websocket-composable/spec.md`, `sse-parser/spec.md`
 - **FetchPort Streaming Contract** — `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`
@@ -91,11 +91,11 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **DI Scope Rules** — `di-injection/spec.md`, `render-context-invariants/spec.md`
 - **Hydration** — `hydration-data-transfer/spec.md`
-- **Hydration Adopt & Render** — `elements/spec.md`, `async-rendering/spec.md`, `teleport/spec.md`
-- **Hydration Mismatch Diagnostics** — `elements/spec.md`, `async-rendering/spec.md`
+- **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `teleport/spec.md`
+- **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
-- **Hydration Text-Node Normalization** — `elements/spec.md`
-- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `code-block/spec.md`
+- **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
+- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
 - **Transfer Codec** — `transfer-codec/spec.md`
 - **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-api-client/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`
@@ -114,7 +114,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`
 - **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-primitives/spec.md`
 - **Transition Sequence Contract** — `transition/spec.md`
-- **FragmentElement** — `elements/spec.md`
+- **FragmentElement** — `elements/spec.md`, `elements-testing/spec.md`
 - **Scoped CSS** — `scoped-css-incremental/spec.md`, `reactive-scoped-style/spec.md`
 - **Scoped CSS Incremental** — `scoped-css-incremental/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`

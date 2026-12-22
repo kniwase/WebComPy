@@ -104,7 +104,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/components/` | `components/spec.md`, `composables/spec.md`, `async-rendering/spec.md`, `reactive-scoped-style/spec.md`, `async-component-setup/spec.md`, `signal-value-transfer/spec.md`, `typed-api-client/spec.md`, `error-handling/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/components/_css_utils.py` | `components/spec.md`, `reactive-scoped-style/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `port-provisioning/spec.md`, `scoped-css-incremental/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
-| `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `nested-dynamic-element/spec.md`, `dict-repeat-overload/spec.md`, `head-vdom/spec.md`, `element-preserve-children/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`, `port-abstraction/spec.md` |
+| `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `head-vdom/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/types/_refference.py` | `elements/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/types/_static.py` | `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/_bind.py` | `elements/spec.md` |
@@ -206,10 +206,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `markdown-document` | Markdown frontmatter parsing, `load_markdown_document` (with scrollable table wrapping and opt-in heading permalinks), TOC extraction (excluding anchor glyphs), opt-in `prose.css` typography preset and overflow containment |
 | `markdown-conformance` | Byte-exact cmark-gfm compatibility of `DefaultMarkdownParser` HTML output, strict-xfail suite |
 | `elements` | DOM element creation, reactive updates, conditional/list rendering, and `DomNodeRef.get_bounding_client_rect()` (`BoundingClientRect`) layout measurement |
+| `elements-testing` | Verification specification tracing every requirement in `elements` to deterministic tier-1/tier-2 pass criteria |
 | `list-reconciliation` | Key-based reconciliation for efficient DOM reuse |
-| `nested-dynamic-element` | Nesting of `repeat` and `switch` at arbitrary depth |
-| `dict-repeat-overload` | Efficient DOM reconciliation for `ReactiveDict` with `repeat()` |
-| `element-preserve-children` | `:preserve_children` attribute for externally-managed child DOM nodes |
+| `list-reconciliation-testing` | Verification specification tracing every requirement in `list-reconciliation` to deterministic tier-3 pass criteria |
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
 | `error-handling-testing` | Verification specification tracing every requirement in `error-handling` to deterministic tier-1 pass criteria |
 | `forms` | Field wrapper, built-in validators, Form aggregation, `:bind` integration |
@@ -240,6 +239,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `resource-port` | Async `ResourcePort` ABC + `ServerResourcePort`/`BrowserResourcePort` for app-package resource files, singleflight in-flight deduplication, and versioned `?v=<hash>` fetches (replaces legacy `load_asset`) |
 | `resource-port-testing` | Verification specification tracing every requirement in `resource-port` to deterministic pass criteria |
 | `virtual-dom` | Server-side virtual DOM tree for SSG and testing, CSS selector resolution over the virtual tree, and lazy static inner-HTML serialization/expansion |
+| `virtual-dom-testing` | Verification specification tracing every requirement in `virtual-dom` to deterministic tier-1/tier-2 pass criteria |
 | `async` | Async operations, HTTP client integration |
 | `async-testing` | Verification specification tracing every requirement in `async` to deterministic pass criteria |
 | `async-scheduler` | `AsyncSchedulerPort` task scheduling interface with render-task scoping (`schedule(coro, *, render=False)` / `await_pending(*, only_render=False)`); browser drain gates the hydration reveal while non-render tasks stay fire-and-forget |
