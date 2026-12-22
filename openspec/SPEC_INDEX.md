@@ -252,8 +252,12 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `typed-api-client` | Schema-driven typed deserialization (`from_json`) and `response_type` typed requests on `HttpClient`, including validation strictness and container/scalar coercion |
 | `typed-response` | Metadata-augmented responses: framework-neutral `encode_with_meta`, JSON Pointer type-tag maps, header (`X-WebComPy-Transfer-Meta`) and body (`__webcompy_transfer_meta__`) wire modes, `TypedJSONResponse` FastAPI contrib, and client-side metadata consumption layered on schema-driven coercion |
 | `async-component-setup` | Async component definition support via two-phase initialization during `_render()` |
+| `async-component-setup-testing` | Verification specification tracing every requirement in `async-component-setup` to deterministic pass criteria |
 | `async-rendering` | Async rendering pipeline, async lifecycle hooks, sequential sibling rendering |
+| `async-rendering-testing` | Verification specification tracing every requirement in `async-rendering` to deterministic pass criteria |
+| `async-rendering-invariants` | Permanent strict identity node-cache guard invariant |
 | `client-only` | ClientOnly element for browser-only rendering with optional SSR fallback |
+| `client-only-testing` | Verification specification tracing every requirement in `client-only` to deterministic pass criteria |
 | `di-injection` | Provide/inject pattern for scoped dependency resolution across components and worker RPC calls (`WorkerServer.di_scope` and per-call `AsyncExitStack`) |
 | `di-injection-testing` | Verification specification tracing every requirement in `di-injection` to deterministic tier-1 pass criteria |
 | `dependency-resolver` | Classification of main and per-worker app dependencies (including external worker `pyproject.toml` resolution, self/main/framework filtering, and fail-closed rejection of server-only workspace packages such as `webcompy-data-server`) for browser deployment |
@@ -292,6 +296,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `server-fetch-asgi` | Self-site fetch via ASGI transport during SSR/SSG, page-route blocking |
 | `asgi-embed` | Embedding a WebComPy serving app into a host ASGI application, including fetch-port wiring (`root_app`), `base_url`/prefix alignment, and blocked-path behavior |
 | `suspense` | Declarative async boundary showing fallback while children load, with SSR awaiting and hydration integration |
+| `suspense-testing` | Verification specification tracing every requirement in `suspense` to deterministic pass criteria |
 | `teleport` | Teleport element relocating a subtree via a single anchor placeholder, with default-on SSR block emission, proxy-safe live DOM anchoring, marker-delimited consumption, and host-node preservation |
 | `transition` | CSS-class-driven enter/leave animations for a single conditional child via the `Transition` element, with delayed removal, duration resolution, node accounting, and reduced-motion support |
 | `hydration-data-transfer` | Server-to-browser data transfer for `AsyncResult` states, `FetchPort` response caches (excluding non-textual/binary/WCPB responses from baked SSR transfer), and `Signal` values via versioned payload injection |

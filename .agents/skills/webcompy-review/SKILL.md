@@ -81,18 +81,18 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
 - **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
 - **Error Handling** — `error-handling/spec.md`
-- **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`
-- **Async Rendering Pipeline** — `async-rendering/spec.md`
-- **Async Signal Callback Execution** — `async-rendering/spec.md`
+- **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-invariants/spec.md`, `async-rendering-testing/spec.md`
+- **Async Rendering Pipeline** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
+- **Async Signal Callback Execution** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **No Bare Asyncio Scheduling** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`, `async-scheduler-invariants/spec.md`
-- **Async Dynamic Element Refresh** — `async-rendering/spec.md`
-- **Hydration Guard** — `async-rendering/spec.md`, `hydration-data-transfer/spec.md`
-- **Node Cache Strict is-None Check** — `async-rendering/spec.md`
+- **Async Dynamic Element Refresh** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
+- **Hydration Guard** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `hydration-data-transfer/spec.md`
+- **Node Cache Strict is-None Check** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **DI Scope Rules** — `di-injection/spec.md`, `render-context-invariants/spec.md`
 - **Hydration** — `hydration-data-transfer/spec.md`
-- **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `teleport/spec.md`
-- **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`
+- **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `teleport/spec.md`
+- **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
 - **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
 - **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `template-engine-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
@@ -140,7 +140,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
-- **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `browser-api-testing/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
+- **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `browser-api-testing/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `web-workers-testing/spec.md`, `transfer-codec/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`, `rpc-contracts/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `pwa/spec.md`
 - **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `app-config/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
 - **External Worker Package Isolation & Static AST Validation** — `app-config/spec.md`, `dependency-resolver/spec.md`, `lockfile/spec.md`, `cli/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
