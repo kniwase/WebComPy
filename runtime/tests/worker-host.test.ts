@@ -518,4 +518,78 @@ describe("WorkerHost", () => {
     fakeChannel.port1.emit({ type: "__webcompy_ready__" });
     await spawnPromise;
   });
+
+  it("launches Blob Worker when inline_entry_code is set and revokes Blob URL on terminate", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:single-file-worker-1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        inline_entry_code: "self.postMessage({ type: 'wc_worker_alive' });",
+        entries: {
+          calc: {
+            role: "compute",
+            script_url: "inline:calc.py;base64,cHJpbnQoMSk=",
+          },
+        },
+      },
+      workerFactory,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "calc" });
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const blobArg = createObjectURL.mock.calls[0]?.[0];
+    expect(blobArg).toBeInstanceOf(Blob);
+    expect(workerFactory).toHaveBeenCalledWith("blob:single-file-worker-1", { type: "module" });
+
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await spawnPromise;
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    handle.terminate();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:single-file-worker-1");
+    handle.terminate();
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+  });
+
+  it("never creates Blob URLs when default_entry_url is configured", async () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL");
+    const fakeWorker = createFakeWorker();
+    const fakeChannel = createFakeChannel();
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          calc: { role: "compute", script_url: "/_webcompy-worker/calc.py" },
+        },
+      },
+      workerFactory,
+      channelFactory: () => fakeChannel.channel,
+    });
+
+    const spawnPromise = host.spawn({ name: "calc" });
+    fakeWorker.emitMessage({ type: "wc_worker_alive" });
+    fakeChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await spawnPromise;
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(workerFactory).toHaveBeenCalledWith("/_webcompy-runtime/worker-entry.js", {
+      type: "module",
+    });
+    handle.terminate();
+    createObjectURL.mockRestore();
+  });
 });

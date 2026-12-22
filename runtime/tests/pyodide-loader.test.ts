@@ -236,6 +236,48 @@ describe("loadAsset and loadPyodideRuntime", () => {
     ]);
   });
 
+  it("decodes inline: Base64 URIs directly with zero fetch calls and detects zip magic bytes", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+    const zipB64 = btoa(String.fromCharCode(...zipBytes));
+    const pyText = "print('hello from inline')\n";
+    const pyB64 = btoa(pyText);
+
+    const decodedZip = await loadAsset(`inline:app.zip;base64,${zipB64}`);
+    expect(new Uint8Array(decodedZip)).toEqual(zipBytes);
+    const decodedRawZip = await loadAsset(`inline:${zipB64}`);
+    expect(new Uint8Array(decodedRawZip)).toEqual(zipBytes);
+    const decodedPy = await loadAsset(`inline:worker.py;base64,${pyB64}`);
+    expect(new TextDecoder().decode(decodedPy)).toBe(pyText);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const fake = createFakePyodide();
+    await loadPyodideRuntime({
+      config: {
+        index_url: "https://cdn.example/pyodide/",
+        files: {
+          [`inline:app.zip;base64,${zipB64}`]: "./_wc_app",
+          [`inline:${zipB64}`]: "./_wc_raw",
+          [`inline:worker.py;base64,${pyB64}`]: "./worker.py",
+        },
+      },
+      importPyodideModule: async () => ({
+        loadPyodide: async () => fake.instance,
+      }),
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fake.unpackArchive).toHaveBeenCalledTimes(2);
+    expect(fake.unpackArchive).toHaveBeenNthCalledWith(1, expect.any(ArrayBuffer), "zip", {
+      extractDir: "./_wc_app",
+    });
+    expect(fake.unpackArchive).toHaveBeenNthCalledWith(2, expect.any(ArrayBuffer), "zip", {
+      extractDir: "./_wc_raw",
+    });
+    expect(fake.writeFile).toHaveBeenCalledWith("./worker.py", expect.any(Uint8Array));
+    fetchSpy.mockRestore();
+  });
+
   it("unpacks .whl URLs in config.files as zip archives", async () => {
     const fake = createFakePyodide();
     const fetchSpy = vi

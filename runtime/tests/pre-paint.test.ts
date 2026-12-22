@@ -160,4 +160,18 @@ describe("applyPrePaintManifest", () => {
     expect(() => applyPrePaintManifest(document, window)).not.toThrow();
     expect(document.querySelector('style[data-webcompy-dynamic="0"]')?.textContent).toBe("orig");
   });
+
+  it("handles null origin SecurityError without throwing", () => {
+    setupDom([{ i: 0, k: "theme", s: "local_storage", ci: false, v: [["dark", ".d{}"]] }], {
+      0: ".light{}",
+    });
+    const localStorageGetter = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Access is denied for this document.", "SecurityError");
+    });
+    expect(() => applyPrePaintManifest(document, window)).not.toThrow();
+    expect(document.querySelector('style[data-webcompy-dynamic="0"]')?.textContent).toBe(
+      ".light{}",
+    );
+    localStorageGetter.mockRestore();
+  });
 });
