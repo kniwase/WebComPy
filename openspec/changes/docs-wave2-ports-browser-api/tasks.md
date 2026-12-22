@@ -1,10 +1,10 @@
 # Tasks: Wave 2 (Batch 2C): Refresh Port Abstraction, Provisioning, Resource Port, and Browser API Specs
 
-- [ ] **T1a. Verify source & tests for `port-abstraction` and `port-provisioning`** (<= 1.5h): Inspect `webcompy/ports/`, `webcompy_server/ports/`, and existing port tests so every Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1a. Verify source & tests for `port-abstraction` and `port-provisioning`** (<= 1.5h): Inspect `webcompy/ports/`, `webcompy_server/ports/`, and existing port tests so every Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T1b. Verify source & tests for `resource-port` and `browser-api`** (<= 1.5h): Inspect `webcompy/resources.py`, `webcompy/ports/_resource.py`, `webcompy/utils/_environment.py`, and existing tests.
+- [x] **T1b. Verify source & tests for `resource-port` and `browser-api`** (<= 1.5h): Inspect `webcompy/resources.py`, `webcompy/ports/_resource.py`, `webcompy/utils/_environment.py`, and existing tests.
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2a. Remove `skip_specs: true` and refresh `port-abstraction` + `port-abstraction-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`, refresh `port-abstraction` (`REQ-PORT-*`, splitting/compressing 15 `>500`-char reqs and stripping 24 leaks & 17 legacy refs), and author 1-to-1 `port-abstraction-testing` (`TEST-PORT-*`).
+- [x] **T2a. Remove `skip_specs: true` and refresh `port-abstraction` + `port-abstraction-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`, refresh `port-abstraction` (`REQ-PORT-*`, splitting/compressing 15 `>500`-char reqs and stripping 24 leaks & 17 legacy refs), and author 1-to-1 `port-abstraction-testing` (`TEST-PORT-*`).
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T2b. Refresh `port-provisioning`, `resource-port`, and `browser-api` + `-testing` specs and sync deltas** (<= 2h): Refresh `port-provisioning` (`REQ-PORTPROV-*`), `resource-port` (`REQ-RESPORT-*`), and `browser-api` (`REQ-BAPI-*`) with 1-to-1 `-testing` specs per `openspec/config.yaml`, then sync deltas into `openspec/specs/`.
   - Verification: `python3 scripts/audit_specs.py --strict --only port-abstraction port-abstraction-testing port-provisioning port-provisioning-testing resource-port resource-port-testing browser-api browser-api-testing --check-legacy`
