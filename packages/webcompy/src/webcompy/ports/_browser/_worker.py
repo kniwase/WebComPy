@@ -259,6 +259,81 @@ def _normalize_worker_config(
     return _merge_config_layers(layers, origin, worker_name=worker_name)
 
 
+def _apply_mapping_reset_and_tombstones(
+    field_name: str,
+    norm_layers: Sequence[Mapping[str, Any]],
+    merged_cfg: dict[str, Any],
+    reset_fields: list[str],
+) -> None:
+    cleared = False
+    reset_base = False
+    tombstones: set[str] = set()
+    for layer in norm_layers:
+        if field_name not in layer:
+            continue
+        raw_mapping = layer[field_name]
+        if raw_mapping is None:
+            cleared = True
+            reset_base = True
+            tombstones.clear()
+        elif isinstance(raw_mapping, Mapping):
+            cleared = False
+            if not reset_base:
+                for key, val in raw_mapping.items():
+                    if val is None:
+                        tombstones.add(key)
+                    else:
+                        tombstones.discard(key)
+    if cleared or (reset_base and not merged_cfg.get(field_name)):
+        merged_cfg[field_name] = None
+    elif reset_base:
+        reset_fields.append(field_name)
+    elif tombstones:
+        merged_mapping = dict(merged_cfg.get(field_name, {}))
+        for key in tombstones:
+            merged_mapping[key] = None
+        merged_cfg[field_name] = merged_mapping
+
+
+def _build_inherited_worker_config(
+    layers: Sequence[Mapping[str, Any]],
+    origin: str,
+    *,
+    worker_name: str = "",
+) -> tuple[dict[str, Any], list[str]]:
+    norm_layers = [_normalize_config_layer(raw_layer, origin, worker_name=worker_name) for raw_layer in layers]
+    merged_cfg = _merge_config_layers(norm_layers, origin, worker_name=worker_name, normalized=True)
+    if "index_url" not in merged_cfg:
+        interp = merged_cfg.get("interpreter")
+        if isinstance(interp, str) and interp.strip():
+            merged_cfg["index_url"] = _interpreter_to_index_url(interp)
+
+    lockfile_cleared: bool | None = None
+    packages_cleared = False
+    packages_reset_base = False
+    for layer in norm_layers:
+        if "lockfile_url" in layer or "lockFileURL" in layer:
+            raw_lock = layer["lockfile_url"] if "lockfile_url" in layer else layer["lockFileURL"]
+            lockfile_cleared = raw_lock is None
+        if "packages" in layer:
+            if layer["packages"] is None:
+                packages_cleared = True
+                packages_reset_base = True
+            else:
+                packages_cleared = False
+
+    reset_fields: list[str] = []
+    if lockfile_cleared:
+        merged_cfg["lockfile_url"] = None
+    if packages_cleared or (packages_reset_base and "packages" not in merged_cfg):
+        merged_cfg["packages"] = None
+    elif packages_reset_base:
+        reset_fields.append("packages")
+    _apply_mapping_reset_and_tombstones("files", norm_layers, merged_cfg, reset_fields)
+    _apply_mapping_reset_and_tombstones("js_modules", norm_layers, merged_cfg, reset_fields)
+    return merged_cfg, reset_fields
+
+
 def _teardown_worker_resources(py_worker: Any, port1: Any, proxies: list[Any]) -> None:
     with contextlib.suppress(Exception):
         port1.onmessage = None
@@ -605,86 +680,11 @@ class BrowserWorkerPort(WorkerPort):
             if worker.config is not None:
                 layers.append(worker.config)
             if layers:
-                norm_layers = [
-                    _normalize_config_layer(raw_layer, origin, worker_name=worker.name) for raw_layer in layers
-                ]
-                merged_cfg = _merge_config_layers(norm_layers, origin, worker_name=worker.name, normalized=True)
-                if "index_url" not in merged_cfg:
-                    interp = merged_cfg.get("interpreter")
-                    if isinstance(interp, str) and interp.strip():
-                        merged_cfg["index_url"] = _interpreter_to_index_url(interp)
-                lockfile_cleared: bool | None = None
-                packages_cleared = False
-                packages_reset_base = False
-                files_cleared = False
-                files_reset_base = False
-                file_tombstones: set[str] = set()
-                js_modules_cleared = False
-                js_modules_reset_base = False
-                js_module_tombstones: set[str] = set()
-                for layer in norm_layers:
-                    if "lockfile_url" in layer or "lockFileURL" in layer:
-                        raw_lock = layer["lockfile_url"] if "lockfile_url" in layer else layer["lockFileURL"]
-                        lockfile_cleared = raw_lock is None
-                    if "packages" in layer:
-                        if layer["packages"] is None:
-                            packages_cleared = True
-                            packages_reset_base = True
-                        else:
-                            packages_cleared = False
-                    if "files" in layer:
-                        raw_files = layer["files"]
-                        if raw_files is None:
-                            files_cleared = True
-                            files_reset_base = True
-                            file_tombstones.clear()
-                        elif isinstance(raw_files, Mapping):
-                            files_cleared = False
-                            if not files_reset_base:
-                                for src, dst in raw_files.items():
-                                    if dst is None:
-                                        file_tombstones.add(src)
-                                    else:
-                                        file_tombstones.discard(src)
-                    if "js_modules" in layer:
-                        raw_js = layer["js_modules"]
-                        if raw_js is None:
-                            js_modules_cleared = True
-                            js_modules_reset_base = True
-                            js_module_tombstones.clear()
-                        elif isinstance(raw_js, Mapping):
-                            js_modules_cleared = False
-                            if not js_modules_reset_base:
-                                for mod_key, mod_val in raw_js.items():
-                                    if mod_val is None:
-                                        js_module_tombstones.add(mod_key)
-                                    else:
-                                        js_module_tombstones.discard(mod_key)
-                reset_fields: list[str] = []
-                if lockfile_cleared:
-                    merged_cfg["lockfile_url"] = None
-                if packages_cleared or (packages_reset_base and "packages" not in merged_cfg):
-                    merged_cfg["packages"] = None
-                elif packages_reset_base:
-                    reset_fields.append("packages")
-                if files_cleared or (files_reset_base and not merged_cfg.get("files")):
-                    merged_cfg["files"] = None
-                elif files_reset_base:
-                    reset_fields.append("files")
-                elif file_tombstones:
-                    merged_files = dict(merged_cfg.get("files", {}))
-                    for src in file_tombstones:
-                        merged_files[src] = None
-                    merged_cfg["files"] = merged_files
-                if js_modules_cleared or (js_modules_reset_base and not merged_cfg.get("js_modules")):
-                    merged_cfg["js_modules"] = None
-                elif js_modules_reset_base:
-                    reset_fields.append("js_modules")
-                elif js_module_tombstones:
-                    merged_js = dict(merged_cfg.get("js_modules", {}))
-                    for mod_key in js_module_tombstones:
-                        merged_js[mod_key] = None
-                    merged_cfg["js_modules"] = merged_js
+                merged_cfg, reset_fields = _build_inherited_worker_config(
+                    layers,
+                    origin,
+                    worker_name=worker.name,
+                )
                 spawn_opts["config"] = merged_cfg
                 if reset_fields:
                     spawn_opts["reset_fields"] = reset_fields

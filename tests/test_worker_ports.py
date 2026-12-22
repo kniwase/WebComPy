@@ -1085,3 +1085,59 @@ async def test_browser_worker_port_peer_brokering_and_bridge_peer(
     with pytest.raises(WebComPyException, match="ready"):
         port.bridge_peer(caller_conn, target_conn, req_id=47)
     await target_conn.close()
+
+
+def test_build_inherited_worker_config_collapse_and_tombstones() -> None:
+    from webcompy.ports._browser._worker import _build_inherited_worker_config
+
+    cfg_restored, resets_restored = _build_inherited_worker_config(
+        [
+            {
+                "lockFileURL": None,
+                "packages": None,
+                "files": {"/a.py": None, "/b.py": "./b.py"},
+                "js_modules": {"/m1.js": None, "/m2.js": "m2"},
+            },
+            {
+                "interpreter": "/rt/pyodide/pyodide.mjs",
+                "lockfile_url": "/new-lock.json",
+                "packages": ["scipy"],
+                "files": {"/a.py": "./a.py"},
+                "js_modules": {"/m1.js": "m1"},
+            },
+        ],
+        "https://example.test",
+        worker_name="helper-test",
+    )
+    assert resets_restored == ["packages"]
+    assert cfg_restored["index_url"] == "https://example.test/rt/pyodide/"
+    assert cfg_restored["lockfile_url"] == "https://example.test/new-lock.json"
+    assert cfg_restored["packages"] == ["scipy"]
+    assert cfg_restored["files"] == {
+        "https://example.test/b.py": "./b.py",
+        "https://example.test/a.py": "./a.py",
+    }
+    assert cfg_restored["js_modules"] == {
+        "https://example.test/m2.js": "m2",
+        "https://example.test/m1.js": "m1",
+    }
+
+    cfg_tombstone_only, resets_tombstone = _build_inherited_worker_config(
+        [{"files": {"/drop.py": None}, "js_modules": {"/drop.js": None}}],
+        "https://example.test",
+    )
+    assert resets_tombstone == []
+    assert cfg_tombstone_only["files"] == {"https://example.test/drop.py": None}
+    assert cfg_tombstone_only["js_modules"] == {"https://example.test/drop.js": None}
+
+    cfg_cleared_empty, resets_cleared_empty = _build_inherited_worker_config(
+        [
+            {"packages": None, "files": None, "js_modules": None},
+            {"packages": [], "files": {}, "js_modules": {}},
+        ],
+        "https://example.test",
+    )
+    assert resets_cleared_empty == []
+    assert cfg_cleared_empty["packages"] is None
+    assert cfg_cleared_empty["files"] is None
+    assert cfg_cleared_empty["js_modules"] is None

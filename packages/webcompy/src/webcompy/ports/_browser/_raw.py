@@ -28,14 +28,31 @@ class _PyodideBrowserModule(ModuleType):
 
 
 def to_js_object(value: Any) -> Any:
-    """Convert a Python value to a JavaScript value using plain objects for dicts."""
+    """Convert a Python value to a JavaScript value using plain objects for dicts.
+
+    Args:
+        value: Python object, sequence, or mapping to convert via ``pyodide.ffi.to_js``.
+
+    Returns:
+        Converted JavaScript value (``Object`` for Python mappings).
+
+    """
     js_mod = import_module("js")
     pyodide_ffi = import_module("pyodide.ffi")
     return pyodide_ffi.to_js(value, dict_converter=js_mod.Object.fromEntries)
 
 
 def is_js_none(value: Any) -> bool:
-    """Return whether ``value`` represents Python ``None``, JS ``null``, or JS ``undefined``."""
+    """Return whether ``value`` represents Python ``None``, JS ``null``, or JS ``undefined``.
+
+    Args:
+        value: Arbitrary Python or Pyodide JS proxy value to inspect.
+
+    Returns:
+        ``True`` if ``value`` is ``None``, ``pyodide.ffi.jsnull``, or ``js.undefined``;
+        otherwise ``False``.
+
+    """
     if value is None:
         return True
     pyodide_ffi = sys.modules.get("pyodide.ffi")
