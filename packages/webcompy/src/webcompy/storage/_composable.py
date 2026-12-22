@@ -8,8 +8,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 
 from webcompy import logging
-from webcompy.di._keys import _STORAGE_SYNC_REGISTRY_KEY
-from webcompy.di._scope import _active_di_scope, _get_app_di_scope
+from webcompy.di._keys import _STORAGE_SYNC_REGISTRY_KEY, _STORAGE_UNAVAILABLE_WARNED_KEY
+from webcompy.di._scope import DIScope, _active_di_scope, _get_app_di_scope
 from webcompy.ports._keys import STORAGE_PORT_KEY
 from webcompy.ports._storage import StorageArea, StoragePort
 from webcompy.signal import Signal
@@ -28,7 +28,38 @@ def _is_origin_null_browser() -> bool:
         return False
 
 
+def _resolve_root_di_scope() -> DIScope | None:
+    scope = _active_di_scope.get(None) or _get_app_di_scope()
+    if scope is None:
+        return None
+    while scope._parent is not None and not scope._parent._disposed:
+        scope = scope._parent
+    if scope._disposed:
+        return None
+    return scope
+
+
+def _is_storage_security_error(err: Exception) -> bool:
+    return "SecurityError" in f"{type(err).__name__}: {err}" or _is_origin_null_browser()
+
+
 def _warn_storage_unavailable(reason: str) -> None:
+    scope = _resolve_root_di_scope()
+    if scope is not None:
+        if scope.inject(_STORAGE_UNAVAILABLE_WARNED_KEY, default=False):
+            return
+        scope.provide(_STORAGE_UNAVAILABLE_WARNED_KEY, True)
+        logging.warning(f"webcompy storage: storage_unavailable ({reason}); falling back to in-memory Signal")
+        return
+    if IS_BROWSER_MAIN:
+        try:
+            win = _browser_window()
+            if getattr(win, "__webcompy_storage_unavailable_warned__", False):
+                return
+            with contextlib.suppress(Exception):
+                win.__webcompy_storage_unavailable_warned__ = True
+        except Exception:
+            pass
     logging.warning(f"webcompy storage: storage_unavailable ({reason}); falling back to in-memory Signal")
 
 
@@ -96,22 +127,29 @@ def _is_missing_js(raw: Any) -> bool:
     return _js_ffi_is_none(raw)
 
 
-def _read_raw_value(storage: Any, area: StorageArea, key: str) -> str | None:
+def _read_raw_value(
+    storage: Any,
+    area: StorageArea,
+    key: str,
+    *,
+    _on_unavailable: Callable[[], None] | None = None,
+) -> str | None:
     if isinstance(storage, StoragePort):
         return storage.get_item(area, key)
     try:
         raw = storage.getItem(key)
     except Exception as err:
-        if "SecurityError" in f"{type(err).__name__}: {err}" or _is_origin_null_browser():
+        if _is_storage_security_error(err):
             _warn_storage_unavailable(str(err))
+            if _on_unavailable is not None:
+                _on_unavailable()
         return None
     if _is_missing(raw):
         return None
     return str(raw)
 
 
-def _read(storage: Any, key: str, default: T | Callable[[], T], *, area: StorageArea = "local") -> T:
-    raw = _read_raw_value(storage, area, key)
+def _decode_raw_value(key: str, raw: str | None, default: T | Callable[[], T]) -> T:
     if raw is None:
         return _resolve_default(default)
     try:
@@ -121,7 +159,18 @@ def _read(storage: Any, key: str, default: T | Callable[[], T], *, area: Storage
         return _resolve_default(default)
 
 
-def _write(storage: Any, key: str, value: Any, *, area: StorageArea = "local") -> None:
+def _read(storage: Any, key: str, default: T | Callable[[], T], *, area: StorageArea = "local") -> T:
+    return _decode_raw_value(key, _read_raw_value(storage, area, key), default)
+
+
+def _write(
+    storage: Any,
+    key: str,
+    value: Any,
+    *,
+    area: StorageArea = "local",
+    _on_unavailable: Callable[[], None] | None = None,
+) -> None:
     try:
         payload = json.dumps(value)
     except (TypeError, ValueError):
@@ -133,8 +182,10 @@ def _write(storage: Any, key: str, value: Any, *, area: StorageArea = "local") -
     try:
         storage.setItem(key, payload)
     except Exception as err:
-        if "SecurityError" in f"{type(err).__name__}: {err}" or _is_origin_null_browser():
+        if _is_storage_security_error(err):
             _warn_storage_unavailable(str(err))
+            if _on_unavailable is not None:
+                _on_unavailable()
             return
         logging.warning(f"webcompy storage: failed to write key {key!r}")
 
@@ -245,13 +296,22 @@ def _make(
         return Signal(_resolve_default(default))
     if isinstance(storage, StoragePort) and (storage.noop or storage.storage_unavailable):
         return Signal(_resolve_default(default))
-    sig: Signal[T] = Signal(_read(storage, key, default, area=area))
+    storage_unavailable = False
+
+    def _mark_unavailable() -> None:
+        nonlocal storage_unavailable
+        storage_unavailable = True
+
+    raw_initial = _read_raw_value(storage, area, key, _on_unavailable=_mark_unavailable)
+    if storage_unavailable or (isinstance(storage, StoragePort) and storage.storage_unavailable):
+        return Signal(_resolve_default(default))
+    sig: Signal[T] = Signal(_decode_raw_value(key, raw_initial, default))
     applying_remote = False
 
     def _write_back(value: Any) -> None:
-        if applying_remote:
+        if applying_remote or storage_unavailable or (isinstance(storage, StoragePort) and storage.storage_unavailable):
             return
-        _write(storage, key, value, area=area)
+        _write(storage, key, value, area=area, _on_unavailable=_mark_unavailable)
 
     sig.on_after_updating(_write_back)
 

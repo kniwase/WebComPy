@@ -188,8 +188,6 @@ async def generate_static_site(app: WebComPyApp | None = None):
                     print(dst)
     finally:
         app._ssg_full_text_resources = None
-        if artifacts.cdn_temp_dir_obj is not None:
-            artifacts.cdn_temp_dir_obj.cleanup()
 
     if build_config.pwa.enabled and not build_config.single_file:
         write_pwa_outputs(build_config, app, artifacts, dist_dir, precache_dir=dist_dir, verbose=True)

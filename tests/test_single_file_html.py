@@ -463,6 +463,89 @@ class TestStorageUnavailableFallback:
 
         assert any("storage_unavailable" in r.message for r in caplog.records)
 
+    def test_composable_direct_browser_deduplicates_warnings_per_di_scope(self, monkeypatch, caplog) -> None:
+        win = SimpleNamespace(origin="null")
+        monkeypatch.setattr(storage_composable_mod, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable_mod, "_browser_window", lambda: win)
+
+        with caplog.at_level(std_logging.WARNING):
+            root1 = DIScope()
+            with root1:
+                use_local_storage("a", 1)
+                use_session_storage("b", 2)
+                child = root1.create_child()
+                with child:
+                    use_local_storage("c", 3)
+
+            warnings_after_first_scope = [r for r in caplog.records if "storage_unavailable" in r.message]
+            assert len(warnings_after_first_scope) == 1
+
+            root2 = DIScope()
+            with root2:
+                use_local_storage("d", 4)
+
+            warnings_after_second_scope = [r for r in caplog.records if "storage_unavailable" in r.message]
+            assert len(warnings_after_second_scope) == 2
+
+    def test_composable_direct_browser_deduplicates_warnings_on_shared_window_without_scope(
+        self, monkeypatch, caplog
+    ) -> None:
+        win = SimpleNamespace(origin="null")
+        monkeypatch.setattr(storage_composable_mod, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable_mod, "_browser_window", lambda: win)
+        monkeypatch.setattr(storage_composable_mod, "_get_app_di_scope", lambda: None)
+
+        with caplog.at_level(std_logging.WARNING):
+            s1 = use_local_storage("a", "one")
+            s2 = use_session_storage("b", "two")
+            s1.value = "updated"
+            assert s1.value == "updated"
+            assert s2.value == "two"
+
+        warnings = [r for r in caplog.records if "storage_unavailable" in r.message]
+        assert len(warnings) == 1
+
+    def test_composable_raw_storage_security_error_latches_and_warns_once(self, monkeypatch, caplog) -> None:
+        class _SecErrStorage:
+            def __init__(self, *, fail_get: bool) -> None:
+                self.fail_get = fail_get
+                self.set_attempts = 0
+
+            def getItem(self, _k: str) -> str | None:
+                if self.fail_get:
+                    raise RuntimeError("SecurityError: read denied")
+                return None
+
+            def setItem(self, _k: str, _v: str) -> None:
+                self.set_attempts += 1
+                raise RuntimeError("SecurityError: write denied")
+
+        win = SimpleNamespace(origin="https://example.com")
+        monkeypatch.setattr(storage_composable_mod, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable_mod, "_browser_window", lambda: win)
+        monkeypatch.setattr(storage_composable_mod, "_js_ffi_is_none", lambda v: v is None)
+
+        with DIScope():
+            read_denied = _SecErrStorage(fail_get=True)
+            monkeypatch.setattr(storage_composable_mod, "_local_storage", lambda: read_denied)
+            with caplog.at_level(std_logging.WARNING):
+                sig1 = use_local_storage("k1", "default")
+                sig1.value = "next1"
+                sig1.value = "next2"
+                assert sig1.value == "next2"
+                assert read_denied.set_attempts == 0
+
+                write_denied = _SecErrStorage(fail_get=False)
+                monkeypatch.setattr(storage_composable_mod, "_session_storage", lambda: write_denied)
+                sig2 = use_session_storage("k2", "init")
+                sig2.value = "v1"
+                sig2.value = "v2"
+                assert sig2.value == "v2"
+                assert write_denied.set_attempts == 1
+
+        warnings = [r for r in caplog.records if "storage_unavailable" in r.message]
+        assert len(warnings) == 1
+
 
 class TestSingleFileGenerateCliWarningsAndOutput:
     def test_generate_single_file_emits_only_index_html_and_warns_on_static_and_resources(

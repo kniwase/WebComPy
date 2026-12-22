@@ -23,6 +23,7 @@ HYDRATION_SIGNAL_DATA_KEY = InjectKey[dict[str, dict[str, Any]]]("webcompy-hydra
 RESOURCE_DATA_KEY = InjectKey[dict[str, str]]("webcompy-resource-data")
 """Key for the cached app-package resource payload transferred from SSR to the hydrated client."""
 _STORAGE_SYNC_REGISTRY_KEY = InjectKey[object]("webcompy-internal-storage-sync-registry")
+_STORAGE_UNAVAILABLE_WARNED_KEY = InjectKey[bool]("webcompy-internal-storage-unavailable-warned")
 _REALTIME_CONNECTION_REGISTRY_KEY = InjectKey[object]("webcompy-internal-realtime-connection-registry")
 _REALTIME_TYPE_REGISTRY_KEY = InjectKey[object]("webcompy-internal-realtime-type-registry")
 _TELEPORT_REGISTRY_KEY = InjectKey[object]("webcompy-internal-teleport-registry")
