@@ -1,0 +1,27 @@
+# Spec Delta
+
+## Purpose
+
+Verification specification for `sse-parser`: each requirement traces exactly one `REQ-SSEPARSE-*` requirement to deterministic, environment-independent pass criteria at tier-2, exercisable with CPython unit tests feeding fixed chunk sequences and exact frame strings, without timing, network, or browser access.
+
+## ADDED Requirements
+
+### Requirement: Incremental SSE parser verification [TEST-SSEPARSE-001]
+- **Traces**: `REQ-SSEPARSE-001`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: contract
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: split-chunk, multiline, named, id-persistence, comment, trailing-partial, and CRLF inputs yield `[("message", "hello", "")]`, `[("message", "a\nb", "")]`, `[("status", "ok", "7")]`, `last_event_id` sequence `["7", "7"]`, one event with `data == "x"`, `[]`, and `[("message", "hi", "")]`, respectively.
+
+#### Scenario: Traced requirement 001 holds
+- **WHEN** `"data: he"` + `"llo\n"` + `"\n"`, `"data: a\ndata: b\n\n"`, `"event: status\nid: 7\ndata: ok\n\n"`, `"id: 7\ndata: a\n\ndata: b\n\n"`, `": keepalive\ndata: x\n\n"`, `"data: partial"`, and `"data: hi\r\n\r\n"` are fed to the parser
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: SSE formatter verification [TEST-SSEPARSE-002]
+- **Traces**: `REQ-SSEPARSE-002`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: contract
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a frame for `event_type="item"`, `data="a\nb"`, `id="3"` parses to `[("item", "a\nb", "3")]`; a frame for default `event_type="message"` with `data="x"` and no id parses to `[("message", "x", "")]` and contains no `event:` or `id:` line.
+
+#### Scenario: Traced requirement 002 holds
+- **WHEN** frames for the listed inputs are produced and fed to the parser
+- **THEN** every stated pass criterion SHALL hold with exact value equality

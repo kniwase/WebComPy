@@ -1,0 +1,67 @@
+# Spec Delta
+
+## Purpose
+
+Verification specification for `typed-response`: each requirement traces exactly one `REQ-TRESP-*` requirement to deterministic, environment-independent pass criteria at tier-1, exercisable in CPython in-process without a browser or network access.
+
+## ADDED Requirements
+
+### Requirement: metadata encoder verification [TEST-TRESP-001]
+
+- **Traces**: `REQ-TRESP-001`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: typed values encode to the stated tagged payload/meta pairs, plain values encode with empty meta, and model values encode through their dump mapping.
+
+#### Scenario: Traced requirement 001 holds
+
+- **WHEN** tagged, pure-JSON, and `model_dump()` values are encoded
+- **THEN** each body and meta pair SHALL equal the stated values exactly
+
+### Requirement: header wire mode verification [TEST-TRESP-002]
+
+- **Traces**: `REQ-TRESP-002`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: contract
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: header mode emits the stated body fields and header meta with no body meta key.
+
+#### Scenario: Traced requirement 002 holds
+
+- **WHEN** array and record payloads are returned in header mode
+- **THEN** each body and parsed header SHALL equal the stated values exactly
+
+### Requirement: body wire mode verification [TEST-TRESP-003]
+
+- **Traces**: `REQ-TRESP-003`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: contract
+- **Pass-Criteria**: Object payload `{"blob": b"hello"}` in body mode SHALL equal `{"blob": "aGVsbG8=", "__webcompy_transfer_meta__": {"/blob": "bytes"}}` exactly and SHALL carry no meta header. Payloads `[1, 2]` and `42` in body mode SHALL raise an error containing `top-level JSON object` and SHALL produce no fallback body.
+
+#### Scenario: Traced requirement 003 holds
+
+- **WHEN** object, array, and scalar payloads are encoded in body mode
+- **THEN** the object body SHALL equal the stated value exactly and the array and scalar cases SHALL raise the stated error
+
+### Requirement: FastAPI contrib verification [TEST-TRESP-004]
+
+- **Traces**: `REQ-TRESP-004`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: Default `TypedJSONResponse({"name": "alice"})` SHALL produce body exactly `{"name": "alice"}` and no `X-WebComPy-Transfer-Meta` header. With Starlette absent, importing the contrib module SHALL raise `ImportError` containing `fastapi`; importing `webcompy_server` and `webcompy_server.contrib` SHALL succeed.
+
+#### Scenario: Traced requirement 004 holds
+
+- **WHEN** a plain payload is returned by default and imports run with Starlette absent
+- **THEN** the body SHALL equal `{"name": "alice"}` with no meta header, the contrib import SHALL raise the stated `ImportError`, and the server package imports SHALL succeed
+
+### Requirement: closed-set decoding verification [TEST-TRESP-005]
+
+- **Traces**: `REQ-TRESP-005`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: contract
+- **Pass-Criteria**: Decoding `{"avatar": "aGVsbG8="}` with `{"/avatar": "bytes"}` SHALL equal `{"avatar": b"hello"}` exactly. Unknown tag `future-type` at `/x` SHALL raise `ValueError` containing `Unknown transfer meta tag` in strict mode and SHALL return `{"x": 1}` unchanged otherwise; a dotted class-name tag SHALL take the same unknown-tag path and SHALL NOT be resolved.
+
+#### Scenario: Traced requirement 005 holds
+
+- **WHEN** a known `bytes` tag, an unknown tag, and a dotted class-name tag are decoded
+- **THEN** the known value SHALL equal `b"hello"` exactly and each unknown tag SHALL follow the stated strict or default outcome
