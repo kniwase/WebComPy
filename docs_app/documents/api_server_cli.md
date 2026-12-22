@@ -69,6 +69,7 @@ def create_asgi_app(
     mode: Literal['prod', 'dev'] = 'prod',
     prebuilt_dir: str | Path | None = None,
     serve_assets: bool = True,
+    single_file: bool = False,
 ) -> _ServingApp
 ```
 
@@ -87,6 +88,7 @@ See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 - `mode`: Serving mode, `"prod"` or `"dev"`.
 - `prebuilt_dir`: Optional directory containing prebuilt artifacts. When provided, `mode="dev"` is rejected, build-time artifact resolution is skipped, and `build_config.static_routes` is not re-evaluated because materialized static routes are served from the prebuilt `public/` directory (use `webcompy_server.create_prebuilt_asgi_app(..., static_routes=...)` when runtime static-route overrides are needed).
 - `serve_assets`: Whether asset and prebuilt static routes should be served by the ASGI application.
+- `single_file`: Whether generated HTML embeds inline JS, CSS, manifest, and Base64 archives for single-file distribution.
 
 **Returns:** A `_ServingApp` wrapping the ASGI app and its serving metadata.
 
@@ -175,6 +177,9 @@ async def generate_html(
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
+    single_file: bool = False,
+    app_package_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
+    worker_script_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
 )
 ```
 
@@ -204,6 +209,9 @@ Generate the full HTML document for the application.
 - `worker_packages`: Optional mapping of worker names to package names emitted inside `#wc-manifest.workers.entries`.
 - `worker_dep_archives`: Optional mapping of worker names to dependency `.zip` archive filenames under `_webcompy-app-package/`.
 - `worker_lockfile_url`: Optional Pyodide lockfile URL forwarded to workers with external packages when `runtime_serving != "local"`.
+- `single_file`: Whether to emit a self-contained single HTML document with inline JS, CSS, manifest, and Base64-encoded archives.
+- `app_package_files`: Mapping of app/framework/worker archive filenames to raw bytes (or `(bytes, media_type)` tuples) embedded as `inline:` Base64 entries when `single_file=True`.
+- `worker_script_files`: Mapping of generated worker script filenames to raw bytes (or `(bytes, media_type)` tuples) embedded as `inline:` Base64 entries when `single_file=True`.
 
 **Returns:** Rendered HTML string for the document.
 
@@ -932,6 +940,7 @@ class WebComPyBuildConfig:
     wasm_serving: Literal['cdn', 'local'] | None = None
     runtime_serving: Literal['cdn', 'local'] | None = None
     standalone: bool = False
+    single_file: bool = False
     wheel_mode: Literal['bundled', 'split'] = 'bundled'
     resource_transfer: Literal['used', 'all-text'] = 'used'
     dist: str = 'dist'
@@ -965,6 +974,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `wasm_serving`: How WASM packages are served, or `None` to resolve from `standalone`.
 - `runtime_serving`: How the PyScript/Pyodide runtime is served, or `None` to resolve from `standalone`.
 - `standalone`: Whether to serve all assets locally.
+- `single_file`: Whether `webcompy generate` emits a self-contained single `index.html` with inline assets.
 - `wheel_mode`: Wheel bundling mode.
 - `resource_transfer`: How resource files are transferred to the browser.
 - `dist`: Output directory for the static site.
@@ -993,6 +1003,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `wasm_serving`: How WASM packages are served.
 - `runtime_serving`: How the PyScript/Pyodide runtime is served.
 - `standalone`: Whether to serve all assets locally.
+- `single_file`: Whether `webcompy generate` emits a self-contained single `index.html` with inline assets.
 - `wheel_mode`: Wheel bundling mode.
 - `resource_transfer`: How resource files are transferred.
 - `dist`: Output directory for the static site.
@@ -1014,6 +1025,18 @@ def resolve_standalone(self)
 ```
 
 Resolve implicit serving modes from the `standalone` flag.
+
+**`validate_single_file`** (method)
+
+```python
+def validate_single_file(self) -> None
+```
+
+Validate `single_file` against mutually exclusive build options.
+
+**Raises:**
+
+- `WebComPyException`: If `single_file` is not a boolean, or if `single_file=True` is combined with `standalone=True`, resolved `wasm_serving="local"`, resolved `runtime_serving="local"`, `pwa.enabled=True`, or a configured `"history"` router.
 
 ### WebComPyServerConfig
 
@@ -6299,6 +6322,7 @@ Implementations provide synchronous read/write/removal for both areas plus cross
 **Attributes:**
 
 - `noop`: `True` on server/no-op ports so callers skip storage reads, writes, and cross-tab subscriptions.
+- `storage_unavailable`: `True` when browser Web Storage is inaccessible (for example under `file://` / `null` origin or blocked by storage policy) and storage operations degrade to in-memory no-ops.
 
 #### Members
 

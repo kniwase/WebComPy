@@ -17,5 +17,5 @@
 
 - [x] 3.1 Add unit tests for config validation (all rejected combinations including configured `"history"` router, routerless `router=None` acceptance, and `start`/`prebuild` warn-and-ignore), `loadAsset("inline:...")`, `file://` `storage_unavailable` fallback, `<script>` vs `<style>` escaping, scoped CSS `@layer` ordering under `single_file=True`, and `static/` warning emission.
 - [x] 3.2 Add an E2E test verifying a single-file HTML output boots cleanly in Chromium (including scoped CSS and a Blob Worker when configured) while confirming `single_file=False` stays Strict CSP compatible.
-- [ ] 3.3 Update `.agents/skills/webcompy-review/SKILL.md`, `openspec/SPEC_INDEX.md`, and `docs_app/llms_preamble.md`.
-- [ ] 3.4 Run `pytest`, `python3 scripts/check-doc-spec-refs.py`, and `python3 scripts/check_llms_docs.py`.
+- [x] 3.3 Update `.agents/skills/webcompy-review/SKILL.md`, `openspec/SPEC_INDEX.md`, and `docs_app/llms_preamble.md`.
+- [x] 3.4 Run `pytest`, `python3 scripts/check-doc-spec-refs.py`, and `python3 scripts/check_llms_docs.py`.

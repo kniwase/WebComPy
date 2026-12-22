@@ -13,7 +13,7 @@ WebComPy exposes its development server, static site generator, scaffolding, dep
 |---|---|---|
 | `python -m webcompy start` | Run the dev, production, or prebuilt ASGI server | `--dev`, `--prebuilt`, `--no-serve-assets`, `--port`, `--config`, serving overrides |
 | `python -m webcompy prebuild` | Materialize deployable prebuilt artifacts and optional Python manifest | `--out`, `--prerender`, `--emit-python`, `--embed-resources`, `--config` |
-| `python -m webcompy generate` | Pre-render routes and assets into a static output directory | `--dist`, `--config`, serving overrides |
+| `python -m webcompy generate` | Pre-render routes and assets into a static output directory | `--dist`, `--single-file`, `--config`, serving overrides |
 | `python -m webcompy init` | Scaffold a starter app package in the current directory | Interactive prompt if files exist |
 | `python -m webcompy lock` | Resolve, export, verify, or install browser dependencies | `--config`, `--export`, `--sync`, `--install` |
 | `python -m webcompy inspect` | Launch servers and inspect or evaluate pages in Chromium | `serve`, `stop`, `screenshot`, `console`, `query`, `click`, `navigate`, `verify`, `pyexec` |
@@ -52,6 +52,7 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 | Flag | Values / type | Description |
 |---|---|---|
 | `--dist` | `str` | Override `WebComPyBuildConfig.dist` output directory path |
+| `--single-file` | flag | Emit a self-contained single `index.html` with inline JS, CSS, manifest, and Base64 archives (requires CDN Pyodide and hash or routerless routing) |
 | `--config` | `str` | Dotted import path to config module |
 | `--serve-all-deps` | flag | Bundle all pure-Python dependencies into the app wheel (default) |
 | `--no-serve-all-deps` | flag | Load CDN-available pure-Python dependencies from Pyodide CDN |
