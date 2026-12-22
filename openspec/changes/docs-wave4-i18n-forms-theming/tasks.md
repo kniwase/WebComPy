@@ -1,8 +1,8 @@
 # Tasks: Wave 4 (Batch 4C): Refresh i18n, Forms, Theme System, and Design Tokens Specs
 
-- [ ] **T1. Verify current behavior in source & tests** (<= 1.5h): Inspect `webcompy/i18n/`, `webcompy/forms/`, `webcompy/ui/theme/`, `webcompy/ui/_styles/`, and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1. Verify current behavior in source & tests** (<= 1.5h): Inspect `webcompy/i18n/`, `webcompy/forms/`, `webcompy/ui/theme/`, `webcompy/ui/_styles/`, and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2a. Remove `skip_specs: true` and refresh `i18n` and `forms` + `-testing` specs** (<= 1.5h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `i18n` (`REQ-I18N-*`) + `i18n-testing` and `forms` (`REQ-FORMS-*`) + `forms-testing` per `openspec/config.yaml`.
+- [x] **T2a. Remove `skip_specs: true` and refresh `i18n` and `forms` + `-testing` specs** (<= 1.5h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `i18n` (`REQ-I18N-*`) + `i18n-testing` and `forms` (`REQ-FORMS-*`) + `forms-testing` per `openspec/config.yaml`.
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T2b. Refresh `theme-system` and `design-tokens` + `-testing` specs and sync deltas** (<= 1.5h): Refresh `theme-system` (`REQ-THEME-*`, stripping 3 leaks and 5 legacy refs) + `theme-system-testing` and `design-tokens` (`REQ-TOKENS-*`) + `design-tokens-testing`, then sync deltas into `openspec/specs/`.
   - Verification: `python3 scripts/audit_specs.py --strict --only i18n i18n-testing forms forms-testing theme-system theme-system-testing design-tokens design-tokens-testing --check-legacy`
