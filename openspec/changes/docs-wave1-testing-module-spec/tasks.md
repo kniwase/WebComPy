@@ -1,8 +1,8 @@
 # Tasks: Wave 1 (Batch 1B): Refresh Public webcompy-testing Spec and Add 1-to-1 testing-module-testing
 
-- [ ] **T1. Verify current behavior in source & tests** (<= 2h): Inspect `packages/webcompy-testing/` modules and existing tests for `testing-module` so every refreshed Requirement and edge case reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+- [x] **T1. Verify current behavior in source & tests** (<= 2h): Inspect `packages/webcompy-testing/` modules and existing tests for `testing-module` so every refreshed Requirement and edge case reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
   - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
-- [ ] **T2. Remove `skip_specs: true` and refresh `testing-module` spec** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml` and refresh `testing-module/spec.md` (`REQ-TESTMOD-*`, `api`/`contract`, <=500-char prose bodies, 0 private symbols/paths, 0 vague words, folding non-normative `## Notes` into `## Purpose` or `design.md`).
+- [x] **T2. Remove `skip_specs: true` and refresh `testing-module` spec** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml` and refresh `testing-module/spec.md` (`REQ-TESTMOD-*`, `api`/`contract`, <=500-char prose bodies, 0 private symbols/paths, 0 vague words, folding non-normative `## Notes` into `## Purpose` or `design.md`).
   - Verification: `npx --no-install openspec validate --changes`
 - [ ] **T3. Author 1-to-1 `testing-module-testing` spec and sync deltas** (<= 1.5h): Create `testing-module-testing/spec.md` (`TEST-TESTMOD-*`) with strict 1-to-1 traceability, `Tier`, `Boundary-Classes`, and deterministic `Pass-Criteria`, then sync deltas into `openspec/specs/`.
   - Verification: `python3 scripts/audit_specs.py --strict --only testing-module testing-module-testing --check-legacy`

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-WebComPy provides a `webcompy.testing` package with reusable test utilities for component rendering tests. In the refactored package structure, `webcompy.testing` is a legacy shim that re-exports from `webcompy_testing`. Developers can import `TestRenderer`, `FakeDOMNode`, fake port implementations, and scope helpers to write unit tests that render components to `VirtualDOMNode` trees, query the structure, dispatch events, and assert on the resulting virtual DOM — without a browser or PyScript runtime. Imports from `webcompy.ports._server._virtual_dom` are replaced by `webcompy_server.ports`, and `webcompy.ports._server._dom` is replaced by `webcompy_server.ports._dom`.
+WebComPy provides a standalone `webcompy_testing` package with reusable test utilities for component, server-rendering, RPC, worker, and realtime tests. Developers import `TestRenderer`, `FakeDOMNode`, fake port implementations, and scope helpers from the canonical package to render components to virtual DOM trees, query the structure, dispatch events, and assert on results without a browser. The legacy core testing subpackage currently exposes no public names and must not be used for testing imports. Fetch-based SSE tests using the fake scheduler must close the connection before draining, because the transport pump runs until close.
 
 ## Requirements
 
