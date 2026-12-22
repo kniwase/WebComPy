@@ -2,7 +2,7 @@
 
 ## Purpose
 
-CPython-only unit tests never exercise the `ENVIRONMENT == "pyscript"` code paths; this capability classifies existing `tests/` modules for PyScript eligibility, re-executes the eligible subset inside the real PyScript harness, and reports CPython-vs-PyScript divergences as a first-class bucketed diff so WebLoop, FFI, encoding, and event-ordering gaps become visible before they reach E2E.
+CPython-only unit tests never exercise the `ENVIRONMENT == "browser-main"` code paths; this capability classifies existing `tests/` modules for Pyodide eligibility, re-executes the eligible subset inside the real Pyodide harness, and reports CPython-vs-Pyodide divergences as a first-class bucketed diff so WebLoop, FFI, encoding, and event-ordering gaps become visible before they reach E2E.
 
 ## Requirements
 

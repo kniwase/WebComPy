@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Environment probes codify PyScript-only contracts (WebLoop ordering, FFI lifecycle, JS interop, UTF-16 DOM behavior, and non-COI `PyWorker` messaging) as a small authoritative battery, and a version-bump sweep executes the same battery (and optionally the dual-run tier) at two PyScript versions to surface behavioral deltas before the pinned PYSCRIPT_VERSION is changed.
+Environment probes codify browser-only contracts (WebLoop ordering, FFI lifecycle, JS interop, UTF-16 DOM behavior, and non-COI worker messaging) as a small authoritative battery, and a version-bump sweep executes the same battery (and optionally the dual-run tier) at two Pyodide versions to surface behavioral deltas before the pinned Pyodide version is changed.
 
 ## Requirements
 

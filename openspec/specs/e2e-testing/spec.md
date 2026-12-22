@@ -2,7 +2,7 @@
 
 ## Purpose
 
-End-to-end browser testing validates that WebComPy applications load and render correctly in a real browser environment, across both serving modes (production server and static site). This ensures that the full pipeline — from wheel packaging to PyScript initialization to component rendering — works correctly for end users, catching integration bugs that unit tests cannot detect.
+End-to-end browser testing validates that WebComPy applications load and render correctly in a real browser environment, across both serving modes (production server and static site). This ensures that the full pipeline — from wheel packaging to Direct Pyodide host-runtime initialization to component rendering — works correctly for end users, catching integration bugs that unit tests cannot detect.
 
 ## Requirements
 

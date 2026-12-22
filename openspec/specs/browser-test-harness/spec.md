@@ -2,7 +2,7 @@
 
 ## Purpose
 
-WebComPy validates browser-runtime behavior at unit granularity inside a real PyScript runtime (main thread, real DOM, real browser ports) — a harness server booting PyScript once per session, an in-page runner executing test functions, and a pytest integration that collects tests/browser/** normally and dispatches each test id to the page, returning JSON results as pytest outcomes.
+WebComPy validates browser-runtime behavior at unit granularity inside a real Direct Pyodide runtime (main thread, real DOM, real browser ports) — a harness server booting the interpreter once per session, an in-page runner executing test functions, and a pytest integration that collects tests/browser/** normally and dispatches each test id to the page, returning JSON results as pytest outcomes.
 
 ## Requirements
 
