@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from importlib import import_module
 from types import ModuleType
 from typing import Any
@@ -37,18 +38,12 @@ def is_js_none(value: Any) -> bool:
     """Return whether ``value`` represents Python ``None``, JS ``null``, or JS ``undefined``."""
     if value is None:
         return True
-    try:
-        pyodide_ffi = import_module("pyodide.ffi")
-    except Exception:
-        pyodide_ffi = None
+    pyodide_ffi = sys.modules.get("pyodide.ffi")
     if pyodide_ffi is not None:
         jsnull = getattr(pyodide_ffi, "jsnull", _MISSING)
         if jsnull is not _MISSING and value is jsnull:
             return True
-    try:
-        js_mod = import_module("js")
-    except Exception:
-        js_mod = None
+    js_mod = sys.modules.get("js")
     if js_mod is not None:
         undef = getattr(js_mod, "undefined", _MISSING)
         if undef is not _MISSING and value is undef:

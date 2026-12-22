@@ -205,6 +205,11 @@ export class WorkerHost implements WorkerHostLike {
     const config = mergeWorkerConfigForHost(manifestEntry?.config, options.config);
     const scriptUrl = options.script_url ?? manifestEntry?.script_url;
     const entrypoint = options.entrypoint ?? manifestEntry?.entrypoint;
+    if (runtime === "pyodide" && role !== "executor" && !scriptUrl && !entrypoint) {
+      throw new Error(
+        `Worker '${options.name}' requires either script_url or entrypoint for Pyodide compute workers`,
+      );
+    }
     const pyodideConfig =
       runtime === "pyodide"
         ? options.pyodide !== undefined

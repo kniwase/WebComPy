@@ -85,7 +85,7 @@ class BrowserCustomElementPort(CustomElementPort):
                 from webcompy.components._libs import WebComPyComponentException
 
                 raise WebComPyComponentException(
-                    f"Custom element '{name}' is already defined with incompatible metadata"
+                    f"Custom element '{name}' is already defined with incompatible metadata: {exc}"
                 ) from exc
             self._defined[name] = definition_key
             return

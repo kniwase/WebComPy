@@ -74,7 +74,11 @@ describe("WorkerHost", () => {
       defaultAliveTimeoutMs: 500,
     });
 
-    const spawnPromise = host.spawn({ name: "calc", entry_url: "/worker.js" });
+    const spawnPromise = host.spawn({
+      name: "calc",
+      entry_url: "/worker.js",
+      script_url: "/workers/calc.py",
+    });
     const expectation = expect(spawnPromise).rejects.toThrow(/alive watchdog timed out/);
     vi.advanceTimersByTime(500);
     await expectation;
@@ -172,7 +176,11 @@ describe("WorkerHost", () => {
       workerFactory: () => failingWorker.worker,
       channelFactory: () => failingChannel.channel,
     });
-    const failPromise = failHost.spawn({ name: "bad", entry_url: "/worker.js" });
+    const failPromise = failHost.spawn({
+      name: "bad",
+      entry_url: "/worker.js",
+      script_url: "/workers/bad.py",
+    });
     failingWorker.emitMessage({ type: "wc_worker_alive" });
     failingChannel.port1.emit({ type: "wc_error", phase: "worker_script_exec", error: "boom" });
     await expect(failPromise).rejects.toThrow(/\[worker_script_exec\] boom/);
@@ -245,6 +253,7 @@ describe("WorkerHost", () => {
     const isoPromise = isoHost.spawn({
       name: "iso",
       entry_url: "/_webcompy-runtime/worker-entry.js",
+      script_url: "/workers/iso.py",
       pyodide: { index_url: "https://cdn.example/pyodide/" },
     });
     isolatedWorker.emitMessage({ type: "wc_worker_alive" });
@@ -268,6 +277,7 @@ describe("WorkerHost", () => {
         entries: {
           cdn: {
             role: "compute",
+            script_url: "/workers/cdn.py",
             config: {
               index_url: "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/",
               lockFileURL: null,
@@ -305,6 +315,7 @@ describe("WorkerHost", () => {
         entries: {
           merged: {
             role: "compute",
+            script_url: "/workers/merged.py",
             config: {
               index_url: "/old/pyodide/",
               lockfile_url: "/old/pyodide-lock.json",
@@ -349,7 +360,7 @@ describe("WorkerHost", () => {
       },
       workersManifest: {
         default_entry_url: "/_webcompy-runtime/worker-entry.js",
-        entries: { clear: { role: "compute" } },
+        entries: { clear: { role: "compute", script_url: "/workers/clear.py" } },
       },
       workerFactory: () => clearedWorker.worker,
       channelFactory: () => clearedChannel.channel,
@@ -365,5 +376,45 @@ describe("WorkerHost", () => {
     });
     clearedChannel.port1.emit({ type: "__webcompy_ready__" });
     await clearPromise;
+  });
+
+  it("rejects pyodide compute workers missing script_url and entrypoint but allows executor", async () => {
+    const workerFactory = vi.fn();
+    const host = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+        entries: {
+          incomplete: { role: "compute" },
+        },
+      },
+      workerFactory,
+      channelFactory: () => createFakeChannel().channel,
+    });
+
+    await expect(host.spawn({ name: "incomplete" })).rejects.toThrow(
+      /Worker 'incomplete' requires either script_url or entrypoint/,
+    );
+    await expect(host.spawn({ name: "unknown" })).rejects.toThrow(
+      /Worker 'unknown' requires either script_url or entrypoint/,
+    );
+    expect(workerFactory).not.toHaveBeenCalled();
+
+    const execWorker = createFakeWorker();
+    const execChannel = createFakeChannel();
+    const execHost = new WorkerHost({
+      defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
+      workersManifest: {
+        default_entry_url: "/_webcompy-runtime/worker-entry.js",
+      },
+      workerFactory: () => execWorker.worker,
+      channelFactory: () => execChannel.channel,
+    });
+    const execPromise = execHost.spawn({ name: "__webcompy_executor__", role: "executor" });
+    execWorker.emitMessage({ type: "wc_worker_alive" });
+    execChannel.port1.emit({ type: "__webcompy_ready__" });
+    const handle = await execPromise;
+    expect(handle.name).toBe("__webcompy_executor__");
+    handle.terminate();
   });
 });

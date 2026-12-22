@@ -543,7 +543,11 @@ class BrowserWorkerPort(WorkerPort):
             entries = workers.get("entries") if isinstance(workers, Mapping) else None
             if isinstance(entries, Mapping):
                 entry = entries.get(worker_name)
-                return isinstance(entry, Mapping) and bool(entry.get("script_url") or entry.get("entrypoint"))
+                return isinstance(entry, Mapping) and bool(
+                    entry.get("script_url")
+                    or entry.get("entrypoint")
+                    or (entry.get("runtime") == "js" and entry.get("entry_url"))
+                )
         return False
 
     async def spawn(self, worker: WorkerDescriptor) -> WorkerConnection:
@@ -567,7 +571,8 @@ class BrowserWorkerPort(WorkerPort):
 
         Raises:
             WebComPyException: If the host runtime worker bridge is missing,
-                configuration is invalid, or spawning fails.
+                configuration is invalid, a compute worker has no resolvable
+                script URL or entrypoint, or spawning fails.
 
         """
         host = getattr(getattr(self._browser, "globalThis", None), "__webcompy_host__", None)
@@ -583,6 +588,8 @@ class BrowserWorkerPort(WorkerPort):
             raise WebComPyException(f"WebWorker {worker.name!r} inherit_config must be a bool")
 
         raw_script = self._resolve_worker_script_url(worker)
+        has_manifest_entry = self._has_manifest_worker_entry(worker.name)
+        raw_entrypoint = str(getattr(worker, "entrypoint", "") or "").strip()
         origin = str(self._browser.window.location.origin).rstrip("/")
         spawn_opts: dict[str, Any] = {
             "name": worker.name,
@@ -592,8 +599,13 @@ class BrowserWorkerPort(WorkerPort):
             spawn_opts["script_url"] = str(
                 self._browser.window.URL.new(raw_script, str(self._browser.window.location.href)).href
             )
-        elif getattr(worker, "entrypoint", "") and not self._has_manifest_worker_entry(worker.name):
-            spawn_opts["entrypoint"] = str(worker.entrypoint)
+        elif raw_entrypoint and not has_manifest_entry:
+            spawn_opts["entrypoint"] = raw_entrypoint
+        elif spawn_opts["role"] != "executor" and not has_manifest_entry:
+            raise WebComPyException(
+                f"WebWorker {worker.name!r} cannot resolve script URL or entrypoint: "
+                'neither #wc-manifest nor <meta name="webcompy-workers"> provides an entry.'
+            )
 
         if inherit_config:
             meta_config = _read_worker_config_meta(self._browser, worker.name)

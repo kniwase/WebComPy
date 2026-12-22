@@ -511,6 +511,45 @@ async def test_browser_worker_port_meta_resolution_errors_name_worker(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("manifest", "workers_meta"),
+    [
+        (None, None),
+        (
+            {
+                "schema_version": 2,
+                "pyodide": {"index_url": "https://example.test/_webcompy-assets/314.0.3/pyodide/"},
+                "workers": {"entries": {}},
+            },
+            None,
+        ),
+        (
+            {
+                "schema_version": 2,
+                "pyodide": {"index_url": "https://example.test/_webcompy-assets/314.0.3/pyodide/"},
+                "workers": {"entries": {"orphan_worker": {"role": "compute"}}},
+            },
+            None,
+        ),
+        (None, json.dumps({"other_worker": "/_webcompy-worker/other.py"})),
+    ],
+)
+async def test_browser_worker_port_fails_fast_when_compute_worker_lacks_script_entrypoint_and_manifest(
+    monkeypatch: pytest.MonkeyPatch,
+    manifest: dict[str, object] | None,
+    workers_meta: str | None,
+) -> None:
+    bw_mod, _proxies, _channels, _handles, spawn_calls = _make_fake_browser(monkeypatch)
+    _install_page_elements(monkeypatch, bw_mod, manifest=manifest, workers_meta=workers_meta)
+    port = bw_mod.BrowserWorkerPort()
+
+    with pytest.raises(WebComPyException, match="orphan_worker"):
+        await port.spawn(_FakeDescriptor(name="orphan_worker", script=None, entrypoint=""))
+
+    assert spawn_calls == []
+
+
+@pytest.mark.asyncio
 async def test_browser_worker_port_merges_meta_and_explicit_config_layers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
