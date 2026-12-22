@@ -220,6 +220,10 @@ class _StorageSyncRegistry:
             window.addEventListener("storage", self._proxy)
             self._attached = True
         except Exception as err:
+            if self._proxy is not None:
+                with contextlib.suppress(Exception):
+                    self._proxy.destroy()
+                self._proxy = None
             _warn_storage_unavailable(str(err))
 
     def _dispatch(self, event: Any) -> None:

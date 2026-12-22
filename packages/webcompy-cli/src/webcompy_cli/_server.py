@@ -133,9 +133,21 @@ def create_asgi_app(
 
     Raises:
         WebComPyException: If ``prebuilt_dir`` is combined with ``mode="dev"``,
-            or if manifest/mount/route validation fails.
+            if ``single_file=True`` is combined with ``prebuilt_dir``,
+            ``mode="dev"``, or incompatible ``build_config``/router options, or
+            if manifest/mount/route validation fails.
 
     """
+    if not isinstance(single_file, bool):
+        raise WebComPyException(f"Invalid single_file: expected bool, got {type(single_file).__name__}")
+    if single_file:
+        if mode == "dev":
+            raise WebComPyException("Cannot use single_file=True with mode='dev'; single_file requires mode='prod'.")
+        if prebuilt_dir is not None:
+            raise WebComPyException(
+                "Cannot use single_file=True with prebuilt_dir; prebuilt artifacts require standard serving."
+            )
+        build_config._validate_single_file_constraints(app=app)
     server_plugins = _resolve_server_plugins(build_config.server.plugins)
     if prebuilt_dir is not None:
         if mode == "dev":

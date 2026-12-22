@@ -14,6 +14,8 @@ from urllib.parse import parse_qsl
 from webcompy.app._config import _LOADING_DEFAULTS, PluginScript
 from webcompy.components._component import Component, _active_app_context, _set_app_instance
 from webcompy.di import inject
+from webcompy.elements._head import _escape_script_text as _escape_js_script
+from webcompy.elements._head import _escape_style_text as _escape_style_content
 from webcompy.elements.typealias import ElementChildren
 from webcompy.elements.types import Element
 from webcompy.elements.types._base import ElementWithChildren
@@ -325,8 +327,6 @@ _LOADING_STAGE_CEILINGS = {
 }
 
 
-_CLOSING_SCRIPT_RE = re.compile(r"</(script)", re.IGNORECASE)
-_CLOSING_STYLE_RE = re.compile(r"</(style)", re.IGNORECASE)
 _INDEX_CSS_IMPORT_RE = re.compile(r'@import\s+url\(\s*(["\'])\./([^"\'?#)]+)\1\s*\)\s*;')
 _INLINE_INDEX_CSS_MARKER = '<style data-webcompy-index-css="__wc_marker__"></style>'
 _PRE_PAINT_JSON_OPEN = '<script type="application/json" id="wc-pre-paint">'
@@ -334,14 +334,6 @@ _PRE_PAINT_JSON_OPEN = '<script type="application/json" id="wc-pre-paint">'
 
 def _escape_json_script(payload: str) -> str:
     return payload.replace("</", "<\\/").replace("<!--", "\\u003c!--")
-
-
-def _escape_js_script(payload: str) -> str:
-    return _CLOSING_SCRIPT_RE.sub(lambda m: f"<\\/{m.group(1)}", payload)
-
-
-def _escape_style_content(payload: str) -> str:
-    return _CLOSING_STYLE_RE.sub(lambda m: f"<\\/{m.group(1)}", payload)
 
 
 def _inline_framework_index_css() -> str:
@@ -364,9 +356,7 @@ def _extract_archive_bytes(
     filename: str,
     files_map: Mapping[str, bytes | tuple[bytes, str]] | None,
 ) -> bytes:
-    if files_map is None:
-        return b""
-    if filename not in files_map:
+    if files_map is None or filename not in files_map:
         raise WebComPyException(f"Missing inline asset bytes for {filename!r}")
     entry = files_map[filename]
     return entry[0] if isinstance(entry, tuple) else entry
@@ -494,11 +484,12 @@ def _render_plugin_script(
     script_body = _escape_js_script(ps.script) if (escape_js and ps.script) else ps.script
     if ps.condition is None:
         return _HtmlElement("script", attrs, script_body)
+    condition = _escape_js_script(ps.condition) if escape_js else ps.condition
     target = "document.head" if (ps.in_head or ps.pre_paint) else "document.body"
     if "src" in attrs:
         js_parts: list[str] = [
             "(function(){",
-            f"  if ({ps.condition}) {{",
+            f"  if ({condition}) {{",
             "    var __wc_s = document.createElement('script');",
         ]
         for key, value in attrs.items():
@@ -513,7 +504,7 @@ def _render_plugin_script(
         return _HtmlElement("script", {})
     js_parts = [
         "(function(){",
-        f"  if ({ps.condition}) {{",
+        f"  if ({condition}) {{",
         f"    {script_body}",
         "  }",
         "})();",

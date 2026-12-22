@@ -94,7 +94,7 @@ See https://webcompy.net/llms.txt for LLM-readable server CLI docs.
 
 **Raises:**
 
-- `WebComPyException`: If `prebuilt_dir` is combined with `mode="dev"`, or if manifest/mount/route validation fails.
+- `WebComPyException`: If `prebuilt_dir` is combined with `mode="dev"`, if `single_file=True` is combined with `prebuilt_dir`, `mode="dev"`, or incompatible `build_config`/router options, or if manifest/mount/route validation fails.
 
 ### create_prebuilt_asgi_app
 

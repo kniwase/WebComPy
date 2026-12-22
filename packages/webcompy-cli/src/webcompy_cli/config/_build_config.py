@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import Literal
+from typing import Any, Literal
 
 from webcompy_cli.config._pwa_config import PWAConfig
 from webcompy_cli.config._server_config import LockfileSyncConfig, WebComPyServerConfig
@@ -234,6 +234,9 @@ class WebComPyBuildConfig:
             raise WebComPyException(f"Invalid single_file: expected bool, got {type(self.single_file).__name__}")
         if not self.single_file:
             return
+        self._validate_single_file_constraints()
+
+    def _validate_single_file_constraints(self, *, app: Any | None = None) -> None:
         from webcompy.exception import WebComPyException
 
         if self.standalone:
@@ -255,10 +258,11 @@ class WebComPyBuildConfig:
                 "Cannot enable single_file=True with pwa.enabled=True: "
                 "PWA manifest and service worker files are incompatible with single-file HTML output."
             )
+        target_app = self.app if app is None else app
         if (
-            self.app is not None
-            and getattr(self.app, "router", None) is not None
-            and getattr(self.app, "router_mode", None) != "hash"
+            target_app is not None
+            and getattr(target_app, "router", None) is not None
+            and getattr(target_app, "router_mode", None) != "hash"
         ):
             raise WebComPyException(
                 "Cannot enable single_file=True with router_mode='history': "

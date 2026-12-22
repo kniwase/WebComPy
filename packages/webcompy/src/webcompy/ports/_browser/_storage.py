@@ -134,6 +134,10 @@ class BrowserStoragePort(StoragePort):
             self._browser.window.addEventListener("storage", self._proxy)
             self._attached = True
         except Exception as err:
+            if self._proxy is not None:
+                with contextlib.suppress(Exception):
+                    self._proxy.destroy()
+                self._proxy = None
             self._mark_storage_unavailable(str(err))
 
     def _detach_if_empty(self) -> None:

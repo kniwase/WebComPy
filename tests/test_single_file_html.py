@@ -17,6 +17,7 @@ import webcompy.ports._browser._storage as browser_storage_mod
 import webcompy.storage._composable as storage_composable_mod
 from webcompy import use_local_storage, use_session_storage
 from webcompy.app import WebComPyApp, WebComPyAppConfig
+from webcompy.app._config import PluginScript
 from webcompy.app.styles import PrePaintStyle, pre_paint_vars, use_pre_paint_style
 from webcompy.components._generator import define_component
 from webcompy.di._scope import DIScope
@@ -29,7 +30,7 @@ from webcompy.ui._styles import get_styles_files
 from webcompy_cli._argparser import get_params
 from webcompy_cli._generate import generate_static_site
 from webcompy_cli._prebuild import prebuild_app
-from webcompy_cli._server import _apply_cli_overrides, run_server
+from webcompy_cli._server import _apply_cli_overrides, create_asgi_app, run_server
 from webcompy_cli.config import PWAConfig, WebComPyBuildConfig
 from webcompy_server._html import (
     PYODIDE_CDN_BASE_URL,
@@ -184,6 +185,27 @@ class TestSingleFileConfigValidation:
         assert "single_file=True" in err
         assert "webcompy generate" in err
         assert (out_dir / "public" / "_webcompy-runtime").is_dir()
+
+    def test_create_asgi_app_rejects_invalid_single_file_combinations(self, tmp_path: Path) -> None:
+        router = Router({"path": "/", "component": SimpleRoot}, mode="hash")
+        app = WebComPyApp(root_component=SimpleRoot, router=router)
+        cfg = WebComPyBuildConfig(app_module=_make_module(app))
+        with pytest.raises(WebComPyException, match="single_file=True with prebuilt_dir"):
+            create_asgi_app(app, cfg, prebuilt_dir=tmp_path, single_file=True)
+        with pytest.raises(WebComPyException, match="single_file=True with mode='dev'"):
+            create_asgi_app(app, cfg, mode="dev", single_file=True)
+
+        local_cfg = WebComPyBuildConfig(app_module=_make_module(app), wasm_serving="local")
+        with pytest.raises(WebComPyException, match="wasm_serving='local'"):
+            create_asgi_app(app, local_cfg, single_file=True)
+
+        history_app = WebComPyApp(
+            root_component=SimpleRoot,
+            router=Router({"path": "/", "component": SimpleRoot}, mode="history"),
+        )
+        history_cfg = WebComPyBuildConfig(app_module=_make_module(None))
+        with pytest.raises(WebComPyException, match="router_mode='history'"):
+            create_asgi_app(history_app, history_cfg, single_file=True)
 
 
 class TestSingleFileHtmlEmissionAndEscaping:
@@ -340,7 +362,13 @@ class TestSingleFileHtmlEmissionAndEscaping:
         )
         app = create_test_app(
             root_component=ClosingStyleComp,
-            config=WebComPyAppConfig(),
+            scripts=[
+                PluginScript(
+                    attrs={},
+                    script="console.log('ok');",
+                    condition="window.x && '</script>'",
+                )
+            ],
         )
         app.append_style(bad_spec)
         app.append_script({}, 'const x = a </regex/; const tag = "</SCRIPT>";')
@@ -351,11 +379,50 @@ class TestSingleFileHtmlEmissionAndEscaping:
             prerender=True,
             wheel_filename="demo_pkg.zip",
             single_file=True,
+            app_package_files={"demo_pkg.zip": b"PK\x03\x04"},
         )
         assert "a </regex/" in html_str
         assert "<\\/SCRIPT>" in html_str
+        assert "window.x && '<\\/script>'" in html_str
         assert "<\\/STYLE>" in html_str
         assert "<\\/style>" in html_str
+
+    def test_single_file_raises_when_inline_archive_or_worker_bytes_missing(self) -> None:
+        app = create_test_app(root_component=SimpleRoot)
+        with pytest.raises(WebComPyException, match="Missing inline asset bytes"):
+            render_app_html(
+                app,
+                app_package_name="demo_pkg",
+                dev_mode=False,
+                prerender=False,
+                wheel_filename="demo_pkg.zip",
+                single_file=True,
+                app_package_files=None,
+            )
+
+        with pytest.raises(WebComPyException, match="Missing inline asset bytes"):
+            render_app_html(
+                app,
+                app_package_name="demo_pkg",
+                dev_mode=False,
+                prerender=False,
+                wheel_filename="demo_pkg.zip",
+                single_file=True,
+                app_package_files={"other.zip": b"PK\x03\x04"},
+            )
+
+        with pytest.raises(WebComPyException, match="Missing inline asset bytes"):
+            render_app_html(
+                app,
+                app_package_name="demo_pkg",
+                dev_mode=False,
+                prerender=False,
+                wheel_filename="demo_pkg.zip",
+                worker_scripts={"calc": "calc-abc.py"},
+                single_file=True,
+                app_package_files={"demo_pkg.zip": b"PK\x03\x04"},
+                worker_script_files=None,
+            )
 
 
 class TestStorageUnavailableFallback:
@@ -448,6 +515,43 @@ class TestStorageUnavailableFallback:
             assert port.storage_unavailable is True
             port.set_item("local", "k", "v")
             port.remove_item("session", "k")
+
+        assert any("storage_unavailable" in r.message for r in caplog.records)
+
+    def test_browser_storage_port_destroys_proxy_when_add_event_listener_fails(self, monkeypatch, caplog) -> None:
+        destroyed = []
+
+        class _FakeProxy:
+            def __init__(self, fn: Any) -> None:
+                self.fn = fn
+
+            def destroy(self) -> None:
+                destroyed.append(True)
+
+        class _FailingListenerWindow:
+            origin = "https://example.com"
+
+            def addEventListener(self, *_a: Any) -> None:
+                raise RuntimeError("SecurityError: storage listener blocked")
+
+            def removeEventListener(self, *_a: Any) -> None:
+                pass
+
+        monkeypatch.setattr(browser_storage_mod, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(browser_storage_mod, "_raw_browser", SimpleNamespace(window=_FailingListenerWindow()))
+        monkeypatch.setattr(browser_storage_mod, "is_js_none", lambda v: v is None)
+        monkeypatch.setattr(
+            browser_storage_mod, "import_module", lambda _name: SimpleNamespace(create_proxy=_FakeProxy)
+        )
+
+        with caplog.at_level(std_logging.WARNING):
+            port = BrowserStoragePort()
+            unsub = port.subscribe_storage("k", lambda _v: None)
+            assert port.storage_unavailable is True
+            assert port._attached is False
+            assert port._proxy is None
+            assert destroyed == [True]
+            unsub()
 
         assert any("storage_unavailable" in r.message for r in caplog.records)
 
@@ -545,6 +649,35 @@ class TestStorageUnavailableFallback:
 
         warnings = [r for r in caplog.records if "storage_unavailable" in r.message]
         assert len(warnings) == 1
+
+    def test_storage_sync_registry_destroys_proxy_when_add_event_listener_fails(self, monkeypatch, caplog) -> None:
+        destroyed: list[bool] = []
+
+        class _FakeProxy:
+            def __init__(self, fn: Any) -> None:
+                self.fn = fn
+
+            def destroy(self) -> None:
+                destroyed.append(True)
+
+        class _FailingListenerWindow:
+            origin = "https://example.com"
+
+            def addEventListener(self, *_a: Any) -> None:
+                raise RuntimeError("SecurityError: storage listener blocked")
+
+        monkeypatch.setattr(storage_composable_mod, "IS_BROWSER_MAIN", True)
+        monkeypatch.setattr(storage_composable_mod, "_browser_window", lambda: _FailingListenerWindow())
+        monkeypatch.setattr(storage_composable_mod, "_create_event_proxy", _FakeProxy)
+
+        registry = storage_composable_mod._StorageSyncRegistry()
+        with DIScope(), caplog.at_level(std_logging.WARNING):
+            registry.subscribe("k", lambda _v: None)
+
+        assert registry._attached is False
+        assert registry._proxy is None
+        assert destroyed == [True]
+        assert any("storage_unavailable" in r.message for r in caplog.records)
 
 
 class TestSingleFileGenerateCliWarningsAndOutput:
