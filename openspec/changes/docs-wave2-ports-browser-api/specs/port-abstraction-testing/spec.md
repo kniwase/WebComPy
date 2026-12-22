@@ -35,7 +35,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 - **Traces**: `REQ-PORT-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: virtual elements serialize with escaped text and unclosed void elements, selectors resolve or return `None` or raise `ValueError` for `div:hover`, fetch uses `httpx`, history stores `initial_path`, and macro tasks run synchronously.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: virtual elements serialize with escaped text and unclosed void elements, selectors resolve or return `None` or raise `ValueError` for `div:hover`, fetch uses `httpx`, history stores `initial_path`, and server host macro tasks run synchronously.
 
 #### Scenario: Traced requirement 003 holds
 

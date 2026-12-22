@@ -49,7 +49,7 @@ The system SHALL provide Direct Pyodide browser implementations for the core por
 
 - **Boundary**: `contract`
 
-Server ports SHALL match browser port signatures and return types. `ServerDOMPort` SHALL build `VirtualDOMNode` trees, resolve `query_selector` against its attached document, return `None` from `get_element_by_id`, make `set_title` a no-op, and run `schedule_macro_task` callbacks synchronously before returning.
+Server ports SHALL match browser port signatures and return types. `ServerDOMPort` SHALL build `VirtualDOMNode` trees, resolve `query_selector` against its attached document, return `None` from `get_element_by_id`, and make `set_title` a no-op. The server host port SHALL execute macro-task callbacks synchronously.
 
 #### Scenario: [Contract] ServerDOMPort creates elements for virtual tree
 

@@ -71,7 +71,7 @@ Verification specification for `browser-api`: each requirement traces exactly on
 - **Traces**: `REQ-BAPI-006`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `schedule_macro_task` defers via `setTimeout` delay `0`; a window listener fires and cleanup removes it; `create_js_global_getter` resolves present globals and `None`/`default` for missing ones, wrapper always invoked. On the server all three are no-ops/inert and `DOMPort` lacks `schedule_macro_task`.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `schedule_macro_task` defers via `setTimeout` delay `0`; a window listener fires and cleanup removes it; `create_js_global_getter` resolves present globals and `None`/`default` for missing ones, wrapper always invoked. On the server macro tasks execute synchronously, listener cleanup is a no-op, getters are inert, and `DOMPort` lacks `schedule_macro_task`.
 
 #### Scenario: Traced requirement 006 holds
 

@@ -98,13 +98,13 @@ The signal effect system SHALL schedule deferred effect flushes through `inject(
 
 - **Boundary**: `contract`
 
-`HostPort` SHALL provide `schedule_macro_task`, `create_js_global_getter`, and `add_window_event_listener` for window-level operations, separate from `DOMPort` document-level operations. Server implementations SHALL degrade each method to a no-op or inert getter.
+`HostPort` SHALL provide `schedule_macro_task`, `create_js_global_getter`, and `add_window_event_listener` for window-level operations, separate from `DOMPort` document-level operations. On the server, macro-task callbacks SHALL execute synchronously, window listener registration SHALL return a no-op cleanup, and global getters SHALL remain inert.
 
 #### Scenario: [Contract] schedule_macro_task deferred via HostPort
 
 - **WHEN** framework code calls `host_port.schedule_macro_task(callback)`
 - **THEN** in the browser the callback SHALL be deferred via `window.setTimeout(callback, 0)`
-- **AND** on the server the call SHALL be a no-op
+- **AND** on the server the callback SHALL execute synchronously before the call returns
 
 #### Scenario: [Contract] add_window_event_listener registers window listeners
 
