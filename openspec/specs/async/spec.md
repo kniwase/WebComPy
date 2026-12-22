@@ -10,58 +10,60 @@ WebComPy provides `use_async_result` for structured reactive async state with lo
 
 ## Requirements
 
-### Requirement: Async operations shall integrate with the reactive system
-Developers SHALL be able to create a reactive async state container that starts unresolved and automatically updates when an async operation completes, triggering UI updates like any other reactive change. The `AsyncResult` class provides a structured state machine (`AsyncState.PENDING`, `LOADING`, `SUCCESS`, `ERROR`) with typed predicates for declarative UI rendering. The `use_async_result` composable integrates `AsyncResult` with the component lifecycle for automatic execution and cleanup.
+### Requirement: Async operations shall integrate with the reactive system [REQ-ASYNC-001]
 
-#### Scenario: Loading data from an API on component mount with use_async_result
-- **WHEN** a developer calls `use_async_result(fetch_func)` inside a component setup
-- **THEN** `result.state` SHALL initially be `AsyncState.PENDING`
-- **AND** after rendering, `result.state` SHALL transition to `AsyncState.LOADING`
-- **WHEN** the async function resolves successfully
-- **THEN** `result.data.value` SHALL contain the result
-- **AND** `result.state.value` SHALL be `AsyncState.SUCCESS`
-- **AND** `result.is_success.value` SHALL be `True`
-- **AND** the UI SHALL update automatically
+- **Boundary**: `api`
 
-#### Scenario: Handling an async operation failure with structured error state
-- **WHEN** the async function raises an exception
-- **THEN** `result.state.value` SHALL be `AsyncState.ERROR`
-- **AND** `result.is_error.value` SHALL be `True`
-- **AND** `result.error.value` SHALL contain the exception
-- **AND** `result.data.value` SHALL retain the last successful value (SWR pattern) or be the `default` value if no prior success
+Developers SHALL be able to create reactive async state that starts pending and updates automatically when an operation completes. The async result container SHALL expose pending, loading, success, and error state signals with boolean computed predicates, and the composable SHALL bind execution and cleanup to the component lifecycle.
 
-#### Scenario: Distinguishing async states with AsyncResult predicates
-- **WHEN** a developer checks `result.is_pending`, `result.is_loading`, `result.is_success`, or `result.is_error`
-- **THEN** each SHALL be a `Computed[bool]` reflecting the current `AsyncResult.state`
-- **AND** they SHALL be suitable for use as `switch()` case conditions
-- **AND** `result.is_loading` and `result.is_success` SHALL be mutually exclusive after the first execution
+#### Scenario: [API] Loading data on mount
 
-### Requirement: HTTP requests shall be made from the browser
-`HttpClient` SHALL provide methods for all common HTTP verbs (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS) that work in the browser environment using the Fetch API.
+- **WHEN** a developer calls the async-result composable with a fetch function inside component setup
+- **THEN** the state SHALL start pending, transition to loading after rendering, and on success expose the result value with success state and predicate true
 
-#### Scenario: Fetching JSON data
-- **WHEN** a developer calls `await HttpClient.get(url)`
-- **THEN** a `Response` object SHALL be returned with `text`, `headers`, `status_code`, and `ok` properties
-- **AND** calling `response.json()` SHALL parse the response body as JSON
+#### Scenario: [API] Failure retains last successful value
 
-#### Scenario: Posting form data
-- **WHEN** a developer calls `await HttpClient.post(url, form_data={"field": "value"})`
-- **THEN** a `FormData` object SHALL be constructed in the browser
-- **AND** the POST request SHALL be sent with the form data
+- **WHEN** the operation raises after a prior success
+- **THEN** the state SHALL be error, the error signal SHALL hold the exception, and the data signal SHALL retain the last successful value or its default
 
-#### Scenario: Making a request outside the browser
-- **WHEN** `HttpClient.request()` is called on the server (where `browser` is `None`)
-- **THEN** `WebComPyHttpClientException` SHALL be raised
+#### Scenario: [API] Predicates mirror state
 
-### Requirement: HTTP responses shall provide convenient accessors
-`HttpClient` requests SHALL return a `Response` object with properties for common response data and methods for error handling.
+- **WHEN** a developer reads the pending, loading, success, and error predicates
+- **THEN** each SHALL be a computed boolean reflecting the current state and suitable as a switch condition
 
-#### Scenario: Accessing response metadata
+### Requirement: HTTP requests shall be made from the browser [REQ-ASYNC-002]
+
+- **Boundary**: `contract`
+
+The HTTP client SHALL provide methods for the common HTTP verbs in the browser environment through the fetch port. Requests dispatched outside a live browser client SHALL raise the HTTP client exception type.
+
+#### Scenario: [Contract] Fetching JSON data
+
+- **WHEN** a developer awaits a client GET request
+- **THEN** a response object SHALL be returned exposing text, headers, status code, and ok flag, with parsed JSON available from the body
+
+#### Scenario: [Contract] Posting form data
+
+- **WHEN** a developer posts form fields through the client
+- **THEN** a form-data body SHALL be constructed in the browser and sent with the request
+
+#### Scenario: [Contract] Server dispatch is rejected
+
+- **WHEN** a client request is dispatched on the server without a browser
+- **THEN** the HTTP client exception type SHALL be raised
+
+### Requirement: HTTP responses shall provide convenient accessors [REQ-ASYNC-003]
+
+- **Boundary**: `api`
+
+HTTP client requests SHALL return a response object exposing status code, ok flag, and headers, with a raise-for-status operation that fails on non-success status codes.
+
+#### Scenario: [API] Response metadata is exposed
+
 - **WHEN** a response is received
-- **THEN** `response.status_code` SHALL contain the HTTP status code
-- **AND** `response.ok` SHALL be `True` for 2xx status codes
-- **AND** `response.headers` SHALL contain the response headers as a dict
+- **THEN** its status code, ok flag, and headers SHALL reflect the actual response
 
-#### Scenario: Handling error responses
-- **WHEN** `response.raise_for_status()` is called on a response with a non-2xx status code
-- **THEN** `WebComPyHttpClientException` SHALL be raised
+#### Scenario: [API] Error responses raise
+
+- **WHEN** raise-for-status is called on a non-success response
+- **THEN** the HTTP client exception type SHALL be raised

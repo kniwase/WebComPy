@@ -6,73 +6,111 @@ Defines the TypeScript runtime foundation that bootstraps Pyodide directly, appl
 
 ## Requirements
 
-### Requirement: Three-pass single-file runtime bundle build
-`runtime/scripts/build.mjs` SHALL invoke Vite's Node API `build()` sequentially once per entry point with `inlineDynamicImports: true`, producing `pre-paint.js` as an IIFE bundle and `main.js` and `worker-entry.js` as self-contained single-file ESM bundles with zero shared chunks and excluding `.js.map` from production wheels.
+### Requirement: Three-pass single-file runtime bundle build [REQ-TSRT-001]
 
-#### Scenario: Building runtime assets produces three standalone bundles and manifest
-- **WHEN** `node runtime/scripts/build.mjs` is executed
-- **THEN** `packages/webcompy-server/src/webcompy_server/_runtime/` contains `pre-paint.js`, `main.js`, `worker-entry.js`, and `manifest.json` mapping each logical filename to its content-hashed serving filename (`<name>.<hash>.js`), with no extra chunk files emitted
+- **Boundary**: `contract`
 
-### Requirement: Immutable hashed static runtime serving route
-`webcompy-server` and `webcompy-cli` (`_output.py`, `_asgi.py`, `_server.py`) SHALL resolve hashed filenames from `_runtime/manifest.json` and serve them at `${base_url}_webcompy-runtime/<name>.<hash>.js` with `Cache-Control: public, max-age=31536000, immutable` without bundling JS into `packages/webcompy`.
+The runtime workspace build command (`npm -w runtime run build`) SHALL build the `pre-paint`, `main`, and `worker-entry` entries sequentially, each as one self-contained bundle (IIFE for `pre-paint`; ESM for `main` and `worker-entry`) with zero shared chunks and no source-map files, and SHALL emit a SHA-256 manifest mapping each logical bundle name to its `<name>.<hash>.js` serving name.
 
-#### Scenario: Serving hashed runtime assets with immutable caching
-- **WHEN** a client requests `${base_url}_webcompy-runtime/main.<hash>.js` from dev, prod, or prebuilt ASGI serving (or reads SSG output)
-- **THEN** the matching `_runtime/main.js` content is served with `Cache-Control: public, max-age=31536000, immutable`
+#### Scenario: [Contract] Building runtime assets produces three standalone bundles and manifest
 
-### Requirement: Parallel asset loader abstraction for archives and VFS files
-`pyodide-loader.ts` SHALL provide a `loadAsset(source) -> Promise<ArrayBuffer>` abstraction for application, framework, and worker dependency zip archives and single VFS files, fetched in parallel with `loadPyodide()` and unpacked via `unpackArchive()` or `FS.writeFile()`, invoking `micropip` only for packages unresolved by `loadPackage()`.
+- **WHEN** `npm -w runtime run build` is executed
+- **THEN** exactly three standalone bundles (`pre-paint`, `main`, `worker-entry`) are emitted with a SHA-256 manifest mapping each logical name to `<name>.<hash>.js`, no extra chunk files, and no source-map files
 
-#### Scenario: Parallel archive fetch and conditional micropip loading
-- **WHEN** `main.ts` boots an application whose `#wc-manifest` declares archive files and Pyodide lockfile packages
-- **THEN** `loadAsset()` fetches archives concurrently with `loadPyodide()`, unpacks them into the Emscripten FS, and skips loading `micropip` when `loadPackage()` resolves all declared packages
+### Requirement: Immutable hashed static runtime serving route [REQ-TSRT-002]
 
-### Requirement: Pre-paint manifest application
-`pre-paint.js` SHALL parse `<script type="application/json" id="wc-pre-paint">` entries matching the `{i: number, k: string, s: "cookie" | "local_storage" | "session_storage", ci: boolean, v: [string, string][]}[]` schema and apply matching variant CSS to `<style data-webcompy-dynamic="{i}">.textContent` synchronously before first paint.
+- **Boundary**: `contract`
 
-#### Scenario: Stored preference applied before first paint
+Hashed runtime bundles SHALL be served under `${base_url}_webcompy-runtime/<entry>.<hash>.js` resolved through the SHA-256 manifest with `Cache-Control: public, max-age=31536000, immutable` from dev, production, prebuilt, and static-generation serving, without embedding runtime bundles in the core package.
+
+#### Scenario: [Contract] Serving hashed runtime assets with immutable caching
+
+- **WHEN** a client requests `${base_url}_webcompy-runtime/main.<hash>.js` from dev, production, or prebuilt serving, or reads the same hashed file from static-generation output
+- **THEN** the logical `main` bundle bytes SHALL be served with `Cache-Control: public, max-age=31536000, immutable`
+
+### Requirement: Parallel asset loader abstraction for archives and VFS files [REQ-TSRT-003]
+
+- **Boundary**: `contract`
+
+An asset loader SHALL resolve every file declared in the `#wc-manifest` Pyodide configuration to bytes concurrently with Pyodide loading, unpack zip and wheel archives into the virtual filesystem, write other files directly, and invoke `micropip` only for packages that `loadPackage()` does not resolve.
+
+#### Scenario: [Contract] Parallel archive fetch and conditional micropip loading
+
+- **WHEN** an application boots whose `#wc-manifest` declares archive files and lockfile packages
+- **THEN** the asset loader fetches archives concurrently with Pyodide loading, unpacks them into the virtual filesystem, and `micropip` is not loaded when `loadPackage()` resolves every declared package
+
+### Requirement: Pre-paint manifest application [REQ-TSRT-004]
+
+- **Boundary**: `end-user`
+
+The pre-paint bundle SHALL parse `#wc-pre-paint` entries matching `{i: number, k: string, s: "cookie" | "local_storage" | "session_storage", ci: boolean, v: [string, string][]}` and SHALL synchronously set each matching `style[data-webcompy-dynamic="{i}"]` text to the selected variant CSS before first paint.
+
+#### Scenario: [EndUser] Stored preference applied before first paint
+
 - **WHEN** the page loads with a valid `#wc-pre-paint` manifest and a matching persisted cookie or storage value
-- **THEN** `pre-paint.js` updates `<style data-webcompy-dynamic="{i}">.textContent` synchronously without waiting for Pyodide or ESM module execution
+- **THEN** the pre-paint bundle updates the matching `style[data-webcompy-dynamic="{i}"]` text synchronously, without waiting for Pyodide or module execution
 
-### Requirement: Eval-free custom element host bridge
-`main.js` SHALL expose `defineCustomElement(name, observedAttrs, definitionKey, callback?)` on `globalThis.__webcompy_host__`, attaching static `webcompyDefinitionKey = definitionKey` to the generated `HTMLElement` subclass and dispatching `connectedCallback`, `disconnectedCallback`, and `attributeChangedCallback` using integer codes `1`, `2`, and `3` (preferring `this.__webcompyBinding.notify(...)` when present, falling back to `callback` otherwise).
+### Requirement: Eval-free custom element host bridge [REQ-TSRT-005]
 
-#### Scenario: Idempotent registration and conflict detection
-- **WHEN** `defineCustomElement` is called for a tag name already registered in `customElements`
-- **THEN** it returns the existing constructor if `existing.webcompyDefinitionKey === definitionKey`, and throws an error if `existing.webcompyDefinitionKey` does not match `definitionKey`
+- **Boundary**: `contract`
 
-#### Scenario: Lifecycle callbacks dispatch integer codes
-- **WHEN** a bridged custom element is connected, has an observed attribute changed, and is disconnected
-- **THEN** the lifecycle dispatcher is invoked with code `1` on connect, code `3` with `(attrName, oldValue, newValue)` on attribute change, and code `2` on disconnect
+`globalThis.__webcompy_host__` SHALL expose `defineCustomElement(name, observedAttrs, definitionKey, callback?)`, attaching static `webcompyDefinitionKey` to each generated element class; same-key re-registration SHALL return the existing constructor, conflicting keys SHALL throw, and lifecycle dispatch SHALL prefer the element binding `notify` and fall back to `callback`.
 
-### Requirement: Worker host entry module and Phase B runtime extension hook
-`worker-entry.js` SHALL initialize Pyodide inside a Dedicated Web Worker, expose `globalThis.__webcompy_worker_host__`, and support Watchdog error reporting (`wc_worker_alive` / `wc_error`). `workerHost.spawn()` SHALL interpret `WcManifestV2.workers` entries supporting `runtime: "pyodide" | "js"` over the shared `controlPort` (`__webcompy_ready__`, `wc_rpc`, `wc_peer_*`) protocol.
+#### Scenario: [Contract] Idempotent registration and conflict detection
 
-#### Scenario: Worker bootstraps direct Pyodide runtime
-- **WHEN** a Web Worker is instantiated with `worker-entry.js` and receives a valid `wc_worker_boot` payload with transferred `controlPort`
-- **THEN** Pyodide initializes inside the worker, sets `globalThis.__webcompy_worker_host__`, and executes the target worker module
+- **WHEN** `defineCustomElement` is called for a tag name already registered
+- **THEN** it returns the existing constructor when its static `webcompyDefinitionKey` equals the given `definitionKey`, and throws when the keys differ
 
-#### Scenario: Phase B non-Pyodide JS worker uses the same controlPort contract
-- **WHEN** a `WcManifestV2.workers` entry declares `runtime: "js"` with a dedicated `entry_url`
-- **THEN** `workerHost.spawn()` launches that module worker and bridges `controlPort` messages (`__webcompy_ready__`, `wc_rpc`, `wc_peer_*`) identically to Pyodide workers
+#### Scenario: [Contract] Lifecycle callbacks dispatch integer codes
 
-### Requirement: Direct Pyodide HTML boot contract and ordered head emission
-`webcompy_server/_html.py` SHALL emit `<head>` entries in order: `<style data-webcompy-dynamic="...">`, `#wc-pre-paint`, synchronous `pre-paint.<hash>.js` (no `defer`/`async`/`type="module"`), and stylesheets plus `modulepreload` for `main.<hash>.js`, paired with `#wc-manifest` and `"runtime_ready"`. Standard HTML SHALL comply with Strict CSP (`script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'`).
+- **WHEN** a bridged element connects, an observed attribute changes, and the element disconnects
+- **THEN** dispatch receives code `1` on connect, code `3` with `(attrName, oldValue, newValue)` on attribute change, and code `2` on disconnect
 
-#### Scenario: Rendered page boots directly into Pyodide under Strict CSP
-- **WHEN** an application HTML document is generated and served with `Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'`
-- **THEN** `<head>` follows the required order, contains zero PyScript tags or executable inline `<script>` blocks, boots and hydrates cleanly with FOUC prevention and worker execution, and records `"runtime_ready"`
+### Requirement: Worker host entry module and Phase B runtime extension hook [REQ-TSRT-006]
 
-### Requirement: Worker isolated dependency sys.path injection
-`worker-entry.ts` SHALL check for `./_wc_worker_deps` during Python initialization and prepend it to `sys.path` before importing the worker entry module.
+- **Boundary**: `contract`
 
-#### Scenario: Worker imports isolated wheel dependency
-- **WHEN** a worker bundle includes packages unpacked into `./_wc_worker_deps`
-- **THEN** `worker-entry.js` prepends `./_wc_worker_deps` to `sys.path` and the worker imports those packages successfully
+The worker entry bundle SHALL initialize Pyodide inside a Dedicated Web Worker, expose `globalThis.__webcompy_worker_host__`, and report watchdog failures with `wc_worker_alive` and `wc_error`; worker spawning SHALL support manifest entries declaring `runtime: "pyodide" | "js"` over one shared `controlPort`.
 
-### Requirement: Plain PyScript standalone fallback and Cold TTI ship gate
-Pure-Python `packages/webcompy` SHALL remain runnable on plain `<script type="py">` pages for main-thread `import webcompy` and `app.run()` (falling back when `globalThis.__webcompy_host__` is absent; `WorkerPoolExecutor` requires an explicit user script outside `webcompy_server`). Direct-Pyodide `docs_app` home Cold TTI SHALL improve by at least 15% over the PyScript baseline without SPA transition regressions.
+#### Scenario: [Contract] Worker bootstraps direct Pyodide runtime
 
-#### Scenario: Plain PyScript page smoke test succeeds
+- **WHEN** a Web Worker runs the worker entry bundle and receives a valid `wc_worker_boot` payload with a transferred `controlPort`
+- **THEN** Pyodide initializes inside the worker, `globalThis.__webcompy_worker_host__` is set, and the target worker module executes
+
+#### Scenario: [Contract] Phase B non-Pyodide JS worker uses the same controlPort contract
+
+- **WHEN** a manifest worker entry declares `runtime: "js"` with a dedicated `entry_url`
+- **THEN** spawning launches that module worker and bridges `controlPort` messages (`__webcompy_ready__`, `wc_rpc`, `wc_peer_*`) identically to Pyodide workers
+
+### Requirement: Direct Pyodide HTML boot contract and ordered head emission [REQ-TSRT-007]
+
+- **Boundary**: `end-user`
+
+Standard HTML SHALL emit `<head>` entries in order — dynamic style elements, `#wc-pre-paint`, the synchronous pre-paint bundle script with no `defer`, `async`, or module type, stylesheet links, and `modulepreload` for the hashed main bundle — together with `#wc-manifest`, and SHALL comply with Strict CSP (`script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'`).
+
+#### Scenario: [EndUser] Rendered page boots directly into Pyodide under Strict CSP
+
+- **WHEN** standard served HTML is generated under `Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'`
+- **THEN** `<head>` follows the required order, the pre-paint script carries no `defer`, `async`, or module type attribute, a `modulepreload` link targets the hashed main bundle, and boot from `#wc-manifest` records the `runtime_ready` stage
+
+### Requirement: Worker isolated dependency sys.path injection [REQ-TSRT-008]
+
+- **Boundary**: `contract`
+
+When the isolated worker-dependencies directory exists in the worker virtual filesystem, the worker entry SHALL prepend its absolute path to `sys.path` before importing or executing the worker module.
+
+#### Scenario: [Contract] Worker imports isolated wheel dependency
+
+- **WHEN** a worker bundle includes packages unpacked into the isolated worker-dependencies directory
+- **THEN** the worker entry prepends that directory to `sys.path` and the worker imports those packages
+
+### Requirement: Plain PyScript standalone fallback and Cold TTI ship gate [REQ-TSRT-009]
+
+- **Boundary**: `end-user`
+
+The core package SHALL remain runnable on plain `<script type="py">` pages for main-thread `import webcompy` and `app.run()` when `globalThis.__webcompy_host__` is absent, while worker spawning SHALL require the host runtime; documentation home Cold TTI SHALL improve by at least 15% over the recorded baseline without SPA transition regressions.
+
+#### Scenario: [EndUser] Plain PyScript page smoke test succeeds
+
 - **WHEN** a standalone `<script type="py">` page imports `webcompy` and calls `app.run()` without `globalThis.__webcompy_host__`
-- **THEN** main-thread rendering and reactivity succeed without requiring `_runtime/*.js`
+- **THEN** main-thread rendering and reactivity succeed without the hosted runtime bundles
