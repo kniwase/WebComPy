@@ -1,7 +1,7 @@
 # ui-composables Specification
 
 ## Purpose
-TBD - created by archiving change feat-ui-toolkit-foundation. Update Purpose after archive.
+This specification defines `use_theme()`, the composable that component setup functions use to obtain the reactive theme signal and a `ThemeController` bound to the application's theme manager; it is importable from `webcompy.ui.composables` and `webcompy.ui.theme`. Through the controller, components set, toggle, and cycle the active theme: the change updates the reactive `<style data-webcompy-dynamic>` element and, when persistence is enabled, the `webcompy-theme` cookie, and never sets a `data-theme` attribute. The toast queue composable `use_toast()` is a separate component-scoped composable governed together with the toast host components, not part of this theme specification.
 ## Requirements
 ### Requirement: The framework SHALL provide a `use_theme()` composable
 

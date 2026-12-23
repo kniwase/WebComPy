@@ -1,7 +1,7 @@
 # ui-primitives Specification
 
 ## Purpose
-TBD - created by archiving change feat-ui-primitives-foundation. Update Purpose after archive.
+The two-layer UI primitives provide first-party components for WebComPy applications: headless components own state, ARIA, keyboard, and focus behavior without visual styling, while themed components compose them with token-based default styles. This specification defines the shared headless contract (`data-state` vocabularies and `class_name` pass-through), themed composition and stylesheet delivery, the import layout across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`, and the `Spinner`, `FileInput`, and `FileDropzone` headless/themed pairs that establish the pattern.
 ## Requirements
 ### Requirement: Headless components shall provide behavior without visual styling
 
