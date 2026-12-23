@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The render context provides request-scoped state isolation for server-side rendering. Each SSR request operates on a completely fresh `RenderContext` instance, ensuring no mutable state leaks between concurrent requests. In the browser, a single `RenderContext` is created and lives for the entire page session. This eliminates data contamination, unbounded memory growth, and security vulnerabilities caused by shared mutable state across requests.
+The render context provides request-scoped state isolation for server-side rendering and session-scoped state in the browser. Each SSR request operates on a fresh `ServerRenderContext` instance so no mutable state leaks between concurrent requests, while `BrowserRenderContext` manages the browser page session.
 
-In the refactored package structure, `RenderContext` becomes an ABC (Abstract Base Class) with two concrete subclasses: `BrowserRenderContext` and `ServerRenderContext`. Port provisioning is handled by the `_register_ports()` abstract method, not by a direct `if/else` on `ENVIRONMENT`. `ServerRenderContext` provides `render_html()` implementation; `BrowserRenderContext` raises an error. See the `render-context-abc` capability for the full ABC specification.
+`RenderContext` is an abstract base class with concrete `BrowserRenderContext` and `ServerRenderContext` subclasses, where each subclass provisions environment ports via polymorphic registration and only `ServerRenderContext` implements HTML serialization (`BrowserRenderContext` raises `WebComPyException`).
 
 ## Requirements
 

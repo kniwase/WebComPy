@@ -2,9 +2,7 @@
 
 ## Purpose
 
-Project configuration uses a single configuration file (`webcompy_config.py`) containing a `WebComPyBuildConfig` instance that holds all build-time and server settings. This consolidates the former two-file pattern (`webcompy_config.py` and `webcompy_server_config.py`) into one file, and replaces the `app_import_path` string with a direct module import pattern. The app entry point file is named `app.py` (formerly `bootstrap.py`).
-
-In the refactored package structure, `webcompy_config.py` imports from `webcompy_cli.config` (the canonical import path) instead of `webcompy.cli.config`. Legacy import shims exist for backward compatibility during the transition period.
+Project configuration uses a single configuration file (`webcompy_config.py`) exporting a `config` `WebComPyBuildConfig` instance that holds all build-time and server settings alongside the application module (`app.py`). Configuration imports come from `webcompy_cli.config` as the canonical path.
 
 ## Requirements
 

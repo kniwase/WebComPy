@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Web applications frequently need to perform asynchronous operations: fetching data from APIs, loading resources, or running long computations. In a reactive system, these operations must integrate seamlessly — when an async operation completes, its result should flow into the reactive graph just like any synchronous state change, triggering UI updates automatically.
+Web applications frequently need to perform asynchronous operations: fetching data from APIs, loading resources, or running long computations. In a reactive system, these operations integrate directly with the signal graph so completion updates flow into the UI automatically.
 
 WebComPy provides `use_async_result` for structured reactive async state with loading/error/success predicates, `use_async` for fire-and-forget async operations, `AsyncResult` as a standalone async state container, and `HttpClient` for making HTTP requests from the browser. Together, these enable developers to work with asynchronous data using the same patterns as synchronous reactive state.
 

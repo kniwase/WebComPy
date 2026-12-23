@@ -2,11 +2,9 @@
 
 ## Purpose
 
-Signal state is the foundation of a declarative UI. In a traditional imperative approach, the developer must manually synchronize data changes with the DOM — finding the right elements, updating their content, toggling their attributes, and managing the order of updates. A signal system eliminates this by establishing a dependency graph: when data changes, the system automatically propagates those changes to every part of the UI that depends on them.
+WebComPy's signal system provides primitive containers (`Signal`), derived values (`Computed`), and reactive collections (`ReactiveList`, `ReactiveDict`) that form an automatic dependency graph with the element system. Reading a signal registers dependents automatically, and updates propagate to text content, attributes, derived values, and conditional or repeated renderings.
 
-WebComPy's signal system provides primitive containers (`Signal`), derived values (`Computed`), and collections (`ReactiveList`, `ReactiveDict`) that integrate seamlessly with the element system. Any part of the UI that reads a signal value is automatically tracked as a dependent, and any change to that value triggers updates in all dependents — whether they are text content, element attributes, computed derivations, or conditional renderings.
-
-**What WebComPy does not yet provide:** `ReactiveList` and `ReactiveDict` both now expose granular mutation metadata via `_last_mutation` for incremental consumers, but their core change notification remains full-collection. Per-key reactive subscriptions inside `ReactiveDict` are not yet available.
+**Scope of collection reactivity:** `ReactiveList` and `ReactiveDict` notify dependents at the collection level while exposing typed `ListMutation` and `DictMutation` records for keyed reconciliation; per-key reactive subscriptions inside `ReactiveDict` are not provided.
 
 ## Requirements
 

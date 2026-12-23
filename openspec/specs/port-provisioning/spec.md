@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Port provisioning — registering browser or server port implementations into the DI scope — is moved out of `RenderContext.__init__`'s monolithic `if/else` block into subclass-specific `_register_ports()` methods. This ensures core never imports server-side port implementations, and server-side packages can register their own ports without modifying core.
+Port provisioning registers browser or server port implementations into the DI scope using subclass polymorphism across `RenderContext` subclasses (`BrowserRenderContext` and `ServerRenderContext`). This ensures the browser core never imports server-side port implementations, while server packages register their own ports without modifying core.
 
 ## Requirements
 

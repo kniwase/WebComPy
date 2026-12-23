@@ -2,9 +2,9 @@
 
 ## Purpose
 
-`Suspense` is a declarative async boundary that shows fallback content while children are loading and swaps to real content when complete. It bridges the gap between WebComPy's fully async rendering pipeline (introduced in `feat/async-rendering-pipeline`) and user-facing loading UI: developers no longer need to manage `use_async_result` fire-and-forget patterns for server-side data fetching, and on the client they no longer see flash-of-loading for data that was already resolved during SSR.
+`Suspense` is a declarative async boundary that shows fallback content while children are loading and swaps to real content when complete. It integrates with WebComPy's async rendering pipeline: during SSR `Suspense` awaits children (with a configurable timeout) so resolved content appears in HTML, and during browser hydration resolved states avoid redundant fetches and flash-of-loading UI.
 
-`Suspense` is implemented as a `DynamicElement` (`SuspenseElement`) following the same pattern as `SwitchElement` and `RepeatElement`. A `suspense()` generator function is provided in `webcompy.elements.generators` matching the `switch()`/`repeat()` API style.
+`Suspense` is constructed through the `suspense()` generator function in `webcompy.elements`, matching the `switch()` and `repeat()` API style.
 
 ## Requirements
 

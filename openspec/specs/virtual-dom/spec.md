@@ -6,7 +6,7 @@ WebComPy uses a `DOMNode` Protocol to abstract DOM operations. In the browser, `
 
 The virtual tree can be serialized to HTML for static site generation and inspected in tests to verify exact DOM structure. Events can be created via `DOMPort.create_event()` and dispatched on `VirtualDOMNode` to simulate user interactions for component behavior testing.
 
-In the refactored package structure, `VirtualDOMNode`, `VirtualDOMEvent`, and `ServerDOMPort` have moved from `packages/webcompy/src/webcompy/ports/_server/_virtual_dom.py` to `packages/webcompy-server/src/webcompy_server/ports/_virtual_dom.py`. All import paths change from `webcompy.ports._server._virtual_dom` to `webcompy_server.ports`. All behavior stays exactly the same.
+On the server (`webcompy_server.ports`), `VirtualDOMNode`, `VirtualDOMEvent`, and `ServerDOMPort` implement the `DOMNode` and `DOMPort` contracts with an in-memory DOM tree that serializes to HTML for SSR/SSG and supports programmatic event dispatch in tests.
 
 ## Requirements
 

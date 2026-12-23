@@ -4,7 +4,7 @@
 
 WebComPy provides an HTML template engine that parses template strings into reactive WebComPy Element trees using the stdlib `html.parser.HTMLParser`. This enables developers to define component UIs with familiar HTML syntax and `{{ varname }}` interpolation instead of the verbose Python element API (`html.DIV({...}, ...)`), while preserving the framework's reactive model — Signal references in text and attribute positions flow into the existing `TextElement` and `Computed`-valued attribute pipelines unchanged.
 
-The template engine is the foundation for a family of related capabilities (control flow, component tags, file loading, CSS text, markdown) that reuse its parser, binder, and shared `_holes.py` interpolation utilities.
+The template engine is the foundation for a family of related capabilities (control flow, component tags, file loading, CSS text, markdown) that share its parser, binder, and expression interpolation pipeline.
 
 The template engine is syntactic sugar over WebComPy's Element/Component system: Jinja2-inspired but explicitly NOT Jinja2-compatible. Composition is done via components and slots, so template inheritance (`extends`/`block`/`macro`/`include`) is a permanent non-goal — unsupported Jinja2 directives are rejected at compile time rather than emulated.
 
