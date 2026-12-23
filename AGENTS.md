@@ -170,7 +170,7 @@ are skipped — only OpenSpec validation and AI review run.
 1. Always start with `openspec/specs/architecture-invariants/spec.md`.
 2. Consult [openspec/SPEC_INDEX.md](openspec/SPEC_INDEX.md) for the complete **Framework Invariants**, **File → Spec Mapping**, and **Current Specs** index, and read every owning `openspec/specs/<name>/spec.md` for the files you touch.
 3. OpenSpec authoring rules (3-spec layout, Boundary labels, 500-char 5 principles, and 2-commit TDD guidance) live solely in `openspec/config.yaml`.
-4. Local spec validation commands: `npx --no-install openspec validate --specs`, `npx --no-install openspec validate --changes`, and `python3 scripts/audit_specs.py --strict --checks 1`.
+4. Local spec validation commands: `npx --no-install openspec validate --specs`, `npx --no-install openspec validate --changes`, and `python3 scripts/audit_specs.py --strict --check-legacy`.
 
 ## Git Conventions
 

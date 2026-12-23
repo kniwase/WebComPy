@@ -187,3 +187,49 @@ def test_check9_allows_narrow_legacy_req_allowlist_only(tmp_path: Path) -> None:
     legacy_issues = [i for i in issues if i.check == 9]
     assert len(legacy_issues) == 1
     assert legacy_issues[0].line > 15
+
+
+def test_default_audit_enforces_checks_10_to_13_without_extended_flag(tmp_path: Path) -> None:
+    bad_spec = (
+        "# Foo Specification\n\n"
+        "## Purpose\n\n"
+        "This PyScript helper uses `_private_fn` cleanly in `packages/webcompy/src/foo.py`.\n\n"
+        "## Requirements\n\n"
+        "### Requirement: Foo transforms values [REQ-FOO-001]\n\n"
+        "- **Boundary**: `api`\n"
+        "- **Scope**: `foo/bar.py`\n\n"
+        "The `foo()` helper SHALL transform inputs without `_browser/` or `tests/` paths.\n\n"
+        "#### Scenario: [API] Missing normative keyword\n\n"
+        "- **WHEN** `foo('bar')` is called\n"
+        "- **THEN** it returns `'BAR'`\n"
+    )
+    specs_root = _write_spec_tree(tmp_path, "foo", bad_spec)
+    testing_spec = specs_root / "foo-testing" / "spec.md"
+    testing_spec.write_text(
+        "# foo-testing Specification\n\n"
+        "## Purpose\n\n"
+        "Verification specification for `foo` tracing every requirement to deterministic tier-1 pass criteria.\n\n"
+        "## Requirements\n\n"
+        "### Requirement: Foo verification [TEST-FOO-001]\n\n"
+        "- **Traces**: `REQ-FOO-001`\n"
+        "- **Tier**: `tier-1`\n"
+        "- **Boundary-Classes**: `api`\n"
+        "- **Pass-Criteria**: Calling the entry point returns the exact value for valid inputs and raises ValueError on empty input.\n\n"
+        "#### Scenario: Traced requirement 001 holds\n\n"
+        "- **WHEN** valid and empty inputs are supplied\n"
+        "- **THEN** every stated pass criterion SHALL hold with exact equality\n",
+        encoding="utf-8",
+    )
+    issues, _ = audit_specs.audit_all(str(specs_root), check_legacy=True)
+    checks = {i.check for i in issues}
+    assert {10, 11, 12, 13}.issubset(checks)
+
+
+def test_cli_default_strict_returns_nonzero_on_extended_violations(tmp_path: Path, capsys: object) -> None:
+    bad_spec = CLEAN_BEHAVIOR.replace(
+        "Provides deterministic foo transformation with a static anchor placeholder for UI mounting.",
+        "This PyScript helper uses `_private_fn` cleanly in `packages/webcompy/src/foo.py`.",
+    )
+    specs_root = _write_spec_tree(tmp_path, "foo", bad_spec)
+    exit_code = audit_specs.main(["--specs-root", str(specs_root), "--strict", "--check-legacy"])
+    assert exit_code == 1

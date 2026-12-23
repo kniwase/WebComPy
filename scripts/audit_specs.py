@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """OpenSpec Wave 0-14 verifiability & hygiene auditor for WebComPy (v0.0.20+).
 
-Implements the 8 core checks + legacy terminology check (Check 9) + extended
-checks (Checks 10-13, enabled via `--extended` or explicit `--checks`):
+Implements the 8 core checks + legacy terminology check (Check 9, opt-in via
+`--check-legacy`) + default-enabled extended checks (Checks 10-13):
   1. delta_headers              : Zero leftover ADDED/MODIFIED/REMOVED/RENAMED headers
   2. requirement_ids            : Unique [REQ|TEST|INV-<DOMAIN>-<NNN>] IDs
   3. body_length                : Requirement prose body <= 500 chars (tables/code excluded)
@@ -18,10 +18,9 @@ checks (Checks 10-13, enabled via `--extended` or explicit `--checks`):
  13. behavior_meta_and_dir_leaks: Behavior metadata confinement and repo/private dir leak ban
 
 Usage:
-  python3 scripts/audit_specs.py                          # Baseline summary (Checks 1-8)
+  python3 scripts/audit_specs.py                          # Baseline summary (Checks 1-8, 10-13)
   python3 scripts/audit_specs.py --check-legacy           # Include Check 9 (legacy PyScript terms)
-  python3 scripts/audit_specs.py --extended --check-legacy # Include Checks 10-13
-  python3 scripts/audit_specs.py --strict                 # Exit 1 on any issue
+  python3 scripts/audit_specs.py --strict --check-legacy  # Full strict gate (Checks 1-13)
   python3 scripts/audit_specs.py --strict --checks 1      # Gate only Check 1
   python3 scripts/audit_specs.py --only router ts-runtime # Audit specific capabilities
   python3 scripts/audit_specs.py --show-samples 5         # Inspect samples
@@ -372,7 +371,7 @@ def audit_all(
     specs_root: str,
     only_caps: set[str] | None = None,
     check_legacy: bool = False,
-    extended: bool = False,
+    extended: bool = True,
 ) -> tuple[list[Issue], dict]:
     only_caps = expand_only_caps(only_caps)
     registered_domains = load_registered_domains(specs_root)
@@ -836,7 +835,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--extended",
         action="store_true",
-        help="Enable Checks 10-13 (purpose hygiene, -testing structure, scenario normative keywords, behavior dir/meta leaks)",
+        help="Compatibility no-op: Checks 10-13 are enabled by default",
     )
     parser.add_argument("--strict", action="store_true", help="Exit with code 1 if any matching issue is found")
     parser.add_argument("--show-samples", type=int, default=0, help="Print N sample issues per check code")
@@ -845,7 +844,7 @@ def main(argv: list[str] | None = None) -> int:
 
     only_caps = set(args.only) if args.only else None
     enable_legacy = args.check_legacy or (args.checks is not None and 9 in args.checks)
-    enable_extended = args.extended or (args.checks is not None and any(c in {10, 11, 12, 13} for c in args.checks))
+    enable_extended = True
     issues, summary = audit_all(
         args.specs_root,
         only_caps=only_caps,

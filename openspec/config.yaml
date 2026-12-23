@@ -70,7 +70,7 @@ operations:
 lifecycle:
   actions:
     audit-specs:
-      instructions: 'Run `python3 scripts/audit_specs.py --check-legacy` and the 10-item verifiability checklist against all modified specs; report any Delta header leaks, 500-char overflows, private symbols, source file paths, vague words, obsolete PyScript terms, missing Boundaries, or 1-to-1 REQ/TEST mismatches.'
+      instructions: 'Run `python3 scripts/audit_specs.py --check-legacy` (Checks 1-13 including Purpose hygiene, -testing structure/Boundary-Classes, Scenario normative keywords, and behavior dir/meta leaks) against all modified specs; report any Delta header leaks, 500-char overflows, private symbols, source file paths, vague words, obsolete PyScript terms, missing Boundaries, 1-to-1 REQ/TEST mismatches, or extended checks 10-13 violations.'
     sync-index:
       instructions: 'Verify `openspec/SPEC_INDEX.md` (including domain ID prefixes) and `.agents/skills/webcompy-review/SKILL.md` are updated for all modified, merged, or retired capabilities.'
   triggers:
