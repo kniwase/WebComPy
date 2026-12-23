@@ -8,5 +8,5 @@
   - Verification: `uv run python -m pytest tests/acceptance/ --tb=short && npm -w runtime run test && git diff --stat -- packages/ runtime/src/`
 - [x] **T4. Add scheduled weekly Nightly workflow (`.github/workflows/mutation-nightly.yml`)** (<= 1h): Create `.github/workflows/mutation-nightly.yml` running `mutmut` and `StrykerJS` on a weekly cron + `workflow_dispatch` and uploading survived-mutant summary artifacts.
   - Verification: `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/mutation-nightly.yml'))"`
-- [ ] **T5. Archive Change & verify clean repo checks** (<= 0.5h): Archive `test-wave12-mutation-testing` and confirm `ruff`, `pyright`, `runtime-check`, and `openspec validate` pass cleanly.
+- [x] **T5. Archive Change & verify clean repo checks** (<= 0.5h): Archive `test-wave12-mutation-testing` and confirm `ruff`, `pyright`, `runtime-check`, and `openspec validate` pass cleanly.
   - Verification: `npx --no-install openspec validate --all --strict && uv run ruff check . && uv run pyright && npm -w runtime run lint && npm -w runtime run typecheck`
