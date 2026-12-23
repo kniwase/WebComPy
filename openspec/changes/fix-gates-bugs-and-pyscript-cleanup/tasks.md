@@ -13,10 +13,10 @@
 
 ## 3. CLI, Config, Legacy Shims, and E2E Guard Fixes
 
-- [ ] 3.1 Validate `--property` upfront and handle `--property count` outside the element loop in `packages/webcompy-cli/src/webcompy_cli/_inspect.py` (`cmd_query`), add unit tests in `tests/unit/test_inspect_pyexec_unit.py`, and verify `uv run python -m pytest tests/unit/test_inspect_pyexec_unit.py --tb=short` passes.
-- [ ] 3.2 Merge module-level `lockfile_sync_config` inside `discover_config()` in `packages/webcompy-cli/src/webcompy_cli/_utils.py` with `LockfileSyncConfig` validation and `dataclasses.replace`, update its docstring, add tests in `tests/unit/test_config_discovery.py` and `tests/unit/test_lockfile_sync.py`, and verify both pass.
-- [ ] 3.3 Delete empty legacy shim packages `packages/webcompy/src/webcompy/testing/` and `packages/webcompy/src/webcompy/cli/`, update `docs_app/documents/server_testing.md`, add `ImportError` verification in `tests/unit/test_config_discovery.py`, and verify `python3 scripts/check-docstrings.py` and `uv run python -m pytest tests/unit/test_config_discovery.py --tb=short` pass.
-- [ ] 3.4 Add `WEBCOMPY_RUN_E2E=1` guidance to `e2e/conftest.py`, add a guard message check in `tests/unit/test_e2e_log_filename.py`, and verify `uv run python -m pytest tests/unit/test_e2e_log_filename.py --tb=short` passes.
+- [x] 3.1 Validate `--property` upfront and handle `--property count` outside the element loop in `packages/webcompy-cli/src/webcompy_cli/_inspect.py` (`cmd_query`), add unit tests in `tests/unit/test_inspect_pyexec_unit.py`, and verify `uv run python -m pytest tests/unit/test_inspect_pyexec_unit.py --tb=short` passes.
+- [x] 3.2 Merge module-level `lockfile_sync_config` inside `discover_config()` in `packages/webcompy-cli/src/webcompy_cli/_utils.py` with `LockfileSyncConfig` validation and `dataclasses.replace`, update its docstring, add tests in `tests/unit/test_config_discovery.py` and `tests/unit/test_lockfile_sync.py`, and verify both pass.
+- [x] 3.3 Delete empty legacy shim packages `packages/webcompy/src/webcompy/testing/` and `packages/webcompy/src/webcompy/cli/`, update `docs_app/documents/server_testing.md`, add `ImportError` verification in `tests/unit/test_config_discovery.py`, and verify `python3 scripts/check-docstrings.py` and `uv run python -m pytest tests/unit/test_config_discovery.py --tb=short` pass.
+- [x] 3.4 Add `WEBCOMPY_RUN_E2E=1` guidance to `e2e/conftest.py`, add a guard message check in `tests/unit/test_e2e_log_filename.py`, and verify `uv run python -m pytest tests/unit/test_e2e_log_filename.py --tb=short` passes.
 
 ## 4. Legacy PyScript Terminology and Dual-Run Bucket Cleanup
 

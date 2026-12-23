@@ -17,7 +17,7 @@ Use browserless `webcompy_testing` unit tests as your fast default for component
 | **Tier 2: Browser PyScript** | `python -m webcompy inspect pyexec` (or PyScript harness tests) | Verifying behavior specific to Pyodide/Emscripten or JS interop | Seconds |
 | **Tier 3: End-to-end** | Playwright / `python -m webcompy inspect` against `start` or `dist/` | Real browser hydration, navigation, CSS, worker registration, `@on_mounted` DOM hooks | Seconds per suite |
 
-Import utilities directly from `webcompy_testing` (`webcompy.testing` exists only as a legacy compatibility re-export shim and should not be used in new code).
+Import utilities directly from `webcompy_testing`.
 
 ## Rendering components with `TestRenderer`
 
