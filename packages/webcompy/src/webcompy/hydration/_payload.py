@@ -43,6 +43,7 @@ DEFAULT_COMPRESSION_THRESHOLD: int = 1024
 
 
 _COMPRESSED_FLAG_KEY: str = "__webcompy_compressed__"
+_ENCODE_FAILED: object = object()
 
 
 def _try_serialize_value(value: Any) -> Any:
@@ -51,9 +52,7 @@ def _try_serialize_value(value: Any) -> Any:
     flag = _FailureFlag()
     encoded = encode(value, _flag=flag)
     if flag.failed:
-        return None
-    if encoded is None:
-        return None
+        return _ENCODE_FAILED
     return encoded
 
 
@@ -105,7 +104,7 @@ def serialize_payload(
     cleaned_fetches: dict[str, dict[str, Any]] = {}
     for url, entry in raw["fetches"].items():
         serializable_body = _try_serialize_value(entry["body"])
-        if serializable_body is None and entry["body"] is not None:
+        if serializable_body is _ENCODE_FAILED:
             _logger.warning("Excluding fetch %s: body is not encodable", url)
             continue
         cleaned_fetches[url] = {
@@ -117,7 +116,7 @@ def serialize_payload(
     cleaned_async_results: dict[str, dict[str, Any]] = {}
     for cid, entry in raw["async_results"].items():
         serializable_data = _try_serialize_value(entry["data"])
-        if serializable_data is None:
+        if serializable_data is _ENCODE_FAILED:
             _logger.warning("Excluding async_result %s: data is not encodable", cid)
             continue
         cleaned_async_results[cid] = {
@@ -130,7 +129,7 @@ def serialize_payload(
         cleaned_signals[cid] = {}
         for attr_name, raw_value in attrs.items():
             serializable_data = _try_serialize_value(raw_value)
-            if serializable_data is None:
+            if serializable_data is _ENCODE_FAILED:
                 _logger.warning(
                     "Excluding signal %s.%s: value is not encodable",
                     cid,

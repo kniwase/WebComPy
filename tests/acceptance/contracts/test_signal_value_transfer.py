@@ -229,3 +229,33 @@ class TestSignalRestoreBrowser:
         assert [m for m in caplog.messages if "Reserved key" in m] == []
         _key, entry = _single_signals_entry(payload)
         assert decode(entry["when"]) == when
+
+    @pytest.mark.spec("TEST-SIGXFER-001")
+    def test_preserves_and_restores_none_signal_without_warning(self, caplog):
+        factory_calls = 0
+
+        @define_component()
+        def SignalNoneRoot(context):
+            nonlocal factory_calls
+
+            def _init():
+                nonlocal factory_calls
+                factory_calls += 1
+                return None
+
+            selected = use_state("selected", _init)
+            return html.DIV({}, "none" if selected.value is None else str(selected.value))
+
+        with caplog.at_level("WARNING"):
+            payload = _render_payload(SignalNoneRoot)
+        assert [m for m in caplog.messages if "not encodable" in m] == []
+        key, entry = _single_signals_entry(payload)
+        assert entry == {"selected": None}
+        assert factory_calls == 1
+
+        scope = DIScope()
+        scope.provide(HYDRATION_SIGNAL_DATA_KEY, {_bare_key(key): {"selected": None}})
+        with TestRenderer.render(SignalNoneRoot, parent_scope=scope) as result:
+            html_str = result.to_html()
+        assert "none" in html_str
+        assert factory_calls == 1
