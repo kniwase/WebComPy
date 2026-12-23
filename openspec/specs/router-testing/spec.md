@@ -222,18 +222,6 @@ Verification specification covering decorator-based routing, `SubRouter`, lazy c
 - **WHEN** an undefined path is matched with and without a configured default component
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: lazy generator delegation verification [TEST-ROUTER-019]
-
-- **Traces**: `REQ-ROUTER-019`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`; resolved lazy generator attribute delegation, scoped style read/write
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: after resolution, lazy generator `scoped_style` reads equal the resolved generator values and writes set the resolved generator values; rendering through the lazy generator produces the resolved component output.
-
-#### Scenario: Traced requirement 019 holds
-
-- **WHEN** a lazy generator is resolved and its style storage is read and written before rendering
-- **THEN** every stated pass criterion SHALL hold with exact value equality
-
 ### Requirement: history port constructor verification [TEST-ROUTER-020]
 
 - **Traces**: `REQ-ROUTER-020`
@@ -244,30 +232,6 @@ Verification specification covering decorator-based routing, `SubRouter`, lazy c
 #### Scenario: Traced requirement 020 holds
 
 - **WHEN** normal and redirected navigations commit through a recording fake history port
-- **THEN** every stated pass criterion SHALL hold with exact value equality
-
-### Requirement: location class absence verification [TEST-ROUTER-021]
-
-- **Traces**: `REQ-ROUTER-021`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`; package import surface, port-provided path and state
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the router package exposes no `Location` attribute; current path, state, and navigation in exercised flows come from `HistoryPort` values and methods.
-
-#### Scenario: Traced requirement 021 holds
-
-- **WHEN** the router package is imported in a fresh interpreter and navigation runs on a fake history port
-- **THEN** every stated pass criterion SHALL hold with exact value equality
-
-### Requirement: removed browser module absence verification [TEST-ROUTER-022]
-
-- **Traces**: `REQ-ROUTER-022`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`; installed package contents, fresh-interpreter router import, port-based services
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the installed package contains no removed browser directory; router modules import in a fresh interpreter; exercised navigation obtains history services from injected ports with no removed browser module loaded for the router.
-
-#### Scenario: Traced requirement 022 holds
-
-- **WHEN** package contents are listed and router imports plus a fake-port navigation run in a fresh interpreter
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: router DI composable verification [TEST-ROUTER-023]

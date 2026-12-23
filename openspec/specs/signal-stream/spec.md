@@ -53,7 +53,7 @@ When the source raises, `to_signal` SHALL store the exception on the error signa
 
 - **Boundary**: `api`
 
-`to_reactive_list(source, maxlen=None)` SHALL accept an async or plain iterable and return a result whose items list appends every item in arrival order, preserving duplicates. With an integer `maxlen`, only the newest `maxlen` items SHALL be retained. Error, finished, and cancellation behavior SHALL match `to_signal`.
+`to_reactive_list(source, *, maxlen=None)` SHALL accept an async or plain iterable and return a result whose items list appends every item in arrival order, preserving duplicates. With an integer `maxlen`, only the newest `maxlen` items SHALL be retained. Error, finished, and cancellation behavior SHALL match `to_signal`.
 
 #### Scenario: [API] Accumulating a chat log
 
@@ -69,7 +69,7 @@ When the source raises, `to_signal` SHALL store the exception on the error signa
 
 - **Boundary**: `api`
 
-`to_async_iter(sig, emit_initial=False, maxlen=None)` SHALL yield signal updates in order, one item per notified update, with subscription beginning at creation. With `emit_initial=True` the first item SHALL be the current value when iteration begins. With an integer `maxlen`, a full pending queue SHALL drop its oldest item.
+`to_async_iter(sig, *, emit_initial=False, maxlen=None)` SHALL yield signal updates in order, one item per notified update, with subscription beginning at creation. With `emit_initial=True` the first item SHALL be the current value when iteration begins. With an integer `maxlen`, a full pending queue SHALL drop its oldest item.
 
 #### Scenario: [API] Consuming signal updates with async for
 

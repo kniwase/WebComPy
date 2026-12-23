@@ -47,7 +47,7 @@ An effect function MAY return a cleanup callable; `on_cleanup` SHALL be used whe
 
 - **Boundary**: `api`
 
-An effect scope SHALL collect every effect created while that scope is active. `scope.dispose()` SHALL run each collected effect's pending cleanup once, remove its reactive subscriptions, and stop all later re-executions. Effects created under a nested scope SHALL belong to the innermost active scope.
+`EffectScope` (exported from `webcompy.signal`) SHALL collect effects created while active in that scope, and `scope.dispose()` SHALL run each collected effect's pending cleanup once, remove its reactive subscriptions, and stop further re-executions. Effects created under a nested scope SHALL belong to the innermost active scope. (`effect_scope`/`create_effect_scope` helpers are internal, and `EffectScope` has no context-manager methods.)
 
 #### Scenario: [API] Component-scoped effect cleanup
 

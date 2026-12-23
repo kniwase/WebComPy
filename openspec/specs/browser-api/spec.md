@@ -70,21 +70,22 @@ Browser ports SHALL create JS proxies through `pyodide.ffi` (`create_proxy`, `cr
 - **WHEN** overlay focus trapping, history state push/replace, custom element binding, or a FormData fetch with converted headers executes under the pinned Pyodide runtime
 - **THEN** no `DestroyedProxyError`, `DataCloneError`, undefined binding, or invalid header conversion SHALL occur
 
-### Requirement: AJAX accesses fetch via port [REQ-BAPI-004]
+### Requirement: Ajax requests route through FetchPort except form_element [REQ-BAPI-004]
 
 - **Boundary**: `contract`
 
-The `webcompy.ajax` module SHALL obtain HTTP functionality through `inject(FETCH_PORT_KEY)` instead of the raw lazy browser proxy, except for FormData requests. FormData requests SHALL use the raw proxy with headers converted by the shared object conversion until a FormData-capable port exists.
+`webcompy.ajax` SHALL encode `form_data` mappings via pure-Python multipart encoding and dispatch JSON, `body_data`, and `form_data` requests through `inject(FETCH_PORT_KEY)`. Only `form_element` (`DomNodeRef`) requests SHALL use raw `browser.fetch` with `browser.FormData` and `inject(FFI_PORT_KEY).to_js(headers)`.
 
-#### Scenario: [Contract] Ajax uses injected FetchPort
+#### Scenario: [Contract] Ajax dispatches JSON, bytes, and form_data via injected FetchPort
 
-- **WHEN** a request with a JSON or string body is sent
-- **THEN** `inject(FETCH_PORT_KEY).fetch(...)` SHALL be called instead of raw `browser.fetch(...)`
+- **WHEN** a request with JSON, `body_data`, or `form_data` is sent
+- **THEN** `inject(FETCH_PORT_KEY).fetch(...)` SHALL be called without accessing raw `browser.fetch`
 
-#### Scenario: [Contract] Ajax uses raw browser for FormData
+#### Scenario: [Contract] Ajax uses raw browser FormData only for form_element
 
-- **WHEN** a request with a FormData body is sent
-- **THEN** raw `browser.fetch` SHALL be used directly with `browser.FormData` and headers converted through `to_js_object(headers)`
+- **WHEN** a request with `form_element` is sent
+- **THEN** raw `browser.fetch` SHALL be used with `browser.FormData` and headers converted through `inject(FFI_PORT_KEY).to_js(headers)`
+- **AND** outside a browser environment it SHALL raise `WebComPyHttpClientException`
 
 ### Requirement: Effect scheduling uses HostPort.schedule_macro_task [REQ-BAPI-005]
 
@@ -183,7 +184,7 @@ When reading `window.history.state` during `popstate` handling or window state s
 
 - **Boundary**: `contract`
 
-On the browser main thread, the lazy browser proxy SHALL expose `document`, `window`, `pyodide`, `fetch`, `FormData`, and live JS `window` properties on attribute access. Proxy initialization SHALL NOT enumerate JS globals or cache mutable properties at import time.
+On the browser main thread, the lazy browser proxy SHALL expose `document`, `window`, `pyodide`, `fetch`, `FormData`, and live JS `window` properties on attribute access (and SHALL NOT expose `js`). Proxy initialization SHALL NOT enumerate JS globals or cache mutable properties at import time.
 
 #### Scenario: [Contract] Accessing the document object
 
@@ -194,7 +195,7 @@ On the browser main thread, the lazy browser proxy SHALL expose `document`, `win
 
 - **WHEN** the lazy browser proxy initializes on the browser main thread
 - **THEN** initialization SHALL NOT iterate `dir(js)` or prefetch arbitrary `window` properties across the FFI boundary
-- **AND** `js` and `pyodide` SHALL remain immediately available on `browser`
+- **AND** `pyodide` SHALL remain immediately available on `browser`, while `browser.js` SHALL raise `AttributeError`
 
 #### Scenario: [Contract] Late-attached window globals resolve without stale caching
 
@@ -202,18 +203,18 @@ On the browser main thread, the lazy browser proxy SHALL expose `document`, `win
 - **THEN** reading that attribute SHALL return the current live JavaScript value
 - **AND** `dir(browser)` SHALL include both module attributes and `dir(js)` names
 
-### Requirement: Worker async scheduling runs on the browser worker event loop [REQ-BAPI-010]
+### Requirement: Compute worker async scheduling runs on the worker event loop [REQ-BAPI-010]
 
 - **Boundary**: `contract`
 
-Inside a browser Web Worker, worker async scheduling SHALL delegate to the injected async scheduler port when a live-client context is active and a scheduler is provided. Otherwise the coroutine SHALL run on the active worker event loop without `asyncio.run()` or missing-context warnings.
+Inside a browser compute Web Worker (`IS_WORKER` true), async scheduling SHALL execute on the active worker event loop without `asyncio.run()` or missing-context warnings, delegating to an injected `AsyncSchedulerPort` if `is_live_client()` is true.
 
-#### Scenario: [Contract] Scheduling async work inside a browser Web Worker
+#### Scenario: [Contract] Scheduling async work inside a compute Web Worker
 
 - **WHEN** compute worker code schedules a coroutine while `IS_WORKER` is `True` and `is_live_client()` is `False`
 - **THEN** the coroutine SHALL run on the active worker event loop until completion without `asyncio.run()` or missing-context warnings
 
-#### Scenario: [Contract] Scheduling async work inside a live-client worker render context
+#### Scenario: [Contract] Scheduling async work when a live-client scheduler port is active
 
 - **WHEN** `IS_WORKER` is `True`, `is_live_client()` is `True`, and an async scheduler port is provided
 - **THEN** scheduling SHALL delegate to the scheduler port so pending tasks can be awaited and drained
@@ -222,7 +223,7 @@ Inside a browser Web Worker, worker async scheduling SHALL delegate to the injec
 
 - **Boundary**: `api`
 
-`is_live_client()` SHALL resolve by strict precedence: (1) the explicitly bound live-client context value, (2) `True` when `IS_BROWSER_MAIN` is `True`, (3) the fallback registered by an active undisposed live-client render context, otherwise `False`.
+`is_live_client()` SHALL resolve by strict precedence: (1) the explicitly bound live-client context value, (2) `True` when `IS_BROWSER_MAIN` is `True`, (3) the fallback registered by an active undisposed `BrowserRenderContext`, otherwise `False`.
 
 #### Scenario: [API] Main-thread direct Pyodide defaults to live-client mode
 
@@ -236,7 +237,7 @@ Inside a browser Web Worker, worker async scheduling SHALL delegate to the injec
 
 #### Scenario: [API] Live-client render context inside a worker activates live-client mode across JS callbacks
 
-- **WHEN** a render context with live-client mode active runs inside a non-main-thread runtime (such as a Pyodide Web Worker)
+- **WHEN** a `BrowserRenderContext` with live-client mode active runs in a non-main context
 - **THEN** `is_live_client()` SHALL return `True` inside its context scope and across FFI callbacks where the context binding drops
 - **AND** it SHALL return `False` once the context is disposed
 

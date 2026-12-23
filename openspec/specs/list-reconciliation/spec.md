@@ -97,22 +97,21 @@ The `key` parameter of `repeat()` SHALL be a `Callable[[item], str | int]`; when
 - **THEN** existing items with their `switch` elements SHALL be reused
 - **AND** the new item's `switch` SHALL react to its own reactive condition independently
 
-### Requirement: repeat() with a ReactiveDict shall accept value-only and value-key templates [REQ-LIST-006]
+### Requirement: repeat() with a ReactiveDict requires a two-argument value-key template at runtime [REQ-LIST-006]
 
 - **Boundary**: `api`
 
-`repeat()` SHALL accept a `ReactiveDict[K, V]` where `K` is `str | int`, with a `(V)` template or a `(V, K)` template, using the dict key as the key; passing `key` with a dict sequence SHALL raise `ValueError`.
-
-#### Scenario: [API] Rendering a ReactiveDict with a value-only template
-
-- **WHEN** a developer writes `repeat(my_dict, lambda value: html.LI({}, value))`
-- **THEN** one DOM node SHALL be rendered for each value in `my_dict`, in dict order
-- **AND** the dict keys SHALL be used as reconciliation identifiers
+`repeat()` SHALL accept a `ReactiveDict[K, V]` (`K` in `str | int`) with a two-argument `(V, K)` template keyed by dict key; passing `key` with a dict sequence SHALL raise `ValueError`. Although static `@overload` annotations include a 1-arg dict form, runtime execution passes `(value, key)` and raises `TypeError` on 1-arg dict callbacks.
 
 #### Scenario: [API] Rendering a ReactiveDict with a two-argument template
 
 - **WHEN** a developer writes `repeat(my_dict, lambda value, key: html.LI({}, value))`
-- **THEN** each template call SHALL receive its entry value and its dict key
+- **THEN** each template call SHALL receive its entry value and dict key, keyed by dict keys for reuse
+
+#### Scenario: [API] Single-argument template with ReactiveDict raises TypeError at runtime
+
+- **WHEN** a developer executes `repeat(my_dict, lambda value: html.LI({}, value))` and the dict renders
+- **THEN** `TypeError` SHALL be raised because runtime invokes the template with `(value, key)`
 
 #### Scenario: [API] Passing key with a dict sequence is rejected
 

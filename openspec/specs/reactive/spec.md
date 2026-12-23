@@ -212,37 +212,6 @@ Each `ReactiveList` mutating method (`append`, `extend`, `pop`, `insert`, `sort`
 - **WHEN** a parent passes `readonly(my_state)` to a child component and the child reads and then writes `value` through the view
 - **THEN** the child SHALL read the current source value and track later source changes, the write SHALL raise `AttributeError`, and `my_state.value` SHALL be unchanged
 
-### Requirement: SignalReceivable shall track signal members by attribute name [REQ-REACT-010]
-
-- **Boundary**: `contract`
-
-A signal assigned to a `SignalReceivable` attribute SHALL be registered in the instance signal-member registry under that attribute name; a non-signal value SHALL NOT be registered. Elements SHALL NOT claim caller-supplied signals implicitly, SHALL register only framework-owned signals explicitly, and `computed_property` SHALL register by method name.
-
-#### Scenario: [Contract] Signal assigned to self is tracked by name
-
-- **WHEN** a non-element `SignalReceivable` instance executes `self.count = Signal(0)`
-- **THEN** the signal-member registry SHALL map `"count"` to that `Signal` instance
-
-#### Scenario: [Contract] Computed property is tracked by name
-
-- **WHEN** a `SignalReceivable` instance has a `@computed_property` method named `doubled` and the property is accessed
-- **THEN** the signal-member registry SHALL map `"doubled"` to the created `Computed` instance
-
-#### Scenario: [Contract] Reassigning a Signal attribute updates the registry
-
-- **WHEN** a non-element `SignalReceivable` instance executes `self.count = Signal(0)` then `self.count = Signal(5)`
-- **THEN** the registry SHALL map `"count"` to the second `Signal(5)` instance and the first `Signal(0)` instance SHALL no longer be registered
-
-#### Scenario: [Contract] Non-Signal attributes are not tracked
-
-- **WHEN** a `SignalReceivable` instance executes `self.name = "Alice"` with a plain string
-- **THEN** the signal-member registry SHALL NOT contain `"name"`
-
-#### Scenario: [Contract] Virtual DOM elements opt out of implicit attribute claiming
-
-- **WHEN** an element instance assigns a caller-supplied signal to an instance attribute
-- **THEN** the signal-member registry SHALL NOT register that borrowed signal unless it is explicitly claimed as framework-owned
-
 ### Requirement: Signal graph nodes shall support deterministic cleanup [REQ-REACT-011]
 
 - **Boundary**: `contract`
@@ -279,27 +248,6 @@ Destroying a graph consumer node SHALL remove all of its subscriptions so later 
 
 - **WHEN** a developer registers `my_signal.on_before_updating(callback)` and sets `my_signal.value` to a different value
 - **THEN** the callback SHALL fire once with the old value before the new value is committed
-
-### Requirement: CallbackConsumerNode shall bind to a SignalBase producer [REQ-REACT-013]
-
-- **Boundary**: `api`
-
-Callback registration SHALL accept any value-bearing producer — a `Signal`, a `Computed`, or a reactive collection — and dispatch SHALL deliver that producer's current value, with no requirement on the producer kind beyond holding a value.
-
-#### Scenario: [API] Callback bound to a Signal fires with the new value
-
-- **WHEN** an after-update callback is registered on a `Signal` and the signal value changes
-- **THEN** the callback SHALL fire once with the new signal value
-
-#### Scenario: [API] Callback bound to a Computed fires with the recomputed value
-
-- **WHEN** an after-update callback is registered on a `Computed` and a source signal changes its recomputed value
-- **THEN** the callback SHALL fire once with the recomputed value
-
-#### Scenario: [API] Callback bound to a collection fires with the current collection
-
-- **WHEN** an after-update callback is registered on a `ReactiveList` and the list is mutated
-- **THEN** the callback SHALL fire once with the current list contents
 
 ### Requirement: A producer cleaned within the current epoch SHALL NOT retain a stale dirty flag [REQ-REACT-014]
 

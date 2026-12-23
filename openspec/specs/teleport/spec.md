@@ -193,7 +193,7 @@ Multiple Teleports to one target SHALL appear in mount order without post-mount 
 
 - **WHEN** SSR-emitted Teleports share `body` ahead of host elements, `#__webcompy_data__` and a preceding `#webcompy-loading` are removed after hydration claims the blocks, and a previously empty second Teleport in a dynamic container mounts content
 - **THEN** the second Teleport SHALL sync to the first Teleport live position and insert immediately after its block
-- **AND** following host nodes, including the `py` script element, SHALL remain intact in place
+- **AND** following host nodes, including the runtime module script element, SHALL remain intact in place
 
 #### Scenario: [EndUser] Preceding external insertion does not skew subsequent Teleport growth
 
@@ -245,9 +245,9 @@ Children mounting, hydrating, or refreshing into a remote non-inline Teleport ta
 
 #### Scenario: [EndUser] Opening an initially empty modal targeting body preserves host script elements
 
-- **WHEN** an empty Teleport targeting `body` opens after `#webcompy-loading` and `#__webcompy_data__` are removed while a `py` script element with `config` remains in `body`
+- **WHEN** an empty Teleport targeting `body` opens after `#webcompy-loading` and `#__webcompy_data__` are removed while `#wc-manifest` and runtime module script elements remain in `body`
 - **THEN** the modal SHALL insert without removing host or script nodes
-- **AND** the `py` script element SHALL remain present in `body`
+- **AND** the `#wc-manifest` and runtime script elements SHALL remain present in `body`
 
 #### Scenario: [EndUser] Concrete, text, and line-break children preserve foreign nodes in a remote target
 

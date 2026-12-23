@@ -105,13 +105,13 @@ When components set the document title or meta tags, the changes SHALL be reflec
 
 - **Boundary**: `api`
 
-Scoped CSS from registered components SHALL be injected as per-component `<style data-webcompy-cid="...">` elements, collected in a per-app component store. The framework utility rule `*[hidden]{display:none}` SHALL live in a separate `<style id="webcompy-scoped-styles">` element.
+Scoped CSS from registered components SHALL be injected as per-component `<style data-webcompy-cid="...">` elements, collected in a per-app component store. The framework utility rule `*[hidden]{display: none;}` SHALL live in a separate `<style id="webcompy-scoped-styles">` element.
 
 #### Scenario: [API] Rendering multiple components with scoped styles
 
 - **WHEN** components `A` and `B` each define scoped CSS
 - **THEN** each component CSS SHALL appear in its own `<style data-webcompy-cid="...">` element
-- **AND** the `*[hidden]{display:none}` rule SHALL appear in `<style id="webcompy-scoped-styles">`
+- **AND** the `*[hidden]{display: none;}` rule SHALL appear in `<style id="webcompy-scoped-styles">`
 - **AND** each style SHALL affect only elements within its own component
 
 #### Scenario: [API] Lazy component resolved after initial render
@@ -168,72 +168,3 @@ The CLI SHALL render each route to a complete HTML page including Direct Pyodide
 
 - **WHEN** `app.append_style(content)` is called before `create_render_context()`
 - **THEN** the call SHALL be applied when `create_render_context()` runs
-
-### Requirement: WebComPyApp.run shall use the configured selector when no selector argument is given [REQ-APP-010]
-
-- **Boundary**: `api`
-
-`run(selector=None)` SHALL mount at the explicit `selector` when given, otherwise at `config.selector` (default `"#webcompy-app"`). Calling `run()` outside a browser main thread SHALL raise `WebComPyException` and SHALL NOT render.
-
-#### Scenario: [API] Running with the default selector
-
-- **WHEN** a developer calls `app.run()` with `WebComPyAppConfig(selector="#webcompy-app")`
-- **THEN** the app SHALL mount at the `#webcompy-app` element
-
-#### Scenario: [API] Running with a custom configured selector
-
-- **WHEN** a developer calls `app.run()` with `WebComPyAppConfig(selector="#my-widget")`
-- **THEN** the app SHALL mount at the `#my-widget` element
-
-#### Scenario: [API] Explicit selector argument overrides config
-
-- **WHEN** a developer calls `app.run("#other")` with `WebComPyAppConfig(selector="#my-widget")`
-- **THEN** the app SHALL mount at the `#other` element
-
-#### Scenario: [API] Running outside a browser raises
-
-- **WHEN** `app.run()` is called outside a browser main thread
-- **THEN** `WebComPyException` SHALL be raised and nothing SHALL be rendered
-
-### Requirement: WebComPyApp constructor shall accept profile and hydrate only via configuration [REQ-APP-011]
-
-- **Boundary**: `api`
-
-`WebComPyApp` SHALL accept only keyword `root_component`, `router`, and `config`; it SHALL NOT accept `profile` or `hydrate` keywords. Those settings SHALL come only from `WebComPyAppConfig`, and `app.config` SHALL return the effective config, a default instance when omitted.
-
-#### Scenario: [API] Profile enabled via config
-
-- **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(profile=True))`
-- **THEN** profiling SHALL be enabled and `app.profile_data` SHALL NOT be `None`
-
-#### Scenario: [API] Hydrate disabled via config
-
-- **WHEN** a developer creates `WebComPyApp(root_component=Root, config=WebComPyAppConfig(hydrate=False))`
-- **THEN** `app.config.hydrate` SHALL be `False`
-
-#### Scenario: [API] Profile keyword on the constructor raises
-
-- **WHEN** a developer creates `WebComPyApp(root_component=Root, profile=True)`
-- **THEN** a `TypeError` SHALL be raised
-
-#### Scenario: [API] Positional root component raises
-
-- **WHEN** a developer creates `WebComPyApp(Root)` positionally
-- **THEN** a `TypeError` SHALL be raised
-
-### Requirement: SSR/SSG generated HTML shall use the configured selector for the mount element [REQ-APP-012]
-
-- **Boundary**: `contract`
-
-SSR and SSG HTML SHALL derive the mount element id from `config.selector` without the leading `#`, and the runtime manifest SHALL carry `selector` equal to `config.selector` for the browser bootstrap call to `run()`.
-
-#### Scenario: [Contract] Generating HTML with the default selector
-
-- **WHEN** SSR/SSG generates HTML with `WebComPyAppConfig(selector="#webcompy-app")`
-- **THEN** the generated HTML SHALL contain `<div id="webcompy-app">`
-
-#### Scenario: [Contract] Generating HTML with a custom selector
-
-- **WHEN** SSR/SSG generates HTML with `WebComPyAppConfig(selector="#my-widget")`
-- **THEN** the generated HTML SHALL contain `<div id="my-widget">`
-- **AND** the runtime manifest `selector` SHALL equal `"#my-widget"`

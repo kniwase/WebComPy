@@ -124,7 +124,7 @@ A reactive value used as an element attribute or text content SHALL update its D
 
 - **Boundary**: `api`
 
-`repeat` SHALL provide five typed signatures: dict value-only, dict value+key, list unkeyed single-arg, list index, and list custom-key. Keyed and dict forms SHALL reuse DOM nodes for persisting keys; unkeyed single-arg lists SHALL rebuild fully.
+`repeat` SHALL provide five static `@overload` signatures (dict value-only, dict value+key, list unkeyed single-arg, list index, list custom-key). At `v0.0.20` runtime, unkeyed lists invoke 1-arg `(value)` templates (rebuilding fully) while keyed lists and dicts invoke 2-arg `(value, key)` templates (reusing persisting keys), raising `TypeError` on mismatched runtime arity.
 
 #### Scenario: [API] Rendering a list of items with a key function
 
@@ -139,8 +139,8 @@ A reactive value used as an element attribute or text content SHALL update its D
 
 #### Scenario: [API] Rendering a ReactiveDict with a value-only template
 
-- **WHEN** `repeat` renders a dict with a value-only template
-- **THEN** one element SHALL be rendered per dict value, keyed by dict keys for reuse
+- **WHEN** `repeat` renders a dict with a 1-arg value-only lambda in `v0.0.20`
+- **THEN** runtime invocation SHALL pass `(value, key)` and raise `TypeError` (static overload divergence from runtime)
 
 #### Scenario: [API] Rendering a ReactiveDict with a value-key template
 
@@ -1014,18 +1014,18 @@ A static-subtree element SHALL bulk-create its DOM subtree through the port hook
 
 - **Boundary**: `api`
 
-`DomNodeRef` passed as `:ref` SHALL expose the bound DOM node for imperative calls after rendering, and awaited bounding-rect lookup SHALL return float `x/y/width/height/top/right/bottom/left` from live layout, raising `WebComPyException` when unbound.
+`DomNodeRef` passed as `:ref` SHALL expose the bound node via `ref.element` for imperative calls after rendering, and `await ref.get_bounding_client_rect()` SHALL return a `BoundingClientRect` (`x`, `y`, `width`, `height`, `top`, `right`, `bottom`, `left` floats) from live layout, raising `WebComPyException` when unbound.
 
 #### Scenario: [API] Focusing an input element via its reference
 
 - **WHEN** a developer passes a `DomNodeRef` as `:ref` on an input and the element renders
-- **THEN** the reference SHALL return the actual bound DOM node and `focus()` SHALL focus it in the browser
+- **THEN** `ref.element` SHALL return the actual bound DOM node and `ref.element.focus()` SHALL focus it in the browser
 
 #### Scenario: [API] Measuring layout via bounding rect
 
-- **WHEN** a mounted element bounding rect is awaited in the browser
-- **THEN** float values SHALL match the live layout box for all eight fields
-- **WHEN** the reference is unbound
+- **WHEN** `await ref.get_bounding_client_rect()` is awaited on a mounted element in the browser
+- **THEN** the returned `BoundingClientRect` SHALL expose float values matching the live layout box for all eight fields
+- **WHEN** `ref` is unbound
 - **THEN** `WebComPyException` SHALL be raised
 
 ### Requirement: Elements shall accept the `:preserve_children` attribute [REQ-ELEM-043]

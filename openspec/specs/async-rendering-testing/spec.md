@@ -198,18 +198,6 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **WHEN** a keyed list removes a middle key with primary removal forced to leave its node attached, and the document element then renders HTML
 - **THEN** DOM contents, sibling order, awaited-render completion, and returned HTML type SHALL match expectations exactly
 
-### Requirement: pytest-asyncio execution verification [TEST-ASYNCR-017]
-
-- **Traces**: `REQ-ASYNCR-017`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: async tests carry explicit `pytest.mark.asyncio` markers with no `asyncio_mode` set, awaiting a render inside an async test raises no running-loop error, `TestRenderer.render()` returns its result synchronously inside an async test, and the full unit suite passes with zero `asyncio.run()` errors.
-
-#### Scenario: Traced requirement 017 holds
-
-- **WHEN** async rendering tests run under pytest-asyncio, including a `TestRenderer.render()` call inside an async test, and the full unit suite runs
-- **THEN** marker presence, error count `0`, synchronous result delivery, and suite pass state SHALL match expectations exactly
-
 ### Requirement: Environment-dependent async callback verification [TEST-ASYNCR-018]
 
 - **Traces**: `REQ-ASYNCR-018`

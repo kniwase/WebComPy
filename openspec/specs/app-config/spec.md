@@ -72,13 +72,13 @@ Application configuration provides type-safe, validated settings for WebComPy ap
 
 - **Boundary**: `api`
 
-`WebComPyBuildConfig` SHALL be importable from `webcompy_cli.config`, take the app module as first required argument plus `app_var="app"`, and derive the app instance and `app_package_path` from the module. It SHALL hold build, resource, serving, worker, and nested `server` settings.
+`WebComPyBuildConfig` SHALL be importable from `webcompy_cli.config`, take the app module as first required argument plus `app_var="app"`, and derive `app` and `app_package_path`. It SHALL hold build, resource, serving, worker, `pwa`, `static_routes`, and `server` settings.
 
 #### Scenario: [API] Minimal WebComPyBuildConfig defaults
 
 - **WHEN** a developer creates `WebComPyBuildConfig(app_module)` for module file `my_app/app.py`
 - **THEN** `app_package_path` SHALL be the `my_app` directory and `app` SHALL be the module `app` attribute
-- **AND** `dependencies`, `dependencies_from`, `workers`, `resources`, `resource_exclude`, and `version` SHALL be `None`; `serve_all_deps` SHALL be `True`; `standalone` SHALL be `False`; `single_file` SHALL be `False`; `wheel_mode` SHALL be `"bundled"`; `resource_transfer` SHALL be `"used"`; `dist` SHALL be `"dist"`; `static_files_dir` SHALL be `"static"`; `prebuild_dir` SHALL be `".webcompy-build"`; `prerender` SHALL be `"none"`; `lockfile_sync_config` SHALL be `None`; `allow_secret_like_files` SHALL be `()`; `server` SHALL default to `WebComPyServerConfig()`
+- **AND** `dependencies`, `dependencies_from`, `workers`, `resources`, `resource_exclude`, `version`, `lockfile_sync_config`, and `static_routes` SHALL be `None`; `serve_all_deps` SHALL be `True`; `standalone` SHALL be `False`; `single_file` SHALL be `False`; `wheel_mode` SHALL be `"bundled"`; `resource_transfer` SHALL be `"used"`; `dist` SHALL be `"dist"`; `static_files_dir` SHALL be `"static"`; `prebuild_dir` SHALL be `".webcompy-build"`; `prerender` SHALL be `"none"`; `allow_secret_like_files` SHALL be `()`; `pwa` SHALL default to `PWAConfig()`; `server` SHALL default to `WebComPyServerConfig()`
 
 #### Scenario: [API] Custom app_var selects the app instance
 
@@ -268,7 +268,7 @@ Library usage in a browser SHALL require only imports from `webcompy.app` plus t
 
 - **Boundary**: `contract`
 
-When `serve_all_deps=True`, pure-Python packages present in the Pyodide CDN distribution SHALL be downloaded at build time and bundled into the app wheel. When `False`, they SHALL NOT be bundled and SHALL be requested by plain package name at runtime.
+When `serve_all_deps=True`, pure-Python packages present in the Pyodide CDN distribution SHALL be downloaded at build time and bundled into the app wheel. When `False`, they SHALL NOT be bundled and SHALL be requested by plain package name in `#wc-manifest` at runtime.
 
 #### Scenario: [Contract] Pure-Python CDN package with serve_all_deps=True
 
@@ -280,7 +280,7 @@ When `serve_all_deps=True`, pure-Python packages present in the Pyodide CDN dist
 
 - **WHEN** `WebComPyBuildConfig(app_module, dependencies=["httpx"], serve_all_deps=False)` is built and `httpx` is a pure-Python package in the Pyodide CDN distribution
 - **THEN** `httpx` SHALL NOT be bundled into the app wheel
-- **AND** `httpx` SHALL appear in `py-config.packages` as a plain package name
+- **AND** `httpx` SHALL appear in `#wc-manifest.pyodide.packages` as a plain package name
 
 ### Requirement: WebComPyBuildConfig shall include a wasm_serving field for controlling WASM package delivery [REQ-CONFIG-015]
 
@@ -391,44 +391,43 @@ When `serve_all_deps=True`, pure-Python packages present in the Pyodide CDN dist
 - **WHEN** a developer passes `LockfileSyncConfig(requirements_path="reqs.txt", sync_group="browser")`
 - **THEN** both values SHALL be retained on the nested config object
 
-### Requirement: App provides ports during bootstrap [REQ-CONFIG-022]
+### Requirement: RenderContext creation provisions environment ports [REQ-CONFIG-022]
 
 - **Boundary**: `contract`
 
-During `WebComPyApp.__init__`, the environment port implementations SHALL be provided through dependency injection before the root component is constructed, so the root component can inject every port during its first render.
+`WebComPyApp.__init__` SHALL NOT create a DI scope, provision ports, or construct the root component. Instead, `create_render_context()` and `app.run()` SHALL instantiate the environment's `RenderContext` subclass, which provisions environment ports before root component rendering begins.
 
-#### Scenario: [Contract] Browser ports provided
+#### Scenario: [Contract] Browser ports provided on context creation
 
-- **WHEN** `WebComPyApp.__init__` runs in a browser environment
-- **THEN** `BrowserDOMPort`, `BrowserFFIPort`, `BrowserFetchPort`, and `BrowserHistoryPort` implementations SHALL be available via `inject()` during rendering
+- **WHEN** a browser render context is created for `app`
+- **THEN** `BrowserDOMPort`, `BrowserFFIPort`, `BrowserFetchPort`, and `BrowserHistoryPort` implementations SHALL be available via `inject()` during root rendering
 
-#### Scenario: [Contract] Server ports provided
+#### Scenario: [Contract] Server ports provided on context creation
 
-- **WHEN** `WebComPyApp.__init__` runs in a server environment
-- **THEN** `ServerDOMPort`, `ServerFFIPort`, `ServerFetchPort`, and `ServerHistoryPort` implementations SHALL be available via `inject()` during rendering
+- **WHEN** a server render context is created for `app`
+- **THEN** `ServerDOMPort`, `ServerFFIPort`, `ServerFetchPort`, and `ServerHistoryPort` implementations SHALL be available via `inject()` during root rendering
 
-#### Scenario: [Contract] Ports provided before root component construction
+#### Scenario: [Contract] App constructor leaves port scope unprovisioned
 
-- **WHEN** `WebComPyApp.__init__` bootstraps the application
-- **THEN** ports SHALL be provided before the root component is constructed
-- **AND** the root component SHALL have access to all ports during its first render
+- **WHEN** `WebComPyApp(root_component=Root)` returns
+- **THEN** no DI scope or environment ports SHALL have been provisioned by `__init__`, while ports SHALL be injectable once `create_render_context()` runs
 
 ### Requirement: WebComPyAppConfig.theme shall configure default theme and persistence behavior [REQ-CONFIG-023]
 
 - **Boundary**: `api`
 
-`WebComPyAppConfig.theme` SHALL accept `None` or a dict with `default` (`"light"`, `"dark"`, or `"system"`; default `"system"`) and `persist` (bool; default `True`). Invalid values SHALL raise `TypeError` or `ValueError` at construction. With `persist=True`, theme changes SHALL be written to a `webcompy-theme` cookie.
+`WebComPyAppConfig.theme` SHALL accept `None` or a dict with `default` (`"light"`, `"dark"`, or `"system"`; default `"system"`) and `persist` (bool; default `True`). Invalid values SHALL raise `TypeError` or `ValueError` at construction. Theme changes SHALL update the reactive dynamic `:root` `color-scheme` style element (never `data-theme` on `<html>`), and with `persist=True` SHALL write `webcompy-theme`.
 
 #### Scenario: [API] Default theme configuration
 
 - **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "dark"})` and no `webcompy-theme` cookie is present
 - **THEN** the theme manager SHALL start at `Theme.DARK`
-- **AND** the `<html>` element SHALL be rendered with `data-theme="dark"` during SSR
+- **AND** SSR HTML SHALL emit a `:root` rule declaring `color-scheme: dark` (with dark tokens) inside `<style data-webcompy-dynamic>` without setting `data-theme` on `<html>`
 
 #### Scenario: [API] Persistence disabled
 
 - **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "light", "persist": False})` and a user toggles the theme to dark
-- **THEN** the `<html>` element SHALL update to `data-theme="dark"`
+- **THEN** the dynamic style rule SHALL update to `color-scheme: dark` without setting `data-theme` on `<html>`
 - **AND** no `webcompy-theme` cookie SHALL be written
 - **AND** on a subsequent page load the theme SHALL return to `Theme.LIGHT`
 
@@ -441,7 +440,7 @@ During `WebComPyApp.__init__`, the environment port implementations SHALL be pro
 
 - **Boundary**: `api`
 
-`WebComPyAppConfig.compression_threshold` SHALL default to `1024`. The SSR/SSG hydration payload SHALL be gzip-compressed only when its serialized byte length exceeds the threshold. `None` or `0` SHALL disable compression.
+`WebComPyAppConfig.compression_threshold` SHALL default to `1024`. The SSR/SSG hydration payload SHALL be zlib-compressed only when its serialized byte length exceeds the threshold. `None` or `0` SHALL disable compression.
 
 #### Scenario: [API] Default compression threshold
 

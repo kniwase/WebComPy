@@ -119,7 +119,7 @@ Verification specification for render contexts: each requirement traces exactly 
 - **Traces**: `REQ-CTX-010`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: api
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: browser and live-worker contexts report `True`, server contexts report `False`, and overlapping live contexts keep `is_live_client()` `True` until the last disposal.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `BrowserRenderContext` reports `True`, `ServerRenderContext` and compute workers report `False`, and overlapping live contexts keep `is_live_client()` `True` until the last disposal.
 
 #### Scenario: Traced requirement 010 holds
 

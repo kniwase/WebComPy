@@ -57,14 +57,15 @@ Verification specification for `list-reconciliation`: each requirement traces ex
 - **THEN** every stated template-argument, key-matching, and node-identity criterion SHALL hold exactly
 
 ### Requirement: dict repeat template verification [TEST-LIST-006]
+
 - **Traces**: `REQ-LIST-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a `(V)` template over `ReactiveDict[K, V]` SHALL be called once per value in dict order, a `(V, K)` template SHALL be called once per entry with `(value, key)` equal to that entry, and constructing `repeat()` with a dict sequence and a `key` argument SHALL raise `ValueError` whose message contains `key`.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: dict repeat with a two-argument `(value, key)` template SHALL pass `(value, key)` sequences; dict repeat with a one-argument `(value)` template SHALL raise `TypeError` at runtime; passing `key` with a dict sequence SHALL raise `ValueError` naming `key`.
 
 #### Scenario: Traced requirement 006 holds
-- **WHEN** dict repeats are constructed with value-only and value-key templates, and a third construction passes `key` with a dict
-- **THEN** template arguments SHALL equal the exact value and `(value, key)` sequences, and the third construction SHALL raise `ValueError` naming `key`
+- **WHEN** dict repeats run with a value-key template, with a one-arg template, and with `key` supplied on a dict
+- **THEN** `(value, key)` invocation, `TypeError` on 1-arg runtime execution, and `ValueError` naming `key` SHALL hold with exact equality
 
 ### Requirement: dict ordering verification [TEST-LIST-007]
 - **Traces**: `REQ-LIST-007`

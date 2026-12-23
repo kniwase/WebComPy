@@ -116,16 +116,6 @@ Verification specification for `composables`: each requirement traces exactly on
 - **WHEN** an effect is created during setup, its dependency changes, and the component is destroyed
 - **THEN** run counts, cleanup invocation, and post-destruction silence SHALL match expectations exactly
 
-### Requirement: use_router DI access verification [TEST-COMPOSABLE-012]
-- **Traces**: `REQ-COMPOSABLE-012`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: api
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_router()` returns the provided router instance unchanged when present and raises `InjectionError` when absent.
-
-#### Scenario: Traced requirement 012 holds
-- **WHEN** `use_router()` runs with a router provided and with no router provided
-- **THEN** the returned instance identity and the `InjectionError` SHALL match expectations exactly
-
 ### Requirement: composable primitives with scoped effects verification [TEST-COMPOSABLE-013]
 - **Traces**: `REQ-COMPOSABLE-013`
 - **Tier**: `tier-1`
@@ -140,11 +130,11 @@ Verification specification for `composables`: each requirement traces exactly on
 - **Traces**: `REQ-COMPOSABLE-014`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: api
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the pair reflects the manager theme, `set`, `toggle`, and `cycle` update signal and `data-theme`, and a missing manager raises `LookupError`.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: the pair reflects the manager theme, `set`, `toggle`, and `cycle` update signal and the reactive `:root` `color-scheme` style rule without setting `data-theme`, and a missing manager raises `LookupError`.
 
 #### Scenario: Traced requirement 014 holds
 - **WHEN** `use_theme` runs against a fake manager, each controller method is invoked, and the manager is absent
-- **THEN** signal values, the `data-theme` attribute, and the `LookupError` SHALL match expectations exactly
+- **THEN** signal values, the dynamic `:root` `color-scheme` style rule, absence of `data-theme`, and the `LookupError` SHALL match expectations exactly
 
 ### Requirement: use_theme DI scope sharing verification [TEST-COMPOSABLE-015]
 - **Traces**: `REQ-COMPOSABLE-015`

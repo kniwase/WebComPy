@@ -137,7 +137,7 @@ Between creation and first render, an async component SHALL have no materialized
 
 - **Boundary**: `api`
 
-`FuncComponentDef` SHALL accept a callable returning `ComponentTemplateResult` and a callable returning a coroutine of `ComponentTemplateResult`. `define_component` SHALL accept both forms and SHALL return a `ComponentGenerator` for each.
+Component setup typing (using the internal `FuncComponentDef` union type, not exported at `webcompy.components` top level) SHALL accept a callable returning `ComponentTemplateResult` and a callable returning a coroutine of `ComponentTemplateResult`. `define_component` SHALL accept both forms and SHALL return a `ComponentGenerator` for each.
 
 #### Scenario: [API] Async definition accepted by decorator factory
 

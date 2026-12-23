@@ -262,27 +262,6 @@ Each component setup SHALL establish an effect scope. Effects created during set
 - **WHEN** `use_async_result` is used with `watch` inside a component setup
 - **THEN** watch-driven refetching SHALL behave identically from the developer perspective, including cleanup on component destruction
 
-### Requirement: use_router shall provide typed router access via DI [REQ-COMPOSABLE-012]
-
-- **Boundary**: `api`
-
-`use_router()` SHALL return the active `Router` resolved through DI and SHALL raise `InjectionError` when no router is provided in the active scope.
-
-#### Scenario: [API] Using use_router in a component
-
-- **WHEN** a component setup function calls `use_router()` and the app was created with a router
-- **THEN** the `Router` instance SHALL be returned
-
-#### Scenario: [API] Using use_router without a router
-
-- **WHEN** a component setup function calls `use_router()` and the app was created without a router
-- **THEN** `InjectionError` SHALL be raised
-
-#### Scenario: [API] use_router resolves through the public router DI key
-
-- **WHEN** `use_router()` is called with a router provided under the framework's public router DI key
-- **THEN** the provided `Router` instance SHALL be returned unchanged
-
 ### Requirement: Composable functions shall return signal primitives with auto-scoped effects [REQ-COMPOSABLE-013]
 
 - **Boundary**: `api`
@@ -308,7 +287,7 @@ A composable SHALL create `Signal`, `Computed`, and/or effect instances and retu
 #### Scenario: [API] Reading the current theme from a component
 
 - **WHEN** a developer writes `theme, controller = use_theme()` inside a component setup function
-- **THEN** `theme.value` SHALL return the current `Theme`, SHALL update when the manager's theme changes, and `controller.set(Theme.DARK)` SHALL update both the signal and the `data-theme` attribute
+- **THEN** `theme.value` SHALL return the current `Theme`, SHALL update when the manager's theme changes, and `controller.set(Theme.DARK)` SHALL update both the signal and the dynamic `:root` `color-scheme` style rule without setting `data-theme` on `<html>`
 
 #### Scenario: [API] Calling use_theme without a theme manager
 
@@ -476,11 +455,11 @@ When the key is omitted, `use_state`, `use_reactive_list`, and `use_reactive_dic
 
 - **Boundary**: `api`
 
-`use_counter(initial)` SHALL return a counter signal that is not registered for SSR transfer and emits no `UserWarning`. The counter SHALL reset to `initial` on every component setup, including browser hydration. It SHALL return the signal together with increment and decrement callables.
+`use_counter(initial)` SHALL return a `(Signal[int], increment, decrement)` triple whose signal is not registered for SSR transfer, emits no `UserWarning`, and resets to `initial` on every setup including hydration. In `v0.0.20`, `use_counter` is defined in the signal composable module and is not re-exported from `webcompy` or `webcompy.signal` top level.
 
 #### Scenario: [API] use_counter ignores hydration transfer
 
-- **WHEN** a developer calls `use_counter(initial)` inside a component setup function
+- **WHEN** `use_counter(initial)` is invoked during component setup
 - **THEN** the counter signal SHALL NOT be registered for SSR transfer, SHALL reset to `initial` on every setup including hydration, and no `UserWarning` SHALL be emitted
 
 ### Requirement: Storage composables shall fall back to defaults on failure [REQ-COMPOSABLE-023]

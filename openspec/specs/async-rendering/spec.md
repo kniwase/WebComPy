@@ -319,7 +319,7 @@ Node repositioning SHALL skip when the cached node is absent by identity. After 
 - **WHEN** repositioning resolves a truthy present parent
 - **THEN** the node SHALL be inserted at the target index
 
-### Requirement: Reconcile shall remove replaced children's DOM nodes when removal fails [REQ-ASYNCR-016]
+### Requirement: Reconcile removes replaced children DOM nodes when primary removal fails [REQ-ASYNCR-016]
 
 - **Boundary**: `end-user`
 
@@ -331,36 +331,6 @@ When list reconciliation removes a key, it SHALL remove every DOM node owned by 
 - **THEN** the ownership-based fallback SHALL remove the orphaned list item
 - **AND** the DOM SHALL match the expected state after reconciliation completes
 - **AND** following siblings of the container SHALL remain in place
-
-#### Scenario: [EndUser] Generating HTML for SSG
-
-- **WHEN** the document element renders HTML during HTML generation
-- **THEN** its async render SHALL be awaited
-- **AND** the rendered HTML string SHALL be returned
-
-### Requirement: Tests shall use pytest-asyncio for async test execution [REQ-ASYNCR-017]
-
-- **Boundary**: `contract`
-
-Async rendering tests SHALL use `pytest-asyncio` in strict mode: async tests SHALL be `async def` with explicit `pytest.mark.asyncio` markers, and `asyncio_mode` SHALL NOT be set. Synchronous test helpers SHALL drive coroutines through a running-loop-aware helper instead of calling `asyncio.run()` inside a running loop.
-
-#### Scenario: [Contract] Testing an element's render method
-
-- **WHEN** a test awaits an element render inside an `async def` test function
-- **THEN** `pytest-asyncio` SHALL execute the coroutine
-- **AND** no error about calling `asyncio.run()` from a running event loop SHALL occur
-
-#### Scenario: [Contract] Using TestRenderer in async tests
-
-- **WHEN** a test calls `TestRenderer.render(component)` inside an `async def` test function
-- **THEN** the test utility SHALL execute the component's async render
-- **AND** the test SHALL receive the render result synchronously
-- **AND** the utility SHALL work whether or not the `pytest-asyncio` event loop is active
-
-#### Scenario: [Contract] Running the full test suite
-
-- **WHEN** `uv run python -m pytest tests/` is executed
-- **THEN** all unit tests SHALL pass without `asyncio.run()` related errors
 
 ### Requirement: Async signal callbacks shall execute with environment-dependent semantics [REQ-ASYNCR-018]
 

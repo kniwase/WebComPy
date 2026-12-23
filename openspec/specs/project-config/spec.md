@@ -79,19 +79,3 @@ Configuration discovery SHALL import the module named by `--config` when that fl
 
 - **WHEN** no config module can be imported, or the imported module has no `config`, or `config` is not a `WebComPyBuildConfig` instance
 - **THEN** `WebComPyCliException` SHALL be raised in each case
-
-### Requirement: WebComPyBuildConfig shall derive app and app_package_path from app_module [REQ-PROJCFG-005]
-
-- **Boundary**: `api`
-
-`WebComPyBuildConfig` SHALL take a required `app_module` argument and SHALL derive `app_package_path` as the parent directory of the `app_module` file. It SHALL derive `app` from the `app_var` attribute of `app_module`, where `app_var` defaults to `"app"`.
-
-#### Scenario: [API] Default app-module wiring
-
-- **WHEN** `WebComPyBuildConfig(app_module)` is constructed where the `app_module` file lies in the app package directory and the module defines `app`
-- **THEN** `config.app_package_path` SHALL equal that directory and `config.app` SHALL be the `app` attribute of `app_module`
-
-#### Scenario: [API] Custom app_var selects the app attribute
-
-- **WHEN** `WebComPyBuildConfig(app_module, app_var="my_app_instance")` is constructed and `app_module` defines `my_app_instance`
-- **THEN** `config.app` SHALL be the `my_app_instance` attribute of `app_module`

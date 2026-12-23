@@ -210,12 +210,12 @@ Static generation SHALL pre-resolve every lazy route, including layout-only pare
 
 - **Boundary**: `api`
 
-The app SHALL expose `scoped_styles` as a component-id-to-CSS dict sorted by component id, excluding components without scoped CSS. Server responses SHALL contain the per-component `style[data-webcompy-cid]` elements, verifiable through the test ASGI app.
+The app SHALL expose `scoped_styles` as a component-id-to-CSS dict ordered by sorted component name, excluding components without scoped CSS. Server responses SHALL contain the per-component `style[data-webcompy-cid]` elements, verifiable through the test ASGI app.
 
 #### Scenario: [API] Accessing scoped_styles
 
 - **WHEN** server rendering reads the app's `scoped_styles` mapping
-- **THEN** keys SHALL be component ids in sorted order mapping to scoped CSS strings
+- **THEN** keys SHALL be component ids ordered by sorted component name mapping to scoped CSS strings
 - **AND** components without scoped CSS SHALL be absent
 
 #### Scenario: [API] SSR output verifiable through the test ASGI app

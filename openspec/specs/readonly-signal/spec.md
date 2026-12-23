@@ -62,7 +62,7 @@ Values created by `use_readonly_signal` SHALL NOT be collected into the hydratio
 
 - **Boundary**: `api`
 
-`use_window_event(event_type, initial, transform=None)` SHALL return a `(ReadonlySignal[T], update)` pair. Inside setup with a listener available, each event SHALL pass through `transform` (identity when `None`) into `update`; destroy SHALL remove the listener. With no listener available the signal SHALL stay at `initial`; outside setup it SHALL emit a `UserWarning` and attach nothing.
+`use_window_event(event_type, initial, *, transform=None)` SHALL return a `(ReadonlySignal[T], update)` pair. Inside setup with a listener available, each event SHALL pass through `transform` (identity when `None`) into `update`; destroy SHALL remove the listener. With no listener available the signal SHALL stay at `initial`; outside setup it SHALL emit a `UserWarning` and attach nothing.
 
 #### Scenario: [API] Resize events update the signal through a transform
 
@@ -95,7 +95,7 @@ Values created by `use_readonly_signal` SHALL NOT be collected into the hydratio
 
 - **Boundary**: `api`
 
-`use_document_event(event_type, initial, transform=None)` SHALL mirror `use_window_event` for document events: `transform` identity when `None`, a `UserWarning` and no listener outside setup, no listener when none is available, removal on destroy, equal values SHALL NOT notify, and a `transform` exception SHALL be logged and swallowed.
+`use_document_event(event_type, initial, *, transform=None)` SHALL mirror `use_window_event` for document events: `transform` identity when `None`, a `UserWarning` and no listener outside setup, no listener when none is available, removal on destroy, equal values SHALL NOT notify, and a `transform` exception SHALL be logged and swallowed.
 
 #### Scenario: [API] Document-level event updates the signal
 

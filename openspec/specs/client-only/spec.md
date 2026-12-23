@@ -54,7 +54,7 @@ During SSR or SSG, the children callable SHALL NOT be called, so no component de
 
 - **Boundary**: `end-user`
 
-When a `ClientOnly` element is constructed while `is_live_client()` is `True` (browser main thread or live-client worker render context), the children callable SHALL be called once and its content SHALL be rendered. The fallback callable SHALL NOT be called.
+When a `ClientOnly` element is constructed while `is_live_client()` is `True` (a `BrowserRenderContext` in Direct Pyodide), the children callable SHALL be called once and its content SHALL be rendered. The fallback callable SHALL NOT be called.
 
 #### Scenario: [EndUser] Browser rendering with children
 

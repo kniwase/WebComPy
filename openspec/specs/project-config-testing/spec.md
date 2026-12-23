@@ -53,15 +53,3 @@ Verification specification for project configuration: each requirement traces ex
 
 - **WHEN** discovery runs with an explicit module path, without a module path, and against a module with a missing or wrongly typed `config`
 - **THEN** the named or default module SHALL be imported respectively and each invalid module SHALL raise `WebComPyCliException`
-
-### Requirement: Build config app-module wiring verification [TEST-PROJCFG-005]
-
-- **Traces**: `REQ-PROJCFG-005`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: api
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `app_package_path` equals the parent directory of the `app_module` file, and `app` equals the default `"app"` attribute or the attribute named by a custom `app_var`.
-
-#### Scenario: Traced requirement 005 holds
-
-- **WHEN** `WebComPyBuildConfig(app_module)` and `WebComPyBuildConfig(app_module, app_var="my_app_instance")` are constructed
-- **THEN** `app_package_path` SHALL equal the `app_module` parent directory, `app` SHALL be the `app` attribute in the first case and the `my_app_instance` attribute in the second case

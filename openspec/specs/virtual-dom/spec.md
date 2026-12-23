@@ -260,7 +260,7 @@ For an element node, `textContent` SHALL concatenate descendant text-node conten
 
 - **Boundary**: `contract`
 
-`query_selector(selector)` SHALL return the first match in the attached tree, or `None` if unmatched or unattached. Supported: type, `.class`, `#id`, compounds, descendant/`>` combinators, comma groups. Unsupported syntax SHALL raise `ValueError` even when unattached. Type matching is ASCII case-insensitive; class/ID matching is case-sensitive.
+`query_selector(selector)` SHALL return the first match in the attached tree, or `None` if unmatched or unattached. Supported: type, `.class`, `#id`, compounds, descendant/`>` combinators, comma groups. Unsupported syntax SHALL raise `ValueError` even when unattached. Type matching is ASCII case-insensitive; class/ID matching is case-sensitive. `get_element_by_id` SHALL always return `None` unconditionally.
 
 #### Scenario: [Contract] Id selector resolves against completed scaffold
 
@@ -297,7 +297,11 @@ For an element node, `textContent` SHALL concatenate descendant text-node conten
 
 - **WHEN** `query_selector("body")` is called on a standalone `ServerDOMPort` with no assembled document
 - **THEN** `None` SHALL be returned
-- **AND** `get_element_by_id("body")` SHALL return `None`
+
+#### Scenario: [Contract] get_element_by_id returns None unconditionally
+
+- **WHEN** `get_element_by_id("target")` is called on a `ServerDOMPort` with or without an assembled document
+- **THEN** `None` SHALL be returned unconditionally
 
 #### Scenario: [Contract] Comment nodes participate as boundary siblings only
 

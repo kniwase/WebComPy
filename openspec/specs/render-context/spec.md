@@ -116,7 +116,7 @@ When ownership of new mutable framework state is uncertain between the applicati
 
 - **Boundary**: `api`
 
-Testing helpers SHALL use a fresh server render context per request or render and dispose it afterwards. The HTML rendering helper SHALL wrap create, generate, and dispose, disposing in a `finally` block even when generation fails.
+SSR tests using `create_test_app` and `render_app_html` from `webcompy_testing` SHALL rely on render-context creation to provision ports without manual scope helpers. Removed scope helpers `create_browser_scope` and `create_server_scope` SHALL NOT be importable; `webcompy.testing` is an empty shim package with no test helpers.
 
 #### Scenario: [API] Testing SSR with render-context isolation
 
@@ -131,9 +131,9 @@ Testing helpers SHALL use a fresh server render context per request or render an
 
 #### Scenario: [API] Testing module scope helpers are removed
 
-- **WHEN** importing from `webcompy.testing`
-- **THEN** `create_browser_scope` and `create_server_scope` SHALL NOT be importable
-- **AND** `create_test_app` SHALL remain, filtering overrides to declared configuration fields and configuring the app for server rendering
+- **WHEN** importing from `webcompy_testing` or `webcompy.testing`
+- **THEN** `create_browser_scope` and `create_server_scope` SHALL NOT be importable from either package
+- **AND** `create_test_app` SHALL remain importable from `webcompy_testing` (while `webcompy.testing` exports nothing), filtering overrides to declared configuration fields and configuring the app for server rendering
 
 ### Requirement: Signal graph globals shall use ContextVar for async safety [REQ-CTX-007]
 
@@ -193,25 +193,24 @@ Concurrent render contexts SHALL NOT share signal dependency tracking or notific
 
 - **Boundary**: `api`
 
-`RenderContext.is_live_client` SHALL be read-only: `True` for browser and live-client worker contexts, `False` for server contexts. The active context SHALL determine `is_live_client()`; overlapping live contexts SHALL keep it `True` while any remains undisposed, in either disposal order.
+`RenderContext.is_live_client` SHALL be read-only: `True` for `BrowserRenderContext` and `False` for `ServerRenderContext` and compute workers. The active context SHALL determine `is_live_client()`; overlapping live contexts SHALL keep it `True` while any remains undisposed, in either disposal order.
 
 #### Scenario: [API] BrowserRenderContext activates live-client state
 
-- **WHEN** a browser render context is instantiated
-- **THEN** `ctx.is_live_client` SHALL equal `True`
-- **AND** `is_live_client()` SHALL return `True` while that context is active
+- **WHEN** a `BrowserRenderContext` is entered
+- **THEN** `ctx.is_live_client` SHALL be `True`
+- **AND** `is_live_client()` SHALL return `True` while active and revert when disposed
 
 #### Scenario: [API] ServerRenderContext enforces non-live-client state
 
-- **WHEN** a server render context is instantiated for SSR or SSG
-- **THEN** `ctx.is_live_client` SHALL equal `False`
-- **AND** `is_live_client()` SHALL return `False` throughout rendering
+- **WHEN** a `ServerRenderContext` is entered while a live-client context is active
+- **THEN** `ctx.is_live_client` SHALL be `False`
+- **AND** `is_live_client()` SHALL return `False` inside the server context and restore the outer value on exit
 
 #### Scenario: [API] Overlapping live-client contexts restore state on out-of-order disposal
 
-- **WHEN** two live-client contexts are created sequentially in one process and disposed in either order
-- **THEN** `is_live_client()` SHALL remain `True` while either context is undisposed
-- **AND** it SHALL return `False` once both are disposed and no live context encloses the call
+- **WHEN** live-client contexts `A` and `B` are both entered and disposed either `B` then `A` or `A` then `B`
+- **THEN** `is_live_client()` SHALL remain `True` until both are disposed and revert to the non-live baseline afterward
 
 ### Requirement: Each RenderContext subclass shall register its environment ports [REQ-CTX-011]
 

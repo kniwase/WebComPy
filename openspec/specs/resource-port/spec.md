@@ -188,7 +188,7 @@ The same package-relative POSIX path SHALL identify the same logical resource on
 
 - **Boundary**: `contract`
 
-`BrowserResourcePort(base_url, resource_version=None)` SHALL require a live client (`WebComPyException` otherwise), reject empty, absolute, and `..` paths, return base64 payload entries and cached bytes before fetching, and otherwise GET `{base_url}_webcompy-resource/{path}` plus `?v={resource_version}` when set, coalescing concurrent fetches and raising `ResourceNotFoundError` on fetch failure.
+`BrowserResourcePort(base_url, *, resource_version=None)` SHALL require a live client (`WebComPyException` otherwise), reject empty, absolute, and `..` paths, return base64 payload entries and cached bytes before fetching, and otherwise GET `{base_url}_webcompy-resource/{path}` plus `?v={resource_version}` when set, coalescing concurrent fetches and raising `ResourceNotFoundError` on fetch failure.
 
 #### Scenario: [Contract] Embedded resource returned from payload
 

@@ -281,7 +281,7 @@ Hole extraction SHALL track brace nesting and SHALL skip braces inside string li
 
 - **Boundary**: `api`
 
-`value | filter(args)` SHALL apply a built-in filter, left operand first; chaining SHALL work. Unregistered right operands SHALL mean bitwise-or. Registry names SHALL beat same-named context variables. No registration entry point SHALL exist.
+`value | filter(args)` SHALL apply a built-in filter (`upper`, `lower`, `title`, `capitalize`, `trim`, `length`, `join`, `default`, `replace`, `round`, `int`, `float`, `string`, `first`, `last`, `abs`), left operand first; chaining SHALL work. Unregistered names SHALL mean bitwise-or; registry names SHALL beat context variables. No registration API SHALL exist.
 
 | Right operand | Meaning |
 | --- | --- |
@@ -1243,24 +1243,23 @@ Plain Markdown segments rendered by the exact built-in parser SHALL use a bounde
 
 - **Boundary**: `contract`
 
-Purely static non-component subtrees SHALL equal ordinary binding in tree, HTML, and text, including single-text, empty, and later children access. A registered component descendant SHALL disable collapsing. Boundary and foreign constructs SHALL keep browser semantics and namespaces.
+Purely static non-component subtrees SHALL skip eager inner `Element`/`TextElement` allocation at bind time while matching ordinary binding in tree, HTML, `textContent`, and lazy child access. Registered components SHALL disable collapsing. HTML5 boundaries (`listing`, `textarea`, `template`, `noscript`, `keygen`, `pre`, `table` bare rows) and `<svg>`/`<math>` (except `<foreignObject>`) SHALL keep browser semantics.
 
 | Kind | Outcome |
 | --- | --- |
-| static, single-text, empty | identical output |
+| static, single-text, empty | skips eager inner nodes; identical output |
 | component descendant | component invoked |
-| table, `pre`, foreign | browser-consistent |
-
+| boundary tags (`table`, `pre`, `listing`, `textarea`, `template`, `noscript`, `keygen`), foreign | browser-consistent; `<foreignObject>` resumes collapsing |
 
 #### Scenario: [Contract] Nested static parity
 
 - **WHEN** `<p>Hello <strong>world</strong> and <code>x</code></p>` binds with no matching components
-- **THEN** the tree, HTML, and later children SHALL equal ordinary binding element by element
+- **THEN** binding SHALL avoid eager inner node allocation while matching ordinary binding in tree, HTML, and lazy children element by element
 
 #### Scenario: [Contract] Single-text and empty parity
 
 - **WHEN** `<p>Plain text</p>` and `<hr>` or `<div class="spacer"></div>` bind
-- **THEN** HTML and `textContent` SHALL match ordinary binding exactly
+- **THEN** single-text nodes SHALL skip eager `TextElement` allocation and HTML and `textContent` SHALL match ordinary binding exactly
 
 #### Scenario: [Contract] Component descendant disables collapsing
 
@@ -1269,5 +1268,5 @@ Purely static non-component subtrees SHALL equal ordinary binding in tree, HTML,
 
 #### Scenario: [Contract] Boundary constructs keep browser semantics
 
-- **WHEN** a table with bare rows, a `pre` with leading newline, and `<svg>` or `<math>` subtrees bind
-- **THEN** implicit table structure, newline handling, and namespaces SHALL match browser parsing for server and client rendering
+- **WHEN** `<listing>`, `<textarea>`, `<template>`, `<noscript>`, `<keygen>`, `<table>` with bare `<tr>`, `<pre>` with leading newline, and `<svg>`/`<math>` (including `<foreignObject>`) bind
+- **THEN** boundary tags SHALL bypass collapsing and namespaces, table fixups, and newlines SHALL match browser parsing for server and client rendering

@@ -75,7 +75,7 @@ Route paths SHALL support dynamic segments such as `/users/{id}`. Captured value
 
 - **Boundary**: `api`
 
-`RouterPage` SHALL accept recursive `children`. Child paths SHALL join under the parent path; a child with path `""` SHALL be the index route for the exact parent path. A page with `children` SHALL NOT render as a leaf; without an index child, the exact parent path SHALL use the router default.
+Route page dictionaries (`RouterPage` TypedDict shape, not exported from `webcompy.router`) SHALL accept recursive `children`. Child paths SHALL join under the parent path; a child with `""` SHALL be the index route for the parent path. A page with `children` SHALL NOT render as a leaf; without an index child, the parent path SHALL use the router default.
 
 #### Scenario: [API] Joined paths
 
@@ -441,17 +441,6 @@ When no route matches, `Router` SHALL render the configured default component wi
 - **WHEN** the URL matches no defined route and a default component is provided
 - **THEN** the default component SHALL be rendered with current path and query information
 
-### Requirement: ComponentGenerator private attributes shall use single-underscore naming [REQ-ROUTER-019]
-
-- **Boundary**: `contract`
-
-Generator subclasses SHALL share base generator storage for name, identity, style, registration, and component definition. A lazy generator SHALL delegate these values to its resolved generator, so subclass access works after resolution with no public API change.
-
-#### Scenario: [Contract] Subclass accessing ComponentGenerator attributes
-
-- **WHEN** `LazyComponentGenerator` resolves its target generator
-- **THEN** attribute access such as `scoped_style` reads and writes SHALL delegate to the resolved generator
-
 ### Requirement: Router receives HistoryPort via constructor [REQ-ROUTER-020]
 
 - **Boundary**: `api`
@@ -463,34 +452,6 @@ Generator subclasses SHALL share base generator storage for name, identity, styl
 - **WHEN** `Router(pages..., history=history_port)` is instantiated
 - **THEN** the router SHALL navigate, push, and replace through the provided `HistoryPort`
 - **AND** the router mode SHALL equal the provided port mode
-
-### Requirement: Location class removed [REQ-ROUTER-021]
-
-- **Boundary**: `contract`
-
-There SHALL be no router `Location` class. All path state and navigation SHALL be provided through `HistoryPort` (`value`, `state`, `navigate`, `push_url`, `replace_url`).
-
-#### Scenario: [Contract] HistoryPort replaces Location references
-
-- **WHEN** app code needs the current path, state, or a navigation
-- **THEN** it SHALL use `HistoryPort` `value`, `state`, and `navigate()` (push/replace variants for history writes)
-
-### Requirement: _browser/ directory removed [REQ-ROUTER-022]
-
-- **Boundary**: `contract`
-
-Router modules SHALL NOT depend on the removed browser module. Browser services (history, DOM, scheduling, resources) SHALL be obtained through injected ports.
-
-#### Scenario: [Contract] _browser/ directory does not exist
-
-- **WHEN** the framework is installed and imported
-- **THEN** the removed browser directory SHALL NOT exist in the installed package
-- **AND** router imports SHALL succeed
-
-#### Scenario: [Contract] Router files use ports instead of browser object
-
-- **WHEN** router code needs window-level browser services
-- **THEN** it SHALL obtain them via injected ports (history, DOM, scheduler) instead of a removed global browser object
 
 ### Requirement: use_router shall provide typed router access via DI [REQ-ROUTER-023]
 
@@ -648,7 +609,7 @@ Route tables SHALL compile lazily: registration mutations SHALL mark compiled ro
 
 - **Boundary**: `api`
 
-Route decorators SHALL statically require setup functions taking one `ComponentContext[RouterContextT]` parameter bound to `TypedRouterContext`. `ComponentContext[None]`, `ComponentContext[int]`, and zero-argument functions SHALL fail type checking, while concrete `create_typed_route()` generators SHALL pass through `add_page`, layout, and include parameters.
+Route decorators SHALL statically require setup functions taking one `ComponentContext[RouterContextT]` parameter bound to the typed router context class (`RouterContext` alias exported from `webcompy.router`; concrete typed classes created via `create_typed_route()`). `ComponentContext[None]`, `ComponentContext[int]`, and zero-argument functions SHALL fail type checking.
 
 #### Scenario: [API] Static type contract accepts valid signatures and rejects invalid signatures
 
@@ -659,7 +620,7 @@ Route decorators SHALL statically require setup functions taking one `ComponentC
 
 - **Boundary**: `api`
 
-Without an explicit `custom_element_name`, decorators SHALL derive the name from the effective path: slashes become hyphens, braces are stripped, underscores and camelCase become hyphens, names are lowercased, `-page` (or `-layout`) is appended, and a leading non-alphabetic character gets a `page-` prefix. Collisions SHALL raise directing callers to an explicit name.
+Without `custom_element_name`, decorators SHALL derive the name from the effective path: slashes become hyphens, braces strip, underscores and camelCase become hyphens, and text lowercases. Paths starting with a non-alphabetic character SHALL receive a `page-` prefix instead of a `-page` (or `-layout`) suffix; others SHALL append `-page` (or `-layout`). Collisions SHALL raise.
 
 #### Scenario: [API] Root and nested static paths derive page names
 

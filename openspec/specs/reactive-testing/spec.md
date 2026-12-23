@@ -114,18 +114,6 @@ Verification specification for the reactive signal graph: each requirement trace
 - **WHEN** a readonly view is read, its source changes, and a write through the view is attempted
 - **THEN** read values SHALL equal the exact source sequence, the write SHALL raise `AttributeError`, and the source SHALL equal its pre-write value
 
-### Requirement: Signal-member registry verification [TEST-REACT-010]
-
-- **Traces**: `REQ-REACT-010`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: signal assignments register by identity under the attribute name, a reassignment replaces the registered identity, a plain value registers nothing, a `computed_property` registers by method name, and an element borrowed signal is absent from the registry unless explicitly claimed.
-
-#### Scenario: Traced requirement 010 holds
-
-- **WHEN** signals, a plain value, a computed property, a reassignment, and an element borrowed signal are assigned in turn
-- **THEN** registry keys and registered object identities SHALL equal the exact expected mapping at each step
-
 ### Requirement: Graph consumer cleanup verification [TEST-REACT-011]
 
 - **Traces**: `REQ-REACT-011`
@@ -149,18 +137,6 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **WHEN** before and after callbacks are registered and the signal is set to a different value and then to an equal value
 - **THEN** the two sequences SHALL equal `[old_value]` and `[new_value]` exactly
-
-### Requirement: Callback producer binding verification [TEST-REACT-013]
-
-- **Traces**: `REQ-REACT-013`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: api
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: callbacks bound to a `Signal`, a `Computed`, and a `ReactiveList` each fire once per change with that producer's exact current value.
-
-#### Scenario: Traced requirement 013 holds
-
-- **WHEN** callbacks are registered on each producer kind and each producer changes once
-- **THEN** each sequence SHALL equal exactly `[current_value]` for its producer
 
 ### Requirement: Cleaned-then-remarked diamond propagation verification [TEST-REACT-014]
 

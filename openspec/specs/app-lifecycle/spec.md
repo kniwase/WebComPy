@@ -204,7 +204,7 @@ Static generation SHALL use the module-level `generate_static_site(app=None)`, d
 
 - **Boundary**: `api`
 
-`WebComPyApp` SHALL forward routes, router mode, path setting, head accessors, scoped styles, scripts, head setters, HTML attributes, and `di_scope` to the active render context, with the fallback, deferral, and error behavior stated in the scenarios.
+`WebComPyApp` SHALL expose `routes`, `set_path`, `head`, `set_html_attr`, `remove_html_attr`, `html_attrs`, `set_title`, `set_meta`, `append_link`, `append_style`, `append_script`, `scripts`, `router_mode`, `scoped_styles`, and `di_scope`, removing `app.style` and delegating to the active context or config.
 
 #### Scenario: [API] Accessing app routes
 
@@ -236,7 +236,7 @@ Static generation SHALL use the module-level `generate_static_site(app=None)`, d
 
 - **WHEN** `app.scoped_styles` is accessed with an active render context
 - **THEN** a mapping of component ids to CSS strings SHALL be returned
-- **AND** the mapping SHALL be sorted by component id
+- **AND** the entries SHALL be ordered by sorted component name
 
 #### Scenario: [API] Accessing style (removed)
 
@@ -279,11 +279,11 @@ Hydration eligibility SHALL evaluate dynamically at render time as configured `h
 - **THEN** hydration SHALL be enabled
 - **AND** the adoption pass SHALL run before normal child rendering
 
-### Requirement: Browser startup shall register named custom elements before hydration [REQ-LIFECYCLE-010]
+### Requirement: Browser startup registers all registered custom elements before hydration [REQ-LIFECYCLE-010]
 
 - **Boundary**: `contract`
 
-Browser startup SHALL register all currently known named custom elements before adopting prerendered child nodes; server rendering SHALL NOT access the browser custom-element registry.
+Browser startup SHALL register all custom elements present in the context component store before adopting prerendered child nodes; server rendering SHALL NOT access the browser custom-element registry.
 
 #### Scenario: [Contract] Starting hydration with named components
 
@@ -291,11 +291,10 @@ Browser startup SHALL register all currently known named custom elements before 
 - **THEN** named custom-element definitions SHALL be registered before hydration
 - **AND** hydration SHALL adopt upgraded existing nodes instead of replacing them
 
-#### Scenario: [Contract] Starting without named components
+#### Scenario: [Contract] Starting with an empty component store
 
-- **WHEN** an application contains only unnamed components
-- **THEN** startup SHALL NOT perform custom-element registration
-- **AND** the hydration sequence SHALL remain unchanged
+- **WHEN** browser startup runs while no named component definitions are registered in the store yet
+- **THEN** startup SHALL skip custom-element registration and proceed with the hydration sequence
 
 #### Scenario: [Contract] Running SSR or SSG
 
