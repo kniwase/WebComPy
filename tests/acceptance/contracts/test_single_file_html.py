@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -39,7 +39,7 @@ StyledCard.scoped_style = {".card": {"color": "rgb(220, 38, 38)"}}
 def _make_module(app: WebComPyApp | None = None) -> ModuleType:
     mod = ModuleType("_fake_single_file_cfg_mod")
     mod.__file__ = __file__
-    mod.app = app  # type: ignore[attr-defined]
+    mod.__dict__["app"] = app
     return mod
 
 
@@ -58,7 +58,7 @@ class TestSingleFileConfigValidation:
     @pytest.mark.spec("TEST-SINGLEHTML-001")
     def test_non_bool_single_file_rejected(self) -> None:
         with pytest.raises(WebComPyException, match="single_file"):
-            WebComPyBuildConfig(app_module=_make_module(), single_file="yes")  # type: ignore[arg-type]
+            cast("Any", WebComPyBuildConfig)(app_module=_make_module(), single_file="yes")
 
     @pytest.mark.spec("TEST-SINGLEHTML-001")
     def test_rejects_standalone_true(self) -> None:
@@ -118,7 +118,7 @@ class TestSingleFileConfigValidation:
         app = WebComPyApp(root_component=SimpleRoot, router=router)
         mod = ModuleType("_fake_pb_app")
         mod.__file__ = str(pkg / "app.py")
-        mod.app = app  # type: ignore[attr-defined]
+        mod.__dict__["app"] = app
         cfg = WebComPyBuildConfig(app_module=mod, dependencies=[], serve_all_deps=False, single_file=True)
 
         out_dir = tmp_path / "prebuild_out"

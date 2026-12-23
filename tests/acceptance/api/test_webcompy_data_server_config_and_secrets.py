@@ -79,9 +79,10 @@ class TestSecretValueAndRedaction:
         assert not is_secret_field("partition_key")
         assert not is_secret_field("timeout_seconds")
 
-    @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions check only")
     @pytest.mark.spec("TEST-DATASRV-002")
     def test_load_secret_file_posix_permissions_and_newlines(self, tmp_path: Path) -> None:
+        if os.name != "posix":
+            pytest.fail("POSIX permissions check only")
         token_file = tmp_path / "api_token.txt"
         token_file.write_text("cf-secret-token\r\n", encoding="utf-8")
         token_file.chmod(0o644)
@@ -249,9 +250,10 @@ class TestConnectionsConfigLoader:
                 },
             )
 
-    @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions check only")
     @pytest.mark.spec("TEST-DATASRV-002")
     def test_secret_file_conflict_and_strict_permissions_in_toml(self, tmp_path: Path) -> None:
+        if os.name != "posix":
+            pytest.fail("POSIX permissions check only")
         tok_path = tmp_path / "api.token"
         tok_path.write_text("my-secret-token\n", encoding="utf-8")
         tok_path.chmod(0o644)

@@ -16,6 +16,8 @@ jobs:
       has-e2e-changes: ${{ steps.check.outputs.has-e2e-changes }}
       has-workflow-changes: ${{ steps.check.outputs.has-workflow-changes }}
       has-runtime-changes: ${{ steps.check.outputs.has-runtime-changes }}
+      has-protected-test-changes: ${{ steps.check.outputs.has-protected-test-changes }}
+      has-testing-spec-changes: ${{ steps.check.outputs.has-testing-spec-changes }}
       is-release-pr: ${{ steps.check.outputs.is-release-pr }}
     steps:
       - uses: actions/checkout@v5
@@ -40,6 +42,10 @@ jobs:
           echo "has-workflow-changes=$([ -n "$WORKFLOW" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           RUNTIME=$(echo "$CHANGED" | grep -E '^(runtime/|packages/webcompy-server/src/webcompy_server/_runtime/)' || true)
           echo "has-runtime-changes=$([ -n "$RUNTIME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          PROTECTED_TEST=$(echo "$CHANGED" | grep -E '^(tests/acceptance/|tests/invariants/|runtime/tests/)' || true)
+          echo "has-protected-test-changes=$([ -n "$PROTECTED_TEST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          TESTING_SPEC=$(echo "$CHANGED" | grep -E '^openspec/specs/[^/]*-(testing|invariants)/' || true)
+          echo "has-testing-spec-changes=$([ -n "$TESTING_SPEC" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           HEAD_VER=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
           BASE_VER=$(git show "${BASE_SHA}:packages/webcompy/pyproject.toml" 2>/dev/null | python3 -c 'import sys,tomllib;d=sys.stdin.buffer.read();print(tomllib.loads(d.decode())["project"]["version"] if d else "")' || true)
           IS_RELEASE=false
@@ -107,6 +113,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -116,6 +124,16 @@ jobs:
       - run: npx --no-install openspec validate --specs --strict
       - run: npx --no-install openspec validate --changes --strict
       - run: python3 scripts/audit_specs.py --strict --check-legacy
+      - name: Validate protected tests anti-tampering
+        run: python3 scripts/check_protected_tests.py
+      - name: Validate TEST-id traceability
+        run: python3 scripts/check_protected_tests.py --trace
+      - name: Protected-test edit approval guard
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PROTECTION_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: git diff --name-only "$BASE_SHA" HEAD | python3 scripts/check_protected_tests.py --guard
       - name: Validate docstring coverage
         run: python3 scripts/check-docstrings.py
       - name: Validate API reference sync
@@ -170,7 +188,7 @@ jobs:
 
   lint:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -206,7 +224,7 @@ jobs:
 
   typecheck:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -242,7 +260,7 @@ jobs:
 
   test:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -930,10 +948,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          gh pr diff $PR_NUMBER \
-            | awk '/^diff --git /{in_skip=0} /^diff --git .*(uv\.lock|package-lock\.json)$/{in_skip=1} !in_skip' \
-            > .tmp/pr-diff.txt
+          if ! git diff "$BASE_SHA...HEAD" -- ':!uv.lock' ':!package-lock.json' > .tmp/pr-diff.txt 2>/dev/null; then
+            gh pr diff $PR_NUMBER \
+              | awk '/^diff --git /{in_skip=0} /^diff --git .*(uv\.lock|package-lock\.json)$/{in_skip=1} !in_skip' \
+              > .tmp/pr-diff.txt
+          fi
 
       - name: Write scope context
         id: scope-context

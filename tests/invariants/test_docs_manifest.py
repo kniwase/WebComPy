@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -19,9 +19,9 @@ from docs_app.docs_manifest import (
     route_pages,
     validate_manifest,
 )
-from webcompy.components._generator import ComponentGenerator
+from webcompy.components import ComponentGenerator
 from webcompy.exception import WebComPyException
-from webcompy.router._lazy import LazyComponentGenerator
+from webcompy.router import LazyComponentGenerator
 
 DOCS_APP_DIR = Path(__file__).parent.parent.parent / "docs_app"
 
@@ -40,6 +40,11 @@ def _section(pages: list[DocsPageEntry], title: str = "Basic Usage") -> DocsSect
     return {"title": title, "pages": pages}
 
 
+def _resolved_component(ref: str) -> ComponentGenerator:
+    module_path, attr_name = ref.rsplit(":", 1)
+    return cast("ComponentGenerator", getattr(importlib.import_module(module_path), attr_name))
+
+
 pytestmark = pytest.mark.spec("INV-DOCREF-001")
 
 
@@ -55,19 +60,19 @@ class TestValidateManifest:
     def test_entry_with_neither_shall_rejected(self) -> None:
         entry = {"label": "Test", "path": "/documents/basic/test"}
         with pytest.raises(WebComPyException, match="exactly one"):
-            validate_manifest([_section([entry])])  # type: ignore[typeddict-item]
+            validate_manifest(cast("Any", [_section(cast("Any", [entry]))]))
 
     def test_entry_without_label_rejected(self) -> None:
         entry = _page({})
         del entry["label"]  # pyright: ignore[reportGeneralTypeIssues]
         with pytest.raises(WebComPyException, match="must include 'label'"):
-            validate_manifest([_section([entry])])  # type: ignore[typeddict-item]
+            validate_manifest(cast("Any", [_section(cast("Any", [entry]))]))
 
     def test_entry_without_path_rejected(self) -> None:
         entry = _page({})
         del entry["path"]  # pyright: ignore[reportGeneralTypeIssues]
         with pytest.raises(WebComPyException, match="must include 'path'"):
-            validate_manifest([_section([entry])])  # type: ignore[typeddict-item]
+            validate_manifest(cast("Any", [_section(cast("Any", [entry]))]))
 
     def test_duplicate_paths_rejected(self) -> None:
         sections = [
@@ -83,7 +88,7 @@ class TestValidateManifest:
             )
         ]
         with pytest.raises(WebComPyException, match="Duplicate"):
-            validate_manifest(sections)  # type: ignore[arg-type]
+            validate_manifest(cast("Any", sections))
 
     def test_path_outside_docs_root_rejected(self) -> None:
         entry = _page({"path": "/outside"})
@@ -115,7 +120,7 @@ class TestValidateManifest:
 
     def test_section_without_title_rejected(self) -> None:
         with pytest.raises(WebComPyException, match="must include 'title'"):
-            validate_manifest([{"pages": [_page({})]}])  # type: ignore[typeddict-item]
+            validate_manifest(cast("Any", [{"pages": [_page({})]}]))
 
     def test_empty_section_rejected(self) -> None:
         with pytest.raises(WebComPyException, match="at least one page"):
@@ -138,7 +143,7 @@ class TestValidateManifest:
         with pytest.raises(WebComPyException, match="resources"):
             validate_manifest([_section([_page({"resources": ["/abs.md"]})])])
         with pytest.raises(WebComPyException, match="resources"):
-            validate_manifest([_section([_page({"resources": "not-a-list"})])])  # type: ignore[typeddict-item]
+            validate_manifest([_section([_page({"resources": "not-a-list"})])])
 
 
 class TestManifestContent:
@@ -172,12 +177,15 @@ class TestManifestContent:
             expected_path = "" if page["path"] == DOCS_ROOT else page["path"].removeprefix(DOCS_ROOT + "/")
             assert child["path"] == expected_path
             assert isinstance(child["component"], LazyComponentGenerator)
-            assert child["component"]._import_path == page_component_ref(page)
+            expected = _resolved_component(page_component_ref(page))
+            assert child["component"].custom_element_name == expected.custom_element_name
 
     def test_route_children_start_with_index_route(self) -> None:
         children = route_children()
         assert children[0]["path"] == ""
-        assert children[0]["component"]._import_path == DOCS_INDEX["component"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+        index_ref = DOCS_INDEX["component"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+        assert isinstance(index_ref, str)
+        assert children[0]["component"].custom_element_name == _resolved_component(index_ref).custom_element_name
         assert "resources" not in children[0]
 
     def test_route_children_declare_existing_markdown_resources(self) -> None:
@@ -362,36 +370,28 @@ class TestManifestContent:
         assert next_ww is not None and next_ww["path"] == "/documents/advanced/dependency-injection-deep-dive"
 
     def test_sidebar_renders_group_subheaders(self) -> None:
-        from docs_app.components.docs_sidebar import DocsSidebar
-        from webcompy.components import ComponentContext, define_component
-        from webcompy.di import DIScope
-        from webcompy.di._keys import _ROUTER_KEY
-        from webcompy.elements import html
-        from webcompy.ports._keys import HISTORY_PORT_KEY
-        from webcompy.router import Router
-        from webcompy_testing import FakeHistoryPort, TestRenderer
+        from bs4 import BeautifulSoup
 
-        @define_component("test-sidebar-dummy-page")
-        def _DummyPage(_: ComponentContext[None]):
-            return html.DIV({}, "dummy")
+        from docs_app.app import app
+        from webcompy_testing import render_app_html
 
-        router = Router({"path": "/", "component": _DummyPage})  # pyright: ignore[reportArgumentType]
-        parent_scope = DIScope()
-        parent_scope.provide(_ROUTER_KEY, router)
-        parent_scope.provide(HISTORY_PORT_KEY, FakeHistoryPort())
-        with TestRenderer.render(DocsSidebar, parent_scope=parent_scope) as result:
-            group_items = [
-                li
-                for li in result.query_selector_all("li")
-                if "docs-sidebar-group" in (li.getAttribute("class") or "").split()
-            ]
-            assert [li.textContent for li in group_items] == [
-                "Realtime & RPC",
-                "Rendering & Performance",
-                "Architecture & Integration",
-                "Data & Databases",
-            ]
-            assert all(li.getAttribute("role") == "presentation" for li in group_items)
+        html_str = render_app_html(
+            app,
+            path="/documents",
+            app_package_name="docs_app",
+            dev_mode=False,
+            prerender=True,
+            wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+        )
+        soup = BeautifulSoup(html_str, "html.parser")
+        group_items = soup.select("li.docs-sidebar-group")
+        assert [li.get_text(strip=True) for li in group_items] == [
+            "Realtime & RPC",
+            "Rendering & Performance",
+            "Architecture & Integration",
+            "Data & Databases",
+        ]
+        assert all(li.get("role") == "presentation" for li in group_items)
 
 
 class TestPrevNext:

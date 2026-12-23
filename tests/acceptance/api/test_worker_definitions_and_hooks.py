@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -52,7 +52,7 @@ def test_webworker_bind_supports_procedure_and_streaming_and_rejects_subscriptio
     with pytest.raises(WebComPyException, match="Subscriptions are not supported"):
         worker.bind(sub)
     with pytest.raises(WebComPyException, match="Subscriptions are not supported"):
-        worker.bind(sub, lambda p: p)  # type: ignore[arg-type]
+        cast("Any", worker.bind)(sub, lambda p: p)
 
 
 @pytest.mark.spec("TEST-WORKER-001")
@@ -70,7 +70,7 @@ def test_webworker_and_registry_validation() -> None:
 
     for invalid_inherit in (1, 0, "yes", None):
         with pytest.raises(TypeError, match="inherit_config"):
-            WebWorker("bad-inherit", inherit_config=invalid_inherit)  # type: ignore[arg-type]
+            cast("Any", WebWorker)("bad-inherit", inherit_config=invalid_inherit)
 
     registry = WorkerRegistry()
     w1 = WebWorker("a")

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.ports import FETCH_PORT_KEY, RESOURCE_PORT_KEY, ResourceNotFoundError, ResourcePort
@@ -9,7 +11,7 @@ class TestResourcePortABC:
     @pytest.mark.spec("TEST-PORT-001")
     def test_cannot_instantiate_directly(self):
         with pytest.raises(TypeError):
-            ResourcePort()  # type: ignore[abstract]
+            cast("Any", ResourcePort)()
 
     @pytest.mark.spec("TEST-RESPORT-007")
     def test_subclass_missing_one_method_cannot_instantiate(self):
@@ -18,7 +20,7 @@ class TestResourcePortABC:
                 return b""
 
         with pytest.raises(TypeError):
-            Incomplete()  # type: ignore[abstract]
+            cast("Any", Incomplete)()
 
     @pytest.mark.spec("TEST-RESPORT-007")
     def test_subclass_implementing_both_methods_can_instantiate(self):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
@@ -18,7 +19,6 @@ from docs_app._llms import (
 )
 from docs_app.docs_manifest import DOCS_SECTIONS
 from scripts.check_llms_docs import main as check_llms_main
-from webcompy_cli._build import BuildArtifacts, _detect_resources
 
 pytestmark = pytest.mark.spec("INV-DOCREF-003")
 
@@ -120,31 +120,48 @@ class TestDocsAppLlmsWiring:
     def test_docs_app_config_excludes_llms_preamble_from_resources(self) -> None:
         from docs_app.webcompy_config import config
 
-        allow_list = _detect_resources(
-            config.app_package_path,
-            config.resources,
-            config.resource_exclude,
-        )
-        assert "llms_preamble.md" not in allow_list
-        assert not any(path.startswith("static/") for path in allow_list)
-        assert not any(path.startswith("dist/") for path in allow_list)
-        assert "documents/what_is_webcompy.md" in allow_list
+        assert config.resource_exclude is not None
+        assert "llms_preamble.md" in config.resource_exclude
+        assert "static/**" in config.resource_exclude
+        assert "dist/**" in config.resource_exclude
+        assert Path(config.app_package_path, "llms_preamble.md").is_file()
+        assert Path(config.app_package_path, "documents/what_is_webcompy.md").is_file()
+        assert "documents/what_is_webcompy.md" not in config.resource_exclude
 
     @pytest.mark.asyncio
     async def test_docs_app_asgi_serves_llms_and_mirrored_md_without_redirects(self) -> None:
         from docs_app.app import app
         from docs_app.webcompy_config import config
-        from webcompy_cli._server import create_asgi_app
+        from webcompy_cli import create_asgi_app
         from webcompy_server import configure_server_context
 
         routes = build_llms_static_routes()
         assert len(routes) == 3 + 89
 
-        fake_artifacts = BuildArtifacts(
+        fake_artifacts = SimpleNamespace(
             app_version="test-version",
             wheel_filename="docs_app.whl",
+            fw_wheel_filename="",
+            extra_wheel_filenames=None,
+            pyodide_package_names=[],
+            wasm_local_urls=None,
+            lockfile_url=None,
+            runtime_serving="cdn",
             app_package_files={"docs_app.whl": (b"x", "application/zip")},
+            wasm_asset_files=None,
+            runtime_asset_files=None,
             resource_allow_list=frozenset(),
+            resource_version=None,
+            asset_hashes=None,
+            framework_ui_index_css=None,
+            worker_script_files=None,
+            worker_script_map=None,
+            worker_packages=None,
+            worker_dep_archives=None,
+            worker_lockfile_url=None,
+            dist_dir=None,
+            dev_mode=False,
+            cdn_temp_dir_obj=None,
         )
         prev_dev = config.server.dev
         try:

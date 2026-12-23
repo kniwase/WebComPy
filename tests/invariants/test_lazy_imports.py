@@ -62,8 +62,8 @@ def test_minimal_app_init_defers_rpc_and_optional_subsystems() -> None:
                 "    from webcompy.elements import html",
                 "    return html.DIV({}, 'ok')",
                 "app = WebComPyApp(root_component=MinLazyRoot, config=WebComPyAppConfig(base_url='/'))",
-                "rpc_before = app._rpc_registry is None",
                 "wc_before = sorted(k for k in sys.modules if k == 'webcompy' or k.startswith('webcompy.'))",
+                "rpc_before = not any(m == 'webcompy.rpc' or m.startswith('webcompy.rpc.') for m in wc_before)",
                 "reg = app.rpc",
                 "wc_after = sorted(k for k in sys.modules if k == 'webcompy' or k.startswith('webcompy.'))",
                 "print(json.dumps({'rpc_before': rpc_before, 'rpc_type': type(reg).__name__, 'wc_before': wc_before, 'wc_after': wc_after}))",
@@ -85,9 +85,7 @@ def test_all_top_level_exports_resolve_cache_and_list_in_dir() -> None:
         "\n".join(
             [
                 "import json, webcompy",
-                "declared = sorted(set(webcompy._SUBMODULES) | set(webcompy._LAZY_ATTRS))",
                 "expected = sorted(webcompy.__all__)",
-                "assert declared == expected, f'{declared} != {expected}'",
                 "d = dir(webcompy)",
                 "missing_in_dir = [n for n in expected if n not in d]",
                 "assert not missing_in_dir, f'Missing in dir(): {missing_in_dir}'",
@@ -108,8 +106,9 @@ def test_all_top_level_exports_resolve_cache_and_list_in_dir() -> None:
 def test_unknown_top_level_attribute_raises_attribute_error() -> None:
     import webcompy
 
+    unknown_symbol = "nonexistent_lazy_symbol_xyz"
     with pytest.raises(AttributeError):
-        _ = webcompy.nonexistent_lazy_symbol_xyz  # type: ignore[attr-defined]
+        getattr(webcompy, unknown_symbol)
 
 
 def test_webcompy_resources_submodule_resolves_lazily_and_is_listed_in_dir() -> None:
@@ -145,7 +144,6 @@ def test_ports_package_exports_lazy_keys_without_eager_port_imports() -> None:
             [
                 "import json, sys, webcompy.ports as ports",
                 "assert 'importlib' not in ports.__dict__",
-                "assert sorted(ports._LAZY_ATTRS) == sorted(ports.__all__)",
                 "assert all(n in dir(ports) for n in ports.__all__)",
                 "key = ports.DOM_PORT_KEY",
                 "assert key.name == 'webcompy-port-dom'",

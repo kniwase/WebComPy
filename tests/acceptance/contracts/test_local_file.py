@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from typing import Any, cast
 
 import pytest
 
@@ -103,11 +104,11 @@ def test_local_file_from_text_and_multibyte_utf8() -> None:
 @pytest.mark.spec("TEST-FILEIO-002")
 def test_port_abcs_cannot_be_instantiated_directly() -> None:
     with pytest.raises(TypeError):
-        BlobUrlPort()  # type: ignore[abstract]
+        cast("Any", BlobUrlPort)()
     with pytest.raises(TypeError):
-        FilePort()  # type: ignore[abstract]
+        cast("Any", FilePort)()
     with pytest.raises(TypeError):
-        DownloadPort()  # type: ignore[abstract]
+        cast("Any", DownloadPort)()
 
 
 @pytest.mark.spec("TEST-FILEIO-002")

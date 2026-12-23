@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 
@@ -163,9 +164,9 @@ def test_non_dataclass_rejected():
 @pytest.mark.spec("TEST-RPCCON-001")
 def test_non_type_arg_rejected():
     with pytest.raises(TypeError):
-        Procedure("add", "not a type", int)  # type: ignore
+        cast("Any", Procedure)("add", "not a type", int)
     with pytest.raises(TypeError):
-        Procedure("add", AddParams, "not a type")  # type: ignore
+        cast("Any", Procedure)("add", AddParams, "not a type")
 
 
 @pytest.mark.spec("TEST-RPCCON-001")
@@ -198,7 +199,7 @@ def test_notify_delegation():
         pass
 
     with pytest.raises(RpcError):
-        asyncio.run(notify(Other()))  # type: ignore
+        asyncio.run(cast("Any", notify)(Other()))
 
 
 @pytest.mark.spec("TEST-RPCCON-001")
@@ -206,7 +207,7 @@ def test_batch_rejects_non_rpc_call():
     import asyncio
 
     with pytest.raises(RpcError):
-        asyncio.run(batch("not a call"))  # type: ignore
+        asyncio.run(cast("Any", batch)("not a call"))
 
 
 @pytest.mark.spec("TEST-RPCCON-008")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import re
 import sys
 import tarfile
 import zipfile
@@ -339,7 +340,7 @@ class TestChangelogSection:
         versions = [
             match.group(1)
             for line in text.splitlines()
-            if (match := changelog_section._LEVEL2_RE.match(line)) is not None and match.group(1) != "Unreleased"
+            if (match := re.match(r"## \[([^\]]+)\]", line)) is not None and match.group(1) != "Unreleased"
         ]
         for version in versions:
             body, err = changelog_section.find_section(text, version, strict=True)

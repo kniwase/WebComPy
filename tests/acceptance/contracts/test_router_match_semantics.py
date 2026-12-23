@@ -333,7 +333,7 @@ def _fake_lazy_module(name: str) -> _types.ModuleType:
     def FakeTarget(ctx):
         return html.DIV({"data-testid": "fake-lazy"}, "fake-lazy-content")
 
-    module.FakeTarget = FakeTarget  # type: ignore[attr-defined]
+    module.__dict__["FakeTarget"] = FakeTarget
     return module
 
 

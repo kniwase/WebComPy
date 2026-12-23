@@ -12,6 +12,7 @@ tests/acceptance/contracts/test_serde_meta.py
 tests/acceptance/contracts/test_server_fetch_cache.py
 tests/acceptance/contracts/test_server_fetch_port.py
 tests/acceptance/contracts/test_server_resource_port.py
+tests/acceptance/contracts/test_signal_graph_semantics.py
 tests/acceptance/contracts/test_signal_value_transfer.py
 tests/acceptance/contracts/test_ssg_render_isolation.py
 tests/unit/test_aio_run_delegation.py
@@ -36,6 +37,7 @@ tests/unit/test_css_text_integration.py
 tests/unit/test_css_utils.py
 tests/unit/test_di.py
 tests/unit/test_dict_mutation.py
+tests/unit/test_docs_search_close_button.py
 tests/unit/test_effect.py
 tests/unit/test_elements.py
 tests/unit/test_error_boundary.py

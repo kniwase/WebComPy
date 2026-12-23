@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 
@@ -342,7 +343,7 @@ def test_wcpb_decode_rejects_malformed_headers_and_envelopes() -> None:
     with pytest.raises(WcpbDecodeError, match="Trailing bytes"):
         decode_wcpb(wire + b"x")
     with pytest.raises(WcpbDecodeError, match="Expected bytes-like"):
-        decode_wcpb(123)  # type: ignore[arg-type]
+        cast("Any", decode_wcpb)(123)
 
 
 @pytest.mark.spec("TEST-CODEC-001")

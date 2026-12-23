@@ -27,8 +27,7 @@ class TestTocHref:
 class TestExamplesPageTemplate:
     def _sample_doc(self):
         from webcompy.elements import html
-        from webcompy.elements.types._fragment import FragmentElement
-        from webcompy.template import HeadingInfo, MarkdownDocument
+        from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
 
         content = FragmentElement(
             [
@@ -100,8 +99,7 @@ class TestHeadingAnchorsAndTemplatePlacement:
         from docs_app.components.docs_page import docs_page_template
         from webcompy.components import ComponentContext, define_component
         from webcompy.elements import html
-        from webcompy.elements.types._fragment import FragmentElement
-        from webcompy.template import HeadingInfo, MarkdownDocument
+        from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
         from webcompy_testing import TestRenderer
 
         content = FragmentElement(
@@ -132,56 +130,63 @@ class TestHeadingAnchorsAndTemplatePlacement:
             assert 'href="/documents/basic/components/#sub-heading"' in rendered
 
     def test_normalize_heading_anchors_skips_codeblock_pre_and_paragraphs(self) -> None:
-        from docs_app.components.docs_page import _normalize_heading_anchors
-        from webcompy.components import define_component
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentStore
-        from webcompy.di import DIScope
-        from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
-        from webcompy.di._scope import _active_di_scope
+        from docs_app.components.docs_page import docs_page_template
+        from webcompy.components import ComponentContext, define_component
         from webcompy.elements import html
-        from webcompy.elements.types._fragment import FragmentElement
+        from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
+        from webcompy_testing import TestRenderer
 
         @define_component()
         def DummyComp(_context):
             return html.A({"class": "heading-anchor", "href": "#inside-comp"}, "#")
 
-        scope = DIScope()
-        scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
-        scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
-        token = _active_di_scope.set(scope)
-        try:
-            comp = DummyComp({})
-            p_link = html.A({"class": "heading-anchor", "href": "#inside-p"}, "#")
-            pre_link = html.A({"class": "heading-anchor", "href": "#inside-pre"}, "#")
-            wrapped_heading_anchor = html.A({"class": "heading-anchor", "href": "#nested-in-div"}, "#")
-            h2_anchor = html.A({"class": "heading-anchor", "href": "#sub"}, "#")
-            root = FragmentElement(
+        @define_component()
+        def AnchoredHost(_: ComponentContext[None]):
+            content = FragmentElement(
                 [
                     html.H1({"id": "top"}, "Top"),
-                    html.P({}, p_link),
-                    html.PRE({}, pre_link),
-                    comp,
-                    html.SECTION({}, html.H3({"id": "nested-in-div"}, "Nested", wrapped_heading_anchor)),
-                    html.H2({"id": "sub"}, "Sub", h2_anchor),
+                    html.P({}, html.A({"class": "heading-anchor", "href": "#inside-p"}, "#")),
+                    html.PRE({}, html.A({"class": "heading-anchor", "href": "#inside-pre"}, "#")),
+                    DummyComp({}),
+                    html.SECTION(
+                        {},
+                        html.H3(
+                            {"id": "nested-in-div"},
+                            "Nested",
+                            html.A({"class": "heading-anchor", "href": "#nested-in-div"}, "#"),
+                        ),
+                    ),
+                    html.H2(
+                        {"id": "sub"},
+                        "Sub",
+                        html.A({"class": "heading-anchor", "href": "#sub"}, "#"),
+                    ),
                 ]
             )
-            _normalize_heading_anchors(root, "/documents/basic/components/")
-            assert h2_anchor._attrs["href"] == "/documents/basic/components/#sub"
-            assert wrapped_heading_anchor._attrs["href"] == "/documents/basic/components/#nested-in-div"
-            assert p_link._attrs["href"] == "#inside-p"
-            assert pre_link._attrs["href"] == "#inside-pre"
-            assert comp._children[0]._attrs["href"] == "#inside-comp"  # type: ignore[attr-defined]
-        finally:
-            _active_di_scope.reset(token)
-            scope.dispose()
+            doc = MarkdownDocument(
+                content=content,
+                metadata={"title": "Top"},
+                toc=(
+                    HeadingInfo(level=1, text="Top", id="top"),
+                    HeadingInfo(level=2, text="Sub", id="sub"),
+                    HeadingInfo(level=3, text="Nested", id="nested-in-div"),
+                ),
+            )
+            return docs_page_template(doc, "/documents/basic/components/")
+
+        with TestRenderer.render(AnchoredHost) as result:
+            rendered = result.to_html()
+            assert 'href="/documents/basic/components/#sub"' in rendered
+            assert 'href="/documents/basic/components/#nested-in-div"' in rendered
+            assert 'href="#inside-p"' in rendered
+            assert 'href="#inside-pre"' in rendered
+            assert 'href="#inside-comp"' in rendered
 
     def test_docs_page_template_before_heading_id_places_extra_before_notes_and_next_steps(self) -> None:
         from docs_app.components.docs_page import docs_page_template
         from webcompy.components import ComponentContext, define_component
         from webcompy.elements import html
-        from webcompy.elements.types._fragment import FragmentElement
-        from webcompy.template import HeadingInfo, MarkdownDocument
+        from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
         from webcompy_testing import TestRenderer
 
         content = FragmentElement(
@@ -243,46 +248,15 @@ class TestDocsSearch:
 
         assert gen.main(["--check"]) == 0
 
-    def test_search_close_button_uses_svg_icon(self, monkeypatch) -> None:
-        import webcompy.elements.types._teleport as _tp
-        from docs_app.components.docs_search import DocsSearch
-        from webcompy.di import DIScope
-        from webcompy.di._keys import _ROUTER_KEY
-        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HISTORY_PORT_KEY
-        from webcompy.router import Router, RouterKey
-        from webcompy_server.ports._dom import ServerDOMPort
-        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
-        from webcompy_testing import FakeHistoryPort, TestRenderer, run_sync
-
-        monkeypatch.setattr(_tp, "is_live_client", lambda: True)
-        history = FakeHistoryPort()
-        scope = DIScope()
-        router = Router(history=history)
-        scope.provide(HISTORY_PORT_KEY, history)
-        scope.provide(RouterKey, router)
-        scope.provide(_ROUTER_KEY, router)
-
-        with TestRenderer.render(DocsSearch, parent_scope=scope) as res:
-            trigger = res.query_selector("button")
-            assert trigger is not None
-            trigger.dispatchEvent(VirtualDOMEvent("click"))
-            run_sync(res._scope.inject(ASYNC_SCHEDULER_PORT_KEY).drain())
-            assert res.body_node is not None
-            body_html = ServerDOMPort().render_html(res.body_node)
-            assert 'class="docs-search-close"' in body_html
-            assert 'aria-label="Close search"' in body_html
-            assert "<svg" in body_html
-            assert ">Esc<" not in body_html
-
 
 class TestDocsRootInlineSkipLinkAndHeaders:
     def test_skip_link_styles_inlined_on_docs_root_and_removed_from_external_css(self) -> None:
+        import json
+        import subprocess
+        import sys
         from pathlib import Path
 
-        from docs_app.app import app
         from docs_app.layout import DocsRoot
-        from webcompy.components._generator import _all_component_generators
-        from webcompy_testing import render_app_html
 
         assert ".skip-link" in DocsRoot.scoped_style
         assert ".skip-link:focus" in DocsRoot.scoped_style
@@ -291,18 +265,35 @@ class TestDocsRootInlineSkipLinkAndHeaders:
         components_css = Path("docs_app/static/styles/components.css").read_text(encoding="utf-8")
         assert ".skip-link" not in components_css
 
-        if DocsRoot not in _all_component_generators:
-            _all_component_generators.append(DocsRoot)
-        html_str = render_app_html(
-            app,
-            path="/",
-            app_package_name="docs_app",
-            dev_mode=False,
-            prerender=True,
-            wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
+        # Render in a subprocess: the in-process component registry is
+        # snapshot/restored by the root conftest, so DocsRoot's registration
+        # (and thus its inlined scoped style) depends on import timing here.
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "\n".join(
+                    [
+                        "import json, re",
+                        "from docs_app.app import app",
+                        "from webcompy_testing import render_app_html",
+                        "html_str = render_app_html(app, path='/', app_package_name='docs_app', "
+                        "dev_mode=False, prerender=True, "
+                        "wheel_filename='docs_app-0+sha.12345678-py3-none-any.whl')",
+                        "m = re.search(r'\\.skip-link\\[webcompy-cid-([^\\]]+)\\]', html_str)",
+                        "print(json.dumps({'cid': m.group(1) if m else None, "
+                        "'has_cid_attr': bool(m) and f'webcompy-cid-{m.group(1)}' in html_str}))",
+                    ]
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
-        assert f'data-webcompy-cid="{DocsRoot._id}"' in html_str
-        assert f".skip-link[webcompy-cid-{DocsRoot._id}]" in html_str
+        assert proc.returncode == 0, f"subprocess render failed:\n{proc.stdout}\n{proc.stderr}"
+        data = json.loads(proc.stdout.strip())
+        assert data["cid"] is not None
+        assert data["has_cid_attr"] is True
 
     def test_cloudflare_headers_file_marks_immutable_prefixes(self) -> None:
         from pathlib import Path
@@ -368,11 +359,8 @@ class TestDocsSiteLlmsDiscovery:
         from unittest.mock import patch
 
         from docs_app.app import app
-        from docs_app.webcompy_config import config
-        from webcompy_cli._build import _compute_asset_hashes
         from webcompy_testing import render_app_html
 
-        asset_hashes, _ = _compute_asset_hashes(config.app_package_path / config.static_files_dir)
         with patch("webcompy_server._html.PYODIDE_VERSION", "314.0.3"):
             html_str = render_app_html(
                 app,
@@ -381,7 +369,6 @@ class TestDocsSiteLlmsDiscovery:
                 dev_mode=False,
                 prerender=True,
                 wheel_filename="docs_app-0+sha.12345678-py3-none-any.whl",
-                asset_hashes=asset_hashes,
             )
         assert (
             '<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">' in html_str
