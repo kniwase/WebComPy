@@ -113,9 +113,9 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci --workspaces=false
-      - run: npx --no-install openspec validate --specs
-      - run: npx --no-install openspec validate --changes
-      - run: python3 scripts/audit_specs.py --strict --checks 1
+      - run: npx --no-install openspec validate --specs --strict
+      - run: npx --no-install openspec validate --changes --strict
+      - run: python3 scripts/audit_specs.py --strict --check-legacy
       - name: Validate docstring coverage
         run: python3 scripts/check-docstrings.py
       - name: Validate API reference sync
