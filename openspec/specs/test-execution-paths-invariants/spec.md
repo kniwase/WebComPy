@@ -11,7 +11,7 @@ Permanent test-execution-path invariants: the four physical test layers (accepta
 - **Boundary**: `contract`
 - **Scope**: `pyproject.toml` (`[tool.pytest.ini_options] testpaths`)
 
-Unit tests SHALL reside in the unit test directory and SHALL be the default discovery target for invocations without path arguments. The browser tier SHALL be excluded from default discovery unless explicitly selected by path.
+Unit tests SHALL reside under the test root and SHALL be the default discovery target for invocations without path arguments. The browser tier SHALL be excluded from default discovery unless explicitly selected by path, and no flat test module SHALL remain directly under the test root.
 
 #### Scenario: [Contract] Bare invocation discovers only unit tests
 
@@ -104,3 +104,37 @@ The browser runner script SHALL be the canonical browser-tier entry point, SHALL
 
 - **WHEN** a developer runs the browser script with a path and filter
 - **THEN** the subprocess SHALL receive the opt-in variable with arguments forwarded and tests SHALL run in one session
+
+### Requirement: Four physical test layers hold acceptance, invariant, and unit tests [INV-TESTPATH-008]
+
+- **Boundary**: `contract`
+- **Scope**: `tests/acceptance/`, `tests/invariants/`, `tests/unit/`
+
+Python tests SHALL be separated into acceptance, invariant, and unit layers with no flat modules under the test root. Public checks SHALL live in acceptance, governance checks in invariants, and internal checks in unit.
+
+#### Scenario: [Contract] No flat test modules remain
+
+- **WHEN** the test root is listed after migration
+- **THEN** every Python test module SHALL be inside a layer directory, the browser directory, or the conformance directory
+
+#### Scenario: [Contract] Layer discovery runs under the default invocation
+
+- **WHEN** a developer runs pytest without path arguments
+- **THEN** acceptance, invariant, unit, and conformance tests SHALL all be collected while browser-tier tests are excluded
+
+### Requirement: Layer conftest isolation and runtime contract tests [INV-TESTPATH-009]
+
+- **Boundary**: `contract`
+- **Scope**: layer conftest files, `runtime/tests/`
+
+The root conftest SHALL hold only collection exclusion and safe state reset. Private fixtures SHALL live only in the unit conftest; acceptance conftest SHALL use public APIs only. Runtime tests SHALL be protected Boundary C contract tests.
+
+#### Scenario: [Contract] Acceptance collection needs no private fixture
+
+- **WHEN** acceptance tests are collected
+- **THEN** collection SHALL succeed using only the root and acceptance conftest files
+
+#### Scenario: [Contract] Runtime tests run as contract tests
+
+- **WHEN** the TypeScript runtime test command runs
+- **THEN** the runtime test files SHALL execute as the Boundary C suite for the host runtime
