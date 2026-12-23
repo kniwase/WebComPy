@@ -8,5 +8,5 @@
   - Verification: `uv run python -m pytest tests/unit/test_audit_specs.py tests/unit/test_browser_probes_classifier.py -q`
 - [x] **T4. Verify default Checks 1–9 stay at 0, inspect `--extended` baseline counts, and check repo hygiene** (<= 0.5h)
   - Verification: `python3 scripts/audit_specs.py --strict --check-legacy && python3 scripts/audit_specs.py --check-legacy --extended && uv run ruff format --check . && uv run pyright`
-- [ ] **T5. Archive `chore-wave14-audit-rules-extension` after review approval** (<= 0.5h)
+- [x] **T5. Archive `chore-wave14-audit-rules-extension` after review approval** (<= 0.5h)
   - Verification: `npx --no-install openspec validate --all --strict && git diff --stat -- packages/ runtime/src/ docs_app/`
