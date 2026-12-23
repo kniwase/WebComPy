@@ -17,16 +17,16 @@ Defines the zero-third-party-driver universal database and async client adapters
 - **WHEN** `import webcompy_data_server` runs with only base dependencies (`webcompy`, `webcompy-server`, `webcompy-data`)
 - **THEN** import SHALL succeed with `pyarrow` and third-party driver modules absent, and Arrow IPC extraction without `pyarrow` SHALL raise `ImportError` instructing `pip install "webcompy-data-server[arrow]"`
 
-### Requirement: DBAPIConnection SHALL adapt any PEP 249 driver off the asyncio event loop with transparent SQL passthrough [REQ-DATACTR-002]
+### Requirement: DBAPIConnection adapts PEP 249 drivers off-loop with SQL passthrough [REQ-DATACTR-002]
 
 - **Boundary**: `api`
 
-`DBAPIConnection` (`type = "dbapi"`, `SQLiteConnection` preset `type = "sqlite"`) SHALL require exactly one of a PEP 249 `factory` (`factory(ctx)` only in request scope) or a pool `borrow` context manager, and SHALL run blocking calls on a bounded executor (defaults `max_workers=4`, SQLite preset `1`) passing SQL and parameters to `cursor.execute()` unmodified.
+`DBAPIConnection` (`type = "dbapi"`, `DBAPIConnectionProto`, `DBAPICursorProto`, `DBAPIFactory`, `DBAPIBorrow`) SHALL require exactly one of `factory` (`factory(ctx)` in request scope) or pool `borrow`, run blocking calls on a bounded `ThreadPoolExecutor` (`max_workers=4` default), pass SQL/params to `cursor.execute()` unmodified, map rows via `cursor.description`, commit/rollback mutations, stream `fetchmany(chunk_size)`, and close on `close()`.
 
 #### Scenario: [API] PEP 249 adapter executes queries, mutations, and chunked streaming off-loop
 
-- **WHEN** `DBAPIConnection` wraps a `factory` or pool `borrow` and executes bound query, mutation, and streaming contracts concurrently with other coroutines
-- **THEN** the concurrent coroutine SHALL complete its scheduled steps, SQL and parameters SHALL reach `cursor.execute()` unmodified, rows SHALL map via `cursor.description`, mutations SHALL commit on success and rollback on error, streaming SHALL yield `fetchmany(chunk_size)` chunks, and `close()` SHALL shut down the executor and close the managed singleton connection
+- **WHEN** `DBAPIConnection` wraps a `factory` or `borrow` and runs concurrent query, mutation, and streaming contracts
+- **THEN** concurrent coroutines SHALL run, SQL/params SHALL pass unmodified, mutations SHALL commit/rollback, streaming SHALL yield `fetchmany(chunk_size)` chunks, and `close()` SHALL shut down the executor
 
 ### Requirement: DBAPIConnection SHALL support duck-typed Arrow IPC extraction over WCPB [REQ-DATACTR-003]
 
@@ -39,13 +39,35 @@ When an `ArrowTableBytes` query or streaming contract runs on `DBAPIConnection` 
 - **WHEN** a cursor implements `fetch_arrow_table()`/`to_arrow_table()`/`fetch_arrow_all()` for a query or `fetch_arrow_batches()`/`fetch_record_batch()`/`to_arrow_reader()` for streaming and serves `ArrowTableBytes` contracts
 - **THEN** `DBAPIConnection` SHALL invoke the Arrow method off-loop, return valid Arrow IPC bytes inside `ArrowTableBytes` over WCPB v1, and record zero `fetchall()` calls
 
-### Requirement: AsyncClientConnection SHALL wrap async-native database and HTTP clients with uniform lifecycle and RPC glue [REQ-DATACTR-004]
+### Requirement: AsyncClientConnection wraps async-native clients with lifecycle hooks [REQ-DATACTR-004]
+
+- **Boundary**: `api`
+
+`AsyncClientConnection[TClient]` (`type = "async_client"`) SHALL accept sync-or-async `open_fn` (`AsyncOpenFn`), optional sync-or-async `close_fn` (`AsyncCloseFn`) and `healthcheck_fn` (`AsyncHealthcheckFn`), and optional async `request_scope_fn` (`AsyncRequestScopeFn`), exposing `open()`, `close()`, and `healthcheck()` lifecycle hooks.
+
+#### Scenario: [API] AsyncClientConnection lifecycle hooks invoke open_fn, healthcheck_fn, and close_fn
+
+- **WHEN** `AsyncClientConnection(open_fn=..., close_fn=..., healthcheck_fn=...)` opens, checks health, and closes
+- **THEN** `open_fn`, `healthcheck_fn`, and `close_fn` SHALL execute in order for both sync and async functions
+
+### Requirement: SQLiteConnection provides a stdlib SQLite DBAPI preset [REQ-DATACTR-005]
+
+- **Boundary**: `api`
+
+`webcompy_data_server` SHALL export `SQLiteConnection` (`type = "sqlite"`) as a `DBAPIConnection` preset using stdlib `sqlite3` with `read_only`, `pragmas`, `schema_sql`, `max_workers=1`, and `chunk_size=500` defaults.
+
+#### Scenario: [API] SQLiteConnection preset configures single-writer stdlib sqlite3
+
+- **WHEN** `SQLiteConnection` opens with `pragmas` and `schema_sql` (and `read_only=True` on read connections)
+- **THEN** `max_workers` SHALL default to `1`, `chunk_size` to `500`, and `schema_sql`/`pragmas` SHALL apply on open
+
+### Requirement: AsyncClientConnection integrates per-request scoping and plugin cache/error policies [REQ-DATACTR-006]
 
 - **Boundary**: `contract`
 
-`AsyncClientConnection[TClient]` (`type = "async_client"`) SHALL accept a sync-or-async `open_fn`, optional sync-or-async `close_fn` and `healthcheck_fn`, and async `request_scope_fn(client, ctx, exit_stack)`, integrating the client into `DataServerPlugin` bindings with cache, timeout, exit-stack teardown, and error sanitization from the base connection.
+Under `DataServerPlugin`, `AsyncClientConnection` SHALL run `request_scope_fn(client, ctx, exit_stack)` on request scopes with `AsyncExitStack` teardown, inheriting `BaseConnection` caching, timeout enforcement, and sanitized `-32603` error reporting.
 
-#### Scenario: [Contract] AsyncClientConnection manages client lifecycle and per-request scoped sessions
+#### Scenario: [Contract] AsyncClientConnection runs per-request scoping with cache and error sanitization
 
-- **WHEN** an application registers `AsyncClientConnection(open_fn=..., close_fn=..., request_scope_fn=...)` on `DataServerPlugin` and invokes bound query and mutation contracts
-- **THEN** `open_fn` SHALL initialize the client on startup, `request_scope_fn` SHALL register per-request cleanup on the request exit stack, queries SHALL honor cache and timeout rules with sanitized errors, and `close_fn` SHALL dispose the client on shutdown
+- **WHEN** bound contracts run through `AsyncClientConnection` under `DataServerPlugin`
+- **THEN** `request_scope_fn` SHALL enter/exit per request, queries SHALL honor cache/timeout rules, and errors SHALL sanitize secrets and SQL
