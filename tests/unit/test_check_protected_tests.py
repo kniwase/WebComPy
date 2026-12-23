@@ -119,23 +119,213 @@ def test_trace_untagged_runtime_fails(tmp_path: Path) -> None:
     assert checker.run_trace(root) == 1
 
 
-def _guard(monkeypatch: pytest.MonkeyPatch, stdin: str, labels: str = "") -> int:
+def test_anti_tamper_blocks_private_assignment_bypass_and_acceptance_bans(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "tests/acceptance/test_private_var.py",
+        "def test_a():\n    _app = object()\n    assert _app._hidden is None\n",
+    )
+    assert checker.run_anti_tamper(root) == 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from unittest.mock import patch\n\ndef test_a():\n    assert patch is not None\n",
+        "import unittest.mock\n\ndef test_a():\n    assert unittest.mock is not None\n",
+        "from unittest import mock\n\ndef test_a():\n    assert mock is not None\n",
+        "import time\n\ndef test_a():\n    time.sleep(0)\n",
+        "from time import sleep\n\ndef test_a():\n    sleep(0)\n",
+        "def test_a(monkeypatch):\n    monkeypatch.setattr(object(), '_private', 1)\n",
+        "def test_a():\n    getattr(object(), '_private')\n",
+        "def test_a():\n    setattr(object(), '_private', 1)\n",
+    ],
+)
+def test_anti_tamper_enforces_acceptance_only_bans(tmp_path: Path, source: str) -> None:
+    root = _tree(tmp_path)
+    _write(root, "tests/acceptance/test_sample.py", source)
+    assert checker.run_anti_tamper(root) == 1
+
+
+def test_anti_tamper_allows_invariants_mock_and_non_private_attr_calls(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "tests/invariants/test_inv.py",
+        "from unittest.mock import patch\n\ndef test_a(monkeypatch):\n"
+        "    monkeypatch.setattr(object(), 'public_name', 1)\n"
+        "    getattr(object(), '__dunder__', None)\n"
+        "    assert patch is not None\n",
+    )
+    _write(
+        root,
+        "tests/acceptance/test_ok.py",
+        "def test_a(monkeypatch):\n"
+        "    obj = object()\n"
+        "    monkeypatch.setattr(obj, 'public_name', 1)\n"
+        "    assert hasattr(obj, '_missing_public_probe') is False\n",
+    )
+    assert checker.run_anti_tamper(root) == 0
+
+
+def test_trace_counts_module_pytestmark_and_invariant_ids(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "openspec/specs/foo-invariants/spec.md",
+        "# Foo Invariants\n\n## Requirements\n\n"
+        "### Requirement: Foo invariant [INV-FOO-001]\n\ntext\n\n"
+        "### Requirement: Bar invariant [INV-FOO-002]\n\ntext\n",
+    )
+    _write(
+        root,
+        "tests/acceptance/test_sample.py",
+        "import pytest\n\n@pytest.mark.spec('TEST-FOO-001')\ndef test_a():\n    assert True\n",
+    )
+    _write(
+        root,
+        "tests/invariants/test_inv.py",
+        "import pytest\n\npytestmark = pytest.mark.spec('INV-FOO-001')\n\ndef test_inv():\n    assert True\n",
+    )
+    assert checker.run_trace(root, update_baseline=True) == 0
+    baseline = (root / "tests" / ".trace-baseline.json").read_text(encoding="utf-8")
+    assert "INV-FOO-002" in baseline
+    assert "INV-FOO-001" not in baseline
+    assert checker.run_trace(root) == 0
+
+
+def test_trace_ratchet_rejects_new_uncovered_id_and_accepts_tightening(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "openspec/specs/foo-testing/spec.md",
+        "# Foo Testing\n\n## Requirements\n\n"
+        "### Requirement: A [TEST-FOO-001]\n\ntext\n\n"
+        "### Requirement: B [TEST-FOO-002]\n\ntext\n",
+    )
+    _write(
+        root,
+        "tests/acceptance/test_sample.py",
+        "import pytest\n\n@pytest.mark.spec('TEST-FOO-001')\ndef test_a():\n    assert True\n",
+    )
+    assert checker.run_trace(root) == 1
+    assert checker.run_trace(root, update_baseline=True) == 0
+    assert checker.run_trace(root) == 0
+    _write(
+        root,
+        "openspec/specs/foo-testing/spec.md",
+        "# Foo Testing\n\n## Requirements\n\n"
+        "### Requirement: A [TEST-FOO-001]\n\ntext\n\n"
+        "### Requirement: B [TEST-FOO-002]\n\ntext\n\n"
+        "### Requirement: C [TEST-FOO-003]\n\ntext\n",
+    )
+    assert checker.run_trace(root) == 1
+    _write(
+        root,
+        "tests/acceptance/test_sample.py",
+        "import pytest\n\n@pytest.mark.spec('TEST-FOO-001')\ndef test_a():\n    assert True\n\n"
+        "@pytest.mark.spec('TEST-FOO-002')\ndef test_b():\n    assert True\n\n"
+        "@pytest.mark.spec('TEST-FOO-003')\ndef test_c():\n    assert True\n",
+    )
+    assert checker.run_trace(root) == 0
+
+
+def test_trace_rejects_orphan_invariant_marker(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "openspec/specs/foo-invariants/spec.md",
+        "# Foo Invariants\n\n## Requirements\n\n### Requirement: A [INV-FOO-001]\n\ntext\n",
+    )
+    _write(
+        root,
+        "tests/invariants/test_inv.py",
+        "import pytest\n\npytestmark = pytest.mark.spec('INV-NOPE-999')\n\ndef test_inv():\n    assert True\n",
+    )
+    assert checker.run_trace(root, update_baseline=True) == 1
+
+
+def _guard_tree(tmp_path: Path) -> Path:
+    _write(
+        tmp_path,
+        "openspec/specs/foo-testing/spec.md",
+        "# Foo Testing\n\n## Requirements\n\n### Requirement: Foo [TEST-FOO-001]\n\ntext\n",
+    )
+    _write(
+        tmp_path,
+        "openspec/specs/bar-testing/spec.md",
+        "# Bar Testing\n\n## Requirements\n\n### Requirement: Bar [TEST-BAR-001]\n\ntext\n",
+    )
+    _write(
+        tmp_path,
+        "openspec/changes/feat-delta/specs/foo/spec.md",
+        "# Delta for foo\n",
+    )
+    _write(
+        tmp_path,
+        "tests/acceptance/api/test_x.py",
+        "import pytest\n\n@pytest.mark.spec('TEST-FOO-001')\ndef test_a():\n    assert True\n",
+    )
+    _write(
+        tmp_path,
+        "tests/acceptance/api/test_untagged.py",
+        "def test_a():\n    assert True\n",
+    )
+    _write(
+        tmp_path,
+        "runtime/tests/foo.test.ts",
+        "it('[TEST-FOO-001] works', () => {})\n",
+    )
+    return tmp_path
+
+
+def _guard(monkeypatch: pytest.MonkeyPatch, stdin: str, labels: str = "", root: Path | None = None) -> int:
     monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
     monkeypatch.setenv("PROTECTION_LABELS", labels)
-    return checker.run_guard()
+    return checker.run_guard(root) if root is not None else checker.run_guard()
 
 
-def test_guard_protected_only_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _guard(monkeypatch, "tests/acceptance/api/test_x.py\n") == 1
+def test_guard_protected_only_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert _guard(monkeypatch, "tests/acceptance/api/test_x.py\n", root=root) == 1
 
 
-def test_guard_spec_cochange_passes(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _guard(monkeypatch, "tests/acceptance/api/test_x.py\nopenspec/specs/foo/spec.md\n") == 0
+def test_guard_spec_cochange_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert _guard(monkeypatch, "tests/acceptance/api/test_x.py\nopenspec/specs/foo/spec.md\n", root=root) == 0
+    assert _guard(monkeypatch, "runtime/tests/foo.test.ts\nopenspec/specs/foo-testing/spec.md\n", root=root) == 0
 
 
-def test_guard_label_passes(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _guard(monkeypatch, "runtime/tests/main.test.ts\n", labels="approved-protected-test-edit") == 0
+def test_guard_unrelated_spec_cochange_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert _guard(monkeypatch, "tests/acceptance/api/test_x.py\nopenspec/specs/bar/spec.md\n", root=root) == 1
+    assert _guard(monkeypatch, "runtime/tests/foo.test.ts\nopenspec/specs/bar-testing/spec.md\n", root=root) == 1
 
 
-def test_guard_unrelated_passes(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _guard(monkeypatch, "docs_app/pages/home.py\n") == 0
+def test_guard_active_change_delta_cochange_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert (
+        _guard(
+            monkeypatch,
+            "tests/acceptance/api/test_x.py\nopenspec/changes/feat-delta/specs/foo/spec.md\n",
+            root=root,
+        )
+        == 0
+    )
+
+
+def test_guard_deleted_or_untagged_file_requires_label(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert _guard(monkeypatch, "tests/acceptance/api/test_missing.py\nopenspec/specs/foo/spec.md\n", root=root) == 1
+    assert _guard(monkeypatch, "tests/acceptance/api/test_untagged.py\nopenspec/specs/foo/spec.md\n", root=root) == 1
+
+
+def test_guard_label_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert _guard(monkeypatch, "runtime/tests/main.test.ts\n", labels="approved-protected-test-edit", root=root) == 0
+
+
+def test_guard_unrelated_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    assert _guard(monkeypatch, "docs_app/pages/home.py\n", root=root) == 0

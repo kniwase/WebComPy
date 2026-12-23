@@ -29,7 +29,7 @@ def test_documents_page_serves_sidebar_scoped_style(docs_server_url, page):
     assert page.evaluate(
         "() => Array.from(document.querySelectorAll('style[data-webcompy-cid]'))"
         ".some(s => s.textContent.includes('.docs-sidebar-links'))"
-    ), "the sidebar scoped style must be present in the served document, independent of PyScript boot"
+    ), "the sidebar scoped style must be present in the served document, independent of Direct Pyodide boot"
 
 
 @pytest.mark.e2e

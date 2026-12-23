@@ -102,6 +102,23 @@ def test_split_wheels_have_content_hashes_and_manifest_wiring(split_dist: pathli
     }
 
 
+@pytest.mark.spec("TEST-TSRT-002")
+def test_static_generation_emits_hashed_runtime_bundles(static_dist: pathlib.Path) -> None:
+    runtime_dir = (
+        pathlib.Path(__file__).resolve().parents[3]
+        / "packages"
+        / "webcompy-server"
+        / "src"
+        / "webcompy_server"
+        / "_runtime"
+    )
+    manifest = json.loads((runtime_dir / "manifest.json").read_text(encoding="utf-8"))
+    emitted_dir = static_dist / "_webcompy-runtime"
+    assert emitted_dir.is_dir()
+    for logical, hashed in manifest.items():
+        assert (emitted_dir / hashed).read_bytes() == (runtime_dir / logical).read_bytes()
+
+
 @pytest.mark.spec("TEST-HYDRATE-003")
 def test_transfer_payload_shape(static_dist: pathlib.Path) -> None:
     html_content = (static_dist / "index.html").read_text(encoding="utf-8")

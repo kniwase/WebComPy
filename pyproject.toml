@@ -59,9 +59,9 @@ pythonpath = [
     "packages/webcompy-data-server/src",
 ]
 markers = [
-    "browser: executed inside the real PyScript runtime via the browser test harness",
-    "probe: environment probe codifying a PyScript runtime contract (hard gate)",
-    "spec: TEST-<DOMAIN>-<NNN> traceability id from the owning *-testing spec for this test",
+    "browser: executed inside the real Direct Pyodide runtime via the browser test harness",
+    "probe: environment probe codifying a Direct Pyodide runtime contract (hard gate)",
+    "spec: TEST-<DOMAIN>-<NNN> or INV-<DOMAIN>-<NNN> traceability id from the owning *-testing or *-invariants spec",
 ]
 
 
@@ -110,7 +110,6 @@ exclude = [
     ".venv/**",
     "tests/unit/**",
     "tests/browser/**",
-    "tests/conftest.py",
 ]
 include = [
     "packages/webcompy/src/webcompy",
@@ -122,6 +121,8 @@ include = [
     "docs_app",
     "tests/acceptance",
     "tests/invariants",
+    "tests/conformance",
+    "tests/conftest.py",
 ]
 extraPaths = [
     "packages/webcompy/src",
@@ -144,16 +145,6 @@ only_mutate = [
     "src/webcompy/ajax/_sse.py",
     "src/webcompy/ajax/_serde.py",
     "src/webcompy_data/*",
-]
-paths_to_mutate = [
-    "packages/webcompy/src/webcompy/signal/",
-    "packages/webcompy/src/webcompy/router/",
-    "packages/webcompy/src/webcompy/template/",
-    "packages/webcompy/src/webcompy/hydration/",
-    "packages/webcompy/src/webcompy/rpc/_binary_codec.py",
-    "packages/webcompy/src/webcompy/ajax/_sse.py",
-    "packages/webcompy/src/webcompy/ajax/_serde.py",
-    "packages/webcompy-data/src/webcompy_data/",
 ]
 tests_dir = ["tests/acceptance/"]
 also_copy = ["e2e"]

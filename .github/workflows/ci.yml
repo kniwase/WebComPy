@@ -40,7 +40,7 @@ jobs:
           echo "has-e2e-changes=$([ -n "$E2E" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           WORKFLOW=$(echo "$CHANGED" | grep -E '^\.github/workflows/' || true)
           echo "has-workflow-changes=$([ -n "$WORKFLOW" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          RUNTIME=$(echo "$CHANGED" | grep -E '^(runtime/|packages/webcompy-server/src/webcompy_server/_runtime/)' || true)
+          RUNTIME=$(echo "$CHANGED" | grep -E '^(runtime/|packages/webcompy-server/src/webcompy_server/_runtime/|package\.json$|package-lock\.json$)' || true)
           echo "has-runtime-changes=$([ -n "$RUNTIME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           PROTECTED_TEST=$(echo "$CHANGED" | grep -E '^(tests/acceptance/|tests/invariants/|runtime/tests/)' || true)
           echo "has-protected-test-changes=$([ -n "$PROTECTED_TEST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -127,8 +127,7 @@ jobs:
       - run: python3 scripts/audit_specs.py --strict --check-legacy
       - name: Validate protected tests anti-tampering
         run: python3 scripts/check_protected_tests.py
-      - name: Validate TEST-id traceability
-        if: github.event_name != 'pull_request' || needs.detect-scope.outputs.has-protected-test-changes == 'true' || needs.detect-scope.outputs.has-testing-spec-changes == 'true'
+      - name: Validate spec-id traceability
         run: python3 scripts/check_protected_tests.py --trace
       - name: Protected-test edit approval guard
         if: github.event_name == 'pull_request' && needs.detect-scope.outputs.has-protected-test-changes == 'true'

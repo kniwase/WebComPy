@@ -1,0 +1,28 @@
+{
+  "mutmut": {
+    "targets": [
+      {"name": "webcompy.signal", "prefixes": ["webcompy.signal"], "detected": 343, "total": 573},
+      {"name": "webcompy.router", "prefixes": ["webcompy.router"], "detected": 438, "total": 769},
+      {"name": "webcompy.template", "prefixes": ["webcompy.template"], "detected": 282, "total": 350},
+      {"name": "webcompy.hydration", "prefixes": ["webcompy.hydration"], "detected": 801, "total": 992},
+      {"name": "webcompy.rpc._binary_codec", "prefixes": ["webcompy.rpc._binary_codec"], "detected": 330, "total": 408},
+      {"name": "webcompy.ajax._sse+_serde", "prefixes": ["webcompy.ajax._sse", "webcompy.ajax._serde"], "detected": 194, "total": 238},
+      {"name": "webcompy_data", "prefixes": ["webcompy_data"], "detected": 0, "total": 72}
+    ]
+  },
+  "stryker": {
+    "overall": {"detected": 1234, "survived": 389, "no_coverage": 145},
+    "files": {
+      "core/config-merge.ts": {"total_percent": 100.0, "covered_percent": 100.0},
+      "core/custom-element.ts": {"total_percent": 100.0, "covered_percent": 100.0},
+      "core/loading.ts": {"total_percent": 87.83, "covered_percent": 87.83},
+      "core/pre-paint.ts": {"total_percent": 84.43, "covered_percent": 86.55},
+      "core/pyodide-loader.ts": {"total_percent": 73.21, "covered_percent": 82.33},
+      "core/worker-host.ts": {"total_percent": 59.8, "covered_percent": 65.12},
+      "entries/main.ts": {"total_percent": 59.28, "covered_percent": 69.68},
+      "entries/pre-paint.ts": {"total_percent": 45.45, "covered_percent": 45.45},
+      "entries/worker-entry.ts": {"total_percent": 0.0, "covered_percent": 0.0},
+      "workers/worker-entry.ts": {"total_percent": 62.5, "covered_percent": 66.12}
+    }
+  }
+}

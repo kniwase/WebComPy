@@ -209,7 +209,7 @@ def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessa
         if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
             remaining = console_messages_list[-5:] if console_messages_list else []
             pytest.fail(
-                f"PyScript did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
+                f"Direct Pyodide did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
                 + f"Last console messages: {[m.format() for m in remaining]}"
             )
 

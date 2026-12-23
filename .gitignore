@@ -171,3 +171,6 @@ node_modules/
 runtime/node_modules/
 runtime/dist/
 
+# Local mutmut workspace symlinks (created by scripts/run-mutmut.sh)
+/src/
+

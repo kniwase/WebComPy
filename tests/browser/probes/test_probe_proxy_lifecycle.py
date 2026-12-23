@@ -35,7 +35,7 @@ async def test_proxy_survives_awaits(app):
 async def test_double_destroy_is_tolerated_or_raises_consistently(app):
     """Codify the pinned runtime's double-destroy behavior.
 
-    The assertion below freezes the observed behavior; if a PyScript/Pyodide
+    The assertion below freezes the observed behavior; if a Pyodide
     bump changes it, this probe fails and the contract must be re-examined.
     """
     from js import TypeError as JsTypeError  # noqa: F401  (availability probe)

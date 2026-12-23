@@ -1,4 +1,4 @@
-"""Element and signal ownership contracts verified under the real PyScript runtime.
+"""Element and signal ownership contracts verified under the real Direct Pyodide runtime.
 
 Top-level imports must stay CPython-importable: browser-only modules are
 imported inside function bodies (CPython-importability invariant).

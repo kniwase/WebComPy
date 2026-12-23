@@ -16,24 +16,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-environment
-      - name: Ensure workspace src symlinks for mutmut module naming
-        run: |
-          mkdir -p src
-          ln -sfn ../packages/webcompy/src/webcompy src/webcompy
-          ln -sfn ../packages/webcompy-data/src/webcompy_data src/webcompy_data
       - name: Run mutmut mutation testing
         id: mutmut
         continue-on-error: true
         run: |
           set -o pipefail
-          uv run mutmut run --max-children 4 2>&1 | tee mutation-mutmut.log
+          scripts/run-mutmut.sh run --max-children 4 2>&1 | tee mutation-mutmut.log
       - name: Export survived mutants summary
         if: always()
         run: |
-          uv run mutmut results --all=true 2>/dev/null > mutation-mutmut-results.txt || true
+          scripts/run-mutmut.sh results --all=true 2>/dev/null > mutation-mutmut-results.txt || true
           grep "survived" mutation-mutmut-results.txt > mutation-mutmut-survived.txt || true
           grep "no tests" mutation-mutmut-results.txt > mutation-mutmut-no-tests.txt || true
           wc -l mutation-mutmut-results.txt mutation-mutmut-survived.txt mutation-mutmut-no-tests.txt || true
+      - name: Publish mutation score summary and enforce floors
+        if: always()
+        run: |
+          set -o pipefail
+          python3 scripts/check_mutation_floors.py --mutmut-results mutation-mutmut-results.txt --baseline scripts/mutation_floors.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -64,6 +64,11 @@ jobs:
         run: |
           set -o pipefail
           npx -w runtime stryker run 2>&1 | tee mutation-stryker.log
+      - name: Publish mutation score summary and enforce floors
+        if: always()
+        run: |
+          set -o pipefail
+          python3 scripts/check_mutation_floors.py --stryker-json runtime/reports/mutation/mutation.json --baseline scripts/mutation_floors.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

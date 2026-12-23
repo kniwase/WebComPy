@@ -312,6 +312,7 @@ def test_strict_csp_static_site_mounts_without_violations(runtime_local_static_s
         clean_path.unlink(missing_ok=True)
 
 
+@pytest.mark.spec("TEST-TSRT-009")
 def test_plain_pyscript_script_type_py_smoke(runtime_local_static_site, runtime_local_static_server, page):
     import html
     import json

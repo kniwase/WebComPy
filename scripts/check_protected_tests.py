@@ -14,40 +14,48 @@ Python (AST-based):
   framework packages (webcompy, webcompy_server, webcompy_cli,
   webcompy_testing, webcompy_data, webcompy_data_server).
 - Private attribute accesses on objects other than ``self``/``cls`` or
-  test-local helpers defined in the same file.
-- ``.assert_called*`` mock assertions.
+  test-local helper definitions in the same file.
+- ``.assert_called*`` mock assertions; ``unittest.mock`` imports,
+  ``sleep(`` calls, and literal ``_``-prefixed ``getattr``/``setattr``
+  attribute names in acceptance tests.
 
 TypeScript (line-based):
 
 - ``.skip(`` / ``.todo(``, ``@ts-ignore``, ``@ts-expect-error``.
 
 Usage:
-    python3 scripts/check_protected_tests.py            # anti-tamper scan
-    python3 scripts/check_protected_tests.py --trace    # TEST-id traceability
-    python3 scripts/check_protected_tests.py --guard    # protected-edit guard
+    python3 scripts/check_protected_tests.py                        # anti-tamper scan
+    python3 scripts/check_protected_tests.py --trace                # spec-id traceability
+    python3 scripts/check_protected_tests.py --update-trace-baseline  # refresh uncovered baseline
+    python3 scripts/check_protected_tests.py --guard                # protected-edit guard
 
 ``--trace`` verifies 1-to-1 traceability: every ``TEST-<DOMAIN>-<NNN>`` id in
-``openspec/specs/*-testing/spec.md`` files is a valid marker target, every
-acceptance test carries exactly one primary ``@pytest.mark.spec("TEST-...")``
-marker (browser/e2e markers are validated when present but untagged tests are
-only counted there for now), and every runtime ``it``/``test`` case carries a
-``[TEST-...]`` title tag or ``// @spec TEST-...`` comment. Orphan, malformed,
-duplicate-distinct, or missing-required markers fail. Spec ids without any
-marker are reported per tier/domain as coverage information, not failures:
-tier-2 (``tests/browser/``) and tier-1 (``e2e/``) ids are traced in their own
-tiers in later work.
+``openspec/specs/*-testing/spec.md`` and every ``INV-<DOMAIN>-<NNN>`` id in
+``openspec/specs/*-invariants/spec.md`` is a valid marker target, every
+acceptance and invariant test carries exactly one primary
+``@pytest.mark.spec(...)`` marker (browser/e2e markers are validated when
+present but untagged tests are only counted there for now), and every runtime
+``it``/``test`` case carries a ``[TEST-...]`` title tag or ``// @spec
+TEST-...`` comment. Orphan, malformed, duplicate-distinct, or missing-required
+markers fail. Uncovered ids are compared with the committed non-increasing
+baseline in ``tests/.trace-baseline.json``: a newly uncovered id fails, while
+covering more ids never fails. ``--update-trace-baseline`` is the only writer.
 
 ``--guard`` reads changed file paths from stdin (one per line) and the
 comma-joined PR label names from the ``PROTECTION_LABELS`` environment
-variable. It fails when protected-layer files changed without any
-``openspec/specs/`` co-change and without the
-``approved-protected-test-edit`` label.
+variable. Each modified protected file passes only when it exists, carries
+spec markers whose owning capability family matches a co-modified capability
+spec under ``openspec/specs/<cap>/spec.md`` or
+``openspec/changes/<id>/specs/<cap>/spec.md``, or the
+``approved-protected-test-edit`` label is present. Deleted or untagged
+protected files require the label.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import json
 import os
 import re
 import sys
@@ -69,11 +77,15 @@ FRAMEWORK_PACKAGES = frozenset(
 )
 
 PYTHON_PROTECTED_DIRS = ("tests/acceptance", "tests/invariants")
+ACCEPTANCE_PREFIX = "tests/acceptance/"
 TS_PROTECTED_DIR = "runtime/tests"
 PROTECTED_PREFIXES = ("tests/acceptance/", "tests/invariants/", "runtime/tests/")
 APPROVAL_LABEL = "approved-protected-test-edit"
+TRACE_BASELINE_REL = Path("tests/.trace-baseline.json")
 
 TEST_ID_RE = re.compile(r"^TEST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
+INV_ID_RE = re.compile(r"^INV-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
+SPEC_ID_IN_TEXT_RE = re.compile(r"(?:TEST|INV)-[A-Za-z0-9-]+")
 TEST_ID_IN_TEXT_RE = re.compile(r"TEST-[A-Za-z0-9-]+")
 TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b")
 TS_FORBIDDEN_RES = (
@@ -130,16 +142,8 @@ def _python_files(root: Path) -> list[Path]:
 def _local_private_names(tree: ast.Module) -> set[str]:
     names: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if _is_private(node.name):
-                names.add(node.name)
-        elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                for sub in ast.walk(target):
-                    if isinstance(sub, ast.Name) and _is_private(sub.id):
-                        names.add(sub.id)
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and _is_private(node.target.id):
-            names.add(node.target.id)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and _is_private(node.name):
+            names.add(node.name)
     return names
 
 
@@ -172,7 +176,30 @@ def _is_pytest_skip_dotted(dotted: str, aliases: set[str]) -> bool:
     return parts[0] == "mark" and len(tail) == 1 and tail[0] in {"skip", "skipif", "xfail"}
 
 
-def _check_python_file(path: Path, display: str) -> list[str]:
+def _is_unittest_mock_import(node: ast.Import | ast.ImportFrom) -> bool:
+    if isinstance(node, ast.Import):
+        return any(alias.name == "unittest.mock" or alias.name.startswith("unittest.mock.") for alias in node.names)
+    if node.level == 0 and node.module:
+        if node.module == "unittest.mock" or node.module.startswith("unittest.mock."):
+            return True
+        if node.module == "unittest" and any(alias.name == "mock" for alias in node.names):
+            return True
+    return False
+
+
+def _literal_private_attr_call(node: ast.Call, dotted: str) -> str | None:
+    parts = dotted.split(".")
+    leaf = parts[-1] if parts else ""
+    is_accessor = dotted in {"getattr", "setattr", "builtins.getattr", "builtins.setattr"} or leaf == "setattr"
+    if not is_accessor or len(node.args) < 2:
+        return None
+    attr_arg = node.args[1]
+    if isinstance(attr_arg, ast.Constant) and isinstance(attr_arg.value, str) and _is_private(attr_arg.value):
+        return attr_arg.value
+    return None
+
+
+def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False) -> list[str]:
     findings: list[str] = []
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
@@ -190,6 +217,8 @@ def _check_python_file(path: Path, display: str) -> list[str]:
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
+            if is_acceptance and _is_unittest_mock_import(node):
+                findings.append(f"{display}:{node.lineno}: forbidden unittest.mock import in acceptance test")
             for alias in node.names:
                 segments = alias.name.split(".")
                 if segments[0] in FRAMEWORK_PACKAGES and any(_is_private(segment) for segment in segments):
@@ -197,6 +226,8 @@ def _check_python_file(path: Path, display: str) -> list[str]:
                         f"{display}:{node.lineno}: private import of '{alias.name}' from a framework package"
                     )
         elif isinstance(node, ast.ImportFrom):
+            if is_acceptance and _is_unittest_mock_import(node):
+                findings.append(f"{display}:{node.lineno}: forbidden unittest.mock import in acceptance test")
             if node.level == 0 and node.module:
                 segments = node.module.split(".")
                 if segments[0] in FRAMEWORK_PACKAGES:
@@ -225,6 +256,14 @@ def _check_python_file(path: Path, display: str) -> list[str]:
             is_module_skip = len(parts) == 2 and parts[0] in pytest_aliases and parts[1] in {"skip", "xfail"}
             if is_direct_skip or is_module_skip or _is_pytest_skip_dotted(dotted, pytest_aliases):
                 findings.append(f"{display}:{node.lineno}: forbidden '{dotted}' call")
+            if is_acceptance and dotted in {"sleep", "time.sleep"}:
+                findings.append(f"{display}:{node.lineno}: forbidden '{dotted}' call in acceptance test")
+            if is_acceptance:
+                private_attr = _literal_private_attr_call(node, dotted)
+                if private_attr is not None:
+                    findings.append(
+                        f"{display}:{node.lineno}: forbidden literal private attribute name '{private_attr}' in '{dotted}'"
+                    )
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -250,7 +289,8 @@ def _check_ts_file(path: Path, display: str) -> list[str]:
 def run_anti_tamper(root: Path) -> int:
     findings: list[str] = []
     for path in _python_files(root):
-        findings.extend(_check_python_file(path, str(path.relative_to(root))))
+        display = str(path.relative_to(root))
+        findings.extend(_check_python_file(path, display, is_acceptance=display.startswith(ACCEPTANCE_PREFIX)))
     ts_dir = root / TS_PROTECTED_DIR
     if ts_dir.is_dir():
         for path in sorted(ts_dir.rglob("*.ts")):
@@ -265,14 +305,49 @@ def run_anti_tamper(root: Path) -> int:
     return 0
 
 
-def _spec_ids(root: Path) -> set[str]:
-    ids: set[str] = set()
+def _spec_marker_index(root: Path) -> dict[str, str]:
+    index: dict[str, str] = {}
     specs_dir = root / "openspec" / "specs"
     if specs_dir.is_dir():
-        for path in sorted(specs_dir.glob("*-testing/spec.md")):
-            for match in re.finditer(r"\[(TEST-[A-Za-z0-9-]+)\]", path.read_text(encoding="utf-8")):
-                ids.add(match.group(1))
-    return ids
+        for pattern in ("*-testing/spec.md", "*-invariants/spec.md"):
+            for path in sorted(specs_dir.glob(pattern)):
+                cap = path.parent.name
+                for match in re.finditer(r"\[((?:TEST|INV)-[A-Za-z0-9-]+)\]", path.read_text(encoding="utf-8")):
+                    index[match.group(1)] = cap
+    return index
+
+
+def _valid_spec_id(spec_id: str) -> bool:
+    return bool(TEST_ID_RE.match(spec_id) or INV_ID_RE.match(spec_id))
+
+
+def _capability_family(cap: str) -> str:
+    for suffix in ("-testing", "-invariants"):
+        if cap.endswith(suffix) and len(cap) > len(suffix):
+            return cap[: -len(suffix)]
+    return cap
+
+
+def _trace_baseline_path(root: Path) -> Path:
+    return root / TRACE_BASELINE_REL
+
+
+def _load_trace_baseline(root: Path) -> set[str]:
+    path = _trace_baseline_path(root)
+    if not path.is_file():
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    uncovered = data.get("uncovered", [])
+    if not isinstance(uncovered, list) or not all(isinstance(item, str) for item in uncovered):
+        raise ValueError(f"Invalid trace baseline format in {path}")
+    return set(uncovered)
+
+
+def _write_trace_baseline(root: Path, uncovered: set[str]) -> Path:
+    path = _trace_baseline_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"uncovered": sorted(uncovered)}, indent=2) + "\n", encoding="utf-8")
+    return path
 
 
 def _spec_marker_id(decorator: ast.AST, aliases: set[str]) -> str | None:
@@ -313,6 +388,8 @@ def _scan_python_markers(path: Path, display: str, required: bool) -> tuple[list
     tree = ast.parse(source, filename=str(path))
     aliases = _pytest_aliases(tree)
     module_marker = _module_pytestmark_spec(tree, aliases)
+    if module_marker is not None:
+        marker_ids.add(module_marker)
 
     def visit(node: ast.AST, inherited: list[str]) -> None:
         nonlocal tagged, untagged
@@ -340,7 +417,7 @@ def _scan_python_markers(path: Path, display: str, required: bool) -> tuple[list
                 if not effective:
                     untagged += 1
                     if required:
-                        failures.append(f"{display}:{node.lineno}: acceptance test '{node.name}' has no spec marker")
+                        failures.append(f"{display}:{node.lineno}: protected test '{node.name}' has no spec marker")
                 elif len(distinct) > 1:
                     failures.append(
                         f"{display}:{node.lineno}: test '{node.name}' has distinct primary spec markers "
@@ -390,12 +467,13 @@ def _scan_ts_markers(path: Path, display: str) -> tuple[list[str], set[str], int
     return failures, marker_ids, tagged, untagged
 
 
-def run_trace(root: Path) -> int:
+def run_trace(root: Path, *, update_baseline: bool = False) -> int:
     failures: list[str] = []
-    spec_ids = _spec_ids(root)
+    marker_index = _spec_marker_index(root)
+    spec_ids = set(marker_index)
     for spec_id in sorted(spec_ids):
-        if not TEST_ID_RE.match(spec_id):
-            failures.append(f"openspec/specs: malformed spec TEST id '{spec_id}'")
+        if not _valid_spec_id(spec_id):
+            failures.append(f"openspec/specs: malformed spec id '{spec_id}'")
 
     tiers: dict[str, dict[str, object]] = {}
 
@@ -412,16 +490,19 @@ def run_trace(root: Path) -> int:
                 file_failures, file_ids, file_tagged, file_untagged = _scan_python_markers(path, display, required)
                 failures.extend(file_failures)
                 for marker in sorted(file_ids):
-                    if not TEST_ID_RE.match(marker):
+                    if not _valid_spec_id(marker):
                         failures.append(f"{display}: malformed spec marker '{marker}'")
                     elif marker not in spec_ids:
-                        failures.append(f"{display}: orphan spec marker '{marker}' not in any *-testing spec")
+                        failures.append(
+                            f"{display}: orphan spec marker '{marker}' not in any *-testing or *-invariants spec"
+                        )
                 ids.update(file_ids)
                 tagged += file_tagged
                 untagged += file_untagged
         tiers[name] = {"ids": ids, "tagged": tagged, "untagged": untagged}
 
     record_python_tier("acceptance", "tests/acceptance", required=True)
+    record_python_tier("invariants", "tests/invariants", required=True)
     record_python_tier("browser (tier-2)", "tests/browser", required=False)
     record_python_tier("e2e (tier-1)", "e2e", required=False)
 
@@ -435,10 +516,12 @@ def run_trace(root: Path) -> int:
             file_failures, file_ids, file_tagged, file_untagged = _scan_ts_markers(path, display)
             failures.extend(file_failures)
             for marker in sorted(file_ids):
-                if not TEST_ID_RE.match(marker):
+                if not _valid_spec_id(marker):
                     failures.append(f"{display}: malformed spec marker '{marker}'")
                 elif marker not in spec_ids:
-                    failures.append(f"{display}: orphan spec marker '{marker}' not in any *-testing spec")
+                    failures.append(
+                        f"{display}: orphan spec marker '{marker}' not in any *-testing or *-invariants spec"
+                    )
             ts_ids.update(file_ids)
             ts_tagged += file_tagged
             ts_untagged += file_untagged
@@ -450,7 +533,7 @@ def run_trace(root: Path) -> int:
         assert isinstance(ids, set)
         covered.update(ids)
         print(
-            f"{name}: {len(ids)} distinct TEST ids ({info['tagged']} tagged tests, {info['untagged']} untagged tests)"
+            f"{name}: {len(ids)} distinct spec ids ({info['tagged']} tagged tests, {info['untagged']} untagged tests)"
         )
 
     uncovered = spec_ids - covered
@@ -461,10 +544,29 @@ def run_trace(root: Path) -> int:
         if len(parts) > 2 and parts[2] == "FLOW":
             domain = parts[1]
         by_domain[domain] += 1
-    print(f"spec TEST ids total: {len(spec_ids)}")
-    print(f"uncovered spec TEST ids: {len(uncovered)} (reported, not a failure)")
+    print(f"spec ids total: {len(spec_ids)}")
+    print(f"uncovered spec ids: {len(uncovered)}")
     for domain, count in by_domain.most_common():
         print(f"  uncovered {domain}: {count}")
+
+    if update_baseline and not failures:
+        written = _write_trace_baseline(root, uncovered)
+        print(f"updated trace baseline: {len(uncovered)} uncovered ids -> {written.relative_to(root)}")
+    elif not update_baseline:
+        try:
+            baseline = _load_trace_baseline(root)
+        except (OSError, ValueError) as exc:
+            failures.append(f"trace baseline unreadable: {exc}")
+            baseline = set()
+        new_uncovered = sorted(spec_id for spec_id in uncovered if spec_id not in baseline)
+        for spec_id in new_uncovered:
+            failures.append(
+                f"new uncovered spec id '{spec_id}' is not in {TRACE_BASELINE_REL}; "
+                "add a marker or refresh with --update-trace-baseline"
+            )
+        stale = sorted(spec_id for spec_id in baseline if spec_id not in uncovered)
+        if stale:
+            print(f"stale baseline ids now covered: {len(stale)} (tighten with --update-trace-baseline)")
 
     for failure in failures:
         print(failure, file=sys.stderr)
@@ -475,32 +577,92 @@ def run_trace(root: Path) -> int:
     return 0
 
 
-def run_guard() -> int:
+def _changed_capability_caps(changed: list[str]) -> set[str]:
+    caps: set[str] = set()
+    specs_re = re.compile(r"^openspec/specs/([^/]+)/spec\.md$")
+    delta_re = re.compile(r"^openspec/changes/(?!archive/)[^/]+/specs/([^/]+)/spec\.md$")
+    for path in changed:
+        specs_match = specs_re.match(path)
+        if specs_match:
+            caps.add(specs_match.group(1))
+            continue
+        delta_match = delta_re.match(path)
+        if delta_match:
+            caps.add(delta_match.group(1))
+    return caps
+
+
+def _file_marker_ids(root: Path, relative: str) -> set[str]:
+    path = root / relative
+    if not path.is_file():
+        return set()
+    if path.suffix == ".py":
+        _, ids, _, _ = _scan_python_markers(path, relative, required=False)
+        return ids
+    if path.suffix == ".ts":
+        _, ids, _, _ = _scan_ts_markers(path, relative)
+        return ids
+    return set()
+
+
+def run_guard(root: Path = REPO_ROOT) -> int:
     changed = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
     protected = [path for path in changed if path.startswith(PROTECTED_PREFIXES)]
     if not protected:
         print("OK: no protected-layer changes")
         return 0
-    if any(path.startswith("openspec/specs/") for path in changed):
-        print("OK: protected changes co-occur with openspec/specs/ changes")
-        return 0
     labels = {label.strip() for label in os.environ.get("PROTECTION_LABELS", "").split(",") if label.strip()}
     if APPROVAL_LABEL in labels:
         print(f"OK: protected changes approved by label '{APPROVAL_LABEL}'")
         return 0
-    for path in protected:
-        print(f"guard: protected file changed without approval: {path}", file=sys.stderr)
-    print(
-        f"guard: protected-layer edits require a co-modified openspec/specs/ file or the '{APPROVAL_LABEL}' PR label",
-        file=sys.stderr,
-    )
-    return 1
+
+    changed_caps = _changed_capability_caps(changed)
+    changed_families = {_capability_family(cap) for cap in changed_caps}
+    marker_index = _spec_marker_index(root)
+    failures: list[str] = []
+    for relative in protected:
+        path = root / relative
+        if not path.is_file():
+            failures.append(f"guard: deleted or missing protected file requires approval label: {relative}")
+            continue
+        marker_ids = _file_marker_ids(root, relative)
+        if not marker_ids:
+            failures.append(f"guard: protected file has no spec markers and requires approval label: {relative}")
+            continue
+        owner_families = {
+            _capability_family(marker_index[spec_id]) for spec_id in marker_ids if spec_id in marker_index
+        }
+        if not owner_families:
+            failures.append(f"guard: protected file markers resolve to no registered capability: {relative}")
+            continue
+        if not (owner_families & changed_families):
+            failures.append(
+                f"guard: protected file capability families {sorted(owner_families)} do not match "
+                f"co-modified spec families {sorted(changed_families)}: {relative}"
+            )
+
+    if failures:
+        for failure in failures:
+            print(failure, file=sys.stderr)
+        print(
+            "guard: protected-layer edits require a co-modified matching capability spec under "
+            f"openspec/specs/<cap>/ or openspec/changes/<id>/specs/<cap>/, or the '{APPROVAL_LABEL}' PR label",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"OK: protected changes match co-modified spec capabilities {sorted(changed_families)}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--trace", action="store_true", help="run TEST-id traceability verification instead")
+    mode.add_argument("--trace", action="store_true", help="run spec-id traceability verification instead")
+    mode.add_argument(
+        "--update-trace-baseline",
+        action="store_true",
+        help="run traceability and rewrite tests/.trace-baseline.json with the current uncovered ids",
+    )
     mode.add_argument(
         "--guard",
         action="store_true",
@@ -512,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.guard:
         return run_guard()
+    if args.update_trace_baseline:
+        return run_trace(REPO_ROOT, update_baseline=True)
     if args.trace:
         return run_trace(REPO_ROOT)
     return run_anti_tamper(REPO_ROOT)
