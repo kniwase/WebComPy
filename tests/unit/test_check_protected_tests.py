@@ -636,3 +636,304 @@ def test_guard_catches_renamed_protected_file_and_guarded_config(
     assert MUTATION_FLOORS in changed
     assert _guard(monkeypatch, changed, base_sha=base_sha, root=root) == 1
     assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha=base_sha, root=root) == 0
+
+
+PYPROJECT = "pyproject.toml"
+STRYKER_CONFIG = "runtime/stryker.config.mjs"
+
+
+@pytest.mark.parametrize(
+    "prefixes",
+    [
+        ["webcompy.signal.core"],
+        ["webcompy.router"],
+        ["webcompy.signal", "webcompy.signal_extra"],
+        [],
+    ],
+)
+def test_guard_blocks_mutmut_prefix_changes_and_empty_prefixes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, prefixes: list[str]
+) -> None:
+    root = _guard_tree(tmp_path)
+    base_payload = _floors_payload(detected=50, total=100)
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(base_payload)})
+    changed = f"{MUTATION_FLOORS}\n"
+
+    updated = _floors_payload(detected=80, total=100)
+    mutmut_section = updated["mutmut"]
+    assert isinstance(mutmut_section, dict)
+    targets = mutmut_section["targets"]
+    assert isinstance(targets, list)
+    assert isinstance(targets[0], dict)
+    targets[0]["prefixes"] = prefixes
+    _write(root, MUTATION_FLOORS, json.dumps(updated))
+
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha="abc123", root=root) == 0
+
+
+def test_guard_blocks_duplicate_mutmut_target_names(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(_floors_payload())})
+    duplicated = _floors_payload()
+    mutmut_section = duplicated["mutmut"]
+    assert isinstance(mutmut_section, dict)
+    targets = mutmut_section["targets"]
+    assert isinstance(targets, list)
+    targets.append(dict(targets[0]))
+    _write(root, MUTATION_FLOORS, json.dumps(duplicated))
+    assert _guard(monkeypatch, f"{MUTATION_FLOORS}\n", base_sha="abc123", root=root) == 1
+
+
+@pytest.mark.parametrize(
+    ("detected", "total"),
+    [
+        (40, 50),
+        (50, 90),
+    ],
+)
+def test_guard_blocks_mutmut_count_reductions_even_at_higher_percent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, detected: int, total: int
+) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(_floors_payload(detected=50, total=100))})
+    changed = f"{MUTATION_FLOORS}\n"
+    _write(root, MUTATION_FLOORS, json.dumps(_floors_payload(detected=detected, total=total)))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha="abc123", root=root) == 0
+
+
+@pytest.mark.parametrize(
+    ("detected", "total"),
+    [
+        (60, 100),
+        (60, 110),
+    ],
+)
+def test_guard_allows_mutmut_count_increases(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, detected: int, total: int
+) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(_floors_payload(detected=50, total=100))})
+    _write(root, MUTATION_FLOORS, json.dumps(_floors_payload(detected=detected, total=total)))
+    assert _guard(monkeypatch, f"{MUTATION_FLOORS}\n", base_sha="abc123", root=root) == 0
+
+
+def test_guard_blocks_stryker_overall_count_reduction_even_at_higher_percent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(
+        monkeypatch,
+        {MUTATION_FLOORS: json.dumps(_floors_payload(overall_detected=80, overall_survived=20, overall_no_coverage=0))},
+    )
+    changed = f"{MUTATION_FLOORS}\n"
+    _write(
+        root,
+        MUTATION_FLOORS,
+        json.dumps(_floors_payload(overall_detected=9, overall_survived=1, overall_no_coverage=0)),
+    )
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha="abc123", root=root) == 0
+
+
+def _base_pyproject() -> str:
+    return (
+        "[tool.ruff]\n"
+        "line-length = 120\n\n"
+        "[tool.mutmut]\n"
+        'source_paths = ["src/webcompy/", "src/webcompy_data/"]\n'
+        'only_mutate = ["src/webcompy/signal/*", "src/webcompy_data/*"]\n'
+        'do_not_mutate = ["src/webcompy/generated/*"]\n'
+        'pytest_add_cli_args_test_selection = ["tests/acceptance/"]\n'
+        "mutate_only_covered_lines = false\n"
+    )
+
+
+def test_guard_pyproject_allows_unrelated_widening_and_initial_intro(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _guard_tree(tmp_path)
+    base_text = _base_pyproject()
+    _patch_base(monkeypatch, {PYPROJECT: base_text})
+    changed = f"{PYPROJECT}\n"
+
+    _write(root, PYPROJECT, base_text.replace("line-length = 120", "line-length = 100"))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+    widened = (
+        base_text.replace(
+            'only_mutate = ["src/webcompy/signal/*", "src/webcompy_data/*"]',
+            'only_mutate = ["src/webcompy/signal/*", "src/webcompy_data/*", "src/webcompy/router/*"]',
+        )
+        .replace(
+            'source_paths = ["src/webcompy/", "src/webcompy_data/"]',
+            'source_paths = ["src/webcompy/", "src/webcompy_data/", "src/webcompy_cli/"]',
+        )
+        .replace('do_not_mutate = ["src/webcompy/generated/*"]', "do_not_mutate = []")
+    )
+    _write(root, PYPROJECT, widened)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+    _patch_base(monkeypatch, {PYPROJECT: "[tool.ruff]\nline-length = 120\n"})
+    _write(root, PYPROJECT, base_text)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+    _patch_base(
+        monkeypatch,
+        {PYPROJECT: base_text.replace("mutate_only_covered_lines = false", "mutate_only_covered_lines = true")},
+    )
+    _write(root, PYPROJECT, base_text)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+
+@pytest.mark.parametrize(
+    "current_text",
+    [
+        _base_pyproject().replace(
+            'only_mutate = ["src/webcompy/signal/*", "src/webcompy_data/*"]', 'only_mutate = ["src/webcompy/signal/*"]'
+        ),
+        _base_pyproject().replace(
+            'source_paths = ["src/webcompy/", "src/webcompy_data/"]', 'source_paths = ["src/webcompy/"]'
+        ),
+        _base_pyproject().replace(
+            'do_not_mutate = ["src/webcompy/generated/*"]',
+            'do_not_mutate = ["src/webcompy/generated/*", "src/webcompy/signal/*"]',
+        ),
+        _base_pyproject().replace(
+            'pytest_add_cli_args_test_selection = ["tests/acceptance/"]',
+            'pytest_add_cli_args_test_selection = ["tests/unit/"]',
+        ),
+        _base_pyproject().replace("mutate_only_covered_lines = false", "mutate_only_covered_lines = true"),
+        "[tool.ruff]\nline-length = 120\n",
+        "[tool.mutmut\nbroken = [",
+    ],
+)
+def test_guard_pyproject_blocks_mutmut_narrowing_and_invalid_toml(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, current_text: str
+) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {PYPROJECT: _base_pyproject()})
+    changed = f"{PYPROJECT}\n"
+    _write(root, PYPROJECT, current_text)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha="abc123", root=root) == 0
+
+
+def _base_stryker_config() -> str:
+    return (
+        "// @ts-check\n"
+        '/** @type {import("@stryker-mutator/api/core").StrykerOptions} */\n'
+        "export default {\n"
+        '  testRunner: "vitest",\n'
+        "  vitest: {\n"
+        '    configFile: "vitest.config.ts",\n'
+        "    related: true,\n"
+        "  },\n"
+        '  coverageAnalysis: "off",\n'
+        '  mutate: ["src/**/*.ts", "!src/**/*.d.ts"],\n'
+        '  reporters: ["progress", "clear-text", "json"],\n'
+        "  jsonReporter: {\n"
+        '    fileName: "reports/mutation/mutation.json",\n'
+        "  },\n"
+        "  thresholds: {\n"
+        "    high: 80,\n"
+        "    low: 60,\n"
+        "    break: null,\n"
+        "  },\n"
+        '  concurrency: "50%",\n'
+        "};\n"
+    )
+
+
+def test_guard_parses_real_repo_stryker_config() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    text = (repo_root / STRYKER_CONFIG).read_text(encoding="utf-8")
+    parsed = checker._parse_stryker_config(text)
+    assert isinstance(parsed["mutate"], list)
+    assert "src/**/*.ts" in parsed["mutate"]
+
+
+def test_guard_stryker_config_allows_unrelated_and_widening(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    base_text = _base_stryker_config()
+    _patch_base(monkeypatch, {STRYKER_CONFIG: base_text})
+    changed = f"{STRYKER_CONFIG}\n"
+
+    _write(root, STRYKER_CONFIG, base_text.replace('concurrency: "50%"', 'concurrency: "75%"'))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+    widened = base_text.replace(
+        'mutate: ["src/**/*.ts", "!src/**/*.d.ts"]',
+        'mutate: ["src/**/*.ts", "scripts/**/*.ts"]',
+    )
+    _write(root, STRYKER_CONFIG, widened)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+
+@pytest.mark.parametrize(
+    "current_text",
+    [
+        _base_stryker_config().replace(
+            'mutate: ["src/**/*.ts", "!src/**/*.d.ts"]', 'mutate: ["src/core/*.ts", "!src/**/*.d.ts"]'
+        ),
+        _base_stryker_config().replace(
+            'mutate: ["src/**/*.ts", "!src/**/*.d.ts"]', 'mutate: ["src/**/*.ts", "!src/**/*.d.ts", "!src/workers/**"]'
+        ),
+        _base_stryker_config().replace(
+            'concurrency: "50%",', 'ignorePatterns: ["src/workers/**"],\n  concurrency: "50%",'
+        ),
+        _base_stryker_config().replace(
+            'concurrency: "50%",', 'mutator: { excludedMutations: ["StringLiteral"] },\n  concurrency: "50%",'
+        ),
+        _base_stryker_config().replace('concurrency: "50%",', 'ignoreStatic: true,\n  concurrency: "50%",'),
+        _base_stryker_config().replace('testRunner: "vitest"', 'testRunner: "command"'),
+        _base_stryker_config().replace('configFile: "vitest.config.ts"', 'configFile: "vitest.alt.ts"'),
+        _base_stryker_config().replace('fileName: "reports/mutation/mutation.json"', 'fileName: "other.json"'),
+        _base_stryker_config().replace('reporters: ["progress", "clear-text", "json"]', 'reporters: ["progress"]'),
+        'const x = ["src/**/*.ts"]; export default { mutate: x };\n',
+    ],
+)
+def test_guard_stryker_config_blocks_narrowing_and_dynamic_js(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, current_text: str
+) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {STRYKER_CONFIG: _base_stryker_config()})
+    changed = f"{STRYKER_CONFIG}\n"
+    _write(root, STRYKER_CONFIG, current_text)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha="abc123", root=root) == 0
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from builtins import getattr as ga\n\ndef test_a():\n    ga(object(), '_private')\n",
+        "from builtins import setattr as sa\n\ndef test_a():\n    sa(object(), '_private', 1)\n",
+        "import builtins as b\n\ndef test_a():\n    b.getattr(object(), '_private')\n",
+        "def test_a(helper):\n    helper.getattr(object(), '_private')\n",
+        "def test_a():\n    ga = getattr\n    ga(object(), '_private')\n",
+        "def test_a(monkeypatch):\n    sa = monkeypatch.setattr\n    sa(object(), '_private', 1)\n",
+        "def test_a(monkeypatch):\n    monkeypatch.setattr(object(), name='_private', value=1)\n",
+    ],
+)
+def test_anti_tamper_flags_aliased_and_dotted_private_attr_calls(tmp_path: Path, source: str) -> None:
+    root = _tree(tmp_path)
+    _write(root, "tests/acceptance/test_sample.py", source)
+    assert checker.run_anti_tamper(root) == 1
+
+
+def test_anti_tamper_allows_aliased_non_private_attr_calls(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "tests/acceptance/test_ok.py",
+        "from builtins import getattr as ga, setattr as sa\n\n"
+        "def test_a(helper):\n"
+        "    obj = object()\n"
+        "    ga(obj, 'public')\n"
+        "    ga(obj, '__dunder__', None)\n"
+        "    sa(obj, name='public', value=1)\n"
+        "    helper.getattr(obj, 'public')\n",
+    )
+    assert checker.run_anti_tamper(root) == 0

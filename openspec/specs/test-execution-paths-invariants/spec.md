@@ -62,7 +62,12 @@ The E2E runner script SHALL be the canonical entry point, SHALL set the opt-in v
 #### Scenario: [Contract] Script invocation passes the guard
 
 - **WHEN** a developer runs the E2E script for one group
-- **THEN** the subprocess SHALL receive the opt-in variable and the group SHALL run in both serving modes
+- **THEN** the subprocess SHALL receive the opt-in variable and the group SHALL run in its configured serving modes (both modes by default, or only the scoped mode for mode-scoped groups)
+
+#### Scenario: [Contract] CDN-dependent E2E groups remain opt-in locally and non-blocking in PR CI
+
+- **WHEN** the E2E script runs without `--include-cdn` or pull-request CI executes blocking E2E jobs
+- **THEN** CDN-dependent groups SHALL require `--include-cdn` locally and SHALL run in the non-blocking CDN E2E CI job so regressions surface in CI job logs and manual runs without blocking pull requests on external CDN outages
 
 ### Requirement: Conformance harness runs in the unit tier [INV-TESTPATH-005]
 
@@ -178,9 +183,9 @@ Property/oracle suites SHALL live in the acceptance layer. Mutation testing SHAL
 ### Requirement: Protected-test anti-tampering, traceability, and diff-guard CI gates [INV-TESTPATH-013]
 
 - **Boundary**: `contract`
-- **Scope**: `scripts/check_protected_tests.py`, `tests/.trace-baseline.json`, `scripts/mutation_floors.json`, `.github/workflows/ci.yml`
+- **Scope**: `scripts/check_protected_tests.py`, `tests/.trace-baseline.json`, `scripts/mutation_floors.json`, `pyproject.toml`, `runtime/stryker.config.mjs`, `.github/workflows/ci.yml`
 
-CI SHALL run `scripts/check_protected_tests.py` always, `--trace` against the non-increasing baseline, and `--guard` on protected or guarded-config edits. The guard SHALL require matching co-modified specs or the `approved-protected-test-edit` label, also for untagged/deleted files, added baseline IDs, and lowered/removed floors.
+CI SHALL run `scripts/check_protected_tests.py` always, `--trace` against the non-increasing baseline, and `--guard` on protected or guarded-config edits. The guard SHALL require matching co-modified specs or the `approved-protected-test-edit` label, also for untagged/deleted files, added baseline IDs, weakened mutation floors or target scopes/counts, and narrowed mutation runner configs.
 
 #### Scenario: [Contract] Unapproved protected-layer edit fails the CI guard
 
@@ -199,17 +204,17 @@ CI SHALL run `scripts/check_protected_tests.py` always, `--trace` against the no
 
 #### Scenario: [Contract] Unapproved baseline or floor weakening fails the CI guard
 
-- **WHEN** a pull request adds uncovered IDs to `tests/.trace-baseline.json` or lowers or removes recorded floor values in `scripts/mutation_floors.json` compared with the base revision, even alongside a co-modified matching capability spec
+- **WHEN** a pull request adds uncovered IDs to `tests/.trace-baseline.json`, lowers or removes recorded floor percentages or `detected`/`total` counts in `scripts/mutation_floors.json` (including Stryker overall counts), changes any mutmut target `prefixes` set in `scripts/mutation_floors.json`, or narrows mutation scope in `pyproject.toml` `[tool.mutmut]` or `runtime/stryker.config.mjs` (or makes those configs unparseable) compared with the base revision, even alongside a co-modified matching capability spec
 - **THEN** the guard check SHALL exit non-zero unless the `approved-protected-test-edit` label is present
 
 #### Scenario: [Contract] Baseline tightening or floor raising passes the CI guard
 
-- **WHEN** a pull request only removes uncovered IDs from `tests/.trace-baseline.json` or raises recorded floor values in `scripts/mutation_floors.json` compared with the base revision
+- **WHEN** a pull request only removes uncovered IDs from `tests/.trace-baseline.json`, raises recorded floor values and counts in `scripts/mutation_floors.json` without changing mutmut `prefixes`, widens mutation scope in `pyproject.toml` `[tool.mutmut]` or `runtime/stryker.config.mjs`, or edits unrelated `pyproject.toml` sections compared with the base revision
 - **THEN** the guard check SHALL pass without requiring the approval label
 
 #### Scenario: [Contract] Guarded baseline and floor edits trigger the guard check
 
-- **WHEN** a pull request modifies `tests/.trace-baseline.json` or `scripts/mutation_floors.json`
+- **WHEN** a pull request modifies `tests/.trace-baseline.json`, `scripts/mutation_floors.json`, `pyproject.toml`, or `runtime/stryker.config.mjs`
 - **THEN** CI SHALL evaluate protected-test changes as true and run the `--guard` check
 
 #### Scenario: [Contract] Root workspace manifest changes trigger runtime checks

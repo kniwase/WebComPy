@@ -170,3 +170,7 @@ webcompy-lock.json
 node_modules/
 runtime/node_modules/
 runtime/dist/
+
+# Mutation testing reports
+runtime/reports/
+mutants/

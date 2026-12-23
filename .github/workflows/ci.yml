@@ -51,7 +51,7 @@ jobs:
           echo "has-workflow-changes=$([ -n "$WORKFLOW" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           RUNTIME=$(echo "$CHANGED" | grep -E '^(runtime/|packages/webcompy-server/src/webcompy_server/_runtime/|package\.json$|package-lock\.json$)' || true)
           echo "has-runtime-changes=$([ -n "$RUNTIME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          PROTECTED_TEST=$(echo "$CHANGED" | grep -E '^(tests/acceptance/|tests/invariants/|runtime/tests/|tests/\.trace-baseline\.json$|scripts/mutation_floors\.json$)' || true)
+          PROTECTED_TEST=$(echo "$CHANGED" | grep -E '^(tests/acceptance/|tests/invariants/|runtime/tests/|tests/\.trace-baseline\.json$|scripts/mutation_floors\.json$|pyproject\.toml$|runtime/stryker\.config\.mjs$)' || true)
           echo "has-protected-test-changes=$([ -n "$PROTECTED_TEST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           HEAD_VER=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
           BASE_VER=$(git show "${BASE_SHA}:packages/webcompy/pyproject.toml" 2>/dev/null | python3 -c 'import sys,tomllib;d=sys.stdin.buffer.read();print(tomllib.loads(d.decode())["project"]["version"] if d else "")' || true)

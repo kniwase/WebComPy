@@ -17,7 +17,8 @@ Python (AST-based):
   test-local helper definitions in the same file.
 - ``.assert_called*`` mock assertions; ``unittest.mock`` imports,
   ``sleep(`` calls, and literal ``_``-prefixed ``getattr``/``setattr``
-  attribute names in acceptance tests.
+  attribute names (including ``builtins`` aliases, local rebindings,
+  dotted calls, and ``name=`` keyword arguments) in acceptance tests.
 
 TypeScript (line-based):
 
@@ -48,12 +49,15 @@ spec markers whose owning capability family matches a co-modified capability
 spec under ``openspec/specs/<cap>/spec.md`` or
 ``openspec/changes/<id>/specs/<cap>/spec.md``, or the
 ``approved-protected-test-edit`` label is present. Deleted or untagged
-protected files require the label. Changes to ``tests/.trace-baseline.json``
-and ``scripts/mutation_floors.json`` are compared with the pull request base
-commit from the ``BASE_SHA`` environment variable: added uncovered ids or
-lowered or removed mutation floors require the label, while tightening or
-raising floors passes. When ``BASE_SHA`` is unset locally, that comparison is
-skipped.
+protected files require the label. Changes to ``tests/.trace-baseline.json``,
+``scripts/mutation_floors.json``, ``pyproject.toml`` (``[tool.mutmut]``), and
+``runtime/stryker.config.mjs`` are compared with the pull request base commit
+from the ``BASE_SHA`` environment variable: added uncovered ids, lowered or
+removed mutation floors, changed mutmut target ``prefixes``, lowered
+recorded mutant counts, or narrowed mutation runner scopes require the label,
+while tightening baselines, raising floors, widening scopes, or editing
+unrelated ``pyproject.toml`` sections passes. When ``BASE_SHA`` is unset
+locally, that comparison is skipped.
 """
 
 from __future__ import annotations
@@ -61,14 +65,16 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tokenize
+import tomllib
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -90,8 +96,10 @@ PROTECTED_PREFIXES = ("tests/acceptance/", "tests/invariants/", "runtime/tests/"
 APPROVAL_LABEL = "approved-protected-test-edit"
 TRACE_BASELINE_PATH = "tests/.trace-baseline.json"
 MUTATION_FLOORS_PATH = "scripts/mutation_floors.json"
+PYPROJECT_PATH = "pyproject.toml"
+STRYKER_CONFIG_PATH = "runtime/stryker.config.mjs"
 TRACE_BASELINE_REL = Path(TRACE_BASELINE_PATH)
-GUARDED_CONFIG_PATHS = frozenset({TRACE_BASELINE_PATH, MUTATION_FLOORS_PATH})
+GUARDED_CONFIG_PATHS = frozenset({TRACE_BASELINE_PATH, MUTATION_FLOORS_PATH, PYPROJECT_PATH, STRYKER_CONFIG_PATH})
 
 TEST_ID_RE = re.compile(r"^TEST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 INV_ID_RE = re.compile(r"^INV-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
@@ -246,13 +254,54 @@ def _is_unittest_mock_import(node: ast.Import | ast.ImportFrom) -> bool:
     return False
 
 
-def _literal_private_attr_call(node: ast.Call, dotted: str) -> str | None:
-    parts = dotted.split(".")
+def _collect_attr_accessor_aliases(tree: ast.Module) -> set[str]:
+    names = {"getattr", "setattr"}
+    rebindings: list[tuple[str, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "builtins":
+            for alias in node.names:
+                if alias.name in {"getattr", "setattr"}:
+                    names.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Assign):
+            rhs = _dotted(node.value)
+            if rhs:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        rebindings.append((target.id, rhs))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            rhs = _dotted(node.value)
+            if rhs:
+                rebindings.append((node.target.id, rhs))
+    changed = True
+    while changed:
+        changed = False
+        for target_name, rhs in rebindings:
+            if target_name in names:
+                continue
+            if rhs in names or rhs.split(".")[-1] in {"getattr", "setattr"}:
+                names.add(target_name)
+                changed = True
+    return names
+
+
+def _literal_private_attr_call(
+    node: ast.Call,
+    dotted: str,
+    attr_accessors: set[str] | None = None,
+) -> str | None:
+    accessors = attr_accessors if attr_accessors is not None else {"getattr", "setattr"}
+    parts = dotted.split(".") if dotted else []
     leaf = parts[-1] if parts else ""
-    is_accessor = dotted in {"getattr", "setattr", "builtins.getattr", "builtins.setattr"} or leaf == "setattr"
-    if not is_accessor or len(node.args) < 2:
+    is_accessor = dotted in accessors or leaf in {"getattr", "setattr"}
+    if not is_accessor:
         return None
-    attr_arg = node.args[1]
+    if len(node.args) >= 2:
+        attr_arg: ast.AST = node.args[1]
+    else:
+        kw_match = next((kw.value for kw in node.keywords if kw.arg == "name"), None)
+        if kw_match is None:
+            return None
+        attr_arg = kw_match
     if isinstance(attr_arg, ast.Constant) and isinstance(attr_arg.value, str) and _is_private(attr_arg.value):
         return attr_arg.value
     return None
@@ -273,6 +322,7 @@ def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False)
 
     local_privates = _local_private_names(tree)
     skip_aliases = _collect_skip_aliases(tree)
+    attr_accessors = _collect_attr_accessor_aliases(tree) if is_acceptance else set()
 
     handled_skip_nodes: set[int] = set()
     for node in ast.walk(tree):
@@ -317,7 +367,7 @@ def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False)
             if is_acceptance and dotted in {"sleep", "time.sleep"}:
                 findings.append(f"{display}:{node.lineno}: forbidden '{dotted}' call in acceptance test")
             if is_acceptance:
-                private_attr = _literal_private_attr_call(node, dotted)
+                private_attr = _literal_private_attr_call(node, dotted, attr_accessors)
                 if private_attr is not None:
                     findings.append(
                         f"{display}:{node.lineno}: forbidden literal private attribute name '{private_attr}' in '{dotted}'"
@@ -720,10 +770,65 @@ def _trace_baseline_regressions(base_text: str | None, current_text: str, relati
     ]
 
 
-def _mutation_floor_map(data: Any) -> dict[str, float]:
+class _MutmutTargetFloor(NamedTuple):
+    prefixes: frozenset[str]
+    detected: int
+    total: int
+    percent: float
+
+
+class _StrykerOverallFloor(NamedTuple):
+    detected: int
+    total: int
+    total_percent: float
+    covered_percent: float
+
+
+class _MutationFloors(NamedTuple):
+    mutmut_targets: dict[str, _MutmutTargetFloor]
+    stryker_overall: _StrykerOverallFloor | None
+    stryker_files: dict[str, tuple[float, float]]
+
+
+def _require_non_neg_int(value: Any, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{label} must be a non-negative integer")
+    return value
+
+
+def _require_percent(value: Any, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a finite non-negative number")
+    result = float(value)
+    if not math.isfinite(result) or result < 0.0:
+        raise ValueError(f"{label} must be a finite non-negative number")
+    return result
+
+
+def _require_non_empty_str_list(value: Any, label: str) -> list[str]:
+    if not isinstance(value, list) or not value:
+        raise ValueError(f"{label} must be a non-empty list of strings")
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item:
+            raise ValueError(f"{label} must contain only non-empty strings")
+        result.append(item)
+    return result
+
+
+def _optional_str_list(section: dict[str, Any], key: str, label: str) -> list[str] | None:
+    if key not in section:
+        return None
+    raw = section[key]
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        raise ValueError(f"{label} must be a list of strings")
+    return list(raw)
+
+
+def _parse_mutation_floors(data: Any) -> _MutationFloors:
     if not isinstance(data, dict):
         raise ValueError("mutation floor root must be a JSON object")
-    floors: dict[str, float] = {}
+    mutmut_targets: dict[str, _MutmutTargetFloor] = {}
     mutmut = data.get("mutmut")
     if mutmut is not None:
         if not isinstance(mutmut, dict):
@@ -734,10 +839,27 @@ def _mutation_floor_map(data: Any) -> dict[str, float]:
         for target in targets:
             if not isinstance(target, dict):
                 raise ValueError("mutmut target must be a JSON object")
-            name = str(target["name"])
-            detected = int(target["detected"])
-            total = int(target["total"])
-            floors[f"mutmut target '{name}'"] = detected / total * 100.0 if total > 0 else 0.0
+            raw_name = target["name"]
+            if not isinstance(raw_name, str) or not raw_name:
+                raise ValueError("mutmut target name must be a non-empty string")
+            if raw_name in mutmut_targets:
+                raise ValueError(f"duplicate mutmut target name '{raw_name}'")
+            prefixes = frozenset(
+                _require_non_empty_str_list(target["prefixes"], f"mutmut target '{raw_name}' prefixes")
+            )
+            detected = _require_non_neg_int(target["detected"], f"mutmut target '{raw_name}' detected")
+            total = _require_non_neg_int(target["total"], f"mutmut target '{raw_name}' total")
+            if detected > total:
+                raise ValueError(f"mutmut target '{raw_name}' detected ({detected}) exceeds total ({total})")
+            percent = detected / total * 100.0 if total > 0 else 0.0
+            mutmut_targets[raw_name] = _MutmutTargetFloor(
+                prefixes=prefixes,
+                detected=detected,
+                total=total,
+                percent=percent,
+            )
+    stryker_overall: _StrykerOverallFloor | None = None
+    stryker_files: dict[str, tuple[float, float]] = {}
     stryker = data.get("stryker")
     if stryker is not None:
         if not isinstance(stryker, dict):
@@ -746,46 +868,524 @@ def _mutation_floor_map(data: Any) -> dict[str, float]:
         if overall is not None:
             if not isinstance(overall, dict):
                 raise ValueError("stryker overall must be a JSON object")
-            detected = int(overall["detected"])
-            survived = int(overall["survived"])
-            no_coverage = int(overall["no_coverage"])
+            detected = _require_non_neg_int(overall["detected"], "stryker overall detected")
+            survived = _require_non_neg_int(overall["survived"], "stryker overall survived")
+            no_coverage = _require_non_neg_int(overall["no_coverage"], "stryker overall no_coverage")
             total_mutants = detected + survived + no_coverage
             covered_mutants = detected + survived
-            floors["stryker overall total"] = detected / total_mutants * 100.0 if total_mutants else 0.0
-            floors["stryker overall covered"] = detected / covered_mutants * 100.0 if covered_mutants else 0.0
+            stryker_overall = _StrykerOverallFloor(
+                detected=detected,
+                total=total_mutants,
+                total_percent=detected / total_mutants * 100.0 if total_mutants else 0.0,
+                covered_percent=detected / covered_mutants * 100.0 if covered_mutants else 0.0,
+            )
         files = stryker.get("files", {})
         if not isinstance(files, dict):
             raise ValueError("stryker files must be a JSON object")
         for file_name, values in files.items():
             if not isinstance(values, dict):
                 raise ValueError("stryker file entry must be a JSON object")
-            floors[f"stryker file '{file_name}' total"] = float(values["total_percent"])
-            floors[f"stryker file '{file_name}' covered"] = float(values["covered_percent"])
-    return floors
+            total_pct = _require_percent(values["total_percent"], f"stryker file '{file_name}' total_percent")
+            covered_pct = _require_percent(values["covered_percent"], f"stryker file '{file_name}' covered_percent")
+            stryker_files[str(file_name)] = (total_pct, covered_pct)
+    return _MutationFloors(
+        mutmut_targets=mutmut_targets,
+        stryker_overall=stryker_overall,
+        stryker_files=stryker_files,
+    )
 
 
 def _mutation_floor_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
     try:
-        current = _mutation_floor_map(json.loads(current_text))
+        current = _parse_mutation_floors(json.loads(current_text))
     except (ValueError, KeyError, TypeError) as exc:
         return [f"guard: mutation floors are unreadable in {relative}: {exc}"]
     if base_text is None:
         return []
     try:
-        base = _mutation_floor_map(json.loads(base_text))
+        base = _parse_mutation_floors(json.loads(base_text))
     except (ValueError, KeyError, TypeError) as exc:
         return [f"guard: base mutation floors are unreadable for {relative}: {exc}"]
     failures: list[str] = []
-    for metric, base_value in base.items():
-        if metric not in current:
-            failures.append(f"guard: {relative} removes recorded floor for {metric}; requires '{APPROVAL_LABEL}' label")
-            continue
-        current_value = current[metric]
-        if current_value + 1e-9 < base_value:
+    for name, base_target in base.mutmut_targets.items():
+        cur_target = current.mutmut_targets.get(name)
+        if cur_target is None:
             failures.append(
-                f"guard: {relative} lowers recorded floor for {metric} from "
-                f"{base_value:.2f}% to {current_value:.2f}%; requires '{APPROVAL_LABEL}' label"
+                f"guard: {relative} removes recorded floor for mutmut target '{name}'; "
+                f"requires '{APPROVAL_LABEL}' label"
             )
+            continue
+        if cur_target.prefixes != base_target.prefixes:
+            failures.append(
+                f"guard: {relative} changes prefixes for mutmut target '{name}' from "
+                f"{sorted(base_target.prefixes)} to {sorted(cur_target.prefixes)}; requires '{APPROVAL_LABEL}' label"
+            )
+        if cur_target.percent + 1e-9 < base_target.percent:
+            failures.append(
+                f"guard: {relative} lowers recorded floor for mutmut target '{name}' from "
+                f"{base_target.percent:.2f}% to {cur_target.percent:.2f}%; requires '{APPROVAL_LABEL}' label"
+            )
+        if cur_target.detected < base_target.detected:
+            failures.append(
+                f"guard: {relative} lowers recorded detected count for mutmut target '{name}' from "
+                f"{base_target.detected} to {cur_target.detected}; requires '{APPROVAL_LABEL}' label"
+            )
+        if cur_target.total < base_target.total:
+            failures.append(
+                f"guard: {relative} lowers recorded total count for mutmut target '{name}' from "
+                f"{base_target.total} to {cur_target.total}; requires '{APPROVAL_LABEL}' label"
+            )
+    if base.stryker_overall is not None:
+        cur_overall = current.stryker_overall
+        if cur_overall is None:
+            failures.append(
+                f"guard: {relative} removes recorded floor for stryker overall; requires '{APPROVAL_LABEL}' label"
+            )
+        else:
+            if cur_overall.total_percent + 1e-9 < base.stryker_overall.total_percent:
+                failures.append(
+                    f"guard: {relative} lowers recorded floor for stryker overall total from "
+                    f"{base.stryker_overall.total_percent:.2f}% to {cur_overall.total_percent:.2f}%; "
+                    f"requires '{APPROVAL_LABEL}' label"
+                )
+            if cur_overall.covered_percent + 1e-9 < base.stryker_overall.covered_percent:
+                failures.append(
+                    f"guard: {relative} lowers recorded floor for stryker overall covered from "
+                    f"{base.stryker_overall.covered_percent:.2f}% to {cur_overall.covered_percent:.2f}%; "
+                    f"requires '{APPROVAL_LABEL}' label"
+                )
+            if cur_overall.detected < base.stryker_overall.detected:
+                failures.append(
+                    f"guard: {relative} lowers recorded detected count for stryker overall from "
+                    f"{base.stryker_overall.detected} to {cur_overall.detected}; requires '{APPROVAL_LABEL}' label"
+                )
+            if cur_overall.total < base.stryker_overall.total:
+                failures.append(
+                    f"guard: {relative} lowers recorded total count for stryker overall from "
+                    f"{base.stryker_overall.total} to {cur_overall.total}; requires '{APPROVAL_LABEL}' label"
+                )
+    for file_name, (base_total_pct, base_cov_pct) in base.stryker_files.items():
+        if file_name not in current.stryker_files:
+            failures.append(
+                f"guard: {relative} removes recorded floor for stryker file '{file_name}'; "
+                f"requires '{APPROVAL_LABEL}' label"
+            )
+            continue
+        cur_total_pct, cur_cov_pct = current.stryker_files[file_name]
+        if cur_total_pct + 1e-9 < base_total_pct:
+            failures.append(
+                f"guard: {relative} lowers recorded floor for stryker file '{file_name}' total from "
+                f"{base_total_pct:.2f}% to {cur_total_pct:.2f}%; requires '{APPROVAL_LABEL}' label"
+            )
+        if cur_cov_pct + 1e-9 < base_cov_pct:
+            failures.append(
+                f"guard: {relative} lowers recorded floor for stryker file '{file_name}' covered from "
+                f"{base_cov_pct:.2f}% to {cur_cov_pct:.2f}%; requires '{APPROVAL_LABEL}' label"
+            )
+    return failures
+
+
+def _extract_pyproject_mutmut(text: str, source: str) -> dict[str, Any] | None:
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"invalid TOML in {source}: {exc}") from exc
+    tool = data.get("tool")
+    if tool is None:
+        return None
+    if not isinstance(tool, dict):
+        raise ValueError(f"[tool] must be a table in {source}")
+    mutmut = tool.get("mutmut")
+    if mutmut is None:
+        return None
+    if not isinstance(mutmut, dict):
+        raise ValueError(f"[tool.mutmut] must be a table in {source}")
+    _optional_str_list(mutmut, "source_paths", "[tool.mutmut].source_paths")
+    _optional_str_list(mutmut, "only_mutate", "[tool.mutmut].only_mutate")
+    _optional_str_list(mutmut, "do_not_mutate", "[tool.mutmut].do_not_mutate")
+    _optional_str_list(
+        mutmut,
+        "pytest_add_cli_args_test_selection",
+        "[tool.mutmut].pytest_add_cli_args_test_selection",
+    )
+    if "mutate_only_covered_lines" in mutmut and not isinstance(mutmut["mutate_only_covered_lines"], bool):
+        raise ValueError("[tool.mutmut].mutate_only_covered_lines must be a boolean")
+    return mutmut
+
+
+def _pyproject_mutmut_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
+    try:
+        current_mutmut = _extract_pyproject_mutmut(current_text, relative)
+    except ValueError as exc:
+        return [f"guard: {exc}"]
+    if base_text is None:
+        return []
+    try:
+        base_mutmut = _extract_pyproject_mutmut(base_text, f"{relative} at base revision")
+    except ValueError as exc:
+        return [f"guard: base {exc}"]
+    if base_mutmut is None:
+        return []
+    if current_mutmut is None:
+        return [f"guard: {relative} removes [tool.mutmut] section; requires '{APPROVAL_LABEL}' label"]
+
+    failures: list[str] = []
+    base_sp = set(_optional_str_list(base_mutmut, "source_paths", "[tool.mutmut].source_paths") or [])
+    cur_sp = set(_optional_str_list(current_mutmut, "source_paths", "[tool.mutmut].source_paths") or [])
+    removed_sp = sorted(base_sp - cur_sp)
+    if removed_sp:
+        failures.append(
+            f"guard: {relative} removes [tool.mutmut].source_paths entries {removed_sp}; "
+            f"requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_om = _optional_str_list(base_mutmut, "only_mutate", "[tool.mutmut].only_mutate")
+    cur_om = _optional_str_list(current_mutmut, "only_mutate", "[tool.mutmut].only_mutate")
+    if base_om is None and cur_om is not None:
+        failures.append(
+            f"guard: {relative} adds [tool.mutmut].only_mutate restriction {cur_om}; requires '{APPROVAL_LABEL}' label"
+        )
+    elif base_om is not None and cur_om is not None:
+        if base_om and not cur_om:
+            failures.append(f"guard: {relative} empties [tool.mutmut].only_mutate; requires '{APPROVAL_LABEL}' label")
+        else:
+            removed_om = sorted(set(base_om) - set(cur_om))
+            if removed_om:
+                failures.append(
+                    f"guard: {relative} removes [tool.mutmut].only_mutate entries {removed_om}; "
+                    f"requires '{APPROVAL_LABEL}' label"
+                )
+
+    base_dnm = set(_optional_str_list(base_mutmut, "do_not_mutate", "[tool.mutmut].do_not_mutate") or [])
+    cur_dnm = set(_optional_str_list(current_mutmut, "do_not_mutate", "[tool.mutmut].do_not_mutate") or [])
+    added_dnm = sorted(cur_dnm - base_dnm)
+    if added_dnm:
+        failures.append(
+            f"guard: {relative} adds [tool.mutmut].do_not_mutate entries {added_dnm}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_sel = _optional_str_list(
+        base_mutmut,
+        "pytest_add_cli_args_test_selection",
+        "[tool.mutmut].pytest_add_cli_args_test_selection",
+    )
+    cur_sel = _optional_str_list(
+        current_mutmut,
+        "pytest_add_cli_args_test_selection",
+        "[tool.mutmut].pytest_add_cli_args_test_selection",
+    )
+    if base_sel is not None and cur_sel != base_sel:
+        failures.append(
+            f"guard: {relative} modifies [tool.mutmut].pytest_add_cli_args_test_selection from "
+            f"{base_sel} to {cur_sel}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_cov = bool(base_mutmut.get("mutate_only_covered_lines", False))
+    cur_cov = bool(current_mutmut.get("mutate_only_covered_lines", False))
+    if cur_cov and not base_cov:
+        failures.append(
+            f"guard: {relative} enables [tool.mutmut].mutate_only_covered_lines; requires '{APPROVAL_LABEL}' label"
+        )
+    return failures
+
+
+_JS_SIMPLE_ESCAPES = {
+    "\\": "\\",
+    '"': '"',
+    "'": "'",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "b": "\b",
+    "f": "\f",
+}
+_JS_PUNCT = frozenset("{}[]:,;")
+
+
+def _tokenize_js_literal(text: str) -> list[tuple[str, str]]:
+    tokens: list[tuple[str, str]] = []
+    i = 0
+    length = len(text)
+    while i < length:
+        ch = text[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch == "/" and i + 1 < length and text[i + 1] == "/":
+            newline = text.find("\n", i + 2)
+            i = length if newline == -1 else newline + 1
+            continue
+        if ch == "/" and i + 1 < length and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            if end == -1:
+                raise ValueError("unterminated block comment")
+            i = end + 2
+            continue
+        if ch in {'"', "'"}:
+            quote = ch
+            i += 1
+            chars: list[str] = []
+            while i < length and text[i] != quote:
+                c = text[i]
+                if c in {"\n", "\r"}:
+                    raise ValueError("unterminated string literal")
+                if c == "\\":
+                    i += 1
+                    if i >= length:
+                        raise ValueError("unterminated escape sequence")
+                    esc = text[i]
+                    if esc in _JS_SIMPLE_ESCAPES:
+                        chars.append(_JS_SIMPLE_ESCAPES[esc])
+                        i += 1
+                    elif esc == "u":
+                        hex_digits = text[i + 1 : i + 5]
+                        if len(hex_digits) != 4 or not all(d in "0123456789abcdefABCDEF" for d in hex_digits):
+                            raise ValueError(f"invalid unicode escape '\\u{hex_digits}'")
+                        chars.append(chr(int(hex_digits, 16)))
+                        i += 5
+                    else:
+                        raise ValueError(f"unsupported string escape '\\{esc}'")
+                else:
+                    chars.append(c)
+                    i += 1
+            if i >= length or text[i] != quote:
+                raise ValueError("unterminated string literal")
+            i += 1
+            tokens.append(("STRING", "".join(chars)))
+            continue
+        if ch in _JS_PUNCT:
+            tokens.append((ch, ch))
+            i += 1
+            continue
+        if ch.isdigit() or (ch == "-" and i + 1 < length and text[i + 1].isdigit()):
+            start = i
+            if ch == "-":
+                i += 1
+            while i < length and text[i].isdigit():
+                i += 1
+            if i < length and text[i] == ".":
+                i += 1
+                if i >= length or not text[i].isdigit():
+                    raise ValueError(f"invalid number literal near '{text[start:i]}'")
+                while i < length and text[i].isdigit():
+                    i += 1
+            if i < length and (text[i].isalnum() or text[i] in {"_", "$", "."}):
+                raise ValueError(f"invalid number literal near '{text[start : i + 1]}'")
+            tokens.append(("NUMBER", text[start:i]))
+            continue
+        if ch.isalpha() or ch in {"_", "$"}:
+            start = i
+            i += 1
+            while i < length and (text[i].isalnum() or text[i] in {"_", "$"}):
+                i += 1
+            tokens.append(("IDENT", text[start:i]))
+            continue
+        raise ValueError(f"unsupported character {ch!r} in Stryker config")
+    return tokens
+
+
+def _parse_stryker_config(text: str) -> dict[str, Any]:
+    tokens = _tokenize_js_literal(text)
+    pos = 0
+
+    def peek() -> tuple[str, str] | None:
+        return tokens[pos] if pos < len(tokens) else None
+
+    def consume(expected_kind: str | None = None, expected_val: str | None = None) -> tuple[str, str]:
+        nonlocal pos
+        if pos >= len(tokens):
+            raise ValueError(f"unexpected end of Stryker config (expected {expected_val or expected_kind})")
+        tok = tokens[pos]
+        if expected_kind is not None and tok[0] != expected_kind:
+            raise ValueError(f"expected {expected_kind}, got {tok[0]} ({tok[1]!r})")
+        if expected_val is not None and tok[1] != expected_val:
+            raise ValueError(f"expected {expected_val!r}, got {tok[1]!r}")
+        pos += 1
+        return tok
+
+    def parse_object() -> dict[str, Any]:
+        consume("{")
+        obj: dict[str, Any] = {}
+        while True:
+            nxt = peek()
+            if nxt is None:
+                raise ValueError("unterminated object literal")
+            if nxt[0] == "}":
+                consume("}")
+                return obj
+            key_tok = consume()
+            if key_tok[0] not in {"IDENT", "STRING"}:
+                raise ValueError(f"expected object key, got {key_tok[0]} ({key_tok[1]!r})")
+            key = key_tok[1]
+            if key in obj:
+                raise ValueError(f"duplicate object key {key!r}")
+            consume(":")
+            obj[key] = parse_value()
+            sep = peek()
+            if sep is None:
+                raise ValueError("unterminated object literal")
+            if sep[0] == ",":
+                consume(",")
+            elif sep[0] != "}":
+                raise ValueError(f"expected ',' or '}}', got {sep[0]} ({sep[1]!r})")
+
+    def parse_array() -> list[Any]:
+        consume("[")
+        arr: list[Any] = []
+        while True:
+            nxt = peek()
+            if nxt is None:
+                raise ValueError("unterminated array literal")
+            if nxt[0] == "]":
+                consume("]")
+                return arr
+            arr.append(parse_value())
+            sep = peek()
+            if sep is None:
+                raise ValueError("unterminated array literal")
+            if sep[0] == ",":
+                consume(",")
+            elif sep[0] != "]":
+                raise ValueError(f"expected ',' or ']', got {sep[0]} ({sep[1]!r})")
+
+    def parse_value() -> Any:
+        tok = peek()
+        if tok is None:
+            raise ValueError("unexpected end of Stryker config while parsing value")
+        kind, val = tok
+        if kind == "{":
+            return parse_object()
+        if kind == "[":
+            return parse_array()
+        if kind == "STRING":
+            consume()
+            return val
+        if kind == "NUMBER":
+            consume()
+            return float(val) if "." in val else int(val)
+        if kind == "IDENT":
+            if val == "true":
+                consume()
+                return True
+            if val == "false":
+                consume()
+                return False
+            if val == "null":
+                consume()
+                return None
+        raise ValueError(f"unsupported expression token {kind}:{val!r}")
+
+    consume("IDENT", "export")
+    consume("IDENT", "default")
+    config = parse_object()
+    nxt = peek()
+    if nxt is not None and nxt[0] == ";":
+        consume(";")
+    if peek() is not None:
+        tok = peek()
+        assert tok is not None
+        raise ValueError(f"unexpected trailing token {tok[0]}:{tok[1]!r}")
+    return config
+
+
+def _validate_stryker_config(config: dict[str, Any], source: str) -> None:
+    _require_non_empty_str_list(config.get("mutate"), f"{source} mutate")
+    _optional_str_list(config, "ignorePatterns", f"{source} ignorePatterns")
+    _optional_str_list(config, "reporters", f"{source} reporters")
+    if "ignoreStatic" in config and not isinstance(config["ignoreStatic"], bool):
+        raise ValueError(f"{source} ignoreStatic must be a boolean")
+    mutator = config.get("mutator")
+    if mutator is not None:
+        if not isinstance(mutator, dict):
+            raise ValueError(f"{source} mutator must be an object")
+        _optional_str_list(mutator, "excludedMutations", f"{source} mutator.excludedMutations")
+    vitest = config.get("vitest")
+    if vitest is not None and not isinstance(vitest, dict):
+        raise ValueError(f"{source} vitest must be an object")
+    json_reporter = config.get("jsonReporter")
+    if json_reporter is not None and not isinstance(json_reporter, dict):
+        raise ValueError(f"{source} jsonReporter must be an object")
+
+
+def _stryker_config_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
+    try:
+        current = _parse_stryker_config(current_text)
+        _validate_stryker_config(current, relative)
+    except ValueError as exc:
+        return [f"guard: Stryker config is unreadable or unsupported in {relative}: {exc}"]
+    if base_text is None:
+        return []
+    try:
+        base = _parse_stryker_config(base_text)
+        _validate_stryker_config(base, f"{relative} at base revision")
+    except ValueError as exc:
+        return [f"guard: base Stryker config is unreadable or unsupported for {relative}: {exc}"]
+
+    failures: list[str] = []
+    base_mutate = list(base["mutate"])
+    cur_mutate = list(current["mutate"])
+    base_pos = {g for g in base_mutate if not g.startswith("!")}
+    cur_pos = {g for g in cur_mutate if not g.startswith("!")}
+    base_neg = {g for g in base_mutate if g.startswith("!")}
+    cur_neg = {g for g in cur_mutate if g.startswith("!")}
+    removed_pos = sorted(base_pos - cur_pos)
+    if removed_pos:
+        failures.append(
+            f"guard: {relative} removes positive mutate glob(s) {removed_pos}; requires '{APPROVAL_LABEL}' label"
+        )
+    added_neg = sorted(cur_neg - base_neg)
+    if added_neg:
+        failures.append(
+            f"guard: {relative} adds mutate exclusion glob(s) {added_neg}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_ignore = set(_optional_str_list(base, "ignorePatterns", "ignorePatterns") or [])
+    cur_ignore = set(_optional_str_list(current, "ignorePatterns", "ignorePatterns") or [])
+    added_ignore = sorted(cur_ignore - base_ignore)
+    if added_ignore:
+        failures.append(
+            f"guard: {relative} adds ignorePatterns entries {added_ignore}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_mutator = base.get("mutator") or {}
+    cur_mutator = current.get("mutator") or {}
+    base_excl = set(_optional_str_list(base_mutator, "excludedMutations", "mutator.excludedMutations") or [])
+    cur_excl = set(_optional_str_list(cur_mutator, "excludedMutations", "mutator.excludedMutations") or [])
+    added_excl = sorted(cur_excl - base_excl)
+    if added_excl:
+        failures.append(
+            f"guard: {relative} adds mutator.excludedMutations entries {added_excl}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    if bool(current.get("ignoreStatic", False)) and not bool(base.get("ignoreStatic", False)):
+        failures.append(f"guard: {relative} enables ignoreStatic; requires '{APPROVAL_LABEL}' label")
+
+    if current.get("testRunner") != base.get("testRunner"):
+        failures.append(
+            f"guard: {relative} changes testRunner from {base.get('testRunner')!r} to "
+            f"{current.get('testRunner')!r}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_vitest_cfg = (base.get("vitest") or {}).get("configFile")
+    cur_vitest_cfg = (current.get("vitest") or {}).get("configFile")
+    if cur_vitest_cfg != base_vitest_cfg:
+        failures.append(
+            f"guard: {relative} changes vitest.configFile from {base_vitest_cfg!r} to "
+            f"{cur_vitest_cfg!r}; requires '{APPROVAL_LABEL}' label"
+        )
+
+    base_reporters = _optional_str_list(base, "reporters", "reporters") or []
+    cur_reporters = _optional_str_list(current, "reporters", "reporters") or []
+    if "json" in base_reporters and "json" not in cur_reporters:
+        failures.append(f"guard: {relative} removes 'json' from reporters; requires '{APPROVAL_LABEL}' label")
+
+    base_json_file = (base.get("jsonReporter") or {}).get("fileName")
+    cur_json_file = (current.get("jsonReporter") or {}).get("fileName")
+    if cur_json_file != base_json_file:
+        failures.append(
+            f"guard: {relative} changes jsonReporter.fileName from {base_json_file!r} to "
+            f"{cur_json_file!r}; requires '{APPROVAL_LABEL}' label"
+        )
     return failures
 
 
@@ -808,6 +1408,10 @@ def _check_guarded_configs(root: Path, base_sha: str, changed_configs: list[str]
             failures.extend(_trace_baseline_regressions(base_text, current_text, relative))
         elif relative == MUTATION_FLOORS_PATH:
             failures.extend(_mutation_floor_regressions(base_text, current_text, relative))
+        elif relative == PYPROJECT_PATH:
+            failures.extend(_pyproject_mutmut_regressions(base_text, current_text, relative))
+        elif relative == STRYKER_CONFIG_PATH:
+            failures.extend(_stryker_config_regressions(base_text, current_text, relative))
     return failures
 
 
@@ -851,7 +1455,7 @@ def run_guard(root: Path = REPO_ROOT) -> int:
     if guarded_configs:
         base_sha = os.environ.get("BASE_SHA", "").strip()
         if not base_sha:
-            print("guard: BASE_SHA is unset; skipping baseline and mutation floor regression comparison")
+            print("guard: BASE_SHA is unset; skipping baseline and mutation guard regression comparison")
         else:
             failures.extend(_check_guarded_configs(root, base_sha, guarded_configs))
 
@@ -859,16 +1463,16 @@ def run_guard(root: Path = REPO_ROOT) -> int:
         for failure in failures:
             print(failure, file=sys.stderr)
         print(
-            "guard: protected-layer, trace-baseline, or mutation-floor edits require a co-modified matching "
-            "capability spec under openspec/specs/<cap>/ or openspec/changes/<id>/specs/<cap>/, or the "
-            f"'{APPROVAL_LABEL}' PR label",
+            "guard: protected-layer, trace-baseline, mutation-floor, or mutation-config edits require a "
+            "co-modified matching capability spec under openspec/specs/<cap>/ or "
+            f"openspec/changes/<id>/specs/<cap>/, or the '{APPROVAL_LABEL}' PR label",
             file=sys.stderr,
         )
         return 1
     if protected:
         print(f"OK: protected changes match co-modified spec capabilities {sorted(changed_families)}")
     if guarded_configs:
-        print("OK: guarded baseline and mutation floor changes do not weaken recorded gates")
+        print("OK: guarded baseline, mutation floor, and mutation config changes do not weaken recorded gates")
     return 0
 
 
