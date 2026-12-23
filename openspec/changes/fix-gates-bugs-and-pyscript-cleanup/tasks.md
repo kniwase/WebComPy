@@ -20,8 +20,8 @@
 
 ## 4. Legacy PyScript Terminology and Dual-Run Bucket Cleanup
 
-- [ ] 4.1 Replace obsolete `PyScript` terminology with `Pyodide` across `packages/*/src` docstrings, CLI help, package READMEs, `docs_app/templates/home.py`, `docs_app/docs_search_index.py`, `docs_app/static/_demos/worker_matplotlib/app.py`, and `docs_app/documents/*.md` (preserving intentional legacy/compatibility references), regenerate `docs_app/documents/api_*.md` with `python3 scripts/generate_api_reference.py`, and verify `python3 scripts/generate_api_reference.py --check` and `python3 scripts/check_llms_docs.py` pass.
-- [ ] 4.2 Rename `"PyScript-only-fail"` to `"Browser-only-fail"` and `"pyscript_map"` to `"browser_map"` across `packages/webcompy-cli/src/webcompy_cli/_browser_probes.py`, `_version_sweep.py`, `tests/browser/conftest.py`, `tests/unit/test_browser_dualrun_sweep.py`, and `tests/unit/test_browser_version_sweep.py`, and verify `uv run python -m pytest tests/unit/test_browser_dualrun_sweep.py tests/unit/test_browser_version_sweep.py tests/unit/test_browser_probes_classifier.py --tb=short` passes.
+- [x] 4.1 Replace obsolete `PyScript` terminology with `Pyodide` across `packages/*/src` docstrings, CLI help, package READMEs, `docs_app/templates/home.py`, `docs_app/docs_search_index.py`, `docs_app/static/_demos/worker_matplotlib/app.py`, and `docs_app/documents/*.md` (preserving intentional legacy/compatibility references), regenerate `docs_app/documents/api_*.md` with `python3 scripts/generate_api_reference.py`, and verify `python3 scripts/generate_api_reference.py --check` and `python3 scripts/check_llms_docs.py` pass.
+- [x] 4.2 Rename `"PyScript-only-fail"` to `"Browser-only-fail"` and `"pyscript_map"` to `"browser_map"` across `packages/webcompy-cli/src/webcompy_cli/_browser_probes.py`, `_version_sweep.py`, `tests/browser/conftest.py`, `tests/unit/test_browser_dualrun_sweep.py`, and `tests/unit/test_browser_version_sweep.py`, and verify `uv run python -m pytest tests/unit/test_browser_dualrun_sweep.py tests/unit/test_browser_version_sweep.py tests/unit/test_browser_probes_classifier.py --tb=short` passes.
 
 ## 5. Integration Verification
 

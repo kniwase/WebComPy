@@ -2,7 +2,7 @@
 
 The classifier walks test modules without importing them, parses each file's
 AST, and tags a module as dual-run eligible only when its top level is safe to
-execute inside a real PyScript interpreter: browser-only imports (``js``,
+execute inside a real Pyodide interpreter: browser-only imports (``js``,
 ``pyscript``, ``pyodide``), ``webcompy_cli``/``docs_app`` (never mounted
 in-page), ``e2e.*`` imports, and fake-port symbols from ``webcompy_testing``
 are disqualifying, and any module-scope side-effecting call (except the
@@ -411,15 +411,15 @@ _DISPLAY_SUFFIX_RE = re.compile(r"\[[^\[\]]*\]$")
 
 @dataclass
 class DualRunSweepResult:
-    """Outcome of one CPython-vs-PyScript dual-run sweep.
+    """Outcome of one CPython-vs-Browser dual-run sweep.
 
     Attributes:
         eligible_count: Number of eligible modules the sweep attempted.
         buckets: Bucketed test ids keyed ``both-pass``, ``CPython-only-fail``,
-            ``PyScript-only-fail``, and ``both-fail``.
+            ``Browser-only-fail``, and ``both-fail``.
         cpython_map: Mapping of CPython node id to raw outcome
             (``passed`` / ``failed`` / ``skipped``).
-        pyscript_map: Same-shaped mapping collected in-page, keyed by the
+        browser_map: Same-shaped mapping collected in-page, keyed by the
             original CPython node id.
         duration_ms: Total sweep wall time in milliseconds.
         error: Infrastructure error message when the CPython side could not
@@ -430,7 +430,7 @@ class DualRunSweepResult:
     eligible_count: int
     buckets: dict[str, list[str]] = field(default_factory=dict)
     cpython_map: dict[str, str] = field(default_factory=dict)
-    pyscript_map: dict[str, str] = field(default_factory=dict)
+    browser_map: dict[str, str] = field(default_factory=dict)
     duration_ms: float = 0.0
     error: str | None = None
 
@@ -460,7 +460,7 @@ def convert_cpython_id(nodeid: str, param_indices: dict[str, int]) -> str:
     return stripped
 
 
-def diff_outcomes(cpython_map: dict[str, str], pyscript_map: dict[str, str]) -> dict[str, list[str]]:
+def diff_outcomes(cpython_map: dict[str, str], browser_map: dict[str, str]) -> dict[str, list[str]]:
     """Bucket paired outcomes from both interpreters into a divergence diff.
 
     Test ids whose outcome is ``skipped`` on either side are excluded from the
@@ -468,29 +468,29 @@ def diff_outcomes(cpython_map: dict[str, str], pyscript_map: dict[str, str]) -> 
 
     Args:
         cpython_map: Node-id-to-outcome mapping collected under CPython.
-        pyscript_map: Same-shaped mapping collected inside the harness page.
+        browser_map: Same-shaped mapping collected inside the harness page.
 
     Returns:
         Buckets keyed ``both-pass``, ``CPython-only-fail``,
-        ``PyScript-only-fail``, and ``both-fail`` with sorted test ids.
+        ``Browser-only-fail``, and ``both-fail`` with sorted test ids.
 
     """
     buckets: dict[str, list[str]] = {
         "both-pass": [],
         "CPython-only-fail": [],
-        "PyScript-only-fail": [],
+        "Browser-only-fail": [],
         "both-fail": [],
     }
-    for test_id in sorted(set(cpython_map) & set(pyscript_map)):
+    for test_id in sorted(set(cpython_map) & set(browser_map)):
         cpython = cpython_map[test_id]
-        pyscript = pyscript_map[test_id]
-        if cpython == "skipped" or pyscript == "skipped":
+        browser = browser_map[test_id]
+        if cpython == "skipped" or browser == "skipped":
             continue
-        if cpython == "passed" and pyscript == "passed":
+        if cpython == "passed" and browser == "passed":
             buckets["both-pass"].append(test_id)
         elif cpython == "passed":
-            buckets["PyScript-only-fail"].append(test_id)
-        elif pyscript == "passed":
+            buckets["Browser-only-fail"].append(test_id)
+        elif browser == "passed":
             buckets["CPython-only-fail"].append(test_id)
         else:
             buckets["both-fail"].append(test_id)
@@ -514,7 +514,7 @@ def write_dualrun_artifact(result: DualRunSweepResult, artifacts_dir: Path) -> P
         "eligible_count": result.eligible_count,
         "buckets": {name: sorted(ids) for name, ids in result.buckets.items()},
         "cpython_map": dict(sorted(result.cpython_map.items())),
-        "pyscript_map": dict(sorted(result.pyscript_map.items())),
+        "browser_map": dict(sorted(result.browser_map.items())),
         "duration_ms": round(result.duration_ms, 3),
     }
     if result.error is not None:
@@ -533,7 +533,7 @@ def run_dualrun_sweep(
     """Execute the eligible subset under both interpreters and diff results.
 
     The CPython side runs a subprocess pytest over the classified eligible
-    modules using the dual-run report plugin; the PyScript side dispatches the
+    modules using the dual-run report plugin; the browser side dispatches the
     same test ids through the live harness driver. The sweep is informational:
     infrastructure failures are recorded in :attr:`DualRunSweepResult.error`
     instead of raising, so callers never need to fail a session because of it.
@@ -581,16 +581,16 @@ def run_dualrun_sweep(
             if "worker thread" in str(e):
                 # Driver is dead; nothing further can execute in-page.
                 for remaining in sorted(outcomes)[progress - 1 :]:
-                    result.pyscript_map[remaining] = "skipped"
+                    result.browser_map[remaining] = "skipped"
                 break
             status = "failed"
         except Exception:
             status = "failed"
-        result.pyscript_map[nodeid] = status
+        result.browser_map[nodeid] = status
         if progress % 25 == 0 or progress == total:
             print(f"[browser-dualrun] in-page progress {progress}/{total}", flush=True)
 
-    result.buckets = diff_outcomes(result.cpython_map, result.pyscript_map)
+    result.buckets = diff_outcomes(result.cpython_map, result.browser_map)
     result.duration_ms = (time.perf_counter() - started) * 1000
     write_dualrun_artifact(result, destination)
     return result

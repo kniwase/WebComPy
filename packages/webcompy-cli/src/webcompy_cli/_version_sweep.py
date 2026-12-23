@@ -117,12 +117,12 @@ def build_sweep_diff(
 
         pinned_in_page = {
             test_id: normalize(outcome)
-            for test_id, outcome in pinned_dualrun.get("pyscript_map", {}).items()
+            for test_id, outcome in pinned_dualrun.get("browser_map", {}).items()
             if test_id in cpython
         }
         candidate_in_page = {
             test_id: normalize(outcome)
-            for test_id, outcome in candidate_dualrun.get("pyscript_map", {}).items()
+            for test_id, outcome in candidate_dualrun.get("browser_map", {}).items()
             if test_id in cpython
         }
         diff.dualrun = diff_probe_reports(pinned_in_page, candidate_in_page)
