@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Demos run in isolated iframe PyScript contexts with independent dependencies, loaded on demand via a single shared HTML shell. The wheel URL is resolved from the parent DOM and packages are specified via a whitelist. This avoids downloading heavy WASM packages (numpy, matplotlib) before any page renders — the nav shell loads with only the WebComPy framework, and heavy demos load their own dependencies on demand.
+Demos run in isolated iframe Direct Pyodide contexts with independent dependencies, loaded on demand via a single shared HTML shell. The framework archive URL is inherited from the parent DOM and per-demo packages are declared via an explicit whitelist, avoiding heavy WASM downloads (`numpy`, `matplotlib`) on the docs navigation shell until a user visits a heavy demo.
 
 ## Requirements
 

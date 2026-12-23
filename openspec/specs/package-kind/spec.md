@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The `PackageKind` enumeration defines the mutually exclusive categories for classifying application dependencies for browser deployment. It provides a single source of truth for whether a package requires WASM runtime, is available as pure-Python from the Pyodide CDN, or must be bundled from local installation. This classification drives lock file generation, wheel bundling, and `py-config.packages` construction.
+The `PackageKind` enumeration defines the mutually exclusive categories for classifying application dependencies for browser deployment (`WASM`, `CDN_PURE_PYTHON`, `LOCAL_PURE_PYTHON`). It provides a single source of truth alongside `dependency-resolver` for lockfile generation, wheel bundling, and `#wc-manifest.pyodide.packages` emission.
 
 ## Requirements
 

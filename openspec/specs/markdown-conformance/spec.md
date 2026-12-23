@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The `DefaultMarkdownParser` is the framework's built-in implementation of the `MarkdownPort` abstraction. This capability documents the parser's conformance target, the conformance harness that measures it, the strict-xfail mechanism that tracks deviations, and the cross-environment HTML template-parsing parity check that the harness depends on. The conformance baseline established here is the starting point for the follow-up parser-rewrite changes (`refactor-markdown-block-parser` / `refactor-markdown-inline-parser`); every improvement is measured against the strict-xfail list, not against an arbitrary threshold.
+`DefaultMarkdownParser` is the framework's built-in implementation of `MarkdownPort`. This capability defines its GFM conformance target, the conformance test harness, the strict-xfail tracking of remaining deviations, and the cross-environment HTML template-parsing parity check.
 
 ## Requirements
 

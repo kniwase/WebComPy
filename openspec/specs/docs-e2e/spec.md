@@ -2,7 +2,7 @@
 
 ## Purpose
 
-End-to-end browser testing for the docs_app (WebComPy documentation site) validates that all documentation pages load correctly, interactive demos function properly, and no Python exceptions appear in the browser console. This test suite runs independently from the framework-level E2E tests, with dedicated fixtures and extended timeouts to accommodate heavy browser dependencies like matplotlib.
+End-to-end browser testing for `docs_app` (the WebComPy documentation site) validates that documentation pages load without errors, interactive demos function as expected, and no Python exceptions appear in the browser console. This test suite runs independently from the framework-level E2E suite, with dedicated fixtures and extended timeouts for heavy browser dependencies such as matplotlib.
 
 ## Requirements
 

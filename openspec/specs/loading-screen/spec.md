@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The loading screen capability defines the boot-time waiting experience of a WebComPy application: how the loading element looks and behaves while the PyScript/Pyodide runtime downloads and initializes, how boot progress is communicated, how the pre-rendered page is treated during boot, and how developers customize or fully replace the loading experience.
+The loading screen capability defines the boot-time waiting experience of a WebComPy application: how the loading element looks and behaves while the Direct Pyodide runtime downloads and initializes, how boot progress is communicated, how pre-rendered pages behave during boot, and how developers customize or replace the loading experience.
 
 ## Requirements
 

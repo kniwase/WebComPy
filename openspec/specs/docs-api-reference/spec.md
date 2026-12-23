@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Maintains the generated-plus-authored API Reference documentation layer under `/documents/api/`: a single-source-of-truth AST skeleton generator shared with the docstring coverage checker (`scripts/_api_surface.py` and `scripts/generate_api_reference.py`), CI drift detection (`--check`), complete public API surface coverage across all four packages, and strict separation between lookup reference pages and conceptual Basic/Advanced guides.
+Maintains the generated-plus-authored API Reference documentation layer under `/documents/api/`: a single-source-of-truth AST skeleton generator shared with the docstring coverage checker, CI drift detection (`--check`), complete public API surface coverage across all six workspace packages, and strict separation between lookup reference pages and conceptual Basic/Advanced guides.
 
 ## Requirements
 

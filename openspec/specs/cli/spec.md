@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The command-line interface bridges the gap between development and deployment. It provides three essential capabilities: a development server for live iteration, a static site generator for production deployment, and project scaffolding for starting new applications. These tools handle the complexity of packaging Python code for browser execution, serving it during development, and producing deployable output — tasks that are unique to a framework that runs Python in the browser.
-
-In the refactored package structure, CLI functionality lives in the `webcompy_cli` package (formerly `webcompy.cli`). All imports from `webcompy.cli.*` are now `webcompy_cli.*`. Legacy import shims exist for backward compatibility.
+The command-line interface bridges development and deployment with three core workflows: a live-reload development server (`start`), a static site generator (`generate`), and project scaffolding (`init`), alongside prebuilding (`prebuild`), lockfile synchronization (`lock`), and browser inspection (`inspect`). CLI functionality lives in the `webcompy_cli` package as the canonical import path.
 
 ## Requirements
 

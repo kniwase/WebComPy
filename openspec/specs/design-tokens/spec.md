@@ -1,7 +1,7 @@
 # design-tokens Specification
 
 ## Purpose
-CSS custom property design tokens (`tokens.css` and `webcompy.ui.theme._tokens`), color-scheme defaults, native form-control styling baselines, and WCAG 2.1 AA contrast guarantees across light and dark themes.
+CSS custom property design tokens (`tokens.css` and `webcompy.ui.theme` token definitions), color-scheme defaults, native form-control styling baselines, and WCAG 2.1 AA contrast guarantees across light and dark themes.
 ## Requirements
 
 ### Requirement: The framework SHALL provide a CSS custom property file with light and dark token values [REQ-TOKENS-001]

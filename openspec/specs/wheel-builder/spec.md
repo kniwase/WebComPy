@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The wheel builder produces PEP 427-compliant Python wheels for browser deployment without depending on setuptools or wheel. It supports bundling the webcompy framework and user application into a single wheel. Resource files are handled by the `ResourcePort` mechanism instead of being bundled into wheels. This eliminates the `SetuptoolsDeprecationWarning` and reduces browser load overhead.
-
-In the refactored package structure, the wheel builder moves to `webcompy_cli._wheel_builder` (formerly `packages/webcompy-cli/src/webcompy_cli/_wheel_builder.py`). The browser wheel now contains only the `webcompy` core package — `webcompy_cli`, `webcompy_server`, and `webcompy_testing` are separate packages and do not need explicit exclusion. The `_BROWSER_ONLY_EXCLUDE` mechanism is no longer necessary.
+The wheel builder (`webcompy_cli`) produces deterministic PEP 427-compliant Python wheels and zero-`.dist-info` archives for browser deployment without depending on `setuptools` or `wheel`. It supports bundled and split wheel modes while `ResourcePort` delivers resource files independently; server packages (`webcompy_cli`, `webcompy_server`, `webcompy_testing`) live in separate distributions and are never bundled into browser wheels.
 
 ## Requirements
 

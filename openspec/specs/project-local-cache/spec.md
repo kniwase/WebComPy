@@ -2,7 +2,7 @@
 
 ## Purpose
 
-WebComPy's standalone mode (local serving of runtime and WASM assets) requires downloading large files from Pyodide/PyScript CDNs. Rather than storing these in a global cache outside the project directory, each application package should maintain its own isolated cache. This improves project isolation, makes cache state visible to the user, and enables efficient disk-based serving instead of loading all assets into memory.
+WebComPy's local asset serving modes (`runtime_serving="local"`, `wasm_serving="local"`, `standalone=True`) download runtime and WASM assets from Pyodide CDNs. Rather than storing these in a global cache outside the project directory, each application package maintains its own isolated `.webcompy_modules/` cache for visible cache state and disk-based serving.
 
 ## Requirements
 
