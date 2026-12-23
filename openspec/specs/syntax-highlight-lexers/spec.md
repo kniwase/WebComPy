@@ -1,7 +1,7 @@
 # syntax-highlight-lexers Specification
 
 ## Purpose
-TBD - created by archiving change feat-ui-toolkit-foundation. Update Purpose after archive.
+Syntax-highlighting lexer protocol and registry for code blocks: name, alias, and file-extension lookup, the built-in Python, Bash, and TOML lexers, `LexerInfo` introspection, and the optional Pygments adapter skeleton.
 ## Requirements
 ### Requirement: The framework SHALL auto-register built-in lexers on `webcompy.ui.code_block` import
 
