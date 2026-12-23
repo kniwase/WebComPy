@@ -6,180 +6,263 @@ The inspect CLI provides programmatic access to a running WebComPy application f
 
 ## Requirements
 
-### Requirement: The inspect serve command shall manage PID files for server lifecycle
-The `serve` command SHALL write a PID file to `.tmp/webcompy-inspect/<port>.pid` containing JSON with `pid`, `port`, `url`, and `config_path`. The PID file directory SHALL be created if it does not exist. Stale PID files (where the process no longer exists) SHALL be cleaned up when `serve` encounters a conflicting port.
+### Requirement: The inspect serve command shall manage PID files for server lifecycle [REQ-INSPECT-001]
 
-#### Scenario: PID file creation
+- **Boundary**: `contract`
+
+`serve` SHALL create `.tmp/webcompy-inspect/` if absent and write `<port>.pid` as JSON with `pid`, `port`, `url`, and `config_path`. On a port conflict, `serve` SHALL remove a stale PID file whose process is absent or unverified and start; a verified running server SHALL produce a JSON error and exit `1`.
+
+#### Scenario: [Contract] PID file creation
+
 - **WHEN** `serve` successfully starts a server on port N
-- **THEN** a file at `.tmp/webcompy-inspect/N.pid` SHALL contain `{"pid": P, "port": N, "url": "http://localhost:N/", "config_path": "..."}`
+- **THEN** `.tmp/webcompy-inspect/N.pid` SHALL contain `{"pid": P, "port": N, "url": "http://localhost:N/", "config_path": "..."}`
 
-#### Scenario: Cleaning up stale PID file
-- **WHEN** `serve` finds a PID file for port N but the process no longer exists
+#### Scenario: [Contract] Cleaning up stale PID file
+
+- **WHEN** `serve` finds a PID file for port N but the process is absent or unverified
 - **THEN** the stale PID file SHALL be removed
 - **AND** the server SHALL start normally on port N
 
-### Requirement: The inspect stop command shall stop a running server
-The `webcompy inspect stop` command SHALL accept a port number and terminate the server process associated with that port. It SHALL read the PID file, verify that the process with the stored PID is still running and is the expected server process (by checking the process command line matches the expected `webcompy start` invocation, or by verifying the process is listening on the expected port), send SIGTERM, wait for the process to exit (with a default timeout of 10 seconds, overridable via `--timeout`), and clean up the PID file.
+### Requirement: The inspect stop command shall stop a running server [REQ-INSPECT-002]
 
-#### Scenario: Stopping a running server
+- **Boundary**: `api`
+
+`webcompy inspect stop <port>` SHALL verify the PID file process is running and verified, send `SIGTERM`, wait up to `--timeout` seconds (default `10`), escalate to `SIGKILL` if still running, remove PID and log files, and print `{"stopped": true, "port": N}`.
+
+#### Scenario: [API] Stopping a running server
+
 - **WHEN** a developer runs `webcompy inspect stop 8080` and a server is running on port 8080
-- **THEN** the command SHALL verify the PID file exists and the process is still running
-- **AND** the server process SHALL be terminated via SIGTERM
+- **THEN** the server process SHALL receive `SIGTERM`
 - **AND** the PID file SHALL be removed
-- **AND** JSON output SHALL include `{"stopped": true, "port": 8080}`
+- **AND** JSON output SHALL be `{"stopped": true, "port": 8080}`
 
-#### Scenario: Stopping a non-existent server
-- **WHEN** a developer runs `webcompy inspect stop 9999` and no server is running on port 9999
-- **THEN** JSON output SHALL include `{"stopped": false, "port": 9999, "error": "No server found on port 9999"}`
+#### Scenario: [API] Stopping a non-existent server
 
-#### Scenario: Stopping with custom timeout
+- **WHEN** a developer runs `webcompy inspect stop 9999` and no PID file exists for port 9999
+- **THEN** JSON output SHALL be `{"error": "No server found on port 9999"}`
+- **AND** the exit code SHALL be `1`
+
+#### Scenario: [API] Stopping with custom timeout
+
 - **WHEN** a developer runs `webcompy inspect stop 8080 --timeout 30`
-- **THEN** the command SHALL wait up to 30 seconds for the process to exit
+- **THEN** the command SHALL wait up to `30` seconds before escalating to `SIGKILL`
 
-#### Scenario: Stopping with stale PID file
-- **WHEN** a developer runs `webcompy inspect stop 8080`
-- **AND** a PID file exists for port 8080 but the process no longer exists
+#### Scenario: [API] Stopping with stale PID file
+
+- **WHEN** a developer runs `webcompy inspect stop 8080` and the PID file process no longer exists
 - **THEN** the stale PID file SHALL be removed
 - **AND** JSON output SHALL include `{"stopped": false, "port": 8080, "error": "No server found on port 8080"}`
+- **AND** the exit code SHALL be `1`
 
-### Requirement: The inspect screenshot command shall capture browser screenshots
-The `webcompy inspect screenshot <url>` command SHALL launch a headless Chromium browser, navigate to the URL, and capture a screenshot. The `--selector` flag SHALL limit the screenshot to a specific CSS selector. The `--full-page` flag SHALL capture the entire scrollable page. The `--output` flag SHALL specify the output file path; if omitted, the screenshot SHALL be written to stdout as base64-encoded PNG data. The `--wait-for` flag SHALL accept a CSS selector and wait for it to appear before capturing.
+### Requirement: The inspect screenshot command shall capture browser screenshots [REQ-INSPECT-003]
 
-#### Scenario: Full-page screenshot
+- **Boundary**: `api`
+
+`screenshot <url>` SHALL launch headless Chromium, navigate, honor `--wait-for`, capture the full page or the `--selector` element, write the PNG to `--output` with JSON `{"output", "size"}`, or emit JSON `{"screenshot": <base64>}`; a missing selector element SHALL print a JSON error and exit `1`.
+
+#### Scenario: [API] Full-page screenshot
+
 - **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/ --full-page --output page.png`
-- **THEN** a PNG file named `page.png` SHALL be created containing the full scrollable page
+- **THEN** `page.png` SHALL exist containing the full scrollable page as PNG
 
-#### Scenario: Element screenshot
+#### Scenario: [API] Element screenshot
+
 - **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/ --selector "#my-widget" --output widget.png`
-- **THEN** a PNG file SHALL be created containing only the `#my-widget` element
+- **THEN** `widget.png` SHALL exist containing only the `#my-widget` element
 
-#### Scenario: Waiting for element before screenshot
+#### Scenario: [API] Waiting for element before screenshot
+
 - **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/ --wait-for "#webcompy-app" --output app.png`
 - **THEN** the browser SHALL wait until `#webcompy-app` is visible before capturing
 - **AND** the screenshot SHALL show the fully rendered application
 
-### Requirement: The inspect console command shall collect browser console messages
-The `webcompy inspect console <url>` command SHALL launch a headless Chromium browser, navigate to the URL, register a console message listener, collect messages for a configurable duration, and output them as JSON. The `--level` flag SHALL filter messages by severity (error, warning, info, log, debug), defaulting to `warning`. The default level of `warning` (which includes `error` and `warning`) is intentionally different from the E2E test file-level default of `debug` — the CLI default prioritizes actionable output for developers, while the E2E default prioritizes comprehensive logging for test diagnostics. The `--wait` flag SHALL specify the collection duration in milliseconds, defaulting to 5000. The `--wait-for` flag SHALL accept a CSS selector to wait for before starting collection.
+### Requirement: The inspect console command shall collect browser console messages [REQ-INSPECT-004]
 
-#### Scenario: Collecting console errors and warnings
+- **Boundary**: `api`
+
+`console <url>` SHALL collect messages from navigation while waiting for `--wait-for` and for `--wait` milliseconds (default `5000`), filter by `--level` (default `warning`, including more severe levels), and print `{"messages": [{"type", "text", "location"}]}`.
+
+#### Scenario: [API] Collecting console errors and warnings
+
 - **WHEN** a developer runs `webcompy inspect console http://localhost:8080/ --level warning`
-- **THEN** JSON output SHALL include an array of messages with `type`, `text`, and `location` fields
-- **AND** only messages with level `error` or `warning` SHALL be included
+- **THEN** JSON output SHALL be `{"messages": [...]}` where each entry has `type`, `text`, and `location`
+- **AND** only `error` and `warning` messages SHALL be included
 
-#### Scenario: Waiting for app initialization before collecting
+#### Scenario: [API] Waiting for app initialization before collecting
+
 - **WHEN** a developer runs `webcompy inspect console http://localhost:8080/ --wait-for "#webcompy-app"`
-- **THEN** the browser SHALL wait until `#webcompy-app` is visible before starting the collection timer
-- **AND** all messages from initialization SHALL be included in the output
+- **THEN** the collection duration SHALL start after `#webcompy-app` is visible
+- **AND** messages from initialization SHALL be included in the output
 
-### Requirement: The inspect query command shall retrieve DOM element properties
-The `webcompy inspect query <url> <selector>` command SHALL launch a headless Chromium browser, navigate to the URL, and return properties of the matching element(s). The `--property` flag SHALL specify which property to return: `text` (default), `html`, `attr:NAME`, `visible`, or `count`. The `--wait-for` flag SHALL accept a CSS selector to wait for before querying.
+### Requirement: The inspect query command shall retrieve DOM element properties [REQ-INSPECT-005]
 
-#### Scenario: Querying element text
+- **Boundary**: `api`
+
+`query <url> <selector>` SHALL return `{"results": [...]}` for `--property` values `text` (default), `html`, `attr:NAME`, `visible`, or `count` (`count` yields one integer total); an unknown property on a matched element SHALL print a JSON error and exit `1`.
+
+#### Scenario: [API] Querying element text
+
 - **WHEN** a developer runs `webcompy inspect query http://localhost:8080/ "h1" --property text`
 - **THEN** JSON output SHALL include `{"results": ["Hello World"]}`
 
-#### Scenario: Querying element visibility
+#### Scenario: [API] Querying element visibility
+
 - **WHEN** a developer runs `webcompy inspect query http://localhost:8080/ "#webcompy-app" --property visible`
 - **THEN** JSON output SHALL include `{"results": [true]}`
 
-#### Scenario: Querying multiple elements
-- **WHEN** a developer runs `webcompy inspect query http://localhost:8080/ "li" --property text`
-- **AND** three `<li>` elements exist on the page
+#### Scenario: [API] Querying multiple elements
+
+- **WHEN** a developer runs `webcompy inspect query http://localhost:8080/ "li" --property text` and three `<li>` elements exist
 - **THEN** JSON output SHALL include `{"results": ["Item 1", "Item 2", "Item 3"]}`
 
-### Requirement: The inspect click command shall click an element and optionally wait for state changes
-The `webcompy inspect click <url> <selector>` command SHALL launch a headless Chromium browser, navigate to the URL, click the specified element, and optionally wait for a resulting state. The `--wait-for` flag SHALL accept a CSS selector to wait for after clicking.
+### Requirement: The inspect click command shall click an element and optionally wait for state changes [REQ-INSPECT-006]
 
-#### Scenario: Clicking a button
+- **Boundary**: `api`
+
+`click <url> <selector>` SHALL wait for the target element, click it, and print `{"clicked": true, "selector": ...}`; with `--wait-for` it SHALL also report `wait_for` and `appeared` for that selector after the click.
+
+#### Scenario: [API] Clicking a button
+
 - **WHEN** a developer runs `webcompy inspect click http://localhost:8080/ "#increment-btn"`
 - **THEN** the button SHALL be clicked
 - **AND** JSON output SHALL include `{"clicked": true, "selector": "#increment-btn"}`
 
-#### Scenario: Clicking and waiting for result
+#### Scenario: [API] Clicking and waiting for result
+
 - **WHEN** a developer runs `webcompy inspect click http://localhost:8080/ "#submit-btn" --wait-for ".success-message"`
 - **THEN** the button SHALL be clicked
-- **AND** the browser SHALL wait until `.success-message` is visible
 - **AND** JSON output SHALL include `{"clicked": true, "selector": "#submit-btn", "wait_for": ".success-message", "appeared": true}`
 
-### Requirement: The inspect navigate command shall navigate to a path and wait for readiness
-The `webcompy inspect navigate <url> <path>` command SHALL launch a headless Chromium browser, navigate to the URL, then navigate to the specified path within the app, and wait for a readiness condition. The `--wait-for` flag SHALL accept a CSS selector to wait for.
+### Requirement: The inspect navigate command shall navigate to a path and wait for readiness [REQ-INSPECT-007]
 
-#### Scenario: Navigating to a sub-page
+- **Boundary**: `api`
+
+`navigate <url> <path>` SHALL join the path to the base URL, navigate in headless Chromium, optionally wait for `--wait-for`, and print `{"current_url": ..., "title": ...}`.
+
+#### Scenario: [API] Navigating to a sub-page
+
 - **WHEN** a developer runs `webcompy inspect navigate http://localhost:8080/ "/about" --wait-for "#about-page"`
 - **THEN** the browser SHALL navigate to `http://localhost:8080/about`
 - **AND** wait until `#about-page` is visible
 - **AND** JSON output SHALL include `{"current_url": "http://localhost:8080/about", "title": "About"}`
 
-### Requirement: The inspect verify command shall assert expectations about a page
-The `webcompy inspect verify <url>` command SHALL launch a headless Chromium browser, navigate to the URL, and check one or more expectations. The `--expect` flag SHALL accept repeatable assertion strings. Each `--expect` value SHALL use one of the following syntaxes:
-- `selector=expected_text` — assert that the element's text content equals `expected_text` (exact match)
-- `selector*=partial_text` — assert that the element's text content contains `partial_text` (substring match)
-- `selector:visible` — assert that the element is visible
-- `selector:attr:name=value` — assert that the element's attribute `name` equals `value`
-- `console:no-error` — assert that no error-level console messages were logged
-- `console:no-level=LEVEL` — assert that no messages of the specified level were logged
+### Requirement: The inspect verify command shall assert expectations about a page [REQ-INSPECT-008]
 
-The `--wait-for` flag SHALL accept a CSS selector to wait for before checking expectations. For `console:*` assertions, console messages SHALL be collected from page load until the `--wait-for` element becomes visible (or a default timeout of 5000ms if `--wait-for` is not specified), at which point collection ends and assertions are evaluated.
+- **Boundary**: `api`
 
-The command SHALL exit with code 0 if all expectations pass, and code 1 if any fail.
+`verify <url>` SHALL collect console messages from navigation, wait for `--wait-for` or `5` seconds, evaluate repeatable `--expect` assertions (`=`, `*=`, `:visible`, `:attr:name=value`, `console:no-error`, `console:no-level=LEVEL`), print `passed`/`failed`, and exit `0` only if none failed.
 
-#### Scenario: Verifying element text (exact match)
-- **WHEN** a developer runs `webcompy inspect verify http://localhost:8080/ --expect "h1=Hello World" --expect "#counter:visible"`
-- **THEN** JSON output SHALL include `{"passed": ["h1=Hello World", "#counter:visible"], "failed": []}`
-- **AND** exit code SHALL be 0
+#### Scenario: [API] Verifying element text, visibility, substring, and attribute
 
-#### Scenario: Verification failure
-- **WHEN** a developer runs `webcompy inspect verify http://localhost:8080/ --expect "h1=Goodbye"`
-- **AND** the `h1` element contains "Hello World"
+- **WHEN** a developer runs `verify` with `--expect "h1=Hello World"`, `--expect "#counter:visible"`, `--expect "h1*=Hello"`, and `--expect "#home:attr:href=/home"` and all hold
+- **THEN** JSON output SHALL include `passed` listing all four expectations and `failed` equal to `[]`
+- **AND** the exit code SHALL be `0`
+
+#### Scenario: [API] Verification failure
+
+- **WHEN** a developer runs `webcompy inspect verify http://localhost:8080/ --expect "h1=Goodbye"` and the `h1` text is `"Hello World"`
 - **THEN** JSON output SHALL include `{"passed": [], "failed": [{"expect": "h1=Goodbye", "actual": "Hello World"}]}`
-- **AND** exit code SHALL be 1
+- **AND** the exit code SHALL be `1`
 
-#### Scenario: Verifying console has no errors
+#### Scenario: [API] Verifying console has no errors
+
 - **WHEN** a developer runs `webcompy inspect verify http://localhost:8080/ --expect "console:no-error" --wait-for "#webcompy-app"`
-- **THEN** the browser SHALL navigate to the URL, wait for `#webcompy-app`, collect console messages
-- **AND** verify that no error-level messages were logged
+- **THEN** console messages SHALL be collected from navigation until `#webcompy-app` is visible
+- **AND** `"console:no-error"` SHALL be in `passed` exactly when no `error` message was collected
 
-### Requirement: Each inspect browser command shall launch an independent browser session
-Each `inspect` command that interacts with a browser (`screenshot`, `console`, `query`, `click`, `navigate`, `verify`) SHALL launch a fresh headless Chromium browser instance, perform its operation, and close the browser before exiting. Browser sessions are NOT reused across separate `inspect` invocations. This ensures isolation between commands but means each command incurs browser startup latency.
+### Requirement: Each inspect browser command shall launch an independent browser session [REQ-INSPECT-009]
 
-#### Scenario: Running two consecutive inspect commands
-- **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/ --output a.png`
-- **AND** then runs `webcompy inspect screenshot http://localhost:8080/ --output b.png`
+- **Boundary**: `contract`
+
+Each browser-driving invocation (`screenshot`, `console`, `query`, `click`, `navigate`, `verify`) SHALL launch a fresh headless Chromium, perform only its operation, and close the browser before exiting; sessions SHALL NOT be reused across invocations.
+
+#### Scenario: [Contract] Running two consecutive inspect commands
+
+- **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/ --output a.png` and then the same command with `--output b.png`
 - **THEN** each command SHALL launch its own browser instance
 - **AND** the two browser instances SHALL be independent
 
-### Requirement: The inspect command shall handle missing Playwright gracefully
-When the `playwright` package is not installed, any `inspect` subcommand SHALL print a helpful error message suggesting installation commands and exit with code 1.
+### Requirement: The inspect command shall report missing Playwright with exit code 1 [REQ-INSPECT-010]
 
-#### Scenario: Running inspect without Playwright installed
-- **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/`
-- **AND** the `playwright` package is not installed
-- **THEN** the command SHALL print an error message containing installation instructions
-- **AND** exit with code 1
+- **Boundary**: `api`
 
-### Requirement: The inspect serve command shall launch a WebComPy app server subprocess on an auto-detected port
-The `webcompy inspect serve` command SHALL start a WebComPy application server by launching `webcompy start` as a background subprocess. When `--port 0` is specified (the default), `serve` SHALL find a free port before starting the subprocess and pass it to `webcompy start --port N`. The PID file SHALL use this pre-detected port. The command SHALL output JSON containing the `port`, `url`, and `pid` of the server process. The `--config` flag SHALL accept an import path to a `WebComPyBuildConfig` instance, following the same discovery rules as `webcompy start` (i.e., `discover_config()`). The `--dev` flag SHALL enable hot-reload mode. The `--runtime-serving` flag SHALL accept `"cdn"` or `"local"` and override `WebComPyBuildConfig.runtime_serving`.
+When the `playwright` package is not installed, each browser-driving `inspect` subcommand and `pyexec` SHALL print installation instructions to stderr and exit `1` without launching a browser or harness session.
 
-#### Scenario: Starting a server with auto-detected port
+#### Scenario: [API] Running inspect without Playwright installed
+
+- **WHEN** a developer runs `webcompy inspect screenshot http://localhost:8080/` and the `playwright` package is not installed
+- **THEN** stderr SHALL contain installation instructions
+- **AND** the exit code SHALL be `1`
+- **AND** no browser SHALL be launched
+
+### Requirement: The inspect serve command shall launch a WebComPy app server subprocess on an auto-detected port [REQ-INSPECT-011]
+
+- **Boundary**: `api`
+
+`serve` SHALL launch the app server as a background subprocess, or an `http.server` subprocess for `--source=ssg` with `--dist`, auto-detect a free port when `--port` is `0` or omitted, forward `--config`, `--dev`, and `--runtime-serving`, and print `{"port", "url", "pid", "source"}` after HTTP responds.
+
+#### Scenario: [API] Starting a server with auto-detected port
+
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config`
 - **THEN** the server SHALL start on an OS-assigned free port
-- **AND** JSON output SHALL include `{"port": N, "url": "http://localhost:N/", "pid": P}`
+- **AND** JSON output SHALL include `{"port": N, "url": "http://localhost:N/", "pid": P, "source": "app"}`
 
-#### Scenario: Starting a server with a specific port
+#### Scenario: [API] Starting a server with a specific port
+
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config --port 8080`
 - **THEN** the server SHALL start on port 8080
-- **AND** JSON output SHALL include `{"port": 8080, "url": "http://localhost:8080/", "pid": P}`
+- **AND** JSON output SHALL include `{"port": 8080, "url": "http://localhost:8080/", "pid": P, "source": "app"}`
 
-#### Scenario: Starting a server in dev mode
+#### Scenario: [API] Starting a server in dev mode
+
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config --dev`
-- **THEN** the server SHALL start with hot-reload enabled
-- **AND** `WebComPyServerConfig.dev` SHALL be `True`
+- **THEN** the server subprocess SHALL receive `--dev` with hot-reload enabled
 
-#### Scenario: Starting a server with runtime-serving override
+#### Scenario: [API] Starting a server with runtime-serving override
+
 - **WHEN** a developer runs `webcompy inspect serve --config my_app.config --runtime-serving local`
-- **THEN** `runtime_serving` SHALL be `"local"` for the session
+- **THEN** the server subprocess SHALL receive `--runtime-serving local`
 
-#### Scenario: Starting a server using default config discovery
-- **WHEN** a developer runs `webcompy inspect serve` without `--config`
-- **AND** `webcompy_config.py` exists at the project root
+#### Scenario: [API] Starting a server using default config discovery
+
+- **WHEN** a developer runs `webcompy inspect serve` without `--config` and `webcompy_config.py` exists at the project root
 - **THEN** the CLI SHALL discover the config using the same rules as `webcompy start`
+
+#### Scenario: [API] Starting an SSG server
+
+- **WHEN** a developer runs `webcompy inspect serve --source=ssg --dist SITE_DIR`
+- **THEN** an `http.server` subprocess SHALL serve `SITE_DIR`
+- **AND** JSON output SHALL include `"source": "ssg"` for that port
+
+### Requirement: The inspect pyexec command shall evaluate Python code in a Direct Pyodide harness session [REQ-INSPECT-012]
+
+- **Boundary**: `contract`
+
+Absorbing the former pyexec capability, `pyexec` SHALL evaluate CODE, `--file` contents, or `--repl` stdin in a Direct Pyodide harness session, independent of browser `inspect` commands and production servers, printing one JSON object per evaluation with `stdout`, `stderr`, `result_repr`, `console_error_delta`, `exc_type`, and `traceback`; invalid code-source combinations SHALL exit `2`.
+
+#### Scenario: [Contract] Single-shot pyexec returns JSON
+
+- **WHEN** a developer runs `webcompy inspect pyexec "print(2+2)"`
+- **THEN** JSON output SHALL contain `"stdout": "4\n"` with `result_repr` equal to `"None"`
+- **AND** for `webcompy inspect pyexec "2+2"`, `result_repr` SHALL equal `"4"`
+
+#### Scenario: [Contract] pyexec via --file
+
+- **WHEN** a developer runs `webcompy inspect pyexec --file ./snippet.py`
+- **THEN** the contents of `snippet.py` SHALL be evaluated in the harness session and the same JSON shape SHALL be returned
+
+#### Scenario: [Contract] pyexec captures exception
+
+- **WHEN** a developer runs `webcompy inspect pyexec "1/0"`
+- **THEN** JSON output SHALL contain `"exc_type": "ZeroDivisionError"` and a non-null `traceback` string
+
+#### Scenario: [Contract] pyexec REPL mode loops in the same interpreter
+
+- **WHEN** a developer starts `webcompy inspect pyexec --repl` and sends `"x=1"` then `"x+1"` on stdin
+- **THEN** the second evaluation SHALL return `result_repr` equal to `"2"` in the same harness session
+
+#### Scenario: [Contract] pyexec does not run on the production server
+
+- **WHEN** a production `webcompy start` server is running on some port and a developer runs `webcompy inspect pyexec "2+2"`
+- **THEN** `pyexec` SHALL NOT contact that server
+- **AND** evaluation SHALL occur in its own harness session

@@ -90,7 +90,7 @@ uv run python -m webcompy inspect query <url> "h1" [--property text]            
 uv run python -m webcompy inspect click <url> "#btn" [--wait-for .result]               # Click
 uv run python -m webcompy inspect navigate <url> "/path" [--wait-for "#page"]           # Navigate
 uv run python -m webcompy inspect verify <url> --expect "h1=Title"                      # Assertions
-uv run python -m webcompy inspect pyexec "print(2+2)"                                   # Ad-hoc Pyodide eval (see openspec/specs/inspect-pyexec/spec.md)
+uv run python -m webcompy inspect pyexec "print(2+2)"                                   # Ad-hoc Pyodide eval (see openspec/specs/inspect-cli/spec.md)
 ```
 
 ### Release & Maintenance

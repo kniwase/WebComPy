@@ -51,7 +51,7 @@ the per-area reference.
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
 - **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
-- **PyExec Harness Confinement** — `inspect-pyexec/spec.md`
+- **PyExec Harness Confinement** — `inspect-cli/spec.md`
 - **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
@@ -175,7 +175,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_browser_test_harness.py` | `browser-test-harness/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md` |
 | `webcompy_cli/_browser_probes.py`, `webcompy_cli/_dualrun_pytest_plugin.py`, `tests/.dualrun/` | `browser-dualrun/spec.md`, `browser-probes/spec.md` |
 | `webcompy_cli/_version_sweep.py`, `scripts/run-browser-version-sweep.sh` | `browser-probes/spec.md` |
-| `webcompy_cli/_inspect_pyexec.py`, `webcompy_testing/browser_runner/` (evaluate) | `inspect-pyexec/spec.md`, `browser-test-harness/spec.md` |
+| `webcompy_cli/_inspect_pyexec.py`, `webcompy_testing/browser_runner/` (evaluate) | `inspect-cli/spec.md`, `browser-test-harness/spec.md` |
 | `tests/browser/probes/` | `browser-probes/spec.md`, `browser-test-harness/spec.md` |
 | `docs_app/` | `docs-site-documents/spec.md`, `docs-api-reference/spec.md`, `docs-llms-txt/spec.md`, `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `loading-screen/spec.md`, `release-process-invariants/spec.md` |
 | `docs_app/static/_demos/` | `demo-iframe-isolation/spec.md`, `docs-site-documents/spec.md`, `theme-system/spec.md`, `design-tokens/spec.md`, `web-workers/spec.md`, `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md` |
@@ -241,6 +241,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `project-config` | Two-file project configuration (`webcompy_config.py` and app module) |
 | `project-config-testing` | Verification specification tracing every requirement in `project-config` to deterministic tier-1 pass criteria |
 | `cli` | Dev server (with external worker reload watching), SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, `WorkerBuildConfig` / `WebComPyBuildConfig.workers` per-worker dependency and external package `.zip` isolation, static AST entrypoint validation, deterministic user Web Worker bootstrap generation/serving (`/_webcompy-worker/`, with built-in `"__webcompy_executor__"` handled directly by `worker-entry.js` `role="executor"`), `#wc-manifest` v2 emission, union local WASM resolution, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
+| `cli-testing` | Verification specification tracing every requirement in `cli` to deterministic pass criteria |
 | `browser-api` | Browser, worker, and ContextVar-scoped live-client runtime detection (`IS_EMSCRIPTEN`, `IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`, 3-value `ENVIRONMENT`, `is_live_client()`), worker-safe console logging and `aio_run` scheduling (with `AsyncSchedulerPort` delegation in live-client workers), and lazy `_PyodideBrowserModule` live `window` proxy abstraction |
 | `browser-api-testing` | Verification specification tracing every requirement in `browser-api` to deterministic pass criteria |
 | `render-context` | Request-scoped rendering state isolation (`RenderContext`, `BrowserRenderContext`, `ServerRenderContext`), per-context live-client state binding, disposal, and ContextVar signal graph fallbacks |
@@ -282,6 +283,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `docs-llms-txt` | LLM-readable documentation endpoints under `docs_app/` (`/llms.txt`, `/llms-small.txt`, `/llms-full.txt`, URL-mirrored `.md` pages), discovery links across site/README/docstrings/metadata/CLI across all six workspace packages, CI sync validation (`scripts/check_llms_docs.py`), and `docs_app/llms_preamble.md` maintenance rules |
 | `package-kind` | `PackageKind` enum for classifying browser dependencies |
 | `lockfile` | Reproducible builds via `webcompy-lock.json` (`version = 3`, `pyodide_version` only, explicit migration error on `version = 2`, auto-regeneration on `version = 1`/legacy, 5 Pyodide core files in `runtime_assets`, optional `"workers"` section, external worker `pyproject.toml` sync comparison, and bidirectional validation) |
+| `lockfile-testing` | Verification specification tracing every requirement in `lockfile` to deterministic pass criteria |
 | `wheel-builder` | Deterministic single-pass PEP 427 Python wheel and zero-`.dist-info` content-hashed `.zip` archives (main and per-worker `worker_{slug}_deps-*.zip`) |
 | `project-local-cache` | Per-app `.webcompy_modules/` cache for runtime assets |
 | `plugin-system` | Extension mechanism via `WebComPyPlugin` base class |
@@ -292,6 +294,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `reactive-dropdown-testing` | Verification specification tracing every requirement in `reactive-dropdown` to deterministic pass criteria |
 | `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos (supporting `.zip` framework inheritance via `config.files`, isolated Pyodide `PyWorker` demos with only built-in `"__webcompy_executor__"` on the docs shell including Matplotlib-in-Worker, and the static-hostable Local SQLite & Parallel Analytics demo with `webcompy_data.zip` + `_wc_executor.py`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
+| `inspect-cli-testing` | Verification specification tracing every requirement in `inspect-cli` to deterministic pass criteria |
 | `json-rpc` | JSON-RPC 2.0 dispatcher, shared `WCPB` v1 binary sidecar codec (`_binary_codec`), content-negotiated HTTP binary/JSON transport (`application/vnd.webcompy.rpc-frame+bin`), transport-neutral core envelope/dispatch/stream-runner helpers (`webcompy.rpc._envelope`, `_dispatch`), procedure registry, metadata extension, allowlist type decoding, typed browser client |
 | `json-rpc-testing` | Verification specification tracing every requirement in `json-rpc` to deterministic pass criteria |
 | `rpc-middleware` | Stackable `RpcMiddleware` chains over HTTP RPC: typed args/headers context with batch/streaming metadata, immutable `Content-Type` force-back (JSON or WCPB), validated `next(response=...|stream=...)` synthesis through `_resolve_single` (supporting `FetchStream` and `ByteFetchStream`), registries on DI and plugin hooks |
@@ -303,6 +306,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `rpc-websocket` | JSON-RPC 2.0 over WebSocket: WS dispatcher endpoint with adaptive text JSON / `WCPB` v1 binary framing and bounded `StreamCallHub` backpressure, `RpcWsClient`, subscription streams with cursors, rejoin/catch-up/`resync_required`, application-level heartbeat, `force_close` |
 | `rpc-websocket-testing` | Verification specification tracing every requirement in `rpc-websocket` to deterministic pass criteria |
 | `loading-screen` | Boot-time loading experience: presentation modes, interaction policies, staged progress, grace period and fade-out timing, dormant/wake-up treatment, stall watchdog, accessibility, custom-template toolkit contract |
+| `loading-screen-testing` | Verification specification tracing every requirement in `loading-screen` to deterministic pass criteria |
 | `ts-runtime` | TypeScript runtime (`runtime/`): 3-pass Vite single-file bundles committed under `webcompy_server/_runtime/` with SHA-256 manifest, immutable `/_webcompy-runtime/` serving, direct Pyodide loader with parallel `loadAsset`, `#wc-pre-paint` manifest + synchronous `pre-paint.<hash>.js`, eval-free `defineCustomElement` host bridge, `WorkerHost` + `worker-entry.<hash>.js` with built-in `"executor"` role and `runtime: "js"` extension hook, and Strict CSP compatibility |
 | `ts-runtime-testing` | Verification specification tracing every requirement in `ts-runtime` to deterministic pass criteria |
 | `reactive-scoped-style` | Per-component reactive scoped style via dedicated style element |
@@ -351,11 +355,11 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `ssg-via-ssr` | SSG via SSR: shared `BuildArtifacts` (including generated worker bootstrap payloads/mappings), ASGITransport route fetching, prod/dev ASGI app modes |
 | `ssg-via-ssr-testing` | Verification specification tracing every requirement in `ssg-via-ssr` to deterministic pass criteria |
 | `prebuild` | Build-once prebuild pipeline (`prebuild_app`, `webcompy prebuild`, `--emit-python`), `schema_version = 2` with `pyodide_version`, unified `prerender` depth (`"none"`, `"static"`, `"all"` + nested `RouterPage.prerender`), O(1) `PrebuildManifest` validation (incl. optional `worker_scripts`, `worker_packages`, `worker_dep_archives`, `js_runtime_files`), and `create_prebuilt_asgi_app()` for CPython FaaS and threadless Emscripten runtimes |
+| `prebuild-testing` | Verification specification tracing every requirement in `prebuild` to deterministic pass criteria |
 | `pwa` | Declarative Progressive Web App support: Web App Manifest generation/serving/injection, build-time framework-owned Service Worker template (no user JS, no third-party libraries), precache enumeration of build output with clean-URL index resolution, scope-relative `_webcompy-runtime/<name>.<hash>.js` precaching under `precache="auto"` in both SSG and dynamic modes, and opt-in runtime precache (5 Pyodide CDN core files or local assets + heavy worker archives/WASM), same-origin runtime caching rules with isolated caches and eviction, immediate activation with old-cache cleanup, offline navigation fallback, manifest-driven registration, and dev-mode-off-by-default |
 | `test-execution-paths-invariants` | Physical separation between unit (`tests/`), browser (`tests/browser/`), and E2E (`e2e/`) tiers; opt-in `WEBCOMPY_RUN_E2E=1` / `WEBCOMPY_RUN_BROWSER=1` gates; `scripts/run-e2e-tests.sh` and `scripts/run-browser-tests.sh` canonical entry points |
 | `browser-dualrun` | Classification of `tests/` modules for Pyodide dual-run eligibility (read-only AST pass with pragma overrides), in-page execution of the eligible subset via the harness mount, and bucketed CPython-vs-Pyodide divergence reporting (`artifacts/browser-dualrun.json`, informational) |
 | `browser-probes` | Environment probe battery under `tests/browser/probes/` codifying Pyodide browser contracts (including non-COI Web Workers + `MessageChannel` + `Transferable` handshakes and P2P worker-to-worker `MessageChannel` zero-copy transfers) as a hard-gate suite, plus a manually-triggered version-bump sweep diffing probe outcomes across the pinned and a candidate Pyodide version (`WEBCOMPY_PYODIDE_CANDIDATE`) |
-| `inspect-pyexec` | `webcompy inspect pyexec`: single-shot and REPL evaluation of Python code inside the harness Pyodide interpreter with structured JSON output; confined to the harness session, independent from `inspect-cli` |
 | `browser-test-harness` | Direct-Pyodide in-browser unit testing: harness server (local Pyodide assets, `/_webcompy-runtime/` bundles, `#wc-manifest` v2, manifest, harness page), in-page runner with `app`/`dom_root` fixtures and per-test isolation, pytest dispatch over `window.__webcompy_test__.run_one`, wheel vs source-mount supply modes (excluding `_runtime/`), crash containment, and console-error capture |
 | `doc-spec-references-invariants` | Governance of how universal docs reference `openspec/specs/`; retired API-name blocklist; `scripts/check-doc-spec-refs.py` guardrail |
 | `api-docstrings-invariants` | Docstring coverage and Google-style structure for public interfaces of all six published packages; ban on OpenSpec artifact references in docstrings and comments; stdlib-only strict checker with migration baseline (`scripts/check-docstrings.py`); same-PR docstring-implementation sync with must-fix inconsistency blocking approval |

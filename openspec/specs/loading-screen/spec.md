@@ -6,215 +6,258 @@ The loading screen capability defines the boot-time waiting experience of a WebC
 
 ## Requirements
 
-### Requirement: Presentation modes
+### Requirement: Presentation modes [REQ-LOADING-001]
 
-The loading screen SHALL support three presentation modes: `overlay` (centered spinner on a translucent backdrop covering the page), `content` (pre-rendered content remains fully visible; a slim top progress bar and a small status label communicate boot progress), and `auto`. The default mode SHALL be `auto`, which SHALL resolve to `content` when the generated page contains pre-rendered application content and to `overlay` otherwise. Mode resolution SHALL happen at HTML generation time.
+- **Boundary**: `api`
 
-#### Scenario: Default mode resolves to content for prerendered pages
+The loading `mode` SHALL be `overlay`, `content`, or `auto`, defaulting to `auto`. At HTML generation, `auto` SHALL resolve to `content` when the page contains pre-rendered content and to `overlay` otherwise; an explicit mode SHALL override `auto`.
+
+#### Scenario: [API] Default mode resolves to content for prerendered pages
 
 - **WHEN** a page is generated with pre-rendered content and no explicit loading mode is configured
-- **THEN** the loading screen SHALL be generated in `content` mode
+- **THEN** the loading screen SHALL be generated in `content` mode (`data-wc-mode="content"`)
 
-#### Scenario: Default mode resolves to overlay without prerendered content
+#### Scenario: [API] Default mode resolves to overlay without prerendered content
 
 - **WHEN** a page is generated without pre-rendered content and no explicit loading mode is configured
-- **THEN** the loading screen SHALL be generated in `overlay` mode
+- **THEN** the loading screen SHALL be generated in `overlay` mode (`data-wc-mode="overlay"`)
 
-#### Scenario: Explicit mode overrides auto resolution
+#### Scenario: [API] Explicit mode overrides auto resolution
 
 - **WHEN** the loading configuration sets `mode` to `"overlay"` on a pre-rendered page
 - **THEN** the loading screen SHALL be generated in `overlay` mode
 
-### Requirement: Grace period before loading chrome appears
+### Requirement: Grace period before loading chrome appears [REQ-LOADING-002]
 
-All loading-related visual elements (spinner, progress bar, status label, dormant content treatment) SHALL be suppressed for an initial grace period after page parse. The default grace period SHALL be 350ms and SHALL be configurable via `reveal_delay_ms`. The suppression SHALL be implemented so that if boot completes within the grace period, no loading chrome is ever painted.
+- **Boundary**: `end-user`
 
-#### Scenario: Fast cached boot shows no loading chrome
+Framework loading chrome and the dormant treatment SHALL stay hidden until the reveal step, `reveal_delay_ms` after parse and defaulting to 350ms. If boot completes before that step, no chrome SHALL have been painted; if boot is still running at that step, the active mode's chrome SHALL appear.
 
-- **WHEN** the app finishes booting before the grace period elapses
-- **THEN** no spinner, progress bar, status label, or dormant treatment SHALL have been displayed
+#### Scenario: [EndUser] Fast cached boot shows no loading chrome
 
-#### Scenario: Slow boot reveals loading chrome after the grace period
+- **WHEN** the app finishes booting before the reveal step
+- **THEN** no spinner, progress bar, status label, or dormant treatment SHALL have been painted
 
-- **WHEN** boot is still in progress when the grace period elapses
+#### Scenario: [EndUser] Slow boot reveals loading chrome after the grace period
+
+- **WHEN** boot is still in progress at the reveal step
 - **THEN** the loading chrome for the active mode SHALL become visible
 
-### Requirement: Progress bar reflects honest completion
+### Requirement: Progress bar reflects honest completion [REQ-LOADING-003]
 
-In `content` mode, a progress bar SHALL communicate boot progress. The bar SHALL advance when stages complete and SHALL move smoothly toward the current stage's ceiling while a stage is in flight, without exceeding it. The bar SHALL reach 100% only when the application begins its first render. Bar animation SHALL be driven by compositor-safe properties (transform) so it continues animating during main-thread WASM work. When `stages` is `False`, the bar SHALL NOT use stage ceilings; it SHALL progress purely by smooth trickle, remaining below 100% until completion.
+- **Boundary**: `end-user`
 
-#### Scenario: Bar advances on stage completion
+In `content` mode, `[data-wc-bar]` SHALL expose `--wc-progress` as a fraction rising monotonically toward the current stage ceiling without exceeding it, applied through `transform`. The fill SHALL stay below full width before `data-wc-complete` and reach full width only there; with `stages` false it SHALL trickle toward the fixed ceiling.
 
-- **WHEN** a boot stage completes
-- **THEN** the progress bar SHALL advance to at least that stage's ceiling
+#### Scenario: [EndUser] Bar advances on stage completion
 
-#### Scenario: Bar does not claim completion prematurely
+- **WHEN** a boot stage completes and the next stage begins
+- **THEN** the progress bar SHALL advance to at least the completed stage's ceiling
 
-- **WHEN** boot is in progress but the first render has not begun
-- **THEN** the progress bar SHALL remain below 100%
+#### Scenario: [EndUser] Bar does not claim completion prematurely
 
-#### Scenario: Stages disabled leaves the bar as pure trickle
+- **WHEN** boot is in progress and `data-wc-complete` is not set
+- **THEN** the progress bar SHALL remain below full width
+
+#### Scenario: [EndUser] Stages disabled leaves the bar as pure trickle
 
 - **WHEN** `stages` is `False` and boot is in progress
-- **THEN** the progress bar SHALL progress smoothly without stage jumps
-- **AND** it SHALL remain below 100% until completion
+- **THEN** the progress bar SHALL progress by frame steps without stage-ceiling jumps
+- **AND** it SHALL remain below full width until completion
 
-### Requirement: Interaction policy during boot
+### Requirement: Interaction policy during boot [REQ-LOADING-004]
 
-In `content` mode, the loading configuration SHALL support three interaction policies: `block` (default), `inert`, and `passthrough`. With `block`, a transparent full-screen element SHALL intercept pointer clicks while leaving document scrolling and reading unobstructed. With `inert`, the mount element SHALL carry the `inert` attribute during boot, blocking pointer, keyboard focus, and selection. With `passthrough`, no interception SHALL occur. The policy SHALL be lifted when boot completes.
+- **Boundary**: `end-user`
 
-#### Scenario: Default block policy intercepts clicks
+In `content` mode, `interaction` SHALL be `block` (default), `inert`, or `passthrough`. `block` SHALL intercept pointer clicks through the transparent loading element while scrolling and reading remain possible; `inert` SHALL set `inert` on the mount element; `passthrough` SHALL intercept nothing. Completion SHALL lift the policy.
+
+#### Scenario: [EndUser] Default block policy intercepts clicks
 
 - **WHEN** a user clicks a link in the pre-rendered content during boot with the default configuration
 - **THEN** the click SHALL NOT reach the application content
 - **AND** scrolling and reading SHALL remain possible
 
-#### Scenario: Passthrough policy leaves content interactive
+#### Scenario: [EndUser] Passthrough policy leaves content interactive
 
 - **WHEN** `interaction` is `"passthrough"` and a user clicks an anchor link during boot
 - **THEN** the browser SHALL perform its native navigation
 
-#### Scenario: Policy lifted on boot completion
+#### Scenario: [EndUser] Policy lifted on boot completion
 
 - **WHEN** boot completes
 - **THEN** any interception element or `inert` attribute SHALL be removed and full interactivity SHALL be restored
 
-### Requirement: Dormant content treatment and wake-up transition
+### Requirement: Dormant content treatment and wake-up transition [REQ-LOADING-005]
 
-In `content` mode, the pre-rendered application content SHALL be rendered in a visually muted ("dormant") state during boot — subtly reduced opacity and/or saturation, tunable via a CSS custom property. When boot completes, the content SHALL transition to full vibrancy over a short animation (the "wake-up"). The dormant treatment SHALL respect the grace period (it SHALL NOT be applied if boot completes within the grace period) and SHALL leave no persistent styling side effects on application content after removal. The dormant treatment SHALL be disableable via the `dormant` configuration key (default `True`); when disabled, the content SHALL remain at full vibrancy during boot.
+- **Boundary**: `end-user`
 
-#### Scenario: Content is muted during a slow boot
+In `content` mode after the reveal step, pre-rendered content SHALL be muted by `--wc-dormant-opacity` and `--wc-dormant-saturation` unless `dormant` is `False`. On completion it SHALL wake to full vibrancy, completing that wake state even when the fade step ends first, and leave no muted styling afterward.
 
-- **WHEN** boot is in progress beyond the grace period in `content` mode
+#### Scenario: [EndUser] Content is muted during a slow boot
+
+- **WHEN** boot is in progress beyond the reveal step in `content` mode
 - **THEN** the application content SHALL appear visually muted compared to its final state
 
-#### Scenario: Wake-up transition on completion
+#### Scenario: [EndUser] Wake-up transition on completion
 
 - **WHEN** boot completes
 - **THEN** the content SHALL animate to full vibrancy rather than snapping instantly
-- **AND** the wake-up transition SHALL complete even when `fade_out_ms` is shorter than the transition duration
+- **AND** the waking state SHALL persist until the transition completes even when the fade step is shorter
 
-#### Scenario: No dormant flash on fast boot
+#### Scenario: [EndUser] No dormant flash on fast boot
 
-- **WHEN** boot completes within the grace period
-- **THEN** the dormant treatment SHALL never have been visually applied
+- **WHEN** boot completes before the reveal step
+- **THEN** the dormant treatment SHALL never have been painted
 
-#### Scenario: Dormant treatment with a custom mount selector
+#### Scenario: [EndUser] Dormant treatment with a custom mount selector
 
-- **WHEN** the application mounts at a custom selector (e.g., `AppConfig(selector="#my-widget")`) in `content` mode and boot is in progress beyond the grace period
+- **WHEN** the app mounts at a custom selector such as `#my-widget` in `content` mode beyond the reveal step
 - **THEN** the application content SHALL appear visually muted compared to its final state
 - **AND** on boot completion the content SHALL transition to full vibrancy
 
-#### Scenario: Dormant treatment disabled
+#### Scenario: [EndUser] Dormant treatment disabled
 
 - **WHEN** the loading configuration sets `dormant` to `False`
 - **THEN** the application content SHALL remain at full vibrancy during boot
 - **AND** no wake-up transition SHALL occur
 
-### Requirement: Removal transition
+### Requirement: Removal transition [REQ-LOADING-006]
 
-When the application finishes its first render, the loading element SHALL fade out over a configurable duration (`fade_out_ms`, default 250ms) before being removed from the DOM, instead of being removed instantaneously. The mount element SHALL carry `aria-busy="true"` during boot, which SHALL be removed as part of the removal sequence.
+- **Boundary**: `end-user`
 
-#### Scenario: Fade-out before removal
+When the first render completes, the loading element SHALL gain `data-wc-complete`, fade over `fade_out_ms` (default 250ms, subject to a valid authored `data-wc-fade`), and then be removed. The mount element SHALL carry `aria-busy="true"` during boot and lose it in that completion sequence.
+
+#### Scenario: [EndUser] Fade-out before removal
 
 - **WHEN** the first render completes
-- **THEN** the loading element SHALL transition to full transparency over the configured fade duration
-- **AND** the element SHALL be removed from the DOM after the transition
+- **THEN** the loading element SHALL transition toward full transparency over the configured fade step
+- **AND** the element SHALL be removed from the DOM only after that step
 
-#### Scenario: aria-busy lifecycle
+#### Scenario: [EndUser] aria-busy lifecycle
 
 - **WHEN** a page with pre-rendered application content is booting
 - **THEN** the mount element SHALL have `aria-busy="true"`
 - **AND** after the first render completes, the attribute SHALL be removed
 
-### Requirement: Theme-aware appearance
+### Requirement: Theme-aware appearance [REQ-LOADING-007]
 
-The default loading screen styles SHALL adapt to the application's theme: colors SHALL follow the theme design tokens on the root element when present (reflecting the `data-theme` attribute, the theme signal, or the user's `prefers-color-scheme`), and fall back to the user's `prefers-color-scheme` otherwise. All loading screen colors SHALL be overridable via documented CSS custom properties.
+- **Boundary**: `end-user`
 
-#### Scenario: Dark theme applied
+Default loading styles SHALL use `light-dark()` with `--color-*` theme tokens and an `html[data-theme='dark']` variant, falling back to `prefers-color-scheme` when no theme tokens apply. Loading colors SHALL be overridable through `--wc-*` custom properties.
+
+#### Scenario: [EndUser] Dark theme applied
 
 - **WHEN** the page is rendered with `data-theme="dark"`
 - **THEN** the loading screen SHALL use its dark color variant
 
-### Requirement: Accessibility of the loading screen
+### Requirement: Accessibility of the loading screen [REQ-LOADING-008]
 
-The loading element SHALL carry `role="status"`. The stage label SHALL be announced politely to assistive technology (`aria-live="polite"`); the sub-status line SHALL NOT be announced. Under `prefers-reduced-motion: reduce`, all loading animations (rotation, trickle, fade, dormant transitions) SHALL be disabled while state information remains available. The grace period SHALL still apply under reduced motion.
+- **Boundary**: `end-user`
 
-#### Scenario: Screen reader hears stage transitions
+The default loading element SHALL carry `role="status"`, so stage-label text inside it forms a polite live region, while the sub-status line SHALL start `aria-hidden`. Under `prefers-reduced-motion: reduce`, spin, trickle, fade, and dormant transitions SHALL be disabled; the reveal step SHALL still apply and stage text SHALL remain available.
+
+#### Scenario: [EndUser] Screen reader hears stage transitions
 
 - **WHEN** a stage transition occurs
-- **THEN** the new stage label SHALL be exposed via the polite live region
+- **THEN** the new stage label SHALL be exposed through the `role="status"` polite live region
 
-#### Scenario: Reduced motion
+#### Scenario: [EndUser] Reduced motion
 
 - **WHEN** the user prefers reduced motion
-- **THEN** no rotation, fade, or transition animations SHALL play, but the current stage SHALL still be conveyed
+- **THEN** no spin, trickle, fade, or dormant transition animations SHALL play
+- **AND** the current stage SHALL still be conveyed after the reveal step
 
-### Requirement: Custom loading templates and toolkit contract
+### Requirement: Custom loading templates and toolkit contract [REQ-LOADING-009]
 
-Developers SHALL be able to replace the loading screen markup via `template` in the loading configuration, accepting a preset name, an HTML string, or a path to an HTML file resolved relative to the app package. The framework SHALL provide at least three presets: `overlay`, `bar`, and `splash`. A custom template MUST contain exactly one element with `id="webcompy-loading"`; HTML generation SHALL fail with a clear error otherwise. The framework's progress plumbing SHALL drive optional documented hooks when present in the template: `[data-wc-status]` (stage label), `[data-wc-substatus]` (package install lines), `[data-wc-bar]` (receives a `--wc-progress` custom property as a unitless fraction from 0 to 1, for use with `transform` such as `scaleX`), `[data-wc-timeout]` (revealed by the stall watchdog), and `[data-wc-reload]` (click reloads the page). Templates without any hooks SHALL still fade and remove correctly. Templates MAY set `data-wc-*` mechanic attributes (such as fade duration) to override behavior.
+- **Boundary**: `api`
 
-#### Scenario: Custom template replaces markup
+`template` SHALL accept `overlay`, `bar`, or `splash` presets, an HTML string, or a file resolved relative to the app package. A custom template SHALL contain exactly one `id="webcompy-loading"` or generation SHALL fail naming that ID. Present hooks `[data-wc-status]`, `[data-wc-substatus]`, `[data-wc-bar]`, `[data-wc-timeout]`, and `[data-wc-reload]` SHALL be driven.
 
-- **WHEN** a developer configures a custom template containing `id="webcompy-loading"` and a `[data-wc-status]` element
-- **THEN** the generated page SHALL contain the custom markup
-- **AND** stage labels SHALL appear in the `[data-wc-status]` element during boot
+#### Scenario: [API] Custom template replaces markup
 
-#### Scenario: Template missing the required ID fails the build
+- **WHEN** a developer configures a custom template containing `id="webcompy-loading"`, a `[data-wc-status]` element, a `[data-wc-bar]` element, and an authored `data-wc-fade`
+- **THEN** the generated page SHALL contain the custom markup with the authored `data-wc-fade` preserved
+- **AND** stage labels SHALL appear in `[data-wc-status]` during boot
+- **AND** `[data-wc-bar]` SHALL receive `--wc-progress` as a fraction from 0 to 1 for use with `transform`
+- **AND** `[data-wc-timeout]` SHALL be revealed by the stall watchdog and `[data-wc-reload]` click SHALL reload the page when those hooks are present
+
+#### Scenario: [API] Template missing the required ID fails the build
 
 - **WHEN** a custom template does not contain `id="webcompy-loading"`
 - **THEN** HTML generation SHALL fail with an error identifying the missing contract element
 
-#### Scenario: Preset template by name
+#### Scenario: [API] Preset template by name
 
 - **WHEN** `template` is set to `"splash"`
 - **THEN** the generated page SHALL use the framework-provided splash preset markup
 
-### Requirement: LoadingController error accessibility, reload action, and completion observer
-The TypeScript `LoadingController` SHALL preserve the 5 standard stage messages (`runtime_prepare`, `runtime_download`, `packages`, `runtime_ready`, `app_start`), display errors by updating the substatus message and removing `aria-hidden` from `[data-wc-substatus]` (leaving `#webcompy-loading` `aria-hidden` semantics unchanged), bind `[data-wc-reload]` click events to `window.location.reload()`, and observe `data-wc-complete` via `MutationObserver` to dismiss the loading screen upon completion.
+### Requirement: LoadingController error accessibility, reload action, and completion observer [REQ-LOADING-010]
 
-#### Scenario: Error state reveals substatus to assistive technology
-- **WHEN** `LoadingController.showError(message)` is invoked after a runtime bootstrap failure
-- **THEN** `[data-wc-substatus]` displays the error message and has its `aria-hidden` attribute removed
+- **Boundary**: `api`
 
-#### Scenario: User clicks reload control on error screen
+`LoadingController` SHALL preserve the five standard stage messages, on error write the sub-status text and remove only that element's `aria-hidden`, bind `[data-wc-reload]` clicks to page reload, and on `data-wc-complete` stop its observer, timers, and reload listener.
+
+#### Scenario: [API] Error state reveals substatus to assistive technology
+
+- **WHEN** `showError(message)` is invoked after a runtime bootstrap failure
+- **THEN** `[data-wc-substatus]` SHALL display the message with its `aria-hidden` attribute removed
+- **AND** the loading root's `aria-hidden` semantics SHALL be unchanged
+- **AND** a `[data-wc-timeout]` element containing `[data-wc-reload]` SHALL be unhidden
+
+#### Scenario: [API] User clicks reload control on error screen
+
 - **WHEN** a user clicks `[data-wc-reload]`
-- **THEN** `window.location.reload()` is called
+- **THEN** `window.location.reload()` SHALL be called
 
-#### Scenario: Loading screen dismisses when completion attribute is set
-- **WHEN** the application sets `data-wc-complete` on the observed loading element
-- **THEN** the `MutationObserver` triggers dismissal and disconnects cleanly
+#### Scenario: [API] Loading screen dismisses when completion attribute is set
 
-### Requirement: Staged progress driven by direct-Pyodide loader stages
-`LoadingController` in `main.ts` SHALL drive the five stage keys (`runtime_prepare`, `runtime_download`, `packages`, `runtime_ready`, `app_start`) directly without PyScript events, honoring localized `messages`, rejecting unknown message keys, surfacing optional `micropip` sub-status lines, and allowing disabling via `stages: false`.
+- **WHEN** the app sets `data-wc-complete` on the loading element
+- **THEN** the controller SHALL dispose and the observer SHALL disconnect
 
-#### Scenario: Stage label follows runtime download
-- **WHEN** `main.ts` enters Pyodide download
+### Requirement: Staged progress driven by direct-Pyodide loader stages [REQ-LOADING-011]
+
+- **Boundary**: `api`
+
+Direct Pyodide loader stage events SHALL drive `runtime_prepare`, `runtime_download`, `packages`, `runtime_ready`, and `app_start`, applying configured `messages` over the defaults and surfacing package-install sub-status lines during `packages`. `stages: False` SHALL disable labels and stage ceilings, and unknown `messages` keys SHALL fail configuration.
+
+#### Scenario: [API] Stage label follows runtime download
+
+- **WHEN** the Direct Pyodide loader enters the download stage
 - **THEN** the status label SHALL display the default or configured label mapped to `runtime_download`
 
-#### Scenario: Localized stage labels
+#### Scenario: [API] Localized stage labels
+
 - **WHEN** the loading configuration provides `messages` with custom labels
 - **THEN** the status label SHALL display the configured label for each stage instead of the default
 
-#### Scenario: Unknown message key rejected
+#### Scenario: [API] Unknown message key rejected
+
 - **WHEN** the loading configuration provides a `messages` entry whose key is not a known stage key
 - **THEN** a configuration error SHALL be raised
 
-#### Scenario: Stages disabled
+#### Scenario: [API] Stages disabled
+
 - **WHEN** the loading configuration sets `stages` to `False`
-- **THEN** no status label SHALL be rendered and no stage transitions SHALL occur
+- **THEN** no status label SHALL be rendered
+- **AND** no stage label transitions SHALL occur
 
-### Requirement: Stall watchdog driven by direct-Pyodide boot activity
-The loading screen SHALL show a stall message with reload affordance after `timeout_seconds` (default 30; `0` disables) without boot progress, resetting the timer on every direct-Pyodide loader stage update and readiness transition regardless of `stages`, and stopping once `data-wc-complete` fires.
+### Requirement: Stall watchdog driven by direct-Pyodide boot activity [REQ-LOADING-012]
 
-#### Scenario: Stall message after prolonged silence
-- **WHEN** no boot progress has been observed for the configured timeout during boot
-- **THEN** a message indicating prolonged loading SHALL be displayed along with a way to reload the page
+- **Boundary**: `end-user`
 
-#### Scenario: Watchdog reset by progress
-- **WHEN** loader progress updates keep arriving
+`timeout_seconds` (default 30; `0` disables) SHALL arm a stall watchdog at boot. Every loader stage event SHALL reset it, including with `stages: False`; on expiry without `data-wc-complete` it SHALL reveal `[data-wc-timeout]` with reload, and completion SHALL stop it.
+
+#### Scenario: [EndUser] Stall message after prolonged silence
+
+- **WHEN** no loader stage event arrives through the watchdog step during boot
+- **THEN** a stall message SHALL be displayed along with a way to reload the page
+
+#### Scenario: [EndUser] Watchdog reset by progress
+
+- **WHEN** loader stage events keep arriving before each watchdog step
 - **THEN** the stall message SHALL NOT appear
 
-#### Scenario: Watchdog reset by runtime-ready signal
-- **WHEN** the direct-Pyodide runtime-ready signal is observed after the last progress update with `stages` disabled
-- **THEN** the stall timer SHALL be reset, and the stall message SHALL NOT appear unless no further boot activity occurs for a further `timeout_seconds`, and never after `data-wc-complete`
+#### Scenario: [EndUser] Watchdog reset by runtime-ready signal
+
+- **WHEN** the `runtime_ready` stage event is observed after the last progress event with `stages` disabled
+- **THEN** the watchdog SHALL reset, and the stall message SHALL NOT appear unless no further boot activity occurs through a further watchdog step, and never after `data-wc-complete`
