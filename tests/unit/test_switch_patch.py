@@ -405,6 +405,43 @@ class TestRepositionNode:
         assert node in [parent_node.childNodes[i] for i in range(parent_node.childNodes.length)]
         assert node.parentNode is parent_node
 
+    def test_reposition_moves_node_with_falsy_live_parent(self, fake_browser_full):
+        class FalsyLiveDOMNode(FakeDOMNode):
+            def __bool__(self):
+                return False
+
+        parent_node = FalsyLiveDOMNode("div")
+        sibling = FakeDOMNode("p")
+        node = FakeDOMNode("span")
+        parent_node.appendChild(sibling)
+        parent_node.appendChild(node)
+
+        el = Element("span", {}, {}, None, None)
+        el._node_cache = node
+        el._mounted = True
+
+        _reposition_node(el, 0)
+
+        assert parent_node.childNodes[0] is node
+        assert parent_node.childNodes[1] is sibling
+
+    def test_reposition_noop_for_typeless_falsy_parent(self, fake_browser_full):
+        class TypelessFalsyParent:
+            def __bool__(self):
+                return False
+
+        class NodeWithTypelessParent(FakeDOMNode):
+            @property
+            def parentNode(self):
+                return TypelessFalsyParent()
+
+        node = NodeWithTypelessParent("span")
+        el = Element("span", {}, {}, None, None)
+        el._node_cache = node
+        el._mounted = True
+
+        _reposition_node(el, 0)
+
 
 class TestSwitchElementRefreshPatching:
     def _setup_switch(self, condition_val=True):
