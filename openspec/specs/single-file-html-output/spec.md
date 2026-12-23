@@ -6,30 +6,54 @@ Self-contained single-file HTML static site generation (`single_file=True` / `we
 
 ## Requirements
 
-### Requirement: Self-contained single-file HTML bundle emission
-When `single_file` is enabled, `webcompy generate` SHALL emit a single `index.html` containing inline `pre-paint.js`, inline `main.js`, inline `worker-entry.js` (when workers are used), inline `index.css` (`<style data-webcompy-index-css>...</style>`), inline `#wc-manifest`, and Base64-encoded app/framework/worker archives (`inline:...`), loading Pyodide from CDN.
+### Requirement: Self-contained single-file HTML bundle emission [REQ-SINGLEHTML-001]
 
-#### Scenario: Generating a single-file HTML build
+- **Boundary**: `api`
+
+With `single_file=True` (`webcompy generate --single-file`), the CLI SHALL emit only `index.html`, inlining `pre-paint.js`, `main.js`, `worker-entry.js`, `@import`-expanded `index.css` in `<style data-webcompy-index-css>`, `#wc-manifest`, and Base64 `inline:` app/framework/worker archives, loading Pyodide from CDN.
+
+#### Scenario: [API] Generating a single-file HTML build
+
 - **WHEN** `webcompy generate --single-file` runs on a valid CDN-backed `hash`-routed application
-- **THEN** a standalone `index.html` is emitted with all runtime JS, CSS, and archive assets embedded inline
+- **THEN** only `index.html` SHALL be emitted, containing inline `pre-paint.js`, inline `main.js`, manifest `workers.inline_entry_code` equal to `worker-entry.js`, `<style data-webcompy-index-css>` with no `@import url(`, `#wc-manifest`, and `inline:<archive>;base64,<payload>` entries, with Pyodide `index_url` on CDN and no `<base>`, stylesheet or preload links, or `<script src=`
+- **WHEN** `single_file=True` is combined with a non-boolean value, `standalone=True`, local WASM or runtime serving, `pwa.enabled=True`, a configured `history` router, `mode='dev'`, or `prebuilt_dir`
+- **THEN** `WebComPyException` SHALL name the rejected combination before HTML generation
+- **WHEN** app, framework, or worker archive bytes are missing for an `inline:` entry
+- **THEN** rendering SHALL raise `WebComPyException` with `Missing inline asset bytes for '<filename>'`
 
-### Requirement: Inline asset decoding, file:// origin safety, and scoped Blob Workers
-In `single_file=True` mode, `loadAsset("inline:...")` SHALL decode Base64 payloads directly to `ArrayBuffer` with zero relative `fetch()` calls, storage helpers SHALL report `storage_unavailable` gracefully when `window.origin === "null"` (`file://`), and workers SHALL launch from a single-bundle Blob URL without introducing Blob URLs into standard `single_file=False` Strict CSP builds.
+### Requirement: Inline asset decoding, file:// origin safety, and scoped Blob Workers [REQ-SINGLEHTML-002]
 
-#### Scenario: Opening a single-file build under file:// origin
-- **WHEN** a generated single-file `index.html` runs with `origin === "null"`
-- **THEN** archives load via `loadAsset("inline:...")` with zero relative `fetch()` calls and restricted storage gracefully falls back to `storage_unavailable`
+- **Boundary**: `end-user`
 
-### Requirement: Context-specific inline script and style escaping
-The single-file HTML emitter SHALL escape `</` as `<\/` inside JSON `<script>` blocks, replace `</script` (case-insensitive) with `<\/script` inside executable JS `<script>` blocks, and replace `</style` (case-insensitive) with `<\/style` inside `<style>` blocks.
+In `single_file=True` mode, `inline:` archives SHALL decode Base64 to `ArrayBuffer` bytes with zero relative `fetch()` calls; when `window.origin === "null"` (`file://`), storage SHALL set `storage_unavailable=True` and retain in-memory values; workers SHALL spawn from a Blob URL of inline entry code only when no default entry URL is present.
 
-#### Scenario: Embedded assets contain closing tag sequences
-- **WHEN** an inlined JS bundle contains `</script>` or an inlined stylesheet contains `</STYLE>`
-- **THEN** the generated HTML escapes both sequences appropriately without corrupting JS/CSS semantics or closing HTML tags early
+#### Scenario: [EndUser] Opening a single-file build under file:// origin
 
-### Requirement: Warning for non-inlined static assets and relative-URL resources
-When `single_file` is enabled and the project contains files under `static/` or relative-URL entries in `resources`, the CLI SHALL emit a warning explaining that those assets are not inlined into the single HTML file.
+- **WHEN** a generated single-file `index.html` runs with `window.origin === "null"`
+- **THEN** `inline:` archives SHALL decode to exact archive bytes with zero relative `fetch()` calls, storage reads SHALL return default values, writes SHALL update in-memory values only, and `storage_unavailable=True` SHALL be recorded
+- **WHEN** a standard `single_file=False` build spawns a worker
+- **THEN** spawning SHALL use `default_entry_url` and SHALL NOT create a Blob URL
 
-#### Scenario: Project with static assets builds in single-file mode
-- **WHEN** `webcompy generate --single-file` runs on a project with files in `static/`
-- **THEN** the build succeeds and prints a clear warning noting that `static/` files and relative-URL resources will not resolve in standalone single-file distribution
+### Requirement: Context-specific inline script and style escaping [REQ-SINGLEHTML-003]
+
+- **Boundary**: `api`
+
+The emitter SHALL replace `</` with `<\/` and `<!--` with `\u003c!--` in JSON `<script>` payloads, and SHALL replace `</script` (case-insensitive, case preserved) with `<\/script` in executable JS and `</style` (case-insensitive, case preserved) with `<\/style` in `<style>` content.
+
+#### Scenario: [API] Embedded assets contain closing tag sequences
+
+- **WHEN** inlined JS contains `</script>` and `</SCRIPT>` plus `</regex/`, inlined CSS contains `</style>` and `</STYLE>`, and a JSON payload contains `</script><!--`
+- **THEN** executable JS SHALL contain `<\/script>` and `<\/SCRIPT>` with `</regex/` unchanged, CSS SHALL contain `<\/style>` and `<\/STYLE>`, and JSON SHALL contain `<\/script>` and `\u003c!--`, with no unescaped closing terminator in those blocks
+
+### Requirement: Warning for non-inlined static assets and relative-URL resources [REQ-SINGLEHTML-004]
+
+- **Boundary**: `api`
+
+When `single_file` is enabled and files exist under `static/` or relative-URL entries exist in `resources`, the CLI SHALL write one stderr warning that those assets are not inlined and will not resolve from standalone `index.html`; virtual `static_routes` SHALL be skipped with a second stderr warning.
+
+#### Scenario: [API] Project with static assets builds in single-file mode
+
+- **WHEN** `webcompy generate --single-file` runs on a project with files under `static/` or relative-URL entries in `resources`
+- **THEN** the build SHALL succeed, stderr SHALL contain `single_file=True`, `static/`, and `resources`, and the dist directory SHALL contain only `index.html`
+- **WHEN** no files exist under `static/` and no relative-URL `resources` entries exist
+- **THEN** stderr SHALL NOT contain `does not inline files under`

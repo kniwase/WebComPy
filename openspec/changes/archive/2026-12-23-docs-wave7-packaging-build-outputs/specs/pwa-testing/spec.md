@@ -1,5 +1,9 @@
 # Spec Delta
 
+## Purpose
+
+Verification specification for PWA generation and serving: each requirement traces exactly one `REQ-PWA-*` requirement to deterministic pass criteria covering manifest generation, service-worker precaching, runtime caching, and offline fallback behavior.
+
 ## ADDED Requirements
 
 ### Requirement: declarative disabled-by-default verification [TEST-PWA-001]
