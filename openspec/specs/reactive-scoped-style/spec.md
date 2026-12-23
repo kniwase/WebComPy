@@ -1,169 +1,224 @@
 # reactive-scoped-style Specification
 
 ## Purpose
-TBD - created by archiving change feat-reactive-scoped-style. Update Purpose after archive.
+
+Reactive scoped styles let a component derive its scoped CSS from live signals: the style callable re-evaluates on tracked signal changes and updates its dedicated style element without re-rendering the component. Each component's static and reactive scoped CSS is emitted as separate per-component style elements keyed by component id, in server-rendered HTML and in the live client, so styles arrive incrementally for eagerly and lazily resolved components alike. Cascade layer placement of scoped CSS is defined by the CSS architecture invariants.
 ## Requirements
-### Requirement: A function shall produce a reactive scoped style from a callable
 
-A developer SHALL be able to declare a reactive scoped style inside the component setup function by calling `reactive_scoped_style(func)`, where `func` is a `Callable[[], dict[str, Any]]` that returns the existing scoped-style dictionary shape (selector → declarations). The function SHALL be evaluated as a `Computed` so that any signal read inside the function is tracked as a dependency.
+### Requirement: A function shall produce a reactive scoped style from a callable [REQ-SCOPEDCSS-001]
 
-#### Scenario: Declaring a reactive style with a constant dict
-- **WHEN** a developer writes:
-  ```python
-  @define_component()
-  def MyComponent(context):
-      context.use_reactive_scoped_style(
-          reactive_scoped_style(lambda: {".my-class": {"color": "blue"}})
-      )
-      return html.DIV({}, "...")
-  ```
-- **THEN** the framework SHALL register the style
-- **AND** a `<style data-webcompy-cid-rx="{cid}-0">` element SHALL be emitted into `<head>` with the scoped CSS string
+- **Boundary**: `api`
 
-#### Scenario: Declaring a reactive style that reads a signal
-- **WHEN** a developer writes:
-  ```python
-  @define_component()
-  def MyComponent(context):
-      color = Signal("blue")
-      context.use_reactive_scoped_style(
-          reactive_scoped_style(lambda: {".my-class": {"color": color.value}})
-      )
-      return html.DIV({}, "...")
-  ```
-- **THEN** the framework SHALL register the style
-- **AND** the initial `<style>` element SHALL contain `color: blue`
-- **AND** when `color.value` is set to `"red"`, the `<style>` element's `textContent` SHALL be updated to `color: red` without a re-render of the component
+`reactive_scoped_style(func)` SHALL wrap a zero-argument callable returning a selector-to-declarations dict in a reactive style. Signal reads inside `func` SHALL be tracked, so each tracked signal change re-evaluates the callable.
 
-### Requirement: Reactive styles shall be registered via ComponentContext
+#### Scenario: [API] Declaring a reactive style with a constant dict
 
-A reactive style SHALL be registered by calling `context.use_reactive_scoped_style(style)` from within the component setup function. The framework SHALL associate the style with the current `ComponentGenerator` (the same one created by `@define_component`).
+- **WHEN** a component registers `reactive_scoped_style(lambda: {".my-class": {"color": "blue"}})`
+- **THEN** a `style[data-webcompy-cid-rx="{cid}-0"]` element SHALL be emitted with `color: blue`
 
-#### Scenario: Calling use_reactive_scoped_style inside a component
-- **WHEN** a developer calls `context.use_reactive_scoped_style(style)` inside the component setup function
-- **THEN** the framework SHALL append `style` to the active `ComponentGenerator._reactive_styles` list
-- **AND** the style SHALL be emitted into the document head on the next render
+#### Scenario: [API] Declaring a reactive style that reads a signal
 
-#### Scenario: Calling use_reactive_scoped_style outside a component
-- **WHEN** a developer calls `use_reactive_scoped_style` from a context that is not inside a `@define_component` setup function
-- **THEN** the framework SHALL raise a `WebComPyException` with a message identifying the misuse
+- **WHEN** the registered callable reads a signal initially holding `"blue"`
+- **THEN** the initial reactive style element SHALL contain `color: blue`
+- **AND** after the signal is set to `"red"`, the element text SHALL contain `color: red` with no component re-render
 
-### Requirement: Multiple reactive styles per component shall be allowed
+### Requirement: Reactive styles shall be registered via ComponentContext [REQ-SCOPEDCSS-002]
 
-A single `ComponentGenerator` SHALL accept any number of registered reactive styles. Each SHALL be rendered as a separate `<style data-webcompy-cid-rx="{cid}-{index}">` element, where `{index}` is the position in the generator's `_reactive_styles` list (0-based).
+- **Boundary**: `api`
 
-#### Scenario: Registering three reactive styles
-- **WHEN** a developer registers three reactive styles in a single component
-- **THEN** three `<style data-webcompy-cid-rx>` elements SHALL be emitted
-- **AND** their `index` values SHALL be `0`, `1`, `2` respectively
-- **AND** updates to any one style SHALL NOT affect the others
+A reactive style SHALL be registered by calling `context.use_reactive_scoped_style(style)` inside component setup. Registration outside component setup, or with a value not created by `reactive_scoped_style`, SHALL raise `WebComPyException`.
 
-### Requirement: Reactive styles shall coexist with the static scoped_style API
+#### Scenario: [API] Registering inside a component
 
-A component MAY define both a static `scoped_style` dictionary AND one or more reactive styles. The two SHALL be rendered as separate elements: the static style uses `data-webcompy-cid="{cid}"`; the reactive styles use `data-webcompy-cid-rx="{cid}-{index}"`. Updates to the reactive style SHALL NOT modify the static `<style>` element.
+- **WHEN** a developer calls `context.use_reactive_scoped_style(style)` inside component setup
+- **THEN** the style SHALL be associated with that component and emitted into the document head on the next render
 
-#### Scenario: Component with both static and reactive styles
-- **WHEN** a developer defines:
-  ```python
-  @define_component()
-  def MyComponent(context):
-      color = Signal("blue")
-      context.use_reactive_scoped_style(
-          reactive_scoped_style(lambda: {".dynamic": {"color": color.value}})
-      )
-      return html.DIV({}, "...")
+#### Scenario: [API] Registering outside a component
 
-  MyComponent.scoped_style = {".static": {"font-size": "1rem"}}
-  ```
-- **THEN** the document head SHALL contain a `<style data-webcompy-cid="...">` for the static rule
-- **AND** a `<style data-webcompy-cid-rx="...-0">` for the reactive rule
-- **AND** both SHALL coexist independently
+- **WHEN** `use_reactive_scoped_style` is called outside component setup, or with a value not created by `reactive_scoped_style`
+- **THEN** the framework SHALL raise `WebComPyException` identifying the misuse
 
-### Requirement: Reactive styles shall update the DOM on signal change
+### Requirement: Multiple reactive styles per component shall be allowed [REQ-SCOPEDCSS-003]
 
-When any signal read inside the reactive style function changes, the framework SHALL:
+- **Boundary**: `api`
 
-1. Re-evaluate the function to obtain the new dict
-2. Re-render the dict to a scoped CSS string (with selector scoping and `@layer webcompy-scope` wrapping)
-3. Set the `<style data-webcompy-cid-rx="{cid}-{index}">` element's `textContent` to the new CSS string
+One component SHALL accept any number of registered reactive styles. Each SHALL emit its own `style[data-webcompy-cid-rx]` element keyed by component id and registration index, and updating one SHALL NOT change the others.
 
-The update SHALL be synchronous from the signal setter's perspective (matching the existing `set_html_attr` semantics for `Computed` values).
+#### Scenario: [API] Registering three reactive styles
 
-#### Scenario: Signal change updates the style element
-- **WHEN** a signal read inside a reactive style function is set to a new value
-- **THEN** the matching `<style data-webcompy-cid-rx>` element SHALL reflect the new CSS
-- **AND** the new CSS SHALL take effect in the document's computed styles without any explicit `set_html_attr` or `data-*` attribute change
+- **WHEN** a developer registers three reactive styles in one component
+- **THEN** three reactive style elements SHALL be emitted with index values `0`, `1`, `2`
+- **AND** updating any one style SHALL NOT modify the other two elements
 
-### Requirement: Reactive style subscriptions shall be disposed with the component
+### Requirement: Reactive styles shall coexist with the static scoped_style API [REQ-SCOPEDCSS-004]
 
-The `CallbackConsumerNode` registered for each reactive style SHALL be disposed when the owning component is destroyed (`on_before_destroy`). The framework SHALL NOT leave dangling subscriptions after a component is removed from the tree.
+- **Boundary**: `api`
 
-#### Scenario: Component is destroyed
-- **WHEN** a component is removed from the DOM
-- **THEN** all reactive style subscriptions for that component SHALL be disposed
-- **AND** subsequent signal changes SHALL NOT attempt to update non-existent `<style>` elements
+A component MAY combine one static `scoped_style` dict with reactive styles. The static style SHALL use a `data-webcompy-cid` element and each reactive style a `data-webcompy-cid-rx` element, and reactive updates SHALL NOT modify the static element.
 
-### Requirement: Reactive styles shall be renderable during SSR
+#### Scenario: [API] Component with both static and reactive styles
 
-During static site generation and prerendered serving, the framework SHALL evaluate each registered reactive style once and emit the resulting CSS as a `<style data-webcompy-cid-rx>` element in the generated HTML. The SSR output SHALL reflect the signal values at the time of generation. Collection of reactive styles for the head SHALL run after the component tree render completes and pending render-settling async work has been awaited, so reactive styles registered during async component setup SHALL also be emitted.
+- **WHEN** a component defines a static `scoped_style` and registers one reactive style
+- **THEN** the head SHALL contain one `style[data-webcompy-cid]` element and one `style[data-webcompy-cid-rx]` element
+- **AND** a reactive update SHALL leave the static element text unchanged
 
-#### Scenario: SSG renders initial reactive style
-- **WHEN** a component with a reactive style is included in a static-generated page
-- **THEN** the generated HTML SHALL contain a `<style data-webcompy-cid-rx>` element
-- **AND** its `textContent` SHALL equal the value of the reactive style's `Computed` at generation time
+### Requirement: Reactive styles shall update the DOM on signal change [REQ-SCOPEDCSS-005]
 
-#### Scenario: Reactive style registered during async setup
-- **WHEN** a component with async setup registers a reactive scoped style
-- **AND** the page containing the component is prerendered
-- **THEN** the generated HTML SHALL contain the corresponding `<style data-webcompy-cid-rx>` element after the async work settles
+- **Boundary**: `end-user`
 
-### Requirement: Reactive style functions shall be synchronous
+When a signal read by a reactive style callable changes, the framework SHALL re-evaluate the callable, re-render the scoped CSS, and set the matching reactive `style` element's `textContent` to the new CSS in the same synchronous update.
 
-A `reactive_scoped_style` function SHALL be a synchronous callable. Async functions SHALL NOT be accepted. The `Computed` contract requires synchronous evaluation.
+#### Scenario: [EndUser] Signal change updates the style element
 
-#### Scenario: Passing an async function
-- **WHEN** a developer passes `async def f(): ...` to `reactive_scoped_style`
-- **THEN** the framework SHALL raise a `TypeError` at registration time with a message indicating the function must be synchronous
+- **WHEN** a signal read inside a reactive style callable is set to a new value
+- **THEN** the matching reactive style element's `textContent` SHALL equal the new scoped CSS immediately after the set returns
 
-### Requirement: Reactive scoping shall be identical to static scoping
+### Requirement: Reactive style subscriptions shall be disposed with the component [REQ-SCOPEDCSS-006]
 
-The selector-scoping transformation applied to reactive scoped styles SHALL be the same transformation used for static `scoped_style` (a single shared implementation). For any identical style dict input, the scoped selector output of the static and reactive paths SHALL match.
+- **Boundary**: `end-user`
 
-#### Scenario: Same input, same output
-- **WHEN** the same selector set (including combinators such as `a~b`, leading `> .child`, and functional pseudo-classes like `:nth-child(2n+1)`) is rendered through the static `scoped_style` setter and through `reactive_scoped_style`
+Reactive style subscriptions SHALL be disposed when the owning component is destroyed. After destruction, signal changes SHALL NOT write to removed style elements and SHALL NOT leave subscriptions active.
+
+#### Scenario: [EndUser] Component is destroyed
+
+- **WHEN** a component with a reactive style is removed from the tree
+- **THEN** its reactive subscriptions SHALL be disposed
+- **AND** a later signal change SHALL NOT modify any style element for that component
+
+### Requirement: Reactive styles shall be renderable during SSR [REQ-SCOPEDCSS-007]
+
+- **Boundary**: `end-user`
+
+During server rendering, each registered reactive style SHALL be evaluated once and emitted as a `style[data-webcompy-cid-rx]` element reflecting signal values at generation time, including styles registered during asynchronous setup after settling.
+
+#### Scenario: [EndUser] SSG renders initial reactive style
+
+- **WHEN** a component with a reactive style is included in a statically generated page
+- **THEN** the generated HTML SHALL contain a `style[data-webcompy-cid-rx]` element holding the style value at generation time
+
+#### Scenario: [EndUser] Reactive style registered during async setup
+
+- **WHEN** a component with asynchronous setup registers a reactive scoped style and its page is prerendered
+- **THEN** the generated HTML SHALL contain the corresponding reactive style element after the asynchronous work settles
+
+### Requirement: Reactive style functions shall be synchronous [REQ-SCOPEDCSS-008]
+
+- **Boundary**: `api`
+
+`reactive_scoped_style` SHALL accept only synchronous callables. Passing a coroutine function SHALL raise `TypeError` at creation time.
+
+#### Scenario: [API] Passing an async function
+
+- **WHEN** a developer passes a coroutine function to `reactive_scoped_style`
+- **THEN** the framework SHALL raise `TypeError` stating the function must be synchronous
+
+### Requirement: Reactive scoping shall be identical to static scoping [REQ-SCOPEDCSS-009]
+
+- **Boundary**: `api`
+
+Reactive and static scoped styles SHALL use one shared selector-scoping transformation. Identical style dicts SHALL produce identical scoped selectors in both paths, without splitting selector parts inside parentheses, brackets, or quoted strings.
+
+#### Scenario: [API] Same input, same output
+
+- **WHEN** the same selectors, including `a~b`, a leading `> .child`, and `:nth-child(2n+1)`, pass through static `scoped_style` and `reactive_scoped_style`
 - **THEN** both paths SHALL produce identical scoped selectors
-- **AND** neither path SHALL split selectors inside parentheses, brackets, or strings
 
-#### Scenario: Leading combinator at top level
-- **WHEN** a top-level selector starts with a combinator (e.g., `> .child`)
-- **THEN** both paths SHALL emit a valid scoped selector (e.g., `*[webcompy-cid-{id}]> .child[webcompy-cid-{id}]`)
-- **AND** the reactive path SHALL NOT differ from the static path
+#### Scenario: [API] Leading combinator at top level
 
-### Requirement: Reactive scoped styles shall support `:host` for named components
+- **WHEN** a top-level selector starts with a combinator such as `> .child`
+- **THEN** both paths SHALL emit a valid scoped selector such as `*[webcompy-cid-{id}]> .child[webcompy-cid-{id}]`
 
-A reactive scoped style registered by a named component SHALL accept `:host` and `:host(<compound-selector>)`. Its generated CSS SHALL replace the host pseudo-class with the named custom-element selector, retain cid scoping, and use the same transformation as static scoped styles.
+#### Scenario: [API] Host and descendant rules keep cid scoping on both paths
 
-#### Scenario: Rendering a reactive host rule
-- **WHEN** a named component registers `reactive_scoped_style(lambda: {":host": {"color": color.value}})`
-- **THEN** the emitted `style[data-webcompy-cid-rx]` element SHALL target the named custom-element wrapper
-- **AND** the selector SHALL include the component cid attribute
+- **WHEN** a named component's static style contains `:host` and `.button` rules
+- **THEN** the host rule SHALL target the named wrapper with the component id attribute
+- **AND** the `.button` rule SHALL keep its cid-scoped descendant selector
 
-#### Scenario: Updating a reactive host rule
+### Requirement: Reactive scoped styles shall support `:host` for named components [REQ-SCOPEDCSS-010]
+
+- **Boundary**: `api`
+
+A reactive `:host` or `:host(<compound>)` rule in a named component SHALL emit the component's custom-element selector with the component id attribute inserted, using the same transformation as static scoped styles.
+
+#### Scenario: [API] Rendering a reactive host rule
+
+- **WHEN** a named component registers a reactive style containing `:host`
+- **THEN** the emitted reactive style element SHALL target the named custom-element wrapper and include the component cid attribute
+
+#### Scenario: [API] Updating a reactive host rule
+
 - **WHEN** a signal read by a reactive `:host(.active)` style changes
-- **THEN** the existing reactive style element's text content SHALL update
-- **AND** the updated selector SHALL remain equivalent to the static scoped-style transformation
+- **THEN** the existing reactive style element's text SHALL update with the same selector the static path produces
 
-#### Scenario: Reactive host style during SSR
-- **WHEN** SSG evaluates a named component's reactive scoped style containing `:host`
-- **THEN** the generated `style[data-webcompy-cid-rx]` element SHALL contain the named-element selector
-- **AND** the server SHALL not require browser custom-element registration
+#### Scenario: [API] Reactive host style during SSR
 
-### Requirement: Reactive scoped style shall reject `:host` without a named component
+- **WHEN** server rendering evaluates a named component's reactive `:host` style
+- **THEN** the generated reactive style element SHALL contain the named-element selector without requiring browser element registration
 
-When a reactive scoped style uses `:host` for an unnamed component, the framework SHALL raise `WebComPyException` rather than emitting an unscoped or invalid selector.
+### Requirement: Reactive scoped style shall reject unsupported `:host` forms [REQ-SCOPEDCSS-011]
 
-#### Scenario: Registering an unnamed reactive host style
-- **WHEN** an unnamed component registers a reactive scoped style containing `:host`
+- **Boundary**: `api`
+
+Unsupported `:host` forms — including `:host-context(...)`, empty or combinator-bearing `:host(...)` arguments, `:host` followed directly by a class or id, and non-leading `:host` — SHALL raise `WebComPyException` and SHALL NOT emit a selector.
+
+#### Scenario: [API] Registering an unsupported host form
+
+- **WHEN** a component registers a reactive scoped style containing `:host-context(.dark)` or `:host.foo`
 - **THEN** registration or first CSS evaluation SHALL raise `WebComPyException`
-- **AND** no reactive style element SHALL be created for that invalid rule
+- **AND** no reactive style element SHALL be created for that rule
 
+### Requirement: Static scoped CSS shall be injected per component, idempotently, on every live render [REQ-SCOPEDCSS-012]
+
+- **Boundary**: `end-user`
+
+Each component with static scoped CSS SHALL emit its own `style[data-webcompy-cid]` element. Injection SHALL be idempotent on every live render pass, so lazily resolved components gain their element without duplicates. The `*[hidden]` utility rule SHALL stay in its dedicated element.
+
+#### Scenario: [EndUser] Separate element per component, none without scoped CSS
+
+- **WHEN** a page renders several components with scoped CSS and one without
+- **THEN** each styled component SHALL have its own `style[data-webcompy-cid="{cid}"]` element
+- **AND** the unstyled component SHALL have no such element
+
+#### Scenario: [EndUser] Injection is idempotent across hydration and repeated passes
+
+- **WHEN** the live client hydrates a server-rendered page already containing the component's style element, and further render passes run
+- **THEN** exactly one element per component SHALL exist in the head
+
+#### Scenario: [EndUser] Lazily resolved component gains its element on the next pass
+
+- **WHEN** a lazily loaded component with scoped CSS is first resolved during live navigation
+- **THEN** the next render pass SHALL inject its `style[data-webcompy-cid]` element
+- **AND** the dedicated `style#webcompy-scoped-styles` element SHALL hold only the `*[hidden]` rule
+
+### Requirement: Prerendered generation shall pre-resolve lazy routes and register every generator in every render context [REQ-SCOPEDCSS-013]
+
+- **Boundary**: `contract`
+
+Static generation SHALL pre-resolve every lazy route, including layout-only parents, before per-route generation. Every component generator SHALL be registered in each same-app render context's store, subject to per-store deduplication, regardless of import timing.
+
+#### Scenario: [Contract] Layout-only component styles appear on every generated page
+
+- **WHEN** static generation runs over lazy routes whose shared layout imports a styled component that is not itself a route component
+- **THEN** every generated page SHALL contain that component's `style[data-webcompy-cid]` element
+
+#### Scenario: [Contract] Component first imported under an earlier context serves later requests
+
+- **WHEN** a component module was first imported while an earlier render context was active and a later context for the same app renders its page
+- **THEN** the later context's store SHALL contain the generator and its emitted scoped styles SHALL include that component's CSS
+
+### Requirement: The app shall expose scoped styles as a cid-to-CSS dict verifiable in server responses [REQ-SCOPEDCSS-014]
+
+- **Boundary**: `api`
+
+The app SHALL expose `scoped_styles` as a component-id-to-CSS dict ordered by sorted component name, excluding components without scoped CSS. Server responses SHALL contain the per-component `style[data-webcompy-cid]` elements, verifiable through the test ASGI app.
+
+#### Scenario: [API] Accessing scoped_styles
+
+- **WHEN** server rendering reads the app's `scoped_styles` mapping
+- **THEN** keys SHALL be component ids ordered by sorted component name mapping to scoped CSS strings
+- **AND** components without scoped CSS SHALL be absent
+
+#### Scenario: [API] SSR output verifiable through the test ASGI app
+
+- **WHEN** a test GETs a page with scoped CSS through the test ASGI app
+- **THEN** the response body SHALL contain `data-webcompy-cid="` and the `*[hidden]` utility rule

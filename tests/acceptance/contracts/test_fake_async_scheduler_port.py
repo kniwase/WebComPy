@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import pytest
+
+from webcompy_testing import FakeAsyncSchedulerPort
+
+
+class TestFakeAsyncSchedulerPort:
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-006")
+    async def test_schedule_collects_coroutines_without_executing(self):
+        scheduler = FakeAsyncSchedulerPort()
+        executed: list[int] = []
+
+        async def _coro() -> None:
+            executed.append(1)
+
+        task = scheduler.schedule(_coro())
+        assert not task.done()
+        assert executed == []
+        await scheduler.drain()
+        assert task.done()
+        assert executed == [1]
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-006")
+    async def test_drain_executes_collected_coroutines(self):
+        scheduler = FakeAsyncSchedulerPort()
+        executed: list[int] = []
+
+        async def _make_coro(value: int):
+            executed.append(value)
+
+        task10 = scheduler.schedule(_make_coro(10))
+        task20 = scheduler.schedule(_make_coro(20))
+        task30 = scheduler.schedule(_make_coro(30))
+
+        await scheduler.drain()
+        assert sorted(executed) == [10, 20, 30]
+        assert task10.done() and task20.done() and task30.done()
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-002")
+    async def test_await_pending_delegates_to_drain(self):
+        scheduler = FakeAsyncSchedulerPort()
+        executed: list[int] = []
+
+        async def _make_coro(value: int):
+            executed.append(value)
+
+        task1 = scheduler.schedule(_make_coro(1))
+        task2 = scheduler.schedule(_make_coro(2))
+        await scheduler.await_pending()
+        assert sorted(executed) == [1, 2]
+        assert task1.done() and task2.done()
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-002")
+    async def test_render_only_await_pending_skips_plain_tasks(self):
+        scheduler = FakeAsyncSchedulerPort()
+        executed: list[str] = []
+
+        async def _render_coro():
+            executed.append("r")
+
+        async def _plain_coro():
+            executed.append("p")
+
+        plain_task = scheduler.schedule(_plain_coro())
+        scheduler.schedule(_render_coro(), render=True)
+        await scheduler.await_pending(only_render=True)
+        assert executed == ["r"]
+        assert not plain_task.done()  # plain task still pending
+        await scheduler.await_pending()
+        assert sorted(executed) == ["p", "r"]
+        assert plain_task.done()
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-006")
+    async def test_drain_executes_recursively_scheduled_coroutines(self):
+        scheduler = FakeAsyncSchedulerPort()
+        done: list[int] = []
+
+        async def _nested(value: int):
+            done.append(value)
+            if value < 3:
+                scheduler.schedule(_nested(value + 1))
+
+        scheduler.schedule(_nested(1))
+        await scheduler.drain()
+        assert sorted(done) == [1, 2, 3]
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-002")
+    async def test_render_only_await_pending_drains_recursive_render_tasks(self):
+        scheduler = FakeAsyncSchedulerPort()
+        done: list[int] = []
+
+        async def _nested(value: int):
+            done.append(value)
+            if value < 3:
+                scheduler.schedule(_nested(value + 1), render=True)
+
+        scheduler.schedule(_nested(1), render=True)
+        await scheduler.await_pending(only_render=True)
+        assert sorted(done) == [1, 2, 3]
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-006")
+    async def test_drain_settles_placeholders_and_fires_callbacks(self):
+        scheduler = FakeAsyncSchedulerPort()
+        fired: list[object] = []
+
+        async def _coro():
+            pass
+
+        task = scheduler.schedule(_coro())
+        task.add_done_callback(fired.append)
+        assert not task.done()
+        await scheduler.drain()
+        assert task.done()
+        assert task.cancelled() is False
+        assert task.exception() is None
+        assert fired == [task]
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-006")
+    async def test_drain_records_exception_on_placeholder(self):
+        scheduler = FakeAsyncSchedulerPort()
+
+        async def _boom():
+            raise RuntimeError("boom")
+
+        task = scheduler.schedule(_boom())
+        await scheduler.drain()
+        assert task.done()
+        assert task.cancelled() is False
+        assert isinstance(task.exception(), RuntimeError)
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-006")
+    async def test_cancel_of_executed_placeholder_returns_false(self):
+        scheduler = FakeAsyncSchedulerPort()
+
+        async def _coro():
+            pass
+
+        task = scheduler.schedule(_coro())
+        await scheduler.drain()
+        assert task.cancel() is False
+        assert task.cancelled() is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-ASCHED-002")
+    async def test_render_only_drain_does_not_settle_plain_placeholder(self):
+        scheduler = FakeAsyncSchedulerPort()
+
+        async def _render_coro():
+            pass
+
+        async def _plain_coro():
+            pass
+
+        render_task = scheduler.schedule(_render_coro(), render=True)
+        plain_task = scheduler.schedule(_plain_coro())
+        await scheduler.await_pending(only_render=True)
+        assert render_task.done()
+        assert not plain_task.done()
+        await scheduler.drain()
+        assert plain_task.done()

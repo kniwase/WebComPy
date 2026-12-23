@@ -1,4 +1,4 @@
-"""PyScript browser probes for ``BrowserIndexedDBPort`` on main thread and ``PyWorker``."""
+"""Direct Pyodide browser probes for ``BrowserIndexedDBPort`` on main thread and ``PyWorker``."""
 
 from __future__ import annotations
 

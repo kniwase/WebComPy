@@ -6,268 +6,290 @@ Declarative, statically typed RPC contracts shared between server and browser: `
 
 ## Requirements
 
-### Requirement: Procedure contracts shall declare a typed single-result RPC call
+### Requirement: Procedure contracts shall declare a typed single-result RPC call [REQ-RPCCON-001]
 
-The framework SHALL provide a `Procedure` contract class (importable from `webcompy.rpc`) declaring a named RPC procedure and its parameter and result types. `Procedure(name, params_type, result_type)` SHALL store the name and types and SHALL reject names starting with `_webcompy.` at construction. `params_type` SHALL be a dataclass type — the parameter value is sent over the wire as the JSON object it encodes to — and non-dataclass parameter types SHALL be rejected at construction. `procedure(transport, params)` SHALL return an `RpcCall[P, R]` (importable from `webcompy.rpc`) that is `Awaitable[R]`; `await procedure(transport, params)` SHALL invoke `transport.call(name, params, result_type=result_type)` and SHALL return a value of the declared result type. The contract SHALL contain no encoding or decoding logic — encoding, `meta` handling, and decoding SHALL remain in the transport layer. Construction of the `RpcCall` SHALL NOT perform I/O until awaited, and the same object SHALL be usable as an argument to `batch` and `notify`.
+- **Boundary**: `contract`
 
-#### Scenario: Typed call through a contract
+A `Procedure` contract SHALL store a name, a dataclass `params_type`, and a `result_type`, rejecting a reserved framework name prefix, a non-type argument, and a non-dataclass `params_type` at construction. Calling it SHALL return an awaitable `RpcCall` with no I/O until awaited; awaiting SHALL invoke `transport.call` and return the declared result type. Encoding SHALL remain in the transport.
 
-- **WHEN** `add = Procedure("add", AddParams, int)` and `await add(client, AddParams(2, 3))` is evaluated with a conforming transport
+#### Scenario: [Contract] Typed call through a contract
+
+- **WHEN** `add = Procedure("add", AddParams, int)` and `await add(client, AddParams(2, 3))` runs against a conforming transport
 - **THEN** the transport SHALL receive `("add", AddParams(2, 3))` with `result_type=int`
 - **AND** the call SHALL resolve to `5` as an `int`
 
-#### Scenario: Procedure call returns an awaitable RpcCall
+#### Scenario: [Contract] Procedure call returns an awaitable RpcCall
 
 - **WHEN** `call_obj = add(client, AddParams(2, 3))` is evaluated
-- **THEN** `call_obj` SHALL be an `RpcCall[AddParams, int]` that is awaitable
-- **AND** `await call_obj` SHALL resolve to `5` as an `int`
-- **AND** `call_obj` SHALL also be usable as an argument to `batch` and `notify`
+- **THEN** `call_obj` SHALL be an awaitable `RpcCall` without I/O having occurred
+- **AND** `await call_obj` SHALL resolve to `5`
+- **AND** `call_obj` SHALL be usable as an argument to `batch` and `notify`
 
-#### Scenario: Reserved names are rejected at construction
+#### Scenario: [Contract] Reserved names are rejected at construction
 
-- **WHEN** `Procedure("_webcompy.internal", P, R)` is constructed
+- **WHEN** a `Procedure` is constructed with a framework-reserved name
 - **THEN** an error SHALL be raised identifying the reserved name
 
-#### Scenario: Contract construction validates type arguments
+#### Scenario: [Contract] Contract construction validates type arguments
 
 - **WHEN** `Procedure("add", P, R)` is constructed with a non-type `params_type` or `result_type`
 - **THEN** an error SHALL be raised
 
-#### Scenario: Non-dataclass parameter type is rejected at construction
+#### Scenario: [Contract] Non-dataclass parameter type is rejected at construction
 
 - **WHEN** `Procedure("echo", str, str)` is constructed with a non-dataclass `params_type`
 - **THEN** an error SHALL be raised stating parameter types must be dataclasses
 
-### Requirement: StreamingProcedure contracts shall declare a call-scoped typed stream
+### Requirement: StreamingProcedure contracts shall declare a call-scoped typed stream [REQ-RPCCON-002]
 
-The framework SHALL provide a `StreamingProcedure` contract class declaring a streaming RPC procedure (per the `rpc-streaming` capability) and its parameter and result element types. `params_type` SHALL be a dataclass type, as for `Procedure`. `streaming_procedure(transport, params)` SHALL invoke `transport.stream(name, params, result_type=result_type)` and SHALL return an `RpcStream[T]` where `T` is the declared element type. The returned stream SHALL NOT be awaited (it is the stream handle itself).
+- **Boundary**: `contract`
 
-#### Scenario: Streaming call through a contract
+A `StreamingProcedure` contract SHALL store a name, a dataclass `params_type`, and a result element type, with the same name and type validation as `Procedure`. Calling it SHALL invoke `transport.stream(name, params, result_type=result_type)` and return the stream handle directly; the returned stream SHALL NOT be awaited as a call result.
 
-- **WHEN** `produce = StreamingProcedure("produce", ProduceParams, Item)` and `it = produce(client, ProduceParams(2))` is evaluated with a conforming transport
-- **THEN** `it` SHALL be an `RpcStream[Item]` produced by `client.stream("produce", ProduceParams(2), result_type=Item)`
+#### Scenario: [Contract] Streaming call through a contract
 
-### Requirement: Subscription contracts shall declare a shared infinite event stream
+- **WHEN** `produce = StreamingProcedure("produce", ProduceParams, Item)` and `produce(client, ProduceParams(2))` runs against a conforming transport
+- **THEN** the result SHALL be the stream produced by `client.stream("produce", ProduceParams(2), result_type=Item)`
 
-`Subscription(name, params_type, event_type, replay_size=256, *, scope="shared", partition_key=None)` SHALL validate dataclass `params_type`, `replay_size >= 1` (`bool` rejected), `scope` in `("shared", "connection")`, and `partition_key` as `None` or callable, raising `ValueError` when `scope="connection"` is combined with `partition_key`. Calling `subscription(transport, params)` SHALL invoke `transport.subscribe(name, params, event_type=event_type)` and return `RpcSubscription[E]`.
+### Requirement: Subscription contracts shall declare a shared infinite event stream [REQ-RPCCON-003]
 
-#### Scenario: replay_size declared on the contract
+- **Boundary**: `contract`
+
+A `Subscription` contract SHALL validate a dataclass `params_type`, `replay_size` of at least 1 with `bool` rejected, `scope` of `shared` or `connection`, and `partition_key` of `None` or callable, rejecting `connection` combined with `partition_key`. Calling it SHALL invoke `transport.subscribe` and return the subscription handle.
+
+#### Scenario: [Contract] replay_size declared on the contract
 
 - **WHEN** `ticker = Subscription("ticker", TickerParams, Tick, replay_size=10)` is constructed
 - **THEN** the contract SHALL store `replay_size=10`, `scope="shared"`, and `partition_key=None`
 - **AND** binding it SHALL create a subscription buffer of size 10
 
-#### Scenario: Subscription through a contract
+#### Scenario: [Contract] Subscription through a contract
 
-- **WHEN** `ticker = Subscription("ticker", TickerParams, Tick)` and `sub = ticker(client, TickerParams("a"))` is evaluated with a conforming transport
-- **THEN** `sub` SHALL be an `RpcSubscription[Tick]` produced by `client.subscribe("ticker", TickerParams("a"), event_type=Tick)`
+- **WHEN** `ticker = Subscription("ticker", TickerParams, Tick)` and `ticker(client, TickerParams("a"))` runs against a conforming transport
+- **THEN** the result SHALL be produced by `client.subscribe("ticker", TickerParams("a"), event_type=Tick)`
 
-#### Scenario: Declaring connection-scoped or partitioned Subscription contracts
+#### Scenario: [Contract] Declaring connection-scoped or partitioned Subscription contracts
 
-- **WHEN** `priv = Subscription("inbox", InboxParams, Msg, scope="connection")` and `part = Subscription("feed", FeedParams, Item, partition_key=get_tenant)` are constructed
-- **THEN** `priv.scope` SHALL be `"connection"` and `part.partition_key` SHALL be `get_tenant`
-- **WHEN** `Subscription("bad", InboxParams, Msg, scope="connection", partition_key=get_tenant)` is constructed
+- **WHEN** a `Subscription` is constructed with `scope="connection"` and another with a `partition_key` callable
+- **THEN** each contract SHALL store its declared `scope` or `partition_key` value
+- **WHEN** `scope="connection"` is combined with `partition_key`
 - **THEN** `ValueError` SHALL be raised rejecting the contradictory combination
 
-### Requirement: notify shall send RpcCalls as fire-and-forget notifications
+### Requirement: notify shall send RpcCalls as fire-and-forget notifications [REQ-RPCCON-004]
 
-`notify(*calls: RpcCall)` (importable from `webcompy.rpc`) SHALL send 0 or more `RpcCall`s as JSON-RPC notifications (envelopes without `id`) in one round-trip over `RpcHttpClient`, `RpcWsClient`, or any transport implementing `_dispatch_notify(calls)` (including `WorkerClient`). Mixed transports, empty batches with I/O, or streaming/subscription calls SHALL be handled identically: empty input returns `None` without I/O, mixed transports raise `RpcError`, and streaming or subscription calls raise `RpcError`. Notifications reuse the existing `dispatch_payload` batch wire as an id-less array (server returns `None` → `204` / no frame).
+- **Boundary**: `contract`
 
-#### Scenario: Single notify
+`notify` SHALL send zero or more `RpcCall` values as id-less JSON-RPC notifications in one round-trip; empty input returns `None` without I/O. Mixed transports, streaming/subscription calls, and custom transports lacking `RpcHttpClient`/`RpcWsClient`/notify-hook support SHALL raise `RpcError`. A single `notify(c)` sends a 1-element array `[envelope]`.
 
-- **WHEN** `c = add(client, AddParams(1, 1))` and `await notify(c)` is evaluated with a conforming transport
-- **THEN** one JSON-RPC notification SHALL be sent without `id`
+#### Scenario: [Contract] Single notify
+
+- **WHEN** `c = add(client, AddParams(1, 1))` and `await notify(c)` runs against `RpcHttpClient`, `RpcWsClient`, or a notify-hook transport
+- **THEN** a single-element JSON-RPC notification array without `id` SHALL be sent
 - **AND** no result SHALL be returned
 
-#### Scenario: Multiple notify as one array
+#### Scenario: [Contract] Multiple notify as one array
 
-- **WHEN** `c1 = add(client, AddParams(1, 0))` and `c2 = add(client, AddParams(2, 0))` and `await notify(c1, c2)` is evaluated
-- **THEN** one HTTP POST with a JSON array of id-less envelopes (or one WebSocket array frame) SHALL be sent
+- **WHEN** two calls from one transport are passed to `await notify(c1, c2)`
+- **THEN** one array payload of id-less envelopes SHALL be sent in one round-trip
 - **AND** the server SHALL execute both procedures with no response body
 
-#### Scenario: Notify over a hook-based transport such as WorkerClient
+#### Scenario: [Contract] Notify over a hook-based transport
 
-- **WHEN** `await notify(c1, c2)` is evaluated with calls targeting a transport exposing `_dispatch_notify` (such as `WorkerClient`)
-- **THEN** `notify` SHALL delegate the calls to `_dispatch_notify(calls)` in one worker frame without returning results
+- **WHEN** `await notify(c1, c2)` targets a transport exposing a notify dispatch hook
+- **THEN** `notify` SHALL delegate both calls to that hook in one operation without returning results
 
-#### Scenario: Empty notify is a no-op
+#### Scenario: [Contract] Empty notify is a no-op
 
 - **WHEN** `await notify()` with no calls is evaluated
 - **THEN** no I/O SHALL occur and `None` SHALL be returned
 
-#### Scenario: Mixed transports are rejected in notify
+#### Scenario: [Contract] Mixed transports are rejected in notify
 
-- **WHEN** `c_http = add(http_client, AddParams(1, 0))` and `c_ws = add(ws_client, AddParams(1, 0))` and `await notify(c_http, c_ws)` is evaluated
+- **WHEN** calls from two different transports are passed to `notify`
 - **THEN** `RpcError` SHALL be raised indicating mixed transports
 
-#### Scenario: Streaming call is rejected in notify
+#### Scenario: [Contract] Streaming call is rejected in notify
 
-- **WHEN** `c = produce(client, ProduceParams(2))` for a `StreamingProcedure` and `await notify(c)` is evaluated
+- **WHEN** a `StreamingProcedure` result is passed to `notify`
 - **THEN** `RpcError` SHALL be raised indicating streaming calls cannot be sent as notifications
 
-#### Scenario: Subscription call is rejected in notify
+#### Scenario: [Contract] Subscription call is rejected in notify
 
-- **WHEN** `c = ticker(client, TickerParams("a"))` for a `Subscription` and `await notify(c)` is evaluated
+- **WHEN** a `Subscription` result is passed to `notify`
 - **THEN** `RpcError` SHALL be raised indicating subscription calls cannot be sent as notifications
 
-### Requirement: RpcTransport shall define the transport surface consumed by contracts
+### Requirement: RpcTransport shall define the transport surface consumed by contracts [REQ-RPCCON-005]
 
-The framework SHALL define an `RpcTransport` protocol with the methods contracts consume: `call(method, params=None, *, result_type=None)`, `notify(method, params=None)`, `stream(method, params=None, *, result_type=None) -> RpcStream`, and `subscribe(method, params=None, *, event_type=None) -> RpcSubscription`. `RpcWsClient` SHALL implement all four methods. Transport implementations SHALL own all wire encoding and decoding: they SHALL encode contract params through the existing `encode_with_meta` machinery and SHALL send object-form JSON-RPC params (the params object itself, per the `json-rpc` decode rule). Contracts SHALL remain transport-agnostic. Public callers SHALL use `Procedure`/`batch`/`notify` with `RpcCall`, not `RpcTransport` directly.
+- **Boundary**: `contract`
 
-#### Scenario: RpcWsClient conforms to the protocol
+An `RpcTransport` SHALL define `call`, `notify`, `stream`, and `subscribe` operations consumed by contracts, with the WebSocket client implementing all four. Transports SHALL own encoding and decoding and SHALL place encoded params as the object-form `params` member. Contracts SHALL remain transport-agnostic; callers SHALL use contracts, `batch`, and `notify`.
+
+#### Scenario: [Contract] RpcWsClient conforms to the protocol
 
 - **WHEN** an `RpcWsClient` is used as a contract transport
-- **THEN** calls, streams, and subscriptions SHALL behave per the `rpc-websocket` and `rpc-streaming` capabilities
+- **THEN** calls, streams, and subscriptions SHALL behave per the streaming and WebSocket capabilities
 
-#### Scenario: Params travel as the object form
+#### Scenario: [Contract] Params travel as the object form
 
 - **WHEN** a contract call sends a dataclass params instance
-- **THEN** the transport SHALL place the `encode_with_meta` output of the instance in the envelope's `params` member (no wrapper object)
+- **THEN** the transport SHALL place the encoded instance in the envelope `params` member with no wrapper object
 
-### Requirement: RpcHttpClient shall provide an HTTP transport for browser and server
+### Requirement: RpcHttpClient shall provide an HTTP transport for browser and server [REQ-RPCCON-006]
 
-The framework SHALL provide an `RpcHttpClient` (importable from `webcompy.rpc`) implementing `call`, `notify`, and `stream` over the HTTP JSON-RPC endpoint with the same SSR behavior as the retired module-level client functions: during SSR/SSG, calls SHALL dispatch in-process via the ASGI transport and SHALL be recorded in the hydration transfer cache, notifications SHALL dispatch in-process but SHALL NOT be recorded (HTTP `204` produces no transfer entry), and `stream` SHALL return the immediately-finished empty stream per `rpc-streaming`. `RpcHttpClient.subscribe` SHALL raise `RpcError` (subscriptions are WebSocket-only). `RpcHttpClient` SHALL require no constructor arguments, resolving the registry and ports from the current DI scope like the retired functions.
+- **Boundary**: `contract`
 
-#### Scenario: HTTP call through RpcHttpClient bakes during SSR
+An `RpcHttpClient` SHALL require no constructor arguments and SHALL provide `call`, `notify`, and `stream` over HTTP, resolving registry and ports from the current scope. During server rendering, calls SHALL dispatch in-process and be recorded for hydration, notifications SHALL NOT be recorded, and `stream` SHALL return a finished empty stream. `subscribe` SHALL raise `RpcError`.
 
-- **WHEN** a component invokes `await add(http_client, AddParams(2, 3))` during SSR
+#### Scenario: [Contract] HTTP call through RpcHttpClient bakes during SSR
+
+- **WHEN** a component invokes a contract call through `RpcHttpClient` during server rendering
 - **THEN** no network I/O SHALL occur
 - **AND** the response SHALL be recorded in the hydration transfer cache
 
-#### Scenario: subscribe is rejected on RpcHttpClient
+#### Scenario: [Contract] subscribe is rejected on RpcHttpClient
 
-- **WHEN** `http_client.subscribe(...)` is invoked
+- **WHEN** `subscribe` is invoked on `RpcHttpClient`
 - **THEN** `RpcError` SHALL be raised
 
-### Requirement: RpcCall shall be the awaitable unit for Procedure calls, batch and notify
+### Requirement: RpcCall shall be the awaitable unit for Procedure calls, batch and notify [REQ-RPCCON-007]
 
-The framework SHALL provide an `RpcCall[P, R]` class (importable from `webcompy.rpc`) that is `Awaitable[R]`. `Procedure(transport, params)` SHALL return an `RpcCall` instance that captures the contract name, params, result type, and transport without performing I/O; `await` on the instance SHALL delegate to `transport.call` and SHALL be awaitable exactly once — awaiting the same instance a second time SHALL raise `RuntimeError` (`RpcCall already awaited`); `batch` and `notify` consume the call without prior await. `RpcCall` SHALL be the only accepted element type for `batch` and `notify`; streaming and subscription contracts SHALL NOT produce `RpcCall` and SHALL be rejected by `batch` and `notify`. `RpcCall` SHALL have no truth value: `bool(RpcCall)` and `len(RpcCall)` SHALL raise `TypeError`.
+- **Boundary**: `contract`
 
-#### Scenario: RpcCall is awaitable once
+An `RpcCall` SHALL be the awaitable result of calling a `Procedure`, capturing name, params, result type, and transport without I/O. Awaiting SHALL delegate to `transport.call` exactly once; a second await SHALL raise `RuntimeError`. `RpcCall` SHALL be the only accepted element type for `batch` and `notify`, and SHALL have no truth value or length.
 
-- **WHEN** `c = add(client, AddParams(2, 3))` and `await c` is evaluated
+#### Scenario: [Contract] RpcCall is awaitable once
+
+- **WHEN** `c = add(client, AddParams(2, 3))` and `await c` runs
 - **THEN** the call SHALL be performed once and SHALL resolve to `5`
 
-#### Scenario: Double-await is rejected
+#### Scenario: [Contract] Double-await is rejected
 
-- **WHEN** `c = add(client, AddParams(2, 3))` and `await c` has already been evaluated and `await c` is evaluated again
+- **WHEN** an already awaited `RpcCall` is awaited again
 - **THEN** `RuntimeError` SHALL be raised indicating the call was already awaited
 
-#### Scenario: Truthiness is not available
+#### Scenario: [Contract] Truthiness is not available
 
-- **WHEN** `bool(c)` or `if c:` or `c or fallback` is evaluated for an `RpcCall`
+- **WHEN** `bool(c)` is evaluated for an `RpcCall`
 - **THEN** `TypeError` SHALL be raised indicating the call has no truth value
 
-### Requirement: batch shall execute multiple RpcCalls in one round-trip
+### Requirement: batch shall execute multiple RpcCalls in one round-trip [REQ-RPCCON-008]
 
-`batch(*calls: RpcCall, return_exceptions=False)` (importable from `webcompy.rpc`) SHALL execute 0 or more `RpcCall`s in a single round-trip over `RpcHttpClient`, `RpcWsClient`, or any transport implementing `_dispatch_batch(calls, *, return_exceptions=False)` (including `WorkerClient`). Empty batches return `()`, mixed transports or streaming/subscription calls raise `RpcError`, 0..6 heterogeneous overloads preserve return types, and `return_exceptions=True` returns `R | RpcError` entries in input order. Notifications (no `id`) SHALL NOT be batched via `batch` (use `notify` instead).
+- **Boundary**: `contract`
 
-#### Scenario: Heterogeneous batch over HTTP
+`batch` SHALL execute zero or more `RpcCall` values from `RpcHttpClient`, `RpcWsClient`, or a batch-hook transport in one round-trip (unsupported custom `RpcTransport` raises `RpcError`), returning results in order with overloads up to six heterogeneous calls. Empty input returns `()`; mixed transports or stream/subscription calls raise `RpcError`; `return_exceptions=True` embeds `RpcError`.
 
-- **WHEN** `c1 = add(http_client, AddParams(1, 0))` and `c2 = get_user(http_client, GetUserParams(id=1))` and `await batch(c1, c2)` is evaluated
-- **THEN** one HTTP POST with a JSON array SHALL be sent and the result SHALL be `tuple[int, User]` in input order
+#### Scenario: [Contract] Heterogeneous batch over HTTP
 
-#### Scenario: Batch over WebSocket
+- **WHEN** an `int` call and a `User` call from `RpcHttpClient` are passed to `await batch(c1, c2)`
+- **THEN** one HTTP request with a JSON array SHALL be sent and the result SHALL be `tuple[int, User]` in input order
 
-- **WHEN** `c1 = add(ws_client, AddParams(1, 0))` and `c2 = add(ws_client, AddParams(2, 0))` and `await batch(c1, c2)` is evaluated over an open `RpcWsClient`
+#### Scenario: [Contract] Batch over WebSocket
+
+- **WHEN** two calls from an open `RpcWsClient` are passed to `await batch(c1, c2)`
 - **THEN** one WebSocket array frame SHALL be sent and the result SHALL be `tuple[int, int]` in input order
 
-#### Scenario: Batch over a hook-based transport such as WorkerClient
+#### Scenario: [Contract] Batch over a hook-based transport
 
-- **WHEN** `await batch(c1, c2, return_exceptions=return_exceptions)` targets a transport exposing `_dispatch_batch` (such as `WorkerClient`)
-- **THEN** `batch` SHALL delegate execution to `_dispatch_batch(calls, return_exceptions=return_exceptions)` and return the typed tuple in input order
+- **WHEN** `await batch(c1, c2)` targets a transport exposing a batch dispatch hook
+- **THEN** `batch` SHALL delegate both calls to that hook in one operation and return results in input order
 
-#### Scenario: return_exceptions surfaces per-call errors
+#### Scenario: [Contract] return_exceptions surfaces per-call errors
 
-- **WHEN** `c_ok = add(client, AddParams(1, 0))` and `c_missing = add(client, AddParams(999, 0))` targeting an unbound path and `await batch(c_ok, c_missing, return_exceptions=True)` is evaluated
-- **THEN** the result SHALL be `(value, RpcError(...))` in input order without raising
+- **WHEN** one succeeding and one failing call are passed with `return_exceptions=True`
+- **THEN** the result SHALL be `(value, RpcError)` in input order without raising
 
-#### Scenario: Mixed transports are rejected
-
-- **WHEN** `c_http = add(http_client, AddParams(1, 0))` and `c_ws = add(ws_client, AddParams(1, 0))` and `await batch(c_http, c_ws)` is evaluated
-- **THEN** `RpcError` SHALL be raised indicating mixed transports
-
-#### Scenario: Streaming call is rejected in batch
-
-- **WHEN** `c = produce(http_client, ProduceParams(2))` for a `StreamingProcedure` and `await batch(c)` is evaluated
-- **THEN** `RpcError` SHALL be raised indicating streaming calls cannot be batched
-
-#### Scenario: Subscription call is rejected in batch
-
-- **WHEN** `c = ticker(ws_client, TickerParams("a"))` for a `Subscription` and `await batch(c)` is evaluated
-- **THEN** `RpcError` SHALL be raised indicating subscription calls cannot be batched
-
-#### Scenario: Empty batch is a no-op
+#### Scenario: [Contract] Empty batch is a no-op
 
 - **WHEN** `await batch()` with no calls is evaluated
 - **THEN** no I/O SHALL occur and `()` SHALL be returned
 
-### Requirement: bind shall register contract implementations with signature validation
+#### Scenario: [Contract] Mixed transports are rejected
 
-`ProcedureRegistry.bind(contract, impl=None, *, partition_key=None)` SHALL register (or return a decorator for) `Procedure`, `StreamingProcedure`, or `Subscription` implementations, requiring a single parameter matching `params_type`, non-generator return `result_type` for `Procedure`, generator element `result_type` for `StreamingProcedure`, and async-generator `AsyncIterator[T]`/`AsyncGenerator[T, None]` matching `event_type` for `Subscription`, flowing `replay_size`, `scope`, and `partition_key` to `SubscriptionInfo`.
+- **WHEN** calls from two different transports are passed to `batch`
+- **THEN** `RpcError` SHALL be raised indicating mixed transports
 
-#### Scenario: bind registers a matching implementation
+#### Scenario: [Contract] Streaming call is rejected in batch
 
-- **WHEN** `app.rpc.bind(add, _add)` is called where `_add(p: AddParams) -> int` matches the contract
+- **WHEN** a `StreamingProcedure` result is passed to `batch`
+- **THEN** `RpcError` SHALL be raised indicating streaming calls cannot be batched
+
+#### Scenario: [Contract] Subscription call is rejected in batch
+
+- **WHEN** a `Subscription` result is passed to `batch`
+- **THEN** `RpcError` SHALL be raised indicating subscription calls cannot be batched
+
+### Requirement: bind shall register contract implementations with signature validation [REQ-RPCCON-009]
+
+- **Boundary**: `contract`
+
+`bind` SHALL register, or return a decorator registering, implementations for `Procedure`, `StreamingProcedure`, and `Subscription` contracts. Each SHALL have one parameter matching `params_type`; `Procedure` SHALL reject generators, `StreamingProcedure` SHALL require a generator with matching element, and `Subscription` SHALL require an async generator with matching concrete event element.
+
+#### Scenario: [Contract] bind registers a matching implementation
+
+- **WHEN** a contract is bound to an implementation whose parameter and return annotations match the contract
 - **THEN** the procedure SHALL be registered and callable through the dispatcher
 
-#### Scenario: Parameter mismatch is rejected at registration
+#### Scenario: [Contract] Parameter mismatch is rejected at registration
 
-- **WHEN** a `Procedure("add", AddParams, int)` is bound to a function taking a different parameter type
-- **THEN** `bind` SHALL raise an error naming the offending parameter
+- **WHEN** a `Procedure` is bound to a function taking a different parameter type
+- **THEN** an error SHALL be raised naming the offending parameter
 
-#### Scenario: Result mismatch is rejected at registration
+#### Scenario: [Contract] Result mismatch is rejected at registration
 
 - **WHEN** a `Procedure("add", AddParams, int)` is bound to a function returning `str`
-- **THEN** `bind` SHALL raise an error naming the return annotation
+- **THEN** an error SHALL be raised naming the return annotation
 
-#### Scenario: Generator bound to a Procedure is rejected
+#### Scenario: [Contract] Generator bound to a Procedure is rejected
 
 - **WHEN** a generator function is bound to a `Procedure` contract
-- **THEN** `bind` SHALL raise an error directing to `StreamingProcedure`
+- **THEN** an error SHALL be raised directing the caller to `StreamingProcedure`
 
-#### Scenario: Non-generator bound to a StreamingProcedure is rejected
+#### Scenario: [Contract] Non-generator bound to a StreamingProcedure is rejected
 
 - **WHEN** a plain function is bound to a `StreamingProcedure` contract
-- **THEN** `bind` SHALL raise an error stating streaming contracts require generator functions
+- **THEN** an error SHALL be raised stating streaming contracts require generator functions
 
-#### Scenario: Subscription element mismatch is rejected at registration
+#### Scenario: [Contract] Subscription element mismatch is rejected at registration
 
-- **WHEN** a `Subscription("ticker", TickerParams, Tick)` is bound to an async generator annotated `-> AsyncIterator[Other]`
-- **THEN** `bind` SHALL raise an error naming the element type
+- **WHEN** a `Subscription` is bound to an async generator annotated with a different element type
+- **THEN** an error SHALL be raised naming the element type
 
-#### Scenario: Unannotated subscription element is rejected at registration
+#### Scenario: [Contract] Unannotated subscription element is rejected at registration
 
-- **WHEN** a `Subscription` contract is bound to an async generator whose return annotation is missing, bare, or `object`
-- **THEN** `bind` SHALL raise an error requiring a subscripted element annotation
+- **WHEN** a `Subscription` is bound to an async generator whose return annotation is missing, bare, or `object`
+- **THEN** an error SHALL be raised requiring a subscripted element annotation
 
-#### Scenario: Decorator form binds the decorated function
+#### Scenario: [Contract] Decorator form binds the decorated function
 
-- **WHEN** `@app.rpc.bind(produce)` decorates an async generator function matching the contract
+- **WHEN** the decorator form of `bind` decorates a matching async generator function
 - **THEN** the function SHALL be registered exactly as with the two-argument form
 
-#### Scenario: Server-side partition_key supplied at bind time keeps shared contract module pure
+#### Scenario: [Contract] Server-side partition_key supplied at bind time keeps shared contract module pure
 
-- **WHEN** a shared schema module declares `feed = Subscription("feed", FeedParams, FeedEvent)` without importing server auth logic and the server binds `@app.rpc.bind(feed, partition_key=resolve_tenant)`
-- **THEN** `app.rpc.get_subscription("feed").partition_key` SHALL be `resolve_tenant`
-- **WHEN** `app.rpc.bind(add, _add, partition_key=resolve_tenant)` or `app.rpc.bind(conn_sub, _sub, partition_key=resolve_tenant)` (where `conn_sub.scope == "connection"`) is called
-- **THEN** `WebComPyException` SHALL be raised
+- **WHEN** a shared contract module declares a `Subscription` without server logic and the server binds it with `partition_key` at bind time
+- **THEN** the registered subscription SHALL store that bind-time `partition_key`
+- **WHEN** `partition_key` is supplied for a `Procedure` or a connection-scoped `Subscription`
+- **THEN** an error SHALL be raised rejecting the combination
 
-### Requirement: Contract schema modules shall import only client-safe core
+### Requirement: Contract schema modules shall import only client-safe core [REQ-RPCCON-010]
 
-Contract objects SHALL be defined in dependency-neutral schema modules inside the app package that import only client-safe `webcompy` core modules (`webcompy.rpc`, dataclasses, typing, and sibling schema modules). Schema modules SHALL NOT import server-only modules (`webcompy_server`, server frameworks, or third-party server libraries); server implementations SHALL live in separate server-only modules that import the schema module. This guarantees contracts are importable in the browser bundle without dragging server dependencies.
+- **Boundary**: `contract`
 
-#### Scenario: Schema module imports only client-safe core
+Contract objects SHALL be defined in dependency-neutral schema modules inside the app package that import only client-safe core modules, dataclasses, typing, and sibling schema modules. Schema modules SHALL NOT import server-only modules or server frameworks; server implementations SHALL live in separate server-only modules importing the schema module.
+
+#### Scenario: [Contract] Schema module imports only client-safe core
 
 - **WHEN** a schema module containing only contract definitions and core imports is shipped to the browser bundle
 - **THEN** the module SHALL import successfully in the browser
 - **AND** the bundle SHALL NOT include server-only dependencies
 
-### Requirement: Contracts shall not require a DI scope or app context
+### Requirement: Contracts shall not require a DI scope or app context [REQ-RPCCON-011]
 
-Contract construction and invocation SHALL NOT require an active DI scope or app instance: contract objects SHALL be constructible at module import time and SHALL delegate all environment-dependent work to the explicitly passed transport. The app's `rpc` registry and ports SHALL be resolved inside the transport layer, not inside contracts.
+- **Boundary**: `contract`
 
-#### Scenario: Contracts are constructible at module import time
+Contract construction and invocation SHALL NOT require an active DI scope or app instance. Contract objects SHALL be constructible at module import time and SHALL delegate all environment-dependent work to the explicitly passed transport; the app registry and ports SHALL be resolved inside the transport layer, not inside contracts.
+
+#### Scenario: [Contract] Contracts are constructible at module import time
 
 - **WHEN** a schema module is imported before any app or DI scope exists
 - **THEN** `Procedure`, `StreamingProcedure`, and `Subscription` objects SHALL construct without error

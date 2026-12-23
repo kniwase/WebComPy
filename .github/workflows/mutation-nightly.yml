@@ -1,0 +1,78 @@
+name: Mutation Nightly
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutmut:
+    name: mutmut (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-environment
+      - name: Run mutmut mutation testing
+        id: mutmut
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          scripts/run-mutmut.sh run --max-children 4 2>&1 | tee mutation-mutmut.log
+      - name: Export survived mutants summary
+        if: always()
+        run: |
+          scripts/run-mutmut.sh results --all=true 2>/dev/null > mutation-mutmut-results.txt || true
+          grep "survived" mutation-mutmut-results.txt > mutation-mutmut-survived.txt || true
+          grep "no tests" mutation-mutmut-results.txt > mutation-mutmut-no-tests.txt || true
+          wc -l mutation-mutmut-results.txt mutation-mutmut-survived.txt mutation-mutmut-no-tests.txt || true
+      - name: Publish mutation score summary and enforce floors
+        if: always()
+        run: |
+          set -o pipefail
+          python3 scripts/check_mutation_floors.py --mutmut-results mutation-mutmut-results.txt --baseline scripts/mutation_floors.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-mutmut-summary
+          path: |
+            mutation-mutmut.log
+            mutation-mutmut-results.txt
+            mutation-mutmut-survived.txt
+            mutation-mutmut-no-tests.txt
+          if-no-files-found: warn
+
+  stryker:
+    name: StrykerJS (TypeScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install runtime workspace dependencies
+        run: npm ci -w runtime
+      - name: Run Stryker mutation testing
+        id: stryker
+        run: |
+          set -o pipefail
+          npx -w runtime stryker run 2>&1 | tee mutation-stryker.log
+      - name: Publish mutation score summary and enforce floors
+        if: always()
+        run: |
+          set -o pipefail
+          python3 scripts/check_mutation_floors.py --stryker-json runtime/reports/mutation/mutation.json --baseline scripts/mutation_floors.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-stryker-summary
+          path: |
+            mutation-stryker.log
+            runtime/reports/mutation/mutation.json
+          if-no-files-found: warn

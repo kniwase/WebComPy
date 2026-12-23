@@ -4,10 +4,7 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-def test_websocket_round_trip_and_connection_is_shared(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("WebSocket endpoint exists only in prod mode (asgi-mount)")
-
+def test_websocket_round_trip_and_connection_is_shared(page_on):
     page = page_on("/websocket")
     expect(page.locator("[data-testid='ws-page']")).to_be_visible()
 
@@ -24,10 +21,7 @@ def test_websocket_round_trip_and_connection_is_shared(page_on, serving_mode):
     expect(page.locator("[data-testid='message-b-item']")).to_have_text(["echo:hello"], timeout=30_000)
 
 
-def test_websocket_reconnects_after_server_initiated_close(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("WebSocket endpoint exists only in prod mode (asgi-mount)")
-
+def test_websocket_reconnects_after_server_initiated_close(page_on):
     page = page_on("/websocket")
     expect(page.locator("[data-testid='ws-page']")).to_be_visible()
 
@@ -42,10 +36,7 @@ def test_websocket_reconnects_after_server_initiated_close(page_on, serving_mode
     expect(page.locator("[data-testid='last-close-a']")).to_have_text("1011", timeout=30_000)
 
 
-def test_typed_websocket_strict_drift_frame_is_skipped(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("WebSocket endpoint exists only in prod mode (asgi-mount)")
-
+def test_typed_websocket_strict_drift_frame_is_skipped(page_on):
     page = page_on("/websocket")
     expect(page.locator("[data-testid='ws-page']")).to_be_visible()
     expect(page.locator("[data-testid='typed-state']")).to_have_text("OPEN", timeout=30_000)
@@ -64,10 +55,7 @@ def test_typed_websocket_strict_drift_frame_is_skipped(page_on, serving_mode):
     expect(page.locator("[data-testid='typed-error']")).to_have_text("", timeout=30_000)
 
 
-def test_typed_websocket_round_trip_and_malformed_frame_is_skipped(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("WebSocket endpoint exists only in prod mode (asgi-mount)")
-
+def test_typed_websocket_round_trip_and_malformed_frame_is_skipped(page_on):
     page = page_on("/websocket")
     expect(page.locator("[data-testid='ws-page']")).to_be_visible()
 

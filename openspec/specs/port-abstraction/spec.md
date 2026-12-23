@@ -6,573 +6,765 @@ Port ABCs provide a typed, injectable abstraction layer for browser and server r
 
 ## Requirements
 
-### Requirement: Port ABC definitions exist
-The system SHALL provide abstract base classes for DOM, host (window), FFI, fetch, cookie, and history operations in the `webcompy.ports` package. Each ABC SHALL declare abstract methods for its specific concern. `HistoryPort` SHALL extend `SignalBase[str]` to enable reactive path state.
+### Requirement: Port ABC definitions exist [REQ-PORT-001]
 
-#### Scenario: All ABCs are importable
+- **Boundary**: `contract`
+
+The system SHALL provide `DOMPort`, `HostPort`, `FFIPort`, `FetchPort`, `CookiePort`, and `HistoryPort` ABCs in the `webcompy.ports` package, plus each additional port ABC named in later requirements. Each ABC SHALL declare abstract methods for its concern; `HistoryPort` SHALL extend `SignalBase[str]` to hold reactive path state.
+
+#### Scenario: [Contract] Core ABCs are importable
+
 - **WHEN** a developer imports `webcompy.ports`
-- **THEN** all 6 port ABCs (DOMPort, HostPort, FFIPort, FetchPort, CookiePort, HistoryPort) and DOMNode are accessible
+- **THEN** `DOMPort`, `HostPort`, `FFIPort`, `FetchPort`, `CookiePort`, `HistoryPort`, and `DOMNode` SHALL be accessible
 
-#### Scenario: ABCs cannot be instantiated directly
-- **WHEN** a developer attempts to instantiate any port ABC directly
-- **THEN** Python raises TypeError due to abstract methods
+#### Scenario: [Contract] ABCs cannot be instantiated directly
 
-### Requirement: Browser port implementations exist
-The system SHALL provide browser implementations for all 6 ports using `pyscript.context` and `pyscript.ffi`. These SHALL be located in `webcompy.ports._browser`.
+- **WHEN** a developer attempts to instantiate any core port ABC directly
+- **THEN** `TypeError` SHALL be raised due to abstract methods
 
-#### Scenario: BrowserDOMPort creates real DOM elements
-- **WHEN** `BrowserDOMPort.create_element("div")` is called in a PyScript environment
-- **THEN** a raw browser `HTMLDivElement` is returned
-- **AND** `BrowserDOMPort.create_text_node("hello")` SHALL return a raw browser `Text` node
-- **AND** both SHALL satisfy the `DOMNode` Protocol structurally (no nominal inheritance required)
+### Requirement: Direct Pyodide browser port implementations satisfy core port ABCs [REQ-PORT-002]
 
-#### Scenario: BrowserFFIPort uses pyscript.ffi
+- **Boundary**: `contract`
+
+The system SHALL provide Direct Pyodide browser implementations for core ports in `"browser-main"`, with network ports also available in `"browser-worker"`. `BrowserDOMPort` SHALL return native nodes satisfying `DOMNode`, `BrowserFFIPort` SHALL use Pyodide FFI, and `BrowserHistoryPort` SHALL unregister its `popstate` listener and proxy on teardown.
+
+#### Scenario: [Contract] BrowserDOMPort creates real DOM elements
+
+- **WHEN** `BrowserDOMPort.create_element("div")` is called in `"browser-main"`
+- **THEN** a native browser `HTMLDivElement` SHALL be returned
+- **AND** `create_text_node("hello")` SHALL return a native browser `Text` node satisfying `DOMNode` structurally
+
+#### Scenario: [Contract] BrowserFFIPort uses Pyodide FFI
+
 - **WHEN** `BrowserFFIPort.create_proxy(some_func)` is called
-- **THEN** `pyscript.ffi.create_proxy(some_func)` is invoked
+- **THEN** the Pyodide FFI `create_proxy` function SHALL be invoked with `some_func`
 
-#### Scenario: BrowserHistoryPort reads from window.location
-- **WHEN** a `BrowserHistoryPort` is constructed in a PyScript environment with mode="history"
-- **THEN** its `value` property returns the current `window.location.pathname`
+#### Scenario: [Contract] BrowserHistoryPort reads from window.location
 
-### Requirement: Server port implementations shall provide equivalent behavior
-Server port implementations SHALL provide the same method signatures and return types as browser implementations. ServerDOMPort SHALL construct a virtual DOM tree via `VirtualDOMNode` instances instead of raising exceptions. `ServerDOMPort.create_element()` SHALL return a `VirtualDOMNode`. `ServerDOMPort.create_text_node()` SHALL return a virtual text node. `ServerDOMPort.query_selector()` SHALL resolve a documented CSS selector subset against the completed virtual document tree of its render context (returning the first depth-first match, or `None` when unmatched, unsupported syntax is supplied, or no document has been attached yet — see the virtual-dom capability for the resolution contract). `ServerDOMPort.get_element_by_id()` SHALL continue to return `None`. `ServerDOMPort.set_title()` SHALL be a no-op. `ServerDOMPort.schedule_macro_task()` SHALL execute the callback synchronously.
+- **WHEN** a `BrowserHistoryPort` is constructed in `"browser-main"` with `mode="history"`
+- **THEN** its `value` SHALL equal the normalized current `window.location` path and search string
 
-ServerDOMPort SHALL additionally provide `render_html(node: DOMNode) -> str` for serializing virtual trees to HTML strings.
+#### Scenario: [Contract] BrowserHistoryPort teardown removes its popstate listener
 
-`ServerCookiePort.set()` SHALL retain the full attribute set (`max_age`, `expires`, `path`, `domain`, `secure`, `httponly`, `samesite`) associated with each cookie write. Cookie writes performed during SSR SHALL be accumulated per render context and SHALL be emitted as `Set-Cookie` response headers on the HTML page response, preserving all attributes. In hash-mode serving, the HTML shell is pre-rendered once and cached; accumulated cookie writes SHALL NOT be emitted on hash-mode responses. During SSG (`webcompy generate`), cookie writes SHALL be silently ignored (a static artifact cannot carry response headers); this SHALL NOT be treated as an error. The read path (`get()`, request `Cookie` header parsing) SHALL remain unchanged.
+- **WHEN** a `BrowserHistoryPort` instance is finalized or torn down
+- **THEN** the window `popstate` listener SHALL be removed and its proxy SHALL be destroyed
 
-#### Scenario: ServerDOMPort creates elements for virtual tree
+### Requirement: Server port implementations shall provide equivalent behavior [REQ-PORT-003]
+
+- **Boundary**: `contract`
+
+Server ports SHALL match browser port signatures and return types. `ServerDOMPort` SHALL build `VirtualDOMNode` trees, resolve `query_selector` against its attached document, return `None` from `get_element_by_id`, and make `set_title` a no-op. The server host port SHALL execute macro-task callbacks synchronously.
+
+#### Scenario: [Contract] ServerDOMPort creates elements for virtual tree
+
 - **WHEN** `ServerDOMPort.create_element("div")` is called on the server
-- **THEN** a `VirtualDOMNode` SHALL be returned instead of raising an exception
-- **AND** the node SHALL have `nodeName == "DIV"` and `nodeType == 1`
+- **THEN** a `VirtualDOMNode` SHALL be returned with `nodeName == "DIV"` and `nodeType == 1`
 
-#### Scenario: ServerDOMPort serializes virtual tree to HTML
+#### Scenario: [Contract] ServerDOMPort serializes virtual tree to HTML
+
 - **WHEN** `ServerDOMPort.render_html(root)` is called on a virtual tree
-- **THEN** a valid HTML string SHALL be returned
-- **AND** void elements SHALL be self-closing and text SHALL be escaped
+- **THEN** an HTML string SHALL be returned with text escaped and void elements serialized without a closing tag
 
-#### Scenario: ServerDOMPort resolves selectors after document assembly
-- **WHEN** a render context's virtual document has been assembled and attached to the port
-- **AND** `query_selector("body")` is called
-- **THEN** the body node of that context's document SHALL be returned
+#### Scenario: [Contract] ServerDOMPort resolves selectors after document assembly
 
-#### Scenario: ServerFetchPort uses httpx
+- **WHEN** a render context virtual document has been assembled and attached to the port and `query_selector("body")` is called
+- **THEN** the body node of that document SHALL be returned, or `None` when no document is attached or nothing matches
+
+#### Scenario: [Contract] ServerDOMPort raises for unsupported selector syntax
+
+- **WHEN** `query_selector("div:hover")` is called on the server
+- **THEN** `ValueError` SHALL be raised for the unsupported pseudo-class syntax
+
+#### Scenario: [Contract] ServerFetchPort uses httpx
+
 - **WHEN** `ServerFetchPort.fetch("https://example.com/api")` is called
-- **THEN** an httpx request is sent and a `Response` object is returned
+- **THEN** an `httpx` request SHALL be sent and a `Response` object SHALL be returned
 
-#### Scenario: ServerHistoryPort stores path internally
-- **WHEN** a `ServerHistoryPort` is constructed with mode="history"
-- **THEN** the port's `value` property returns "/test"
+#### Scenario: [Contract] ServerHistoryPort stores path internally
 
-#### Scenario: ServerCookiePort ignores Set-Cookie attributes (current limitation)
-- **WHEN** `ServerCookiePort.set(name, value, max_age=3600, secure=True, samesite="Strict")` is called on the server
-- **THEN** the previous limitation documented by this scenario (attributes discarded) SHALL be considered retired
-- **AND** the full attribute set SHALL be retained and emitted via `Set-Cookie` response headers, as specified by the "ServerCookiePort propagates attributes via Set-Cookie during SSR" scenario
+- **WHEN** a `ServerHistoryPort` is constructed with `mode="history"` and `initial_path="/test"`
+- **THEN** the port `value` SHALL be `"/test"`
 
-#### Scenario: ServerCookiePort propagates attributes via Set-Cookie during SSR
-- **WHEN** `ServerCookiePort.set("session", "abc", max_age=3600, secure=True, samesite="Strict", httponly=True, path="/")` is called during SSR
-- **THEN** the HTML page response SHALL include a `Set-Cookie` header for `session=abc`
-- **AND** the header SHALL preserve `Max-Age=3600`, `Secure`, `SameSite=Strict`, `HttpOnly`, and `Path=/`
+#### Scenario: [Contract] Server host port macro tasks run synchronously
 
-#### Scenario: Multiple cookie writes produce multiple Set-Cookie headers
-- **WHEN** two different cookies are set during a single SSR request
-- **THEN** the HTML page response SHALL include one `Set-Cookie` header per cookie write
-- **AND** cookie writes from concurrent render contexts SHALL NOT leak into each other's responses
+- **WHEN** `schedule_macro_task(callback)` is called on the server host port
+- **THEN** `callback` SHALL have run before `schedule_macro_task` returns
 
-#### Scenario: Cookie writes during SSG are ignored
-- **WHEN** `ServerCookiePort.set(...)` is called while `webcompy generate` renders a page
-- **THEN** no error SHALL be raised
-- **AND** the generated static HTML SHALL be unaffected
+### Requirement: ServerCookiePort shall emit Set-Cookie headers during SSR [REQ-PORT-004]
 
-#### Scenario: Cookie writes are not emitted in hash mode
+- **Boundary**: `contract`
+
+`ServerCookiePort.set()` SHALL retain `max_age`, `expires`, `path`, `domain`, `secure`, `httponly`, and `samesite` for each write, accumulated per render context and emitted as `Set-Cookie` headers on the SSR HTML response. SSG writes SHALL be ignored with no error, and hash-mode cached shells SHALL NOT emit accumulated writes.
+
+#### Scenario: [Contract] Cookie attributes are retained on the server
+
+- **WHEN** `ServerCookiePort.set("session", "abc", max_age=3600, secure=True, samesite="Strict")` is called
+- **THEN** the full attribute set SHALL be retained for `Set-Cookie` emission instead of being discarded
+
+#### Scenario: [Contract] ServerCookiePort propagates attributes via Set-Cookie during SSR
+
+- **WHEN** `set("session", "abc", max_age=3600, secure=True, samesite="Strict", httponly=True, path="/")` is called during SSR
+- **THEN** the HTML page response SHALL include `Set-Cookie: session=abc` preserving `Max-Age=3600`, `Secure`, `SameSite=Strict`, `HttpOnly`, and `Path=/`
+
+#### Scenario: [Contract] Multiple cookie writes produce multiple Set-Cookie headers
+
+- **WHEN** two different cookies are set during one SSR request
+- **THEN** the response SHALL include one `Set-Cookie` header per write, with no writes leaking between concurrent render contexts
+
+#### Scenario: [Contract] Cookie writes during SSG are ignored
+
+- **WHEN** `ServerCookiePort.set(...)` is called while static generation renders a page
+- **THEN** no error SHALL be raised and the generated static HTML SHALL be unaffected
+
+#### Scenario: [Contract] Cookie writes are not emitted in hash mode
+
 - **WHEN** `ServerCookiePort.set(...)` is called during the hash-mode pre-render
 - **THEN** the cached shell response SHALL NOT include a `Set-Cookie` header
 
-#### Scenario: ServerCookiePort.delete() emits an expiring Set-Cookie during SSR
+#### Scenario: [Contract] ServerCookiePort.delete emits an expiring Set-Cookie during SSR
+
 - **WHEN** `ServerCookiePort.delete("session", path="/")` is called during SSR
-- **THEN** the HTML page response SHALL include a `Set-Cookie` header for `session` with `Max-Age=0`
-- **AND** the cookie SHALL be removed from the port's read path (`get()` returns `None`)
+- **THEN** the response SHALL include a `Set-Cookie` header for `session` with `Max-Age=0` and `get()` SHALL return `None`
 
-### Requirement: CookiePort.set() shall support expires and domain attributes
-`CookiePort.set()` SHALL accept keyword-only `expires: datetime | None = None` and `domain: str | None = None` parameters in addition to the existing attributes. Calls omitting them SHALL behave exactly as before this change. `BrowserCookiePort.set()` SHALL apply `expires` (formatted as a UTC date string) and `domain` to `document.cookie` alongside the existing attributes. `ServerCookiePort.set()` SHALL retain both for `Set-Cookie` emission.
+### Requirement: CookiePort.set() shall support expires and domain attributes [REQ-PORT-005]
 
-#### Scenario: Backward compatibility for existing call sites
+- **Boundary**: `contract`
+
+`CookiePort.set()` SHALL accept keyword-only `expires: datetime | None = None` and `domain: str | None = None`; omitting both SHALL preserve prior behavior. `BrowserCookiePort` SHALL serialize `expires` as a UTC date string, and `ServerCookiePort` SHALL retain both for `Set-Cookie` emission.
+
+#### Scenario: [Contract] Backward compatibility for existing call sites
+
 - **WHEN** `CookiePort.set(name, value, max_age=3600)` is called without `expires` or `domain`
-- **THEN** behavior SHALL be identical to before this change
+- **THEN** behavior SHALL be identical to calls without those parameters
 
-#### Scenario: Browser port applies expires and domain
+#### Scenario: [Contract] Browser port applies expires and domain
+
 - **WHEN** `BrowserCookiePort.set("session", "abc", expires=dt, domain="example.com")` is called in the browser
-- **THEN** the `document.cookie` write SHALL include the `expires` attribute as a UTC date string and `domain=example.com`
+- **THEN** the `document.cookie` write SHALL include `expires` as a UTC date string and `domain=example.com`
 
-#### Scenario: Set-Cookie preserves Expires and Domain during SSR
+#### Scenario: [Contract] Set-Cookie preserves Expires and Domain during SSR
+
 - **WHEN** `ServerCookiePort.set("session", "abc", expires=dt, domain="example.com")` is called during SSR
-- **THEN** the HTML page response's `Set-Cookie` header SHALL preserve the `Expires` and `Domain` attributes
+- **THEN** the `Set-Cookie` header SHALL preserve the `Expires` and `Domain` attributes
 
-### Requirement: DI keys are defined
-The system SHALL define DI injection keys in `webcompy.ports._keys` for all 6 ports.
+### Requirement: DI keys are defined [REQ-PORT-006]
 
-#### Scenario: Keys are importable and unique
-- **WHEN** all 6 port keys are imported from `webcompy.ports._keys`
-- **THEN** each key is a distinct `InjectKey` instance usable with `inject()` and `provide()`
+- **Boundary**: `api`
 
-### Requirement: DOMNode Protocol methods are available
-The `DOMNode` Protocol SHALL expose tree manipulation (`appendChild`, `removeChild`, `insertBefore`, `replaceChild`, `remove`), attribute methods (`setAttribute`, `getAttribute`, `removeAttribute`, `hasAttribute`, `getAttributeNames`), event methods (`addEventListener`, `removeEventListener`), content properties (`textContent`, `childNodes` (returns `DOMNodeList`), `parentNode`, `nodeName`, `nodeType`), and WebComPy markers (`__webcompy_node__`, `__webcompy_prerendered_node__`). Any object — raw JS node or `VirtualDOMNode` — that structurally satisfies these members SHALL be accepted as a `DOMNode`.
+The system SHALL define a distinct `InjectKey` for each port ABC and for the fetch middleware registry, exported from `webcompy.ports` for use with `provide()` and `inject()` in browser and server contexts.
 
-#### Scenario: Raw JS nodes satisfy DOMNode Protocol
+#### Scenario: [API] Keys are importable and unique
+
+- **WHEN** the core port keys are imported from `webcompy.ports`
+- **THEN** each key SHALL be a distinct `InjectKey` instance usable with `inject()` and `provide()`
+
+### Requirement: DOMNode Protocol methods are available [REQ-PORT-007]
+
+- **Boundary**: `contract`
+
+The `DOMNode` protocol SHALL structurally expose tree manipulation, attribute accessors, event listener registration, `dispatchEvent`, content properties (`textContent`, `childNodes`, `parentNode`, `nodeName`, `nodeType`), and the `__webcompy_node__` and `__webcompy_prerendered_node__` markers.
+
+#### Scenario: [Contract] Raw JS nodes satisfy DOMNode Protocol
+
 - **WHEN** a raw `document.createElement("div")` value is returned from `BrowserDOMPort.create_element()`
-- **THEN** it SHALL satisfy the `DOMNode` Protocol structurally
-- **AND** the elements layer SHALL operate on it without `cast` wrappers
+- **THEN** it SHALL satisfy `DOMNode` structurally, including `appendChild`, `setAttribute`, and `addEventListener`, with no nominal inheritance required
 
-#### Scenario: DOMNodeList provides length and indexing
-- **WHEN** code accesses `node.childNodes` on a DOMNode
-- **THEN** it SHALL return a `DOMNodeList` instance
-- **AND** `DOMNodeList` SHALL support `.length` (int) and `[index]` access returning `DOMNode`
+#### Scenario: [Contract] DOMNodeList provides length and indexing
 
-### Requirement: Port responsibilities are scoped by browser API surface
-Ports SHALL be organized around distinct browser API surfaces rather than arbitrary groupings. `DOMPort` SHALL handle document-level operations (`document.createElement`, `document.querySelector`, `document.title`, `document.addEventListener`). `HostPort` SHALL handle general window-level operations (JS global object access via `getattr(window, name, None)`, `window.setTimeout` for macro-task scheduling, `window.addEventListener`/`window.removeEventListener` for window event listeners). Additional port ABCs SHALL be introduced when a new category of browser API surface is identified, following MDN's classification of browser features. This ensures each port has a clear, narrow responsibility and prevents ports from becoming monolithic catch-all abstractions.
+- **WHEN** code accesses `node.childNodes` on a `DOMNode`
+- **THEN** a `DOMNodeList` SHALL be returned supporting `.length` as `int` and `[index]` access returning `DOMNode`
 
-Existing ports already demonstrate this principle:
-- `CookiePort` is an independent port for `document.cookie`, separate from `DOMPort`'s broader document operations.
-- `HistoryPort` is an independent port for `window.location` and `window.history`, separate from `HostPort`'s general window operations.
-- `FetchPort` is an independent port for the global `fetch()` API, which belongs to neither document nor window.
-- `FFIPort` is an independent port for the PyScript/Emscripten Python-to-JS bridge — not a web platform API at all, but its own distinct concern.
+### Requirement: Port responsibilities are scoped by browser API surface [REQ-PORT-008]
 
-#### Scenario: Document operations belong to DOMPort
-- **WHEN** a framework operation interacts with `document` (element creation, selector queries, title, document event listeners)
+- **Boundary**: `contract`
+
+Ports SHALL be scoped to one browser API surface: `DOMPort` to `document` operations, `HostPort` to general `window` operations, and each distinct sub-API or non-`document`/non-`window` surface to its own port. An existing port SHALL NOT absorb a surface outside its scope.
+
+#### Scenario: [Contract] Document operations belong to DOMPort
+
+- **WHEN** a framework operation interacts with `document` for element creation, selector queries, title, or document listeners
 - **THEN** it SHALL use `DOMPort`
 
-#### Scenario: Window operations belong to HostPort
-- **WHEN** a framework operation interacts with `window` (JS globals, `setTimeout`)
+#### Scenario: [Contract] Window operations belong to HostPort
+
+- **WHEN** a framework operation interacts with `window` for JS globals or `setTimeout`
 - **THEN** it SHALL use `HostPort`
 
-#### Scenario: Specific document or window sub-APIs get their own ports
-- **WHEN** a browser API surface under `document` or `window` has sufficient scope to warrant independent abstraction (e.g., `document.cookie` → `CookiePort`, `window.location` + `window.history` → `HistoryPort`)
-- **THEN** a dedicated port SHALL be introduced for that sub-API
-- **AND** the general port (`DOMPort` or `HostPort`) SHALL NOT absorb it
+#### Scenario: [Contract] Specific document or window sub-APIs get their own ports
 
-#### Scenario: APIs outside document/window get their own ports
-- **WHEN** a browser API surface does not belong to `document` or `window` (e.g., `fetch()` → `FetchPort`, `navigator` in the future)
-- **THEN** a dedicated port SHALL be introduced for that API surface
+- **WHEN** a sub-API has sufficient scope to warrant independent abstraction, such as `document.cookie` or `window.location` with `window.history`
+- **THEN** a dedicated port SHALL be introduced and the general port SHALL NOT absorb it
 
-#### Scenario: Non-web-platform concerns get their own ports
-- **WHEN** a concern is not a web platform API but a runtime bridge or tooling abstraction (e.g., PyScript/Emscripten FFI → `FFIPort`)
+#### Scenario: [Contract] APIs outside document/window get their own ports
+
+- **WHEN** a browser API surface belongs to neither `document` nor `window`, such as `fetch()`
+- **THEN** a dedicated port SHALL be introduced for that surface
+
+#### Scenario: [Contract] Non-web-platform concerns get their own ports
+
+- **WHEN** a concern is a runtime bridge rather than a web platform API, such as the Python-to-JavaScript FFI bridge
 - **THEN** it MAY have its own dedicated port
 
-#### Scenario: Scope creep is rejected
-- **WHEN** a need arises for a browser API surface that does not fit an existing port's scope
-- **THEN** a new port SHALL be introduced rather than extending an existing port
-- **AND** the existing port ABCs SHALL NOT be extended with methods outside their scope
+#### Scenario: [Contract] Scope creep is rejected
 
-### Requirement: DOMPort shall provide an event factory method
-`DOMPort.create_event(event_type: str, *, bubbles: bool = False, cancelable: bool = False) -> DOMEvent` SHALL create a DOM event object satisfying the `DOMEvent` Protocol. `BrowserDOMPort.create_event()` SHALL create a native JavaScript `Event` (via `new Event(type, {bubbles, cancelable})` or equivalent). `ServerDOMPort.create_event()` SHALL return a `VirtualDOMEvent` with the given type, bubbles, and cancelable settings.
+- **WHEN** a need arises for a surface that does not fit an existing port scope
+- **THEN** a new port SHALL be introduced rather than extending an existing port ABC outside its scope
 
-#### Scenario: BrowserDOMPort creates a native JS event
+### Requirement: DOMPort shall provide an event factory method [REQ-PORT-009]
+
+- **Boundary**: `contract`
+
+`DOMPort.create_event(event_type, *, bubbles=False, cancelable=False)` SHALL return a `DOMEvent`. The browser port SHALL return a native JavaScript `Event` with the requested type and flags; the server port SHALL return a `VirtualDOMEvent` with the same type, `bubbles`, and `cancelable` values.
+
+#### Scenario: [Contract] BrowserDOMPort creates a native JS event
+
 - **WHEN** `BrowserDOMPort.create_event("click", bubbles=True, cancelable=True)` is called in the browser
-- **THEN** a native JS `Event` object SHALL be returned
-- **AND** `event.type` SHALL be `"click"`
-- **AND** `event.bubbles` SHALL be `True`
-- **AND** `event.cancelable` SHALL be `True`
+- **THEN** a native JS `Event` SHALL be returned with `type == "click"`, `bubbles is True`, and `cancelable is True`
 
-#### Scenario: ServerDOMPort creates a VirtualDOMEvent
+#### Scenario: [Contract] ServerDOMPort creates a VirtualDOMEvent
+
 - **WHEN** `ServerDOMPort.create_event("change", bubbles=False, cancelable=False)` is called on the server
-- **THEN** a `VirtualDOMEvent` with `type == "change"` SHALL be returned
-- **AND** `event.bubbles` SHALL be `False`
-- **AND** `event.cancelable` SHALL be `False`
+- **THEN** a `VirtualDOMEvent` SHALL be returned with `type == "change"`, `bubbles is False`, and `cancelable is False`
 
-### Requirement: DOMPort shall provide a comment-node factory method
+### Requirement: DOMPort shall provide a comment-node factory method [REQ-PORT-010]
 
-`DOMPort.create_comment(data: str) -> DOMNode` SHALL create a comment node carrying the given data, as part of `DOMPort`'s document-level node-creation concern. `BrowserDOMPort.create_comment()` SHALL return a raw browser `Comment` node created via `document.createComment`. `ServerDOMPort.create_comment()` SHALL return a virtual comment node. Testing fakes SHALL provide the same signature and return a node satisfying the `DOMNode` Protocol with comment-node properties.
+- **Boundary**: `contract`
 
-#### Scenario: BrowserDOMPort creates a native comment node
-- **WHEN** `BrowserDOMPort.create_comment("webcompy-teleport-anchor")` is called in a PyScript environment
-- **THEN** a raw browser `Comment` node SHALL be returned
-- **AND** the node's data SHALL be `"webcompy-teleport-anchor"`
-- **AND** the node SHALL satisfy the `DOMNode` Protocol structurally
+`DOMPort.create_comment(data)` SHALL return a comment node carrying `data`. The browser port SHALL return a native `Comment` node; the server and testing-fake ports SHALL return nodes with `nodeName == "#comment"`, `nodeType == 8`, and the data readable via `textContent`.
 
-#### Scenario: ServerDOMPort creates a virtual comment node
+#### Scenario: [Contract] BrowserDOMPort creates a native comment node
+
+- **WHEN** `BrowserDOMPort.create_comment("webcompy-teleport-anchor")` is called in `"browser-main"`
+- **THEN** a native `Comment` node SHALL be returned with that data, satisfying `DOMNode` structurally
+
+#### Scenario: [Contract] ServerDOMPort creates a virtual comment node
+
 - **WHEN** `ServerDOMPort.create_comment("webcompy-teleport-anchor")` is called on the server
-- **THEN** a `VirtualDOMNode` with `nodeName == "#comment"` and `nodeType == 8` SHALL be returned
+- **THEN** a `VirtualDOMNode` SHALL be returned with `nodeName == "#comment"` and `nodeType == 8`
 
-#### Scenario: Testing fakes provide comment-node parity
+#### Scenario: [Contract] Testing fakes provide comment-node parity
+
 - **WHEN** `create_comment(data)` is called on a testing fake DOM port
-- **THEN** a node satisfying the `DOMNode` Protocol SHALL be returned
-- **AND** the node SHALL report `nodeName == "#comment"` and its data SHALL be readable via `textContent`
+- **THEN** a `DOMNode` SHALL be returned reporting `nodeName == "#comment"` with data readable via `textContent`
 
-### Requirement: DOMNode Protocol shall include dispatchEvent
-`DOMNode.dispatchEvent(event: DOMEvent) -> bool` SHALL be added to the `DOMNode` Protocol. In the browser, `BrowserDOMNode.dispatchEvent()` SHALL delegate to the native JS `node.dispatchEvent()`. On the server, `VirtualDOMNode.dispatchEvent()` SHALL execute at-target and bubbling phase handler invocation per standard DOM event semantics.
+### Requirement: DOMNode Protocol shall include dispatchEvent [REQ-PORT-011]
 
-#### Scenario: dispatchEvent is callable on any DOMNode via Protocol
-- **WHEN** code calls `node.dispatchEvent(event)` through the `DOMNode` Protocol
-- **THEN** the operation SHALL work on both `BrowserDOMNode` (delegates to native JS) and `VirtualDOMNode` (synchronous Python handler invocation)
+- **Boundary**: `contract`
 
-### Requirement: DOMEvent Protocol shall live in ports/_dom.py
-The `DOMEvent` Protocol SHALL be moved from `packages/webcompy/src/webcompy/elements/_dom_objs.py` to `packages/webcompy/src/webcompy/ports/_dom.py`. `packages/webcompy/src/webcompy/elements/_dom_objs.py` SHALL re-export it for backwards compatibility. The Protocol SHALL define `type`, `bubbles`, `cancelable`, `target`, `currentTarget`, `defaultPrevented`, `eventPhase`, `timeStamp`, `preventDefault()`, and `stopPropagation()`.
+`DOMNode.dispatchEvent(event)` SHALL return `bool`. On a native browser node it SHALL delegate to the native `dispatchEvent`; on `VirtualDOMNode` it SHALL invoke at-target handlers synchronously and bubble to ancestors unless propagation is stopped.
 
-#### Scenario: DOMEvent is importable from ports._dom
-- **WHEN** `from webcompy.ports._dom import DOMEvent` is executed
-- **THEN** the `DOMEvent` Protocol SHALL be available
-- **AND** `webcompy.elements._dom_objs.DOMEvent` SHALL re-export the same Protocol
+#### Scenario: [Contract] dispatchEvent is callable on any DOMNode via Protocol
 
-### Requirement: AsyncSchedulerPort shall be a port ABC in the port hierarchy
+- **WHEN** code calls `node.dispatchEvent(event)` through the `DOMNode` protocol
+- **THEN** a native browser node SHALL delegate to native dispatch and a `VirtualDOMNode` SHALL run handlers synchronously, returning `False` only after `preventDefault()`
 
-`AsyncSchedulerPort` SHALL be an abstract base class in `packages/webcompy/src/webcompy/ports/_async_scheduler.py`, following the same pattern as `DOMPort`, `FetchPort`, `HostPort`, and other existing ports. It SHALL define `schedule(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]` and `await_pending(self) -> Awaitable[None]` as abstract methods.
+### Requirement: DOMEvent Protocol defines the cross-environment event interface [REQ-PORT-012]
 
-#### Scenario: AsyncSchedulerPort ABC definition
+- **Boundary**: `api`
+
+`DOMEvent` SHALL be exported from `webcompy.elements` (and NOT from `webcompy.ports`), exposing `type`, `bubbles`, `cancelable`, `target`, `currentTarget`, `defaultPrevented`, `eventPhase`, and `timeStamp`, plus `preventDefault()` and `stopPropagation()`.
+
+#### Scenario: [API] DOMEvent is exported from elements and excluded from ports top level
+
+- **WHEN** `DOMEvent` is imported from `webcompy.elements` and attempted from `webcompy.ports`
+- **THEN** `from webcompy.elements import DOMEvent` SHALL succeed with the protocol attributes and methods
+- **AND** `from webcompy.ports import DOMEvent` SHALL raise `ImportError`
+
+### Requirement: AsyncSchedulerPort shall be a port ABC in the port hierarchy [REQ-PORT-013]
+
+- **Boundary**: `contract`
+
+`AsyncSchedulerPort` SHALL be an ABC in `webcompy.ports` defining `schedule(coro, *, render=False)` returning `asyncio.Task` and `await_pending(*, only_render=False)` as abstract methods, following the pattern of the other port ABCs.
+
+#### Scenario: [Contract] AsyncSchedulerPort ABC definition
+
 - **WHEN** the port hierarchy is inspected
-- **THEN** `AsyncSchedulerPort` SHALL be present as an ABC in the `webcompy.ports` package
-- **AND** it SHALL define `schedule` and `await_pending` as abstract methods
+- **THEN** `AsyncSchedulerPort` SHALL be present in `webcompy.ports` with `schedule` and `await_pending` as abstract methods
 
-### Requirement: BrowserAsyncSchedulerPort and ServerAsyncSchedulerPort shall implement AsyncSchedulerPort
+### Requirement: BrowserAsyncSchedulerPort and ServerAsyncSchedulerPort shall implement AsyncSchedulerPort [REQ-PORT-014]
 
-`BrowserAsyncSchedulerPort` SHALL be defined in `packages/webcompy/src/webcompy/ports/_browser/_async_scheduler.py` and SHALL only be instantiable when `ENVIRONMENT == "pyscript"`. `ServerAsyncSchedulerPort` SHALL be defined in `packages/webcompy-server/src/webcompy_server/ports/_async_scheduler.py` and SHALL only be used in server environments.
+- **Boundary**: `contract`
 
-#### Scenario: Browser port instantiation
-- **WHEN** `BrowserAsyncSchedulerPort()` is constructed in the pyscript environment
+`BrowserAsyncSchedulerPort` SHALL construct only when `ENVIRONMENT` is `"browser-main"` and SHALL raise `WebComPyException` in any other environment. `ServerAsyncSchedulerPort` SHALL implement `AsyncSchedulerPort` for server environments.
+
+#### Scenario: [Contract] Browser port instantiation
+
+- **WHEN** `BrowserAsyncSchedulerPort()` is constructed with `ENVIRONMENT == "browser-main"`
 - **THEN** the instance SHALL be created successfully
 
-#### Scenario: Browser port instantiation outside browser
-- **WHEN** `BrowserAsyncSchedulerPort()` is constructed in a non-pyscript environment
-- **THEN** a `WebComPyException` SHALL be raised
+#### Scenario: [Contract] Browser port instantiation outside browser
 
-### Requirement: MarkdownPort ABC shall exist
+- **WHEN** `BrowserAsyncSchedulerPort()` is constructed when `ENVIRONMENT` is not `"browser-main"`
+- **THEN** `WebComPyException` SHALL be raised
 
-The system SHALL provide a `MarkdownPort` abstract base class in `webcompy.ports` with a single abstract method `render(source: str) -> str` that converts Markdown text to HTML.
+### Requirement: MarkdownPort ABC shall exist [REQ-PORT-015]
 
-#### Scenario: MarkdownPort is importable
+- **Boundary**: `contract`
+
+`MarkdownPort` SHALL be an ABC in `webcompy.ports` with abstract `render(source: str) -> str`. Browser and server render contexts SHALL provide a default `MarkdownPort` under `MARKDOWN_PORT_KEY`, replaceable through `provide()`.
+
+#### Scenario: [Contract] MarkdownPort is importable
+
 - **WHEN** a developer imports `webcompy.ports`
 - **THEN** `MarkdownPort` SHALL be accessible
 
-#### Scenario: MarkdownPort cannot be instantiated directly
+#### Scenario: [Contract] MarkdownPort cannot be instantiated directly
+
 - **WHEN** a developer attempts to instantiate `MarkdownPort` directly
-- **THEN** Python SHALL raise `TypeError` due to abstract method `render`
+- **THEN** `TypeError` SHALL be raised due to abstract method `render`
 
-#### Scenario: BrowserRenderContext provides default MarkdownPort
-- **WHEN** a `BrowserRenderContext` is created
-- **THEN** `MARKDOWN_PORT_KEY` SHALL be provided with a `DefaultMarkdownParser` instance
+#### Scenario: [Contract] BrowserRenderContext provides default MarkdownPort
 
-#### Scenario: ServerRenderContext provides default MarkdownPort
-- **WHEN** a `ServerRenderContext` is created
-- **THEN** `MARKDOWN_PORT_KEY` SHALL be provided with a `DefaultMarkdownParser` instance
+- **WHEN** a browser render context is created and `MARKDOWN_PORT_KEY` is injected
+- **THEN** a `DefaultMarkdownParser` instance SHALL be returned
 
-#### Scenario: Custom parser injection
-- **WHEN** a user calls `app.provide(MARKDOWN_PORT_KEY, CustomParser())`
-- **THEN** `inject(MARKDOWN_PORT_KEY)` SHALL return the custom parser instance
+#### Scenario: [Contract] ServerRenderContext provides default MarkdownPort
 
-### Requirement: HistoryPort shall expose a navigation-classification hook
+- **WHEN** a server render context is created and `MARKDOWN_PORT_KEY` is injected
+- **THEN** a `DefaultMarkdownParser` instance SHALL be returned
 
-`HistoryPort` SHALL provide `set_scroll_manager(manager | None)` accepting an object with `on_push(from_path, to_path)` and `on_pop(from_path, to_path)` methods (default `None`). `HistoryPort.navigate()` SHALL invoke `on_push` exactly once per effective navigation (after the value change; same-value early-return navigations SHALL NOT invoke it). `BrowserHistoryPort`'s popstate handling SHALL invoke `on_pop` exactly once per popstate-driven navigation, on both the default dispatch path and the `set_navigation_callback` override path. When no manager is registered, behavior SHALL be identical to before.
+#### Scenario: [Contract] Custom parser injection
 
-#### Scenario: Push classification
-- **WHEN** a scroll manager is registered and `navigate("/b")` changes the path from `/a`
+- **WHEN** a user calls `app.provide(MARKDOWN_PORT_KEY, CustomParser())` and injects `MARKDOWN_PORT_KEY`
+- **THEN** the custom parser instance SHALL be returned
+
+### Requirement: HistoryPort shall expose a navigation-classification hook [REQ-PORT-016]
+
+- **Boundary**: `contract`
+
+`HistoryPort.set_scroll_manager(manager)` SHALL accept `None` or an object with `on_push(from_path, to_path)` and `on_pop(from_path, to_path)`. An effective `navigate()` SHALL call `on_push` exactly once after the value change, and popstate handling SHALL call `on_pop` exactly once per popstate navigation on both dispatch paths.
+
+#### Scenario: [Contract] Push classification
+
+- **WHEN** a scroll manager is registered and `navigate("/b")` changes the path from `"/a"`
 - **THEN** `on_push("/a", "/b")` SHALL be called exactly once
 
-#### Scenario: Pop classification
-- **WHEN** a scroll manager is registered and a popstate event moves the path from `/b` to `/a`
+#### Scenario: [Contract] Pop classification
+
+- **WHEN** a scroll manager is registered and a popstate event moves the path from `"/b"` to `"/a"`
 - **THEN** `on_pop("/b", "/a")` SHALL be called exactly once
 
-#### Scenario: Same-value navigation does not notify
+#### Scenario: [Contract] Same-value navigation does not notify
+
 - **WHEN** `navigate()` is called with the current path and identical state
 - **THEN** neither `on_push` nor `on_pop` SHALL be called
 
-#### Scenario: No manager registered
+#### Scenario: [Contract] No manager registered
+
 - **WHEN** navigations occur with no manager registered
-- **THEN** `HistoryPort` behavior SHALL be unchanged from before this capability existed
+- **THEN** `HistoryPort` behavior SHALL be unchanged
 
-### Requirement: HistoryPort shall own browser URL updates
+### Requirement: HistoryPort shall own browser URL updates [REQ-PORT-017]
 
-`HistoryPort` SHALL provide `push_url(path, state)` and `replace_url(path, state)` methods. The base implementations SHALL be no-ops (server environments perform no URL manipulation). `BrowserHistoryPort` SHALL implement them via `window.history.pushState` / `replaceState`, building the browser-visible URL from the app-internal path by applying the router mode (`#` prefix in hash mode) and the app `base_url` prefix in history mode; to support this, `BrowserHistoryPort` SHALL accept an optional `base_url` constructor parameter. Non-JSON-serializable `state` SHALL be passed as `None` to the browser with a logged warning. Testing fakes SHOULD record invocations for assertions.
+- **Boundary**: `contract`
 
-#### Scenario: History-mode URL building
-- **GIVEN** a `BrowserHistoryPort` in history mode with `base_url="/myapp"`
-- **WHEN** `push_url("/about", None)` is called
+`HistoryPort.push_url(path, state)` and `replace_url(path, state)` SHALL be no-ops in the base class. `BrowserHistoryPort` SHALL implement them via `history.pushState` and `history.replaceState`, applying the `#` prefix in hash mode and the `base_url` prefix in history mode, passing non-JSON-serializable `state` as `None` with a logged warning.
+
+#### Scenario: [Contract] History-mode URL building
+
+- **WHEN** a `BrowserHistoryPort` in history mode with `base_url="/myapp"` receives `push_url("/about", None)`
 - **THEN** the browser history SHALL receive the URL `/myapp/about/`
 
-#### Scenario: Hash-mode URL building
-- **GIVEN** a `BrowserHistoryPort` in hash mode
-- **WHEN** `push_url("/about", None)` is called
+#### Scenario: [Contract] Hash-mode URL building
+
+- **WHEN** a `BrowserHistoryPort` in hash mode receives `push_url("/about", None)`
 - **THEN** the browser history SHALL receive the URL `#/about/`
 
-#### Scenario: Server no-op
-- **WHEN** `push_url` is called on a server history port during SSR/SSG
+#### Scenario: [Contract] Server no-op
+
+- **WHEN** `push_url` is called on a server history port during SSR or SSG
 - **THEN** no browser API SHALL be accessed and no error SHALL occur
 
-#### Scenario: Redirect uses replace
+#### Scenario: [Contract] Redirect uses replace
+
 - **WHEN** the navigation pipeline commits a redirect
 - **THEN** `replace_url` SHALL be called instead of `push_url`
 
-### Requirement: CustomElementPort ABC shall exist in the port hierarchy
+#### Scenario: [Contract] Testing fakes record URL updates
 
-The framework SHALL provide a `CustomElementPort` abstract base class in `webcompy.ports` for custom-element registry and per-node binding operations. It SHALL define methods for ensuring a custom element is defined and for binding a DOM node to lifecycle and attribute callbacks. The port SHALL NOT import `Component`; component-specific callbacks SHALL be supplied as callables when binding.
+- **WHEN** `push_url` and `replace_url` are called on a testing fake history port
+- **THEN** both invocations SHALL be recorded for assertions
 
-#### Scenario: CustomElementPort is importable
+### Requirement: CustomElementPort ABC shall exist in the port hierarchy [REQ-PORT-018]
+
+- **Boundary**: `contract`
+
+`CustomElementPort` SHALL be an ABC in `webcompy.ports` defining `ensure_defined`, `bind`, and `is_document_connected` for custom-element registration and per-node binding. It SHALL NOT import any component class; lifecycle and attribute callbacks SHALL be supplied as callables at bind time.
+
+#### Scenario: [Contract] CustomElementPort is importable
+
 - **WHEN** a developer imports `webcompy.ports`
 - **THEN** `CustomElementPort` SHALL be accessible
 
-#### Scenario: CustomElementPort cannot be instantiated directly
-- **WHEN** a developer attempts to instantiate `CustomElementPort` directly
-- **THEN** Python SHALL raise `TypeError` due to abstract methods
+#### Scenario: [Contract] CustomElementPort cannot be instantiated directly
 
-#### Scenario: Browser implementation creates native custom elements
+- **WHEN** a developer attempts to instantiate `CustomElementPort` directly
+- **THEN** `TypeError` SHALL be raised due to abstract methods
+
+#### Scenario: [Contract] Browser implementation creates native custom elements
+
 - **WHEN** the browser `CustomElementPort` ensures a named element is defined
-- **THEN** it SHALL register an `HTMLElement` subclass through `customElements.define` (or reuse a compatible existing definition)
+- **THEN** it SHALL register an `HTMLElement` subclass through `customElements.define` or a host registration function, or reuse a compatible definition
 - **AND** binding a node SHALL forward lifecycle and observed-attribute reactions to the supplied callbacks
 
-#### Scenario: Port does not depend on the component module
+#### Scenario: [Contract] Port does not depend on the component module
+
 - **WHEN** the custom-element port module is imported
-- **THEN** it SHALL not import `webcompy.components._component` or any component class
+- **THEN** it SHALL NOT import any component class
 
-### Requirement: CustomElementPort shall expose registry conflict behavior
+### Requirement: CustomElementPort shall expose registry conflict behavior [REQ-PORT-019]
 
-When a custom element name is already defined, the browser `CustomElementPort` SHALL reuse the existing definition only when its WebComPy marker and observed-attribute metadata match. A non-WebComPy definition or an incompatible WebComPy definition SHALL raise `WebComPyComponentException` and SHALL not be replaced.
+- **Boundary**: `contract`
 
-#### Scenario: Reusing a compatible definition
-- **WHEN** two WebComPy definitions request the same custom element name with matching metadata
-- **THEN** the second request SHALL reuse the existing browser definition
-- **AND** no `customElements.define` call SHALL be issued for the duplicate
+When a custom-element name is already defined, the browser `CustomElementPort` SHALL reuse the existing definition only when its stored definition key matches the requested definition key. A foreign or incompatible definition SHALL raise `WebComPyComponentException` and SHALL NOT be replaced.
 
-#### Scenario: Rejecting an incompatible definition
-- **WHEN** a custom element name is already defined by another library or with different observed attributes
-- **THEN** `WebComPyComponentException` SHALL be raised
-- **AND** the existing browser definition SHALL remain unchanged
+#### Scenario: [Contract] Reusing a compatible definition
 
-### Requirement: EventSourcePort ABC shall exist in the port hierarchy
+- **WHEN** two requests define the same custom element name with the same definition key
+- **THEN** the existing browser definition SHALL be reused without registering a second definition
 
-The framework SHALL provide an `EventSourcePort` abstract base class in `webcompy.ports` for the Server-Sent Events browser API surface. It SHALL define a method for opening an SSE connection to a URL for a set of named event types, delivering received events and connection-lifecycle transitions to caller-supplied callbacks, and returning a cleanup function that closes the connection. The port SHALL be callback-based and SHALL NOT import `Component` or any component module; all knowledge of subscribers SHALL be supplied as callables at open time.
+#### Scenario: [Contract] Rejecting an incompatible definition
 
-#### Scenario: EventSourcePort is importable
+- **WHEN** a custom element name is already defined by another library or with a different definition key
+- **THEN** `WebComPyComponentException` SHALL be raised and the existing definition SHALL remain unchanged
+
+### Requirement: EventSourcePort ABC shall exist in the port hierarchy [REQ-PORT-020]
+
+- **Boundary**: `contract`
+
+`EventSourcePort` SHALL be an ABC in `webcompy.ports` defining `open(url, *, events, on_open, on_message, on_error, on_close)` returning a cleanup callable. It SHALL NOT import any component class; all subscriber knowledge SHALL be supplied as callables at open time.
+
+#### Scenario: [Contract] EventSourcePort is importable
+
 - **WHEN** a developer imports `webcompy.ports`
 - **THEN** `EventSourcePort` SHALL be accessible
 
-#### Scenario: EventSourcePort cannot be instantiated directly
+#### Scenario: [Contract] EventSourcePort cannot be instantiated directly
+
 - **WHEN** a developer attempts to instantiate `EventSourcePort` directly
-- **THEN** Python SHALL raise `TypeError` due to abstract methods
+- **THEN** `TypeError` SHALL be raised due to abstract methods
 
-#### Scenario: Browser implementation wraps native EventSource
+#### Scenario: [Contract] Browser implementation wraps native EventSource
+
 - **WHEN** the browser `EventSourcePort` opens a connection
-- **THEN** it SHALL construct a native `EventSource` for the given URL, register listeners for the requested event types, and forward events to the supplied callbacks
-- **AND** the returned cleanup SHALL close the native connection and remove the listeners
+- **THEN** it SHALL construct a native `EventSource` for the URL, register listeners for the requested event types, and forward events to the supplied callbacks
+- **AND** the returned cleanup SHALL close the connection and remove the listeners
 
-#### Scenario: Port does not depend on the component module
+#### Scenario: [Contract] Port does not depend on the component module
+
 - **WHEN** the event-source port module is imported
-- **THEN** it SHALL not import `webcompy.components._component` or any component class
+- **THEN** it SHALL NOT import any component class
 
-### Requirement: WebSocketPort ABC shall exist in the port hierarchy
+### Requirement: WebSocketPort ABC shall exist in the port hierarchy [REQ-PORT-021]
 
-`WebSocketPort` in `webcompy.ports` SHALL open connections for a URL and optional subprotocols, delivering lifecycle transitions, text frames (`on_message(str)`), and binary frames (`on_binary(bytes)`) to callbacks without importing component modules, and returning a `WebSocketConnection` exposing `send(data: str | bytes)` and `close()`. `BrowserWebSocketPort` SHALL configure `ws.binaryType = "arraybuffer"`, convert binary `ArrayBuffer` frames to `bytes`, and send `bytes` via `Uint8Array`.
+- **Boundary**: `contract`
 
-#### Scenario: WebSocketPort is importable
+`WebSocketPort.open(url, *, protocols=(), on_open, on_message, on_binary, on_error, on_close)` SHALL return a `WebSocketConnection` exposing `send(data)` and `close()`, without importing component classes. The browser port SHALL set `binaryType` to `"arraybuffer"`, convert binary frames to `bytes`, and send `bytes` as binary frames.
+
+#### Scenario: [Contract] WebSocketPort is importable
 
 - **WHEN** a developer imports `webcompy.ports`
 - **THEN** `WebSocketPort` SHALL be accessible
 
-#### Scenario: WebSocketPort cannot be instantiated directly
+#### Scenario: [Contract] WebSocketPort cannot be instantiated directly
 
 - **WHEN** a developer attempts to instantiate `WebSocketPort` directly
-- **THEN** Python SHALL raise `TypeError` due to abstract methods
+- **THEN** `TypeError` SHALL be raised due to abstract methods
 
-#### Scenario: Browser implementation wraps native WebSocket
+#### Scenario: [Contract] Browser implementation wraps native WebSocket
 
 - **WHEN** the browser `WebSocketPort` opens a connection
-- **THEN** it SHALL construct a native `WebSocket` with `binaryType = "arraybuffer"` for the given URL and protocols, forward text (`on_message`), binary `bytes` (`on_binary`), close, and error events, send `str` as text frames and `bytes` via `Uint8Array` as binary frames, and remove listeners and destroy FFI proxies on `close()`
+- **THEN** it SHALL construct a native `WebSocket` with `binaryType == "arraybuffer"`, forward text, binary `bytes`, close, and error events, send `str` as text and `bytes` as binary, and remove listeners and destroy proxies on `close()`
 
-#### Scenario: Port does not depend on the component module
+#### Scenario: [Contract] Port does not depend on the component module
 
 - **WHEN** the websocket port module is imported
-- **THEN** it SHALL not import `webcompy.components._component` or any component class
+- **THEN** it SHALL NOT import any component class
 
-### Requirement: FetchPort shall provide a streaming request capability
+### Requirement: FetchPort shall provide a streaming request capability [REQ-PORT-022]
 
-`FetchPort` SHALL provide a `stream(url, *, method="GET", headers=None, body=None)` method returning a `FetchStream` object. `FetchStream` SHALL expose `status_code: int`, `headers: dict[str, str]`, and `ok: bool`, each available without consuming the response body. `FetchStream` SHALL be an `AsyncIterator[str]` of text chunks: the concatenation of all yielded chunks SHALL equal the complete response body text, and iteration SHALL finish with `StopAsyncIteration` when the body is exhausted. `FetchStream` SHALL provide a `close()` method (idempotent) that aborts the underlying request; after `close()`, in-flight iteration SHALL finish and no further chunks SHALL be yielded. The base class SHALL provide a default `stream()` implementation that performs the ordinary `fetch()` and yields the entire response body as a single chunk, so existing port implementations remain functional without modification; implementations MAY override it for real incremental streaming.
+- **Boundary**: `contract`
 
-#### Scenario: Response metadata is available before body consumption
+`FetchPort.stream(url, *, method="GET", headers=None, body=None)` SHALL return a `FetchStream` exposing `status_code`, `headers`, and `ok` before body consumption. Iteration SHALL yield text chunks concatenating to the full body and finish with `StopAsyncIteration`; `close()` SHALL be idempotent. The default `stream()` SHALL delegate to `fetch()` as a single chunk.
+
+#### Scenario: [Contract] Response metadata is available before body consumption
+
 - **WHEN** `fetch_port.stream("/data")` returns a `FetchStream`
-- **THEN** `status_code`, `headers`, and `ok` SHALL be readable before any `__anext__` call
+- **THEN** `status_code`, `headers`, and `ok` SHALL be readable before any iteration step
 
-#### Scenario: Chunks concatenate to the full body
-- **WHEN** a `FetchStream` yields chunks `"hel"`, `"lo wor"`, `"ld"`
-- **THEN** their concatenation SHALL equal `"hello world"`
-- **AND** the iterator SHALL then raise `StopAsyncIteration`
+#### Scenario: [Contract] Chunks concatenate to the full body
 
-#### Scenario: Default implementation degrades to a single chunk
-- **WHEN** a `FetchPort` implementation does not override `stream()` and its `fetch()` returns body text `"abc"`
+- **WHEN** a `FetchStream` yields `"hel"`, `"lo wor"`, and `"ld"`
+- **THEN** their concatenation SHALL equal `"hello world"` and the iterator SHALL then raise `StopAsyncIteration`
+
+#### Scenario: [Contract] Default implementation degrades to a single chunk
+
+- **WHEN** a `FetchPort` does not override `stream()` and `fetch()` returns body text `"abc"`
 - **THEN** `stream()` SHALL yield exactly one chunk equal to `"abc"`
 
-#### Scenario: close aborts and is idempotent
-- **WHEN** `close()` is called on a `FetchStream` mid-iteration
-- **THEN** the underlying request SHALL be aborted and the iterator SHALL finish
-- **AND** calling `close()` again SHALL NOT raise
+#### Scenario: [Contract] close aborts and is idempotent
 
-### Requirement: The browser FetchPort shall stream incrementally with abort support
+- **WHEN** `close()` is called on a `FetchStream` mid-iteration and then called again
+- **THEN** the underlying request SHALL be aborted, iteration SHALL finish with no further chunks, and the second call SHALL NOT raise
 
-The browser `FetchPort` implementation SHALL override `stream()` to read the response body incrementally from the browser `ReadableStream` API. It SHALL decode bytes incrementally with a streaming UTF-8 decoder so a multi-byte character split across read chunks SHALL be reconstructed correctly. `close()` SHALL abort the underlying fetch via an abort controller and cancel the body reader. The implementation SHALL pass the request method, headers, and body to the underlying fetch call unchanged.
+### Requirement: The browser FetchPort shall stream incrementally with abort support [REQ-PORT-023]
 
-#### Scenario: Multi-byte characters split across chunks are preserved
-- **WHEN** the browser stream delivers the UTF-8 bytes of `"こんにちは"` split between two chunks such that a code point boundary falls between them
+- **Boundary**: `contract`
+
+The browser `FetchPort` SHALL override `stream()` to read the response `ReadableStream` incrementally with a streaming UTF-8 decoder, so a multi-byte character split across chunks reassembles correctly. `close()` SHALL abort via the abort controller and cancel the reader, passing method, headers, and body unchanged.
+
+#### Scenario: [Contract] Multi-byte characters split across chunks are preserved
+
+- **WHEN** the browser stream delivers the UTF-8 bytes of `"こんにちは"` split between two chunks inside a code point
 - **THEN** the decoded chunks SHALL reassemble the string without corruption
 
-#### Scenario: close aborts the fetch and cancels the reader
+#### Scenario: [Contract] close aborts the fetch and cancels the reader
+
 - **WHEN** `close()` is called on a browser `FetchStream` while the body is still streaming
-- **THEN** the fetch SHALL be aborted via its abort signal
-- **AND** the body reader SHALL be cancelled
+- **THEN** the fetch SHALL be aborted via its abort signal and the body reader SHALL be cancelled
 
-### Requirement: FetchPort shall accept text and binary request bodies
+### Requirement: FetchPort shall accept text and binary request bodies [REQ-PORT-024]
 
-`FetchPort.fetch()` and `FetchPort.stream()` SHALL accept a `body` parameter of type `str | bytes | None`. Implementations SHALL pass the body to their underlying transport unchanged, regardless of whether it is text or bytes. Port implementations that cache responses by request key SHALL derive deterministic cache keys from bytes bodies (e.g., via a content hash) rather than relying on object representation.
+- **Boundary**: `contract`
 
-#### Scenario: Binary body reaches the transport unchanged
-- **WHEN** `fetch_port.fetch(url, method="POST", headers={"Content-Type": "multipart/form-data; boundary=abc123"}, body=b"--abc123\r\n...")` is called
+`FetchPort.fetch()` and `FetchPort.stream()` SHALL accept `body` of type `str | bytes | None` and pass it to the underlying transport unchanged. Ports that cache responses SHALL derive deterministic cache keys from `bytes` body content rather than object identity.
+
+#### Scenario: [Contract] Binary body reaches the transport unchanged
+
+- **WHEN** `fetch_port.fetch(url, method="POST", body=b"--abc123\r\n...")` is called
 - **THEN** the underlying transport SHALL receive the exact bytes passed as `body`
 
-#### Scenario: Text bodies continue to work
-- **WHEN** `fetch_port.fetch(url, method="POST", body="hello")` is called
-- **THEN** the behavior SHALL be identical to before this capability existed
+#### Scenario: [Contract] Text bodies continue to work
 
-#### Scenario: Cache keys for bytes bodies are deterministic
-- **WHEN** the same POST request with identical bytes body is issued twice against an implementation with a response cache
+- **WHEN** `fetch_port.fetch(url, method="POST", body="hello")` is called
+- **THEN** the text body SHALL reach the transport unchanged
+
+#### Scenario: [Contract] Cache keys for bytes bodies are deterministic
+
+- **WHEN** the same POST request with identical `bytes` body is issued twice against a caching port
 - **THEN** both requests SHALL resolve to the same cache entry
 
-### Requirement: FetchPort shall support middleware wrapping without semantic change
+### Requirement: FetchPort shall support middleware wrapping without semantic change [REQ-PORT-025]
 
-The fetch port system SHALL support wrapping a concrete `FetchPort` implementation in a middleware chain that is itself a valid `FetchPort`. The wrapper SHALL delegate internal lifecycle methods (`populate_from_transfer`, `get_transfer_data`, `clear_cache`, `close`, `is_self_site_url`, and the server-side `noop` marker) to the wrapped implementation. Middleware registration SHALL NOT alter behavior when no middleware is registered.
+- **Boundary**: `contract`
 
-#### Scenario: Zero-middleware behavioral equivalence
+A concrete `FetchPort` SHALL be wrappable in a middleware chain that is itself a valid `FetchPort`, delegating `populate_from_transfer`, `get_transfer_data`, `clear_cache`, `close`, `is_self_site_url`, and the `noop` marker to the wrapped port. With no middleware registered, behavior SHALL equal the bare port.
 
-- **WHEN** no fetch middlewares are registered
-- **THEN** the installed chain wrapper delegates to the bare port with only a registry generation check, so behavior is equivalent to the unwrapped port and later registrations take effect on subsequent requests
+#### Scenario: [Contract] Zero-middleware behavioral equivalence
 
-#### Scenario: Wrapper preserves hydration transfer
+- **WHEN** no fetch middlewares are registered and a request is issued through the installed wrapper
+- **THEN** the result SHALL equal the bare port result, and a later registration SHALL affect subsequent requests
 
-- **WHEN** a wrapped server port serves self-site responses during SSR
-- **THEN** `get_transfer_data` on the wrapper returns the same entries as the bare port would
+#### Scenario: [Contract] Wrapper preserves hydration transfer
 
-### Requirement: Fetch middleware DI keys shall live with port keys
+- **WHEN** a wrapped server port serves self-site responses during SSR and `get_transfer_data` is called on the wrapper
+- **THEN** the returned entries SHALL equal the entries the bare port would return
 
-`FETCH_MIDDLEWARE_KEY` and its registry type SHALL be defined alongside the other port DI keys and exported from the ports package, so both browser and server contexts can resolve them without cross-package imports.
+### Requirement: Fetch middleware DI keys shall live with port keys [REQ-PORT-026]
 
-#### Scenario: Browser and server parity
+- **Boundary**: `contract`
 
-- **WHEN** a middleware registry is registered during render-context initialization
-- **THEN** both `BrowserRenderContext` and `ServerRenderContext` assemble their chains through the same mechanism
+`FETCH_MIDDLEWARE_KEY` and its registry type SHALL be defined with the other port keys and exported from `webcompy.ports`, so browser and server render contexts assemble fetch chains through the same registry mechanism without cross-package imports.
 
-### Requirement: DOMPort shall provide an internal static-element bulk creation hook with fallback
+#### Scenario: [Contract] Browser and server parity
 
-`DOMPort` SHALL provide an internal `_create_static_element(tag, attrs, *, static_spec, belonging_component="") -> DOMNode | None` method defaulting to `None`, so existing or custom `DOMPort` implementations remain fully compatible without overriding it. When overridden by `BrowserDOMPort` (`ENVIRONMENT == "pyscript"`), elements carrying single plain-text children SHALL be created via `createElement(tag)` with `node.textContent = text`, whereas multi-node static subtrees SHALL reuse a per-instance bounded `OrderedDict` LRU cache (max entries bounded cleanly, skipping oversized templates above character caps) of `<template>` elements keyed by `(monotonic_spec_id, belonging_component)` and cloned in one call via `tpl.content.firstChild.cloneNode(True)` with root attributes applied on the cloned root and `webcompy-cid-{belonging_component}` present on non-`<br>` descendants. `ServerDOMPort` SHALL implement `_create_static_element` using `VirtualDOMNode` with lazy inner HTML attachment, and server-side Emscripten runtimes (`IS_EMSCRIPTEN == True`, `ENVIRONMENT == "other"`) SHALL resolve `ServerDOMPort` without touching browser DOM APIs.
+- **WHEN** a middleware registry is registered during render-context initialization in either context
+- **THEN** both contexts SHALL assemble their chains through the same `FETCH_MIDDLEWARE_KEY` registry
 
-#### Scenario: Custom DOMPort omitting override falls back safely
-- **WHEN** an `Element` with a static subtree renders against a custom `DOMPort` subclass that does not override `_create_static_element()`
-- **THEN** `_create_static_element()` SHALL return `None`
-- **AND** the element layer SHALL fall back to standard child creation without error
+### Requirement: DOMPort shall provide a static-element bulk creation hook with fallback [REQ-PORT-027]
 
-#### Scenario: BrowserDOMPort caches `<template>` per port instance using monotonic spec ids
-- **WHEN** `BrowserDOMPort._create_static_element()` renders two instances of the same multi-node static subtree (same `spec_id` and `belonging_component`)
-- **THEN** only one `<template>` element SHALL be parsed and stored in that `BrowserDOMPort` instance's LRU cache (with zero module-level global cache state), and the second instance SHALL clone from the cached `<template>`
-- **AND** if a cache or lexer reset allocates a new descriptor, its strictly higher monotonic `spec_id` SHALL prevent collisions with previously cached templates even if Python reuses memory addresses
+- **Boundary**: `contract`
 
-#### Scenario: BrowserDOMPort creates single-text static elements directly via textContent
-- **WHEN** `BrowserDOMPort._create_static_element()` renders an element with a single static text child
-- **THEN** it SHALL create the element with `create_element(tag)` and assign `textContent` directly without allocating or parsing a `<template>` element
+`DOMPort` SHALL provide a static-element creation hook whose default behavior declines the fast path, keeping custom implementations compatible. The browser port SHALL create single-text elements directly and clone cached template elements for multi-node subtrees; the server port SHALL create virtual nodes for the same hook.
 
-#### Scenario: Server-side Emscripten uses ServerDOMPort instead of BrowserDOMPort
-- **WHEN** a server-side Emscripten runtime renders a static-subtree element (`IS_EMSCRIPTEN == True` and `ENVIRONMENT == "other"`)
-- **THEN** `DOM_PORT_KEY` SHALL provide `ServerDOMPort` and `_create_static_element()` SHALL produce `VirtualDOMNode` instances without importing or invoking browser APIs
+#### Scenario: [Contract] Custom DOMPort without the hook falls back
 
-### Requirement: WorkerPort and WorkerConnection shall abstract worker messaging without UI imports
+- **WHEN** an element with a static subtree renders through a custom `DOMPort` that does not provide the static-element hook
+- **THEN** standard child creation SHALL be used with no error
 
-`webcompy.ports` SHALL define `WorkerDescriptor`, `PeerChannelRequest`, `WorkerConnection`, `WorkerPort` ABCs, and `WORKER_PORT_KEY` for spawning workers, exchanging messages with transferable buffers, and brokering direct peer-to-peer worker channels. `WorkerConnection` SHALL expose `noop` (`False` default), `on_message`/`on_error` callbacks, `send()`, `close()` cleanup, and transport-level peer brokering hooks (`on_peer_request`, `on_peer_release`, `reject_peer_request`), and `WorkerPort` SHALL expose `bridge_peer(caller, target, *, req_id, lease_id=None)` without importing components, `Signal`s, or `webcompy.worker` internals.
+#### Scenario: [Contract] BrowserDOMPort caches templates per port instance
 
-#### Scenario: Spawning and closing a WorkerConnection cleans up listeners
+- **WHEN** two instances of the same multi-node static subtree render through one `BrowserDOMPort` instance
+- **THEN** only one template element SHALL be parsed and stored in that instance bounded cache, the second instance SHALL clone it, and a higher spec identifier SHALL NOT collide with cached templates
 
-- **WHEN** `conn = await worker_port.spawn(worker_spec)` establishes a connection and `await conn.close()` is subsequently called
-- **THEN** `conn.ready` SHALL transition from `True` to `False` and attached message/error/peer callbacks or Pyodide proxies SHALL be detached and destroyed explicitly
+#### Scenario: [Contract] BrowserDOMPort creates single-text static elements directly
 
-#### Scenario: BrowserWorkerPort bridges a fresh MessageChannel between caller and target connections
+- **WHEN** a static element with a single text child renders through `BrowserDOMPort`
+- **THEN** the element SHALL be created directly with `textContent` assigned and no template element allocated or parsed
 
-- **WHEN** a spawned `BrowserWorkerConnection` receives a `wc_peer_request` control message and the pool invokes `browser_worker_port.bridge_peer(caller_conn, target_conn, req_id=req_id, lease_id=lease_id)`
-- **THEN** `BrowserWorkerPort` SHALL allocate a new browser `MessageChannel`, transfer `port2` via `wc_peer_attach` to `target_conn`, and transfer `port1` via `wc_peer_ready` (carrying `req_id` and `lease_id`) to `caller_conn`
+#### Scenario: [Contract] Server-side Emscripten uses ServerDOMPort
 
-#### Scenario: ServerWorkerPort acts as a no-op port during SSR
+- **WHEN** a server-side Emscripten runtime with `ENVIRONMENT == "server"` renders a static-subtree element
+- **THEN** `DOM_PORT_KEY` SHALL provide `ServerDOMPort` and virtual nodes SHALL be produced without browser DOM APIs
 
-- **WHEN** `ServerWorkerPort.spawn(worker_spec)` is called in `webcompy_server`
-- **THEN** `ServerWorkerPort.noop` and the returned connection's `noop` SHALL be `True` without spawning background threads or worker processes, and `ServerWorkerPort.bridge_peer()` SHALL perform no operation
+### Requirement: WorkerPort and WorkerConnection shall abstract worker messaging without UI imports [REQ-PORT-028]
 
-### Requirement: Network Web API browser ports shall support Pyodide Web Worker global scope
+- **Boundary**: `contract`
 
-`BrowserFetchPort`, `BrowserWebSocketPort`, and `BrowserEventSourcePort` in `webcompy.ports._browser` SHALL be instantiable and operational both on the PyScript main thread (`ENVIRONMENT == "pyscript"`) and inside a PyScript Pyodide Web Worker (`IS_EMSCRIPTEN == True` and `IS_WORKER == True`), resolving `fetch`, `Headers`, `AbortController`, `TextDecoder`, `Uint8Array`, `WebSocket`, `EventSource`, and FFI proxy/conversion helpers from `DedicatedWorkerGlobalScope` when `_raw_browser` is `None`. Instantiating any of the three ports in CPython or in server-side Emscripten runtimes (`IS_EMSCRIPTEN == True`, `IS_WORKER == False`, `ENVIRONMENT == "other"`) SHALL continue to raise `WebComPyException`.
+`webcompy.ports` SHALL define `WorkerDescriptor`, `PeerChannelRequest`, `WorkerConnection`, `WorkerPort`, and `WORKER_PORT_KEY` for spawning workers and brokering peer channels. `WorkerConnection` SHALL expose `noop`, `ready`, message/error callbacks, `send()`, `close()`, and peer hooks; `bridge_peer(caller, target, *, req_id, lease_id=None)` SHALL NOT import component modules.
 
-#### Scenario: BrowserFetchPort, BrowserWebSocketPort, and BrowserEventSourcePort operate in a PyScript Web Worker
-- **WHEN** `BrowserFetchPort()`, `BrowserWebSocketPort()`, or `BrowserEventSourcePort()` is constructed inside a Pyodide Web Worker (`IS_EMSCRIPTEN == True`, `IS_WORKER == True`, `ENVIRONMENT == "other"`)
-- **THEN** instantiation SHALL succeed without accessing `window` or `document` and operations SHALL delegate to the worker global `fetch`, `WebSocket`, and `EventSource` APIs
+#### Scenario: [Contract] Spawning and closing a WorkerConnection cleans up listeners
 
-#### Scenario: Server-side Emscripten still rejects browser network ports
-- **WHEN** `BrowserFetchPort()`, `BrowserWebSocketPort()`, or `BrowserEventSourcePort()` is constructed in a server-side Emscripten runtime (`IS_EMSCRIPTEN == True`, `IS_WORKER == False`, `ENVIRONMENT == "other"`) or standard CPython
+- **WHEN** `conn = await worker_port.spawn(worker_spec)` establishes a connection and `await conn.close()` is then called
+- **THEN** `conn.ready` SHALL transition from `True` to `False` and attached callbacks and proxies SHALL be detached and destroyed
+
+#### Scenario: [Contract] BrowserWorkerPort bridges a fresh MessageChannel
+
+- **WHEN** a spawned connection receives a `wc_peer_request` control message and the pool calls `bridge_peer(caller_conn, target_conn, req_id=req_id, lease_id=lease_id)`
+- **THEN** a new browser `MessageChannel` SHALL be allocated, `port2` transferred to the target via `wc_peer_attach`, and `port1` transferred to the caller via `wc_peer_ready` carrying `req_id` and `lease_id`
+
+#### Scenario: [Contract] ServerWorkerPort acts as a no-op port during SSR
+
+- **WHEN** `ServerWorkerPort.spawn(worker_spec)` is called on the server
+- **THEN** port and connection `noop` SHALL be `True`, no worker SHALL be spawned, and `bridge_peer()` SHALL perform no operation
+
+### Requirement: Network Web API browser ports shall support Pyodide Web Worker global scope [REQ-PORT-029]
+
+- **Boundary**: `contract`
+
+`BrowserFetchPort`, `BrowserWebSocketPort`, and `BrowserEventSourcePort` SHALL be instantiable and operational in `"browser-main"` and `"browser-worker"`, resolving their Web API constructors and FFI helpers from the worker global scope when main-thread globals are absent. In `"server"` they SHALL raise `WebComPyException`.
+
+#### Scenario: [Contract] Browser network ports operate in a Pyodide Web Worker
+
+- **WHEN** `BrowserFetchPort()`, `BrowserWebSocketPort()`, or `BrowserEventSourcePort()` is constructed with `ENVIRONMENT == "browser-worker"`
+- **THEN** construction SHALL succeed without accessing `window` or `document`, delegating to worker global `fetch`, `WebSocket`, and `EventSource` APIs
+
+#### Scenario: [Contract] Server environment rejects browser network ports
+
+- **WHEN** any of the three browser network ports is constructed with `ENVIRONMENT == "server"`
 - **THEN** `WebComPyException` SHALL be raised
 
-### Requirement: StoragePort ABC shall abstract Web Storage reads, writes, removals, and cross-tab events
+### Requirement: StoragePort ABC shall abstract Web Storage reads, writes, removals, and cross-tab events [REQ-PORT-030]
 
-`webcompy/ports/_storage.py` SHALL define `StorageArea = Literal["local", "session"]` and a `StoragePort` abstract base class (re-exported from `webcompy.ports`) exposing `noop: bool = False`, `get_item(area: StorageArea, key: str) -> str | None`, `set_item(area: StorageArea, key: str, value: str) -> None`, `remove_item(area: StorageArea, key: str) -> None`, and `subscribe_storage(key: str, callback: Callable[[str | None], None]) -> Callable[[], None]`. `BrowserStoragePort` SHALL delegate to `window.localStorage` / `window.sessionStorage` with a single shared `window` `"storage"` event listener per port instance (`key is None` notifying all subscribed keys with `None`). `ServerStoragePort` SHALL set `noop = True`, return `None` on `get_item`, perform no-op writes/removals, and return a no-op unsubscribe callable.
+- **Boundary**: `contract`
 
-#### Scenario: StoragePort ABC cannot be instantiated directly
+`StoragePort` SHALL be an ABC exposing `noop: bool = False`, `get_item(area, key)`, `set_item(area, key, value)`, `remove_item(area, key)`, and `subscribe_storage(key, callback)` returning an unsubscribe callable, with `area` as `"local"` or `"session"`. The browser port SHALL delegate to Web Storage with one shared `storage` listener per instance; the server port SHALL be a marked no-op.
+
+#### Scenario: [Contract] StoragePort ABC cannot be instantiated directly
+
 - **WHEN** a developer calls `StoragePort()` directly
-- **THEN** `TypeError` SHALL be raised due to its abstract methods
+- **THEN** `TypeError` SHALL be raised due to abstract methods
 
-#### Scenario: ServerStoragePort operates as a marked no-op
-- **WHEN** `ServerStoragePort()` is queried or mutated during SSR/SSG
-- **THEN** `port.noop` SHALL be `True`, `port.get_item("local", "theme")` SHALL return `None`, `port.set_item(...)` and `port.remove_item(...)` SHALL perform no I/O, and `port.subscribe_storage("theme", cb)` SHALL return a safe no-op callable
+#### Scenario: [Contract] ServerStoragePort operates as a marked no-op
 
-### Requirement: BlobUrlPort ABC shall abstract Object URL creation and revocation
+- **WHEN** `ServerStoragePort` is queried or mutated during SSR or SSG
+- **THEN** `noop` SHALL be `True`, `get_item("local", "theme")` SHALL return `None`, writes and removals SHALL perform no I/O, and `subscribe_storage` SHALL return a no-op unsubscribe callable
 
-`webcompy.ports` SHALL define `BlobUrlPort` with `noop: bool = False`, `create_object_url(self, data: bytes | bytearray | memoryview, mime_type: str = "application/octet-stream") -> str`, and `revoke_object_url(self, url: str) -> None` without importing components or signals. `BrowserBlobUrlPort` SHALL create a browser `Blob` and return `globalThis.URL.createObjectURL(blob)` in any live Emscripten main-thread or Web Worker runtime (`IS_EMSCRIPTEN and (is_live_client() or IS_WORKER)`), treating `b""` as a valid 0-byte `Blob`. `ServerBlobUrlPort` SHALL set `noop = True`, return `""` from `create_object_url`, and perform a no-op on `revoke_object_url`.
+#### Scenario: [Contract] BrowserStoragePort notifies subscribers on storage events
 
-#### Scenario: BlobUrlPort ABC cannot be instantiated directly
+- **WHEN** a `storage` event arrives with a null key on a browser storage port with subscribers
+- **THEN** every subscribed callback SHALL be called with the event new value, and unsubscribe SHALL detach the shared listener when the last subscriber is removed
+
+### Requirement: BlobUrlPort ABC shall abstract Object URL creation and revocation [REQ-PORT-031]
+
+- **Boundary**: `contract`
+
+`BlobUrlPort` SHALL expose `noop: bool = False`, `create_object_url(data, mime_type="application/octet-stream")`, and `revoke_object_url(url)` without importing component or signal modules. The browser port SHALL create a `Blob` Object URL in live `"browser-main"` or `"browser-worker"`, treating empty bytes as a valid zero-byte `Blob`; the server port SHALL return `""` as a marked no-op.
+
+#### Scenario: [Contract] BlobUrlPort ABC cannot be instantiated directly
+
 - **WHEN** `BlobUrlPort()` is called directly
 - **THEN** `TypeError` SHALL be raised due to abstract methods
 
-#### Scenario: ServerBlobUrlPort acts as a marked SSR no-op
-- **WHEN** `ServerBlobUrlPort()` is invoked during SSR or SSG
-- **THEN** `port.noop` SHALL be `True`, `create_object_url(b"abc", "image/png")` SHALL return `""`, and `revoke_object_url("blob:x")` SHALL not raise
+#### Scenario: [Contract] ServerBlobUrlPort acts as a marked SSR no-op
 
-### Requirement: IndexedDBPort ABC and ServerIndexedDBPort shall exist in the port hierarchy
+- **WHEN** `ServerBlobUrlPort` is invoked during SSR or SSG
+- **THEN** `noop` SHALL be `True`, `create_object_url(b"abc", "image/png")` SHALL return `""`, and `revoke_object_url("blob:x")` SHALL NOT raise
 
-`webcompy.ports` SHALL define `StorageQuotaError(WebComPyException)` and an `IndexedDBPort` abstract base class declaring `noop: bool = False`, `async get(self, key: str) -> bytes | None`, `async put(self, key: str, value: bytes | bytearray | memoryview) -> None`, `async delete(self, key: str) -> None`, `async keys(self, prefix: str = "") -> list[str]`, `async clear(self, prefix: str = "") -> None`, and `close(self) -> None` (default no-op) without importing components or signals. `ServerIndexedDBPort` in `webcompy_server.ports` SHALL set `noop = True`, return `None` from `get`, return `[]` from `keys`, and perform no-ops on `put`, `delete`, `clear`, and `close`.
+### Requirement: IndexedDBPort ABC and ServerIndexedDBPort shall exist in the port hierarchy [REQ-PORT-032]
 
-#### Scenario: ServerIndexedDBPort degrades safely during SSR
-- **WHEN** `ServerIndexedDBPort()` methods `get`, `put`, `delete`, `keys`, and `clear` are awaited during SSR
-- **THEN** `port.noop` SHALL be `True`, `get("k")` SHALL return `None`, `keys()` SHALL return `[]`, and mutating methods SHALL complete without error
+- **Boundary**: `contract`
 
-### Requirement: FetchPort SHALL provide stream_bytes returning ByteFetchStream and a single-pass binary fetch fast path
+`webcompy.ports` SHALL define `StorageQuotaError` and `IndexedDBPort` with `noop: bool = False`, async `get`, `put`, `delete`, `keys(prefix="")`, and `clear(prefix="")`, plus `close()`. `ServerIndexedDBPort` SHALL set `noop=True`, return `None` from `get` and `[]` from `keys`, and perform no-op mutations during SSR and SSG.
 
-`webcompy.ports` SHALL define `ByteFetchStream` (`status_code`, `headers`, `ok`, `close()`, `aclose()`, `AsyncIterator[bytes]`) and `FetchPort.stream_bytes(...)` (buffered default; `ReadableStream` without `TextDecoder` on `BrowserFetchPort`; incremental `httpx` bytes on `ServerFetchPort`). `BrowserFetchPort.fetch()` SHALL skip `res.clone()` and `res.text()` (`text=""`) via single-pass `await res.arrayBuffer()` on non-textual binary `Content-Type` responses.
+#### Scenario: [Contract] ServerIndexedDBPort degrades during SSR
 
-#### Scenario: BrowserFetchPort.fetch reads binary Content-Type responses via single-pass arrayBuffer without clone or text decoding
+- **WHEN** `ServerIndexedDBPort` methods `get`, `put`, `delete`, `keys`, and `clear` are awaited during SSR
+- **THEN** `noop` SHALL be `True`, `get("k")` SHALL return `None`, `keys()` SHALL return `[]`, and mutating methods SHALL complete without error
 
-- **WHEN** `BrowserFetchPort.fetch()` receives a response with `Content-Type: application/vnd.webcompy.rpc-frame+bin` or `application/octet-stream` containing non-UTF-8 bytes
-- **THEN** it SHALL NOT call `res.clone()` or `res.text()`, SHALL read `await res.arrayBuffer()` once into `response.content`, and SHALL set `response.text == ""`
+### Requirement: FetchPort SHALL provide stream_bytes returning ByteFetchStream [REQ-PORT-033]
 
-#### Scenario: FetchPort.stream_bytes yields raw binary chunks without UTF-8 TextDecoder corruption and aborts on close
+- **Boundary**: `contract`
 
-- **WHEN** `fetch_port.stream_bytes("/rpc", method="POST", body=b"...")` streams arbitrary binary chunks (including invalid UTF-8 byte sequences) and `close()` is called mid-stream
-- **THEN** yielded chunks SHALL preserve exact raw `bytes` without UTF-8 replacement corruption, and `close()` SHALL abort the request and cancel the reader idempotently
+`FetchPort.stream_bytes(url, *, method="GET", headers=None, body=None)` SHALL return a `ByteFetchStream` exposing `status_code`, `headers`, and `ok` before consumption, with idempotent `close()` and async iteration over raw `bytes`. The default SHALL delegate to `fetch()` as a single chunk; implementations MAY stream incrementally.
 
-### Requirement: DOMPort shall provide an async bounding-client-rect measurement hook across browser and server
+#### Scenario: [Contract] stream_bytes yields raw binary chunks and aborts on close
 
-`DOMPort` SHALL provide `async query_bounding_client_rect(self, node: DOMNode) -> BoundingClientRect` returning a `BoundingClientRect` dictionary containing `float` keys `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left`. `BrowserDOMPort` SHALL read `getBoundingClientRect()` from the underlying live DOM element, and `ServerDOMPort` SHALL return a zeroed `BoundingClientRect` dictionary without accessing browser APIs.
+- **WHEN** `stream_bytes("/rpc", method="POST", body=b"...")` yields arbitrary binary chunks including invalid UTF-8 and `close()` is called mid-stream
+- **THEN** chunks SHALL preserve exact raw `bytes` and `close()` SHALL abort the request idempotently
 
-#### Scenario: Querying bounding rect on browser DOM port
-- **WHEN** `await dom_port.query_bounding_client_rect(node)` is awaited on a mounted `BrowserDOMNode`
-- **THEN** a `BoundingClientRect` dictionary with `float` values for `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left` SHALL be returned reflecting the live DOM element's layout box
+### Requirement: BrowserFetchPort fetch shall use single-pass binary read for non-textual responses [REQ-PORT-034]
 
-### Requirement: FilePort ABC shall abstract browser DOM event file extraction and drag payload detection
+- **Boundary**: `contract`
 
-`webcompy.ports` SHALL define `FilePort` with `noop: bool = False`, `extract_files(self, event: DOMEvent) -> list[LocalFile]`, and `has_file_payload(self, event: DOMEvent) -> bool` without importing UI or component modules. `BrowserFilePort` SHALL inspect `event.dataTransfer` and `event.target` / `event.currentTarget` `FileList` objects, returning `[]` when no files are present. `ServerFilePort` SHALL set `noop = True`, return `[]` from `extract_files`, and return `False` from `has_file_payload`.
+`BrowserFetchPort.fetch()` SHALL use a single-pass `arrayBuffer()` read for non-textual `Content-Type` responses, without calling `clone()` or `text()` on that path, setting `Response.text` to `""` and `Response.content` to the raw bytes.
 
-#### Scenario: BrowserFilePort extracts files from event dataTransfer or target
-- **WHEN** `BrowserFilePort.extract_files(event)` is called with a DOM event carrying `dataTransfer.files` or `target.files`
-- **THEN** a list of `LocalFile` wrappers corresponding to each `File` handle SHALL be returned
+#### Scenario: [Contract] Binary Content-Type responses use single-pass arrayBuffer
 
-### Requirement: DownloadPort ABC shall abstract browser client-side file downloads with safe Object URL cleanup
+- **WHEN** `BrowserFetchPort.fetch()` receives `Content-Type: application/octet-stream` with non-UTF-8 bytes
+- **THEN** `clone()` and `text()` SHALL NOT be called, `arrayBuffer()` SHALL be read once into `content`, and `text` SHALL be `""`
 
-`webcompy.ports` SHALL define `DownloadPort` with `noop: bool = False` and `trigger_download(self, data: bytes | bytearray | memoryview | str, filename: str, mime_type: str = "application/octet-stream") -> None`. `BrowserDownloadPort` SHALL trigger an `<a download>` click on the main thread and defer `URL.revokeObjectURL` via a delayed timer (`60,000 ms`) so asynchronous browser download initialization in Safari and Firefox succeeds. `ServerDownloadPort` SHALL set `noop = True` and perform no I/O.
+### Requirement: DOMPort shall provide an async bounding-client-rect measurement hook across browser and server [REQ-PORT-035]
 
-#### Scenario: BrowserDownloadPort triggers safe Object URL cleanup
+- **Boundary**: `contract`
+
+`DOMPort.query_bounding_client_rect(node)` SHALL be async and return a `BoundingClientRect` with float values for `x`, `y`, `width`, `height`, `top`, `right`, `bottom`, and `left`. The browser port SHALL read the live element rectangle; the server port SHALL return all-zero float values.
+
+#### Scenario: [Contract] Querying bounding rect on browser DOM port
+
+- **WHEN** `await dom_port.query_bounding_client_rect(node)` is awaited on a mounted browser node
+- **THEN** a `BoundingClientRect` SHALL be returned with float values reflecting the live element layout box
+
+#### Scenario: [Contract] Querying bounding rect on server DOM port
+
+- **WHEN** `await dom_port.query_bounding_client_rect(node)` is awaited on a virtual node
+- **THEN** a `BoundingClientRect` with every value equal to `0.0` SHALL be returned
+
+### Requirement: FilePort ABC shall abstract browser DOM event file extraction and drag payload detection [REQ-PORT-036]
+
+- **Boundary**: `contract`
+
+`FilePort` SHALL expose `noop: bool = False`, `extract_files(event) -> list[LocalFile]`, and `has_file_payload(event) -> bool` without importing UI or component modules. The browser port SHALL inspect `dataTransfer` and target file lists, returning `[]` when absent; the server port SHALL return `[]` and `False` as a marked no-op.
+
+#### Scenario: [Contract] BrowserFilePort extracts files from event dataTransfer or target
+
+- **WHEN** `BrowserFilePort.extract_files(event)` is called with an event carrying `dataTransfer.files` or `target.files`
+- **THEN** a list of `LocalFile` wrappers for each `File` handle SHALL be returned
+
+#### Scenario: [Contract] ServerFilePort acts as a marked no-op
+
+- **WHEN** `ServerFilePort.extract_files(event)` and `has_file_payload(event)` are called during SSR
+- **THEN** `noop` SHALL be `True`, the result SHALL be `[]`, and `has_file_payload` SHALL return `False`
+
+### Requirement: DownloadPort ABC shall abstract browser client-side file downloads with safe Object URL cleanup [REQ-PORT-037]
+
+- **Boundary**: `contract`
+
+`DownloadPort` SHALL expose `noop: bool = False` and `trigger_download(data, filename, mime_type="application/octet-stream")`. The browser port SHALL click an `<a download>` element and defer `URL.revokeObjectURL` via a 60,000 ms timer; the server port SHALL set `noop=True` and perform no I/O.
+
+#### Scenario: [Contract] BrowserDownloadPort triggers delayed Object URL cleanup
+
 - **WHEN** `BrowserDownloadPort().trigger_download("col1,col2\n1,2", "out.csv", "text/csv")` is called in the browser
-- **THEN** an `<a download>` click SHALL be triggered and `URL.revokeObjectURL` SHALL be deferred so the download completes cleanly
+- **THEN** an `<a download>` click SHALL be triggered and `URL.revokeObjectURL` SHALL be deferred by the timer instead of running synchronously
+
+### Requirement: TransitionPort ABC and browser/server implementations [REQ-PORT-038]
+
+- **Boundary**: `contract`
+
+`TransitionPort` and `TRANSITION_PORT_KEY` SHALL be exported from `webcompy.ports`, defining `enabled`, `requires_async_computed_style`, `schedule_next_frame()`, `schedule_timeout()`, `get_computed_style()`, and `async resolve_computed_style()`. `BrowserTransitionPort` SHALL require `"browser-main"` (`WebComPyException` otherwise) with `enabled=True`; `ServerTransitionPort` SHALL set `enabled=False` and execute no-op/empty style fallbacks.
+
+#### Scenario: [Contract] Browser and server TransitionPort contract
+
+- **WHEN** `TRANSITION_PORT_KEY` is resolved in browser-main vs server contexts
+- **THEN** `BrowserTransitionPort.enabled` SHALL be `True` (requiring `"browser-main"`) and `ServerTransitionPort.enabled` SHALL be `False` returning empty computed properties and a no-op cancel handle
+
+### Requirement: MediaQueryPort ABC and browser/server user-preference implementations [REQ-PORT-039]
+
+- **Boundary**: `contract`
+
+`MediaQueryPort` and `MEDIA_QUERY_PORT_KEY` SHALL be exported from `webcompy.ports`, defining `prefers_dark() -> bool` and `prefers_reduced_motion() -> bool`. `BrowserMediaQueryPort` SHALL require `"browser-main"` (`WebComPyException` otherwise) and read `window.matchMedia`; `ServerMediaQueryPort` SHALL return `False` for both queries.
+
+#### Scenario: [Contract] Browser and server MediaQueryPort contract
+
+- **WHEN** `MEDIA_QUERY_PORT_KEY` is resolved in browser-main vs server contexts
+- **THEN** `BrowserMediaQueryPort` SHALL query `(prefers-color-scheme: dark)` and `(prefers-reduced-motion: reduce)` via `window.matchMedia` and `ServerMediaQueryPort` SHALL return `False` for both

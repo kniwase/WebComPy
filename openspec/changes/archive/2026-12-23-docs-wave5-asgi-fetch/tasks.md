@@ -1,0 +1,10 @@
+# Tasks: Wave 5 (Batch 5B-1): Refresh ASGI Embed, Server Fetch ASGI, and Fetch Middleware Specs
+
+- [x] **T1. Verify current behavior in source & tests** (<= 1.5h): Inspect `webcompy_server/_asgi.py`, `webcompy_server/ports/_fetch.py`, `webcompy/ajax/_middleware.py`, and existing tests for `asgi-embed`, `server-fetch-asgi`, and `fetch-middleware` so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T2. Remove `skip_specs: true`, author refreshed specs + `-testing` specs, and sync deltas** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `asgi-embed` (`REQ-ASGI-*`), `server-fetch-asgi` (`REQ-SFETCH-*`), and `fetch-middleware` (`REQ-FETCHMW-*`) alongside their 1-to-1 `-testing` specs per `openspec/config.yaml`, then sync deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only asgi-embed asgi-embed-testing server-fetch-asgi server-fetch-asgi-testing fetch-middleware fetch-middleware-testing --check-legacy`
+- [x] **T3. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and domain ID prefix registry.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [x] **T4. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave5-asgi-fetch`) and confirm zero strict validation warnings on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only asgi-embed asgi-embed-testing server-fetch-asgi server-fetch-asgi-testing fetch-middleware fetch-middleware-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`

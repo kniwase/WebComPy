@@ -49,10 +49,20 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["e2e/core"]
+pythonpath = [
+    "e2e/core",
+    "packages/webcompy/src",
+    "packages/webcompy-server/src",
+    "packages/webcompy-cli/src",
+    "packages/webcompy-testing/src",
+    "packages/webcompy-data/src",
+    "packages/webcompy-data-server/src",
+]
 markers = [
-    "browser: executed inside the real PyScript runtime via the browser test harness",
-    "probe: environment probe codifying a PyScript runtime contract (hard gate)",
+    "browser: executed inside the real Direct Pyodide runtime via the browser test harness",
+    "probe: environment probe codifying a Direct Pyodide runtime contract (hard gate)",
+    "cdn: end-to-end tests requiring external CDN network access (opt-in via --include-cdn or WEBCOMPY_RUN_E2E_CDN=1)",
+    "spec: TEST-<DOMAIN>-<NNN> or INV-<DOMAIN>-<NNN> traceability id from the owning *-testing or *-invariants spec",
 ]
 
 
@@ -96,10 +106,11 @@ reportAttributeAccessIssue = "warning"
 exclude = [
     "docs/**",
     "docs_app/**",
-    "tests/**",
     "e2e/**",
     "**/node_modules/**",
     ".venv/**",
+    "tests/unit/**",
+    "tests/browser/**",
 ]
 include = [
     "packages/webcompy/src/webcompy",
@@ -109,7 +120,10 @@ include = [
     "packages/webcompy-data/src/webcompy_data",
     "packages/webcompy-data-server/src/webcompy_data_server",
     "docs_app",
-    "tests",
+    "tests/acceptance",
+    "tests/invariants",
+    "tests/conformance",
+    "tests/conftest.py",
 ]
 extraPaths = [
     "packages/webcompy/src",
@@ -121,10 +135,29 @@ extraPaths = [
 ]
 stubPath = "packages/webcompy/src/webcompy/ports"
 
+[tool.mutmut]
+source_paths = ["src/webcompy/", "src/webcompy_data/"]
+only_mutate = [
+    "src/webcompy/signal/*",
+    "src/webcompy/router/*",
+    "src/webcompy/template/*",
+    "src/webcompy/hydration/*",
+    "src/webcompy/rpc/_binary_codec.py",
+    "src/webcompy/ajax/_sse.py",
+    "src/webcompy/ajax/_serde.py",
+    "src/webcompy_data/*",
+]
+pytest_add_cli_args_test_selection = ["tests/acceptance/"]
+also_copy = ["e2e", "packages/webcompy-server/src/webcompy_server/_runtime"]
+mutate_only_covered_lines = true
+pytest_add_cli_args = ["-x", "-q", "-p", "no:cacheprovider"]
+
 [dependency-groups]
 dev = [
     "beautifulsoup4>=4.14.1",
     "fastapi>=0.141.1",
+    "hypothesis>=6.177.3",
+    "mutmut>=3.10.0",
     "nest-asyncio2>=1.7.4",
     "nodeenv>=1.10.0",
     "playwright>=1.61.0",

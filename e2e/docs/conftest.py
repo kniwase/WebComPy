@@ -119,6 +119,38 @@ def pytest_generate_tests(metafunc):
             metafunc.parametrize("serving_mode", ["prod", "static"], ids=["prod", "static"])
 
 
+_TEST_REQUIRED_MODE = {
+    ("test_resource_transfer.py", "test_static_home_excludes_docs_markdown_bundle"): "static",
+    ("test_resource_transfer.py", "test_static_navigation_fetches_resources_on_demand_and_caches"): "static",
+}
+
+
+def pytest_collection_modifyitems(config, items):
+    try:
+        option = config.getoption("--serving-mode")
+    except ValueError:
+        option = None
+    kept = []
+    deselected = []
+    for item in items:
+        item_path = getattr(item, "path", None)
+        filename = item_path.name if item_path is not None else ""
+        base_name = item.name.split("[")[0]
+        required = _TEST_REQUIRED_MODE.get((filename, base_name))
+        callspec = getattr(item, "callspec", None)
+        if callspec is not None and "serving_mode" in callspec.params:
+            item_mode = callspec.params["serving_mode"]
+        else:
+            item_mode = option
+        if required is not None and item_mode is not None and item_mode != required:
+            deselected.append(item)
+        else:
+            kept.append(item)
+    items[:] = kept
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "e2e: End-to-end tests requiring a browser and server")
 
@@ -145,7 +177,7 @@ def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessa
         if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
             remaining = console_messages_list[-5:] if console_messages_list else []
             pytest.fail(
-                f"PyScript did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
+                f"Direct Pyodide did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
                 + f"Last console messages: {[m.format() for m in remaining]}"
             )
 
@@ -170,7 +202,7 @@ def _wait_for_demo_iframe(page: Page, app_name: str):
         elapsed = time.monotonic() - start_time
         if elapsed > PYSCRIPT_INIT_TIMEOUT / 1000:
             pytest.fail(
-                f"Demo iframe '{app_name}' PyScript did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s"
+                f"Demo iframe '{app_name}' Direct Pyodide did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s"
             )
 
 

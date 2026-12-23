@@ -10,622 +10,619 @@ Components also provide scoped CSS to prevent styles from leaking between unrela
 
 **What WebComPy does not yet provide:** Component IDs are generated via MD5 hash, which is not collision-proof for very large applications.
 ## Requirements
-### Requirement: Components shall be defined as reusable, self-contained units
-A component SHALL encapsulate a template (what it renders), optional lifecycle hooks (what it does at key moments), and optional scoped CSS (how it looks). The component SHALL be invocable with props and slots to produce a rendered element. Every component is defined with a custom-element name (see the naming-consistency requirement) and renders one custom-element wrapper node.
 
-#### Scenario: Creating a function-style component
+### Requirement: Components shall be defined as reusable, self-contained units [REQ-COMP-001]
+
+- **Boundary**: `api`
+
+`define_component` SHALL turn a setup function into a reusable component whose setup receives a `ComponentContext` exposing `props`, `slots()`, lifecycle registration, and head helpers. Calling the component SHALL render one custom-element wrapper node containing the returned element tree.
+
+#### Scenario: [API] Creating a function-style component
+
 - **WHEN** a developer decorates a setup function with `@define_component("my-widget")`
 - **THEN** the function SHALL receive a `ComponentContext` with `props`, `slots()`, lifecycle hooks, and head management
-- **AND** the function SHALL return the component's template as an element tree
-- **AND** uses of the component SHALL render a `<my-widget>` custom-element wrapper
+- **AND** uses of the component SHALL render a `<my-widget>` wrapper containing the returned tree
 
-#### Scenario: Registering lifecycle hooks via standalone decorators
-- **WHEN** a developer uses `@on_after_rendering` as a decorator inside a function-style component setup
-- **THEN** the decorated function SHALL be registered as an after-rendering lifecycle hook
+#### Scenario: [API] Registering lifecycle hooks via standalone decorators
+
+- **WHEN** a developer uses `@on_after_rendering` inside a function-style component setup
+- **THEN** the decorated function SHALL be registered as an after-rendering hook
 - **AND** the behavior SHALL be equivalent to `context.on_after_rendering(func)`
 
-### Requirement: Components shall receive data via props
-A parent component SHALL be able to pass data to a child component through props, which the child accesses as a typed object via `context.props`.
+### Requirement: Components shall receive data via props [REQ-COMP-002]
 
-#### Scenario: Passing user data to a profile component
+- **Boundary**: `api`
+
+A parent SHALL pass data by calling a component with props; the child's setup SHALL receive that value through `context.props`, including reactive values usable in its template.
+
+#### Scenario: [API] Passing user data to a profile component
+
 - **WHEN** a parent renders `UserProfile(user_data)`
 - **THEN** the `UserProfile` component SHALL receive `user_data` as `context.props`
 - **AND** the component SHALL be able to use reactive values from props in its template
 
-### Requirement: Components shall support slots for content projection
-A component SHALL define named slots that parent components can fill with content, enabling composition patterns where the parent controls what appears in certain regions of the child's template.
+### Requirement: Components shall support slots for content projection [REQ-COMP-003]
 
-#### Scenario: Using a named slot with fallback
-- **WHEN** a component calls `context.slots("header", fallback=lambda: html.H1({}, "Default"))`
-- **AND** a parent provides content for the "header" slot
+- **Boundary**: `api`
+
+`context.slots(name, fallback)` SHALL return the parent-provided content for `name` when present and SHALL render the fallback callable's result when no content is provided for that name.
+
+#### Scenario: [API] Using a named slot with provided content
+
+- **WHEN** a parent provides content for the `"header"` slot and the component calls `context.slots("header", fallback=fallback)`
 - **THEN** the parent's content SHALL be rendered
-- **WHEN** no content is provided for the "header" slot
-- **THEN** the fallback SHALL be rendered
 
-### Requirement: Scoped CSS shall prevent style leakage between components
-A component's scoped CSS SHALL be automatically prefixed with an attribute selector unique to that component, ensuring that styles only apply to elements within that component.
+#### Scenario: [API] Using a named slot fallback
 
-#### Scenario: Defining scoped styles
-- **WHEN** a developer sets `generator.scoped_style = {".btn": {"color": "red"}}`
-- **THEN** the generated CSS SHALL be `.btn[webcompy-cid-{id}] { color: red; }`
-- **AND** the component's root element SHALL have the `webcompy-cid-{id}` attribute
-- **AND** the `.btn` style SHALL NOT affect `.btn` elements in other components
+- **WHEN** no content is provided for the `"header"` slot
+- **THEN** the fallback result SHALL be rendered
 
-### Requirement: Scoped CSS shall support nested dictionary structures for media queries, at-rules, and pseudo-selectors
-The framework SHALL allow developers to use CSS at-rules (`@media`, `@supports`, `@container`, etc.) as either top-level keys or nested keys in `scoped_style` dictionaries. At-rule keys themselves SHALL NOT receive the `[webcompy-cid-{id}]` attribute selector. Selectors inside at-rule blocks SHALL receive proper scoping. The framework SHALL recursively process these nested structures and generate valid CSS rules. At-rules (`@media`, `@supports`, `@container`) SHALL wrap selectors inside their blocks. Pseudo-classes (`:hover`, `:focus`) and pseudo-elements (`::before`, `::after`) SHALL attach directly to selectors without space. Combinator selectors (`>`, `+`, `~`, descendant space) SHALL maintain space separation.
+### Requirement: Scoped CSS shall prevent style leakage between components [REQ-COMP-004]
 
-#### Scenario: Defining a media query within scoped style
-- **WHEN** a developer sets `scoped_style` with a nested `@media` rule:
-  ```python
-  {".button": {"color": "blue", "@media (max-width: 768px)": {"color": "red"}}}
-  ```
-- **THEN** the framework SHALL generate valid CSS with at-rule wrapping:
-  ```css
-  .button[webcompy-cid-xxx] { color: blue; }
-  @media (max-width: 768px) { .button[webcompy-cid-xxx] { color: red; } }
-  ```
-- **AND** both rules SHALL be scoped to the component via the `[webcompy-cid-xxx]` attribute
+- **Boundary**: `api`
 
-#### Scenario: Defining a pseudo-class selector within scoped style
-- **WHEN** a developer sets `scoped_style` with a nested pseudo-class:
-  ```python
-  {".button": {"color": "blue", ":hover": {"background": "yellow"}}}
-  ```
-- **THEN** the framework SHALL generate pseudo-class attached without space:
-  ```css
-  .button[webcompy-cid-xxx] { color: blue; }
-  .button[webcompy-cid-xxx]:hover { background: yellow; }
-  ```
+Assigning `scoped_style` SHALL scope every selector with `[webcompy-cid-{cid}]` and SHALL mark the component root with `webcompy-cid-{cid}`. Component IDs are derived by MD5 hashing the component name, so styles apply only inside that component.
 
-#### Scenario: Defining deeply nested structures
-- **WHEN** a developer defines multiple levels of nesting:
-  ```python
-  {".button": {
-      "color": "blue",
-      "@media (max-width: 768px)": {
-          "color": "red",
-          ":hover": {"background": "yellow"}
-      }
-  }}
-  ```
-- **THEN** the framework SHALL generate:
-  ```css
-  .button[webcompy-cid-xxx] { color: blue; }
-  @media (max-width: 768px) { 
-    .button[webcompy-cid-xxx] { color: red; }
-    .button[webcompy-cid-xxx]:hover { background: yellow; }
-  }
-  ```
+#### Scenario: [API] Defining scoped styles
 
-#### Scenario: Using at-rules as top-level keys in scoped style
-- **WHEN** a developer defines an at-rule as a top-level key in `scoped_style`:
-  ```python
-  Component.scoped_style = {
-      "@media (max-width: 768px)": {
-          ".button": {"color": "red"}
-      }
-  }
-  ```
-- **THEN** the at-rule key itself SHALL NOT receive the `[webcompy-cid-{id}]` attribute
-- **AND** selectors inside the at-rule block SHALL receive the `[webcompy-cid-{id}]` attribute
-- **AND** the generated CSS SHALL be valid:
-  ```css
-  @media (max-width: 768px) { .button[webcompy-cid-xxx] { color: red; } }
-  ```
-- **AND** the at-rule syntax SHALL remain intact (no attribute selectors in `@media` declaration)
+- **WHEN** a developer sets `scoped_style = {".btn": {"color": "red"}}`
+- **THEN** the generated CSS SHALL be `.btn[webcompy-cid-{cid}] { color: red; }`
+- **AND** the component's root element SHALL carry the `webcompy-cid-{cid}` attribute
+- **AND** the `.btn` rule SHALL NOT apply to `.btn` elements in other components
 
-#### Scenario: At-rule detection with leading whitespace
-- **WHEN** a developer uses leading whitespace in an at-rule key:
-  ```python
-  Component.scoped_style = {
-      " @media (max-width: 768px)": {".button": {"color": "red"}}
-  }
-  ```
-- **THEN** the framework SHALL classify the key as an at-rule (despite leading space)
-- **AND** the at-rule SHALL NOT receive cid attribute scoping
+#### Scenario: [API] Component ID derivation
 
-### Requirement: Nested scoped style shall maintain type safety with recursive type definition
-The framework SHALL provide type annotations that accurately describe the nested structure of scoped styles, enabling IDE autocomplete and static type checking.
+- **WHEN** two components are defined with different component names
+- **THEN** their IDs SHALL be the MD5 hex digests of their respective component names
+- **AND** the two components SHALL carry different `webcompy-cid-{cid}` attributes
 
-#### Scenario: Type checking nested style definitions
-- **WHEN** a developer defines nested styles with incorrect types (e.g., a number instead of string for a CSS value)
-- **THEN** a type checker (Pyright/MyPy) SHALL report a type error
-- **AND** valid nested structures SHALL pass type checking without errors
+### Requirement: Scoped CSS shall support nested dictionary structures for media queries, at-rules, and pseudo-selectors [REQ-COMP-005]
 
-#### Scenario: Backward compatibility with flat style definitions
-- **WHEN** a developer uses the existing flat style structure:
-  ```python
-  {".button": {"color": "blue"}}
-  ```
-- **THEN** the code SHALL pass type checking without errors
-- **AND** the generated CSS SHALL be identical to the current behavior
+- **Boundary**: `api`
 
-### Requirement: Nested scoped style shall support all CSS at-rules and pseudo-selectors
-The framework SHALL accept any string key in nested style dictionaries, allowing developers to use `@media`, `@supports`, `@container`, pseudo-classes (`:hover`, `:focus`, `:active`), and pseudo-elements (`::before`, `::after`).
+`scoped_style` dictionaries SHALL support nested at-rule, pseudo, and combinator keys recursively: at-rule keys SHALL NOT receive cid scoping, selectors inside shall, pseudo keys SHALL attach without space, and combinator keys SHALL keep space separation.
 
-#### Scenario: Using @supports rule
-- **WHEN** a developer defines:
-  ```python
-  {".card": {"padding": "20px", "@supports (display: grid)": {"display": "grid"}}}
-  ```
-- **THEN** the framework SHALL generate:
-  ```css
-  .card[webcompy-cid-xxx] { padding: 20px; }
-  @supports (display: grid) { .card[webcompy-cid-xxx] { display: grid; } }
-  ```
+#### Scenario: [API] Defining a media query within scoped style
 
-#### Scenario: Using pseudo-elements
-- **WHEN** a developer defines:
-  ```python
-  {".tooltip": {"position": "relative", "::after": {"content": "attr(data-tip)"}}
-  ```
-- **THEN** the framework SHALL generate:
-  ```css
-  .tooltip[webcompy-cid-xxx] { position: relative; }
-  .tooltip[webcompy-cid-xxx]::after { content: attr(data-tip); }
-  ```
+- **WHEN** a developer sets `{".button": {"color": "blue", "@media (max-width: 768px)": {"color": "red"}}}`
+- **THEN** the generated CSS SHALL be `.button[webcompy-cid-{cid}] { color: blue; }` followed by `@media (max-width: 768px) { .button[webcompy-cid-{cid}] { color: red; } }`
 
-#### Scenario: Using combinator selectors in nested structure
-- **WHEN** a developer defines:
-  ```python
-  {".menu": {"color": "black", "> li": {"color": "blue"}}}
-  ```
-- **THEN** the framework SHALL generate:
-  ```css
-  .menu[webcompy-cid-xxx] { color: black; }
-  .menu[webcompy-cid-xxx] > li { color: blue; }
-  ```
+#### Scenario: [API] Defining a pseudo-class selector within scoped style
 
-### Requirement: Scoped CSS SHALL be injected at browser runtime when SSR is absent
+- **WHEN** a developer sets `{".button": {"color": "blue", ":hover": {"background": "yellow"}}}`
+- **THEN** the generated CSS SHALL contain `.button[webcompy-cid-{cid}]:hover { background: yellow; }`
 
-The framework SHALL inject scoped component styles as per-component `<style data-webcompy-cid="{hash}">` elements in `document.head`, along with a single `<style id="webcompy-scoped-styles">` element for the framework-level `*[hidden]{display:none}` rule. Style injection SHALL be idempotent: before creating any `<style>` element, the framework SHALL check for an existing element with the same identifier (`data-webcompy-cid` or `id`). When SSR has already produced these elements, the runtime SHALL detect them and skip injection. New components registered after initial render (e.g., lazy-loaded routes) SHALL have their styles injected on the next render cycle. Each injected `<style data-webcompy-cid>` element SHALL contain its rules wrapped in `@layer webcompy-scope { ... }`.
+#### Scenario: [API] Defining deeply nested structures
 
-#### Scenario: Runtime injection when SSR is absent
+- **WHEN** a developer nests `:hover` inside `@media` inside `.button`
+- **THEN** the generated CSS SHALL wrap the nested rules in the `@media` block with cid-scoped selectors
 
-- **WHEN** a `WebComPyApp` is created and `app.run()` is called at browser runtime with no pre-existing `<style id="webcompy-scoped-styles">` or `<style data-webcompy-cid="...">` elements in the DOM
-- **THEN** `AppDocumentRoot._render()` SHALL create a `<style id="webcompy-scoped-styles">` element with `*[hidden]{display:none}`
-- **AND** SHALL create a `<style data-webcompy-cid="...">` element for each registered component that has `scoped_style`, with rules wrapped in `@layer webcompy-scope`
-- **AND** SHALL append all style elements to `document.head`
-- **AND** component `scoped_style` rules SHALL apply correctly
+#### Scenario: [API] Using at-rules as top-level keys
 
-#### Scenario: No duplicate when SSR has already injected styles
+- **WHEN** a developer sets `{"@media (max-width: 768px)": {".button": {"color": "red"}}}`
+- **THEN** the `@media` key SHALL NOT receive a cid attribute
+- **AND** the `.button` selector inside SHALL receive `[webcompy-cid-{cid}]`
 
-- **WHEN** a `WebComPyApp` hydrates a page that was server-side rendered
-- **AND** the SSR output already contains both `<style id="webcompy-scoped-styles">` and `<style data-webcompy-cid="...">` elements in the document head
-- **THEN** `_reconcile_scoped_styles()` SHALL check for existing elements via `querySelector`
-- **AND** finding existing elements, SHALL skip injection for each
-- **AND** no duplicate `<style>` elements SHALL be created
+#### Scenario: [API] At-rule detection with leading whitespace
 
-#### Scenario: Runtime style injection in isolated contexts
+- **WHEN** a developer uses `" @media (max-width: 768px)"` as a key
+- **THEN** the key SHALL be classified as an at-rule and SHALL NOT receive cid scoping
 
-- **WHEN** a `WebComPyApp` runs inside an iframe with no SSR
-- **THEN** scoped component styles SHALL be injected at runtime as per-component `<style>` elements, each wrapped in `@layer webcompy-scope`
-- **AND** components inside the iframe SHALL render with their defined `scoped_style` CSS
+### Requirement: Nested scoped style shall maintain type safety with recursive type definition [REQ-COMP-006]
 
-### Requirement: AppDocumentRoot SHALL expose scoped_styles as a cid-to-CSS dict
-`AppDocumentRoot.style` (concatenated CSS string) SHALL be removed. `AppDocumentRoot.scoped_styles` SHALL return a `dict[str, str]` mapping component cid values to their full CSS strings, sorted by cid for deterministic ordering. Components without `scoped_style` SHALL be excluded.
+- **Boundary**: `api`
 
-#### Scenario: Accessing scoped_styles from AppDocumentRoot
-- **WHEN** `AppDocumentRoot.scoped_styles` is accessed
-- **THEN** it SHALL iterate `ComponentStore.components` and return `{cid: css_string}` for each component with non-empty `scoped_style`
-- **AND** the dict keys SHALL be sorted alphabetically
+The `scoped_style` type SHALL recursively describe nested style dictionaries so a static type checker accepts valid nested and flat definitions and rejects non-string leaf values.
 
-### Requirement: Components shall manage their lifecycle
-Components SHALL provide hooks for before rendering, after rendering, and before destruction. These hooks allow components to perform side effects like fetching data, setting up subscriptions, or cleaning up resources. When `on_after_rendering` is triggered as part of a reactive update cascade (e.g., during `SwitchElement._refresh()`), it SHALL be deferred until after the reactive propagation completes, ensuring the DOM is fully settled before side effects run.
+#### Scenario: [API] Type checking nested style definitions
 
-#### Scenario: Using standalone lifecycle decorators in a function-style component
-- **WHEN** a developer uses `@on_after_rendering` or `@on_before_destroy` inside a `@define_component` setup function
-- **THEN** the hooks SHALL fire at the same lifecycle points as `context.on_after_rendering()` and `context.on_before_destroy()`
+- **WHEN** a developer defines nested styles with a number instead of a string for a CSS value
+- **THEN** a type checker SHALL report a type error
+
+#### Scenario: [API] Backward compatibility with flat style definitions
+
+- **WHEN** a developer uses the flat structure `{".button": {"color": "blue"}}`
+- **THEN** the code SHALL pass type checking and SHALL generate `.button[webcompy-cid-{cid}] { color: blue; }`
+
+### Requirement: Nested scoped style shall support all CSS at-rules and pseudo-selectors [REQ-COMP-007]
+
+- **Boundary**: `api`
+
+Any string key in a nested style dictionary SHALL be accepted, including `@supports`, `@container`, pseudo-classes, pseudo-elements, and combinator selectors, with cid scoping applied to the resulting selectors.
+
+#### Scenario: [API] Using @supports rule
+
+- **WHEN** a developer sets `{".card": {"padding": "20px", "@supports (display: grid)": {"display": "grid"}}}`
+- **THEN** the generated CSS SHALL contain `@supports (display: grid) { .card[webcompy-cid-{cid}] { display: grid; } }`
+
+#### Scenario: [API] Using pseudo-elements
+
+- **WHEN** a developer sets `{".tooltip": {"position": "relative", "::after": {"content": "attr(data-tip)"}}}`
+- **THEN** the generated CSS SHALL contain `.tooltip[webcompy-cid-{cid}]::after { content: attr(data-tip); }`
+
+#### Scenario: [API] Using combinator selectors in nested structure
+
+- **WHEN** a developer sets `{".menu": {"color": "black", "> li": {"color": "blue"}}}`
+- **THEN** the generated CSS SHALL contain `.menu[webcompy-cid-{cid}] > li { color: blue; }`
+
+### Requirement: Scoped CSS SHALL be injected at browser runtime when SSR is absent [REQ-COMP-008]
+
+- **Boundary**: `contract`
+
+In a live client without server-rendered styles, the document head SHALL contain one `webcompy-scoped-styles` style holding `*[hidden]{display: none;}` and one `style[data-webcompy-cid]` per styled component, skipping identifiers already present. Components registered later SHALL be injected on the next render.
+
+#### Scenario: [Contract] Runtime injection when SSR is absent
+
+- **WHEN** an app runs in a live client with no existing `webcompy-scoped-styles` or `data-webcompy-cid` style elements
+- **THEN** the head SHALL gain one `webcompy-scoped-styles` element and one `style[data-webcompy-cid]` per styled component
+
+#### Scenario: [Contract] No duplicate when SSR has already injected styles
+
+- **WHEN** a hydrated page already contains the framework style and per-component `data-webcompy-cid` elements
+- **THEN** no duplicate `style` elements SHALL be created for those identifiers
+
+#### Scenario: [Contract] Later-registered component styles injected on next render
+
+- **WHEN** a styled component is registered after the initial render in a live client without SSR styles
+- **THEN** its `style[data-webcompy-cid]` element SHALL appear in the head on the next render
+
+### Requirement: AppDocumentRoot SHALL expose scoped_styles as a cid-to-CSS dict [REQ-COMP-009]
+
+- **Boundary**: `contract`
+
+`AppDocumentRoot.scoped_styles` SHALL return a `dict[str, str]` mapping each styled component's cid to its full scoped CSS text, built in sorted component-name order. Components with empty scoped CSS SHALL be excluded.
+
+#### Scenario: [Contract] Accessing scoped_styles
+
+- **WHEN** `scoped_styles` is accessed on the app document root
+- **THEN** the result SHALL map each styled component's cid to its CSS string
+- **AND** entries SHALL be built in sorted component-name order with empty styles excluded
+
+### Requirement: Components shall manage their lifecycle [REQ-COMP-010]
+
+- **Boundary**: `api`
+
+Components SHALL support `on_before_rendering`, `on_after_rendering`, and `on_before_destroy` hooks, registrable via context methods or standalone decorators with equivalent effect. Destroy hooks SHALL run when the component is removed and registered cleanups SHALL run exactly once.
+
+#### Scenario: [API] Using standalone lifecycle decorators in a function-style component
+
+- **WHEN** a developer uses `@on_after_rendering` or `@on_before_destroy` inside a `@define_component` setup
+- **THEN** the hooks SHALL fire at the same points as the corresponding context methods
 - **AND** the hooks SHALL be cleaned up when the component is destroyed
 
-#### Scenario: Cleaning up before destruction
-- **WHEN** a component is removed from the DOM
-- **THEN** its `on_before_destroy` callback SHALL fire
-- **AND** the component's title and meta entries SHALL be removed from the document head
+#### Scenario: [API] Cleaning up before destruction
 
-#### Scenario: After-rendering hook during route navigation
-- **WHEN** a component's `on_after_rendering` hook fires as a result of a route change (i.e., `SwitchElement._refresh()` replacing one component with another)
-- **THEN** the hook SHALL execute after the entire DOM update and reactive propagation has completed
-- **AND** any async operations started in the hook SHALL run in a clean event loop context
+- **WHEN** a component is removed from the tree
+- **THEN** its `on_before_destroy` callback SHALL fire exactly once
 
-### Requirement: Component after-rendering lifecycle hook shall be deferred when triggered by reactive navigation
-When a component's `on_after_rendering` hook is triggered as a side effect of a reactive change (such as a route change via `SwitchElement._refresh()`), the hook SHALL NOT execute synchronously within the reactive callback chain. Instead, it SHALL be deferred to run after the reactive propagation has completed and the DOM is fully updated.
+### Requirement: Component after-rendering lifecycle hook shall be deferred when triggered by reactive navigation [REQ-COMP-011]
 
-#### Scenario: Navigating to a page that starts async operations in on_after_rendering
-- **WHEN** a user clicks a `RouterLink` to navigate to a new page
-- **AND** the new page component has an `on_after_rendering` hook that starts an async operation (e.g., `HttpClient.get()`)
-- **THEN** the async operation SHALL execute successfully without errors
-- **AND** the component SHALL be fully mounted in the DOM before `on_after_rendering` fires
+- **Boundary**: `api`
 
-#### Scenario: Direct URL access to a page with on_after_rendering
-- **WHEN** a page is loaded directly via URL (initial hydration)
-- **AND** the page component has an `on_after_rendering` hook
-- **THEN** `on_after_rendering` SHALL fire after the component is fully rendered
-- **AND** the behavior SHALL be consistent with the deferred behavior during navigation
+When a reactive update or route change triggers `on_after_rendering`, the hook SHALL run only after reactive propagation and the DOM update complete, never synchronously inside the triggering reactive callback.
 
-### Requirement: Component setup shall integrate with DI scope
-`Component.__setup` SHALL inherit the active DI scope from the ContextVar. When `provide()` is called during setup, a child DI scope SHALL be lazily created and set as the active scope for the remainder of the setup function.
+#### Scenario: [API] Navigating to a page that starts async operations in on_after_rendering
 
-#### Scenario: Component provides a value during setup
-- **WHEN** a component setup function calls `provide(ThemeKey, dark_theme)`
-- **THEN** a child DI scope SHALL be created for this component
-- **AND** `ThemeKey` SHALL be available to descendant components via `inject(ThemeKey)`
+- **WHEN** a user navigates to a new page whose component starts an async operation in `on_after_rendering`
+- **THEN** the operation SHALL run without error after the component is mounted in the DOM
 
-#### Scenario: Component injects a value during setup
-- **WHEN** a component setup function calls `inject(RouterKey)` and an ancestor scope provides `RouterKey`
+#### Scenario: [API] Direct URL access to a page with on_after_rendering
+
+- **WHEN** a page with an `on_after_rendering` hook is loaded directly by URL
+- **THEN** the hook SHALL fire after the component is fully rendered, consistent with navigation
+
+### Requirement: Component setup shall integrate with DI scope [REQ-COMP-012]
+
+- **Boundary**: `api`
+
+Component setup SHALL run with the enclosing DI scope active. Calling `provide()` during setup SHALL create a child scope for descendant resolution, and leaving setup SHALL restore the previously active scope.
+
+#### Scenario: [API] Component provides a value during setup
+
+- **WHEN** a component setup calls `provide(ThemeKey, dark_theme)`
+- **THEN** `ThemeKey` SHALL be available to descendant components via `inject(ThemeKey)`
+
+#### Scenario: [API] Component injects a value during setup
+
+- **WHEN** a component setup calls `inject(RouterKey)` and an ancestor scope provides `RouterKey`
 - **THEN** the component SHALL receive the provided value
 
-#### Scenario: Component setup restores DI scope on exit
-- **WHEN** a component setup function completes or raises
-- **THEN** the `_active_di_scope` ContextVar SHALL be reset to its value before the setup started
+#### Scenario: [API] Component setup restores DI scope on exit
 
-### Requirement: Component destruction shall dispose DI scope
-When a component is destroyed and it has a child DI scope, that scope SHALL be disposed.
+- **WHEN** a component setup completes or raises
+- **THEN** the previously active DI scope SHALL be active again
 
-#### Scenario: Destroying a component with a DI scope
+### Requirement: Component destruction shall dispose DI scope [REQ-COMP-013]
+
+- **Boundary**: `contract`
+
+Destroying a component that created a child DI scope during setup SHALL dispose that scope and descendant scopes; destroying a component without such a scope SHALL dispose no DI scope.
+
+#### Scenario: [Contract] Destroying a component with a DI scope
+
 - **WHEN** a component that called `provide()` during setup is destroyed
-- **THEN** its child DI scope SHALL be disposed
-- **AND** descendant components' scopes SHALL also be disposed (recursive)
+- **THEN** its child DI scope and descendant scopes SHALL be disposed
 
-#### Scenario: Destroying a component without a DI scope
+#### Scenario: [Contract] Destroying a component without a DI scope
+
 - **WHEN** a component that did not call `provide()` during setup is destroyed
-- **THEN** no DI scope disposal SHALL occur (no child scope was created)
+- **THEN** no DI scope disposal SHALL occur
 
-### Requirement: Context shall provide a provide method
-`Context.provide(key, value)` SHALL be available as a convenience method that delegates to the module-level `provide()` function via `_active_di_scope`.
+### Requirement: Context shall provide a provide method [REQ-COMP-014]
 
-#### Scenario: Using context.provide in a component
+- **Boundary**: `api`
+
+The component context SHALL provide `provide(key, value)` equivalent to calling the module-level `provide(key, value)` during setup.
+
+#### Scenario: [API] Using context.provide in a component
+
 - **WHEN** a developer calls `context.provide(ThemeKey, theme)` inside a component setup
-- **THEN** the behavior SHALL be identical to calling `provide(ThemeKey, theme)` directly
+- **THEN** descendants SHALL resolve `ThemeKey` exactly as with module-level `provide(ThemeKey, theme)`
 
-### Requirement: Components shall manage document head properties
-Each component instance SHALL be able to set the document title and meta tags through the app-scoped `HeadPropsStore` accessed via DI. When multiple components set the title, the most recently rendered one SHALL take precedence. When a component is destroyed, its head entries SHALL be removed from the app-scoped store.
+### Requirement: Components shall manage document head properties [REQ-COMP-015]
 
-#### Scenario: Setting the page title from a component
+- **Boundary**: `api`
+
+A component SHALL set document title and meta through its context (`set_title`, `set_meta`) into its app's head store. The most recently rendered title SHALL win, and destroying the component SHALL remove its title and meta entries without affecting other apps.
+
+#### Scenario: [API] Setting the page title from a component
+
 - **WHEN** a component calls `context.set_title("My Page")`
-- **THEN** the document title SHALL update to "My Page" in the relevant app's scope
-- **AND** when the component is destroyed, its title entry SHALL be removed from the app-scoped store
+- **THEN** the document title SHALL update to `"My Page"` in that app's scope
+- **AND** destroying the component SHALL remove its title entry from the store
 
-#### Scenario: Multiple apps with independent head management
+#### Scenario: [API] Multiple apps with independent head management
+
 - **WHEN** two `WebComPyApp` instances exist simultaneously
-- **THEN** each app SHALL have its own `HeadPropsStore` provided via DI
-- **AND** title and meta settings in one app SHALL NOT affect the other
+- **THEN** each app SHALL have its own head store and title or meta changes in one app SHALL NOT affect the other
 
-### Requirement: Component._detach_from_node() shall dispose DI scope and EffectScope when node is adopted
-When a `Component` is the root of an old branch subtree being patched, `Component._detach_from_node()` SHALL call `super()._detach_from_node()` followed by `on_before_destroy` to dispose the `EffectScope` and DI child scope. This ensures proper lifecycle cleanup even when the DOM node is adopted by a new `Component` rather than removed from the DOM.
+### Requirement: Component detachment shall dispose DI scope and effect scope when the node is adopted [REQ-COMP-016]
 
-#### Scenario: Detaching a component whose node is adopted during patching
-- **WHEN** a `Component`'s DOM node is adopted by a new `Component` during `_patch_children()`
-- **THEN** `_detach_from_node()` SHALL call `super()._detach_from_node()` to release Python-side resources
-- **AND** `on_before_destroy` SHALL be invoked to dispose the `EffectScope` and DI child scope
-- **AND** the DOM node SHALL NOT be removed from the document
+- **Boundary**: `contract`
 
-### Requirement: Async component setup failure shall run hooks registered inside the async body
+When a component subtree is replaced and its root DOM node is adopted by a new component, the old component's destroy cleanup SHALL run, disposing its effect scope and child DI scope and clearing its head entries, without removing the adopted node.
 
-When an async component setup body registers lifecycle hooks (such as `on_before_destroy` callbacks that clean up external resources like event listeners) and the async body subsequently raises or is cancelled, the component's destruction path SHALL invoke the destroy hooks registered inside that async body — not merely the hooks captured before the async body ran. The failed component SHALL be removed from its parent without re-running the failed setup, and the destruction SHALL NOT re-enter the error-handling pipeline in a way that masks the original failure.
+#### Scenario: [Contract] Detaching a component whose node is adopted during patching
 
-#### Scenario: Listener cleanup registered in a failed async setup
+- **WHEN** a component's DOM node is adopted by a new component while the old subtree is patched
+- **THEN** the old component's destroy cleanup SHALL dispose its effect scope and child DI scope
+- **AND** the adopted DOM node SHALL remain in the document
 
-- **WHEN** an async component setup body calls `use_window_event` (registering an `on_before_destroy` cleanup) and then raises
-- **THEN** the component's `on_before_destroy` path SHALL execute the cleanup registered inside the async body
-- **AND** the underlying listener cleanup SHALL run exactly once
+### Requirement: Async component setup failure shall run hooks registered inside the async body [REQ-COMP-017]
+
+- **Boundary**: `api`
+
+If an async setup registers destroy hooks and then raises or is cancelled, destruction SHALL run the hooks registered inside the async body exactly once, remove the component without re-running setup, and preserve cleanup-before-user-hook order on success.
+
+#### Scenario: [API] Listener cleanup registered in a failed async setup
+
+- **WHEN** an async setup body registers a `use_window_event` cleanup and then raises
+- **THEN** the cleanup registered inside the async body SHALL run exactly once
 - **AND** the component SHALL be removed from its parent without re-running the failed setup
 
-#### Scenario: Existing cleanup ordering is preserved on success
+#### Scenario: [API] Existing cleanup ordering is preserved on success
 
-- **WHEN** an async component setup body registers both an effect (via the effect scope) and a user `on_before_destroy` hook
-- **THEN** on normal destruction the framework cleanup SHALL run before the user hook, and the async-body-registered user hook SHALL be invoked
-- **AND** the change SHALL NOT alter the ordering for components whose async setup succeeds
+- **WHEN** an async setup registers both an effect and a user `on_before_destroy` hook and the component is destroyed normally
+- **THEN** framework cleanup SHALL run before the async-body-registered user hook
 
-### Requirement: Component registration shall enforce unique names with per-app stores
-The framework SHALL maintain a per-app registry of component generators by name. If two components are registered with the same name within the same app, an error SHALL be raised. Two distinct generators within the same app SHALL NOT share a custom-element name, even when their Python names differ (for example `MyHTTPRequest` and `MyHttpRequest` both mapping to `my-http-request`); such a collision SHALL raise an error at registration. Each `WebComPyApp` SHALL own its own `ComponentStore` instance, provided into the app's DI scope. `ComponentGenerator` SHALL register into the active app's store via DI when a scope is available. When no DI scope exists (import time), registration SHALL be deferred until an app scope becomes active. No module-level `_default_component_store` global SHALL exist. Note: `ComponentGenerator.__registered` is a one-time flag; import-time components will only register into the first app's store. Subsequent apps will not inherit components defined before either app existed, unless a different registration mechanism is used or components are re-imported.
+### Requirement: Component registration shall enforce unique names with per-app stores [REQ-COMP-018]
 
-#### Scenario: Registering duplicate component names within the same app
-- **WHEN** a developer defines two components with the same name in the same application
-- **THEN** `WebComPyComponentException` SHALL be raised with a message about the duplicate
+- **Boundary**: `contract`
 
-#### Scenario: Registering colliding custom-element names within the same app
-- **WHEN** two distinct generators in the same app resolve to the same custom-element name
+Each app SHALL own a component registry keyed by component name and custom-element name. A duplicate name or tag within one app SHALL raise `WebComPyComponentException`. Import-time registration without an app scope SHALL defer to the first activated app scope and SHALL NOT register into a second app.
+
+#### Scenario: [Contract] Registering duplicate component names within the same app
+
+- **WHEN** a developer defines two components with the same name in one application
+- **THEN** `WebComPyComponentException` SHALL be raised naming the duplicate
+
+#### Scenario: [Contract] Registering colliding custom-element names within the same app
+
+- **WHEN** two distinct generators in one app resolve to the same custom-element name
 - **THEN** `WebComPyComponentException` SHALL be raised identifying the colliding custom-element name
 
-#### Scenario: Per-app component store isolation
+#### Scenario: [Contract] Per-app component store isolation
+
 - **WHEN** two `WebComPyApp` instances exist with different component sets
-- **THEN** each app's `ComponentStore` SHALL only contain the components registered for that app
-- **AND** scoped CSS collection SHALL be isolated per app
+- **THEN** each app's registry SHALL contain only its own components and scoped CSS collection SHALL be isolated per app
 
-#### Scenario: Import-time registration without DI scope
-- **WHEN** a `@define_component` decorated function is defined at module level (before any app exists)
-- **THEN** the `ComponentGenerator` SHALL store its registration info locally
-- **AND** when an app is created and its DI scope becomes active, the component SHALL be registered into that app's store
-- **AND** once registered, the `ComponentGenerator.__registered` flag prevents re-registration into a second app's store; only the first app created receives import-time components
+#### Scenario: [Contract] Import-time registration without DI scope
 
-### Requirement: Scoped CSS SHALL be wrapped in `@layer webcompy-scope` automatically
+- **WHEN** a `@define_component` function is defined at module level before any app exists
+- **THEN** registration information SHALL be retained locally and the component SHALL register into the first app whose scope becomes active
+- **AND** it SHALL NOT also register into a second app's registry
 
-When the framework emits a `<style data-webcompy-cid="{hash}">` element for a component's `scoped_style`, the framework SHALL wrap the rule body in `@layer webcompy-scope { ... }`. This applies to both server-side rendered output and client-side runtime injection. The wrapping is automatic and does not require opt-in by the developer.
+### Requirement: Scoped CSS SHALL be wrapped in `@layer webcompy-scope` automatically [REQ-COMP-019]
 
-#### Scenario: SSR output wraps scoped_style in @layer
+- **Boundary**: `contract`
+
+Every emitted component style element SHALL contain its rules wrapped once in `@layer webcompy-scope { ... }`, in both server-rendered and runtime-injected output, with no developer opt-in.
+
+#### Scenario: [Contract] SSR output wraps scoped_style in @layer
 
 - **WHEN** a component's `scoped_style = {".btn": {"color": "red"}}` is rendered during SSR
-- **THEN** the server-rendered `<style data-webcompy-cid="...">` element SHALL contain `@layer webcompy-scope { .btn[webcompy-cid-xxx] { color: red; } }`
-- **AND** the rule SHALL have lower priority than unlayered rules in the same stylesheet
+- **THEN** the `<style data-webcompy-cid="...">` element SHALL contain `@layer webcompy-scope { .btn[webcompy-cid-{cid}] { color: red; } }`
 
-#### Scenario: Runtime injection wraps scoped_style in @layer
+#### Scenario: [Contract] Runtime injection wraps scoped_style in @layer
 
-- **WHEN** a component's `scoped_style` is injected at browser runtime (no SSR)
-- **THEN** the runtime-injected `<style data-webcompy-cid="...">` element SHALL contain the same `@layer webcompy-scope { ... }` wrapper
-- **AND** the visual result SHALL match the SSR case
+- **WHEN** a component's `scoped_style` is injected at browser runtime with no SSR
+- **THEN** the injected style element SHALL contain the same `@layer webcompy-scope { ... }` wrapper as SSR
 
-#### Scenario: A components.css rule overrides a scoped_style rule
+#### Scenario: [Contract] Layer order places components before webcompy-scope
 
-- **WHEN** the framework's `components.css` defines a rule for a selector that also appears in a component's `scoped_style`
-- **AND** `components.css` is declared in the `components` layer, declared before `webcompy-scope`
-- **THEN** the `components.css` rule SHALL win over the `scoped_style` rule
+- **WHEN** the framework stylesheet declares its layer order
+- **THEN** the `components` layer SHALL be declared before `webcompy-scope`
 
-### Requirement: ComponentContext shall provide use_reactive_scoped_style
+### Requirement: ComponentContext shall provide use_reactive_scoped_style [REQ-COMP-020]
 
-The framework SHALL provide a `use_reactive_scoped_style(style: ReactiveScopedStyle)` method on `ComponentContext`. The method SHALL append the given style to the active `ComponentGenerator._reactive_styles` list. The method SHALL be callable from inside the component setup function (the function decorated with `@define_component`).
+- **Boundary**: `api`
 
-The method SHALL raise a `WebComPyException` if called from outside an active component setup context. The exception message SHALL identify the misuse and point to the `reactive_scoped_style` API.
+`ComponentContext.use_reactive_scoped_style(style)` SHALL register a `ReactiveScopedStyle` created by `reactive_scoped_style` during setup for emission in the document head. Calling it without an active component setup SHALL raise `WebComPyException` mentioning `reactive_scoped_style`.
 
-#### Scenario: Calling use_reactive_scoped_style inside a component setup
-- **WHEN** a developer writes:
-  ```python
-  @define_component("my-component")
-  def MyComponent(context):
-      context.use_reactive_scoped_style(
-          reactive_scoped_style(lambda: {".x": {"color": "red"}})
-      )
-      return html.DIV({}, "...")
-  ```
-- **THEN** the framework SHALL register the style with the component's generator
-- **AND** the style SHALL be emitted into the document head on the next render
+#### Scenario: [API] Calling use_reactive_scoped_style inside a component setup
 
-#### Scenario: Calling use_reactive_scoped_style outside a component
-- **WHEN** a developer calls `use_reactive_scoped_style` from a non-component context (e.g., at module load time)
-- **THEN** the framework SHALL raise a `WebComPyException`
-- **AND** the exception message SHALL mention `reactive_scoped_style` and the active component context
+- **WHEN** a developer calls `context.use_reactive_scoped_style(reactive_scoped_style(lambda: {".x": {"color": "red"}}))` inside setup
+- **THEN** the style SHALL be registered with the component and emitted into the document head on the next render
 
-### Requirement: ComponentGenerator shall track reactive styles
+#### Scenario: [API] Calling use_reactive_scoped_style outside a component
 
-`ComponentGenerator` SHALL maintain a `_reactive_styles: list[ReactiveScopedStyle]` attribute, initialized to an empty list in `__init__`. The list SHALL be appended to by `ComponentContext.use_reactive_scoped_style`.
+- **WHEN** a developer calls `use_reactive_scoped_style` outside an active component setup
+- **THEN** `WebComPyException` SHALL be raised mentioning `reactive_scoped_style` and calling from inside a `@define_component` setup
 
-The attribute is private to the framework. User code SHALL NOT rely on the internal list layout.
+### Requirement: ComponentGenerator shall track reactive styles [REQ-COMP-021]
 
-#### Scenario: Generator starts with empty reactive styles list
-- **WHEN** a `ComponentGenerator` is created from a `@define_component`-decorated function
-- **THEN** its `_reactive_styles` list SHALL be empty
-- **AND** registering a style via `use_reactive_scoped_style` SHALL append to this list
+- **Boundary**: `contract`
 
-### Requirement: Components shall restore Signal values via factory-skip during setup
+A new component generator SHALL start with no reactive styles registered. Each distinct reactive style registered during setup SHALL be retained once, in registration order, for scoped-style emission, and duplicate registration of the same style SHALL NOT add a second entry.
 
-During browser hydration, signal values SHALL be restored during component setup by `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` composables. Each composable SHALL check `HYDRATION_SIGNAL_DATA_KEY` (via DI injection) before invoking its factory. If a transferred value exists for the composable's key, the factory SHALL be skipped and the signal SHALL be created directly with the restored value. No separate restoration step runs in `Component._render()` — the `_restore_signals()` method has been removed.
+#### Scenario: [Contract] Generator starts with no reactive styles and retains registrations
 
-Signals created outside composables (e.g., `Signal()` in event handlers or `on_before_rendering` hooks) SHALL NOT participate in transfer and SHALL NOT be restored from the hydration payload. Components that need SSR-transferable state SHALL create their signals via `use_state()` / `use_reactive_list()` / `use_reactive_dict()` inside the setup function.
+- **WHEN** a generator is created and a style is registered via `use_reactive_scoped_style`, then the same style is registered again
+- **THEN** the generator SHALL initially have zero registered reactive styles and SHALL afterwards retain exactly one entry for that style
 
-#### Scenario: Factory-skip restores value before first render
-- **WHEN** a component is hydrated in the browser
-- **AND** the hydration payload contains a value for this composable's key
-- **THEN** the composable SHALL restore the value and skip the factory
-- **AND** the restored value SHALL be available before template evaluation and `on_before_rendering` hooks
+### Requirement: Components shall restore Signal values via factory-skip during setup [REQ-COMP-022]
 
-#### Scenario: Component without transfer data runs factory
-- **WHEN** a component is hydrated
-- **AND** the hydration payload does not contain a value for this composable's key
-- **THEN** the composable SHALL run its factory to produce the initial value
-- **AND** the signal SHALL still be registered for future SSR transfer
+- **Boundary**: `contract`
 
-#### Scenario: Signals created outside composables are not restored
-- **WHEN** a component creates a `Signal` directly (not via `use_state()` / `use_reactive_list()` / `use_reactive_dict()`)
-- **THEN** the signal SHALL NOT be registered in `_transferable_signals`
-- **AND** the signal SHALL NOT be collected for transfer
-- **AND** the signal SHALL NOT be restored from the hydration payload
+During hydration, `use_state`, `use_reactive_list`, and `use_reactive_dict` SHALL check the hydration payload provided through DI before running their factory; a transferred value SHALL skip the factory and initialize the signal before first render. Signals created outside composables SHALL NOT be transferred or restored.
 
-### Requirement: Selector scoping shall be depth-aware
+#### Scenario: [Contract] Factory-skip restores value before first render
 
-When splitting selectors on combinators for `[webcompy-cid-{id}]` insertion, the framework SHALL only split at combinators appearing at depth zero — never inside parentheses `()`, attribute-selector brackets `[]`, or quoted strings. Whitespace runs of any kind (spaces, newlines, tabs) at depth zero SHALL be treated as descendant combinators.
+- **WHEN** a component is hydrated and the payload contains a value for this composable's key
+- **THEN** the factory SHALL be skipped and the restored value SHALL be available before template evaluation
 
-#### Scenario: Functional pseudo-class preserved
-- **WHEN** a scoped style contains the selector `.x:nth-child(2n+1)`
-- **THEN** the generated CSS SHALL be `.x:nth-child(2n+1)[webcompy-cid-{id}]` (or equivalent valid selector with the cid attached to the compound)
-- **AND** the `+` inside `:nth-child(...)` SHALL NOT be treated as a combinator
+#### Scenario: [Contract] Component without transfer data runs factory
 
-#### Scenario: Attribute selector value preserved
-- **WHEN** a scoped style contains the selector `[data-x="a>b"]` or `[title="Hello, World"]`
-- **THEN** the attribute value SHALL be preserved verbatim
-- **AND** the cid attribute SHALL be attached without splitting inside the brackets
+- **WHEN** a component is hydrated and the payload lacks a value for this composable's key
+- **THEN** the composable SHALL run its factory and SHALL register the signal for future transfer
 
-#### Scenario: Tilde combinator without spaces
-- **WHEN** a scoped style contains the selector `a~b`
-- **THEN** both `a` and `b` SHALL receive the cid attribute: `a[webcompy-cid-{id}]~b[webcompy-cid-{id}]`
+#### Scenario: [Contract] Signals created outside composables are not restored
 
-#### Scenario: Newline descendant combinator
-- **WHEN** a selector list spans multiple lines (e.g., `.a\n.b` within a multi-line CSS text key)
+- **WHEN** a component creates a signal directly rather than via a composable
+- **THEN** the signal SHALL NOT be collected for transfer and SHALL NOT be restored from the payload
+
+### Requirement: Selector scoping shall be depth-aware [REQ-COMP-023]
+
+- **Boundary**: `api`
+
+Selector splitting for cid insertion SHALL split only at combinators at depth zero, never inside parentheses, attribute brackets, or quoted strings. Whitespace runs at depth zero SHALL act as descendant combinators.
+
+#### Scenario: [API] Functional pseudo-class preserved
+
+- **WHEN** a scoped style contains `.x:nth-child(2n+1)`
+- **THEN** the generated CSS SHALL be `.x:nth-child(2n+1)[webcompy-cid-{cid}]` and the `+` inside SHALL NOT be treated as a combinator
+
+#### Scenario: [API] Attribute selector value preserved
+
+- **WHEN** a scoped style contains `[data-x="a>b"]` or `[title="Hello, World"]`
+- **THEN** the attribute value SHALL be preserved verbatim and cid SHALL attach without splitting inside the brackets
+
+#### Scenario: [API] Tilde combinator without spaces
+
+- **WHEN** a scoped style contains `a~b`
+- **THEN** the generated CSS SHALL scope both compounds as `a[webcompy-cid-{cid}]~b[webcompy-cid-{cid}]`
+
+#### Scenario: [API] Newline descendant combinator
+
+- **WHEN** a selector contains a newline between two compounds at depth zero
 - **THEN** the newline SHALL be treated as a descendant combinator and both compounds SHALL be scoped
 
-### Requirement: Scoped attribute selector shall be inserted before trailing pseudo-elements
+### Requirement: Scoped attribute selector shall be inserted before trailing pseudo-elements [REQ-COMP-024]
 
-When attaching `[webcompy-cid-{id}]` to a compound selector that ends with a pseudo-element chain (`::before`, `::after`, `::placeholder`, functional pseudo-elements such as `::slotted(...)`), the cid attribute selector SHALL be inserted **before** the pseudo-element chain so the resulting selector is valid CSS.
+- **Boundary**: `api`
 
-#### Scenario: Pseudo-element selector
+When a compound selector ends with a pseudo-element chain, the cid attribute SHALL be inserted before that chain, so `.x::before` SHALL become `.x[webcompy-cid-{cid}]::before`.
+
+#### Scenario: [API] Pseudo-element selector
+
 - **WHEN** a scoped style contains the flat selector `.x::before`
-- **THEN** the generated CSS selector SHALL be `.x[webcompy-cid-{id}]::before` (not `.x::before[webcompy-cid-{id}]`)
+- **THEN** the generated CSS selector SHALL be `.x[webcompy-cid-{cid}]::before`
 
-#### Scenario: Pseudo-class then pseudo-element
-- **WHEN** a scoped style contains the selector `.x:hover::before`
-- **THEN** the generated CSS selector SHALL be `.x:hover[webcompy-cid-{id}]::before` or `.x[webcompy-cid-{id}]:hover::before` — in both forms the cid SHALL precede `::before`
+#### Scenario: [API] Pseudo-class then pseudo-element
 
-### Requirement: Declaration-body at-rules shall be rendered unscoped
+- **WHEN** a scoped style contains `.x:hover::before`
+- **THEN** the generated selector SHALL place the cid attribute before `::before`
 
-At-rules whose body consists of declarations rather than nested rules — `@font-face`, `@page`, `@property`, `@counter-style` — SHALL be rendered without `[webcompy-cid-{id}]` scoping and SHALL NOT raise an error. Keyframes at-rule detection SHALL be case-insensitive and SHALL recognize vendor prefixes (`@-webkit-keyframes`, `@-moz-keyframes`, `@-o-keyframes`).
+### Requirement: Declaration-body at-rules shall be rendered unscoped [REQ-COMP-025]
 
-#### Scenario: @font-face rendered unscoped
+- **Boundary**: `api`
+
+`@font-face`, `@page`, `@property`, and `@counter-style` SHALL render without cid scoping and without error; keyframes detection SHALL be case-insensitive and SHALL recognize vendor-prefixed `@keyframes` names.
+
+#### Scenario: [API] @font-face rendered unscoped
+
 - **WHEN** a scoped style contains `{"@font-face": {"font-family": "'X'", "src": "url(x.woff2)"}}`
-- **THEN** the generated CSS SHALL contain `@font-face { font-family: 'X'; src: url(x.woff2); }` with no cid attribute
-- **AND** no exception SHALL be raised
+- **THEN** the generated CSS SHALL contain `@font-face { font-family: 'X'; src: url(x.woff2); }` with no cid attribute and no exception
 
-#### Scenario: Vendor-prefixed keyframes
+#### Scenario: [API] Vendor-prefixed keyframes
+
 - **WHEN** a scoped style contains `{"@-webkit-keyframes spin": {"0%": {"opacity": "0"}}}`
-- **THEN** the inner `0%` key SHALL NOT receive a cid attribute
-- **AND** the generated CSS SHALL be valid
+- **THEN** the inner `0%` key SHALL NOT receive a cid attribute and the generated CSS SHALL be valid
 
-### Requirement: CSS nesting parent selector shall be rejected
+### Requirement: CSS nesting parent selector shall be rejected [REQ-COMP-026]
 
-Selectors containing the CSS-nesting parent selector `&` SHALL raise `WebComPyException` with a message stating that CSS nesting with `&` is not supported in scoped styles and suggesting the implicit-nesting dict form (e.g., `{".btn": {":hover": {...}}}`) instead.
+- **Boundary**: `api`
 
-#### Scenario: Ampersand selector rejected
-- **WHEN** a scoped style or `css_text` source contains `.btn { &:hover { color: red; } }`
+A selector containing a top-level CSS-nesting parent selector `&` SHALL raise `WebComPyException` stating that `&` nesting is not supported in scoped styles and suggesting the nested dictionary form.
+
+#### Scenario: [API] Ampersand selector rejected
+
+- **WHEN** a scoped style contains `.btn { &:hover { color: red; } }`
 - **THEN** `WebComPyException` SHALL be raised naming the `&` selector and suggesting the nested dict form
 
-### Requirement: Components shall support an on_error_captured setup hook
+### Requirement: Components shall support an on_error_captured setup hook [REQ-COMP-027]
 
-Component setup SHALL support registering error-capture hooks via `context.on_error_captured(fn)` (following the same active-component-context pattern as `on_before_destroy`). `fn` receives the raised `Exception` and MAY return `False` to mark the error handled and stop propagation. Hooks SHALL be invoked nearest-first when a descendant raises (see the `error-handling` capability for the full propagation order). Hooks SHALL be released when the component is destroyed. Calling the registration function outside component setup SHALL raise `LookupError`.
+- **Boundary**: `api`
 
-#### Scenario: Registration during setup
-- **WHEN** a component setup calls `context.on_error_captured(lambda err: False)` and a descendant later raises
-- **THEN** the hook SHALL be invoked with the exception before any boundary engages
-- **AND** returning `False` SHALL prevent boundary engagement
+`context.on_error_captured(fn)` SHALL register a hook receiving a descendant's raised exception; returning `False` SHALL mark it handled and stop boundary engagement. Registration outside setup SHALL raise `LookupError`, and hooks SHALL be released on destroy.
 
-#### Scenario: Registration outside setup raises
-- **WHEN** `on_error_captured` registration is attempted outside a component setup function
-- **THEN** a `LookupError` SHALL be raised
+#### Scenario: [API] Registration during setup
 
-#### Scenario: Hooks released on destroy
+- **WHEN** a setup calls `context.on_error_captured(lambda err: False)` and a descendant later raises
+- **THEN** the hook SHALL be invoked with the exception and returning `False` SHALL prevent boundary engagement
+
+#### Scenario: [API] Registration outside setup raises
+
+- **WHEN** `on_error_captured` registration is attempted outside a component setup
+- **THEN** `LookupError` SHALL be raised
+
+#### Scenario: [API] Hooks released on destroy
+
 - **WHEN** a component with captured-error hooks is destroyed
 - **THEN** its hooks SHALL no longer be invoked for subsequent errors
 
-### Requirement: define_component shall support an optional custom-element-name argument with derivation
+### Requirement: define_component shall support an optional custom-element-name argument with derivation [REQ-COMP-028]
 
-`define_component` SHALL be used as a decorator factory (`@define_component(...)`); applying the raw undecorated callable as a bare decorator SHALL NOT be supported and SHALL raise `WebComPyComponentException` (or fail fast) with guidance to call the decorator. `define_component` SHALL accept a first positional-or-keyword argument `custom_element_name: str | None = None` in addition to the existing keyword-only arguments (`observed_attributes`, `display`). When `custom_element_name` is provided, its value SHALL form the custom-element tag and SHALL satisfy the custom-element naming rules (lowercase, contains a hyphen, not reserved). When omitted, the tag SHALL be derived from the decorated setup function's name by converting PascalCase/camelCase to kebab-case, and only the derived result SHALL be validated against the same naming rules. The framework SHALL NOT require any relationship between the setup function name and an explicitly provided tag. A round-trip check requiring `kebab_to_pascal(derived_tag) == function.__name__` SHALL NOT be performed; non-round-tripping names such as acronyms SHALL be accepted. Decorating a callable that already carries the component-definition marker SHALL raise `WebComPyComponentException`.
+- **Boundary**: `api`
 
-#### Scenario: Derived name from multi-word function
+`define_component` SHALL be a called decorator factory accepting optional `custom_element_name`. Provided tags SHALL be validated as lowercase, hyphenated, and non-reserved; omitted tags SHALL be derived in kebab-case from the function name and validated, with no round-trip check. Bare use or re-decoration SHALL raise `WebComPyComponentException`.
+
+#### Scenario: [API] Derived name from multi-word function
 
 - **WHEN** a developer decorates `def UserCard(context)` with `@define_component()`
-- **THEN** definition SHALL succeed
-- **AND** the generator SHALL retain `user-card` as its custom-element name
+- **THEN** definition SHALL succeed and the generator SHALL retain `user-card`
 
-#### Scenario: Non-round-tripping acronym is accepted in derived form
+#### Scenario: [API] Non-round-tripping acronym is accepted in derived form
 
 - **WHEN** a developer decorates `def HTTPRequest(context)` with `@define_component()`
-- **THEN** definition SHALL succeed
-- **AND** the generator SHALL retain `http-request` as its custom-element name while the setup function keeps the name `HTTPRequest`
+- **THEN** definition SHALL succeed with `http-request` while the function keeps the name `HTTPRequest`
 
-#### Scenario: Derived name without hyphen fails with guidance
+#### Scenario: [API] Derived name without hyphen fails with guidance
 
 - **WHEN** a developer decorates `def App(context)` with `@define_component()`
-- **THEN** definition SHALL raise `WebComPyComponentException` because the derived name `app` has no hyphen
-- **AND** the message SHALL guide the developer toward either renaming the function to a multi-word name or passing an explicit tag to `define_component`
+- **THEN** `WebComPyComponentException` SHALL be raised because `app` has no hyphen, guiding toward renaming or an explicit tag
 
-#### Scenario: Reserved derived name fails
+#### Scenario: [API] Reserved derived name fails
 
 - **WHEN** a developer decorates `def FontFace(context)` with `@define_component()`
-- **THEN** definition SHALL raise `WebComPyComponentException` because the derived name `font-face` is reserved by the custom-elements specification
-- **AND** the message SHALL guide the developer toward either renaming the function or passing an explicit tag to `define_component`
+- **THEN** `WebComPyComponentException` SHALL be raised because `font-face` is reserved, guiding toward renaming or an explicit tag
 
-#### Scenario: Explicit tag decoupled from function name
+#### Scenario: [API] Explicit tag decoupled from function name
 
 - **WHEN** a developer decorates `def Card(context)` with `@define_component("user-card")`
-- **THEN** definition SHALL succeed
-- **AND** the generator SHALL retain `user-card` as its custom-element name and `Card` as the setup function name
-- **AND** no mismatch error SHALL be raised
+- **THEN** definition SHALL succeed retaining `user-card` and `Card` with no mismatch error
 
-#### Scenario: Explicit tag passed by keyword
+#### Scenario: [API] Explicit tag passed by keyword
 
-- **WHEN** a developer decorates any setup function with `@define_component(custom_element_name="user-card")`
-- **THEN** definition SHALL behave identically to `@define_component("user-card")`
+- **WHEN** a developer decorates a setup function with `@define_component(custom_element_name="user-card")`
+- **THEN** definition SHALL behave identically to the positional form
 
-#### Scenario: Invalid explicit tag rejected
+#### Scenario: [API] Invalid explicit tag rejected
 
 - **WHEN** a developer supplies an explicit tag that is not lowercase, lacks a hyphen, or is reserved
-- **THEN** definition SHALL raise `WebComPyComponentException`
-- **AND** the component SHALL not be registered
+- **THEN** `WebComPyComponentException` SHALL be raised and the component SHALL not be registered
 
-#### Scenario: Bare undecorator form guides toward calling the factory
+#### Scenario: [API] Bare undecorator form guides toward calling the factory
 
-- **WHEN** a developer applies `define_component` directly as `@define_component` above a setup function definition
-- **THEN** definition SHALL NOT silently produce a component generator for that function under the optional-name contract
-- **AND** the failure SHALL direct the developer to use `@define_component(...)` with parentheses
+- **WHEN** a developer applies `define_component` directly as `@define_component` without calling it
+- **THEN** definition SHALL fail directing the developer to `@define_component(...)` with parentheses
 
-#### Scenario: Re-decorating a component definition is rejected
+#### Scenario: [API] Re-decorating a component definition is rejected
 
-- **WHEN** a developer applies `@define_component(...)` a second time to an object that already carries the component-definition marker
-- **THEN** definition SHALL raise `WebComPyComponentException`
-- **AND** the message SHALL identify that the object is already a component definition
+- **WHEN** a developer applies `@define_component(...)` a second time to an already-defined component
+- **THEN** `WebComPyComponentException` SHALL identify the object as already a component definition
 
-### Requirement: define_component shall accept a display keyword argument for the wrapper element
+### Requirement: define_component shall accept a display keyword argument for the wrapper element [REQ-COMP-029]
 
-`define_component` SHALL accept a keyword-only `display` argument, defaulting to `None`, typed as the exported `ComponentDisplay` type alias: a `Literal` of `"contents"`, `"block"`, `"inline"`, `"inline-block"`, `"flex"`, `"inline-flex"`, `"grid"`, `"inline-grid"`, `"flow-root"`. At definition time the framework SHALL validate a provided value against the same `Literal` via `typing.get_args`, using a `TypeGuard` helper so the narrowed type flows into `ComponentGenerator`; an invalid value SHALL raise `WebComPyComponentException` listing the valid values derived from the alias. When `display` is set, the framework SHALL emit one cid-scoped rule `{custom-element-name}[webcompy-cid-{cid}] { display: <value>; }` as the first rule of the component's scoped-style output in both SSR and runtime injection paths. The cascade precedence SHALL be: the framework default `[webcompy-component] { display: contents; }` rule (earliest layer) SHALL lose to the `display` kwarg rule, which SHALL lose to the author's own `:host` scoped styles (same layer and specificity, emitted later).
+- **Boundary**: `api`
 
-#### Scenario: Applying a display value
+`define_component` SHALL accept keyword-only `display` typed as `ComponentDisplay` (`contents`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `flow-root`). An invalid value SHALL raise `WebComPyComponentException` listing valid values. A set value SHALL emit `{tag}[webcompy-cid-{cid}] { display: <value>; }` as the first scoped rule.
+
+#### Scenario: [API] Applying a display value
 
 - **WHEN** a developer writes `@define_component("user-card", display="block")`
-- **THEN** the component's cid style output SHALL contain `user-card[webcompy-cid-{cid}] { display: block; }` before any author scoped rules
-- **AND** this SHALL hold identically in SSR `<style data-webcompy-cid>` output and in runtime-injected styles
+- **THEN** the cid style output SHALL contain `user-card[webcompy-cid-{cid}] { display: block; }` before author scoped rules in both SSR and runtime output
 
-#### Scenario: Rejecting an invalid display value
+#### Scenario: [API] Rejecting an invalid display value
 
 - **WHEN** a developer writes `@define_component("user-card", display="bolck")`
-- **THEN** definition SHALL raise `WebComPyComponentException`
-- **AND** the message SHALL list the valid values exactly as declared in the `ComponentDisplay` alias
+- **THEN** `WebComPyComponentException` SHALL be raised listing the valid `ComponentDisplay` values
 
-#### Scenario: Author :host style overrides the kwarg
+#### Scenario: [API] Author :host style overrides the kwarg
 
-- **WHEN** a component declares `display="block"` and also sets `scoped_style = {":host": {"display": "flex"}}`
-- **THEN** the author's `:host` rule SHALL be emitted after the kwarg rule in the same layer
-- **AND** the rendered wrapper SHALL compute to `display: flex`
+- **WHEN** a component sets `display="block"` and also `scoped_style = {":host": {"display": "flex"}}`
+- **THEN** the author `:host` rule SHALL be emitted after the kwarg rule and SHALL compute to `display: flex`
 
-### Requirement: Component setup functions may return multiple renderable roots
+### Requirement: Component setup functions may return multiple renderable roots [REQ-COMP-030]
 
-Every component SHALL accept a single renderable child, a list or tuple of renderable children, text, signal, and `None` setup results, normalized using the existing child-rendering rules, and SHALL render them in order inside the component's custom-element wrapper. A `FragmentElement` result (for example from a multi-root `render_markdown` call) SHALL be accepted as a single child. The component SHALL continue to report exactly one parent-facing node.
+- **Boundary**: `api`
 
-#### Scenario: Returning multiple roots
+A setup function MAY return a single renderable, a list or tuple of renderables, text, a reactive value, or `None`, normalized by child-rendering rules and rendered in order inside the wrapper. A fragment result SHALL be accepted as one child, and the component SHALL report exactly one parent-facing node.
+
+#### Scenario: [API] Returning multiple roots
 
 - **WHEN** a component returns `[html.HEADER({}, "Title"), html.MAIN({}, "Body"), html.FOOTER({}, "Footer")]`
-- **THEN** all three elements SHALL render as ordered light-DOM children of the component's wrapper
-- **AND** the parent container SHALL treat the component as one child node
+- **THEN** all three SHALL render as ordered children of the wrapper and the parent SHALL treat the component as one node
 
-#### Scenario: Returning a fragment result
+#### Scenario: [API] Returning a fragment result
 
-- **WHEN** a component returns the `FragmentElement` produced by `render_markdown("# Title\n\nText.", ctx)`
-- **THEN** the fragment's children SHALL render inside the component's wrapper
-- **AND** no component-root type error SHALL be raised
+- **WHEN** a component returns the fragment produced by `render_markdown("# Title\n\nText.", ctx)`
+- **THEN** the fragment's children SHALL render inside the wrapper with no root type error
 
-### Requirement: ComponentContext shall provide document-connection hooks for named components
+### Requirement: ComponentContext shall provide document-connection hooks for named components [REQ-COMP-031]
 
-`ComponentContext` SHALL provide `on_mounted` and `on_unmounted` registration methods for named custom-element components. The methods SHALL accept the same synchronous or asynchronous callback forms supported by the existing lifecycle hooks. The hooks SHALL be released with the component binding.
+- **Boundary**: `api`
 
-#### Scenario: Registering document-connection hooks
+`ComponentContext.on_mounted` and `on_unmounted` SHALL accept synchronous or asynchronous callbacks, store them per instance, invoke them at custom-element connection and disconnection, and release them with the component binding without altering existing lifecycle hooks.
+
+#### Scenario: [API] Registering document-connection hooks
+
 - **WHEN** a named component calls `context.on_mounted(on_mount)` and `context.on_unmounted(on_unmount)` during setup
-- **THEN** both callbacks SHALL be stored for that component instance
-- **AND** they SHALL be invoked at the custom-element document-connection points
+- **THEN** both callbacks SHALL be invoked at the custom-element document-connection points
 
-#### Scenario: Keeping existing lifecycle hooks
-- **WHEN** a component registers `on_before_rendering`, `on_after_rendering`, or `on_before_destroy`
-- **THEN** each existing hook SHALL retain its current trigger and ordering
-- **AND** adding document-connection hooks SHALL not replace or reorder those existing hooks
+#### Scenario: [API] Keeping existing lifecycle hooks
 
-### Requirement: Document-connection hooks shall be available as standalone decorators
+- **WHEN** a component registers `on_before_rendering`, `on_after_rendering`, or `on_before_destroy` alongside connection hooks
+- **THEN** each existing hook SHALL retain its trigger and ordering
 
-The framework SHALL provide `@on_mounted` and `@on_unmounted` standalone decorators usable inside a named component setup function, equivalent to `context.on_mounted(func)` and `context.on_unmounted(func)`. Using them outside a component setup SHALL raise the same error class as the existing lifecycle decorators.
+### Requirement: Document-connection hooks shall be available as standalone decorators [REQ-COMP-032]
 
-#### Scenario: Registering hooks via standalone decorators
-- **WHEN** a named component applies `@on_mounted` and `@on_unmounted` inside its setup function
-- **THEN** both callbacks SHALL be registered for that component instance
-- **AND** their behavior SHALL be equivalent to the `ComponentContext` methods
+- **Boundary**: `api`
 
-#### Scenario: Using a standalone decorator outside setup
-- **WHEN** `@on_mounted` or `@on_unmounted` is applied outside a component setup function
-- **THEN** an error SHALL be raised indicating the decorator must be used inside component setup
+Standalone `@on_mounted` and `@on_unmounted` decorators SHALL be usable inside setup equivalently to context methods; use outside setup SHALL raise `LookupError`.
 
-### Requirement: Component scoped styles shall support the named host selector
+#### Scenario: [API] Registering hooks via standalone decorators
 
-Scoped styles for a component SHALL accept `:host` and `:host(<compound-selector>)` as aliases for that component's custom-element wrapper. The generated selector SHALL retain the existing cid attribute scoping and SHALL be shared by static and reactive style paths. Since every component has a custom-element wrapper, `:host` SHALL always be available.
+- **WHEN** a named component applies `@on_mounted` and `@on_unmounted` inside setup
+- **THEN** both callbacks SHALL be registered for that instance equivalently to the context methods
 
-#### Scenario: Styling the custom-element wrapper
+#### Scenario: [API] Using a standalone decorator outside setup
+
+- **WHEN** `@on_mounted` or `@on_unmounted` is applied outside a component setup
+- **THEN** `LookupError` SHALL be raised indicating required setup context
+
+### Requirement: Component scoped styles shall support the named host selector [REQ-COMP-033]
+
+- **Boundary**: `api`
+
+Scoped styles SHALL accept `:host` and `:host(<compound>)` as the component's custom-element wrapper, resolved to the wrapper tag with cid scoping in both static and reactive style paths.
+
+#### Scenario: [API] Styling the custom-element wrapper
+
 - **WHEN** a component declares scoped style `{":host": {"display": "block"}}`
-- **THEN** the generated CSS SHALL target the custom-element wrapper
-- **AND** the selector SHALL include the component's existing cid attribute
+- **THEN** the generated CSS SHALL target the wrapper tag and SHALL include the cid attribute
 
-#### Scenario: Styling a host state
+#### Scenario: [API] Styling a host state
+
 - **WHEN** a component declares scoped style `{":host(.compact)": {"padding": "0"}}`
-- **THEN** the generated CSS SHALL target the named custom element with the `.compact` class
-- **AND** the selector SHALL remain cid-scoped
+- **THEN** the generated CSS SHALL target the named element with `.compact` and SHALL remain cid-scoped

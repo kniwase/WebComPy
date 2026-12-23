@@ -1,0 +1,16 @@
+# Tasks: Wave 2 (Batch 2A): Refresh App, Config, Lifecycle, and Error Handling Specs and Retire config-separation
+
+- [x] **T1a. Verify source & tests for `app`, `app-config`, and `config-separation`** (<= 1.5h): Inspect `packages/webcompy/src/webcompy/app/`, `packages/webcompy-cli/src/webcompy_cli/config.py`, and existing tests so every Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T1b. Verify source & tests for `project-config`, `app-lifecycle`, and `error-handling`** (<= 1.5h): Inspect source modules and tests for `project-config`, `app-lifecycle`, and `error-handling`.
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T2a. Remove `skip_specs: true` and author refreshed `app`, `app-config`, and `project-config` + `-testing` specs** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `app` (`REQ-APP-*`), `app-config` (`REQ-CONFIG-*`, absorbing `WorkerBuildConfig`, `allow_secret_like_files`, and `WebComPyServerConfig.plugins` from `config-separation`), and `project-config` (`REQ-PROJCFG-*`) alongside their 1-to-1 `-testing` specs per `openspec/config.yaml`.
+  - Verification: `npx --no-install openspec validate --changes`
+- [x] **T2b. Author refreshed `app-lifecycle` and `error-handling` + `-testing` specs and sync deltas** (<= 2h): Refresh `app-lifecycle` (`REQ-LIFECYCLE-*`, stripping 46 leaks) and `error-handling` (`REQ-ERR-*`) alongside `app-lifecycle-testing` and `error-handling-testing`, then sync all deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only app app-testing app-config app-config-testing project-config project-config-testing app-lifecycle app-lifecycle-testing error-handling error-handling-testing --check-legacy`
+- [x] **T3. Retire `config-separation` & update references** (<= 0.5h): Verify `.openspec.yaml` has `retire_capabilities: true`, remove `openspec/specs/config-separation/`, and update references in `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `.agents/skills/webcompy-server-development/SKILL.md:33`.
+  - Verification: `python3 scripts/check-doc-spec-refs.py`
+- [x] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and verify domain ID prefix registry consistency.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [x] **T5. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave2-app-config-lifecycle`) and confirm zero strict validation warnings on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only app app-testing app-config app-config-testing project-config project-config-testing app-lifecycle app-lifecycle-testing error-handling error-handling-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`

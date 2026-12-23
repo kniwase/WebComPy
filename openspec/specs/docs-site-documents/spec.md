@@ -6,583 +6,735 @@ The documentation section of the docs_app (`/documents`) presents framework docu
 
 ## Requirements
 
-### Requirement: A manifest shall be the single source of truth for the docs structure
+### Requirement: A manifest shall be the single source of truth for the docs structure [REQ-DOCSSITE-001]
 
-docs_app SHALL define a `DOCS_SECTIONS` manifest in `docs_app/docs_manifest.py`: an ordered list of sections, each with a `title` and an ordered list of page entries. Each page entry SHALL have `label` (nav label) and `path` (absolute route path), MAY have a `group` label, and exactly one of `source` (Markdown resource path, relative to the app package) or `component` (`"module:Attr"` lazy reference). docs_app SHALL also define a `DOCS_INDEX` entry representing the `/documents` index route. The route children under `/documents` SHALL be generated from the manifest (the `DOCS_INDEX` entry first, then the section page entries in order). The docs sidebar, the Navbar "Documents" dropdown, and Prev/Next ordering SHALL be generated from the section page entries only — the index SHALL NOT appear in navigation or paging. Paths SHALL be unique across the manifest. Every page path SHALL equal the docs root (`DOCS_ROOT`) or be a path under it, so the manifest-owned routes always live inside the `/documents` subtree. Page paths SHALL additionally follow the category section model prefixes defined by that requirement.
+- **Boundary**: `api`
 
-#### Scenario: Routes generated from manifest
+The docs app SHALL define an ordered section manifest and a documents index entry. Each page entry SHALL have label and path, MAY have group, and exactly one of Markdown source or component reference. Routes, sidebar, navbar dropdown, and Prev/Next order SHALL derive from it; the index SHALL NOT appear in navigation. Paths SHALL be unique and under the documents root.
+
+#### Scenario: [API] Routes generated from manifest
 
 - **WHEN** the router is constructed
-- **THEN** the `/documents` parent route's children correspond one-to-one with manifest entries (the `DOCS_INDEX` entry followed by the section page entries), in manifest order, each using `lazy()` loading
+- **THEN** documents children SHALL match manifest entries one-to-one (index first, then section pages in order), each lazy-loaded
 
-#### Scenario: Invalid entry rejected
+#### Scenario: [API] Invalid entry rejected
 
-- **WHEN** a manifest entry sets both `source` and `component`, or neither
-- **THEN** a `WebComPyException` (or assertion error at import/validation time) identifies the offending entry
+- **WHEN** an entry sets both source and component, or neither
+- **THEN** an error SHALL identify the offending entry at import or validation time
 
-#### Scenario: Path outside docs root rejected
+#### Scenario: [API] Path outside docs root rejected
 
-- **WHEN** a manifest entry's `path` is not equal to `DOCS_ROOT` and does not start with `DOCS_ROOT + "/"`
-- **THEN** a `WebComPyException` at import/validation time identifies the offending entry
+- **WHEN** an entry path is neither the documents root nor under it
+- **THEN** an error SHALL identify the offending entry at import or validation time
 
-#### Scenario: Manifest consistency test
+#### Scenario: [API] Manifest consistency test
 
-- **WHEN** the docs manifest unit test runs
-- **THEN** it verifies paths are unique, every `source` file exists in `docs_app/documents/`, and generated routes match the manifest
+- **WHEN** the manifest consistency test runs
+- **THEN** every entry SHALL have a unique path, valid target, and existing Markdown file
 
-### Requirement: The docs manifest shall follow the category section model
+### Requirement: The docs manifest shall follow the category section model [REQ-DOCSSITE-002]
 
-The `DOCS_SECTIONS` manifest SHALL consist of top-level category sections in the order `Getting Started`, `Guides`, `Basic Usage`, `Advanced Usage`, `Server & Tooling`, with the standalone categories (`Examples`, `Migration`, `API Reference`) following when present. Each page's manifest `path` SHALL start with the category's URL prefix: `/documents/getting-started/`, `/documents/guides/`, `/documents/basic/`, `/documents/advanced/`, `/documents/server/`, or a standalone category's prefix once it exists (`/documents/examples/`, `/documents/migration/`, `/documents/api/`). Section titles other than these category names SHALL NOT be introduced by structural changes. A category without pages SHALL be omitted from the manifest rather than carried as an empty section, and manifest validation SHALL reject a section that omits its `title` or contains an empty `pages` list.
+- **Boundary**: `api`
 
-#### Scenario: Page paths carry the category prefix
+Sections SHALL appear in the order Getting Started, Guides, Basic Usage, Advanced Usage, Server & Tooling, then standalone Examples, Migration, and API Reference when present. Each page path SHALL start with its category prefix. Empty categories SHALL be omitted; validation SHALL reject a section missing its title or with an empty page list.
+
+#### Scenario: [API] Page paths carry the category prefix
 
 - **WHEN** the manifest is validated
-- **THEN** every page entry's `path` starts with its category's prefix, and the category sections appear in the defined order
+- **THEN** every path SHALL start with its category prefix (`/documents/getting-started/`, `/documents/guides/`, `/documents/basic/`, `/documents/advanced/`, `/documents/server/`, `/documents/examples/`, `/documents/migration/`, `/documents/api/`) and sections SHALL appear in the defined order
 
-#### Scenario: Empty section rejected
+#### Scenario: [API] Empty section rejected
 
-- **WHEN** the manifest is validated and a category section has an empty `pages` list
-- **THEN** a `WebComPyException` at import/validation time identifies the offending section
+- **WHEN** validation finds a section with an empty page list
+- **THEN** an error SHALL identify the offending section
 
-#### Scenario: Missing section title rejected
+#### Scenario: [API] Missing section title rejected
 
-- **WHEN** the manifest is validated and a section omits its `title`
-- **THEN** a `WebComPyException` at import/validation time identifies the offending section
+- **WHEN** validation finds a section without a title
+- **THEN** an error SHALL identify the offending section
 
-### Requirement: The docs section shall use a nested-route shared layout
+### Requirement: The docs section shall use a nested-route shared layout [REQ-DOCSSITE-003]
 
-The `/documents` route SHALL be a parent route whose component (`DocsLayout`) renders a sectioned sidebar and a nested `RouterView`. Sibling navigation between docs pages SHALL preserve the layout instance (per RouterView level reuse), so the section-open sidebar state survives page transitions. The transient mobile sidebar overlay SHALL close when a navigation completes, so the destination page is unobstructed on narrow viewports. On desktop viewports, sticky `.docs-sidebar` and `.docs-toc` panels SHALL have viewport-bounded `max-height` and independent vertical scrolling (`overflow-y: auto`) so long navigation lists or multi-screen TOCs remain reachable without trapping items below the fold. Shared docs-page layout styling SHALL NOT be duplicated as separate identical `<style data-webcompy-cid>` elements across every lazy page module.
+- **Boundary**: `end-user`
 
-#### Scenario: Layout persists across sibling navigation
+The documents route SHALL be a parent route rendering a sectioned sidebar and nested router view. Sibling navigation SHALL preserve the layout instance and sidebar open state. The mobile sidebar overlay SHALL close on navigation. On desktop, sidebar and TOC panels SHALL be viewport-bounded with independent vertical scrolling, and shared layout styles SHALL NOT be duplicated per page module.
 
-- **WHEN** a user navigates from one docs page to another docs page
-- **THEN** the sidebar is not remounted and its section-open state is preserved
-- **AND** the mobile sidebar overlay is closed after the navigation completes
+#### Scenario: [EndUser] Layout persists across sibling navigation
 
-#### Scenario: Sidebar shows current page as active
+- **WHEN** a user navigates from one docs page to another
+- **THEN** the sidebar SHALL NOT remount and its section-open state SHALL be preserved
+- **AND** the mobile overlay SHALL be closed after navigation completes
+
+#### Scenario: [EndUser] Sidebar shows current page as active
 
 - **WHEN** the user is on `/documents/getting-started/installation`
-- **THEN** the corresponding sidebar `RouterLink` carries its `active_class` and `aria-current="page"`
+- **THEN** the matching sidebar link SHALL carry its active class and `aria-current="page"`
 
-#### Scenario: Long sidebar and TOC scroll independently without duplicating page styles
+#### Scenario: [EndUser] Long sidebar and TOC scroll independently
 
-- **WHEN** a user opens `/documents/api/server-and-cli/` on desktop
-- **THEN** `.docs-sidebar` and `.docs-toc` are height-bounded within the viewport with independent vertical scrollbars
-- **AND** `<head>` contains at most one shared rule set for docs page layout rather than one duplicate copy per route module
+- **WHEN** a user opens a long documents page on desktop
+- **THEN** sidebar and TOC SHALL be height-bounded in the viewport with independent vertical scrollbars
+- **AND** the head SHALL contain at most one shared docs layout rule set
 
-### Requirement: Markdown docs pages shall be thin async wrappers over a shared template
+### Requirement: Markdown docs pages shall be thin async wrappers over a shared template [REQ-DOCSSITE-004]
 
-Each Markdown-backed docs page component SHALL be an `async def` component that awaits `load_markdown_document(source)`, calls `context.set_title(...)` with the frontmatter title, and returns `docs_page_template(doc, context.path)`. The shared template SHALL render `doc.content` inside `<article class="prose">` with opt-in copyable code blocks and clickable `#` heading anchor links, and a right-hand TOC aside listing `doc.toc` entries as plain `<a>` links with absolute-path fragment hrefs (`{current_path}#{id}`, where `current_path` is the page's `RouterContext.path`). The href SHALL preserve the trailing-slash form of `current_path` so the anchor stays a same-document fragment navigation. The TOC aside SHALL be omitted when `doc.toc` is empty.
+- **Boundary**: `api`
 
-#### Scenario: Page renders Markdown with TOC
+Each Markdown-backed page SHALL be an async component awaiting `load_markdown_document(source)`, setting the title from frontmatter, and rendering the shared template. The template SHALL render content in a prose article with copyable code blocks and heading anchor links, plus a right-hand TOC of plain anchors using absolute-path fragments; the TOC SHALL be omitted when empty.
+
+#### Scenario: [API] Page renders Markdown with TOC
 
 - **WHEN** a Markdown docs page with headings is visited
-- **THEN** the article shows the rendered content with heading ids, and the TOC aside lists the headings in document order
+- **THEN** the article SHALL show rendered content with heading ids and the TOC SHALL list headings in document order
 
-#### Scenario: TOC anchor navigation
+#### Scenario: [API] TOC anchor navigation
 
-- **WHEN** a user clicks a TOC entry `<a href="/documents/getting-started/installation/#some-heading">`
-- **THEN** the browser scrolls to the heading natively without any router navigation occurring
+- **WHEN** a user clicks a TOC entry such as `/documents/getting-started/installation/#some-heading`
+- **THEN** the browser SHALL scroll to the heading without router navigation
 
-#### Scenario: SSR title
+#### Scenario: [API] SSR title
 
-- **WHEN** any `/documents*` page is statically generated
-- **THEN** the emitted HTML `<title>` contains the page's frontmatter title (all docs paths are non-root)
+- **WHEN** any documents page is statically generated
+- **THEN** the emitted HTML title SHALL contain the frontmatter title
 
-### Requirement: Docs body cross-links shall use rendered-site URLs
+### Requirement: Docs body cross-links shall use rendered-site URLs [REQ-DOCSSITE-005]
 
-Cross-document links inside `docs_app/documents/*.md` bodies SHALL use absolute rendered-site URLs (category-prefixed paths, optionally with a `#heading-id` fragment) and SHALL NOT link to `.md` source files. A unit test SHALL scan all docs Markdown bodies for link targets ending in `.md` and fail when any is found. The same scan SHALL fail when any absolute `/documents`-rooted link target, after stripping a `#heading-id` fragment and a trailing slash, matches neither the docs root nor a manifest page path.
+- **Boundary**: `api`
 
-#### Scenario: Relative source-file link rejected
+Cross-document links in documentation bodies SHALL use absolute rendered-site paths with optional heading fragments and SHALL NOT target Markdown source files. A scan test SHALL fail on any source-file link target and on any documents-rooted absolute target that, after stripping fragment and trailing slash, matches neither the documents root nor a manifest page path.
 
-- **WHEN** a docs body contains `[Text](./other.md)`
-- **THEN** the docs link scan test fails naming the file and line
+#### Scenario: [API] Relative source-file link rejected
 
-#### Scenario: Cross-page anchor link is valid
+- **WHEN** a body contains a link to a `.md` source file
+- **THEN** the link scan SHALL fail naming the file and line
 
-- **WHEN** a docs body links to `/documents/advanced/websocket#the-gaprefetch-recipe`
-- **THEN** the scan test passes and the browser performs a same-path anchor navigation
+#### Scenario: [API] Cross-page anchor link is valid
 
-#### Scenario: Unknown target rejected
+- **WHEN** a body links to `/documents/advanced/websocket#the-gaprefetch-recipe`
+- **THEN** the scan SHALL pass and the browser SHALL perform same-path anchor navigation
 
-- **WHEN** a docs body links to an absolute `/documents/...` path that is not a manifest page path (ignoring any `#heading-id` fragment)
-- **THEN** the docs link scan test fails naming the file and line
+#### Scenario: [API] Unknown target rejected
 
-### Requirement: The docs layout shall provide Prev/Next navigation
+- **WHEN** a body links to a documents path absent from the manifest, ignoring any fragment
+- **THEN** the link scan SHALL fail naming the file and line
 
-`DocsLayout` SHALL render Prev/Next footer links computed reactively from the current route path and the flattened manifest page order. On the first page the Prev link SHALL be omitted; on the last page the Next link SHALL be omitted. Both Markdown and component-backed pages SHALL receive Prev/Next. Paging crosses category boundaries in manifest order.
+### Requirement: The docs layout shall provide Prev/Next navigation [REQ-DOCSSITE-006]
 
-#### Scenario: Middle page shows both links
+- **Boundary**: `end-user`
 
-- **WHEN** the user is on any docs page that is neither first nor last in flattened manifest order
-- **THEN** the footer links to its predecessor (Prev) and successor (Next), even across category boundaries
+The documents layout SHALL render Prev/Next footer links computed from the current route and flattened manifest order. Prev SHALL be omitted on the first page and Next on the last page. Markdown and component-backed pages SHALL both receive paging, which crosses category boundaries in manifest order.
 
-#### Scenario: Reactive update on navigation
+#### Scenario: [EndUser] Middle page shows both links
+
+- **WHEN** the user is on a page that is neither first nor last in flattened order
+- **THEN** the footer SHALL link to its predecessor and successor, even across category boundaries
+
+#### Scenario: [EndUser] Reactive update on navigation
 
 - **WHEN** the user navigates between docs pages
-- **THEN** the Prev/Next links update without the layout remounting
+- **THEN** Prev/Next links SHALL update without the layout remounting
 
-### Requirement: The Navbar "Documents" dropdown shall be generated from the manifest
+### Requirement: The Navbar "Documents" dropdown shall be generated from the manifest [REQ-DOCSSITE-007]
 
-The root layout's Navbar "Documents" entry SHALL populate its dropdown children from `DOCS_SECTIONS` grouped by category section inside a viewport-bounded scrollable panel instead of a flat unbounded list of links.
+- **Boundary**: `end-user`
 
-#### Scenario: Dropdown reflects manifest
+The root navbar Documents entry SHALL populate its dropdown children from the manifest, grouped by category section inside a viewport-bounded scrollable panel instead of a flat unbounded link list.
+
+#### Scenario: [EndUser] Dropdown reflects manifest
 
 - **WHEN** a page entry is added to the manifest
-- **THEN** it appears in the Navbar "Documents" dropdown under its category section without any other code change
-- **AND** the dropdown menu height fits comfortably within typical desktop viewports with vertical scroll
+- **THEN** it SHALL appear in the Documents dropdown under its category section with no other code change
+- **AND** the menu height SHALL fit the viewport with vertical scrolling
 
-### Requirement: The Navbar dropdown state shall be read-only snapshot state driven by state-event composables
+### Requirement: The Navbar dropdown menus shall use first-party Dropdown with exclusive open state [REQ-DOCSSITE-008]
 
-The docs_app Navbar SHALL manage measured dropdown positions as a single read-only snapshot signal created with `use_readonly_signal({})`, holding a dict of dropdown index to `(top, right)` position tuples, with the composable's update function as the sole write path. Scroll (document) and resize (window) state events SHALL be bridged via `use_document_event` / `use_window_event`, whose `transform` re-measures the open dropdowns, writes the fresh snapshot through the update function, and returns it; an unchanged snapshot SHALL NOT notify consumers. Toggling a dropdown SHALL measure immediately after opening and write through the same update function. The outside-click listener SHALL remain a manually registered document listener with `on_before_destroy` cleanup, since every outside click must close the menus (occurrence semantics, not state-event semantics).
+- **Boundary**: `api`
 
-#### Scenario: Dropdown follows its toggle on scroll or resize
+`DocsNavbar` SHALL render manifest-grouped dropdowns using first-party `webcompy.ui.Dropdown` (`render_closed=True`, `align="end"`) backed by per-dropdown open signals so opening one menu closes all others and navigation link clicks close all open menus.
 
-- **WHEN** a dropdown is open and a scroll or resize event fires
-- **THEN** the dropdown position re-measures from its toggle element
-- **AND** the snapshot updates only when a measured position actually changed
+#### Scenario: [API] First-party Dropdown manages navbar menus exclusively
 
-#### Scenario: Toggle measures immediately
+- **WHEN** `DocsNavbar` renders multiple dropdown entries and one opens or a menu link is clicked
+- **THEN** `webcompy.ui.Dropdown` SHALL enforce exclusive open state and close all menus on navigation
 
-- **WHEN** the user clicks a dropdown toggle
-- **THEN** the dropdown opens at the toggle's current position without waiting for a scroll or resize event
+### Requirement: The docs section shall load the prose typography preset [REQ-DOCSSITE-009]
 
-#### Scenario: Outside click closes all dropdowns on every occurrence
+- **Boundary**: `end-user`
 
-- **WHEN** the user clicks anywhere outside the dropdowns
-- **THEN** every open dropdown closes, and the closing is driven by the manual listener rather than by a state-event composable
+The docs app SHALL add the prose stylesheet to the app head links. Only Markdown content opted in through the prose wrapper class SHALL receive prose styling; other pages SHALL be unaffected.
 
-### Requirement: The docs section shall load the prose typography preset
-
-docs_app SHALL add `/_webcompy-ui/prose.css` to the app head links. Only docs Markdown content SHALL opt into styling via the `.prose` wrapper class; other pages SHALL be unaffected.
-
-#### Scenario: Stylesheet present in head
+#### Scenario: [EndUser] Stylesheet present in head
 
 - **WHEN** any docs page HTML is inspected
-- **THEN** a `<link rel="stylesheet" href="/_webcompy-ui/prose.css">` is present
+- **THEN** a stylesheet link to `/_webcompy-ui/prose.css` SHALL be present
 
-### Requirement: The docs section shall be responsive
+### Requirement: The docs section shall be responsive [REQ-DOCSSITE-010]
 
-On wide viewports the layout SHALL show sidebar, content, and TOC. Below the wide breakpoint the TOC aside SHALL be hidden. Below the mobile breakpoint the sidebar SHALL collapse behind a toggle (following the Navbar mobile precedent), and content SHALL remain fully readable without either aside. Grid track definitions (`minmax(0, 1fr)`) and flex/grid container constraints (`min-width: 0`) SHALL prevent wide content (including tables and long inline code) from expanding the center column, colliding with the sticky TOC aside at desktop/tablet widths (`1100px`–`1440px`), or causing document-level horizontal overflow (`scrollWidth > clientWidth`) on mobile (`390px`), tablet (`1024px`), or desktop viewports.
+- **Boundary**: `end-user`
 
-#### Scenario: Mobile layout
+Wide viewports SHALL show sidebar, content, and TOC. Below the wide breakpoint the TOC SHALL hide; below the mobile breakpoint the sidebar SHALL collapse behind a toggle. Grid and flex constraints SHALL prevent wide content from expanding the center column, overlapping the TOC, or causing document-level horizontal overflow at mobile, tablet, and desktop widths.
 
-- **WHEN** a docs page is viewed on a narrow viewport (such as `390px`)
-- **THEN** the sidebar is hidden until toggled and the TOC is not rendered visibly
-- **AND** wide tables scroll inside their wrapper and `document.documentElement.scrollWidth <= document.documentElement.clientWidth`
+#### Scenario: [EndUser] Mobile layout
 
-#### Scenario: Desktop and tablet layout without TOC overlap
+- **WHEN** a docs page is viewed at `390px`
+- **THEN** the sidebar SHALL stay hidden until toggled and the TOC SHALL NOT be visible
+- **AND** wide tables SHALL scroll inside their wrapper with no document-level horizontal overflow
 
-- **WHEN** a docs page containing wide tables or code spans is viewed at `1100px`, `1280px`, or `1440px`
-- **THEN** the `.docs-content` column SHALL NOT overflow into `.docs-toc`
-- **AND** `document.documentElement.scrollWidth <= document.documentElement.clientWidth`
+#### Scenario: [EndUser] Desktop and tablet layout without TOC overlap
 
-### Requirement: The Getting Started category shall include orientation pages
+- **WHEN** a page with wide tables or code spans is viewed at `1100px`, `1280px`, or `1440px`
+- **THEN** the content column SHALL NOT overflow into the TOC
+- **AND** document scroll width SHALL NOT exceed client width
 
-The `Getting Started` section SHALL include, in order: `what-is-webcompy` (framework positioning and the dual-environment model), `why-webcompy` (a truthful Why / Why NOT WebComPy discussion that names real trade-offs such as the PyScript payload and cold start), `installation`, `quickstart`, and `project-structure` (app package layout, build vs server configuration, static files, resources, and lockfile), each at a `/documents/getting-started/` path with flat frontmatter carrying `title` and `description`.
+### Requirement: The Getting Started category shall include orientation pages [REQ-DOCSSITE-011]
 
-#### Scenario: Orientation pages reachable
+- **Boundary**: `end-user`
 
-- **WHEN** `/documents/getting-started/what-is-webcompy`, `/documents/getting-started/why-webcompy`, or `/documents/getting-started/project-structure` is requested
-- **THEN** each renders as a Markdown docs page with its frontmatter title in the `<title>` and a populated TOC
+Getting Started SHALL include, in order: what-is-webcompy, why-webcompy with a Why not section naming concrete trade-offs such as Direct Pyodide payload and cold start, installation, quickstart, and project-structure, each with flat title and description frontmatter. Project-structure SHALL cover app package layout, build versus server configuration, static files, resources, and lockfile.
 
-#### Scenario: Why page names trade-offs
+#### Scenario: [EndUser] Orientation pages reachable
 
-- **WHEN** the `why-webcompy` page is inspected
-- **THEN** it contains a "Why not" section that states concrete drawbacks, not only marketing points
+- **WHEN** what-is-webcompy, why-webcompy, or project-structure is requested
+- **THEN** each SHALL render as a Markdown page with its frontmatter title in the HTML title and a populated TOC
 
-### Requirement: Docs examples shall reflect the current component-definition form
+#### Scenario: [EndUser] Why page names trade-offs
 
-Markdown docs examples that define components SHALL use the current `@define_component` form: the bare factory call with parentheses when the custom-element tag derives from the function name, and an explicit `custom_element_name=` only where the tag intentionally differs from the derivation. Examples and prose SHALL NOT present the removed round-trip name-matching rule as current.
+- **WHEN** the why-webcompy page is inspected
+- **THEN** its Why not section SHALL state concrete drawbacks, not only benefits
 
-#### Scenario: Derived-name example
+### Requirement: Docs examples shall reflect the current component-definition form [REQ-DOCSSITE-012]
 
-- **WHEN** a docs example defines a `HomePage` component for the current API
-- **THEN** it shows `@define_component()` (no positional name) with the tag explained as derived
+- **Boundary**: `end-user`
 
-#### Scenario: Stale rule text removed
+Documentation examples defining components SHALL use the current factory form: bare call with parentheses when the tag derives from the function name, and an explicit custom element name only when the tag intentionally differs. Examples and prose SHALL NOT present the removed round-trip name-matching rule as current.
 
-- **WHEN** `custom_elements.md` is read
-- **THEN** it documents optional name derivation and no longer claims the function name must round-trip with the tag
+#### Scenario: [EndUser] Derived-name example
 
-### Requirement: The Basic Usage category shall cover first-day concerns
+- **WHEN** an example defines a component for the current API
+- **THEN** it SHALL show `@define_component()` with no positional name and explain the derived tag
 
-The `Basic Usage` section SHALL include, in manifest order, pages covering: components (definition forms and name derivation, props, slots, lifecycle, static scoped styles), HTML template syntax (interpolation, safe expressions, filters, conditionals, loops with `loop` metadata, comments, raw blocks, event/`ref`/bind attributes, component tags), reactive state (`Signal`/`Computed`/`ReactiveList`/`ReactiveDict` and the transfer-capable `use_*` family), elements and events, Markdown documents (both rendering APIs, frontmatter, prose preset), routing (flat routes, parameters, link active state, history vs hash), forms (field/form/validators plus the UI form controls), HTTP and async results (basics), styling and themes (basics), storage (basics), files and blobs (Object URLs, local file reading, downloads), and error boundaries (basics) — in addition to the existing UI primitives, overlay, and disclosure pages.
+#### Scenario: [EndUser] Stale rule text removed
 
-#### Scenario: Required page set
+- **WHEN** the custom-elements page is read
+- **THEN** it SHALL document optional name derivation and SHALL NOT claim the function name must round-trip with the tag
+
+### Requirement: The Basic Usage category shall cover first-day concerns [REQ-DOCSSITE-013]
+
+- **Boundary**: `end-user`
+
+Basic Usage SHALL cover, in manifest order: components, HTML templates, reactive state, elements and events, Markdown documents, routing, forms, HTTP and async, styling and themes, storage, files and blobs, and error handling, alongside existing UI primitives, overlay, and disclosure pages. Each page SHALL use only concepts from earlier pages or Getting Started.
+
+#### Scenario: [EndUser] Required page set
 
 - **WHEN** the manifest is validated
-- **THEN** each listed concern has a `/documents/basic/<slug>` entry, ordered so that every page's examples use only concepts from earlier pages or Getting Started
+- **THEN** each listed concern SHALL have a `/documents/basic/` entry ordered by concept dependency
 
-#### Scenario: Split topics link to their Advanced half
+#### Scenario: [EndUser] Split topics link to their Advanced half
 
-- **WHEN** a Basic page covers a topic that has an Advanced continuation (routing, forms, styling, storage, HTTP and async, error handling, components, reactive state)
-- **THEN** the page's "Next steps" links to the corresponding Advanced page wherever that Advanced page exists in the manifest, and the Advanced page links back (upcoming Advanced topics whose pages are not yet in the manifest are described in plain text so no link fails manifest validation)
+- **WHEN** a Basic page topic has an Advanced continuation in the manifest
+- **THEN** its Next steps SHALL link to that Advanced page and the Advanced page SHALL link back
 
-### Requirement: Docs pages shall follow the shared content conventions
+### Requirement: Docs pages shall follow the shared content conventions [REQ-DOCSSITE-014]
 
-Every Basic/Advanced Markdown page SHALL carry flat frontmatter with `title` and `description`, open with a lead paragraph stating what the feature is and when it is used, structure primary topics as H2 sections (the TOC source), and close with a "Next steps" section linking related pages by rendered-site URL.
+- **Boundary**: `end-user`
 
-#### Scenario: Page structure check
+Every Basic and Advanced Markdown page SHALL carry flat title and description frontmatter, open with a lead paragraph stating what the feature is and when it is used, structure primary topics as H2 sections, and close with a Next steps section linking related pages by rendered-site URL.
+
+#### Scenario: [EndUser] Page structure check
 
 - **WHEN** any Basic Usage page is read
-- **THEN** it has frontmatter, an H1, H2 topic sections, and a final "Next steps" section whose links are `/documents/...` URLs
+- **THEN** it SHALL have frontmatter, an H1, H2 topic sections, and a final Next steps section with documents URLs
 
-### Requirement: The Guides category shall be a linear build-to-completion tutorial
+### Requirement: The Guides category shall be a linear build-to-completion tutorial [REQ-DOCSSITE-015]
 
-The `DOCS_SECTIONS` manifest SHALL contain a `Guides` section between `Getting Started` and `Basic Usage`, holding an overview page plus six sequential ToDo-application step pages at `/documents/guides/` paths: app shell with reactive state, component extraction, navigation, forms, remote data (served by an in-app `FetchMiddleware` mock so it works in static hosting), and deployment. Each step page SHALL render a live demo iframe of that step's complete standalone app (registered under `docs_app/static/_demos/todo_tutorial/`) and the step's full source, SHALL add only concepts defined in Getting Started or earlier steps, and every step demo SHALL apply list/button/surface styles across component boundaries (`TodoList` / app shell) with WCAG AA contrast in both light and dark themes.
+- **Boundary**: `end-user`
 
-#### Scenario: Step ordering and progression
+Guides SHALL sit between Getting Started and Basic Usage with an overview plus six sequential ToDo step pages. Each step SHALL render a live demo iframe of the complete standalone app and its full source, SHALL add only concepts from Getting Started or earlier steps, and step demos SHALL preserve list, button, and surface styles across component boundaries with WCAG AA contrast in both themes.
+
+#### Scenario: [EndUser] Step ordering and progression
 
 - **WHEN** the manifest is validated
-- **THEN** the Guides pages appear overview-first in step order, and Prev/Next walks the sequence naturally
+- **THEN** Guides SHALL appear overview-first in step order and Prev/Next SHALL walk the sequence
 
-#### Scenario: Step 5 works without a server
+#### Scenario: [EndUser] Step 5 works without a server
 
-- **WHEN** the remote-data step demo runs on the statically generated site
-- **THEN** the task list loads and submits succeed through the in-app middleware mock with no network errors in the console
+- **WHEN** the remote-data step demo runs on the static site
+- **THEN** the task list SHALL load and submits SHALL succeed through the in-app middleware mock with no console network errors
 
-#### Scenario: Curriculum containment
+#### Scenario: [EndUser] Curriculum containment
 
 - **WHEN** a step page is reviewed
-- **THEN** it uses only Basic-level APIs (no guards, middleware registries beyond the provided mock recipe, hydration internals, or other Advanced topics)
+- **THEN** it SHALL use only Basic-level APIs with no guards, registries beyond the provided mock recipe, or hydration internals
 
-#### Scenario: Tutorial step demos preserve list styles and theme contrast
+#### Scenario: [EndUser] Tutorial step demos preserve styles and contrast
 
-- **WHEN** `todo_tutorial/step3` through `todo_tutorial/step6` render inside `DemoDisplay` in light or dark mode
-- **THEN** `.task-list` styles apply to the rendered task list child elements and all buttons/inputs maintain accessible theme contrast
+- **WHEN** steps 3 through 6 demos render in light or dark mode
+- **THEN** list styles SHALL apply to child elements and buttons and inputs SHALL keep accessible theme contrast
 
-### Requirement: The Rendering & Performance block shall cover the dual-environment pipeline
+### Requirement: The Rendering & Performance block shall cover the dual-environment pipeline [REQ-DOCSSITE-016]
 
-The Advanced Usage category SHALL contain, within the `Rendering & Performance` group and in this order: `ssr-and-ssg` (render pipeline, dev/prod/generate modes, blocked paths, context isolation), `hydration-and-transfer` (payload lifecycle incl. initial-window gating, signal-value transfer, codec, compression, flicker-free resource transfer), `async-rendering-and-boundaries` (async setup, Suspense, ClientOnly, scheduler reveal), `transition`, `teleport`, `loading-screen`, and `styling-deep-dive` (`css_text`/`css_text_template`, reactive scoped styles, unlayered app styles, full cascade model). Numeric behavior contracts quoted in prose SHALL match the owning behavior at authoring time.
+- **Boundary**: `end-user`
 
-#### Scenario: Pipeline pages present and ordered
+Advanced Usage SHALL contain the Rendering & Performance group in order: ssr-and-ssg, hydration-and-transfer, async-rendering-and-boundaries, transition, teleport, loading-screen, and styling-deep-dive. Numeric behavior quoted in prose SHALL match the owning behavior at authoring time.
+
+#### Scenario: [EndUser] Pipeline pages present and ordered
 
 - **WHEN** the manifest is validated
-- **THEN** the seven pages exist at `/documents/advanced/...` in reading order with populated TOCs and cross-links between them
+- **THEN** the seven pages SHALL exist under `/documents/advanced/` in reading order with populated TOCs and cross-links
 
-#### Scenario: Hydration page states the gating contract
+#### Scenario: [EndUser] Hydration page states the gating contract
 
-- **WHEN** `hydration-and-transfer` is read
-- **THEN** it documents that the payload applies to the initial window only and tells readers how per-instance transfer ids avoid cross-page collisions
+- **WHEN** hydration-and-transfer is read
+- **THEN** it SHALL document initial-window-only payload application and per-instance transfer ids avoiding cross-page collisions
 
-### Requirement: Advanced pages may be visually grouped inside a category
+### Requirement: Advanced pages may be visually grouped inside a category [REQ-DOCSSITE-017]
 
-`DocsPageEntry` SHALL accept an optional `group` label; the sidebar SHALL render a sub-header when consecutive entries change group, while route generation and Prev/Next ordering SHALL treat groups as invisible.
+- **Boundary**: `end-user`
 
-#### Scenario: Group header renders, ordering unaffected
+Advanced pages MAY carry a group label. The sidebar SHALL render a sub-header when consecutive entries change group, while route generation and Prev/Next ordering SHALL ignore groups.
 
-- **WHEN** the Advanced category has entries with groups `Realtime & RPC`, then `Rendering & Performance`
-- **THEN** the sidebar shows two sub-headers and Prev/Next walks all pages in manifest order ignoring groups
+#### Scenario: [EndUser] Group header renders, ordering unaffected
 
-### Requirement: The Advanced realtime and RPC pages shall be contract-first and uniformly structured
+- **WHEN** entries change group from Realtime & RPC to Rendering & Performance
+- **THEN** the sidebar SHALL show two sub-headers and Prev/Next SHALL walk manifest order ignoring groups
 
-The Advanced Usage realtime block SHALL present pages in this order: `readonly-signal`, `signal-stream`, `event-source`, `websocket`, `typed-realtime`, `rpc-contracts`, `rpc`, `rpc-websocket`, `rpc-streaming`. `rpc-contracts` SHALL be the primary RPC entry point teaching the declarative contract API (`Procedure`/`StreamingProcedure`/`Subscription`, `batch`/`notify`, `bind`), with the lower-level `ProcedureRegistry`/string-method transport confined to a clearly labeled appendix on the `rpc` page. Every RPC recipe SHALL show both the server-side registration and the client-side call. Each page SHALL follow the Advanced structure (lead, when-to-use, setup, recipes, behavior notes, pitfalls, next steps) and include a routing-table section (cell vs occurrence semantics on `signal-stream`; HTTP vs SSE vs WebSocket vs RPC on `rpc-contracts`).
+### Requirement: The Advanced realtime and RPC pages shall be contract-first and uniformly structured [REQ-DOCSSITE-018]
 
-#### Scenario: Contract-first lead
+- **Boundary**: `end-user`
 
-- **WHEN** a reader opens `rpc-contracts`
-- **THEN** the first examples define a `Procedure` and call it through a transport, and `register`/string-name `call` appears only in the labeled appendix on the `rpc` page
+The realtime block SHALL order pages: readonly-signal, signal-stream, event-source, websocket, typed-realtime, rpc-contracts, rpc, rpc-websocket, rpc-streaming. rpc-contracts SHALL be the primary RPC entry teaching the declarative contract API, with lower-level registry transport confined to a labeled appendix on rpc. Every recipe SHALL show server registration and client call.
 
-#### Scenario: Server side present in RPC recipes
+#### Scenario: [EndUser] Contract-first lead
+
+- **WHEN** a reader opens rpc-contracts
+- **THEN** first examples SHALL define a `Procedure` and call it through a transport, with registry string-method transport only in the labeled rpc appendix
+
+#### Scenario: [EndUser] Server side present in RPC recipes
 
 - **WHEN** any RPC recipe page is read
-- **THEN** each recipe includes a server-side registration snippet alongside the client snippet
+- **THEN** each recipe SHALL include a server registration snippet, uniform Advanced structure, and a routing-table section
 
-### Requirement: The Architecture & Integration block shall exist
+### Requirement: The Architecture & Integration block shall exist [REQ-DOCSSITE-019]
 
-The Advanced Usage category SHALL contain a `group` "Architecture & Integration" holding, in order: `dependency-injection-deep-dive`, `middleware`, `routing-deep-dive`, `plugins`, `typed-api-deep-dive`, `ui-headless-contract`, `custom-elements`, `persistence-patterns`. Each page SHALL follow the Advanced structure and every Basic page whose topic splits into it SHALL back-link (target existence is validated by the existing body cross-link scan).
+- **Boundary**: `end-user`
 
-#### Scenario: Split-policy links complete
+Advanced Usage SHALL contain an Architecture & Integration group holding, in order: dependency-injection-deep-dive, middleware, routing-deep-dive, plugins, typed-api-deep-dive, ui-headless-contract, custom-elements, and persistence-patterns. Each page SHALL follow the Advanced structure and every splitting Basic page SHALL back-link to it.
 
-- **WHEN** a Basic routing/forms/DI/storage page is read
-- **THEN** its Next steps links to the corresponding Architecture & Integration page, and that page links back
+#### Scenario: [EndUser] Split-policy links complete
 
-### Requirement: The i18n and PWA pages shall teach their hard parts
+- **WHEN** a splitting Basic page is read
+- **THEN** its Next steps SHALL link to the matching Architecture & Integration page and that page SHALL link back
 
-`/documents/advanced/i18n` SHALL include, beyond the standard Advanced structure, a deterministic-locale walkthrough covering the cookie-only persistence path from request to hydration and a failure recipe showing how client-side locale mutation breaks parity. `/documents/advanced/pwa` SHALL explain the build-time generated service worker (and why user JavaScript is not accepted) and present the runtime caching rules as a decision table by resource kind.
+### Requirement: The i18n and PWA pages shall teach their hard parts [REQ-DOCSSITE-020]
 
-#### Scenario: Parity walkthrough present
+- **Boundary**: `end-user`
+
+The i18n page SHALL include a deterministic-locale walkthrough of the cookie-only persistence path from request to hydration and a failure recipe for client-side locale mutation. The PWA page SHALL explain the build-time generated service worker and present runtime caching rules as a decision table by resource kind.
+
+#### Scenario: [EndUser] Parity walkthrough present
 
 - **WHEN** the i18n page is read
-- **THEN** it contains a section tracing cookie → server locale selection → baked state → browser restore, and a "pitfall" recipe for late client-side locale changes
+- **THEN** it SHALL trace cookie to server locale to baked state to browser restore and show a pitfall recipe for late locale changes
 
-#### Scenario: Caching decision table
+#### Scenario: [EndUser] Caching decision table
 
 - **WHEN** the PWA page is read
-- **THEN** a table maps resource kinds to cache strategies with the configuration snippets that produce each
+- **THEN** a table SHALL map resource kinds to cache strategies with the configuration producing each row
 
-### Requirement: The Server & Tooling category shall cover the build and operations surface
+### Requirement: The Server & Tooling category shall cover the build and operations surface [REQ-DOCSSITE-021]
 
-The `Server & Tooling` category SHALL contain pages: `cli-reference` (all `python -m webcompy` subcommands and flags, cross-checked against the parser by a unit test), `project-configuration` (two-file config model, config field guide, resources, lockfile), `asgi-integration` (embedding WebComPy in a host ASGI app and mounting ASGI apps under WebComPy, including the canonical host-mount snippet reused by the migration guide), `serving-modes` (runtime/wasm sourcing, standalone, wheel modes, offline operation), and `testing` (`webcompy_testing` utilities and tier guidance).
+- **Boundary**: `end-user`
 
-#### Scenario: CLI docs match the parser
+Server & Tooling SHALL contain cli-reference, project-configuration, asgi-integration, serving-modes, and testing pages. The CLI page SHALL match the argument parser by unit test, and asgi-integration SHALL hold the canonical host-mount snippet that the migration guide links instead of duplicating.
+
+#### Scenario: [EndUser] CLI docs match the parser
 
 - **WHEN** the CLI-reference test runs
-- **THEN** every subcommand and flag name documented on the page appears in the actual argument parser configuration
+- **THEN** every documented subcommand and flag SHALL appear in the argument parser configuration
 
-#### Scenario: Canonical host-mount snippet
+#### Scenario: [EndUser] Canonical host-mount snippet
 
 - **WHEN** the asgi-integration page is read
-- **THEN** it contains the complete FastAPI host-mount example (base_url pairing, `configure_server_context`, mount) and the migration guide links to this page instead of duplicating it
+- **THEN** it SHALL contain the complete host-mount example with base_url pairing and mount, linked by the migration guide
 
-### Requirement: The Examples category shall present explanation plus live demo plus source
+### Requirement: The Examples category shall present explanation plus live demo plus source [REQ-DOCSSITE-022]
 
-The manifest SHALL contain an `Examples` category at `/documents/examples/`, with pages (in order): `hello-world`, `todo`, `forms`, `routing`, `storage-sync`, `transition`, `teleport`, `i18n-playground`, `matplotlib`, `http-fetch`, `fetch-middleware`, `rpc-middleware`, `web-workers`. Each page SHALL combine a Markdown narrative, a live demo iframe of the showcase app, and the demo's full source; any page whose demo needs a backend SHALL satisfy it with an in-app `FetchMiddleware`/`RpcMiddleware` mock (while browser-native examples such as Web Workers execute directly in-browser) so it works identically on the dev server and the static export, and SHALL include a production server or CLI `entrypoint=` wiring section with links to the corresponding Advanced pages. Every showcase demo SHALL follow the parent site's active light/dark theme tokens cleanly without unstyled child routes or vertical iframe clipping. The legacy `/sample/*` routes and the Navbar "Demos" dropdown SHALL be removed without redirects; `fizzbuzz` SHALL be retired entirely.
+- **Boundary**: `end-user`
 
-#### Scenario: Mocked networking works on static export
+Examples SHALL present each page as narrative plus live demo iframe plus full demo source, in manifest order. Backend-dependent demos SHALL use in-app middleware mocks so the dev server and static export behave identically, and production wiring sections SHALL link to matching Advanced pages. Legacy sample routes and the Demos dropdown SHALL NOT exist.
 
-- **WHEN** the fetch-middleware or rpc-middleware example runs from the generated static site
-- **THEN** its demo interactions complete successfully with no failed network requests in the console
+#### Scenario: [EndUser] Mocked networking works on static export
 
-#### Scenario: Web Workers example runs live in static export and documents CLI entrypoint wiring
+- **WHEN** the fetch-middleware or rpc-middleware example runs from the static site
+- **THEN** demo interactions SHALL complete with no failed network requests in the console
 
-- **WHEN** `/documents/examples/web-workers` is opened on the dev/prod server or static site
-- **THEN** the page SHALL render its narrative, embedded live `web_workers` Pyodide worker demo iframe, full `app.py` and `worker.py` code listings, and a production CLI `entrypoint=` wiring section linking to `/documents/advanced/web-workers`
+#### Scenario: [EndUser] Web Workers example runs live and documents wiring
 
-#### Scenario: Sample routes removed
+- **WHEN** `/documents/examples/web-workers` is opened
+- **THEN** it SHALL render narrative, a live worker demo iframe, complete app and worker listings, and a CLI entrypoint wiring section linking the Advanced page
 
-- **WHEN** `/sample/todo` is requested
-- **THEN** the 404 page renders and the Navbar no longer exposes a Demos dropdown
+#### Scenario: [EndUser] Sample routes removed
 
-#### Scenario: Example page trio present
+- **WHEN** a legacy sample path is requested
+- **THEN** the 404 page SHALL render and the navbar SHALL expose no Demos dropdown
+
+#### Scenario: [EndUser] Example page trio present in order
 
 - **WHEN** any Examples page is opened
-- **THEN** it shows narrative, an embedded live demo, and the complete demo source
+- **THEN** it SHALL show narrative, live demo, and complete source, with pages ordered hello-world through local-sqlite-analytics
 
-#### Scenario: Example live demos synchronize theme and size without clipping
+#### Scenario: [EndUser] Example demos synchronize theme and size
 
-- **WHEN** an Examples page is viewed in light or dark mode (including toggling live between them)
-- **THEN** the embedded demo iframe adopts the active theme, renders all nested route views and controls cleanly with WCAG AA contrast, and sizes vertically without clipping content
+- **WHEN** an Examples page is viewed in light or dark mode, including live toggling
+- **THEN** the iframe SHALL adopt the active theme, render nested views with WCAG AA contrast, and size without vertical clipping
 
-### Requirement: The Migration category shall register the migration guides
+### Requirement: The Migration category shall register the migration guides [REQ-DOCSSITE-023]
 
-The `DOCS_SECTIONS` manifest SHALL contain the standalone `Migration` category with pages `from-jinja2-fastapi` and `compatibility-notes` at `/documents/migration/`. Among the standalone categories the order SHALL be `Examples`, `Migration`, `API Reference` (relative to each other), following `Server & Tooling`.
+- **Boundary**: `end-user`
 
-#### Scenario: Migration pages registered
+The manifest SHALL contain a standalone Migration category with from-jinja2-fastapi and compatibility-notes pages under the migration prefix. Among standalone categories the order SHALL be Examples, Migration, API Reference, following Server & Tooling.
 
-- **WHEN** the manifest is validated after this change
-- **THEN** the two Migration pages exist at their prefixed paths and Prev/Next walks them in order within the standalone block
+#### Scenario: [EndUser] Migration pages registered
 
-### Requirement: The API Reference category shall be registered last
+- **WHEN** the manifest is validated
+- **THEN** both Migration pages SHALL exist at their prefixed paths and Prev/Next SHALL walk them in order
 
-The `DOCS_SECTIONS` manifest SHALL contain the standalone `API Reference` category with the reference pages defined by the docs-api-reference capability at `/documents/api/`, positioned after all other categories in the manifest.
+### Requirement: The API Reference category shall be registered last [REQ-DOCSSITE-024]
 
-#### Scenario: Reference pages registered
+- **Boundary**: `end-user`
 
-- **WHEN** the manifest is validated after this change
-- **THEN** the API Reference pages resolve under `/documents/api/` and appear last in flattened Prev/Next order
+The manifest SHALL contain a standalone API Reference category at the api prefix, positioned after all other categories as the last block in flattened Prev/Next order.
 
-### Requirement: Statically generated docs theme toggle and 404 fallback SHALL hydrate without mismatches
+#### Scenario: [EndUser] Reference pages registered
 
-Reloading a statically generated docs page with a `webcompy-theme` cookie or visiting an unmatched path served via `404.html` SHALL synchronize client state cleanly so `RenderContext.hydration_report` remains empty and no hydration warning or `.py-error` banner appears.
+- **WHEN** the manifest is validated
+- **THEN** API Reference pages SHALL resolve under `/documents/api/` and appear last in flattened Prev/Next order
 
-#### Scenario: Visiting an unmatched path via static 404.html
+### Requirement: Statically generated docs theme toggle and 404 fallback SHALL hydrate without mismatches [REQ-DOCSSITE-025]
 
-- **WHEN** a browser loads `/this-page-does-not-exist-404` on the statically generated docs site
-- **THEN** the `NotFound` page SHALL render without hydration mismatch warnings or DOM `.py-error` elements
+- **Boundary**: `contract`
 
-#### Scenario: Reloading a docs page with a persisted theme cookie
+Reloading a statically generated docs page with a persisted theme cookie, and loading an unmatched path through the static 404 page, SHALL synchronize client state so the hydration report remains empty with no hydration warning or error banner.
 
-- **WHEN** a user toggles the docs theme control to `dark` or `light` and reloads any docs route
-- **THEN** the persisted theme and `ThemeToggle` label/state SHALL synchronize cleanly with zero hydration mismatches
+#### Scenario: [Contract] Visiting an unmatched path via static 404
 
-### Requirement: Inline UI documentation demos SHALL render with visible dimensions and contrast
+- **WHEN** a browser loads an unknown path on the static docs site
+- **THEN** the NotFound page SHALL render with no hydration mismatch warnings or error elements
 
-Interactive inline component previews on `/documents/basic/ui-primitives` (specifically `HeadlessSpinner`) SHALL have explicit visible dimensions and theme-aware stroke/border contrast so no preview collapses to `0×0px` or blends invisibly into its background.
+#### Scenario: [Contract] Reloading a docs page with a persisted theme cookie
 
-#### Scenario: HeadlessSpinner preview is visibly rendered on ui-primitives page
+- **WHEN** the theme is toggled and any docs route is reloaded
+- **THEN** persisted theme and toggle state SHALL synchronize with zero hydration mismatches
 
-- **WHEN** a user visits `/documents/basic/ui-primitives` in light or dark mode
-- **THEN** the `HeadlessSpinner` preview element SHALL have non-zero width and height (`> 0px`) and visible contrast against its card surface
+### Requirement: Inline UI documentation demos SHALL render with visible dimensions and contrast [REQ-DOCSSITE-026]
 
-### Requirement: Docs site SHALL bake only route-used resource payloads in static HTML
+- **Boundary**: `end-user`
 
-`docs_app/webcompy_config.py` SHALL configure `resource_transfer="used"` (rather than `"all-text"`) so statically generated pages embed only the resource(s) actually consumed by that page, while client-side navigation fetches unloaded Markdown documents on demand without blocking initial hydration.
+Inline UI previews on the ui-primitives page, specifically HeadlessSpinner, SHALL have explicit dimensions and theme-aware stroke and border contrast so no preview collapses to zero size or blends into its background.
 
-#### Scenario: Static Home page excludes all-page Markdown bundle
+#### Scenario: [EndUser] HeadlessSpinner preview is visible
 
-- **WHEN** the static `docs/` output is generated via `webcompy generate`
-- **THEN** `docs/index.html`'s `__webcompy_data__` payload SHALL NOT embed the text of all 81 documentation Markdown files
-- **AND** navigating to `/documents/...` on the client continues to load Markdown pages via `ResourcePort`
+- **WHEN** a user visits the ui-primitives page in light or dark mode
+- **THEN** the HeadlessSpinner preview SHALL have non-zero width and height with visible contrast against its card
 
-### Requirement: Docs site SHALL provide accessible landmarks, language attribute, controls, and heading hierarchy
+### Requirement: Docs site SHALL bake only route-used resource payloads in static HTML [REQ-DOCSSITE-027]
 
-`docs_app` SHALL emit `<html lang="en">` via `set_html_attr`, render a keyboard-focusable skip-to-content link targeting the main content landmark with its visually-hidden-until-focused styles inlined in `DocsRoot.scoped_style` (never relying solely on an external stylesheet), provide distinct `aria-label` attributes on navigation landmarks (primary navbar, docs sidebar, table of contents, Prev/Next pagination), use a semantic `RouterLink` home link for `.navbar-brand`, implement `ThemeToggle` as a standard cycle `<button>` with accessible SVG icon and live state `aria-label` (never a 2-state `role="switch"`), maintain sequential `H1 -> H2` heading hierarchy across `DemoDisplay` example sections, and render the `404` page with centered layout and direct recovery links to Home and Documentation. Furthermore, `/documents/basic/ui-primitives`, `/documents/basic/overlay`, and `/documents/basic/disclosure` SHALL position their live interactive demo sections ahead of `Next steps`.
+- **Boundary**: `contract`
 
-#### Scenario: Automated accessibility landmark and control audit passes
+Static generation SHALL embed only resources consumed by each generated page. Client-side navigation SHALL fetch unloaded Markdown documents on demand without blocking initial hydration.
 
-- **WHEN** any docs_app page HTML/DOM is inspected
-- **THEN** `<html lang="en">`, a skip link hidden off-screen until focused via inline `DocsRoot` scoped styles, uniquely labeled `<nav>` landmarks, a clickable home brand link, a non-`switch` `ThemeToggle` button, and monotonic heading levels are present
+#### Scenario: [Contract] Static index excludes all-pages Markdown bundle
 
-#### Scenario: Not Found page offers recovery navigation
+- **WHEN** the static site is generated
+- **THEN** the generated index payload SHALL NOT embed the text of all documentation Markdown files
+- **AND** client navigation to documents pages SHALL load Markdown through the resource port
 
-- **WHEN** a user lands on an unmatched URL rendering `NotFound`
-- **THEN** the page displays a structured card with links back to Home (`/`) and Getting Started (`/documents/getting-started/what-is-webcompy`)
+### Requirement: Docs site SHALL provide accessible landmarks, language attribute, controls, and heading hierarchy [REQ-DOCSSITE-028]
 
-### Requirement: Docs site SHALL provide client-side documentation search
+- **Boundary**: `end-user`
 
-`docs_app` SHALL provide a client-side documentation search UI (accessible from the Navbar and keyboard shortcut) that filters `DOCS_SECTIONS` page entries by title, category, description/keywords, and path, and navigates directly to the selected route using the router.
+The docs app SHALL emit an English lang attribute, a focusable skip-to-content link with inline hidden-until-focused styles, distinctly labeled navigation landmarks, a router-link home brand, a standard cycle theme-toggle button, and sequential heading hierarchy. The Not Found page SHALL be centered with recovery links, and UI primitive, overlay, and disclosure demos SHALL precede Next steps.
 
-#### Scenario: Filtering and navigating to a docs page via search
+#### Scenario: [EndUser] Accessibility audit passes
 
-- **WHEN** a user opens the documentation search UI and enters `"hydration"`
-- **THEN** matching pages (such as `Hydration and Transfer`) are listed with category context and selecting one navigates to its route
+- **WHEN** any docs page HTML is inspected
+- **THEN** lang attribute, inline-styled skip link, uniquely labeled nav landmarks, brand link, non-switch toggle button, and monotonic headings SHALL be present
 
-### Requirement: Docs site SHALL ship static hosting cache headers for immutable runtime and wheel assets
+#### Scenario: [EndUser] Not Found page offers recovery navigation
 
-`docs_app/static/_headers` SHALL declare `Cache-Control: public, max-age=31536000, immutable` for `/_webcompy-assets/*`, `/_webcompy-app-package/*`, `/_webcompy-resource/*`, and `/_webcompy-worker/*` so static deployments copy `_headers` to the output root and cache versioned Pyodide runtime bundles, content-hashed application archives, content-hashed worker bootstrap scripts (generated worker entrypoints), and build-versioned `_webcompy-resource/*` fetches without overriding revalidation on HTML pages, `/llms*.txt`, mirrored `/documents/**/*.md` endpoints, or unhashed static files.
+- **WHEN** an unmatched URL renders NotFound
+- **THEN** the page SHALL show a structured card linking Home and Getting Started
 
-#### Scenario: Generated docs output includes static cache header rules for runtime, packages, resources, and workers
+### Requirement: Docs site SHALL provide client-side documentation search [REQ-DOCSSITE-029]
 
-- **WHEN** `webcompy generate` runs for `docs_app`
-- **THEN** `dist/_headers` SHALL exist and configure `public, max-age=31536000, immutable` for `/_webcompy-assets/*`, `/_webcompy-app-package/*`, `/_webcompy-resource/*`, and `/_webcompy-worker/*`
+- **Boundary**: `end-user`
 
-### Requirement: Docs manifest routes SHALL declare Markdown resource paths for link prefetching
+The docs app SHALL provide client-side documentation search from the navbar and a keyboard shortcut, filtering manifest pages by title, category, description or keywords, and path, and navigating to the selected route through the router.
 
-`docs_app/docs_manifest.py` SHALL declare `resources` on every documentation page `RouterPage` emitted by `route_children()` (mapping each `source`-backed entry's `source` and declaring matching Markdown resource paths on component-backed documentation entries `ui-primitives`, `overlay`, and `disclosure`) so hovering or focusing any documentation `RouterLink` prefetches the destination Markdown document into `BrowserResourcePort`.
+#### Scenario: [EndUser] Filtering and navigating via search
 
-#### Scenario: All docs routes carry prefetchable Markdown resources
-- **WHEN** `route_children()` builds the router children for `docs_app`
-- **THEN** every documentation page entry under `DOCS_SECTIONS` (both `source`-backed pages and component-backed pages backed by `docs_app/documents/*.md`) SHALL carry its package-relative Markdown path in `page["resources"]`
-- **AND** `DOCS_INDEX` (`/documents`) SHALL preserve valid route structure without extraneous Markdown resources
+- **WHEN** a user searches for hydration in the search UI
+- **THEN** matching pages SHALL list with category context and selecting one SHALL navigate to its route
 
-### Requirement: Docs site SHALL expose llms.txt via shared footer, head alternate link, and /documents index
+### Requirement: Docs site SHALL ship static hosting cache headers for immutable runtime and wheel assets [REQ-DOCSSITE-030]
 
-`DocsRoot` SHALL render a shared site `<footer>` (`Source Code`, `Discussions`, `<a href="/llms.txt">llms.txt</a>`) across Home and `/documents/*`, `docs_app/app.py` SHALL emit `<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">` without query-hash rewriting, and `/documents` SHALL display a `For LLMs & AI Coding Agents` card respecting sequential `H1 -> H2` heading hierarchy.
+- **Boundary**: `contract`
 
-#### Scenario: Docs routes render shared footer and unhashed alternate head link
+Static hosting SHALL declare immutable one-year cache headers for versioned runtime assets, application packages, resource fetches, and worker bootstrap scripts. Revalidation SHALL stay in force for HTML pages, LLM text files, mirrored Markdown endpoints, and unhashed static files.
 
-- **WHEN** any `/documents/*` page renders in SSR or SSG HTML
-- **THEN** `<head>` SHALL include `<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">` without `?v=` query parameters
-- **AND** the shared site `<footer>` SHALL remain visible with the `llms.txt` link
+#### Scenario: [Contract] Generated output carries immutable cache rules
 
-#### Scenario: /documents index displays LLM discovery card
+- **WHEN** static generation runs for the docs app
+- **THEN** the generated headers file SHALL configure immutable one-year caching for `/_webcompy-assets/*`, `/_webcompy-app-package/*`, `/_webcompy-resource/*`, and `/_webcompy-worker/*`
 
-- **WHEN** a user visits `/documents`
-- **THEN** a "For LLMs & AI Coding Agents" card SHALL appear linking `/llms.txt`, `/llms-small.txt`, and `/llms-full.txt` and explaining the `<page-url>.md` convention without breaking `H1 -> H2` heading order
+### Requirement: Docs manifest routes SHALL declare Markdown resource paths for link prefetching [REQ-DOCSSITE-031]
 
-### Requirement: Docs app configuration SHALL wire LLM static routes and exclude preamble from resources
+- **Boundary**: `api`
 
-`docs_app/webcompy_config.py` SHALL register the LLM documentation routes via `static_routes` and configure `resource_exclude` to exclude `llms_preamble.md` (alongside `static/**` and `dist/**`) so authoring sources are not served under `/_webcompy-resource/`.
+Every documentation page route generated from the manifest SHALL declare its Markdown resource path so hovering or focusing a documentation link prefetches the destination document. The documents index route SHALL carry no extraneous Markdown resources.
 
-#### Scenario: Preamble excluded from resource allow-list
+#### Scenario: [API] All docs routes carry prefetchable resources
 
-- **WHEN** `resolve_build_artifacts()` inspects `docs_app`
-- **THEN** `llms_preamble.md` SHALL NOT appear in `resource_allow_list` or `dist/_webcompy-resource/`
+- **WHEN** route generation builds documents children
+- **THEN** every section entry, source-backed or component-backed, SHALL carry its Markdown resource path
+- **AND** the index route SHALL remain valid without extra Markdown resources
 
-### Requirement: The Rendering & Performance block shall include a Web Workers guide
+### Requirement: Docs site SHALL expose llms.txt via shared footer, head alternate link, and /documents index [REQ-DOCSSITE-032]
 
-The `Advanced Usage` category SHALL include `web-workers` at `/documents/advanced/web-workers` under `group: "Rendering & Performance"` immediately after `pwa` and preceding `dependency-injection-deep-dive`. The guide SHALL explain `WebWorker` (`entrypoint` and `script`), `use_worker()`, typed RPC contracts (`Procedure`, `StreamingProcedure`, `batch`, `notify`), multi-channel `WorkerServer.di_scope` and per-call `DIScope` lifecycle teardown, `inject_worker_peer(target, *, shared=True)` P2P `MessageChannel` worker-to-worker RPC, zero-copy transferable payloads, `IS_WORKER` and `is_live_client()` rules, SSR/SSG/Prebuild/PWA integration, and `TestRenderer.worker_port` (`InProcessWorkerPort` `parent_scope` and Single-Writer `shared=True`) testing.
+- **Boundary**: `end-user`
 
-#### Scenario: Web Workers conceptual guide registered in Rendering & Performance order
+Home and documents pages SHALL render a shared footer with source, discussions, and llms.txt links. The app head SHALL emit an unhashed alternate Markdown link to llms.txt, and the documents index SHALL show an LLM discovery card preserving sequential heading hierarchy.
 
-- **WHEN** `docs_app.docs_manifest` is validated and sidebar navigation renders
-- **THEN** `/documents/advanced/web-workers` SHALL appear in `Advanced Usage` under `Rendering & Performance` immediately after `/documents/advanced/pwa`
-- **AND** `prev_next` SHALL walk `pwa` -> `web-workers` -> `dependency-injection-deep-dive` cleanly
+#### Scenario: [EndUser] Docs routes render footer and unhashed alternate link
 
-#### Scenario: Conceptual guide covers core, P2P worker DI, CLI, and testing workflows
+- **WHEN** any documents page renders in SSR or static HTML
+- **THEN** the head SHALL include the alternate link to `/llms.txt` with no query version parameter
+- **AND** the shared footer with the llms.txt link SHALL remain visible
 
-- **WHEN** `docs_app/documents/web_workers.md` is read
-- **THEN** it SHALL carry flat `title`/`description` frontmatter, H2 TOC sections matching the Advanced structure, `WebWorker` + `entrypoint=` registration, `use_worker()` and `inject_worker_peer()` recipes, `WorkerServer.di_scope` lifecycle guidance, `IS_WORKER` rules, SSR/SSG/prebuild notes, and `TestRenderer.worker_port` testing guidance
+#### Scenario: [EndUser] Documents index displays LLM discovery card
 
-### Requirement: Guides shall document worker dependency isolation, module splitting, and external packages
+- **WHEN** a user visits the documents index
+- **THEN** an LLM discovery card SHALL link the llms text variants and explain the per-page Markdown convention
 
-`docs_app/documents/web_workers.md` SHALL document split contract/implementation modules, layered `WebWorker` config merging (`config`, `inherit_config`), `WorkerBuildConfig`, external `package_path` (`uv` workspaces), static AST checks, `start --dev` reload, split `InProcessWorkerPort` testing, and PWA deferral while keeping its seven H2 headings. Server & Tooling and PWA guides SHALL sync without breaking CLI flag parity.
+### Requirement: Docs app configuration SHALL wire LLM static routes and exclude preamble from resources [REQ-DOCSSITE-033]
 
-#### Scenario: Web Workers guide covers isolation patterns while preserving H2 TOC structure
-- **WHEN** `docs_app/documents/web_workers.md` is rendered at `/documents/advanced/web-workers`
-- **THEN** all seven H2 headings (`When to use`, `Setup`, `Recipes`, `Behavior notes`, `Testing`, `Pitfalls`, `Next steps`) SHALL remain present
-- **AND** the guide SHALL explain contract/implementation splitting, `inherit_config=True|False`, `WorkerBuildConfig` (`dependencies`, `dependencies_from`, `package_path`), and split-module `InProcessWorkerPort` testing
+- **Boundary**: `contract`
 
-#### Scenario: Server, Tooling, and PWA guides reflect worker isolation and CLI flag parity
-- **WHEN** `server_project_configuration.md`, `server_serving_modes.md`, `server_cli_reference.md`, `server_testing.md`, and `pwa.md` are inspected and `tests/test_docs_cli_reference.py` runs
-- **THEN** `WorkerBuildConfig`, `worker_{slug}_deps-*.zip`, `<meta name="webcompy-worker-configs">`, `PrebuildManifest.worker_packages` / `worker_dep_archives`, external `pyproject.toml` `--sync`, split-module `InProcessWorkerPort` helpers, and PWA precache deferral SHALL be documented
-- **AND** `tests/test_docs_cli_reference.py` SHALL continue to pass with exact CLI parser flag parity
+The docs app configuration SHALL register LLM documentation routes as static routes and exclude the LLM preamble source from the served resource allow-list, so authoring sources SHALL NOT be served as resources.
 
-### Requirement: Examples section shall include a Matplotlib in Worker showcase page
+#### Scenario: [Contract] Preamble excluded from resource allow-list
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/worker-matplotlib` (`example_worker_matplotlib.md` via `example_worker_matplotlib.py`) in `Examples` immediately after `/documents/examples/web-workers` and immediately before `/documents/examples/local-sqlite-analytics`. The page SHALL embed `worker.py` source, cover in-app split and external `package_path` CLI wiring, and cross-link `web_workers.md`, `example_matplotlib.md`, and `example_web_workers.md`.
+- **WHEN** build artifacts are resolved for the docs app
+- **THEN** the preamble SHALL NOT appear in the resource allow-list or generated resource output
 
-#### Scenario: Manifest order, Prev/Next paging, and LLM counts reflect worker-matplotlib
-- **WHEN** `tests/test_docs_manifest.py`, `tests/test_docs_links.py`, `tests/test_docs_llms.py`, and `scripts/check_llms_docs.py` run
-- **THEN** `/documents/examples/worker-matplotlib` SHALL follow `/documents/examples/web-workers` and precede `/documents/examples/local-sqlite-analytics` in `Examples`
-- **AND** `collect_llms_pages()` SHALL include all manifest pages and demo-backed pages in `DOCS_SECTIONS` with valid reciprocal links and zero broken `.md` targets
+### Requirement: The Rendering & Performance block shall include a Web Workers guide [REQ-DOCSSITE-034]
 
-### Requirement: Documentation SHALL cover WorkerPoolExecutor usage, constraints, and differentiation from contract-based WebWorker
+- **Boundary**: `end-user`
 
-`docs_app/documents/web_workers.md`, the generated API reference, and `docs_app/llms_preamble.md` SHALL document `WorkerPoolExecutor`, `WorkerFuture`, `as_completed`, and `use_worker_executor()`, covering: (1) same-code/same-deps vs contract `WebWorker` + `WorkerBuildConfig`, (2) top-level/`functools.partial` rules (no `lambda`/`<locals>`), (3) `"codec"` vs `"pickle"` Transferables, (4) `cancel(force=True)` and `idle_timeout`, and (5) `TestRenderer` testing.
+Advanced Usage SHALL include web-workers under Rendering & Performance immediately after pwa and before dependency-injection-deep-dive. The guide SHALL cover worker registration, composables, typed contracts, peer channels, transferable payloads, environment rules, SSR/SSG/PWA integration, and testing.
 
-#### Scenario: Web Workers guide documents WorkerPoolExecutor alongside contract-based WebWorker
+#### Scenario: [EndUser] Web Workers guide registered in order
 
-- **WHEN** the documentation site builds and `scripts/check_llms_docs.py` runs
-- **THEN** `web_workers.md`, the generated API reference, and `llms_preamble.md` SHALL document `WorkerPoolExecutor` and `use_worker_executor()` and pass all doc and link validation checks
+- **WHEN** the manifest is validated and sidebar navigation renders
+- **THEN** web-workers SHALL appear under Rendering & Performance immediately after pwa
+- **AND** Prev/Next SHALL walk pwa to web-workers to dependency-injection-deep-dive
 
-### Requirement: Documentation and worker_matplotlib demo shall showcase zero-Base64 use_blob_url and download_bytes
+#### Scenario: [EndUser] Conceptual guide covers core workflows
 
-`docs_app/static/_demos/worker_matplotlib/app.py` SHALL render the worker-produced PNG `bytes` via `use_blob_url` without Base64 encoding and SHALL expose a PNG download button using `download_bytes`. `docs_app/` SHALL document `webcompy.files` (`LocalFile`, `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, `download_text`) with valid absolute internal cross-links and synchronized API reference / `llms.txt` entries.
+- **WHEN** the Web Workers guide is read
+- **THEN** it SHALL carry flat frontmatter and H2 sections covering registration, peer dependency injection, lifecycle, environment rules, SSR notes, and testing
 
-#### Scenario: worker_matplotlib renders a blob: image URL and triggers PNG download
-- **WHEN** the `/documents/examples/worker-matplotlib` demo renders a chart in the browser
-- **THEN** the chart `<img>` `src` attribute SHALL start with `"blob:"` rather than `"data:image/png;base64,"` and clicking the download action SHALL invoke `download_bytes` with a `.png` filename
+### Requirement: Guides shall document worker dependency isolation, module splitting, and external packages [REQ-DOCSSITE-035]
 
-### Requirement: Documentation site shall cover IndexedDBPort and use_indexed_db
+- **Boundary**: `end-user`
 
-`docs_app/` SHALL document `use_indexed_db`, `IndexedDBState`, `get_indexed_db_port`, `IndexedDBPort`, and `StorageQuotaError`—including main-thread reactive usage, worker-side `inject(INDEXED_DB_PORT_KEY)` binary persistence, and when to choose `use_indexed_db` vs `use_local_storage`—with synchronized API reference and `llms.txt` entries.
+The Web Workers guide SHALL document split contract and implementation modules, layered worker configuration merging, build configuration, external package paths, static checks, dev reload, split-module in-process testing, and PWA deferral, keeping its seven H2 headings. Server, tooling, and PWA guides SHALL stay consistent with exact CLI flag parity.
 
-#### Scenario: Storage documentation builds and passes link/llms checks
-- **WHEN** `webcompy generate` and `python3 scripts/check_llms_docs.py` run on `docs_app`
-- **THEN** all storage cross-links, API reference entries, and `llms*.txt` budgets SHALL validate without error
+#### Scenario: [EndUser] Web Workers guide covers isolation patterns
 
-### Requirement: Documentation site shall document FileInput and FileDropzone with E2E coverage
+- **WHEN** the Web Workers guide renders at its Advanced path
+- **THEN** all seven H2 headings SHALL remain present
+- **AND** it SHALL explain module splitting, layered configuration, build configuration, external packages, and split-module testing
 
-`docs_app/` SHALL document `FileInput` and `FileDropzone` (props, `Field` validation, `accept` / `on_reject` handling, and `LocalFile` consumption) with synchronized API reference and `llms.txt` entries, verified by Playwright E2E tests.
+#### Scenario: [EndUser] Server and PWA guides reflect isolation and parity
 
-#### Scenario: File control documentation and E2E verification succeed
-- **WHEN** `docs_app` is built and Playwright E2E tests exercise `FileInput` and `FileDropzone`
-- **THEN** file selection, drag-and-drop without browser navigation, and clear/re-selection SHALL succeed with zero console errors
+- **WHEN** the server and PWA guides are inspected and the CLI reference test runs
+- **THEN** worker build artifacts, configuration fields, testing helpers, and PWA deferral SHALL be documented
+- **AND** the CLI reference test SHALL pass with exact parser flag parity
 
-### Requirement: Advanced Usage SHALL include a Data & Databases guide group covering contracts, SWR cache, local SQLite, and sync
+### Requirement: Examples section shall include a Matplotlib in Worker showcase page [REQ-DOCSSITE-036]
 
-`docs_app/docs_manifest.py` SHALL register `group: "Data & Databases"` in `Advanced Usage` immediately after `"Architecture & Integration"`, holding `/documents/advanced/data-contracts-and-cache` (`data_contracts_and_cache.md`) and `/documents/advanced/local-sqlite-and-sync` (`local_sqlite_and_sync.md`) structured with standard Advanced H2 sections and reciprocal links to RPC, Web Workers, and Persistence guides.
+- **Boundary**: `end-user`
 
-#### Scenario: Data & Databases guides render in Advanced Usage order with valid cross-links
+Examples SHALL register worker-matplotlib immediately after web-workers and before local-sqlite-analytics. The page SHALL embed the worker source, cover split and external-package CLI wiring, and cross-link the Web Workers guide and matplotlib examples.
 
-- **WHEN** `docs_app.docs_manifest` is validated and `/documents/advanced/data-contracts-and-cache` and `/documents/advanced/local-sqlite-and-sync` render
-- **THEN** the sidebar SHALL display a `"Data & Databases"` group sub-header after `"Architecture & Integration"`, Prev/Next SHALL walk the pages in manifest order, and both pages SHALL document `QueryContract`, `DataSource` DI, root `shared=True` Pinning with `WorkerPoolExecutor`, 2-tier durability + `flush()` + sync `COMMIT`-turn `serialize()`, `TableSyncSpec` (`replace`/`upsert`), and Layer 3/4 testing
+#### Scenario: [EndUser] Manifest order and LLM collection reflect the page
 
-### Requirement: Server & Tooling SHALL document database connections, driver recipes, and secret-guard-verified deployment templates
+- **WHEN** manifest, link, and LLM checks run
+- **THEN** worker-matplotlib SHALL follow web-workers and precede local-sqlite-analytics
+- **AND** LLM page collection SHALL include it with valid reciprocal links and zero broken Markdown targets
 
-`Server & Tooling` SHALL register `/documents/server/database-connections` (`server_database_connections.md`) and `/documents/server/deployment-templates` (`server_deployment_templates.md`), backed by three reference starter projects under `templates/` (`fastapi-aurora-pg`, `cloudflare-d1-edge`, `closed-network-spcs`) verified by CI to pass `resolve_build_artifacts()` and CLI fail-closed secret guards.
+### Requirement: Documentation SHALL cover WorkerPoolExecutor usage, constraints, and differentiation from contract-based WebWorker [REQ-DOCSSITE-037]
 
-#### Scenario: Server database and deployment template guides match CLI secret-guard-verified blueprints
+- **Boundary**: `end-user`
 
-- **WHEN** `/documents/server/database-connections`, `/documents/server/deployment-templates`, and `tests/test_deployment_templates.py` are evaluated
-- **THEN** the guides SHALL cover optional `connections.toml` (3-tier precedence), `WEBCOMPY_CONN_*` `__` overrides, `SecretValue`/`*_file`, `DataServerPlugin`, fail-closed `ServerCacheStore`, `ConnectorRegistry` `entry_points`, `DBAPIConnection` (PEP 249) + `SQLiteConnection`, `AsyncClientConnection`, and copy-pasteable connection recipes (SQLite, DuckDB, PostgreSQL/`psycopg`/SQLAlchemy, Cloudflare D1/`httpx`, Snowflake)
-- **AND** all three `templates/` blueprints SHALL pass `resolve_build_artifacts()` and fail closed when a test `connections.toml` or `.p8` key is placed inside their browser app package directory
+The Web Workers guide, generated API reference, and LLM preamble SHALL document WorkerPoolExecutor, WorkerFuture, as_completed, and the executor composable. Coverage SHALL contrast same-code execution with contract-based workers and state callable placement rules, transferable codecs, forced cancellation, idle timeout, and testing.
 
-### Requirement: Examples category SHALL include a static-hostable Local SQLite & Parallel Analytics live showcase
+#### Scenario: [EndUser] Executor documented alongside contract workers
 
-`docs_app/docs_manifest.py` SHALL register `/documents/examples/local-sqlite-analytics` (`example_local_sqlite_analytics.md` via `example_local_sqlite_analytics.py`) in `Examples` immediately after `worker-matplotlib` (89 manifest pages, 22 demo-backed pages total across `DOCS_SECTIONS`), embedding an isolated demo iframe (`docs_app/static/_demos/local_sqlite_analytics/`) plus full `app.py` and `db_worker.py` listings without adding user workers to the parent `docs_app` shell.
+- **WHEN** the documentation site builds and the LLM check runs
+- **THEN** the guide, reference, and preamble SHALL document the executor APIs and pass doc and link validation
 
-#### Scenario: Local SQLite & Parallel Analytics showcase runs live on static hosting with theme parity
+### Requirement: Documentation and worker_matplotlib demo shall showcase zero-Base64 use_blob_url and download_bytes [REQ-DOCSSITE-038]
 
-- **WHEN** `/documents/examples/local-sqlite-analytics` is opened on `webcompy start` or the generated static site in light or dark mode
-- **THEN** the isolated demo iframe SHALL execute live `SqliteWorkerConnection` queries/mutations persisted via `IndexedDBPort`, run simulated `TableSyncSpec` (`replace` and watermark `upsert`), execute parallel `WorkerPoolExecutor` P2P aggregations via `inject_worker_peer` + `flush()`, and export/import `.db` bytes with WCAG AA contrast and zero console errors
+- **Boundary**: `end-user`
 
-### Requirement: Server & Tooling guides shall document Web Worker build artifacts and testing helpers
+The worker-matplotlib demo SHALL render worker-produced PNG bytes through a blob URL with no Base64 encoding and SHALL offer a PNG download action. Files documentation SHALL cover the files API with valid absolute cross-links and synchronized reference and LLM entries.
 
-`Server & Tooling` guides SHALL cover Web Worker build artifacts, CLI flags, and testing helpers:
-- `server_cli_reference.md` SHALL preserve exact parser flag parity with `webcompy_cli._argparser` and `webcompy_cli._inspect`.
-- `server_project_configuration.md` and `server_serving_modes.md` SHALL document `/_webcompy-worker/` script delivery and `PrebuildManifest` fields (`worker_scripts`).
-- `server_testing.md` SHALL document `InProcessWorkerPort` (`WORKER_PORT_KEY`, `parent_scope`, `shared=True`), `TestRendererResult.worker_port`, and `FakeStoragePort` (`STORAGE_PORT_KEY`).
+#### Scenario: [EndUser] Demo renders blob image and downloads PNG
 
-#### Scenario: CLI Reference remains synchronized with parser flags
+- **WHEN** the worker-matplotlib demo renders a chart
+- **THEN** the image source SHALL start with `blob:` rather than a Base64 data URL and the download action SHALL invoke `download_bytes` with a `.png` filename
 
-- **WHEN** `tests/test_docs_cli_reference.py` runs
-- **THEN** all subcommand tables and per-section documented long flags SHALL match `webcompy_cli._argparser` and `webcompy_cli._inspect` exactly
+### Requirement: Documentation site shall cover IndexedDBPort and use_indexed_db [REQ-DOCSSITE-039]
 
-#### Scenario: Testing guide covers worker and storage helpers
+- **Boundary**: `end-user`
 
-- **WHEN** `/documents/server/testing` is read
-- **THEN** `TestRendererResult.worker_port`, `InProcessWorkerPort` (`WORKER_PORT_KEY`), and `FakeStoragePort` (`STORAGE_PORT_KEY`) SHALL appear with browserless testing snippets
+Documentation SHALL cover `use_indexed_db`, `IndexedDBState`, `get_indexed_db_port`, `IndexedDBPort`, and `StorageQuotaError`: main-thread reactive use, worker-side binary persistence through dependency injection, and selection guidance versus local storage, with synchronized reference and LLM entries.
+
+#### Scenario: [EndUser] Storage documentation passes checks
+
+- **WHEN** static generation and the LLM check run on the docs app
+- **THEN** storage cross-links, reference entries, and llms.txt budgets SHALL validate without error
+
+### Requirement: Documentation site shall document FileInput and FileDropzone with E2E coverage [REQ-DOCSSITE-040]
+
+- **Boundary**: `end-user`
+
+Documentation SHALL cover FileInput and FileDropzone props, field validation, accept and reject handling, and LocalFile consumption, with synchronized reference and LLM entries, verified by browser E2E tests.
+
+#### Scenario: [EndUser] File control documentation and E2E verification succeed
+
+- **WHEN** E2E tests exercise FileInput and FileDropzone
+- **THEN** selection, drag-and-drop without browser navigation, and clear and re-selection SHALL succeed with zero console errors
+
+### Requirement: Advanced Usage SHALL include a Data & Databases guide group covering contracts, SWR cache, local SQLite, and sync [REQ-DOCSSITE-041]
+
+- **Boundary**: `end-user`
+
+Advanced Usage SHALL register a Data & Databases group immediately after Architecture & Integration, holding data-contracts-and-cache and local-sqlite-and-sync pages with standard Advanced H2 structure and reciprocal links to RPC, Web Workers, and persistence guides.
+
+#### Scenario: [EndUser] Data guides render in order with valid cross-links
+
+- **WHEN** the manifest is validated and both data pages render
+- **THEN** the sidebar SHALL show the Data & Databases sub-header after Architecture & Integration and Prev/Next SHALL walk manifest order
+- **AND** both pages SHALL document contracts, caching, local SQLite, sync, and layered testing
+
+### Requirement: Server & Tooling SHALL document database connections, driver recipes, and secret-guard-verified deployment templates [REQ-DOCSSITE-042]
+
+- **Boundary**: `end-user`
+
+Server & Tooling SHALL register database-connections and deployment-templates pages. The three reference starter projects SHALL pass build artifact resolution and fail-closed secret guards in CI. Guides SHALL cover layered connection configuration, environment overrides, secret values, the data server plugin, cache store, connector registry, and driver recipes.
+
+#### Scenario: [EndUser] Guides match secret-guard-verified blueprints
+
+- **WHEN** both server pages and the deployment template tests are evaluated
+- **THEN** guides SHALL cover layered configuration, secret values, plugin, cache store, registry, and SQLite, DuckDB, PostgreSQL, D1, and Snowflake recipes
+- **AND** all three blueprints SHALL fail closed when test secrets sit inside their browser app package
+
+### Requirement: Examples category SHALL include a static-hostable Local SQLite & Parallel Analytics live showcase [REQ-DOCSSITE-043]
+
+- **Boundary**: `end-user`
+
+Examples SHALL register local-sqlite-analytics immediately after worker-matplotlib, embedding an isolated demo iframe plus complete app and database-worker source listings, without adding user workers to the parent docs shell.
+
+#### Scenario: [EndUser] Showcase runs live on static hosting
+
+- **WHEN** the showcase is opened on the dev server or static site in light or dark mode
+- **THEN** the isolated iframe SHALL run live SQLite queries persisted through IndexedDB, simulated sync, parallel aggregations, and database export and import with WCAG AA contrast and zero console errors
+
+### Requirement: Server & Tooling guides shall document Web Worker build artifacts and testing helpers [REQ-DOCSSITE-044]
+
+- **Boundary**: `end-user`
+
+Server & Tooling guides SHALL document Web Worker build artifacts, CLI flags, and testing helpers: worker script delivery and prebuild manifest fields, the in-process worker port with parent scope and sharing, the test renderer worker result, and the fake storage port.
+
+#### Scenario: [EndUser] CLI Reference stays synchronized with parser flags
+
+- **WHEN** the CLI reference test runs
+- **THEN** documented subcommands and long flags SHALL match the CLI parser configuration exactly
+
+#### Scenario: [EndUser] Testing guide covers worker and storage helpers
+
+- **WHEN** the testing page is read
+- **THEN** the worker result, in-process worker port, and fake storage port SHALL appear with browserless testing snippets
+
+### Requirement: The Home page shall present a landing layout with four bands [REQ-DOCSSITE-045]
+
+- **Boundary**: `end-user`
+
+Home SHALL consist of a hero with the `Build Frontend in Python` headline, a `PyScript` subtitle (`v0.0.20` `home.py` text), and `Get Started` plus repository links; a feature-cards band; a quick-start teaser with one `uv` command block, one first-component snippet, and an `Installation` link; and the shared site footer. Home SHALL NOT restate detailed installation steps owned by the documents installation page.
+
+#### Scenario: [EndUser] Hero headline and links
+
+- **WHEN** the Home page renders
+- **THEN** it SHALL show the headline, a Get Started link to `/documents/getting-started/what-is-webcompy`, and a repository link
+
+#### Scenario: [EndUser] Feature cards align without orphan slots
+
+- **WHEN** the feature-cards grid renders at desktop, tablet, and mobile widths
+- **THEN** rows SHALL fill evenly with no lone orphan card and uniform grid-gap spacing
+
+#### Scenario: [EndUser] No duplicated installation instructions
+
+- **WHEN** the Home page content is inspected
+- **THEN** no package-manager instructions block and no lockfile command table SHALL be present
+
+#### Scenario: [EndUser] Footer band renders once
+
+- **WHEN** the Home page renders
+- **THEN** a single footer SHALL contain the source link, Discussions link, and a direct llms.txt link
+
+### Requirement: Home code blocks shall have symmetric vertical spacing [REQ-DOCSSITE-046]
+
+- **Boundary**: `end-user`
+
+Home teaser code blocks SHALL use symmetric vertical spacing matching the prose preset rhythm, applied through the docs app stylesheet without adopting the prose wrapper or changing framework stylesheets.
+
+#### Scenario: [EndUser] Code block rhythm matches prose
+
+- **WHEN** a teaser code block renders on Home
+- **THEN** its computed vertical margins SHALL equal the prose preset pre margins
+
+### Requirement: A migration guide shall cover Jinja2 + FastAPI teams [REQ-DOCSSITE-047]
+
+- **Boundary**: `api`
+
+The Migration category SHALL provide from-jinja2-fastapi and compatibility-notes pages. The main guide SHALL present the architecture-shift table, three integration strategies with host-mount recommended and linked to the canonical ASGI snippet, a directive conversion table, per-concern mapping, and a phase checklist with exit criteria, plus a construct-by-construct compatibility matrix.
+
+#### Scenario: [API] Strategy guidance present
+
+- **WHEN** a FastAPI team opens the main guide
+- **THEN** it SHALL choose between standalone, mounts-under-WebComPy, and host-mounts-WebComPy with code each and a base_url pairing warning
+
+#### Scenario: [API] Rejected directives are mapped, not discovered
+
+- **WHEN** a reader searches for `{% extends %}` in the docs
+- **THEN** compatibility-notes SHALL show it rejected with the component replacement and the exact error raised
+
+#### Scenario: [API] Before/after demo runs on the static export
+
+- **WHEN** the migration live example loads from the static site
+- **THEN** the WebComPy column SHALL demonstrate search and filtering through its mock layer with no failed requests
+- **AND** slotted items and filter inputs SHALL render styled and legible in both themes without clipping
+
+### Requirement: Migration claims shall link, not duplicate [REQ-DOCSSITE-048]
+
+- **Boundary**: `api`
+
+Technical mechanisms the migration guide relies on SHALL link to their owning Basic, Advanced, or Server pages instead of restating full contracts. The guide SHALL state which server-rendered HTML jobs remain outside WebComPy scope.
+
+#### Scenario: [API] Canonical snippet referenced
+
+- **WHEN** the host-mount phase is described
+- **THEN** the shown code SHALL be a minimal excerpt linking the Server & Tooling ASGI page for the canonical version

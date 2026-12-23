@@ -2,42 +2,80 @@
 
 ## Purpose
 
-Project configuration uses a single configuration file (`webcompy_config.py`) containing a `WebComPyBuildConfig` instance that holds all build-time and server settings. This consolidates the former two-file pattern (`webcompy_config.py` and `webcompy_server_config.py`) into one file, and replaces the `app_import_path` string with a direct module import pattern. The app entry point file is named `app.py` (formerly `bootstrap.py`).
-
-In the refactored package structure, `webcompy_config.py` imports from `webcompy_cli.config` (the canonical import path) instead of `webcompy.cli.config`. Legacy import shims exist for backward compatibility during the transition period.
+Project configuration uses a single configuration file (`webcompy_config.py`) exporting a `config` `WebComPyBuildConfig` instance that holds all build-time and server settings alongside the application module (`app.py`). Configuration imports come from `webcompy_cli.config` as the canonical path.
 
 ## Requirements
 
-### Requirement: WebComPyBuildConfig shall configure prebuild output directory and prerender depth
+### Requirement: WebComPyBuildConfig shall configure prebuild output directory and prerender depth [REQ-PROJCFG-001]
 
-`WebComPyBuildConfig` SHALL provide `prebuild_dir: str = ".webcompy-build"` and `prerender: Literal["none", "static", "all"] = "none"`. Relative `prebuild_dir` paths SHALL resolve relative to `app_package_path` (matching `dist` and `static_files_dir`), while absolute paths SHALL be used as-is. `WebComPyBuildConfig.__post_init__` SHALL validate that `prerender` is one of `"none"`, `"static"`, or `"all"`, raising `WebComPyException` otherwise.
+- **Boundary**: `api`
 
-#### Scenario: Default prebuild configuration values
+`WebComPyBuildConfig` SHALL provide `prebuild_dir: str = ".webcompy-build"` and `prerender: Literal["none", "static", "all"] = "none"`. A relative `prebuild_dir` SHALL resolve against `app_package_path`; an absolute path SHALL be used as-is. Construction SHALL raise `WebComPyException` for a `prerender` outside those values or a blank `prebuild_dir`.
+
+#### Scenario: [API] Default prebuild configuration values
+
 - **WHEN** `WebComPyBuildConfig(app_module)` is created without `prebuild_dir` or `prerender`
 - **THEN** `config.prebuild_dir` SHALL equal `".webcompy-build"` and `config.prerender` SHALL equal `"none"`
 
-#### Scenario: Invalid prerender value raises at config construction
+#### Scenario: [API] Invalid prerender value raises at construction
+
 - **WHEN** `WebComPyBuildConfig(app_module, prerender="invalid")` is constructed
-- **THEN** `WebComPyException` SHALL be raised naming valid options `"none"`, `"static"`, and `"all"`
+- **THEN** `WebComPyException` SHALL be raised naming the valid values `"none"`, `"static"`, and `"all"`
 
-### Requirement: Single main-thread runtime configuration
-`WebComPyBuildConfig` (`packages/webcompy-cli/src/webcompy_cli/config/_build_config.py`) and CLI parsers SHALL support only the main-thread Pyodide runtime and SHALL NOT provide a `runtime_mode` field or `--runtime-mode` CLI flag.
+#### Scenario: [API] Blank prebuild_dir raises at construction
 
-#### Scenario: Legacy runtime_mode argument or CLI flag fails with standard errors
-- **WHEN** a project passes an unexpected `runtime_mode` keyword argument to `WebComPyBuildConfig` or passes `--runtime-mode` on the CLI
-- **THEN** Python dataclass construction raises `TypeError` for the unexpected keyword argument and CLI parsing fails with an `argparse` unrecognized-argument error
+- **WHEN** `WebComPyBuildConfig(app_module, prebuild_dir=" ")` is constructed
+- **THEN** `WebComPyException` SHALL be raised
 
-### Requirement: Single-file build option and mutual-exclusion validation
-`WebComPyBuildConfig` (`_build_config.py`) and `webcompy_config.py` SHALL accept `single_file: bool = False` (for `webcompy generate` with routerless apps or `hash` routing), always rejecting `single_file=True` with `standalone=True`, local `wasm_serving` or `runtime_serving`, `pwa.enabled=True`, or a configured `"history"` router. `webcompy start` and `webcompy prebuild` SHALL warn and ignore `single_file=True`.
+### Requirement: Single main-thread runtime configuration [REQ-PROJCFG-002]
 
-#### Scenario: Incompatible option with single_file is rejected
-- **WHEN** a project sets `single_file=True` together with `standalone=True`, `wasm_serving="local"`, `runtime_serving="local"`, `pwa.enabled=True`, or a `"history"` router (`self.app.router is not None and self.app.router_mode == "history"`)
-- **THEN** configuration validation fails with an actionable error identifying the incompatible option
+- **Boundary**: `api`
 
-#### Scenario: Routerless single-page app builds with single_file
-- **WHEN** a project defines `WebComPyApp(root_component=Demo)` with `router=None` and `single_file=True`
-- **THEN** configuration validation succeeds even though `WebComPyApp.router_mode` defaults to `"history"` when `router is None`
+`WebComPyBuildConfig` and the CLI parsers SHALL support only the main-thread Pyodide runtime. They SHALL NOT provide a `runtime_mode` field, a `runtime_mode` keyword argument, or a `--runtime-mode` CLI flag.
 
-#### Scenario: Non-SSG commands warn and ignore single_file
-- **WHEN** `webcompy start` or `webcompy prebuild` loads a valid `WebComPyBuildConfig(single_file=True)`
-- **THEN** the CLI logs a warning noting that `single_file` applies only to `webcompy generate` and continues in standard serving or prebuild mode
+#### Scenario: [API] Unsupported runtime_mode argument or flag fails
+
+- **WHEN** a project passes a `runtime_mode` keyword argument to `WebComPyBuildConfig` or passes `--runtime-mode` on the CLI
+- **THEN** construction SHALL raise `TypeError` for the unexpected keyword argument and CLI parsing SHALL fail with an unrecognized-argument error
+
+### Requirement: Single-file build option and mutual-exclusion validation [REQ-PROJCFG-003]
+
+- **Boundary**: `api`
+
+`WebComPyBuildConfig` SHALL accept `single_file: bool = False`; a non-boolean value SHALL be rejected. `single_file=True` SHALL be rejected with `standalone=True`, local `wasm_serving` or `runtime_serving`, `pwa.enabled=True`, or a configured router whose mode is not `hash`. `webcompy start` and `webcompy prebuild` SHALL warn and ignore `single_file=True`.
+
+#### Scenario: [API] Incompatible option with single_file is rejected
+
+- **WHEN** a project sets `single_file=True` together with `standalone=True`, `wasm_serving="local"`, `runtime_serving="local"`, `pwa.enabled=True`, or a `"history"` router
+- **THEN** construction SHALL raise `WebComPyException` naming the incompatible option
+
+#### Scenario: [API] Routerless app builds with single_file
+
+- **WHEN** a project defines `WebComPyApp(root_component=Demo)` with `router=None` and `single_file=True` in `WebComPyBuildConfig(app_module)`
+- **THEN** construction SHALL succeed even though `app.router_mode` defaults to `"history"` when `router` is `None`
+
+#### Scenario: [API] Non-generate commands warn and ignore single_file
+
+- **WHEN** `webcompy start` or `webcompy prebuild` loads `WebComPyBuildConfig(app_module, single_file=True)`
+- **THEN** the CLI SHALL log a warning stating that `single_file` applies only to `webcompy generate` and SHALL continue serving or prebuilding without single-file output
+
+### Requirement: Build configuration shall be discovered via --config or the default webcompy_config module [REQ-PROJCFG-004]
+
+- **Boundary**: `api`
+
+Configuration discovery SHALL import the module named by `--config` when that flag is given and SHALL otherwise import the default `webcompy_config` module. The module SHALL expose a `config` attribute holding a `WebComPyBuildConfig` instance. A missing module, a missing `config`, or a `config` of another type SHALL raise `WebComPyCliException`.
+
+#### Scenario: [API] Discovery via explicit --config module path
+
+- **WHEN** a developer runs a CLI command with `--config my_app.webcompy_config`
+- **THEN** that module SHALL be imported and its `config` attribute SHALL be returned as the build configuration
+
+#### Scenario: [API] Discovery via the default webcompy_config module
+
+- **WHEN** a developer runs a CLI command without `--config` and the `webcompy_config` module is importable
+- **THEN** the `webcompy_config` module SHALL be imported and its `config` attribute SHALL be returned as the build configuration
+
+#### Scenario: [API] Missing or invalid configuration raises
+
+- **WHEN** no config module can be imported, or the imported module has no `config`, or `config` is not a `WebComPyBuildConfig` instance
+- **THEN** `WebComPyCliException` SHALL be raised in each case

@@ -2,26 +2,66 @@
 
 ## Purpose
 
-Asynchronous binary key-value persistence across main-thread PyScript, Compute Workers, SSR, and browserless tests via `IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, and the race-safe `use_indexed_db` (`IndexedDBState[T]`) composable.
+Asynchronous binary key-value persistence across main-thread Direct Pyodide, Compute Workers, SSR, and browserless tests via `IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, and the race-safe `use_indexed_db` (`IndexedDBState[T]`) composable.
 
 ## Requirements
 
-### Requirement: BrowserIndexedDBPort shall persist binary buffers across main-thread and worker runtimes with StorageQuotaError normalization
+### Requirement: IndexedDBPort and BrowserIndexedDBPort persist binary buffers with synchronous close [REQ-IDB-001]
 
-`BrowserIndexedDBPort` SHALL operate via `globalThis.indexedDB` in any Emscripten main-thread or Compute Worker environment (`IS_EMSCRIPTEN and (is_live_client() or IS_WORKER)`), lazily opening a single ObjectStore (`db_name="webcompy-storage"`, `store_name="kv"` by default) without schema version migrations. `put(key, value)` SHALL store `bytes`, `bytearray`, or `memoryview` values as raw binary `Uint8Array` records and normalize DOM `QuotaExceededError` failures into `StorageQuotaError(WebComPyException)`. `get(key)` SHALL return `bytes` when present and `None` when absent. `keys(prefix="")` and `clear(prefix="")` SHALL filter by exact string prefix (`""` matching all keys). `close()` SHALL release any open `IDBDatabase` handle and FFI proxies.
+- **Boundary**: `contract`
 
-#### Scenario: Binary round-trip and prefix filtering preserve exact bytes
-- **WHEN** `await port.put("ds:a", b"\x00\xff\x10")`, `await port.put("ds:b", b"123")`, and `await port.put("other:c", b"999")` are executed
-- **THEN** `await port.get("ds:a")` SHALL return `b"\x00\xff\x10"`, `await port.keys(prefix="ds:")` SHALL return `["ds:a", "ds:b"]`, and after `await port.clear(prefix="ds:")`, `await port.keys()` SHALL return `["other:c"]`
+`IndexedDBPort` (with `INDEXED_DB_PORT_KEY`) and `BrowserIndexedDBPort` SHALL lazily open one IndexedDB store (`webcompy-storage`/`kv` defaults) across main-thread Direct Pyodide and Compute Workers, persisting exact bytes via async `put`, `get`, `delete`, `keys`, and `clear`, plus synchronous `close() -> None`. Over-quota `put` SHALL raise `StorageQuotaError` without mutation.
 
-### Requirement: use_indexed_db shall provide race-safe, coalesced reactive persistence without blocking hydration
+#### Scenario: [Contract] Binary round-trip and prefix filtering
 
-`webcompy.storage` SHALL export `use_indexed_db(key, default, *, auto_save=True, encode=None, decode=None) -> IndexedDBState[T]` where `IndexedDBState[T]` exposes `value: Signal[T]`, `ready: ReadonlySignal[bool]`, `saving: ReadonlySignal[bool]`, `error: ReadonlySignal[Exception | None]`, `async save() -> None`, `async remove() -> None`, and `async reload() -> None`. Supplying only one of `encode` or `decode` SHALL raise `ValueError`. Background initial loads and `auto_save` writes SHALL schedule with `render=False` on `AsyncSchedulerPort`. If `state.value.value` is mutated by user code before the initial `get(key)` resolves, the late initial `get(key)` result SHALL NOT overwrite the newer value. Rapid mutations while a `put()` is in flight SHALL coalesce in a single serialized write loop so the final persisted bytes always match the latest `state.value.value`. During SSR (`port.noop == True`), `use_indexed_db` SHALL return `state.value` seeded with `default` and `state.ready.value == False` without scheduling I/O.
+- **WHEN** `put("ds:a", b"\x00\xff\x10")`, `put("ds:b", b"123")`, and `put("other:c", b"999")` complete and `close()` is called synchronously
+- **THEN** `get("ds:a")` SHALL equal `b"\x00\xff\x10"`, `keys(prefix="ds:")` SHALL equal `["ds:a", "ds:b"]`, `clear(prefix="ds:")` SHALL leave `["other:c"]`, and `close()` SHALL return `None` synchronously
 
-#### Scenario: Early user mutation wins over a delayed initial IndexedDB read
-- **WHEN** `state = use_indexed_db("prefs", {"count": 0})` starts an async initial `get("prefs")` (which has stored `{"count": 1}`) and user code sets `state.value.value = {"count": 42}` before that initial `get` completes
-- **THEN** after pending tasks settle, `state.value.value` SHALL remain `{"count": 42}`, `state.ready.value` SHALL be `True`, and the persisted entry for `"prefs"` SHALL decode to `{"count": 42}`
+#### Scenario: [Contract] Quota-exceeded put raises StorageQuotaError and stores nothing
 
-#### Scenario: Quota failure surfaces on state.error without crashing the component
-- **WHEN** `state.value.value` is updated under a port whose quota is exceeded (`StorageQuotaError`)
-- **THEN** `state.error.value` SHALL be an instance of `StorageQuotaError` and `state.saving.value` SHALL return to `False`
+- **WHEN** a `put` exceeds the store quota
+- **THEN** `put` SHALL raise `StorageQuotaError`, `get` of an absent key SHALL stay `None`, and any prior value under that key SHALL remain byte-identical
+
+### Requirement: use_indexed_db exposes IndexedDBState signals and codec validation [REQ-IDB-002]
+
+- **Boundary**: `api`
+
+`use_indexed_db` SHALL return `IndexedDBState` exposing `value` (`Signal`), `ready`, `saving`, `error` (`ReadonlySignal`), and async `save()`, `remove()`, and `reload()` methods. Supplying only one of `encode`/`decode` SHALL raise `ValueError`. Background loads and saves SHALL schedule with `render=False` so hydration is never blocked.
+
+#### Scenario: [API] IndexedDBState signals and single-codec validation
+
+- **WHEN** `use_indexed_db("prefs", {"count": 0})` is created, and separately called with only `encode=...` or only `decode=...`
+- **THEN** valid calls SHALL return `IndexedDBState` with reactive signals and async methods without blocking render, while single-codec calls SHALL raise `ValueError`
+
+### Requirement: get_indexed_db_port resolves the active IndexedDBPort from DI [REQ-IDB-003]
+
+- **Boundary**: `api`
+
+`get_indexed_db_port()` (exported from `webcompy` and `webcompy.storage`) SHALL resolve the active `IndexedDBPort` via `INDEXED_DB_PORT_KEY` in the active DI scope, raising `WebComPyException` when no scope is active or no port is registered.
+
+#### Scenario: [API] Resolving and missing IndexedDBPort via get_indexed_db_port
+
+- **WHEN** `get_indexed_db_port()` runs inside a scope with `INDEXED_DB_PORT_KEY` provided vs. without an active scope or provider
+- **THEN** the bound port SHALL be returned in the provisioned case and `WebComPyException` SHALL be raised in the missing case
+
+### Requirement: use_indexed_db coalesces concurrent writes and preserves early mutations [REQ-IDB-004]
+
+- **Boundary**: `contract`
+
+`use_indexed_db` SHALL serialize background writes (`saving` true while in flight) and coalesce bursts so only the latest dirty value persists after the active write completes. A mutation applied before the delayed initial `get()` resolves SHALL win over the stored value and trigger a background save.
+
+#### Scenario: [Contract] Early user mutation wins over delayed initial read and bursts coalesce
+
+- **WHEN** a delayed initial `get("prefs")` resolves after `state.value.value` was set to `{"count": 42}`, followed by burst mutations during an in-flight write
+- **THEN** `state.value.value` SHALL remain `{"count": 42}`, concurrent `put` calls SHALL never exceed `1`, and stored bytes SHALL settle to the latest value
+
+### Requirement: use_indexed_db surfaces StorageQuotaError and falls back in SSR [REQ-IDB-005]
+
+- **Boundary**: `api`
+
+When persistence raises `StorageQuotaError`, `state.error.value` SHALL hold that exception, `state.saving.value` SHALL clear to `False`, and in-memory `state.value.value` SHALL stay intact. Under a no-op server port, `use_indexed_db` SHALL seed `default` with `ready == False` and schedule zero background tasks.
+
+#### Scenario: [API] Quota failure and SSR no-op fallback
+
+- **WHEN** `state.value.value` updates under a quota-exceeded port and separately `use_indexed_db` runs with a `noop` port
+- **THEN** `state.error.value` SHALL hold `StorageQuotaError` with `saving == False`, while the `noop` port SHALL seed `default` with `ready == False` and zero tasks

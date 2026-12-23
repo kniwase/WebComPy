@@ -2,183 +2,193 @@
 
 ## Purpose
 
-End-to-end browser testing for the docs_app (WebComPy documentation site) validates that all documentation pages load correctly, interactive demos function properly, and no Python exceptions appear in the browser console. This test suite runs independently from the framework-level E2E tests, with dedicated fixtures and extended timeouts to accommodate heavy browser dependencies like matplotlib.
+End-to-end browser testing for `docs_app` (the WebComPy documentation site) validates that documentation pages load without errors, interactive demos function as expected, and no Python exceptions appear in the browser console. This test suite runs independently from the framework-level E2E suite, with dedicated fixtures and extended timeouts for heavy browser dependencies such as matplotlib.
 
 ## Requirements
 
-### Requirement: Docs E2E tests shall run in a separate test directory with dedicated fixtures
-Docs_app E2E tests SHALL reside in `e2e/docs/`, separate from the framework-level E2E tests in `e2e/core/`. Both suites SHALL share a root conftest at `e2e/conftest.py` that enforces the `WEBCOMPY_RUN_E2E=1` opt-in guard (as defined in the `test-execution-paths` spec Requirement "E2E test collection shall require opt-in via environment variable"). The `e2e/docs/conftest.py` SHALL provide the following fixtures: `docs_prod_server` (starts the production server on port 8081), `docs_static_site` (generates and serves the static site), `docs_static_server` (serves the generated static site on a random port), `docs_server_url` (yields the base URL for the current serving mode), `docs_app_page` (navigates to the root URL and waits for PyScript initialization, keeping the page loaded for subsequent navigation), `docs_page_on` (returns a callable that navigates to a given path and waits for initialization, creating a fresh page each time), `docs_console_messages` (records all browser console messages produced during the test), `docs_console_errors` (collects browser console error messages), and `assert_no_console_errors` (asserts no Python tracebacks appear in console errors after test execution).
+### Requirement: Docs E2E tests shall run in a separate test directory with dedicated fixtures [REQ-DOCSE2E-001]
+- **Boundary**: `contract`
 
-#### Scenario: Running docs E2E tests
-- **WHEN** a developer runs `scripts/run-e2e-tests.sh docs-home` (or `WEBCOMPY_RUN_E2E=1 pytest e2e/docs/`)
-- **THEN** the docs_app production server SHALL start on port 8081
+The docs E2E suite SHALL run in a separate test directory from the framework suite, behind the shared opt-in environment guard, with dedicated fixtures for the production server, the generated static site, stable page reuse, per-path navigation, and console capture and error assertion.
+
+#### Scenario: [Contract] Running docs E2E tests
+- **WHEN** a developer runs the canonical E2E runner with the docs-home group, or runs the docs suite with the opt-in guard set
+- **THEN** the docs production server SHALL start (port 8081 unless the runner assigns a free port)
 - **AND** the static site SHALL be generated and served on a random port
-- **AND** tests SHALL run against both serving modes by default
+- **AND** without a serving-mode filter, tests SHALL run in both prod and static modes
 
-#### Scenario: Using docs_app_page for navigation tests
+#### Scenario: [Contract] Using docs_app_page for navigation tests
 - **WHEN** a test uses the `docs_app_page` fixture
-- **THEN** the fixture SHALL navigate to the root URL and wait for PyScript initialization to complete
-- **AND** the same browser page SHALL be reused for subsequent navigation within the test (no repeated PyScript initialization)
+- **THEN** the fixture SHALL navigate to the root URL and wait for Direct Pyodide initialization to complete
+- **AND** the same browser page SHALL be reused for subsequent in-app navigation without repeated initialization
 
-#### Scenario: Using docs_page_on for per-page navigation
-- **WHEN** a test calls `docs_page_on("/sample/helloworld")`
-- **THEN** the fixture SHALL navigate to the specified path and wait for PyScript initialization to complete
+#### Scenario: [Contract] Using docs_page_on for per-page navigation
+- **WHEN** a test calls `docs_page_on("/documents/examples/hello-world")`
+- **THEN** the fixture SHALL navigate to the path and wait for Direct Pyodide initialization to complete
 - **AND** each call SHALL wait for `#webcompy-loading` to become hidden and `#webcompy-app` to become visible
 
-### Requirement: Docs E2E tests shall support extended timeout for heavy dependencies
-Docs_app uses `dependencies_from="browser"` which requires micropip to download numpy and matplotlib at runtime. The PyScript initialization timeout SHALL be 300 seconds to accommodate this. Individual test files for pages with heavy dependencies (matplotlib) MAY use additional timeouts.
+### Requirement: Docs E2E tests shall support extended timeout for heavy dependencies [REQ-DOCSE2E-002]
+- **Boundary**: `contract`
 
-#### Scenario: Loading the matplotlib demo page
-- **WHEN** a test navigates to `/sample/matplotlib`
-- **THEN** the page SHALL wait up to 300 seconds for PyScript initialization to complete
+Direct Pyodide downloads heavy WASM packages such as NumPy and Matplotlib before first paint, so docs page initialization SHALL allow 300 seconds on every page. A test file for a heavy-dependency page MAY declare a longer timeout.
+
+#### Scenario: [Contract] Loading the matplotlib demo page
+- **WHEN** a test navigates to `/documents/examples/matplotlib`
+- **THEN** the page SHALL wait up to 300 seconds for Direct Pyodide initialization to complete
 - **AND** `#webcompy-loading` SHALL become hidden
 - **AND** `#webcompy-app` SHALL become visible
 
-#### Scenario: Loading a lightweight page
-- **WHEN** a test navigates to `/sample/helloworld`
-- **THEN** the page SHALL wait up to 300 seconds for PyScript initialization (same timeout applies to all pages for consistency)
+#### Scenario: [Contract] Loading a lightweight page
+- **WHEN** a test navigates to `/documents/examples/hello-world`
+- **THEN** the page SHALL wait up to 300 seconds for Direct Pyodide initialization (the same timeout applies to all pages)
 
-### Requirement: Docs E2E tests shall verify page loads without console errors
-Each page in the docs_app SHALL load completely without Python tracebacks or JavaScript errors in the browser console. The `assert_no_console_errors` fixture SHALL detect tracebacks containing "Traceback (most recent call last):", "micropip._vendored.", or "pyodide." patterns. These patterns are intentionally broad to catch Pyodide internal errors that may appear as `pyodide.` prefixed messages, matching the pattern used in the existing `e2e/core/conftest.py`.
+### Requirement: Docs E2E tests shall verify page loads without console errors [REQ-DOCSE2E-003]
+- **Boundary**: `contract`
 
-#### Scenario: Loading the home page without errors
-- **WHEN** a test navigates to `/` and waits for PyScript initialization
-- **THEN** no Python tracebacks SHALL appear in the browser console
-- **AND** the page SHALL render correctly
+Every docs page SHALL load with no Python traceback in the browser console. The console-error assertion SHALL fail when an error message contains the traceback header, a vendored packaging-internal prefix, or the `pyodide.` prefix.
 
-#### Scenario: Loading the FizzBuzz demo without errors
-- **WHEN** a test navigates to `/sample/fizzbuzz` and waits for PyScript initialization
-- **THEN** no Python tracebacks SHALL appear in the browser console
+#### Scenario: [Contract] Loading the home page without errors
+- **WHEN** a test navigates to `/` and waits for Direct Pyodide initialization
+- **THEN** no Python traceback SHALL appear in the browser console
+- **AND** the home hero heading SHALL be visible
 
-### Requirement: Content-based element location in docs E2E tests
-Since docs_app is a production site without `data-testid` attributes, tests SHALL locate elements using Playwright's text-based and role-based selectors (e.g., `page.get_by_role()`, `page.locator("h2")`). Tests SHALL NOT require modifications to production component code.
+#### Scenario: [Contract] Loading the ToDo demo without errors
+- **WHEN** a test navigates to `/documents/examples/todo` and waits for Direct Pyodide initialization
+- **THEN** no Python traceback SHALL appear in the browser console
 
-#### Scenario: Verifying the home page heading
+### Requirement: Content-based element location in docs E2E tests [REQ-DOCSE2E-004]
+- **Boundary**: `contract`
+
+The production docs site exposes no `data-testid` hooks, so docs E2E tests SHALL locate elements with role-based and text-based selectors such as heading roles and element locators. Tests SHALL NOT require changes to production component code.
+
+#### Scenario: [Contract] Verifying the home page heading
 - **WHEN** a test navigates to `/`
-- **THEN** the test locates the hero via `page.get_by_role("heading", name="Build Frontend in Python", level=1)`
+- **THEN** the test SHALL locate the hero via `page.get_by_role("heading", name="Build Frontend in Python", level=1)`
 
-#### Scenario: Verifying a button exists on the Forms example
+#### Scenario: [Contract] Verifying a button exists on the Forms example
 - **WHEN** a test navigates to `/documents/examples/forms`
-- **THEN** the test locates the demo's submit button by role
+- **THEN** the test SHALL locate the demo submit button by role
 
-### Requirement: Each docs page shall have a dedicated test file
-Each route in the docs_app SHALL have a dedicated test file in `e2e/docs/`. Test files SHALL be named `test_<page_name>.py` matching the route path (e.g., `test_home.py` for `/`, `test_examples_todo.py` for `/documents/examples/todo`).
+### Requirement: Each docs page shall have a dedicated test file [REQ-DOCSE2E-005]
+- **Boundary**: `contract`
 
-#### Scenario: Test file organization
-- **WHEN** the docs_app has routes `/`, `/documents`, `/documents/examples/hello-world`, `/documents/examples/todo`, `/documents/examples/matplotlib`, `/documents/examples/http-fetch`
-- **THEN** there SHALL be correspondingly named test files in `e2e/docs/`
+Each docs route requiring a real browser SHALL have a dedicated test file in the docs E2E suite, named from the route path. Route checks replaceable by `webcompy-testing` SHALL live in the acceptance suite instead of a browser test file.
 
-### Requirement: Example pages shall be tested for demo interactivity
-Examples pages with interactive demos SHALL be tested for basic user interactions inside the demo iframe.
+#### Scenario: [Contract] Test file organization
+- **WHEN** the docs routes include `/`, `/documents`, `/documents/examples/hello-world`, `/documents/examples/todo`, `/documents/examples/matplotlib`, and `/documents/examples/http-fetch`
+- **THEN** each browser-required route SHALL have a correspondingly named test file in the docs E2E suite
+- **AND** route checks replaceable by `webcompy-testing` SHALL be covered in the acceptance suite
 
-#### Scenario: ToDo list Add ToDo button adds an item
+### Requirement: Example pages shall be tested for demo interactivity [REQ-DOCSE2E-006]
+- **Boundary**: `contract`
+
+Example pages with interactive demos SHALL be tested for user interactions inside the demo iframe, asserting the visible result of each interaction.
+
+#### Scenario: [Contract] ToDo list Add ToDo button adds an item
 - **WHEN** a test navigates to `/documents/examples/todo`, types text in the input, and clicks "Add ToDo"
-- **THEN** a new list item appears
+- **THEN** a new list item SHALL appear
 
-#### Scenario: Matplotlib plus button increments the value
+#### Scenario: [Contract] Matplotlib plus button increments the value
 - **WHEN** a test navigates to `/documents/examples/matplotlib` and clicks the "+" button
-- **THEN** the value display increments
+- **THEN** the value display SHALL increment
 
-#### Scenario: RPC middleware mock responds without a server
-- **WHEN** a test on `/documents/examples/rpc-middleware` clicks the demo's call button
-- **THEN** the typed result renders and no failed network request appears in the console
+#### Scenario: [Contract] RPC middleware mock responds without a server
+- **WHEN** a test on `/documents/examples/rpc-middleware` clicks the demo call button
+- **THEN** the typed result SHALL render and no failed network request SHALL appear in the console
 
-### Requirement: Docs E2E tests shall verify SPA navigation
-Tests SHALL verify that client-side routing works by clicking navigation links and verifying that the URL and page content change correctly. Navigation tests SHALL use the `docs_app_page` fixture (which keeps the page loaded, avoiding repeated PyScript initialization) for forward navigation, and the `docs_page_on` fixture for direct URL navigation.
+### Requirement: Docs E2E tests shall verify SPA navigation [REQ-DOCSE2E-007]
+- **Boundary**: `contract`
 
-#### Scenario: Navigating from Home to HelloWorld demo
+Docs E2E tests SHALL verify SPA navigation by clicking in-app links and asserting the resulting URL and page content. In-app navigation SHALL reuse the loaded page fixture; direct path loads SHALL use the per-path navigation fixture.
+
+#### Scenario: [Contract] Navigating from Home to HelloWorld demo
 - **WHEN** a test on the home page clicks the "Documents" dropdown toggle and then the "Hello World" example link
 - **THEN** the URL SHALL change to `/documents/examples/hello-world`
 - **AND** the example heading SHALL be visible
-- **AND** no Python tracebacks SHALL appear in the browser console
+- **AND** no Python traceback SHALL appear in the browser console
 
-#### Scenario: Navigating back to Home
+#### Scenario: [Contract] Navigating back to Home
 - **WHEN** a test navigates to `/documents/examples/hello-world` and then clicks the "Home" link
 - **THEN** the URL SHALL change to `/`
 - **AND** the "Build Frontend in Python" hero heading SHALL be visible
 
-#### Scenario: Navigating from the Home hero to Getting Started
-- **WHEN** a test on the home page clicks the "Get Started" button
+#### Scenario: [Contract] Navigating from the Home hero to Getting Started
+- **WHEN** a test on the home page clicks the "Get Started" link
 - **THEN** the URL SHALL change to `/documents/getting-started/what-is-webcompy`
-- **AND** the page's heading SHALL be visible
+- **AND** the page heading SHALL be visible
 
-### Requirement: Docs E2E tests shall cover the documentation section pages
+### Requirement: Docs E2E tests shall cover the documentation section pages [REQ-DOCSE2E-008]
+- **Boundary**: `contract`
 
-The docs E2E suite SHALL include tests for the documentation section (`/documents` and its child pages) exercising: page titles, sidebar presence and active state, TOC anchor navigation, Markdown-rendered content (heading ids, highlighted code blocks), and Prev/Next navigation. These tests SHALL run in both prod and static serving modes via the existing `docs_page_on` fixture, and SHALL assert no console errors per the existing conventions.
+The docs section pages under `/documents` SHALL be covered in prod and static modes for page titles, sidebar presence and active state, TOC anchor jumps, Markdown heading ids and highlighted code blocks, and Prev/Next navigation, with zero console errors.
 
-#### Scenario: Sidebar and active state
+#### Scenario: [Contract] Sidebar and active state
+- **WHEN** the test visits `/documents/getting-started/installation`
+- **THEN** the sidebar SHALL be visible and the Installation entry SHALL have the active class
 
-- **WHEN** the E2E test visits `/documents/getting-started/installation`
-- **THEN** the sidebar is visible and the Installation entry has the active class
+#### Scenario: [Contract] TOC anchor jump
+- **WHEN** the test clicks a TOC link on a Markdown docs page
+- **THEN** the URL hash SHALL update and the target heading SHALL scroll into view without a full page reload
 
-#### Scenario: TOC anchor jump
+#### Scenario: [Contract] Prev/Next navigation
+- **WHEN** the test clicks the Next link on a docs page
+- **THEN** the browser SHALL navigate to the manifest-successor page and the sidebar active state SHALL follow
 
-- **WHEN** the E2E test clicks a TOC link on a Markdown docs page
-- **THEN** the URL hash updates and the target heading is scrolled into view, without a full page reload
+#### Scenario: [Contract] Trailing-slash TOC anchors
+- **WHEN** the test visits a docs page URL with a trailing slash and clicks a TOC link
+- **THEN** the TOC href SHALL retain the trailing-slash path and the browser SHALL scroll to the heading without a full page reload
 
-#### Scenario: Prev/Next navigation
+#### Scenario: [Contract] Mobile sidebar toggle
+- **WHEN** the test narrows the viewport, opens the sidebar via the toggle, and clicks a sidebar link
+- **THEN** the sidebar SHALL close after the navigation
 
-- **WHEN** the E2E test clicks the Next link on a docs page
-- **THEN** the browser navigates to the manifest-successor page and the sidebar active state follows
-
-#### Scenario: Trailing-slash TOC anchors
-
-- **WHEN** the E2E test visits a docs page URL with a trailing slash and clicks a TOC link
-- **THEN** the TOC href retains the trailing-slash path and the browser scrolls to the heading without a full page reload
-
-#### Scenario: Mobile sidebar toggle
-
-- **WHEN** the E2E test narrows the viewport, opens the sidebar via the toggle, and clicks a sidebar link
-- **THEN** the sidebar closes after the navigation
-
-#### Scenario: Static mode parity
-
+#### Scenario: [Contract] Static mode parity
 - **WHEN** the same docs section tests run against the statically generated site
-- **THEN** titles, sidebar, TOC, and Prev/Next behave identically to prod mode
+- **THEN** titles, sidebar, TOC, and Prev/Next SHALL match the prod-mode results
 
-### Requirement: Docs E2E suite shall cover the Web Workers guide and interactive demo
+### Requirement: Docs E2E suite shall cover the Web Workers guide and interactive demo [REQ-DOCSE2E-009]
+- **Boundary**: `contract`
 
-`e2e/docs/test_web_workers.py` (in `docs-documents`, running `prod` and `static`) SHALL verify `/documents/advanced/web-workers` rendering, group headers, TOC, Prev/Next navigation, and zero console errors. `e2e/docs/test_examples_web_workers.py` (in `docs-fetch`, running `static`) SHALL verify live `PyWorker` Unary RPC, Streaming + cancellation, zero-copy transferable transfer, and UI responsiveness in the demo iframe.
+The Web Workers guide test SHALL run in the docs-documents group (prod and static) and SHALL verify `/documents/advanced/web-workers` rendering, group headers, TOC, Prev/Next, and zero console errors. The demo test SHALL run in the docs-fetch group (static) and SHALL verify unary worker RPC, streaming + cancellation, zero-copy transferable transfer, and UI responsiveness in the demo iframe.
 
-#### Scenario: Web Workers conceptual guide verified in prod and static modes
+#### Scenario: [Contract] Web Workers conceptual guide verified in prod and static modes
+- **WHEN** the Web Workers guide test runs via the docs-documents group
+- **THEN** `/documents/advanced/web-workers` SHALL render in both prod and static modes with Prev `Progressive Web App`, Next `Dependency Injection Deep Dive`, an active sidebar link, a populated TOC, and zero console errors
 
-- **WHEN** `e2e/docs/test_web_workers.py` runs via `docs-documents`
-- **THEN** `/documents/advanced/web-workers` renders cleanly in both `prod` and `static` modes with Prev `Progressive Web App`, Next `Dependency Injection Deep Dive`, active sidebar link, populated TOC, and zero console errors
+#### Scenario: [Contract] Web Workers live showcase demo verified in a real Chromium browser
+- **WHEN** the live demo test runs via the docs-fetch group
+- **THEN** navigating to `/documents/examples/web-workers` SHALL load the isolated `web_workers` iframe, complete a unary worker RPC computation, exercise streaming updates with cancellation, execute a zero-copy binary transferable round-trip, and produce zero console errors and zero failed worker requests
 
-#### Scenario: Web Workers live showcase demo verified in real Chromium browser
+### Requirement: Docs E2E suite shall verify Matplotlib in Worker demo under the docs-matplotlib group [REQ-DOCSE2E-010]
+- **Boundary**: `contract`
 
-- **WHEN** `e2e/docs/test_examples_web_workers.py` runs via `docs-fetch`
-- **THEN** navigating to `/documents/examples/web-workers` loads the isolated `web_workers` iframe, completes a live Unary worker RPC computation, exercises streaming updates + cancellation, executes a zero-copy binary transferable round-trip, and confirms zero console errors or failed worker requests
+The worker-Matplotlib demo test SHALL run in the docs-matplotlib group and SHALL verify `/documents/examples/worker-matplotlib` with zero `micropip` on the main thread, lazy worker PNG rendering and updates, 4.5:1 light/dark contrast, a shell worker manifest listing only `__webcompy_executor__`, and zero console errors.
 
-### Requirement: Docs E2E suite shall verify Matplotlib in Worker demo under the docs-matplotlib group
+#### Scenario: [Contract] Live worker-matplotlib demo passes in the docs-matplotlib group
+- **WHEN** the canonical E2E runner runs the docs-matplotlib group against the static docs site
+- **THEN** the demo test SHALL confirm the iframe boots with `micropip` absent on the main thread, renders a non-empty PNG chart after worker invocation, updates the chart on parameter change, meets 4.5:1 contrast in light and dark modes, and produces zero console errors
+- **AND** the shell worker manifest SHALL list only `"__webcompy_executor__"` with no user-registered workers
+- **AND** the docs-fetch group SHALL remain unchanged with no Matplotlib CDN wheel dependency
 
-`e2e/docs/test_examples_worker_matplotlib.py` SHALL run in the `docs-matplotlib` E2E group (`scripts/run-e2e-tests.sh` and `.github/workflows/ci.yml`), leaving `docs-fetch` unchanged. It SHALL verify `/documents/examples/worker-matplotlib`, zero-`micropip` main startup, lazy Matplotlib Worker PNG render and updates, WCAG 2.1 AA contrast, zero user-registered workers on the docs shell (`"__webcompy_executor__"` only), and zero console errors.
+### Requirement: Docs E2E suite SHALL cover data-layer guides, API reference, and the live Local SQLite Analytics showcase [REQ-DOCSE2E-011]
+- **Boundary**: `contract`
 
-#### Scenario: Live worker-matplotlib demo passes in docs-matplotlib E2E group
+The data guides test SHALL run in the docs-documents group (prod and static) over `/documents/advanced/data-contracts-and-cache`, `/documents/advanced/local-sqlite-and-sync`, `/documents/server/database-connections`, `/documents/server/deployment-templates`, and `/documents/api/data-packages`. The Local SQLite Analytics demo test SHALL run in the dedicated docs-data group (static).
 
-- **WHEN** `scripts/run-e2e-tests.sh docs-matplotlib` runs against the static docs site
-- **THEN** `e2e/docs/test_examples_worker_matplotlib.py` SHALL confirm the iframe boots with `"micropip"` absent on the main thread, renders a non-empty PNG chart after invoking the worker, updates the chart on parameter change, meets 4.5:1 light/dark contrast, and produces zero console errors
-- **AND** `<meta name="webcompy-workers">` on the docs shell SHALL contain only `"__webcompy_executor__"` with no user-registered workers
-- **AND** `docs-fetch` SHALL remain unchanged with no Matplotlib CDN wheel dependency
+#### Scenario: [Contract] Data guides and API reference pass in prod and static serving modes
+- **WHEN** the data guides test runs via the docs-documents group across prod and static modes
+- **THEN** all five routes SHALL render with "Data & Databases" sidebar grouping, active sidebar links, working TOC anchors, Prev/Next navigation, and zero console errors
 
-### Requirement: Docs E2E suite SHALL cover data-layer guides, API reference, and the live Local SQLite Analytics showcase
+#### Scenario: [Contract] Live Local SQLite & Parallel Analytics demo passes in the dedicated docs-data group
+- **WHEN** the canonical E2E runner runs the docs-data group in static mode
+- **THEN** the demo test SHALL verify SQLite worker row creation and filtering, sync-spec delta upsert, parallel worker aggregation with persistence across reload, `.db` export and import, WCAG AA contrast, zero user workers on the parent shell, and zero console errors, while the docs-fetch group remains unchanged
 
-`e2e/docs/test_data_guides.py` (in `docs-documents`, running `prod` and `static`) SHALL verify `/documents/advanced/data-contracts-and-cache`, `/documents/advanced/local-sqlite-and-sync`, `/documents/server/database-connections`, `/documents/server/deployment-templates`, and `/documents/api/data-packages`. `e2e/docs/test_examples_local_sqlite_analytics.py` SHALL run in a dedicated `docs-data` E2E group (`static`), leaving `docs-fetch` unchanged.
+### Requirement: Docs E2E CI matrix shall cover active test groups [REQ-DOCSE2E-012]
+- **Boundary**: `contract`
 
-#### Scenario: Data guides and API reference pass in prod and static serving modes
+The CI matrix SHALL include docs E2E groups docs-home, docs-documents, docs-demos, docs-matplotlib, docs-fetch, and docs-data. The docs-documents group SHALL run in prod and static modes; the other five groups SHALL run in static mode. Mode-mismatched tests SHALL be deselected at collection, never skipped at runtime.
 
-- **WHEN** `e2e/docs/test_data_guides.py` runs via `docs-documents` across `prod` and `static` modes
-- **THEN** all five routes SHALL render with `"Data & Databases"` sidebar grouping, active sidebar links, working TOC anchors, Prev/Next navigation, client-side search hits, and zero console errors
-
-#### Scenario: Live Local SQLite & Parallel Analytics demo passes in dedicated docs-data E2E group
-
-- **WHEN** `scripts/run-e2e-tests.sh docs-data --serving-mode=static` runs
-- **THEN** `e2e/docs/test_examples_local_sqlite_analytics.py` SHALL verify `SqliteWorkerConnection` row creation/filtering, `TableSyncSpec` delta upsert, `WorkerPoolExecutor` parallel P2P aggregation + `IndexedDBPort` reload persistence, `.db` export/import, WCAG AA contrast, zero user workers on the parent `docs_app` shell, and zero console errors while leaving `docs-fetch` untouched
-
-### Requirement: Docs E2E CI matrix shall cover active test groups
-The CI workflow SHALL include matrix entries for docs E2E tests split into parallel groups: `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data`. The `docs-documents` group SHALL run against both `prod` and `static` serving modes; `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data` SHALL run against `static`.
-
-#### Scenario: CI matrix configuration for docs E2E
+#### Scenario: [Contract] CI matrix configuration for docs E2E
 - **WHEN** the CI workflow runs
-- **THEN** there SHALL be matrix entries for `docs-home`, `docs-documents`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data`
-- **AND** `docs-documents` SHALL run with `serving_mode: [prod, static]` while `docs-home`, `docs-demos`, `docs-matplotlib`, `docs-fetch`, and `docs-data` run against `static`
+- **THEN** the matrix SHALL contain entries for docs-home, docs-documents, docs-demos, docs-matplotlib, docs-fetch, and docs-data
+- **AND** docs-documents SHALL run with prod and static serving modes while docs-home, docs-demos, docs-matplotlib, docs-fetch, and docs-data run in static mode

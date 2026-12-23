@@ -6,383 +6,501 @@ The lock file (`webcompy-lock.json`) ensures reproducible builds by recording th
 
 ## Requirements
 
-### Requirement: pure_python_packages shall contain all pure-Python packages with CDN metadata
-`pure_python_packages` SHALL contain all pure-Python dependencies regardless of CDN availability. Entries for CDN-available packages SHALL include `in_pyodide_cdn: true` with `pyodide_file_name` and `pyodide_sha256` for download. Entries for local-only packages SHALL have `in_pyodide_cdn: false`.
+### Requirement: pure_python_packages shall contain all pure-Python packages with CDN metadata [REQ-LOCK-001]
 
-#### Scenario: CDN-available pure-Python package entry
-- **WHEN** a pure-Python package `httpx` is available in the Pyodide CDN
-- **THEN** the entry SHALL include `in_pyodide_cdn: true`, `pyodide_file_name: "httpx-0.28.1-py3-none-any.whl"`, and `pyodide_sha256`
-- **AND** `serve_all_deps=True` SHALL cause this package to be downloaded at build time
+- **Boundary**: `contract`
 
-#### Scenario: Local-only pure-Python package entry
-- **WHEN** a pure-Python package `flask` is NOT available in the Pyodide CDN
-- **THEN** the entry SHALL include `in_pyodide_cdn: false`
+`pure_python_packages` SHALL contain every pure-Python dependency. An entry with `in_pyodide_cdn: true` SHALL include `pyodide_file_name` and `pyodide_sha256`; an entry with `in_pyodide_cdn: false` SHALL omit both fields.
+
+#### Scenario: [Contract] CDN-available pure-Python package entry
+
+- **WHEN** pure-Python package `httpx` is available in the Pyodide CDN
+- **THEN** its entry SHALL include `in_pyodide_cdn: true`, `pyodide_file_name: "httpx-0.28.1-py3-none-any.whl"`, and `pyodide_sha256`
+
+#### Scenario: [Contract] Local-only pure-Python package entry
+
+- **WHEN** pure-Python package `flask` is not available in the Pyodide CDN
+- **THEN** its entry SHALL include `in_pyodide_cdn: false`
 - **AND** it SHALL NOT have `pyodide_file_name` or `pyodide_sha256`
-- **AND** this package SHALL always be bundled from local installation
+- **AND** it SHALL always be bundled from the local installation
 
-#### Scenario: Pure-Python CDN package is bundled when serve_all_deps=True
+#### Scenario: [Contract] Pure-Python CDN package is bundled when serve_all_deps=True
+
 - **WHEN** `serve_all_deps=True` and a pure-Python package has `in_pyodide_cdn: true`
-- **THEN** the build system SHALL download the wheel, verify SHA256, extract, and bundle it
+- **THEN** the build SHALL download the wheel, verify its SHA-256, extract it, and bundle it
 
-#### Scenario: Pure-Python CDN package is loaded from CDN when serve_all_deps=False
+#### Scenario: [Contract] Pure-Python CDN package is loaded from CDN when serve_all_deps=False
+
 - **WHEN** `serve_all_deps=False` and a pure-Python package has `in_pyodide_cdn: true`
-- **THEN** the package name SHALL be included in `#wc-manifest` `pyodide.packages` for CDN loading
-- **AND** the package SHALL NOT be bundled
+- **THEN** its name SHALL be included in `#wc-manifest` `pyodide.packages` for CDN loading
+- **AND** it SHALL NOT be bundled
 
-### Requirement: The lock file shall be version-controlled for reproducibility
-The lock file SHALL be committed to version control (e.g., git) to ensure reproducible builds across environments. Like `uv.lock` or `poetry.lock`, it records the exact dependency classifications and versions used. Developers SHOULD NOT add `webcompy-lock.json` to `.gitignore`.
+### Requirement: The lock file shall be version-controlled for reproducibility [REQ-LOCK-002]
 
-#### Scenario: Lock file committed to version control
-- **WHEN** a developer generates a lock file via `webcompy lock` or auto-generation
-- **THEN** the lock file SHALL be committed to the project repository
-- **AND** other developers cloning the repository SHALL get the same dependency classification without re-resolving
+- **Boundary**: `api`
 
-#### Scenario: Lock file in CI
-- **WHEN** a CI pipeline runs `webcompy generate`
-- **AND** the lock file is present in the repository
-- **THEN** the lock file SHALL be used as-is (no re-resolution) if `AppConfig.dependencies` has not changed
+`webcompy-lock.json` SHALL be committed to version control and SHALL NOT be listed in `.gitignore`; a committed lock file SHALL give every clone the same dependency classification and versions without re-resolution.
 
-### Requirement: The lock file position shall be in the app package directory alongside webcompy_config.py
-The lock file SHALL be stored at `app_package_path / "webcompy-lock.json"`, which is the same directory containing `webcompy_config.py` and `webcompy_server_config.py`.
+#### Scenario: [API] Lock file committed to version control
 
-#### Scenario: Finding the lock file path
-- **WHEN** the app package is at `/project/myapp/` with `webcompy_config.py` at `/project/myapp/webcompy_config.py`
-- **THEN** the lock file path SHALL be `/project/myapp/webcompy-lock.json`
+- **WHEN** a lock file is generated with `webcompy lock` or by auto-generation
+- **THEN** it SHALL be committed to the project repository
+- **AND** every clone SHALL get the same dependency classification without re-resolving
 
-### Requirement: The lock file shall support querying CDN-available pure-Python package names
-`get_cdn_pure_python_package_names(lockfile)` SHALL return the names of pure-Python packages with `in_pyodide_cdn=True`. This is used when `serve_all_deps=False` to generate the `#wc-manifest` `pyodide.packages` list.
+#### Scenario: [API] Lock file in CI
 
-#### Scenario: Querying CDN pure-Python names
-- **WHEN** a lock file contains `pure_python_packages` with `httpx (in_pyodide_cdn=true)` and `flask (in_pyodide_cdn=false)`
-- **THEN** `get_cdn_pure_python_package_names()` SHALL return `["httpx"]`
+- **WHEN** CI runs `webcompy generate` with a committed lock file whose dependencies and `pyodide_version` still match
+- **THEN** the lock file SHALL be used as-is with no re-resolution
 
-### Requirement: get_bundled_deps shall consider serve_all_deps
-`get_bundled_deps(lockfile, serve_all_deps=True)` SHALL return pure-Python packages to be bundled from local installation. CDN-available packages are handled separately via the download pipeline and are NEVER returned by `get_bundled_deps()`.
+### Requirement: The lock file position shall be in the app package directory alongside webcompy_config.py [REQ-LOCK-003]
 
-#### Scenario: get_bundled_deps with serve_all_deps=True
+- **Boundary**: `contract`
+
+The lock file SHALL be stored as `webcompy-lock.json` in the app package directory, the directory containing `webcompy_config.py`.
+
+#### Scenario: [Contract] Finding the lock file path
+
+- **WHEN** the app package directory is `myapp/` and it contains `webcompy_config.py`
+- **THEN** the lock file path SHALL be `myapp/webcompy-lock.json`
+
+### Requirement: The lock file shall support querying CDN-available pure-Python package names [REQ-LOCK-004]
+
+- **Boundary**: `api`
+
+`get_cdn_pure_python_package_names()` SHALL return the names of `pure_python_packages` entries with `in_pyodide_cdn: true`, excluding entries with `false`, to supply `#wc-manifest` `pyodide.packages` when `serve_all_deps=False`.
+
+#### Scenario: [API] Querying CDN pure-Python names
+
+- **WHEN** `pure_python_packages` contains `httpx` with `in_pyodide_cdn: true` and `flask` with `in_pyodide_cdn: false`
+- **THEN** the query SHALL return exactly `["httpx"]`
+
+### Requirement: get_bundled_deps shall consider serve_all_deps [REQ-LOCK-005]
+
+- **Boundary**: `api`
+
+`get_bundled_deps()` SHALL return only `pure_python_packages` entries with `in_pyodide_cdn: false` whose local package directory exists, for both `serve_all_deps=True` and `serve_all_deps=False`; CDN-available and WASM entries SHALL NOT be returned.
+
+#### Scenario: [API] get_bundled_deps with serve_all_deps=True
+
 - **WHEN** `serve_all_deps=True`
-- **THEN** `get_bundled_deps()` SHALL return only `pure_python_packages` entries with `in_pyodide_cdn=False` that have local `pkg_dir` available
-- **AND** CDN packages to be downloaded are handled separately via the download pipeline
+- **THEN** `get_bundled_deps()` SHALL return only `in_pyodide_cdn: false` entries with a local package directory
+- **AND** CDN packages to be downloaded SHALL be handled through the download path, not this result
 
-#### Scenario: get_bundled_deps with serve_all_deps=False
+#### Scenario: [API] get_bundled_deps with serve_all_deps=False
+
 - **WHEN** `serve_all_deps=False`
-- **THEN** `get_bundled_deps()` SHALL return only `pure_python_packages` entries with `in_pyodide_cdn=False`
+- **THEN** `get_bundled_deps()` SHALL return only `in_pyodide_cdn: false` entries with a local package directory
 
-### Requirement: The lock file shall support comparison with external dependency specifications
-`webcompy lock --sync` SHALL auto-discover `requirements.txt` and `pyproject.toml` at the project root and compare their dependency entries with the lock file. The command SHALL report matching versions, mismatches, and missing entries without modifying the lock file.
+### Requirement: The lock file shall support comparison with external dependency specifications [REQ-LOCK-006]
 
-#### Scenario: Sync from requirements.txt with matching versions
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** `requirements.txt` exists at the project root
-- **AND** all entries in `requirements.txt` match the versions in `webcompy-lock.json`
-- **THEN** the command SHALL report that all versions match
+- **Boundary**: `api`
 
-#### Scenario: Sync from requirements.txt with version mismatches
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** `requirements.txt` has `markupsafe==3.0.2` but the lock file has `markupsafe` version `2.1.5`
-- **THEN** the command SHALL report the mismatch (lock file: `2.1.5`, requirements.txt: `3.0.2`)
-- **AND** the command SHALL suggest installing the lock file version (`pip install markupsafe==2.1.5`)
+`webcompy lock --sync` SHALL discover `requirements.txt` and `pyproject.toml` at the project root, compare their entries with the lock file, and report matches, mismatches, unpinned entries, and extra entries without modifying the lock file.
 
-#### Scenario: Sync from requirements.txt with extra entries
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** `requirements.txt` contains a package not present in the lock file
-- **THEN** the command SHALL report the extra entry as informational (it may be a non-browser dependency)
+#### Scenario: [API] Sync from requirements.txt with matching versions
 
-#### Scenario: Sync from pyproject.toml with sync_group
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** `LockfileSyncConfig(sync_group="browser")` is set
-- **AND** the `pyproject.toml` contains `[project.optional-dependencies]` with a `browser` key
-- **THEN** the command SHALL compare `[project.optional-dependencies.browser]` entries against the lock file
-- **AND** the command SHALL NOT compare `[project.dependencies]` entries
+- **WHEN** `webcompy lock --sync` runs, `requirements.txt` exists at the project root, and all its entries match the lock file versions
+- **THEN** the report SHALL state that each pinned entry matches its lock file version
 
-#### Scenario: Sync from pyproject.toml without sync_group
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** `LockfileSyncConfig.sync_group` is `None` (default)
-- **THEN** the command SHALL compare `[project.dependencies]` entries against the lock file
+#### Scenario: [API] Sync from requirements.txt with version mismatches
 
-#### Scenario: Sync from pyproject.toml with version ranges
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** `[project.dependencies]` contains `requests>=2.31` (not pinned)
-- **THEN** the command SHALL report that the dependency is not pinned
-- **AND** the command SHALL suggest pinning it to the lock file version (e.g., `requests==2.32.4`)
+- **WHEN** `requirements.txt` has `markupsafe==3.0.2` and the lock file has `markupsafe` version `2.1.5`
+- **THEN** the report SHALL state the mismatch with lock `2.1.5` and requirements.txt `3.0.2`
+- **AND** it SHALL suggest `pip install markupsafe==2.1.5`
 
-#### Scenario: Sync with both requirements.txt and pyproject.toml
-- **WHEN** a developer runs `webcompy lock --sync`
-- **AND** both `requirements.txt` and `pyproject.toml` exist at the project root
-- **THEN** the command SHALL compare against both sources
-- **AND** the command SHALL report results from each source separately
+#### Scenario: [API] Sync from requirements.txt with extra entries
 
-### Requirement: The lock file shall support installing dependencies from the lock file
-`webcompy lock --install` SHALL export the lock file dependencies to `requirements.txt` (via auto-discovery) and run a package manager to install matching versions locally.
+- **WHEN** `requirements.txt` contains a package absent from the lock file
+- **THEN** the report SHALL list that package as not in the lock file
 
-#### Scenario: Installing dependencies from lock file with uv available
-- **WHEN** a developer runs `webcompy lock --install`
-- **AND** `uv` is available in the system PATH
-- **THEN** a `requirements.txt` SHALL be generated via auto-discovery
+#### Scenario: [API] Sync from pyproject.toml with sync_group
+
+- **WHEN** `LockfileSyncConfig(sync_group="browser")` is set and `pyproject.toml` has `[project.optional-dependencies]` with a `browser` key
+- **THEN** the comparison SHALL use `[project.optional-dependencies.browser]` entries
+- **AND** it SHALL NOT compare `[project.dependencies]` entries
+
+#### Scenario: [API] Sync from pyproject.toml without sync_group
+
+- **WHEN** `LockfileSyncConfig.sync_group` is `None`
+- **THEN** the comparison SHALL use `[project.dependencies]` entries
+
+#### Scenario: [API] Sync from pyproject.toml with version ranges
+
+- **WHEN** `[project.dependencies]` contains `requests>=2.31`
+- **THEN** the report SHALL state that `requests` is not pinned
+- **AND** it SHALL suggest pinning `requests` to the lock file version
+
+#### Scenario: [API] Sync with both requirements.txt and pyproject.toml
+
+- **WHEN** both `requirements.txt` and `pyproject.toml` exist at the project root
+- **THEN** the comparison SHALL cover both sources
+- **AND** results SHALL be reported in separate sections per source
+
+### Requirement: The lock file shall support installing dependencies from the lock file [REQ-LOCK-007]
+
+- **Boundary**: `api`
+
+`webcompy lock --install` SHALL require an existing lock file, export its pinned dependencies to the discovered `requirements.txt`, and install them with `uv` when `uv` is on PATH, otherwise with the active interpreter `pip`; a non-zero installer exit code SHALL be propagated.
+
+#### Scenario: [API] Installing dependencies from lock file with uv available
+
+- **WHEN** `webcompy lock --install` runs and `uv` is on PATH
+- **THEN** a `requirements.txt` SHALL be generated by export
 - **AND** `uv pip install -r {path}` SHALL be executed
-- **AND** the exit code of `uv pip install` SHALL be propagated
+- **AND** its exit code SHALL be propagated on failure
 
-#### Scenario: Installing dependencies with pip fallback
-- **WHEN** a developer runs `webcompy lock --install`
-- **AND** `uv` is not available in the system PATH
-- **THEN** `sys.executable -m pip install -r {path}` SHALL be executed
-- **AND** the exit code of `pip install` SHALL be propagated
+#### Scenario: [API] Installing dependencies with pip fallback
 
-#### Scenario: Install with no lock file
-- **WHEN** a developer runs `webcompy lock --install` without an existing lock file
-- **THEN** an error SHALL be reported indicating that the lock file must be generated first
+- **WHEN** `webcompy lock --install` runs and `uv` is not on PATH
+- **THEN** the active interpreter `pip install -r {path}` SHALL be executed
+- **AND** its exit code SHALL be propagated on failure
 
-### Requirement: Project root discovery shall use pyproject.toml as boundary
-The lock file sync commands SHALL discover the project root by walking up from `app_package_path` until a directory containing `pyproject.toml` is found. This directory is the project root. If `pyproject.toml` is not found, an error SHALL be reported. When `LockfileSyncConfig.requirements_path` is set, auto-discovery SHALL be skipped and the explicit path SHALL be used.
+#### Scenario: [API] Install with no lock file
 
-#### Scenario: Project root found via pyproject.toml
-- **WHEN** `app_package_path` is `/home/user/project/my_app/`
-- **AND** `/home/user/project/pyproject.toml` exists
-- **THEN** the project root SHALL be `/home/user/project/`
-- **AND** `requirements.txt` and `pyproject.toml` SHALL be searched in that directory
+- **WHEN** `webcompy lock --install` runs without an existing lock file
+- **THEN** an error SHALL state that the lock file must be generated first with `webcompy lock`
+- **AND** the exit code SHALL be `1`
 
-#### Scenario: Project root not found
-- **WHEN** no `pyproject.toml` is found above `app_package_path`
-- **THEN** an error SHALL be reported instructing the developer to set `LockfileSyncConfig.requirements_path`
+### Requirement: Project root discovery shall use pyproject.toml as boundary [REQ-LOCK-008]
 
-#### Scenario: Explicit path overrides auto-discovery
+- **Boundary**: `api`
+
+Project-root discovery SHALL walk upward from the app package directory to the first directory containing `pyproject.toml`; `requirements.txt` and `pyproject.toml` SHALL be searched there. When `requirements_path` is configured, discovery SHALL be skipped and that path SHALL be used.
+
+#### Scenario: [API] Project root found via pyproject.toml
+
+- **WHEN** the app package is `project/my_app/` and `project/pyproject.toml` exists
+- **THEN** the project root SHALL be `project/`
+- **AND** `requirements.txt` and `pyproject.toml` SHALL be searched in `project/`
+
+#### Scenario: [API] Project root not found
+
+- **WHEN** no `pyproject.toml` exists at or above the app package directory
+- **THEN** an error SHALL instruct setting `LockfileSyncConfig.requirements_path` in `webcompy_config.py`
+
+#### Scenario: [API] Explicit path overrides auto-discovery
+
 - **WHEN** `LockfileSyncConfig(requirements_path="../requirements.txt")` is set
-- **THEN** the path SHALL be resolved relative to `app_package_path`
+- **THEN** the path SHALL be resolved relative to the app package directory
 - **AND** no upward directory walk SHALL be performed
 
-### Requirement: Discovered paths shall be recorded in LockfileSyncConfig
-When auto-discovery finds a project root, the discovered `requirements_path` SHALL be written to `LockfileSyncConfig` in `webcompy_server_config.py` so that subsequent invocations skip the discovery step.
+### Requirement: Discovered paths shall be recorded in LockfileSyncConfig [REQ-LOCK-009]
 
-#### Scenario: Recording discovered path
-- **WHEN** a developer runs `webcompy lock --export` for the first time
-- **AND** `LockfileSyncConfig.requirements_path` is not set
-- **AND** auto-discovery finds `pyproject.toml` at `/home/user/project/`
-- **THEN** `LockfileSyncConfig.requirements_path` SHALL be set to a relative path from `app_package_path` to the discovered `requirements.txt` location
-- **AND** the value SHALL be written to `webcompy_server_config.py`
+- **Boundary**: `api`
 
-#### Scenario: Using recorded path on subsequent runs
-- **WHEN** a developer runs `webcompy lock --export` again
-- **AND** `LockfileSyncConfig.requirements_path` is already set
+When auto-discovery finds the project root during `--export` and no `requirements_path` is configured, the relative `requirements_path` SHALL be recorded as `lockfile_sync_config` in `webcompy_config.py`; later runs SHALL use the recorded path without re-discovery.
+
+#### Scenario: [API] Recording discovered path
+
+- **WHEN** `webcompy lock --export` runs first with `requirements_path` unset and discovery finds the project root
+- **THEN** `LockfileSyncConfig(requirements_path='<relative path>')` SHALL be written to `webcompy_config.py` as `lockfile_sync_config`
+
+#### Scenario: [API] Using recorded path on subsequent runs
+
+- **WHEN** `webcompy lock --export` runs again with `requirements_path` already set
 - **THEN** the recorded path SHALL be used without re-running discovery
 
-### Requirement: The lock file shall record the WASM serving mode and local asset metadata
-`webcompy-lock.json` SHALL include a `wasm_serving` field indicating whether WASM packages are served from CDN or locally. When `wasm_serving="local"`, WASM package entries in `wasm_packages` SHALL include their Pyodide CDN download URL and SHA256 hash for build-time verification.
+### Requirement: The lock file shall record the WASM serving mode and local asset metadata [REQ-LOCK-010]
 
-#### Scenario: Lock file with local WASM serving
-- **WHEN** a lock file is generated with `wasm_serving="local"`
+- **Boundary**: `contract`
+
+`webcompy-lock.json` SHALL include `wasm_serving`, `"cdn"` by default or `"local"`. `wasm_packages` entries SHALL contain `version`, `file_name`, and `source`, plus `sha256` when known; in `"local"` mode a known `sha256` SHALL verify the downloaded file.
+
+#### Scenario: [Contract] Lock file with local WASM serving
+
+- **WHEN** a lock file is generated with `wasm_serving="local"` and a WASM entry has a known `sha256`
 - **THEN** the lock file SHALL contain `"wasm_serving": "local"`
-- **AND** each entry in `wasm_packages` SHALL include `file_name` and `sha256` fields for download verification
+- **AND** that entry SHALL include `file_name` and `sha256` for download verification
 
-#### Scenario: Lock file with CDN WASM serving (default)
-- **WHEN** a lock file is generated with `wasm_serving="cdn"` (default)
+#### Scenario: [Contract] Lock file with CDN WASM serving
+
+- **WHEN** a lock file is generated with the default `wasm_serving="cdn"`
 - **THEN** the lock file SHALL contain `"wasm_serving": "cdn"`
-- **AND** WASM package entries SHALL include `file_name` for reference but download verification is not required at build time
+- **AND** WASM entries SHALL include `file_name` with no build-time download verification required
 
-### Requirement: The lock file shall record the runtime serving mode
-`webcompy-lock.json` SHALL include a `runtime_serving` field indicating whether direct Pyodide runtime assets are served from CDN or locally.
+### Requirement: The lock file shall record the runtime serving mode [REQ-LOCK-011]
 
-#### Scenario: Lock file with local runtime serving
+- **Boundary**: `contract`
+
+`webcompy-lock.json` SHALL include `runtime_serving`, `"cdn"` by default or `"local"`, indicating whether direct-Pyodide runtime assets are served from the CDN or locally.
+
+#### Scenario: [Contract] Lock file with local runtime serving
+
 - **WHEN** a lock file is generated with `runtime_serving="local"`
-- **THEN** the lock file SHALL contain `"runtime_serving": "local"`
-- **AND** the lock file SHALL include a `runtime_assets` section
+- **THEN** it SHALL contain `"runtime_serving": "local"`
+- **AND** it SHALL include a `runtime_assets` section
 
-#### Scenario: Lock file with CDN runtime serving (default)
-- **WHEN** a lock file is generated with `runtime_serving="cdn"` (default)
-- **THEN** the lock file SHALL contain `"runtime_serving": "cdn"`
+#### Scenario: [Contract] Lock file with CDN runtime serving
+
+- **WHEN** a lock file is generated with the default `runtime_serving="cdn"`
+- **THEN** it SHALL contain `"runtime_serving": "cdn"`
 - **AND** the `runtime_assets` section SHALL NOT be present
 
-### Requirement: The lockfile shall record all runtime assets
-When `runtime_serving="local"`, the lockfile SHALL record the 5 direct-Pyodide core files (`get_pyodide_runtime_assets(pyodide_version)`) in `runtime_assets` (omitting retired PyScript `.js`/`.css` files; wheel-bundled TypeScript `_runtime/` bundles are not CDN-downloaded lockfile entries). Each entry SHALL map filename to `{"url": ..., "sha256": ...}` with progressive `null` -> verified SHA-256 population.
+### Requirement: The lockfile shall record all runtime assets [REQ-LOCK-012]
 
-#### Scenario: Initial lockfile generation with runtime_serving=local
-- **WHEN** `webcompy lock` is run with `runtime_serving="local"` (or `standalone=True`)
-- **THEN** the lockfile SHALL contain `runtime_assets` entries for the 5 Pyodide core files with `url` set and `sha256: null` until files are downloaded
+- **Boundary**: `contract`
 
-#### Scenario: Lockfile updated after generate/start downloads bundle
-- **WHEN** `webcompy generate` or `webcompy start` runs with `runtime_serving="local"` and downloads Pyodide runtime assets
-- **THEN** `runtime_assets` SHALL record all 5 downloaded Pyodide core files with computed `sha256` hashes
+When `runtime_serving="local"`, `runtime_assets` SHALL contain the 5 core files for the active `pyodide_version`, each mapping a filename to `{"url": ..., "sha256": ...}`; `sha256` SHALL be `null` at generation and SHALL hold the verified SHA-256 after download.
 
-#### Scenario: Lockfile regeneration when stale bundle files
-- **WHEN** an existing lockfile contains stale or incomplete `runtime_assets` entries
-- **AND** `webcompy generate` or `webcompy start` runs with `runtime_serving="local"`
-- **THEN** `verify_and_update_runtime_assets()` SHALL replace `runtime_assets` with the complete set of downloaded Pyodide core files and verified SHA-256 hashes
+#### Scenario: [Contract] Initial lockfile generation with runtime_serving=local
 
-#### Scenario: Runtime assets absent in CDN mode
+- **WHEN** `webcompy lock` runs with `runtime_serving="local"` or `standalone=True`
+- **THEN** `runtime_assets` SHALL contain the 5 core files with `url` set and `sha256: null` until download
+
+#### Scenario: [Contract] Lockfile updated after generate/start downloads bundle
+
+- **WHEN** `webcompy generate` or `webcompy start` downloads runtime assets with `runtime_serving="local"`
+- **THEN** `runtime_assets` SHALL record all 5 downloaded core files with computed `sha256` hashes
+
+#### Scenario: [Contract] Lockfile regeneration when stale bundle files
+
+- **WHEN** an existing lock file has stale or incomplete `runtime_assets` and `webcompy generate` or `webcompy start` runs with `runtime_serving="local"`
+- **THEN** `runtime_assets` SHALL be replaced with the complete downloaded set and verified SHA-256 hashes
+
+#### Scenario: [Contract] Runtime assets absent in CDN mode
+
 - **WHEN** a lock file is generated with `runtime_serving="cdn"`
 - **THEN** the `runtime_assets` section SHALL NOT be present
 
-### Requirement: The lock file shall record the standalone flag
-When `standalone=True` is set, `webcompy-lock.json` SHALL include a `"standalone": true` field for informational purposes. The actual asset metadata is recorded in the `runtime_assets` section (from `feat-pyscript-local-serving`) and `wasm_packages` entries. No separate `standalone_assets` section is needed.
+### Requirement: The lock file shall record the standalone flag [REQ-LOCK-013]
 
-#### Scenario: Lock file with standalone mode
+- **Boundary**: `contract`
+
+When `standalone=True`, `webcompy-lock.json` SHALL contain `"standalone": true` with resolved `wasm_serving` and `runtime_serving` of `"local"` and a populated `runtime_assets`; no `standalone_assets` section SHALL be written. Otherwise `standalone` SHALL be `false`.
+
+#### Scenario: [Contract] Lock file with standalone mode
+
 - **WHEN** a lock file is generated with `standalone=True`
-- **THEN** the lock file SHALL contain `"standalone": true`
-- **AND** `wasm_serving` SHALL be `"local"`
-- **AND** `runtime_serving` SHALL be `"local"`
-- **AND** the `runtime_assets` section SHALL be populated (as defined by `feat-pyscript-local-serving`)
+- **THEN** it SHALL contain `"standalone": true`, `"wasm_serving": "local"`, and `"runtime_serving": "local"`
+- **AND** `runtime_assets` SHALL be populated
 
-#### Scenario: Lock file without standalone mode
+#### Scenario: [Contract] Lock file without standalone mode
+
 - **WHEN** a lock file is generated without standalone mode
 - **THEN** the `standalone` field SHALL be `false`
 
-### Requirement: The lock file shall reflect the current standalone mode when regenerated
-When switching between standalone and non-standalone modes, regenerating the lock file SHALL update all relevant fields to reflect the new configuration. The lock file is not automatically regenerated; the developer must run `webcompy lock` (or a generate/start command) to update it.
+### Requirement: The lock file shall reflect the current standalone mode when regenerated [REQ-LOCK-014]
 
-#### Scenario: Regenerating lock file after switching from standalone to non-standalone
-- **WHEN** a lock file was generated with `standalone=True` and is regenerated with `standalone=False`
-- **THEN** `standalone` SHALL be `false`
-- **AND** `wasm_serving` SHALL be `"cdn"`
-- **AND** `runtime_serving` SHALL be `"cdn"`
-- **AND** the `runtime_assets` section SHALL be omitted (no longer needed in CDN mode)
+- **Boundary**: `contract`
 
-#### Scenario: Regenerating lock file after switching from non-standalone to standalone
-- **WHEN** a lock file was generated with `standalone=False` and is regenerated with `standalone=True`
-- **THEN** `standalone` SHALL be `true`
-- **AND** `wasm_serving` SHALL be `"local"`
-- **AND** `runtime_serving` SHALL be `"local"`
-- **AND** the `runtime_assets` section SHALL be populated with URLs for all runtime assets
+When a lock file is generated or regenerated, `standalone`, `wasm_serving`, `runtime_serving`, and `runtime_assets` SHALL reflect the resolved modes for that generation. A configuration switch alone SHALL NOT rewrite an existing lock file that still matches `pyodide_version` and explicit dependencies.
 
-### Requirement: Local environment validation shall differentiate missing worker CDN pure-Python packages
-For packages appearing only in `lockfile.workers` (absent from top-level main packages), `validate_local_environment()` SHALL treat a missing local `LOCAL_PURE_PYTHON` package (`in_pyodide_cdn=False`) as an error, and SHALL emit a warning instead of an error when a worker-only `CDN_PURE_PYTHON` package (`in_pyodide_cdn=True`) is absent from the local Python environment.
+#### Scenario: [Contract] Regenerating lock file after switching from standalone to non-standalone
 
-#### Scenario: Missing worker-only LOCAL_PURE_PYTHON package fails validation
-- **WHEN** a worker lock entry includes a `LOCAL_PURE_PYTHON` package not installed in the active environment
-- **THEN** `validate_local_environment()` SHALL report a fatal validation error because local bundling is impossible
+- **WHEN** a lock file generated with `standalone=True` is regenerated with `standalone=False`
+- **THEN** `standalone` SHALL be `false`, `wasm_serving` SHALL be `"cdn"`, and `runtime_serving` SHALL be `"cdn"`
+- **AND** `runtime_assets` SHALL be omitted
 
-#### Scenario: Missing worker-only CDN_PURE_PYTHON package warns instead of failing
-- **WHEN** a worker-only `CDN_PURE_PYTHON` package is not installed in the server/build environment
-- **THEN** `validate_local_environment()` SHALL log a warning noting that SSR workers are no-ops and `InProcessWorkerPort` tests require local installation, while allowing build/lock to continue
+#### Scenario: [Contract] Regenerating lock file after switching from non-standalone to standalone
 
-### Requirement: Lockfile resolution and sync shall support external worker package manifests
-`resolve_lockfile()` SHALL persist third-party dependencies resolved from an external worker package under `workers.<name>` while omitting empty entries when no third-party dependencies exist. `webcompy lock --sync` SHALL compare an external worker's locked dependencies against the worker package's own `pyproject.toml` (`[project.dependencies]` or `[project.optional-dependencies.<group>]`), ignoring filtered framework, main, and self package names.
+- **WHEN** a lock file generated with `standalone=False` is regenerated with `standalone=True`
+- **THEN** `standalone` SHALL be `true`, `wasm_serving` SHALL be `"local"`, and `runtime_serving` SHALL be `"local"`
+- **AND** `runtime_assets` SHALL be populated with URLs for all runtime assets
 
-#### Scenario: Omitting empty worker section when external worker has no third-party dependencies
-- **WHEN** `WorkerBuildConfig(package_path="../workers/pure_ext")` declares only `webcompy` (or zero dependencies) in `pyproject.toml`
-- **THEN** `save_lockfile()` SHALL omit `"pure_ext"` from `"workers"` (and omit `"workers"` if empty) while build packaging still bundles the external package archive
+### Requirement: Local environment validation shall differentiate missing worker CDN pure-Python packages [REQ-LOCK-015]
 
-#### Scenario: Syncing lockfile entries against external worker pyproject.toml
-- **WHEN** `webcompy lock --sync` runs for an app configuring an external worker with `package_path`
-- **THEN** `sync()` SHALL compare `lockfile.workers[worker_name]` against that worker's `pyproject.toml` (`[project.dependencies]` or `dependencies_from` optional group) instead of the main app `pyproject.toml`
+- **Boundary**: `api`
 
-### Requirement: The lock file shall use v3 schema with wasm_packages and pure_python_packages
-`webcompy-lock.json` (version-controlled beside `webcompy_config.py`) SHALL use `LOCKFILE_VERSION = 3`, omitting `pyscript_version` and recording `pyodide_version`, `wasm_packages`, and `pure_python_packages` (classified by `PackageKind`, with CDN metadata fields). Loading a v2 lock file SHALL fail fast instructing regeneration via `webcompy lock`; v1 (or other legacy versions) SHALL return `None` to trigger regeneration.
+For a package present only under `workers.<name>` and absent from top-level `pure_python_packages`, validation SHALL error when a local-only entry (`in_pyodide_cdn: false`) is missing locally and SHALL warn without failing when a CDN-available entry (`in_pyodide_cdn: true`) is missing locally.
 
-#### Scenario: Lock file generated on first run
-- **WHEN** a developer runs `webcompy start` or `webcompy generate` without an existing lock file
-- **THEN** the lock file SHALL be automatically generated and saved with `version: 3`, no `pyscript_version` key, `PackageKind`-classified `wasm_packages` / `pure_python_packages`, and `in_pyodide_cdn`, `pyodide_file_name`, and `pyodide_sha256` metadata for CDN-available pure-Python packages
+#### Scenario: [API] Missing worker-only LOCAL_PURE_PYTHON package fails validation
 
-#### Scenario: v3 lock file schema
+- **WHEN** a worker entry has a local-only package absent from the active environment
+- **THEN** validation SHALL report an error naming the package and its lock file version
+
+#### Scenario: [API] Missing worker-only CDN_PURE_PYTHON package warns instead of failing
+
+- **WHEN** a worker-only CDN-available package is absent from the local environment
+- **THEN** validation SHALL emit a worker-prefixed warning noting SSR workers are no-ops and in-process worker tests need a local install
+- **AND** the build SHALL continue
+
+### Requirement: Lockfile resolution and sync shall support external worker package manifests [REQ-LOCK-016]
+
+- **Boundary**: `contract`
+
+Resolution SHALL persist an external worker's third-party dependencies under `workers.<name>`, omitting empty worker entries and an empty `workers` object. `--sync` SHALL compare that worker entry against the external package's own `pyproject.toml`, ignoring framework, main-app, and self package names.
+
+#### Scenario: [Contract] Omitting empty worker section when external worker has no third-party dependencies
+
+- **WHEN** an external worker with `package_path="../workers/pure_ext"` declares only `webcompy` or zero dependencies
+- **THEN** the lock file SHALL omit `"pure_ext"` from `"workers"` and SHALL omit `"workers"` if empty
+- **AND** build packaging SHALL still bundle the external package archive
+
+#### Scenario: [Contract] Syncing lockfile entries against external worker pyproject.toml
+
+- **WHEN** `webcompy lock --sync` runs for an external worker configured with `package_path`
+- **THEN** it SHALL compare `workers[worker_name]` against that worker's `pyproject.toml` `[project.dependencies]` or its `dependencies_from` group
+- **AND** it SHALL NOT compare against the main app `pyproject.toml` for that worker
+
+### Requirement: The lock file shall use v3 schema with wasm_packages and pure_python_packages [REQ-LOCK-017]
+
+- **Boundary**: `contract`
+
+`webcompy-lock.json` SHALL use `version: 3` with `pyodide_version`, `wasm_packages`, and `pure_python_packages`, and SHALL NOT contain `pyscript_version`. Loading `version: 2` SHALL raise an error requiring regeneration with `webcompy lock`; any other non-3 version SHALL be treated as absent and regenerated.
+
+#### Scenario: [Contract] Lock file generated on first run
+
+- **WHEN** `webcompy start` or `webcompy generate` runs without an existing lock file
+- **THEN** a lock file SHALL be generated and saved with `version: 3` and no `pyscript_version` key
+- **AND** CDN-available pure-Python entries SHALL include `in_pyodide_cdn`, `pyodide_file_name`, and `pyodide_sha256`
+
+#### Scenario: [Contract] v3 lock file schema
+
 - **WHEN** a v3 lock file is generated
-- **THEN** it SHALL contain `version: 3`, `pyodide_version`, `wasm_packages`, and `pure_python_packages`, and SHALL omit `pyscript_version`
+- **THEN** it SHALL contain `version: 3`, `pyodide_version`, `wasm_packages`, and `pure_python_packages`
+- **AND** it SHALL omit `pyscript_version`
 
-#### Scenario: v1 lock file rejection
-- **WHEN** `load_lockfile()` encounters a lock file with `version: 1`
-- **THEN** it SHALL return `None` and the build system SHALL regenerate the lock file for v3
+#### Scenario: [Contract] v1 lock file rejection
 
-#### Scenario: Loading a legacy v2 lockfile fails clearly
-- **WHEN** `load_lockfile()` encounters a lockfile with `version = 2`
-- **THEN** WebComPy fails fast with a clear error message stating that lockfile v2 is unsupported and must be regenerated via `webcompy lock`
+- **WHEN** the lock file has `version: 1`
+- **THEN** it SHALL be treated as absent
+- **AND** the build SHALL regenerate it as v3
 
-### Requirement: export_requirements shall include all packages from v3 lock file
-`export_requirements()` SHALL write `requirements.txt` containing pinned versions for all packages in `pure_python_packages` and `wasm_packages` from the v3 lock file (needed locally for SSR/SSG), resolving project root via `pyproject.toml` unless `LockfileSyncConfig.requirements_path` is set.
+#### Scenario: [Contract] Version 2 lock file fails with regeneration error
 
-#### Scenario: Exporting all packages from v3 lock file
-- **WHEN** a developer runs `webcompy lock --export` on a v3 lock file containing `wasm_packages` (`numpy`) and `pure_python_packages` (`httpx`, `flask`)
+- **WHEN** the lock file has `version: 2`
+- **THEN** loading SHALL raise an error stating version 2 is unsupported and must be regenerated with `webcompy lock`
+- **AND** the `webcompy lock` regeneration path SHALL replace it with a `version: 3` file
+
+### Requirement: export_requirements shall include all packages from v3 lock file [REQ-LOCK-018]
+
+- **Boundary**: `api`
+
+`webcompy lock --export` SHALL write the discovered `requirements.txt` with `name==version` for every top-level `pure_python_packages` and `wasm_packages` entry in the v3 lock file, unless `requirements_path` is configured.
+
+#### Scenario: [API] Exporting all packages from v3 lock file
+
+- **WHEN** `--export` runs on a v3 lock file with `wasm_packages` (`numpy`) and `pure_python_packages` (`httpx`, `flask`)
 - **THEN** `requirements.txt` SHALL contain `numpy==<version>`, `httpx==<version>`, and `flask==<version>`
 
-#### Scenario: Exporting requirements when project root is auto-discovered
-- **WHEN** a developer runs `webcompy lock --export` and `LockfileSyncConfig.requirements_path` is not set
-- **THEN** the project root SHALL be discovered by walking up from `app_package_path` until `pyproject.toml` is found and `requirements.txt` written there
+#### Scenario: [API] Exporting requirements when project root is auto-discovered
 
-#### Scenario: Exporting requirements with explicit path configuration
-- **WHEN** `LockfileSyncConfig(requirements_path="../requirements.txt")` is set in `webcompy_server_config.py`
-- **THEN** the requirements file SHALL be written relative to `app_package_path` and auto-discovery skipped
+- **WHEN** `--export` runs with `requirements_path` unset
+- **THEN** the project root SHALL be found by walking up to `pyproject.toml` and `requirements.txt` SHALL be written there
 
-#### Scenario: Exporting requirements with no pyproject.toml found
-- **WHEN** `LockfileSyncConfig.requirements_path` is not set and no `pyproject.toml` is found above `app_package_path`
-- **THEN** an error SHALL instruct the developer to set `LockfileSyncConfig.requirements_path` in `webcompy_server_config.py`
+#### Scenario: [API] Exporting requirements with explicit path configuration
 
-#### Scenario: Exporting requirements with no lock file
-- **WHEN** a developer runs `webcompy lock --export` without an existing lock file
-- **THEN** an error SHALL report that the lock file must be generated first via `webcompy lock`
+- **WHEN** `LockfileSyncConfig(requirements_path="../requirements.txt")` is set in `webcompy_config.py`
+- **THEN** the file SHALL be written relative to the app package directory with auto-discovery skipped
 
-### Requirement: Lock file v3 shall support optional per-worker dependency sections
-`webcompy-lock.json` (`version = 3`) SHALL support an optional `"workers"` object mapping worker names to `{"wasm_packages": ..., "pure_python_packages": ...}` entries (omitting `"workers"` when empty). `export_requirements()`, `webcompy lock --sync`, and `webcompy lock --install` SHALL process the deduplicated union of main and configured worker dependencies.
+#### Scenario: [API] Exporting requirements with no pyproject.toml found
 
-#### Scenario: Omitting workers key when no worker dependencies exist
-- **WHEN** an application configures `workers=None` or all configured workers declare no dependencies
-- **THEN** `save_lockfile()` SHALL omit `"workers"` from `webcompy-lock.json`
+- **WHEN** `requirements_path` is unset and no `pyproject.toml` exists at or above the app package directory
+- **THEN** an error SHALL instruct setting `LockfileSyncConfig.requirements_path` in `webcompy_config.py`
 
-#### Scenario: Persisting per-worker packages separately from top-level packages
-- **WHEN** `workers={"chart": WorkerBuildConfig(dependencies=["numpy", "my-pure-helper"])}` is locked with empty main `dependencies`
-- **THEN** `webcompy-lock.json` SHALL record `"numpy"` under `workers["chart"]["wasm_packages"]` and `"my-pure-helper"` under `workers["chart"]["pure_python_packages"]` while top-level package maps remain empty
+#### Scenario: [API] Exporting requirements with no lock file
 
-#### Scenario: Exporting, syncing, and installing main and worker dependency unions
-- **WHEN** `webcompy lock --export`, `--sync`, or `--install` runs on a project with worker dependencies or `dependencies_from` groups
-- **THEN** `--export` and `--install` SHALL use the deduplicated union of main and `workers` entries, and `--sync` SHALL compare main and per-worker scopes independently
+- **WHEN** `--export` runs without an existing lock file
+- **THEN** an error SHALL report that the lock file must be generated first with `webcompy lock`
 
-### Requirement: The lock file shall be validated against current v3 dependencies and pyodide_version
-When loading a v3 lock file, the CLI SHALL enforce exact bidirectional package-name equality between main `dependencies` and top-level entries, exact worker key and per-worker explicit dependency equality under `workers`, matching `pyodide_version` (no `pyscript_version`), and local environment verification for required packages.
+### Requirement: Lock file v3 shall support optional per-worker dependency sections [REQ-LOCK-019]
 
-#### Scenario: Lock file matches dependencies
-- **WHEN** the lock file's explicit dependencies match `AppConfig.dependencies` and its `pyodide_version` matches the active runtime pin
+- **Boundary**: `contract`
+
+A v3 lock file SHALL support an optional `workers` object mapping each worker name to `{"wasm_packages": ..., "pure_python_packages": ...}`, omitting empty entries and omitting `workers` when empty. `--export`, `--sync`, and `--install` SHALL use the deduplicated union of main and worker dependencies, with `--sync` comparing each scope separately.
+
+#### Scenario: [Contract] Omitting workers key when no worker dependencies exist
+
+- **WHEN** `workers` is `None` or every configured worker declares no dependencies
+- **THEN** `webcompy-lock.json` SHALL omit `"workers"`
+
+#### Scenario: [Contract] Persisting per-worker packages separately from top-level packages
+
+- **WHEN** worker `chart` declares `numpy` and `my-pure-helper` with empty main dependencies
+- **THEN** `"numpy"` SHALL be recorded under `workers["chart"]["wasm_packages"]` and `"my-pure-helper"` under `workers["chart"]["pure_python_packages"]`
+- **AND** the top-level package maps SHALL remain empty
+
+#### Scenario: [Contract] Exporting, syncing, and installing main and worker dependency unions
+
+- **WHEN** `--export`, `--sync`, or `--install` runs with worker dependencies or `dependencies_from` groups
+- **THEN** `--export` and `--install` SHALL use the deduplicated union of main and `workers` entries
+- **AND** `--sync` SHALL compare main and per-worker scopes independently
+
+### Requirement: The lock file shall be validated against current v3 dependencies and pyodide_version [REQ-LOCK-020]
+
+- **Boundary**: `contract`
+
+Validation SHALL require exact bidirectional equality of explicit main package names with `dependencies`, exact worker keys and per-worker explicit names, and matching `pyodide_version`; otherwise the lock file SHALL be regenerated. Local-environment rules for pure-Python packages SHALL follow the error and warning outcomes in the scenarios.
+
+#### Scenario: [Contract] Lock file matches dependencies
+
+- **WHEN** explicit lock file dependencies match the configured dependencies and `pyodide_version` matches the active pin
 - **THEN** the lock file SHALL be used as-is
 
-#### Scenario: Lock file is stale
-- **WHEN** `AppConfig.dependencies` has been modified since the lock file was generated
+#### Scenario: [Contract] Lock file is stale
+
+- **WHEN** configured dependencies changed since the lock file was generated
 - **THEN** the lock file SHALL be regenerated automatically
 
-#### Scenario: Lock file has mismatched Pyodide version
-- **WHEN** an existing lock file records a different `pyodide_version` than the active `PYODIDE_VERSION`
-- **THEN** the lock file SHALL be treated as stale and regenerated automatically for the active `PYODIDE_VERSION`
+#### Scenario: [Contract] Lock file has mismatched Pyodide version
 
-#### Scenario: Pure-Python package missing from local environment
-- **WHEN** a package in `pure_python_packages` with `in_pyodide_cdn=false` is not found via `importlib.util.find_spec()`
-- **THEN** an error naming the package, lock version, and `pip install` suggestion SHALL fail the build
+- **WHEN** the lock file `pyodide_version` differs from the active version
+- **THEN** it SHALL be treated as stale and regenerated for the active version
 
-#### Scenario: CDN-available pure-Python package missing locally with serve_all_deps=True
-- **WHEN** a package in `pure_python_packages` with `in_pyodide_cdn=true` is missing locally and `serve_all_deps=True`
-- **THEN** a warning SHALL note it will be downloaded from Pyodide CDN and the build SHALL continue
+#### Scenario: [Contract] Pure-Python package missing from local environment
 
-#### Scenario: Pure-Python package version mismatch
-- **WHEN** a local non-CDN pure-Python package version from `importlib.metadata.version()` differs from the lock file version `X.Y.Z`
+- **WHEN** a `pure_python_packages` entry with `in_pyodide_cdn: false` is absent locally
+- **THEN** an error naming the package, lock version, and `pip install <package>==<version>` suggestion SHALL fail the build
+
+#### Scenario: [Contract] CDN-available pure-Python package missing locally with serve_all_deps=True
+
+- **WHEN** an entry with `in_pyodide_cdn: true` is missing locally and `serve_all_deps=True`
+- **THEN** a warning SHALL state it will be downloaded from the Pyodide CDN
+- **AND** the build SHALL continue
+
+#### Scenario: [Contract] Pure-Python package version mismatch
+
+- **WHEN** a local-only package local version differs from the lock file version `X.Y.Z`
 - **THEN** an error reporting the mismatch and suggesting `pip install <package>==X.Y.Z` SHALL fail the build
 
-#### Scenario: Pure-Python package version unknown locally
-- **WHEN** a non-CDN pure-Python package is found via `find_spec()` but `importlib.metadata.version()` returns `None`
+#### Scenario: [Contract] Pure-Python package version unknown locally
+
+- **WHEN** a local-only package is found locally but its local version cannot be determined
 - **THEN** an error naming the lock file version requirement SHALL fail the build
 
-#### Scenario: CDN-available pure-Python package version mismatch
-- **WHEN** a package with `in_pyodide_cdn=true` has a different local version than recorded in the lock file
-- **THEN** a warning SHALL note the local version is used for SSR/SSG and the build SHALL continue
+#### Scenario: [Contract] CDN-available pure-Python package version mismatch
 
-#### Scenario: WASM package not locally installed
-- **WHEN** a package in `wasm_packages` is not installed locally
-- **THEN** a warning SHALL note it is needed locally for SSR/SSG and the build SHALL continue
+- **WHEN** an entry with `in_pyodide_cdn: true` has a different local version than the lock file
+- **THEN** a warning SHALL state the local version is used and the build SHALL continue
 
-#### Scenario: WASM package version mismatch
-- **WHEN** a package in `wasm_packages` has a different local version than recorded in the lock file
-- **THEN** a warning SHALL note the local version is used for SSR/SSG and the build SHALL continue
+#### Scenario: [Contract] WASM package not locally installed
 
-#### Scenario: Moving a dependency from main to a worker invalidates stale top-level entries
-- **WHEN** `"numpy"` moves from `WebComPyBuildConfig.dependencies` to `workers["chart"].dependencies` while an older lock file records it at top level
-- **THEN** `validate_lockfile()` SHALL return `False` so the lock file is regenerated without top-level `"numpy"`
+- **WHEN** a `wasm_packages` entry is absent from the local environment
+- **THEN** pure-Python local-environment validation SHALL NOT add an error or warning for that WASM entry
 
-#### Scenario: Removing a worker or worker dependency triggers regeneration
-- **WHEN** a worker or one of its declared dependencies is removed from `WebComPyBuildConfig.workers`
-- **THEN** `validate_lockfile()` SHALL return `False`
+#### Scenario: [Contract] WASM package version mismatch
 
-#### Scenario: Valid lockfile passes when main, worker, and runtime versions match
-- **WHEN** main explicit packages, worker keys, per-worker explicit packages, and `pyodide_version` all match active configuration
-- **THEN** `validate_lockfile()` SHALL return `True`
+- **WHEN** a `wasm_packages` entry local version differs from the lock file
+- **THEN** pure-Python local-environment validation SHALL NOT add an error or warning for that WASM entry
 
-### Requirement: wasm_packages shall contain only WASM packages loaded via #wc-manifest
-`wasm_packages` SHALL contain only WASM packages loaded from the Pyodide CDN by name via `#wc-manifest` `pyodide.packages`. Pure-Python packages available in the Pyodide CDN SHALL NOT appear in `wasm_packages`.
+#### Scenario: [Contract] Moving a dependency from main to a worker invalidates stale top-level entries
 
-#### Scenario: WASM package entry in v3 lock file
-- **WHEN** a dependency `numpy` is a WASM package
+- **WHEN** `"numpy"` moves from main dependencies to `workers["chart"]` dependencies while the lock file records it at top level
+- **THEN** validation SHALL report the stale top-level entry and the lock file SHALL be regenerated without top-level `"numpy"`
+
+#### Scenario: [Contract] Removing a worker or worker dependency triggers regeneration
+
+- **WHEN** a worker or one of its declared dependencies is removed from the worker configuration
+- **THEN** validation SHALL report the stale worker entry and the lock file SHALL be regenerated
+
+#### Scenario: [Contract] Valid lockfile passes when main, worker, and runtime versions match
+
+- **WHEN** main explicit packages, worker keys, per-worker explicit packages, and `pyodide_version` all match
+- **THEN** validation SHALL report no issues and the lock file SHALL be used as-is
+
+### Requirement: wasm_packages shall contain only WASM packages loaded via #wc-manifest [REQ-LOCK-021]
+
+- **Boundary**: `contract`
+
+`wasm_packages` SHALL contain only WASM packages loaded by name through `#wc-manifest` `pyodide.packages`. A pure-Python package available in the Pyodide CDN SHALL NOT appear in `wasm_packages`; it SHALL appear in `pure_python_packages`.
+
+#### Scenario: [Contract] WASM package entry in v3 lock file
+
+- **WHEN** dependency `numpy` is a WASM package
 - **THEN** it SHALL be recorded in `wasm_packages` with `version`, `file_name`, and `source`
 
-#### Scenario: Pure-Python CDN package not in wasm_packages
-- **WHEN** a dependency `httpx` is a pure-Python package in the Pyodide CDN
-- **THEN** it SHALL NOT appear in `wasm_packages` and SHALL appear in `pure_python_packages`
+#### Scenario: [Contract] Pure-Python CDN package not in wasm_packages
+
+- **WHEN** dependency `httpx` is a pure-Python package in the Pyodide CDN
+- **THEN** it SHALL NOT appear in `wasm_packages`
+- **AND** it SHALL appear in `pure_python_packages`

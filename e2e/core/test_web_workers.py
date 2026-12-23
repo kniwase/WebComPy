@@ -760,10 +760,8 @@ def _verify_standalone_subpath_page(page: Page, origin: str, console_messages: l
         page.remove_listener("pageerror", _on_page_error)
 
 
-@pytest.mark.skipif(os.environ.get("CI") == "true", reason="Requires external CDN access during standalone build")
-def test_worker_standalone_offline_subpath(serving_mode: str, page: Page, console_messages) -> None:
-    if serving_mode == "prod":
-        return
+@pytest.mark.cdn
+def test_worker_standalone_offline_subpath(page: Page, console_messages) -> None:
 
     tmp_base = _resolve_worker_tmp_dir()
     sub_root = tmp_base / "standalone_sub"
@@ -1206,10 +1204,8 @@ def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, 
             shutil.rmtree(ext_root)
 
 
-@pytest.mark.skipif(os.environ.get("CI") == "true", reason="Requires external CDN access during standalone build")
-def test_external_worker_package_standalone_subpath(serving_mode: str, page: Page, console_messages) -> None:
-    if serving_mode == "prod":
-        return
+@pytest.mark.cdn
+def test_external_worker_package_standalone_subpath(page: Page, console_messages) -> None:
 
     tmp_base = _resolve_worker_tmp_dir()
     ext_sub_root = tmp_base / "ext_standalone_sub"

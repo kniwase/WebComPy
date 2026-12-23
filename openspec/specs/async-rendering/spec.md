@@ -8,452 +8,451 @@ This enables future async SSR capabilities (per-route data fetching, streaming) 
 
 ## Requirements
 
-### Requirement: The rendering pipeline shall support async _render() methods
+### Requirement: The rendering pipeline shall support async render methods [REQ-ASYNCR-001]
 
-`ElementAbstract._render()`, `ElementWithChildren._render()`, `DynamicElement._render()`, `RepeatElement._render()`, `SwitchElement._render()`, `Component._render()`, and `AppDocumentRoot._render()` SHALL be `async def` methods. All callers of these methods SHALL `await` them. The `_mount_node()` method SHALL remain synchronous since DOM operations are not async.
+- **Boundary**: `contract`
 
-`_hydrate_node()` SHALL remain synchronous in this change. `ElementAbstract._hydrate_node()`, `ElementWithChildren._hydrate_node()`, and `DynamicElement._hydrate_node()` SHALL be `def` methods. All `_hydrate_node()` callers SHALL call them directly (no `await`). `DynamicElement._hydrate_node()` SHALL schedule the hydration render of ALL of its children — including children whose nodes were adopted (mounted) — via `inject(ASYNC_SCHEDULER_PORT_KEY).schedule(...)`, attaching a done callback that logs exceptions via `webcompy.logging.error`. Attaching the render for adopted children SHALL NOT double-render: the hydration render of a child SHALL be scheduled exactly once (either by the hydrating parent's pass or by an ancestor dynamic container's pass), and containers relying on the hydration-render flag SHALL continue to suppress the inline render chain for their children during the initial hydration. This eliminates the `RuntimeWarning: coroutine ... was never awaited`, ensures async render errors surface in the log, ensures adopted children complete their render (reactive setup), and routes all task scheduling through the central port so that server-side renders guarantee task completion before context disposal.
+All element render entry points SHALL be awaitable coroutines, and mount operations SHALL remain synchronous. Hydration adoption SHALL complete synchronously, and each adopted child needing a render SHALL be scheduled exactly once through the async scheduler with render marking; scheduled failures SHALL be logged without an un-awaited coroutine warning.
 
-#### Scenario: Rendering a component in the browser
-- **WHEN** `app.run()` is called in the browser
-- **THEN** the async render pipeline SHALL be scheduled via `resolve_async(ctx._root._render())`
-- **AND** the component tree SHALL render correctly as before
+#### Scenario: [Contract] Rendering a component in browser-main
 
-#### Scenario: Rendering a component during SSG
-- **WHEN** `generate_html()` is called during static site generation
-- **THEN** `await app_root._render()` SHALL be called within the async pipeline
-- **AND** the HTML output SHALL match the previous synchronous output
+- **WHEN** `app.run()` starts the app in a Direct Pyodide browser-main environment
+- **THEN** the root async render SHALL be scheduled on the event loop without blocking startup
+- **AND** the component tree SHALL render with the same DOM result as the synchronous pipeline
 
-#### Scenario: Backward compatibility of sync _render() callers
-- **WHEN** existing code calls `await element._render()` on an element that performs no async operations
-- **THEN** the behavior SHALL be identical to the previous synchronous `_render()` call
+#### Scenario: [Contract] Rendering a component during SSG
 
-#### Scenario: Adopted child of a hydrated dynamic container is rendered exactly once
-- **WHEN** hydration adopts a child of a dynamic container from prerendered DOM
-- **THEN** exactly one hydration render SHALL be scheduled for that child
+- **WHEN** HTML generation runs during static site generation
+- **THEN** the render pipeline SHALL be awaited to completion
+- **AND** the HTML output SHALL match the output for the same tree through the synchronous pipeline
+
+#### Scenario: [Contract] Backward compatibility of sync-only callers
+
+- **WHEN** existing code awaits the render of an element that performs no async operations
+- **THEN** the DOM result SHALL equal the previous synchronous render result node for node
+
+#### Scenario: [Contract] Adopted child of a hydrated dynamic container is rendered exactly once
+
+- **WHEN** hydration adopts a child of a dynamic container that needs a render
+- **THEN** exactly one hydration render SHALL be scheduled for that child through the async scheduler
 - **AND** the inline render chain SHALL NOT render the same child during the initial hydration pass
+- **AND** a scheduled render failure SHALL be logged as an error and SHALL NOT surface as an un-awaited coroutine warning
 
-### Requirement: Sync-only leaf elements shall inherit a default no-op async _render()
+### Requirement: Sync-only leaf elements shall inherit a default no-op async render method [REQ-ASYNCR-002]
 
-`Element._render()` (the base class inherited by `TextElement`, `VoidElement`, `InputElement`, and other sync-only leaf elements) SHALL be `async def` but SHALL have a default implementation with no `await` points. `_mount_node()` is called synchronously (not awaited) since it remains a sync method. The `async def` signature makes the method a coroutine that resolves immediately, so callers can `await` it without change. Custom user elements that override `_render()` SHALL follow the same pattern: if their `_render()` contains no async operations, `async def _render(self)` with no `await` points is valid Python and SHALL work correctly.
+- **Boundary**: `end-user`
 
-#### Scenario: TextElement._render() remains sync internally
-- **WHEN** `TextElement._render()` is called as `await text._render()`
-- **THEN** the method SHALL be `async def` but SHALL contain zero `await` expressions
-- **AND** the text node SHALL be mounted to the DOM identically to the pre-async behavior
+Leaf elements without async work SHALL inherit a default render operation that mounts synchronously with no await points and no async I/O. A custom element overriding render as `async def` with no await points SHALL work with no migration step.
 
-#### Scenario: VoidElement._render() remains sync internally
-- **WHEN** `VoidElement._render()` (e.g., `<br>`, `<img>`) is called
-- **THEN** SHALL complete without performing any actual async I/O
-- **AND** the element SHALL be mounted correctly
+#### Scenario: [EndUser] Text leaf renders with no await points
 
-#### Scenario: User-defined sync element overrides _render()
-- **WHEN** a developer subclasses `ElementWithChildren` and overrides `_render()` as `async def` with no await points
-- **THEN** calling `await element._render()` SHALL work identically to a sync override
+- **WHEN** a text element renders through the awaited pipeline
+- **THEN** the render SHALL complete with zero await points
+- **AND** the text node SHALL be mounted identically to the pre-async behavior
+
+#### Scenario: [EndUser] Void element renders with no async I/O
+
+- **WHEN** a void element such as `br` or `img` renders
+- **THEN** the render SHALL complete without any async I/O
+- **AND** the element SHALL be mounted at its assigned position
+
+#### Scenario: [EndUser] User-defined sync element overrides render
+
+- **WHEN** a developer subclasses a container element and overrides render as `async def` with no await points
+- **THEN** the awaited render SHALL work identically to a synchronous override
 - **AND** no special migration steps SHALL be required
 
-### Requirement: Sibling children shall render sequentially
+### Requirement: Sibling children shall render sequentially [REQ-ASYNCR-003]
 
-`ElementWithChildren._render()` and `AppDocumentRoot._render()` SHALL render child elements sequentially using `for child in self._children: await child._render()`. Each child's `_render()` SHALL be awaited before the next child begins. This preserves the DOM ordering guarantees of the pre-async pipeline and avoids race conditions in DOM manipulation.
+- **Boundary**: `end-user`
 
-This is a behavioral match to the current sequential rendering pipeline. With sync rendering, children are processed one by one and an exception in child N aborts rendering immediately (children N+1 are never rendered). The async pipeline preserves this exact behavior: `await child._render()` for each child in order, and an exception aborts the sequence immediately without rendering subsequent children.
+Sibling children SHALL render in list order, each awaited to completion before the next begins, preserving DOM order and preventing reactive or DI context from leaking between siblings. A child exception SHALL abort the sequence at once; later siblings SHALL NOT render and earlier siblings SHALL remain mounted.
 
-> **Future enhancement**: Parallel rendering via `asyncio.gather()` is identified as a future performance optimization. It will require careful DOM ordering guarantees, atomic cleanup of failed siblings, and ContextVar isolation across concurrent tasks. See the "Future Work" section.
+#### Scenario: [EndUser] Rendering multiple sibling children
 
-#### Scenario: Rendering multiple sibling children
-- **WHEN** `ElementWithChildren._render()` is called with 3 children
-- **THEN** `await child1._render()` SHALL be called first
-- **AND** after child1 completes, `await child2._render()` SHALL be called
-- **AND** after child2 completes, `await child3._render()` SHALL be called
+- **WHEN** a container with 3 children renders
+- **THEN** child 1 SHALL complete rendering before child 2 begins
+- **AND** child 2 SHALL complete rendering before child 3 begins
 - **AND** the parent SHALL continue only after all 3 children complete
 
-#### Scenario: Sibling rendering preserves DOM order
+#### Scenario: [EndUser] Sibling rendering preserves DOM order
+
 - **WHEN** children are rendered sequentially
-- **THEN** DOM node indices (`_node_idx`) SHALL be assigned before each child renders
+- **THEN** DOM node positions SHALL be assigned before each child renders
 - **AND** the final DOM order SHALL match the children list order exactly
 
-#### Scenario: One child raises during sibling rendering
-- **WHEN** one child's `_render()` raises an unexpected exception during sequential rendering
-- **THEN** the exception SHALL propagate immediately via the `await`
-- **AND** subsequent children SHALL NOT be rendered (sequential short-circuit semantics)
-- **AND** the exception SHALL be re-raised to the caller
-- **AND** any previously rendered siblings SHALL remain in the DOM (no cleanup needed since no siblings were rendered after the failing one)
+#### Scenario: [EndUser] One child raises during sibling rendering
 
-#### Scenario: _active_consumer and _active_di_scope ContextVar preservation during sequential rendering
+- **WHEN** one child's render raises an unexpected exception during sequential rendering
+- **THEN** the exception SHALL propagate to the caller immediately
+- **AND** subsequent children SHALL NOT be rendered
+- **AND** any previously rendered siblings SHALL remain in the DOM
+
+#### Scenario: [EndUser] Reactive and DI context preserved during sequential rendering
+
 - **WHEN** children are rendered sequentially
-- **THEN** each child's `_render()` SHALL inherit the parent's ContextVar state naturally via the single `await` chain
-- **AND** no manual ContextVar snapshot/restore SHALL be needed for sequential rendering
-- **AND** ContextVar state SHALL NOT leak between siblings because siblings execute one at a time
+- **THEN** each child SHALL observe the parent's active reactive consumer and DI scope state
+- **AND** no manual context snapshot or restore SHALL be needed
+- **AND** context state SHALL NOT leak between siblings because siblings execute one at a time
 
-### Requirement: Lifecycle hooks shall support async callables
+### Requirement: Lifecycle hooks shall support async callables [REQ-ASYNCR-004]
 
-`on_before_rendering` and `on_after_rendering` hooks SHALL accept both synchronous and asynchronous callables. `Component._render()` SHALL use `inspect.iscoroutinefunction()` to detect async hooks and `await` them. Synchronous hooks SHALL be called directly without wrapping.
+- **Boundary**: `contract`
 
-#### Scenario: Using a sync on_before_rendering hook
-- **WHEN** a component defines `@on_before_rendering def setup(self): ...` (synchronous)
-- **THEN** the hook SHALL be called directly during `_render()` without awaiting
+Component before-rendering and after-rendering hooks SHALL accept both synchronous and asynchronous callables. Async hooks SHALL be awaited at the same points sync hooks run; sync hooks SHALL run inline with no scheduling. Deferred async after-rendering hooks SHALL be scheduled to run after the current execution without blocking the caller.
+
+#### Scenario: [Contract] Using a sync on_before_rendering hook
+
+- **WHEN** a component defines a synchronous `on_before_rendering` hook
+- **THEN** the hook SHALL run directly during render without awaiting
 - **AND** the behavior SHALL be identical to the pre-async pipeline
 
-#### Scenario: Using an async on_before_rendering hook
-- **WHEN** a component defines `@on_before_rendering async def setup(self): ...` (asynchronous)
-- **THEN** `Component._render()` SHALL `await` the hook
+#### Scenario: [Contract] Using an async on_before_rendering hook
+
+- **WHEN** a component defines an `async def` `on_before_rendering` hook
+- **THEN** the hook SHALL be awaited during render
 - **AND** the hook SHALL complete before rendering proceeds
 
-#### Scenario: Using an async on_after_rendering hook
-- **WHEN** a component defines `@on_after_rendering async def post_render(self): ...` (asynchronous)
-- **THEN** `Component._render()` SHALL `await` the hook after rendering completes
-- **AND** the behavior SHALL be identical to sync hooks for DOM update purposes
+#### Scenario: [Contract] Using an async on_after_rendering hook
 
-#### Scenario: Async on_after_rendering during route navigation
-- **WHEN** an async `on_after_rendering` hook is deferred via `start_defer_after_rendering()`
-- **THEN** the hook SHALL be scheduled via the host port's `schedule_macro_task()` mechanism, which wraps it as `lambda: aio_run(async_hook())` — `aio_run()` internally calls `asyncio.ensure_future()` (browser) or `loop.create_task()` (server)
-- **AND** the `schedule_macro_task()` + `aio_run()` pair ensures the hook runs asynchronously within the event loop after the current synchronous execution finishes
+- **WHEN** a component defines an `async def` `on_after_rendering` hook
+- **THEN** the hook SHALL be awaited after rendering completes
+- **AND** the DOM result SHALL be identical to a synchronous hook
 
-### Requirement: Context shall accept async lifecycle hooks
+#### Scenario: [Contract] Async on_after_rendering during route navigation
 
-`Context.on_before_rendering()`, `Context.on_after_rendering()`, and `Context.on_before_destroy()` SHALL accept both `Callable[[], Any]` and `Callable[[], Coroutine[Any, Any, Any]]` as arguments. The standalone decorator functions `@on_before_rendering`, `@on_after_rendering`, and `@on_before_destroy` SHALL also accept async callables.
+- **WHEN** an async `on_after_rendering` hook is deferred during route navigation rendering
+- **THEN** the hook SHALL be scheduled as a macro task that runs its coroutine on the event loop
+- **AND** the hook SHALL run after the current synchronous execution finishes
 
-#### Scenario: Registering an async on_before_rendering hook via context method
-- **WHEN** a developer calls `context.on_before_rendering(async_hook)` inside a component setup function
+### Requirement: Context shall accept async lifecycle hooks [REQ-ASYNCR-005]
+
+- **Boundary**: `contract`
+
+The context registration methods and standalone decorators for `on_before_rendering`, `on_after_rendering`, and `on_before_destroy` SHALL accept both sync and async callables. An async callable SHALL be stored as the hook so the render pipeline detects it and awaits it at the hook point.
+
+#### Scenario: [Contract] Registering an async on_before_rendering hook via context method
+
+- **WHEN** a developer registers an async hook through the context `on_before_rendering` method inside a component setup
 - **THEN** the async callable SHALL be stored as the hook
-- **AND** `Component._render()` SHALL detect it via `iscoroutinefunction()` and `await` it
+- **AND** the render pipeline SHALL detect it as async and await it during rendering
 
-#### Scenario: Registering an async on_after_rendering hook via decorator
-- **WHEN** a developer uses `@on_after_rendering async def hook(): ...` inside a function-style component
+#### Scenario: [Contract] Registering an async on_after_rendering hook via decorator
+
+- **WHEN** a developer decorates an `async def` function with `on_after_rendering` inside a function-style component
 - **THEN** the async callable SHALL be registered as the hook
-- **AND** `Component._render()` SHALL `await` it during rendering
+- **AND** the render pipeline SHALL await it during rendering
 
-### Requirement: ComponentProperty shall accept async lifecycle hooks in its type definition
+### Requirement: ComponentProperty shall accept async lifecycle hooks in its type definition [REQ-ASYNCR-006]
 
-The `ComponentProperty` TypedDict SHALL type `on_before_rendering`, `on_after_rendering`, and `on_before_destroy` as `Callable[[], Any] | Callable[[], Coroutine[Any, Any, Any]]` to reflect that both sync and async callables are valid.
+- **Boundary**: `contract`
 
-#### Scenario: Type checking a ComponentProperty with async hooks
+`ComponentProperty` SHALL type `on_before_rendering`, `on_after_rendering`, and `on_before_destroy` as `Callable[[], Any] | Callable[[], Coroutine[Any, Any, Any]]`, so async hooks are valid wherever sync hooks already type-check.
+
+#### Scenario: [Contract] Type checking a ComponentProperty with async hooks
+
 - **WHEN** a developer passes an async callable as `on_before_rendering` in a `ComponentProperty`
 - **THEN** a type checker SHALL accept it without error
 
-### Requirement: generate_html() shall be async
+### Requirement: generate_html() shall be async [REQ-ASYNCR-007]
 
-`generate_html()` SHALL be an `async def` function returning `str`. Callers SHALL `await` it. This applies to both SSG (`_generate.py`) and dev server (`_server.py`) contexts.
+- **Boundary**: `contract`
 
-#### Scenario: Calling generate_html() during SSG
-- **WHEN** `generate_static_site()` calls `await generate_html(app, ...)`
-- **THEN** the HTML SHALL be generated correctly
-- **AND** the output SHALL match the previous synchronous output
+`generate_html()` SHALL be an async function returning the rendered HTML string, and every caller SHALL await it in both SSG and dev-server serving. Awaiting it SHALL produce the same HTML as equivalent synchronous generation for the same tree.
 
-#### Scenario: Calling generate_html() in the dev server
-- **WHEN** the Starlette ASGI handler calls `await generate_html(app, ...)`
-- **THEN** the HTML SHALL be generated correctly
-- **AND** the response SHALL be returned to the client
+#### Scenario: [Contract] Calling generate_html() during SSG
 
-### Requirement: generate_static_site() shall be async
+- **WHEN** SSG requests a page through the serving app
+- **THEN** the HTML SHALL be generated through the awaited async pipeline
+- **AND** the output SHALL match the expected page HTML for the same tree
 
-`generate_static_site()` SHALL be an `async def` function. The CLI entry point SHALL use `asyncio.run()` to call it. Internal calls to `generate_html()` SHALL be awaited.
+#### Scenario: [Contract] Calling generate_html() in the dev server
 
-#### Scenario: Running SSG from CLI
+- **WHEN** the dev server ASGI handler serves a page
+- **THEN** the handler SHALL await HTML generation
+- **AND** the response returned to the client SHALL contain the generated HTML
+
+### Requirement: generate_static_site() shall be async [REQ-ASYNCR-008]
+
+- **Boundary**: `contract`
+
+`generate_static_site()` SHALL be an async function. The CLI entry point SHALL drive it through `asyncio.run()`, and every internal page request SHALL be awaited so all route HTML completes before the command returns.
+
+#### Scenario: [Contract] Running SSG from CLI
+
 - **WHEN** `python -m webcompy generate` is executed
-- **THEN** `asyncio.run(generate_static_site(...))` SHALL be called
-- **AND** all route HTML SHALL be generated correctly
+- **THEN** the CLI SHALL run async static generation through `asyncio.run()`
+- **AND** all route HTML files SHALL be generated before the command exits
 
-### Requirement: app.run() shall schedule the async render
+### Requirement: app.run() shall schedule the async render [REQ-ASYNCR-009]
 
-In the browser (PyScript) environment, `app.run()` SHALL schedule the async render via `resolve_async(ctx._root._render())`. This SHALL NOT block the event loop. The loading indicator removal and profile recording SHALL happen within the async render pipeline.
+- **Boundary**: `end-user`
 
-#### Scenario: Running an app in the browser
-- **WHEN** `app.run()` is called in a PyScript environment
-- **THEN** `resolve_async(ctx._root._render())` SHALL be called
-- **AND** the application SHALL render and mount into the DOM correctly
+In a Direct Pyodide browser-main environment, `app.run()` SHALL schedule the root async render on the event loop without blocking startup; loading-indicator removal and phase recording SHALL occur inside that pipeline. Outside browser-main it SHALL raise `WebComPyException`.
 
-#### Scenario: Calling run() in a non-browser environment
-- **WHEN** `app.run()` is called in a non-PyScript environment
-- **THEN** a `WebComPyException` SHALL be raised (unchanged behavior)
+#### Scenario: [EndUser] Running an app in browser-main
 
-### Requirement: Dynamic element refresh shall be async with a sync signal wrapper in _render() only
+- **WHEN** `app.run()` is called in a Direct Pyodide browser-main environment
+- **THEN** the root async render SHALL be scheduled without blocking the event loop
+- **AND** the application SHALL render and mount into the DOM
 
-`RepeatElement._refresh()`, `SwitchElement._refresh()`, and `MarkdownForElement._refresh()` SHALL be `async def` methods.
+#### Scenario: [EndUser] Calling run() outside browser-main
 
-Signal callback registration SHALL use a sync wrapper method (`_refresh_sync`) ONLY when registered from `_render()`. When registered from `_on_set_parent()` (which runs during element construction, before `_render()`), the raw async `_refresh` SHALL be used instead. This is because:
+- **WHEN** `app.run()` is called outside a browser-main environment
+- **THEN** a `WebComPyException` SHALL be raised
 
-- `_render()` registers the callback in an async context (`async def _render()`), so the callback registration is intentional and the sync wrapper keeps DOM updates synchronous wherever blocking is possible.
-- `_on_set_parent()` runs during component construction (synchronous context). Using the sync wrapper (`_refresh_sync`) with `loop.run_until_complete()` in PyScript interferes with the synchronous signal propagation context — specifically, it can prevent dependent synchronous callbacks (e.g., `Computed` → text element `_update_text`) from executing before the signal setter returns.
+### Requirement: Dynamic element refresh shall be async with a synchronous signal wrapper on the initial render path [REQ-ASYNCR-010]
 
-The fire-and-forget path for `_on_set_parent()` is safe because:
-1. Signal propagation is synchronous: `producer_notify_consumers()` iterates consumers in insertion order
-2. Synchronous callbacks (e.g., `Computed` re-evaluation → `_update_text`) complete before async callbacks are dispatched
-3. The `_refresh` async callback is dispatched via `_resolve_async_callback()` → under `IS_EMSCRIPTEN` (browser PyScript and server-side Emscripten/Pyodide), `aio_run()`; on CPython server/test, `nest_asyncio2` + `run_until_complete()`
+- **Boundary**: `contract`
 
-The sync wrapper SHALL delegate to the shared `_run_refresh_sync(refresh, *args)` helper in `webcompy/elements/types/_dynamic.py` (see the `elements` spec). `_run_refresh_sync` SHALL dispatch the refresh as follows:
+Dynamic refresh SHALL be an async coroutine awaited on initial render. Construction registration SHALL use the async refresh; render registration SHALL use a sync wrapper unless async setup is pending.
 
-- **No running event loop** (all environments): `asyncio.run(refresh(*args))`
-- **Running event loop on Emscripten/Pyodide (`IS_EMSCRIPTEN` is `True`)**: the refresh coroutine SHALL be scheduled on the event loop via `aio_run`, wrapped in a safe coroutine that logs refresh exceptions with a formatted traceback (via `_log_error`). `_run_refresh_sync` SHALL NOT call `loop.run_until_complete` here — Pyodide's webloop raises `RuntimeError: Cannot stack switch` from synchronous entrypoints regardless of whether `pyscript` is present, so blocking would abort or partially execute the refresh
-- **Running event loop on CPython (`IS_EMSCRIPTEN` is `False`)**: `nest_asyncio2.apply(loop)` SHALL be applied conditionally (once per loop), then `loop.run_until_complete(refresh(*args))`
+| Loop context | Completion |
+| :--- | :--- |
+| No running loop | Completes before the call returns |
+| Running loop, CPython | Completes before the setter returns |
+| Running loop, Direct Pyodide | Scheduled with logged failures; caller never blocks |
 
-In Pyodide/Emscripten runtimes (`IS_EMSCRIPTEN` is `True`), `nest_asyncio2` SHALL NOT be imported or applied. In CPython (server/test), `nest_asyncio2.apply()` SHALL be used conditionally to allow nested `run_until_complete()` calls.
+#### Scenario: [Contract] RepeatElement refresh triggered by signal update
 
-`RepeatElement._render()` and `SwitchElement._render()` SHALL continue to call `await self._refresh()` for the initial render path (where the caller is already in an async context).
+- **WHEN** the sequence signal of a repeat element changes and its refresh is triggered through the synchronous wrapper
+- **THEN** in CPython server/test the refreshed children SHALL be in the DOM before the signal setter returns
+- **AND** in Direct Pyodide the refresh SHALL be scheduled on the event loop instead of blocking, with failures logged and no stack-switch error raised
+- **AND** child rendering and DOM updates SHALL complete fully in both environments
 
-#### Scenario: RepeatElement refresh triggered by signal update
-- **WHEN** a `ReactiveList` value changes and `RepeatElement._refresh()` is triggered via the sync wrapper (`_refresh_sync`)
-- **THEN** `_dispatch()` SHALL detect `_is_async = False` (because the wrapper is a sync method) and call it directly
-- **AND** `_refresh_sync` SHALL delegate to `_run_refresh_sync(self._refresh, *args)`
-- **AND** when `IS_EMSCRIPTEN` is `False` (CPython), `_run_refresh_sync` SHALL execute `self._refresh()` to completion via `loop.run_until_complete()` before returning
-- **AND** when `IS_EMSCRIPTEN` is `True` (Pyodide/Emscripten browser or server), `_run_refresh_sync` SHALL schedule the refresh on the event loop via `aio_run` (drained by the active `AsyncSchedulerPort` during server SSR) instead of blocking, so the refresh completes fully without raising "Cannot stack switch"
-- **AND** in non-Emscripten environments, child rendering and DOM updates SHALL complete before the signal setter returns
+#### Scenario: [Contract] SwitchElement refresh triggered by signal update via construction-time registration
 
-#### Scenario: SwitchElement refresh triggered by signal update (via `_on_set_parent`)
-- **WHEN** a `Signal` value changes and `SwitchElement._refresh()` is registered via `_refresh` (async) in `_on_set_parent()`
-- **THEN** `_dispatch()` SHALL detect `_is_async = True` and delegate to `_resolve_async_callback()`
-- **AND** when `IS_EMSCRIPTEN` is `True`, `_resolve_async_callback` SHALL dispatch `_refresh` via `aio_run()`
-- **AND** when `IS_EMSCRIPTEN` is `False` (CPython server/test), `_resolve_async_callback` SHALL execute `_refresh` synchronously via `nest_asyncio2` + `run_until_complete()`
-- **AND** deferred `on_after_rendering` callbacks SHALL be scheduled correctly regardless of environment
-- **AND** synchronous dependent callbacks (e.g., `Computed` re-evaluation, text element updates) SHALL complete before the async refresh is dispatched, ensuring DOM consistency
+- **WHEN** a branch condition signal changes and the switch refresh was registered at construction time
+- **THEN** the async refresh SHALL be dispatched through the async callback path
+- **AND** synchronous dependent callbacks SHALL complete before the async refresh is dispatched
+- **AND** deferred `on_after_rendering` callbacks SHALL be scheduled in both environments
 
-#### Scenario: Dynamic element callback registration differs by code path
-- **WHEN** `SwitchElement._on_set_parent()` registers a signal callback
-- **THEN** it SHALL register `self._refresh` (async), not `_refresh_sync`, because `_on_set_parent()` runs synchronously during construction and using `_refresh_sync` would cause `loop.run_until_complete()` to interfere with Pyodide's synchronous signal propagation context
-- **AND** this SHALL hold for both `isinstance(self._cases, SignalBase)` and the per-condition registration paths
-- **WHEN** `SwitchElement._render()` registers a signal callback
-- **THEN** it SHALL register `self._refresh_sync` (sync wrapper), because `_render()` is itself async and the sync wrapper keeps DOM updates synchronous wherever blocking is possible (CPython environments)
-- **AND** both paths SHALL set `_signal_activated = True` before registering, preventing double registration regardless of which path executes first
-- **AND** since `_on_set_parent()` runs during element construction (before `_render()`), `_render()` normally finds `_signal_activated` already True and skips registration — the `_render()` registration path exists mainly for dynamic elements where `_on_set_parent()` may not have run
+#### Scenario: [Contract] Dynamic element callback registration differs by code path
 
-### Requirement: `_dispatch()` shall execute callbacks inline with an async flag
+- **WHEN** a switch element registers its signal callback during construction
+- **THEN** it SHALL register the async refresh, not the synchronous wrapper, for both whole-signal and per-condition registrations
+- **AND** synchronous dependent callbacks SHALL complete before the async refresh runs
+- **WHEN** the switch element registers during initial render with no async setup pending in its subtree
+- **THEN** it SHALL register the synchronous wrapper
+- **AND** both paths SHALL mark the element registered before subscribing, so registration never happens twice
 
-`CallbackConsumerNode._dispatch()` (renamed from `_on_marked_dirty`) SHALL use a `_is_async: bool` flag set in `__init__` via `iscoroutinefunction(self._callback)` to determine execution mode:
+### Requirement: Signal callback dispatch shall run sync callbacks inline and async callbacks through the async path [REQ-ASYNCR-011]
 
-- **`_is_async = False`** (sync callbacks e.g. `_update_text`, attribute updaters): SHALL call `self._callback(self._producer._value)` directly and synchronously
-- **`_is_async = True`** (async callbacks e.g. `_refresh`, `_reconcile_children`): SHALL delegate to `_resolve_async_callback()` from `webcompy.aio._aio`
+- **Boundary**: `contract`
 
-The signal layer (`packages/webcompy/src/webcompy/signal/_base.py`) SHALL NOT import `ENVIRONMENT`. All environment-specific behavior SHALL be encapsulated in `_resolve_async_callback()` within `packages/webcompy/src/webcompy/aio/_aio.py`.
+Signal callback dispatch SHALL classify each registered callback once by whether it is a coroutine function. Sync callbacks SHALL run inline during propagation so DOM effects land before the setter returns. Async callbacks SHALL go to the environment-aware async dispatcher. Registration SHALL use the signal subscription directly.
 
-The `_make_signal_callback()` wrapper SHALL be removed. Callback registration SHALL use `signal.on_after_updating(callback)` directly without wrapping.
+#### Scenario: [Contract] Sync callback executes inline during signal propagation
 
-#### Scenario: Sync callback executes inline during signal propagation
-- **WHEN** a signal changes and a sync callback (e.g., `_update_text`) is registered via `on_after_updating`
-- **THEN** `_dispatch()` SHALL detect `_is_async = False` and call `self._callback(self._producer._value)` directly
-- **AND** the DOM SHALL be updated before the signal setter returns
+- **WHEN** a signal changes and a sync text-update callback is registered on it
+- **THEN** the callback SHALL run inline during propagation
+- **AND** the DOM SHALL hold the new value before the signal setter returns
 
-#### Scenario: Async callback delegated to `_resolve_async_callback`
-- **WHEN** a signal changes and an async callback (e.g., a user-defined async hook) is registered
-- **THEN** `_dispatch()` SHALL detect `_is_async = True` and call `_resolve_async_callback(self._callback, self._producer._value)`
-- **AND** in browser, `_resolve_async_callback` SHALL dispatch via `aio_run()` (fire-and-forget, intended for user-level async callbacks that do not need synchronous DOM updates)
-- **AND** in server/test, `_resolve_async_callback` SHALL execute the coroutine to completion synchronously via `nest-asyncio2`
-- **AND** for dynamic element refresh (`RepeatElement`, `SwitchElement`), the signal callback SHALL be the sync wrapper (`_refresh_sync`) when registered from `_render()`, or the async `_refresh` when registered from `_on_set_parent()`. The `_render()` path uses the sync wrapper for sync DOM updates; the `_on_set_parent()` path uses the async callback because: (a) it runs during synchronous construction, and (b) synchronous dependent callbacks (computed → text element) complete before the async callback is dispatched.
+#### Scenario: [Contract] Async callback delegated to the async dispatcher
 
-#### Scenario: Cascading signal changes during callback execution
-- **WHEN** a callback modifies a signal value during its execution (cascading change)
-- **THEN** `producer_notify_consumers()` SHALL propagate normally through the signal graph
-- **AND** new `_dispatch()` invocations SHALL execute inline during the same signal propagation wave
-- **AND** this SHALL work correctly for both sync and async callbacks
+- **WHEN** a signal changes and an async user callback is registered on it
+- **THEN** dispatch SHALL delegate the callback to the environment-aware async dispatcher
+- **AND** in browser-main the callback MAY complete after the setter returns, while in CPython server/test it SHALL complete before the setter returns
+- **AND** dynamic element refresh callbacks SHALL follow the registration paths of REQ-ASYNCR-010
 
-### Requirement: AppDocumentRoot._render() shall guard hydration behind the _hydrate flag
+#### Scenario: [Contract] Cascading signal changes during callback execution
 
-`AppDocumentRoot._render()` SHALL call `child._hydrate_node()` ONLY when the app is in hydration mode (`self._app._hydrate` is `True`) and has not yet hydrated (`not self.__hydrated`). The `_hydrate_node()` calls SHALL remain inside the `if self._app and self._app._hydrate and not self.__hydrated:` guard block.
+- **WHEN** a callback modifies a signal value during its execution
+- **THEN** propagation SHALL continue through the signal graph in the same wave
+- **AND** each new callback dispatch SHALL execute during that wave for both sync and async callbacks
 
-Calling `_hydrate_node()` unconditionally (outside the guard) causes duplicate DOM nodes in non-hydrate (production) mode because `_hydrate_node()` creates `_node_cache` entries that register signal callbacks but are never attached to the DOM.
+### Requirement: Document root shall guard hydration adoption behind the hydration flag [REQ-ASYNCR-012]
 
-#### Scenario: Production mode rendering (non-hydrate)
-- **WHEN** `AppDocumentRoot._render()` runs in production mode (`self._app._hydrate` is `False`)
-- **THEN** `_hydrate_node()` SHALL NOT be called on any child
-- **AND** children SHALL render via `child._render()` only
+- **Boundary**: `contract`
 
-#### Scenario: Hydration mode rendering
-- **WHEN** `AppDocumentRoot._render()` runs in hydration mode (`self._app._hydrate` is `True`) and has not hydrated yet
-- **THEN** `child._hydrate_node()` SHALL be called for each child before `child._render()`
-- **AND** `self.__hydrated` SHALL be set to `True`
+The document root SHALL run hydration adoption only in hydration mode and only on its first render; outside that guard adoption SHALL NOT run. Adoption SHALL precede child rendering, and the root SHALL record itself hydrated before adopting so adoption runs exactly once.
 
-### MODIFIED: Non-pyscript rendering uses the await chain only
-In non-pyscript environments, the entire server-side rendering SHALL proceed through the `await` chain. Fire-and-forget `asyncio.ensure_future()` calls SHALL NOT be used for the initial render because the event loop is single-shot and exits as soon as `await generate_html(...)` returns. Any child whose render is scheduled as a fire-and-forget task SHALL NOT complete before `RenderContext.dispose()` runs in non-pyscript environments.
+#### Scenario: [Contract] Production mode rendering (non-hydrate)
 
-The single render path in non-pyscript environments SHALL be the synchronous `for child in self._children: await child._render()` chain in `AppDocumentRoot._render()`. This is achieved by `WebComPyApp.__init__` forcing `self._hydrate = False` in non-pyscript environments, which makes the existing `if self._app and self._app._hydrate and not self.__hydrated:` guard evaluate `False` and skip the `_hydrate_node()` recursion (whose `asyncio.ensure_future(child._render())` calls would otherwise leak past `ctx.dispose()`).
+- **WHEN** the document root renders with hydration disabled
+- **THEN** no child SHALL be adopted
+- **AND** children SHALL render through the render path only, with no duplicate DOM nodes created
 
-#### Scenario: No fire-and-forget render in SSR/SSG
-- **WHEN** the framework runs in a non-`pyscript` environment and `AppDocumentRoot._render()` executes
-- **THEN** `asyncio.ensure_future(child._render())` SHALL NOT be called for any child
-- **AND** the await chain SHALL complete all child renders before returning
+#### Scenario: [Contract] Hydration mode rendering
 
-### Requirement: _get_node() shall use strict is-None check for node cache
+- **WHEN** the document root renders in hydration mode for the first time
+- **THEN** each child SHALL be adopted before the child renders
+- **AND** the root SHALL be marked hydrated so later renders SHALL NOT adopt again
 
-`ElementAbstract._get_node()` SHALL use `if self._node_cache is None:` (strict identity check) rather than `if not self._node_cache:` (truthiness check) to determine whether to initialize a new DOM node. This prevents stale PyScript PyProxy objects (which may evaluate as falsy even when alive) from triggering unnecessary `_init_node()` calls that create detached ghost DOM elements.
+### Requirement: Server rendering shall use the awaited chain only [REQ-ASYNCR-013]
 
-When a stale proxy triggers `_init_node()`, a new DOM element is created but never attached to the parent. The original element remains in the DOM without a Python reference, making it impossible to remove via `_remove_element()`.
+- **Boundary**: `contract`
 
-#### Scenario: PyScript proxy returns falsy for a valid DOM element
-- **WHEN** `_get_node()` is called and `_node_cache` is a PyProxy wrapping a valid DOM element that evaluates as falsy in a boolean context
-- **THEN** `if self._node_cache is None:` SHALL be False (the proxy is not None)
-- **AND** the cached node SHALL be returned without calling `_init_node()`
-- **AND** the DOM element SHALL NOT be replaced with a detached ghost element
+On the server, the whole initial render SHALL complete through the awaited sibling chain before HTML generation returns; fire-and-forget child renders SHALL NOT be used for the initial pass. Hydration SHALL stay disabled without a live client, so no scheduled initial render outlives render-context disposal.
 
-### Requirement: _reposition_node() shall use is-None guards for node cache and parent
+#### Scenario: [Contract] No fire-and-forget render in SSR/SSG
 
-`_reposition_node()` SHALL guard its node-cache access with a strict is-None check (`if node is None: return`) before reading `node.parentNode`, and SHALL guard the resolved parent with `if parent is None or not parent:` (strict is-None check followed by truthiness) before re-inserting the node. This mirrors the `_get_node()` strict is-None contract: stale PyScript PyProxy objects can evaluate as falsy even when wrapping valid DOM nodes, so a bare truthiness check on the parent would skip a necessary re-insertion.
+- **WHEN** server rendering runs in SSR or SSG
+- **THEN** every child render SHALL complete through the awaited chain before HTML generation returns
+- **AND** no initial-render task SHALL remain pending when the render context is disposed
 
-#### Scenario: PyProxy parent evaluates falsy
+### Requirement: Cached DOM node reuse shall test absence by identity, not truthiness [REQ-ASYNCR-014]
 
-- **WHEN** `_reposition_node()` resolves a parent PyProxy that wraps a valid DOM node but evaluates as falsy in a boolean context
-- **THEN** the strict is-None guard SHALL accept the parent and SHALL insert the node at the target index
+- **Boundary**: `contract`
 
-### Requirement: Reconcile shall remove replaced children's DOM nodes when removal fails
+Cached DOM node reuse SHALL test absence by identity: a present node SHALL be reused even when its Direct Pyodide wrapper evaluates falsy, and a new node SHALL be created only when no node is cached. Reuse SHALL NOT create a detached duplicate element.
 
-`RepeatElement._reconcile_children()` SHALL, before calling `_remove_element()` on a removed key's child, collect the DOM nodes owned by that child (recursively via each element's `_node_cache`), and after `_remove_element()` returns SHALL remove any of those nodes that remain attached to the DOM (`parentNode` is not `null`). This provides a fallback when `_remove_element()` fails to remove a DOM node (e.g., due to a stale `_node_cache` proxy) while guaranteeing that following siblings of the container are never touched, since only nodes owned by removed children are removed.
+#### Scenario: [Contract] Wrapper evaluates falsy for a valid DOM element
 
-#### Scenario: Orphaned LI remains after reconcile
-- **WHEN** `_reconcile_children()` removes a key but `_remove_element()` fails to remove the corresponding `<li>` from the parent `<ul>`
-- **THEN** the ownership-based fallback SHALL remove the orphaned `<li>` from the `<ul>`
-- **AND** the DOM SHALL match the expected state after reconcile completes
+- **WHEN** DOM node lookup runs and the cached wrapper around a valid DOM element evaluates falsy in a boolean context
+- **THEN** the lookup SHALL return the cached node without creating a new element
+- **AND** the attached DOM element SHALL NOT be replaced by a detached duplicate
+
+### Requirement: DOM node repositioning shall guard cached node by identity and require a truthy parent [REQ-ASYNCR-015]
+
+- **Boundary**: `contract`
+
+Node repositioning SHALL skip when the cached node is absent by identity. After the null-parent fallback, a null or falsy parent SHALL make repositioning a no-op with no error; a truthy present parent SHALL receive the node at the target index.
+
+#### Scenario: [Contract] Falsy parent makes repositioning a no-op
+
+- **WHEN** repositioning resolves a parent wrapper that wraps a valid DOM node but evaluates as falsy in a boolean context
+- **THEN** the node SHALL NOT be moved and no error SHALL be raised
+
+#### Scenario: [Contract] Truthy parent receives the node at the target index
+
+- **WHEN** repositioning resolves a truthy present parent
+- **THEN** the node SHALL be inserted at the target index
+
+### Requirement: Reconcile removes replaced children DOM nodes when primary removal fails [REQ-ASYNCR-016]
+
+- **Boundary**: `end-user`
+
+When list reconciliation removes a key, it SHALL remove every DOM node owned by the removed child even if primary removal left a node attached. Only nodes owned by removed children SHALL be removed; following siblings of the container SHALL NOT be touched.
+
+#### Scenario: [EndUser] Orphaned list item remains after reconcile
+
+- **WHEN** reconciliation removes a key but primary removal fails to remove the corresponding list item from its parent list element
+- **THEN** the ownership-based fallback SHALL remove the orphaned list item
+- **AND** the DOM SHALL match the expected state after reconciliation completes
 - **AND** following siblings of the container SHALL remain in place
 
-`_HtmlElement.render_html()` SHALL be an `async def` method that awaits `self._render()`. This propagates the async pipeline to the SSG layer.
+### Requirement: Async signal callbacks shall execute with environment-dependent semantics [REQ-ASYNCR-018]
 
-#### Scenario: Generating HTML for SSG
-- **WHEN** `_HtmlElement.render_html()` is called during `generate_html()`
-- **THEN** `await self._render()` SHALL be called
-- **AND** the rendered HTML string SHALL be returned
+- **Boundary**: `contract`
 
-### Requirement: Tests shall use pytest-asyncio for async test execution
+Async signal callbacks SHALL complete by environment per the table. The synchronous refresh wrapper SHALL count as a sync callback in every environment.
 
-The WebComPy test suite SHALL use `pytest-asyncio` for testing async rendering methods. Test functions that invoke async code SHALL be declared as `async def` and use `await` instead of `asyncio.run()`. All `async def` test functions SHALL be marked with an explicit `@pytest.mark.asyncio` decorator. `asyncio_mode` SHALL NOT be set in `pyproject.toml` (defaults to strict mode, requiring explicit markers).
+| Runtime | Completion |
+| :--- | :--- |
+| browser-main | Scheduled; MAY finish after return |
+| CPython server/test | Completes before the setter returns |
+| Server-side Pyodide SSR | Scheduler-drained before output |
 
-Test utility functions (e.g., `TestRenderer.render()`, `render_app_html_sync()`) that provide a synchronous interface for test code SHALL use a `run_sync()` helper instead of `asyncio.run()`. The `run_sync()` helper SHALL detect whether it is already inside a running event loop and, if so, use `asyncio.get_event_loop().run_until_complete()` or an equivalent mechanism instead of `asyncio.run()`.
+#### Scenario: [Contract] Async user hook triggered by a signal in browser-main
 
-#### Scenario: Testing an element's _render() method
-- **WHEN** a test calls `await element._render()` inside an `async def` test function
-- **THEN** `pytest-asyncio` SHALL execute the coroutine correctly
-- **AND** the test SHALL not raise `RuntimeError: asyncio.run() cannot be called from a running event loop`
+- **WHEN** a developer registers an async `on_after_updating` hook on a signal and the signal changes in browser-main
+- **THEN** the hook SHALL be scheduled without blocking the signal setter
+- **AND** the hook MAY complete after the setter has returned
+- **AND** synchronous dependent callbacks SHALL complete before the setter returns
 
-#### Scenario: Using TestRenderer in async tests
-- **WHEN** a test calls `TestRenderer.render(component)` inside an `async def` test function
-- **THEN** the test utility SHALL transparently execute the component's async `_render()`
-- **AND** the test SHALL receive a `TestRendererResult` synchronously
-- **AND** the utility SHALL work correctly regardless of whether pytest-asyncio's event loop is active
+#### Scenario: [Contract] Async user hook triggered by a signal during SSG
 
-#### Scenario: Running the full test suite
-- **WHEN** `uv run python -m pytest tests/` is executed
-- **THEN** all unit tests SHALL pass without `asyncio.run()` related errors
-- **AND** the test execution time SHALL not increase significantly compared to the sync pipeline
+- **WHEN** the same hook is triggered during HTML generation on CPython
+- **THEN** the hook SHALL execute to completion before the signal setter returns
+- **AND** the resulting HTML SHALL reflect its DOM mutations deterministically
 
-### Requirement: Async signal callbacks shall execute with environment-dependent semantics
+#### Scenario: [Contract] Async callback or dynamic refresh during server-side Pyodide SSR drains via scheduler
 
-When a signal update triggers a callback registered via `on_after_updating` whose callable is an `async def` (i.e. `CallbackConsumerNode._is_async` is `True`), `_dispatch()` SHALL delegate execution to `_resolve_async_callback()` in `packages/webcompy/src/webcompy/aio/_aio.py`. The execution semantics of `_resolve_async_callback()` SHALL branch on `IS_EMSCRIPTEN`:
+- **WHEN** a signal update triggers an async callback or dynamic refresh during SSR on a server-side Pyodide runtime
+- **THEN** the work SHALL be scheduled through the server async scheduler without blocking a nested event loop
+- **AND** the pending-task drain SHALL finish before transfer-data collection and HTML serialization complete
 
-- **Browser or Emscripten/Pyodide (`IS_EMSCRIPTEN` is `True`)**: async callbacks SHALL be scheduled via `aio_run()`. In the browser (`ENVIRONMENT == "pyscript"`), they run via `asyncio.ensure_future()` prioritizing UI responsiveness without blocking the signal setter. During server-side Emscripten SSR (`ENVIRONMENT == "other"` inside a `ServerRenderContext`), `aio_run()` routes through `ServerAsyncSchedulerPort.schedule()`, and the SSR pipeline awaits `scheduler.await_pending()` before `collect_transfer_data(root)` and HTML serialization so all scheduled updates still complete before the response is finalized.
-- **CPython Server / test (`IS_EMSCRIPTEN` is `False`)**: async callbacks SHALL be executed to completion synchronously via `nest_asyncio2` + `loop.run_until_complete()` before the signal setter returns so SSG/SSR and tests remain deterministic without awaiting.
+#### Scenario: [Contract] Synchronous refresh wrapper is treated as a sync callback
 
-This divergence is a deliberate design decision, not a bug. Dependent changes (e.g. SSG/SSR via `feat-ssg-via-ssr`, data transfer via `feat-hydration-data-transfer`, `Suspense` via `feat-suspense-component`) SHALL rely on this written contract rather than an emergent behavior.
+- **WHEN** a signal updates and the registered callback is the synchronous refresh wrapper
+- **THEN** dispatch SHALL call the wrapper directly in every environment
+- **AND** in CPython the DOM update SHALL complete before the setter returns
+- **AND** in Direct Pyodide the refresh SHALL be scheduled on the event loop instead of blocking, avoiding stack-switch errors
 
-`_refresh_sync` (the sync wrapper used by `RepeatElement` / `SwitchElement` when registered from `_render()`) is NOT an async callback from `_dispatch()`'s viewpoint — `iscoroutinefunction(_refresh_sync)` is `False`, so `_dispatch()` calls it directly and synchronously regardless of environment. The environment-dependent path above applies only to genuinely async callbacks (user-defined async hooks, and the raw `async _refresh` registered from `_on_set_parent()`). The completion semantics of `_refresh_sync` itself SHALL follow `_run_refresh_sync` (see the `elements` spec): synchronous completion when `IS_EMSCRIPTEN` is `False`, event-loop scheduling via `aio_run` when `IS_EMSCRIPTEN` is `True`.
+#### Scenario: [Contract] Event loop shuts down after nested async callback execution on Python 3.14+
 
-#### Scenario: Async user hook triggered by a signal in the browser
-- **WHEN** a developer registers `@on_after_updating async def hook(v): ...` on a signal, and the signal's value changes in the browser
-- **THEN** `_dispatch()` SHALL detect `_is_async = True` and call `_resolve_async_callback(self._callback, self._producer._value)`
-- **AND** the browser SHALL dispatch the hook fire-and-forget via `aio_run()` → `asyncio.ensure_future()`
-- **AND** the hook MAY complete after the signal setter has returned
-- **AND** synchronous dependent callbacks (e.g. `Computed` re-evaluation → `_update_text`) SHALL still complete before the signal setter returns (because sync callbacks execute first during `producer_notify_consumers`)
+- **WHEN** `asyncio.run(...)` executes server rendering or signal updates that invoke nested async callbacks inside the active loop on CPython 3.14+
+- **THEN** the event loop SHALL shut down without raising a runtime error about a timeout used inside a task
 
-#### Scenario: Async user hook triggered by a signal during SSG
-- **WHEN** the same hook is triggered during `generate_html()` / `generate_static_site()` on CPython (`IS_EMSCRIPTEN == False`)
-- **THEN** the server SHALL execute the hook to completion synchronously via `nest_asyncio2` + `loop.run_until_complete()`
-- **AND** the hook SHALL complete before the signal setter returns
-- **AND** the resulting HTML SHALL reflect any DOM mutations the hook performed, deterministically
+### Requirement: Signal value collection shall occur after the scheduler drain [REQ-ASYNCR-019]
 
-#### Scenario: Async callback or dynamic refresh during server-side Emscripten SSR drains via scheduler
-- **WHEN** a signal update triggers `_resolve_async_callback` or `_run_refresh_sync` during SSR on a server-side Emscripten/Pyodide runtime (`IS_EMSCRIPTEN == True` and `ENVIRONMENT == "other"`)
-- **THEN** `_resolve_async_callback` and `_run_refresh_sync` SHALL schedule the coroutine via `aio_run()` onto `ServerAsyncSchedulerPort` without calling `nest_asyncio2` or `loop.run_until_complete()`
-- **AND** `await scheduler.await_pending()` SHALL drain those scheduled tasks before `collect_transfer_data(root)` and HTML serialization complete
+- **Boundary**: `contract`
 
-#### Scenario: `_refresh_sync` is treated as a sync callback regardless of environment
-- **WHEN** a signal updates and the registered callback is `_refresh_sync` (a sync `def`)
-- **THEN** `_dispatch()` SHALL detect `_is_async = False` and call `_refresh_sync(...)` directly
-- **AND** `_refresh_sync` SHALL delegate to `_run_refresh_sync`, which SHALL run `self._refresh(...)` to completion via `loop.run_until_complete()` when `IS_EMSCRIPTEN` is `False`
-- **AND** when `IS_EMSCRIPTEN` is `True`, `_run_refresh_sync` SHALL schedule `self._refresh(...)` on the event loop via `aio_run` instead of blocking, avoiding "Cannot stack switch" errors
-- **AND** the DOM update SHALL complete before the signal setter returns when `IS_EMSCRIPTEN` is `False`
+During SSR/SSG, transfer-data collection SHALL run only after the async scheduler drain completes and before render-context disposal, so signal values modified by drained async tasks are captured in their final state in the collected payload.
 
-#### Scenario: Event loop shuts down cleanly on Python 3.14+ after nested async callback execution
-- **WHEN** `asyncio.run(...)` executes server rendering or signal updates that invoke `_resolve_async_callback` or `_run_refresh_sync` inside the active loop on CPython 3.14+
-- **THEN** `asyncio.run()` SHALL complete `loop.shutdown_default_executor()` cleanly without raising `RuntimeError: Timeout should be used inside a task`
+#### Scenario: [Contract] Collection timing relative to scheduler drain
 
-### Requirement: Signal value collection shall occur after await_pending completes
+- **WHEN** the SSR pipeline generates a page
+- **THEN** the order SHALL be render, scheduler drain, transfer-data collection, then context disposal
+- **AND** signal values modified during the drain SHALL be reflected in the collected payload
 
-During SSR/SSG, `collect_transfer_data(root)` SHALL be called after `await scheduler.await_pending()` completes and before `ctx.dispose()`. This ensures that any Signal values modified by async-resolved tasks (e.g., `AsyncResult` callbacks that set Signal values) are captured in their final state.
+### Requirement: The browser async scheduler shall drain scheduled render tasks on await_pending [REQ-ASYNCR-020]
 
-#### Scenario: Collection timing relative to scheduler drain
-- **WHEN** the SSR pipeline runs `generate_html()` or the ASGI handler processes a request
-- **THEN** the call order SHALL be: `await ctx._root._render()` → `await scheduler.await_pending()` → `collect_transfer_data(root)` → `ctx.dispose()`
-- **AND** Signal values modified during `await_pending()` SHALL be reflected in the collected payload
+- **Boundary**: `contract`
 
+`BrowserAsyncSchedulerPort.await_pending(only_render=True)` SHALL await completion of unfinished render-marked tasks, including tasks scheduled during the drain, while plain tasks SHALL NOT block the call. Completed tasks SHALL NOT be awaited again, and task exceptions SHALL NOT propagate through the drain.
 
-### Requirement: The browser async scheduler shall drain scheduled render tasks on await_pending
+#### Scenario: [Contract] Scheduled hydration renders complete before the drain returns
 
-`BrowserAsyncSchedulerPort.await_pending(only_render=True)` SHALL await completion of the render tasks scheduled through the scheduler that have not yet completed, before returning. Render tasks SHALL be marked at scheduling time via `schedule(coro, render=True)`; the framework's hydration/render call sites (`DynamicElement._hydrate_node` child renders, Teleport's post-hydration render, ErrorBoundary `_do_reset`) SHALL mark their tasks. Tasks scheduled without the flag (generic `aio_run` work such as user fetches) SHALL NOT block the call. Completed tasks SHALL NOT be awaited again (the call SHALL be idempotent with respect to already-finished tasks). Exceptions raised by scheduled tasks SHALL NOT propagate through `await_pending()` (they surface via the scheduler's done-callback logging path as before). This mirrors the server scheduler's drain guarantee and gives the browser hydration pipeline a completion point.
-
-#### Scenario: Scheduled hydration renders complete before the drain returns
-- **WHEN** browser hydration schedules route-component render tasks with `render=True`
-- **AND** `AppDocumentRoot._render()` awaits `await_pending(only_render=True)`
-- **THEN** `await_pending()` SHALL NOT return until the scheduled render tasks have finished (or failed with logged errors)
+- **WHEN** browser hydration schedules route-component render tasks with render marking
+- **AND** the document root awaits a render-only drain
+- **THEN** the drain SHALL NOT return until the scheduled render tasks have finished or failed with logged errors
 - **AND** the routed content SHALL be present in the DOM afterwards
 
-#### Scenario: Non-render tasks do not block the drain
-- **WHEN** a long-running non-render task (e.g., a user fetch scheduled via `aio_run`) is pending
-- **AND** `await_pending(only_render=True)` is called
-- **THEN** the call SHALL return once the render-marked tasks complete, regardless of the non-render task's state
+#### Scenario: [Contract] Non-render tasks do not block the drain
 
-#### Scenario: await_pending with no pending tasks returns immediately
+- **WHEN** a long-running plain task is pending and a render-only drain is called
+- **THEN** the call SHALL return once the render-marked tasks complete, regardless of the plain task's state
+
+#### Scenario: [Contract] await_pending with no pending tasks returns immediately
+
 - **WHEN** `await_pending()` is called and no tasks are pending
 - **THEN** the call SHALL return without error
 
-### Requirement: AppDocumentRoot shall drain hydration tasks before removing the loading indicator
+### Requirement: Document root shall drain hydration tasks before removing the loading indicator [REQ-ASYNCR-021]
 
-In browser hydration mode, `AppDocumentRoot._render()` SHALL await the scheduler drain (`inject(ASYNC_SCHEDULER_PORT_KEY).await_pending(only_render=True)`) before removing the `#webcompy-loading` element. When the loading indicator is removed, the routed page content SHALL already be present in the DOM (adopted prerendered nodes included), so the reveal never shows a page with missing route content. The drain SHALL NOT wait for non-render tasks, so unrelated slow user work does not delay the reveal.
+- **Boundary**: `end-user`
 
-#### Scenario: Loading indicator removal happens after route content is present
+In browser hydration mode, the document root SHALL drain render-marked hydration tasks before removing the loading indicator, so routed page content is present at reveal. The drain SHALL NOT wait for plain tasks, and the server render path SHALL remain unchanged.
+
+#### Scenario: [EndUser] Loading indicator removal happens after route content is present
+
 - **WHEN** `app.run()` hydrates an SSR page whose route content is rendered by scheduled tasks
-- **THEN** the `#webcompy-loading` element SHALL be removed only after the scheduled renders complete
-- **AND** querying the routed content (e.g., the page component's root node) SHALL succeed at the moment of removal
+- **THEN** the loading indicator element SHALL be removed only after the scheduled renders complete
+- **AND** the routed content SHALL be queryable in the DOM at the moment of removal
 
-#### Scenario: Non-hydration render path is unaffected
-- **WHEN** the framework runs in a non-`pyscript` environment
-- **THEN** the server-side render contract SHALL remain unchanged (the await chain completes before `generate_html` returns)
+#### Scenario: [EndUser] Non-hydration render path is unaffected
 
-### Requirement: Hydration mismatch records shall be aggregated and exposed
+- **WHEN** the framework runs on the server without a live client
+- **THEN** the server-side render contract SHALL remain unchanged, with the awaited chain completing before HTML generation returns
 
-After the hydration pass and the drain complete, the app SHALL aggregate the mismatch records collected at the element level (see the elements capability). The hydration window SHALL be closed before the aggregated warning is emitted, so records and summary can never diverge: records produced by signal-triggered renders after the drain (e.g. during the loading fade, while the page is already interactive) SHALL NOT be appended after the summary was taken. If records exist, exactly ONE console warning SHALL be emitted through `webcompy.logging.warn` (which logs to `window.console.warn` rather than stdlib `logging`/stderr so PyScript does not render a `.py-error` DOM banner), summarizing the mismatch count by class (text, attribute, tag, node-count) and by owning component ID. If no records exist, no hydration-mismatch message SHALL be logged. `RenderContext` SHALL expose a `hydration_report` attribute containing the full records (class, expected value, actual value, owning component ID each) for tests and tooling; it SHALL be an empty collection when hydration produced no mismatches, and SHALL be unavailable/empty before hydration runs.
+### Requirement: Hydration mismatch records shall be aggregated and exposed [REQ-ASYNCR-022]
 
-#### Scenario: Matching hydration produces no warning
+- **Boundary**: `contract`
+
+After the hydration drain and window close, mismatch records SHALL be aggregated into exactly one console warning naming counts by kind (text, attribute, tag, node-count, raw HTML) and owning component. The render context SHALL expose `hydration_report` records with kind, expected, actual, and component id, empty when hydration produced no mismatches.
+
+#### Scenario: [Contract] Matching hydration produces no warning
+
 - **WHEN** browser hydration of an SSR page completes without mismatches
 - **THEN** no hydration-mismatch warning SHALL be logged
-- **AND** `RenderContext.hydration_report` SHALL be empty
+- **AND** `hydration_report` SHALL be empty
 
-#### Scenario: Mismatching hydration produces a single aggregated warning
+#### Scenario: [Contract] Mismatching hydration produces a single aggregated warning
+
 - **WHEN** browser hydration produces mismatches in several elements of one or more components
-- **THEN** a single console warning SHALL summarize the mismatch counts by class and component via browser `console.warn`
-- **AND** no `<div class="py-error">` stderr banner SHALL be injected into the visible DOM
-- **AND** `RenderContext.hydration_report` SHALL contain one record per mismatch with class, expected, actual, and component ID
+- **THEN** a single console warning SHALL summarize mismatch counts by kind and component
+- **AND** no error banner element SHALL be injected into the visible DOM
+- **AND** `hydration_report` SHALL contain one record per mismatch with kind, expected, actual, and component id
 
-#### Scenario: The summary is emitted only after the hydration window closes
+#### Scenario: [Contract] The summary is emitted only after the hydration window closes
+
 - **WHEN** the hydration drain has completed and the loading fade begins
 - **THEN** the aggregated warning SHALL be emitted only after the hydration window is closed
-- **AND** any `record_mismatch` call made after the window closes (e.g. by a signal-triggered render during the fade) SHALL be a no-op, so the reported records and the single warning can never diverge
+- **AND** any mismatch recorded after the window closes SHALL be a no-op, so records and the single warning SHALL NOT diverge
 
-#### Scenario: Report available before hydration is empty
-- **WHEN** `RenderContext.hydration_report` is read before the hydration pass has run (or on the server)
+#### Scenario: [Contract] Report available before hydration is empty
+
+- **WHEN** `hydration_report` is read before the hydration pass has run or on the server
 - **THEN** it SHALL be an empty collection
-
-## Future Work
-
-### SUSPENSE_RESOLVING_KEY Contract
-
-`SUSPENSE_RESOLVING_KEY: InjectKey[bool]` is provided with value `True` by `SuspenseElement._render()` (scoped to the Suspense subtree) and absent or `False` in all other contexts. When `SUSPENSE_RESOLVING_KEY` is `True`, `Component._render()` skips the `_pending_async_template` resolution block — Suspense is responsible for resolving it. When the key is absent, `Component._render()` awaits `_pending_async_template` directly (the normal case for components not wrapped in a Suspense boundary). Sibling `Suspense` elements render sequentially per the existing sibling-rendering rule.
-
-### Parallel Sibling Rendering
-
-### Parallel Sibling Rendering
-
-Sequential rendering of sibling children is correct and safe but does not exploit the async pipeline's potential for I/O-bound parallelism. A future enhancement may introduce `asyncio.gather()` for sibling rendering with the following prerequisites:
-
-1. **DOM ordering guarantees**: Even with concurrent execution, DOM node indices must be pre-assigned (`_node_idx`) and `insertBefore` calls must use deterministic positions.
-2. **Atomic cleanup**: When one sibling raises, all successfully rendered siblings must be atomically removed via `_remove_element()` before the exception propagates. Cleanup errors must be logged and not block continued cleanup.
-3. **ContextVar isolation**: In PyScript, `_active_consumer` and `_active_di_scope` must be manually snapshotted and restored per task because PyScript's ContextVar fallback uses shared module-level globals. CPython handles ContextVar isolation natively.
-4. **Behavioral compatibility**: The change from sequential short-circuit to all-siblings-execute semantics is a behavioral difference that must be documented. Developers relying on sequential side-effect ordering may need updates.
-5. **Testing**: Dedicated tests for parallel rendering scenarios (concurrent siblings, error cleanup, ContextVar isolation) must be added before enabling.
-
-This enhancement is deferred until the above concerns are fully addressed and tested.
-

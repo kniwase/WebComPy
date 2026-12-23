@@ -6,173 +6,193 @@ Router hooks provide navigation lifecycle callbacks that enable plugins to inter
 
 ## Requirements
 
-### Requirement: The router shall support navigation guard callbacks
+### Requirement: The router shall support navigation guard callbacks [REQ-RHOOKS-001]
 
-The `Router` class SHALL expose `before_route_change`, `after_route_change`, and `on_route_error` as instance attributes initialized in `__init__()`. Plugins and other code SHALL be able to append callables. For `before_route_change`, callbacks receive current and target paths and return `False` to cancel navigation. For `on_route_error`, callbacks receive the exception and return `True` to suppress propagation.
+- **Boundary**: `api`
 
-#### Scenario: Authentication guard cancels navigation
-- **WHEN** a plugin appends `guard(from_path, to_path)` to `router.before_route_change`
-- **AND** `guard` returns `False` for an unauthenticated user
-- **AND** the user clicks `RouterLink` to `/admin`
+`Router.before_route_change`, `after_route_change`, and `on_route_error` SHALL be instance lists open to `append(...)`. A guard SHALL receive `(from_path, to_path)`; returning `False` SHALL cancel navigation and stop later guards. Returning `True` or `None` SHALL allow it.
+
+#### Scenario: [API] Authentication guard cancels navigation
+
+- **WHEN** a plugin appends `guard(from_path, to_path)` to `router.before_route_change` and it returns `False` for `/admin/`
 - **THEN** the navigation SHALL be cancelled
 - **AND** `after_route_change` callbacks SHALL NOT fire
 
-#### Scenario: Multiple guards run in order
-- **WHEN** `router.before_route_change` contains `[guard_a, guard_b]`
-- **AND** `guard_a` returns `False`
-- **THEN** `guard_b` SHALL NOT be called (short-circuit on first cancel)
+#### Scenario: [API] Multiple guards run in order
+
+- **WHEN** `router.before_route_change` contains `[guard_a, guard_b]` and `guard_a` returns `False`
+- **THEN** `guard_b` SHALL NOT be called
 - **AND** the navigation SHALL be cancelled
 
-#### Scenario: All guards pass
-- **WHEN** `router.before_route_change` contains `[guard_a, guard_b]`
-- **AND** both return `None` or `True`
-- **THEN** the navigation SHALL proceed
-- **AND** the URL SHALL update
-- **AND** `after_route_change` callbacks SHALL fire
+#### Scenario: [API] All guards pass
 
-### Requirement: The router shall support after-navigation callbacks
+- **WHEN** `router.before_route_change` contains `[guard_a, guard_b]` and both return `True` or `None`
+- **THEN** the navigation SHALL proceed, the URL SHALL update, and `after_route_change` callbacks SHALL fire
 
-The `Router` class SHALL expose an `after_route_change` callback list. Callbacks SHALL receive the new path after a successful navigation.
+### Requirement: The router shall support after-navigation callbacks [REQ-RHOOKS-002]
 
-#### Scenario: Analytics page view tracking
-- **WHEN** a plugin appends `track_page_view(path)` to `router.after_route_change`
-- **AND** the user navigates to `/about`
-- **THEN** `track_page_view` SHALL be called with `"/about"` after the route is resolved
-- **AND** the callback SHALL NOT be called if `before_route_change` cancelled the navigation
+- **Boundary**: `api`
 
-#### Scenario: Multiple after-navigation callbacks
-- **WHEN** `router.after_route_change` contains multiple callbacks
-- **THEN** all callbacks SHALL be called in registration order
-- **AND** each SHALL receive the new path
+`Router.after_route_change` SHALL hold callbacks invoked in registration order with the committed target path after a successful navigation. A cancelled or superseded navigation SHALL NOT invoke them for its original target.
 
-### Requirement: The router shall support error callbacks
+#### Scenario: [API] Analytics page view tracking
 
-The `Router` class SHALL expose an `on_route_error` callback list as an instance attribute. Callbacks SHALL receive the exception and return `True` to suppress propagation, or `False`/`None` to allow the exception to propagate normally.
+- **WHEN** a plugin appends `track_page_view(path)` to `router.after_route_change` and the user navigates to `/about`
+- **THEN** `track_page_view` SHALL be called with `"/about/"` after the route resolves
+- **AND** it SHALL NOT be called if a guard cancelled the navigation
 
-#### Scenario: Handling a routing error
-- **WHEN** a route resolution raises `WebComPyRouterException`
-- **AND** `router.on_route_error` contains a handler that returns `True`
-- **THEN** the handler SHALL be called with the exception
-- **AND** the exception SHALL be suppressed (application SHALL NOT crash)
+#### Scenario: [API] Multiple after-navigation callbacks
 
-#### Scenario: Error handler does not suppress
-- **WHEN** a route resolution raises `WebComPyRouterException`
-- **AND** `router.on_route_error` contains a handler that returns `False` or `None`
-- **THEN** the exception SHALL propagate normally
+- **WHEN** `router.after_route_change` contains multiple callbacks and navigation succeeds
+- **THEN** all callbacks SHALL be called in registration order, each with the new path
 
-### Requirement: Router hooks shall dispatch synchronously
+### Requirement: The router shall support error callbacks [REQ-RHOOKS-003]
 
-Navigation hooks follow a **sync fast-path** contract: when every `before_route_change` guard returns a non-awaitable value, `Router.__set_path__()` SHALL complete the entire navigation synchronously — guard evaluation, URL update, signal change, and `after_route_change` callbacks all finish before `__set_path__()` returns. When a guard returns an awaitable, the framework SHALL await it asynchronously (via the framework's dual-environment async resolver) and complete the navigation asynchronously; `after_route_change` callbacks SHALL fire only after the guard chain resolves and the navigation applies.
+- **Boundary**: `api`
 
-#### Scenario: Sync fast-path remains synchronous
+`Router.on_route_error` SHALL hold handlers receiving the raised exception. A handler returning `True` SHALL suppress the exception; `False` or `None` SHALL leave it to propagate. Handlers SHALL run in order until one returns `True`.
+
+#### Scenario: [API] Handling a routing error
+
+- **WHEN** route resolution raises `WebComPyRouterException` and an `on_route_error` handler returns `True`
+- **THEN** the handler SHALL be called with the exception and the exception SHALL be suppressed
+
+#### Scenario: [API] Error handler does not suppress
+
+- **WHEN** route resolution raises `WebComPyRouterException` and every handler returns `False` or `None`
+- **THEN** the exception SHALL propagate
+
+### Requirement: Router hooks shall dispatch synchronously [REQ-RHOOKS-004]
+
+- **Boundary**: `api`
+
+When every guard returns a non-awaitable result, navigation SHALL complete synchronously: guards, URL update, route signal change, and after callbacks SHALL finish before the navigation call returns. An awaitable guard result SHALL defer completion until it resolves.
+
+#### Scenario: [API] Sync fast-path remains synchronous
+
 - **WHEN** all guards are synchronous and allow the navigation
-- **THEN** the URL update, signal change, and `after_route_change` callbacks SHALL complete before `__set_path__()` returns
+- **THEN** the URL update, signal change, and `after_route_change` callbacks SHALL complete before the navigation call returns
 
-#### Scenario: Async guard defers completion
-- **WHEN** a `before_route_change` guard returns a coroutine
-- **THEN** the navigation SHALL NOT apply until the coroutine resolves
-- **AND** `after_route_change` callbacks SHALL fire after resolution, only if the navigation was allowed
+#### Scenario: [API] Async guard defers completion
 
-### Requirement: Router hooks shall be compatible with both hash and history modes
+- **WHEN** a `before_route_change` guard returns an awaitable
+- **THEN** the navigation SHALL NOT apply until the awaitable resolves
+- **AND** `after_route_change` callbacks SHALL fire after resolution only if the navigation was allowed
 
-Navigation hook callbacks SHALL be invoked for both hash mode (`#/path`) and history mode (`/path`) navigations.
+### Requirement: Router hooks shall be compatible with both hash and history modes [REQ-RHOOKS-005]
 
-#### Scenario: Guard in hash mode
-- **WHEN** `Router(mode="hash")` has a `before_route_change` guard
-- **AND** the user navigates via `RouterLink`
-- **THEN** the guard SHALL be called with the hash-formatted paths
-- **AND** the guard SHALL work identically to history mode
+- **Boundary**: `api`
 
-### Requirement: Router hooks shall be accessible to plugins during initialization
+Hooks SHALL run for both `"hash"` and `"history"` modes. Guards and after callbacks SHALL receive app-internal normalized paths in both modes: hash prefix and base URL stripped, and a trailing slash appended to a non-empty pathname.
 
-The `WebComPyApp` SHALL expose the current `Router` instance as `app.router` so plugins can access it during `on_app_init()`. The `Router` instance SHALL be stored on the app before `PluginManager.init_all()` is called, ensuring plugins can register hook callbacks.
+#### Scenario: [API] Guard in hash mode
 
-#### Scenario: Auth plugin registers guard
-- **WHEN** an auth plugin's `on_app_init(app)` calls `app.router.before_route_change.append(auth_guard)`
-- **THEN** the guard SHALL be active for all subsequent navigations
-- **AND** the guard SHALL persist for the application's lifetime
+- **WHEN** a `"hash"` mode router with a guard navigates to `/admin`
+- **THEN** the guard SHALL receive `"/admin/"` without a hash prefix, identically to `"history"` mode
 
-### Requirement: Request-scoped router clones shall inherit hook registrations
+### Requirement: Router hooks shall be accessible to plugins during initialization [REQ-RHOOKS-006]
 
-`Router._clone_for_request()` SHALL copy the `before_route_change`, `after_route_change`, and `on_route_error` registrations from the source router into the clone as independent lists. Every `RenderContext` injects such a clone into the component tree, so hooks registered on `app.router` (e.g., by plugins during `on_app_init`) SHALL be invoked for navigations through the injected per-request router.
+- **Boundary**: `api`
 
-#### Scenario: Guard registered on app.router fires on injected router navigation
-- **WHEN** a plugin appends `guard(from_path, to_path)` to `app.router.before_route_change` before any `RenderContext` is created
-- **AND** a `RenderContext` is created and `__set_path__` is called on its injected router
-- **THEN** `guard` SHALL be called with the current and target paths
-- **AND** appending callbacks to the clone afterwards SHALL NOT mutate the source router's hook lists (and vice versa)
+`app.router` SHALL expose the configured `Router` before plugin initialization runs during `WebComPyApp` construction. A plugin SHALL be able to append hooks to that router during init, and those hooks SHALL apply to every later navigation.
 
-### Requirement: Guards shall support redirect results
+#### Scenario: [API] Auth plugin registers guard
 
-A `before_route_change` guard MAY return a string path. The router SHALL cancel the current navigation and start a fresh navigation attempt to that path, re-running the full guard chain on the redirect target. The redirect SHALL be committed with history replacement (`replace_url`) rather than a push, so the intermediate URL never occupies a history entry. Redirect chains SHALL be bounded: after more than 10 redirects for one logical navigation, the router SHALL raise `WebComPyRouterException` through `on_route_error`.
+- **WHEN** a plugin's `on_app_init(app)` appends `auth_guard` to `app.router.before_route_change`
+- **THEN** the guard SHALL be active for every later navigation and persist for the application's lifetime
 
-#### Scenario: Login redirect
+### Requirement: Request-scoped router clones shall inherit hook registrations [REQ-RHOOKS-007]
+
+- **Boundary**: `contract`
+
+Each render context SHALL receive a request-scoped router clone whose three hook lists copy the source router's registrations at clone time. Hooks registered before cloning SHALL run on clone navigation. Appending to a clone's lists SHALL NOT mutate the source lists, and vice versa.
+
+#### Scenario: [Contract] Guard registered on app.router fires on injected router navigation
+
+- **WHEN** a plugin appends a guard to `app.router.before_route_change` before a render context is created and navigation runs on its injected clone
+- **THEN** the guard SHALL be called with the current and target paths
+- **AND** appending to the clone afterwards SHALL NOT mutate the source router's lists
+
+### Requirement: Guards shall support redirect results [REQ-RHOOKS-008]
+
+- **Boundary**: `api`
+
+A guard MAY return a string path to redirect. The router SHALL cancel the original navigation, re-run the full guard chain for that target, and commit the redirect by replacing the history entry. A chain exceeding 10 redirects SHALL raise `WebComPyRouterException` to error handlers.
+
+#### Scenario: [API] Login redirect
+
 - **WHEN** a guard returns `"/login"` for a navigation to `/admin`
-- **THEN** the navigation to `/admin` SHALL be cancelled
-- **AND** a navigation to `/login` SHALL be attempted with the full guard chain
-- **AND** the browser history entry SHALL be replaced rather than pushed
+- **THEN** the `/admin` navigation SHALL be cancelled and a `/login` navigation SHALL run the full guard chain
+- **AND** the history entry SHALL be replaced, not pushed
 
-#### Scenario: Redirect loop protection
-- **WHEN** guards redirect `/a` → `/b` → `/a` → ... indefinitely
-- **THEN** after 10 redirects the router SHALL raise `WebComPyRouterException` via `on_route_error`
+#### Scenario: [API] Redirect loop protection
 
-### Requirement: Concurrent async navigations shall resolve latest-wins
+- **WHEN** guards redirect `/a` to `/b` and back repeatedly
+- **THEN** the router SHALL raise `WebComPyRouterException` via `on_route_error` once the depth exceeds 10
 
-Each navigation attempt SHALL carry a monotonic token. When a new navigation begins while a previous async guard chain is still pending, the pending chain SHALL be superseded: upon continuation it SHALL NOT update the URL, SHALL NOT change the route signal, and SHALL NOT fire `after_route_change`. Superseded user guard code that is already running SHALL run to completion (no coroutine cancellation); only its navigation effects are abandoned. Synchronous chains SHALL complete atomically and can never be superseded mid-flight.
+### Requirement: Concurrent async navigations shall resolve latest-wins [REQ-RHOOKS-009]
 
-#### Scenario: Rapid double navigation
+- **Boundary**: `contract`
+
+Each navigation attempt SHALL carry a monotonic token. When a newer navigation starts, a pending earlier async chain SHALL be superseded: on resume it SHALL NOT update the URL or route signal and SHALL NOT fire after callbacks. Already-running guard code SHALL finish; only its effects are dropped.
+
+#### Scenario: [Contract] Rapid double navigation
+
 - **GIVEN** navigation A to `/slow` is pending on an async guard
-- **WHEN** navigation B to `/fast` starts and completes
-- **AND** navigation A's guard later resolves as allowed
-- **THEN** the current route SHALL remain `/fast`
-- **AND** A's `after_route_change` callbacks SHALL NOT fire
+- **WHEN** navigation B to `/fast` starts and completes, then A's guard resolves as allowed
+- **THEN** the current route SHALL remain `/fast` and A's `after_route_change` callbacks SHALL NOT fire
 
-### Requirement: Guard exceptions shall cancel the navigation and route to on_route_error
+### Requirement: Guard exceptions shall cancel the navigation and route to on_route_error [REQ-RHOOKS-010]
 
-A guard that raises — synchronously or from an awaited coroutine — SHALL cancel the navigation. The exception SHALL be passed to `router.on_route_error` handlers (returning `True` suppresses); unsuppressed async-guard exceptions SHALL be routed to the framework's async error pipeline.
+- **Boundary**: `api`
 
-#### Scenario: Async guard failure
+A guard that raises, synchronously or after awaiting, SHALL cancel navigation and pass the exception to `on_route_error` handlers. A handler returning `True` SHALL suppress it. Otherwise a synchronous raise SHALL propagate, and an awaited raise SHALL be logged without applying navigation.
+
+#### Scenario: [API] Async guard failure
+
 - **WHEN** an awaited guard raises `RuntimeError`
-- **THEN** the navigation SHALL NOT apply
-- **AND** `on_route_error` handlers SHALL receive the exception
+- **THEN** the navigation SHALL NOT apply and `on_route_error` handlers SHALL receive the exception
 
-### Requirement: The router shall own browser URL updates after guards pass
+### Requirement: The router shall own browser URL updates after guards pass [REQ-RHOOKS-011]
 
-The browser address bar SHALL be updated only after the guard chain allows the navigation: push for normal navigations, replace for redirects. A cancelled or superseded navigation SHALL NOT modify the address bar. Programmatic path changes (`app.set_path` / router navigation without `RouterLink`) SHALL update the address bar identically to link-initiated ones. `before_route_change` guards SHALL receive clean app-internal paths (base-url and hash prefixes stripped, trailing-slash normalized). Browser history traversal (popstate) SHALL NOT run guards, as today.
+- **Boundary**: `contract`
 
-#### Scenario: Cancelled navigation leaves address bar unchanged
-- **WHEN** a guard cancels a `RouterLink` navigation to `/admin`
+After guards allow navigation, the router SHALL push the URL for a normal navigation to a changed path and replace it for a redirect. Cancelled or superseded navigations SHALL NOT write the URL. Programmatic navigation SHALL write it identically to link navigation. Browser history traversal SHALL NOT run guards or write the URL.
+
+#### Scenario: [Contract] Cancelled navigation leaves address bar unchanged
+
+- **WHEN** a guard cancels a navigation to `/admin`
 - **THEN** the browser address bar SHALL remain on the current URL
 
-#### Scenario: Programmatic navigation updates address bar
-- **WHEN** app code calls `app.set_path("/about")` and guards pass
+#### Scenario: [Contract] Programmatic navigation updates address bar
+
+- **WHEN** app code navigates to `/about` programmatically and guards pass
 - **THEN** the browser address bar SHALL show the `/about` URL
 
-### Requirement: Verb-Named Hook Registration Methods on `Router`
+### Requirement: Verb-Named Hook Registration Methods on `Router` [REQ-RHOOKS-012]
 
-`Router` SHALL provide three verb-named hook registration methods that append to the existing public hook lists (`before_route_change`, `after_route_change`, `on_route_error`) without renaming or removing those attributes:
+- **Boundary**: `api`
 
-- `add_before_change_hook(guard)` -> appends `guard` to `self.before_route_change` and returns `guard`
-- `add_after_change_hook(callback)` -> appends `callback` to `self.after_route_change` and returns `callback`
-- `add_route_error_hook(handler)` -> appends `handler` to `self.on_route_error` and returns `handler`
+`Router` SHALL provide `add_before_change_hook`, `add_after_change_hook`, and `add_route_error_hook`. Each SHALL append to the matching public list, return the passed callable unchanged, and work as a decorator or direct call, interleaved in order with direct `append(...)`.
 
-Each method MUST work both as a decorator (`@router.add_before_change_hook`) and as a direct function call (`router.add_before_change_hook(guard)`), preserving registration order alongside direct `.append(...)` mutations on the public lists.
+#### Scenario: [API] Decorator and direct-call hook registration execute in registration order
 
-#### Scenario: Decorator and direct-call hook registration execute in registration order
+- **WHEN** `@router.add_before_change_hook` registers `guard_a`, `router.add_before_change_hook(guard_b)` registers `guard_b`, and `router.before_route_change.append(guard_c)` follows
+- **THEN** `router.before_route_change` SHALL equal `[guard_a, guard_b, guard_c]`, each method SHALL return the exact callable passed, and navigation SHALL invoke all three sequentially
 
-- **WHEN** `@router.add_before_change_hook` registers `guard_a` and `router.add_before_change_hook(guard_b)` registers `guard_b`, followed by `router.before_route_change.append(guard_c)`
-- **THEN** `router.before_route_change` SHALL contain `[guard_a, guard_b, guard_c]` in order, each method SHALL return the exact callable passed to it, and navigation SHALL invoke all three guards sequentially
-
-#### Scenario: After-change and error hooks fire on navigation and guard failure
+#### Scenario: [API] After-change and error hooks fire on navigation and guard failure
 
 - **WHEN** callbacks are registered via `@router.add_after_change_hook` and `@router.add_route_error_hook`
-- **THEN** successful navigation SHALL invoke the after-change callback and an exception raised inside a navigation guard SHALL cancel navigation and invoke the route error hook
+- **THEN** successful navigation SHALL invoke the after-change callback with the committed path
+- **AND** an exception raised inside a guard SHALL cancel navigation and invoke the route error hook
 
-### Requirement: Request-Scoped Clones Inherit Verb-Registered Hooks
+### Requirement: Request-Scoped Clones Inherit Verb-Registered Hooks [REQ-RHOOKS-013]
 
-Hooks registered via `add_before_change_hook`, `add_after_change_hook`, and `add_route_error_hook` MUST be inherited by request-scoped router clones created via `_clone_for_request()` without mutating the parent `Router`'s hook lists when the clone is modified.
+- **Boundary**: `contract`
 
-#### Scenario: Cloned router executes verb-registered hooks in isolation
+Request-scoped clones SHALL inherit hooks registered through the three verb-named methods exactly as list-registered hooks. Clone navigation SHALL execute inherited and clone-added hooks in registration order. Appending through verb methods on a clone SHALL NOT mutate the source router's lists.
 
-- **WHEN** a guard is registered via `@router.add_before_change_hook` and a request clone is created via `router._clone_for_request()`
-- **THEN** navigation on the cloned router SHALL execute the guard, and appending an extra hook on the clone SHALL NOT mutate the root `router.before_route_change` list
+#### Scenario: [Contract] Cloned router executes verb-registered hooks in isolation
+
+- **WHEN** a guard is registered via `@router.add_before_change_hook` and a request-scoped clone is created
+- **THEN** navigation on the clone SHALL execute the guard, and appending an extra hook on the clone SHALL NOT mutate the source `router.before_route_change` list

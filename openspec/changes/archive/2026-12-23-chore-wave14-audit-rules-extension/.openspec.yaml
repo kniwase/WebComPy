@@ -1,0 +1,5 @@
+schema: spec-driven
+created: '2026-12-23'
+skip_specs: true
+x-wave: wave-14
+x-pr: PR 14-1

@@ -106,6 +106,12 @@ def pytest_addoption(parser):
         choices=["prod", "static"],
         help="Run E2E tests against a single serving mode (prod or static)",
     )
+    parser.addoption(
+        "--include-cdn",
+        action="store_true",
+        default=False,
+        help="Include E2E tests that require external CDN network access",
+    )
 
 
 def pytest_generate_tests(metafunc):
@@ -117,8 +123,74 @@ def pytest_generate_tests(metafunc):
             metafunc.parametrize("serving_mode", ["prod", "static"], ids=["prod", "static"])
 
 
+_FILE_REQUIRED_MODE = {
+    "test_event_source.py": "prod",
+    "test_event_source_post.py": "prod",
+    "test_rpc_stream.py": "prod",
+    "test_rpc_ws.py": "prod",
+    "test_websocket.py": "prod",
+    "test_single_file.py": "static",
+    "test_runtime_local.py": "static",
+    "test_standalone.py": "static",
+}
+
+_TEST_REQUIRED_MODE = {
+    ("test_loading_screen.py", "test_watchdog_timeout_message"): "prod",
+    ("test_loading_screen.py", "test_inert_attribute_during_boot"): "prod",
+    ("test_loading_screen.py", "test_passthrough_allows_navigation"): "prod",
+    ("test_loading_screen.py", "test_splash_preset_drives_status"): "prod",
+    ("test_loading_screen.py", "test_custom_template_hooks_driven"): "prod",
+    ("test_loading_screen.py", "test_custom_template_passthrough_allows_navigation"): "prod",
+    ("test_profiling.py", "test_profile_summary_printed_in_browser"): "prod",
+    ("test_pwa.py", "test_offline_precached_page_served_via_clean_url"): "static",
+    ("test_pwa.py", "test_offline_precached_page_served_via_index_retry"): "static",
+    ("test_pwa.py", "test_registration_scope_follows_base_url_prefix"): "prod",
+    ("test_pwa.py", "test_new_build_activation_cleans_old_caches"): "static",
+    ("test_web_workers.py", "test_worker_standalone_offline_subpath"): "static",
+    ("test_web_workers.py", "test_external_worker_package_standalone_subpath"): "static",
+}
+
+
+def pytest_collection_modifyitems(config, items):
+    try:
+        option = config.getoption("--serving-mode")
+    except ValueError:
+        option = None
+    try:
+        include_cdn = bool(config.getoption("--include-cdn"))
+    except ValueError:
+        include_cdn = False
+    include_cdn = include_cdn or os.environ.get("WEBCOMPY_RUN_E2E_CDN") == "1"
+    kept = []
+    deselected = []
+    for item in items:
+        if not include_cdn and item.get_closest_marker("cdn") is not None:
+            deselected.append(item)
+            continue
+        item_path = getattr(item, "path", None)
+        filename = item_path.name if item_path is not None else ""
+        base_name = item.name.split("[")[0]
+        required = _TEST_REQUIRED_MODE.get((filename, base_name)) or _FILE_REQUIRED_MODE.get(filename)
+        callspec = getattr(item, "callspec", None)
+        if callspec is not None and "serving_mode" in callspec.params:
+            item_mode = callspec.params["serving_mode"]
+        else:
+            item_mode = option
+        if required is not None and item_mode is not None and item_mode != required:
+            deselected.append(item)
+        else:
+            kept.append(item)
+    items[:] = kept
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "e2e: End-to-end tests requiring a browser and server")
+    config.addinivalue_line(
+        "markers",
+        "cdn: End-to-end tests requiring external CDN network access (opt-in via --include-cdn or WEBCOMPY_RUN_E2E_CDN=1)",
+    )
     config.addinivalue_line(
         "markers", "pwa_transient_asset_errors: tolerate asset console errors caused by deliberate PWA test scenarios"
     )
@@ -157,7 +229,7 @@ def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessa
         if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
             remaining = console_messages_list[-5:] if console_messages_list else []
             pytest.fail(
-                f"PyScript did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
+                f"Direct Pyodide did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
                 + f"Last console messages: {[m.format() for m in remaining]}"
             )
 

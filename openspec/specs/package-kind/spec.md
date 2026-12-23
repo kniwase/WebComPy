@@ -2,64 +2,87 @@
 
 ## Purpose
 
-The `PackageKind` enumeration defines the mutually exclusive categories for classifying application dependencies for browser deployment. It provides a single source of truth for whether a package requires WASM runtime, is available as pure-Python from the Pyodide CDN, or must be bundled from local installation. This classification drives lock file generation, wheel bundling, and `py-config.packages` construction.
+The `PackageKind` enumeration defines the mutually exclusive categories for classifying application dependencies for browser deployment (`WASM`, `CDN_PURE_PYTHON`, `LOCAL_PURE_PYTHON`). It provides a single source of truth alongside `dependency-resolver` for lockfile generation, wheel bundling, and `#wc-manifest.pyodide.packages` emission.
 
 ## Requirements
 
-### Requirement: PackageKind shall classify packages into three mutually exclusive categories
-`PackageKind` SHALL be an enumeration with three members: `WASM` (packages containing WebAssembly-compiled native extensions that must be loaded from the Pyodide CDN by name), `CDN_PURE_PYTHON` (pure-Python packages available in the Pyodide CDN that can be bundled or loaded by name), and `LOCAL_PURE_PYTHON` (pure-Python packages not available in the Pyodide CDN that must be bundled from local installation). A package SHALL belong to exactly one category.
+### Requirement: PackageKind shall classify packages into three mutually exclusive categories [REQ-PKGKIND-001]
 
-#### Scenario: PackageKind enum values
+- **Boundary**: `contract`
+
+`PackageKind` SHALL define exactly three members: `WASM` for Pyodide-lock packages whose wheel filename contains `wasm32`, `CDN_PURE_PYTHON` for Pyodide-lock packages whose wheel filename does not contain `wasm32`, and `LOCAL_PURE_PYTHON` for pure-Python packages absent from the Pyodide lock. Each package SHALL have exactly one member.
+
+#### Scenario: [Contract] PackageKind enum values
+
 - **WHEN** code references `PackageKind`
-- **THEN** `PackageKind.WASM`, `PackageKind.CDN_PURE_PYTHON`, and `PackageKind.LOCAL_PURE_PYTHON` SHALL be the only valid values
-- **AND** each value SHALL be mutually exclusive with the others
+- **THEN** `PackageKind.WASM` (`"wasm"`), `PackageKind.CDN_PURE_PYTHON` (`"cdn_pure_python"`), and `PackageKind.LOCAL_PURE_PYTHON` (`"local_pure_python"`) SHALL be the only members
+- **AND** each package SHALL belong to exactly one member
 
-### Requirement: WASM packages shall be identified by wheel filename platform tag
-The classification function SHALL determine whether a Pyodide CDN package is WASM by inspecting the `file_name` field from the Pyodide lock. A wheel filename containing `"wasm32"` in its platform tag indicates a WASM-compiled package. The `package_type` field from the Pyodide lock SHALL NOT be used for WASM detection, as it is unreliable across Pyodide versions.
+### Requirement: WASM packages shall be identified by wheel filename platform tag [REQ-PKGKIND-002]
 
-#### Scenario: WASM package detection via filename
-- **WHEN** a package in the Pyodide lock has `file_name` containing `"wasm32"` (e.g., `numpy-2.2.5-cp313-cp313-pyodide_2025_0_wasm32.whl`)
-- **THEN** the package SHALL be classified as `PackageKind.WASM`
+- **Boundary**: `api`
 
-#### Scenario: Pure-Python CDN package detection via filename
-- **WHEN** a package in the Pyodide lock has `file_name` not containing `"wasm32"` (e.g., `packaging-24.2-py3-none-any.whl`)
-- **THEN** the package SHALL be classified as `PackageKind.CDN_PURE_PYTHON`
+Classification SHALL use the Pyodide lock `file_name`: containing `wasm32` SHALL classify as `WASM`; without `wasm32` SHALL classify as `CDN_PURE_PYTHON`. The lock `package_type` field SHALL NOT determine the kind. Absent from the lock, a package SHALL classify as `LOCAL_PURE_PYTHON` only when its local package contains no `.so`, `.pyd`, or `.dylib` file.
 
-#### Scenario: Package not in Pyodide lock
-- **WHEN** a dependency is not found in the Pyodide lock
-- **AND** the locally installed package directory contains no `.so`, `.pyd`, or `.dylib` files
-- **THEN** the package SHALL be classified as `PackageKind.LOCAL_PURE_PYTHON`
+#### Scenario: [API] WASM package detection via filename
 
-#### Scenario: Local C-extension package not in Pyodide lock
-- **WHEN** a dependency is not found in the Pyodide lock
-- **AND** the locally installed package directory contains `.so`, `.pyd`, or `.dylib` files
-- **THEN** an error SHALL be reported indicating the package cannot be used in the browser
+- **WHEN** a Pyodide lock entry has `file_name` containing `"wasm32"`
+- **THEN** the package SHALL classify as `PackageKind.WASM`
 
-### Requirement: ClassifiedDependency shall use PackageKind instead of overlapping booleans
-`ClassifiedDependency` SHALL use a `kind: PackageKind` field instead of separate `is_wasm`, `is_pure_python`, and `in_pyodide_cdn` boolean fields. The `kind` field SHALL be the single source of truth for package categorization. The boolean fields `is_wasm`, `is_pure_python`, and `in_pyodide_cdn` SHALL NOT exist on `ClassifiedDependency`.
+#### Scenario: [API] Pure-Python CDN package detection via filename
 
-#### Scenario: WASM package classification
-- **WHEN** numpy is classified from the Pyodide lock with a `wasm32` wheel filename
+- **WHEN** a Pyodide lock entry has `file_name` without `"wasm32"` (e.g., `packaging-24.2-py3-none-any.whl`)
+- **THEN** the package SHALL classify as `PackageKind.CDN_PURE_PYTHON`
+
+#### Scenario: [API] Package not in Pyodide lock
+
+- **WHEN** a dependency is absent from the Pyodide lock
+- **AND** its local package contains no `.so`, `.pyd`, or `.dylib` file
+- **THEN** the package SHALL classify as `PackageKind.LOCAL_PURE_PYTHON`
+
+#### Scenario: [API] Local C-extension package not in Pyodide lock
+
+- **WHEN** an explicit dependency is absent from the Pyodide lock
+- **AND** its local package contains a `.so`, `.pyd`, or `.dylib` file
+- **THEN** an error SHALL state the package is a C extension not available in Pyodide
+
+### Requirement: ClassifiedDependency shall use PackageKind instead of overlapping booleans [REQ-PKGKIND-003]
+
+- **Boundary**: `contract`
+
+`ClassifiedDependency` SHALL carry categorization only in its `kind: PackageKind` field. Separate boolean categorization fields SHALL NOT exist on `ClassifiedDependency`, and `kind` SHALL be the sole categorization value for every classified package.
+
+#### Scenario: [Contract] WASM package classification
+
+- **WHEN** `numpy` is classified from a Pyodide lock entry with a `wasm32` filename
 - **THEN** `ClassifiedDependency.kind` SHALL be `PackageKind.WASM`
-- **AND** `is_wasm`, `is_pure_python`, and `in_pyodide_cdn` SHALL NOT be present as fields
+- **AND** no separate boolean categorization field SHALL exist
 
-#### Scenario: CDN pure-Python package classification
-- **WHEN** packaging is classified from the Pyodide lock with a `py3-none-any` wheel filename
+#### Scenario: [Contract] CDN pure-Python package classification
+
+- **WHEN** `packaging` is classified from a Pyodide lock entry with a `py3-none-any` filename
 - **THEN** `ClassifiedDependency.kind` SHALL be `PackageKind.CDN_PURE_PYTHON`
 
-#### Scenario: Local pure-Python package classification
-- **WHEN** flask is not found in the Pyodide lock and is a locally installed pure-Python package
+#### Scenario: [Contract] Local pure-Python package classification
+
+- **WHEN** `flask` is absent from the Pyodide lock and is a locally installed pure-Python package
 - **THEN** `ClassifiedDependency.kind` SHALL be `PackageKind.LOCAL_PURE_PYTHON`
 
-### Requirement: ClassifiedDependency shall retain source, version, and Pyodide metadata fields
-`ClassifiedDependency` SHALL retain `name: str`, `version: str`, `source: Literal["explicit", "transitive"]`, `pyodide_file_name: str | None`, `pyodide_sha256: str | None`, and `pkg_dir: pathlib.Path | None` fields. The `pyodide_file_name` and `pyodide_sha256` fields SHALL be populated when `kind` is `WASM` or `CDN_PURE_PYTHON`. The `pkg_dir` field SHALL be populated when `kind` is `LOCAL_PURE_PYTHON` or when the package is installed locally for `CDN_PURE_PYTHON`.
+### Requirement: ClassifiedDependency shall retain source, version, and Pyodide metadata fields [REQ-PKGKIND-004]
 
-#### Scenario: WASM package metadata
-- **WHEN** numpy is classified as `PackageKind.WASM`
-- **THEN** `pyodide_file_name` SHALL be the wheel filename from the Pyodide lock
-- **AND** `pyodide_sha256` SHALL be the SHA256 hash from the Pyodide lock
+- **Boundary**: `contract`
 
-#### Scenario: Local pure-Python package metadata
-- **WHEN** flask is classified as `PackageKind.LOCAL_PURE_PYTHON`
-- **THEN** `pkg_dir` SHALL be the local package directory path
+`ClassifiedDependency` SHALL retain `name`, `version`, `source` (`"explicit"`/`"transitive"`), `kind`, `pyodide_file_name`, `pyodide_sha256`, `pkg_dir`. Lock kinds SHALL carry lock `file_name`/`sha256`; `LOCAL_PURE_PYTHON` SHALL have `None` Pyodide fields and local `pkg_dir`. `WASM` `pkg_dir` SHALL be `None`; `CDN_PURE_PYTHON` `pkg_dir` SHALL be local path when found, else `None`.
+
+#### Scenario: [Contract] WASM package metadata
+
+- **WHEN** `numpy` classifies as `PackageKind.WASM`
+- **THEN** `pyodide_file_name` SHALL equal the Pyodide lock wheel filename
+- **AND** `pyodide_sha256` SHALL equal the Pyodide lock SHA-256 value
+- **AND** `pkg_dir` SHALL be `None`
+
+#### Scenario: [Contract] Local pure-Python package metadata
+
+- **WHEN** `flask` classifies as `PackageKind.LOCAL_PURE_PYTHON`
+- **THEN** `pkg_dir` SHALL equal the local package path
 - **AND** `pyodide_file_name` and `pyodide_sha256` SHALL be `None`

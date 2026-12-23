@@ -5,7 +5,7 @@ The first test deliberately appends a non-DIV element directly to
 it, guarding the body-clearing half of the per-test isolation protocol.
 
 JS null results (e.g. a ``querySelector`` miss) are falsy ``JsNull``
-proxies under PyScript, never Python ``None`` — assertions must use
+proxies under Direct Pyodide, never Python ``None`` — assertions must use
 truthiness, not identity comparison.
 
 Top-level imports must stay CPython-importable: browser-only modules are

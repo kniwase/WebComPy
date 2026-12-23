@@ -1,7 +1,7 @@
 """Hydration preservation regression.
 
 Browser hydration SHALL adopt prerendered SSR DOM nodes instead of removing
-and rebuilding them. This test instruments the page before PyScript boots,
+and rebuilding them. This test instruments the page before Direct Pyodide boots,
 captures the SSR route roots, and asserts that hydration preserves their
 identity, does not leave the page with a mismatch warning, and does not leave
 the loading overlay while the routed content is still missing.

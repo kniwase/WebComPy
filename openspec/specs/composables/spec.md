@@ -7,591 +7,569 @@ Composables are reusable stateful logic functions that encapsulate signal state 
 WebComPy provides built-in composables (`use_async_result`, `use_async`) for common async patterns, and standalone lifecycle decorators (`@on_before_rendering`, `@on_after_rendering`, `@on_before_destroy`) that register hooks implicitly via context variables.
 ## Requirements
 
-### Requirement: Composables shall be reusable stateful logic functions
+### Requirement: Composables shall be reusable stateful logic functions [REQ-COMPOSABLE-001]
 
-Composables SHALL be plain Python functions (or function calls) that encapsulate signal state and lifecycle logic for use inside function-style component setup functions. They SHALL be callable inside a `@define_component` setup function and return values that integrate with the signal system (Signal, Computed, AsyncResult, etc.). WebComPy provides built-in composables (`use_async_result`, `use_async`, and `use_theme`) for common patterns, and standalone lifecycle decorators (`@on_before_rendering`, `@on_after_rendering`, `@on_before_destroy`) that register hooks implicitly via context variables.
+- **Boundary**: `api`
 
-#### Scenario: Using a composable inside a component
+Composables SHALL be plain Python functions callable during component setup; the signal values they return SHALL be usable in templates, and lifecycle hooks they register SHALL fire at the registered times. Built-in composables include the state, async, theme, and storage composables specified in this capability.
 
-- **WHEN** a developer calls a composable function inside a `@define_component` setup function
+#### Scenario: [API] Using a composable inside a component
+
+- **WHEN** a developer calls a composable function inside a component setup function
 - **THEN** the returned signal values SHALL be usable in the component's template
 - **AND** any lifecycle hooks registered by the composable SHALL fire at the correct times
 
-#### Scenario: Using use_theme inside a component
+#### Scenario: [API] Using use_theme inside a component
 
-- **WHEN** a developer calls `use_theme()` inside a `@define_component` setup function
-- **THEN** the returned `Signal[Theme]` SHALL be usable in the component's template (e.g., to render a theme-aware label)
-- **AND** the returned `ThemeController` SHALL be usable in event handlers (e.g., `@click` callbacks)
+- **WHEN** a developer calls `use_theme()` inside a component setup function
+- **THEN** the returned `Signal[Theme]` SHALL be usable in the component's template
+- **AND** the returned `ThemeController` SHALL be usable in event handlers
 
-### Requirement: Signal composables shall create reactive state in component setup
+### Requirement: Signal composables shall create reactive state in component setup [REQ-COMPOSABLE-002]
 
-The framework SHALL provide `use_state()`, `use_computed()`, `use_reactive_list()`, and `use_reactive_dict()` composables for creating reactive state inside component setup functions. These composables SHALL be importable from `webcompy` top-level.
+- **Boundary**: `api`
 
-`use_state()`, `use_reactive_list()`, and `use_reactive_dict()` SHALL support SSR transfer of their created values when called inside a component setup context. `use_computed()` SHALL NOT participate in transfer; `Computed` values always recompute from their source signals on the browser.
+`use_state`, `use_computed`, `use_reactive_list`, and `use_reactive_dict` SHALL be importable from `webcompy` and SHALL create reactive state during component setup. `use_state`, `use_reactive_list`, and `use_reactive_dict` SHALL participate in SSR transfer; `use_computed` SHALL NOT participate and SHALL recompute from its source signals on the browser.
 
-`use_state()`, `use_reactive_list()`, and `use_reactive_dict()` SHALL each accept either a zero-argument factory callable or an explicit string key followed by the factory. The explicit key is the payload-match key for SSR transfer. `use_computed()` SHALL accept a zero-argument factory callable only.
+#### Scenario: [API] Creating a signal with use_state()
 
-#### Scenario: Creating a signal with use_state()
 - **WHEN** a developer writes `count = use_state(lambda: 0)` inside a component setup function
 - **THEN** a `Signal[int]` SHALL be returned
 - **AND** the signal SHALL be registered for SSR transfer
 
-#### Scenario: Creating a computed with use_computed()
+#### Scenario: [API] Creating a computed with use_computed()
+
 - **WHEN** a developer writes `doubled = use_computed(lambda: count.value * 2)` inside a component setup function
 - **THEN** a `Computed[int]` SHALL be returned
 - **AND** the factory SHALL execute eagerly during construction to establish dependency tracking
-- **AND** the Computed SHALL NOT be included in the SSR transfer payload
+- **AND** the computed SHALL NOT be included in the SSR transfer payload
 
-#### Scenario: Creating a reactive list with use_reactive_list()
+#### Scenario: [API] Creating a reactive list with use_reactive_list()
+
 - **WHEN** a developer writes `items = use_reactive_list(lambda: [1, 2, 3])` inside a component setup function
 - **THEN** a `ReactiveList[int]` SHALL be returned
 - **AND** the list SHALL be registered for SSR transfer
 
-#### Scenario: Creating a reactive dict with use_reactive_dict()
+#### Scenario: [API] Creating a reactive dict with use_reactive_dict()
+
 - **WHEN** a developer writes `settings = use_reactive_dict(lambda: {"theme": "dark"})` inside a component setup function
 - **THEN** a `ReactiveDict[str, str]` SHALL be returned
 - **AND** the dict SHALL be registered for SSR transfer
 
-#### Scenario: Explicit key for use_state()
+#### Scenario: [API] Explicit key for use_state()
+
 - **WHEN** a developer writes `count = use_state("count", lambda: 0)` inside a component setup function
 - **THEN** the payload-match key for SSR transfer SHALL be `"count"`
 
-#### Scenario: use_computed() outside component context
+#### Scenario: [API] use_computed() outside component context
+
 - **WHEN** `use_computed(factory)` is called outside a component setup function
-- **THEN** a `Computed` SHALL be returned
-- **AND** no error SHALL be raised
-- **AND** no warning about the calling context SHALL be emitted (unlike `use_state()`, `use_computed()` does not emit a "called outside component setup" warning)
+- **THEN** a `Computed` SHALL be returned with no error and no warning about the calling context
 
-### Requirement: Two-tier reactive creation API
+### Requirement: Two-tier reactive creation API [REQ-COMPOSABLE-003]
 
-The framework SHALL provide a two-tier API for creating reactive state, separated by transfer needs and calling context:
+- **Boundary**: `api`
 
-**Tier 1 — Public composable API** (`webcompy` top-level):
+Public composables `use_state`, `use_computed`, `use_reactive_list`, and `use_reactive_dict` SHALL be the primary creation API inside component setup and SHALL be importable from `webcompy`. Direct `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` constructors imported from `webcompy.signal` SHALL create instances with no warnings, no transfer, and no deprecation.
 
-- `use_state(factory)` / `use_reactive_list(factory)` / `use_reactive_dict(factory)` — transfer-capable source signals
-- `use_computed(factory)` — non-transferable derived signals
-- Intended for: component setup functions, user-facing application code
-- SSR transfer of signal values is active when called inside a component setup context
+#### Scenario: [API] Composables are the primary API for component state
 
-**Tier 2 — Internal constructor API** (`webcompy.signal`):
-
-- `Signal(value)` / `Computed(fn)` / `ReactiveList(iterable)` / `ReactiveDict(mapping)` — no transfer, no warnings
-- Intended for: module-level global state, plugins, DI providers, third-party extensions, framework infrastructure
-- The `use_*` composables SHALL use these constructors internally to create signal instances
-
-The two tiers SHALL coexist without runtime conflicts. `Signal()` and `Computed()` constructors SHALL NOT emit `DeprecationWarning` or `UserWarning`. The separation SHALL be enforced through export surfaces (`webcompy` vs `webcompy.signal`) and documentation, not runtime penalties.
-
-#### Scenario: Composables are the primary API for component state
-- **WHEN** a developer creates state inside a `@define_component` setup function
+- **WHEN** a developer creates state inside a component setup function
 - **THEN** `use_state()`, `use_computed()`, `use_reactive_list()`, and `use_reactive_dict()` SHALL be importable from `webcompy`
-- **AND** these composables SHALL be the documented primary creation API
 
-#### Scenario: Signal constructors serve non-component contexts
-- **WHEN** a module creates global state at module level (`_store = Signal(default)`)
-- **THEN** the `Signal` SHALL be created without any warning
-- **AND** the module author SHALL NOT be forced to use `use_state()` which would emit "called outside component setup" warning
-- **AND** no SSR transfer SHALL occur for module-level signals (they are outside the component tree)
+#### Scenario: [API] Signal constructors serve non-component contexts
 
-#### Scenario: Plugins use constructors directly
-- **WHEN** a `WebComPyPlugin` implementation creates internal `Signal` or `Computed` instances
-- **THEN** the plugin SHALL use `from webcompy.signal import Signal, Computed`
-- **AND** no warning SHALL be emitted during construction
-- **AND** the plugin SHALL NOT be forced to call `use_state()` (plugin setup is outside component context)
+- **WHEN** a module creates global state at module level with `store = Signal(default)`
+- **THEN** the `Signal` SHALL be created without any warning and without SSR transfer registration
 
-#### Scenario: DI providers hold constructor-created signals
-- **WHEN** a DI provider function (outside any component) creates a `Signal` to inject
-- **THEN** `Signal(value)` SHALL be used directly via `from webcompy.signal import Signal`
-- **AND** no warning SHALL be emitted
+#### Scenario: [API] Plugins use constructors directly
 
-#### Scenario: Composables use constructors internally
-- **WHEN** `use_state(lambda: 0)` is called inside a component setup
-- **THEN** the composable SHALL internally call `Signal(factory())` to create the instance
-- **AND** no warning SHALL be emitted during this internal construction
-- **AND** `use_computed(fn)` SHALL internally call `Computed(fn)`
+- **WHEN** a plugin implementation creates internal `Signal` or `Computed` instances
+- **THEN** the plugin SHALL import them from `webcompy.signal` with no warning during construction
 
-#### Scenario: Third-party extensions access constructors without penalty
+#### Scenario: [API] DI providers hold constructor-created signals
+
+- **WHEN** a DI provider function outside any component creates a `Signal` to inject
+- **THEN** `Signal(value)` SHALL be used directly via `webcompy.signal` with no warning
+
+#### Scenario: [API] Composables use constructors internally
+
+- **WHEN** `use_state(lambda: 0)` is called and `use_computed(fn)` is called inside a component setup
+- **THEN** each composable SHALL create its instance through the corresponding direct constructor with no warning
+
+#### Scenario: [API] Third-party extensions access constructors without penalty
+
 - **WHEN** a third-party library imports `Signal` or `Computed` from `webcompy.signal` and calls the constructor
 - **THEN** no deprecation or usage warning SHALL be emitted
-- **AND** the library SHALL be free to build on the internal API without fighting the framework's runtime checks
 
-#### Scenario: Framework code uses public import path for signal classes
-- **WHEN** framework code imports a name listed in `webcompy.signal.__all__` (e.g., `Signal`, `SignalBase`, `Computed`, `computed_property`)
-- **THEN** the import SHALL be from `webcompy.signal`
-- **AND** SHALL NOT use private submodule paths (e.g., `webcompy.signal._base`, `webcompy.signal._computed`)
-- **AND** SHALL NOT create `_`-prefixed aliases (e.g., `Computed as _Computed`)
+#### Scenario: [API] Framework code uses public import path for exported signal names
 
-#### Scenario: Non-exported internal symbols may use private module paths
-- **WHEN** framework code needs an internal symbol not in `webcompy.signal.__all__` (e.g., `consumer_destroy`, `CallbackConsumerNode`, `producer_accessed`)
-- **THEN** the import MAY use the private submodule path (e.g., `from webcompy.signal._graph import consumer_destroy`)
-- **AND** the symbol SHALL NOT be added to `webcompy.signal.__all__` unless it is intended for public use
+- **WHEN** framework code imports a name exported in the `webcompy.signal` surface
+- **THEN** the import SHALL use the `webcompy.signal` path and SHALL NOT re-export the name under a private alias
 
-### Requirement: Standalone lifecycle hooks shall register without explicit context
-`@on_before_rendering`, `@on_after_rendering`, and `@on_before_destroy` SHALL be module-level decorators that register lifecycle hooks using the active component context from `contextvars.ContextVar`. They SHALL NOT require an explicit `context` parameter.
+#### Scenario: [API] Non-exported internal symbols stay out of the exported surface
 
-#### Scenario: Registering an after-rendering hook with standalone decorator
+- **WHEN** framework code needs an internal signal-graph helper that is not exported
+- **THEN** the helper SHALL NOT be added to the exported `webcompy.signal` surface
+
+### Requirement: Standalone lifecycle hooks shall register without explicit context [REQ-COMPOSABLE-004]
+
+- **Boundary**: `api`
+
+`on_before_rendering`, `on_after_rendering`, and `on_before_destroy` SHALL be module-level decorators that register lifecycle hooks against the active component setup context, with no explicit context argument.
+
+#### Scenario: [API] Registering an after-rendering hook with standalone decorator
+
 - **WHEN** a developer decorates a function with `@on_after_rendering` inside a component setup function
-- **THEN** the decorated function SHALL be called after the component renders
-- **AND** the behavior SHALL be identical to calling `context.on_after_rendering(func)` explicitly
+- **THEN** the decorated function SHALL be called after the component renders, identically to explicit context registration
 
-#### Scenario: Calling a standalone hook outside a component setup
+#### Scenario: [API] Calling a standalone hook outside a component setup
+
 - **WHEN** a developer calls `@on_after_rendering` outside of a component setup function
-- **THEN** a `LookupError` SHALL be raised with a message indicating the function must be called inside a component setup context
+- **THEN** a `LookupError` SHALL be raised indicating the function must be called inside a component setup context
 
-#### Scenario: Nesting with child component instantiation
-- **WHEN** a parent component setup function instantiates a child component (which also sets up its own context)
-- **THEN** the parent's ContextVar SHALL be correctly restored after the child's setup completes
-- **AND** lifecycle hooks registered in the parent's context SHALL not be affected by the child's context
+#### Scenario: [API] Nesting with child component instantiation
 
-### Requirement: use_async_result shall manage async operation results reactively
-`use_async_result` SHALL accept an async function, execute it, and return an `AsyncResult` object with signal state, data, and error properties. It SHALL support automatic execution on rendering, reactive-driven refetching, and manual refetching.
+- **WHEN** a parent component setup function instantiates a child component that sets up its own context
+- **THEN** the parent context SHALL be restored after the child's setup completes and parent hooks SHALL be unaffected
 
-#### Scenario: Fetching data on component mount
+### Requirement: use_async_result shall manage async operation results reactively [REQ-COMPOSABLE-005]
+
+- **Boundary**: `api`
+
+`use_async_result` SHALL accept an async function and return an `AsyncResult` with signal `state`, `data`, and `error`. It SHALL support execution after first render, `watch`-driven refetching, manual `refetch()`, and a `default` value preserved through refetch.
+
+#### Scenario: [API] Fetching data on component mount
+
 - **WHEN** a developer calls `use_async_result(fetch_data, immediate=True)` inside a component setup
-- **THEN** the async function SHALL be executed after the component renders
-- **AND** `AsyncResult.state` SHALL transition from `PENDING` to `LOADING` to `SUCCESS` (or `ERROR`)
-- **AND** `AsyncResult.data` SHALL contain the result on success
+- **THEN** the async function SHALL execute after the component renders
+- **AND** `state` SHALL transition from `PENDING` to `LOADING` to `SUCCESS` or `ERROR`
+- **AND** `data` SHALL contain the result on success
 
-#### Scenario: Providing a default value
+#### Scenario: [API] Providing a default value
+
 - **WHEN** a developer calls `use_async_result(fetch_list, default=[])`
-- **THEN** `AsyncResult.data.value` SHALL initially be `[]`
-- **AND** after successful fetch, `data.value` SHALL contain the fetched list
-- **AND** during refetch, `data.value` SHALL preserve the last successful value (SWR pattern)
+- **THEN** `data.value` SHALL initially be `[]`, SHALL contain the fetched list after success, and SHALL preserve the last successful value during refetch
 
-#### Scenario: Signal-driven refetching with watch
+#### Scenario: [API] Signal-driven refetching with watch
+
 - **WHEN** a developer calls `use_async_result(fetch_search, watch=[query])` with `query` being a `Signal`
-- **THEN** whenever `query.value` changes, `refetch()` SHALL be called automatically
-- **AND** the async function closure SHALL read the latest value of `query.value`
+- **THEN** whenever `query.value` changes, `refetch()` SHALL be called automatically and the closure SHALL read the latest `query.value`
 
-#### Scenario: Manual refetch triggering
+#### Scenario: [API] Manual refetch triggering
+
 - **WHEN** a developer calls `result.refetch()` or passes `result.refetch` as an event handler
-- **THEN** the async function SHALL be re-executed
-- **AND** `AsyncResult.state` SHALL transition to `LOADING` then to `SUCCESS` or `ERROR`
-- **AND** extra positional arguments passed to `refetch` SHALL be ignored (allowing use as event handlers)
+- **THEN** the async function SHALL re-execute through `LOADING` to `SUCCESS` or `ERROR`, and extra positional arguments to `refetch` SHALL be ignored
 
-#### Scenario: Deferring execution with immediate=False
+#### Scenario: [API] Deferring execution with immediate=False
+
 - **WHEN** a developer calls `use_async_result(fetch_data, immediate=False)`
-- **THEN** the async function SHALL NOT be executed on component mount
-- **AND** the async function SHALL only execute when `refetch()` is called or a `watch` signal changes
+- **THEN** the async function SHALL NOT execute on component mount and SHALL run only on `refetch()` or a `watch` signal change
 
-#### Scenario: Watch cleanup on component destruction
+#### Scenario: [API] Watch cleanup on component destruction
+
 - **WHEN** a component using `use_async_result` with `watch` is destroyed
-- **THEN** all reactive subscriptions registered on watched Signals SHALL be cleaned up via `consumer_destroy()`
-- **AND** subsequent changes to watched Signals SHALL NOT trigger refetch
+- **THEN** all subscriptions on watched signals SHALL be removed and later changes SHALL NOT trigger refetch
 
-### Requirement: use_async_result shall support opting out of hydration transfer
-`use_async_result` SHALL accept a `transfer: bool = True` parameter. With `transfer=True` (default), the resolved result SHALL be recorded into the hydration transfer payload during SSR/SSG as today. With `transfer=False`, the result SHALL NOT be recorded into the transfer payload: during SSR/SSG the fetch still executes (the page needs its content), but the resolved data SHALL NOT be persisted into the generated HTML; in the browser, hydration finds no transferred entry and the fetch executes on the client. `transfer=False` governs persistence only — it does NOT prevent build-time execution (components requiring no build-time execution SHALL use `ClientOnly`).
+### Requirement: use_async_result shall support opting out of hydration transfer [REQ-COMPOSABLE-006]
 
-#### Scenario: Default behavior unchanged
+- **Boundary**: `api`
+
+`use_async_result` SHALL accept `transfer: bool = True`. With `transfer=False`, the fetch SHALL still execute during SSR/SSG rendering, but the result SHALL NOT be recorded in the hydration transfer payload; the browser SHALL execute the fetch after hydration. `transfer=False` SHALL govern persistence only, not build-time execution.
+
+#### Scenario: [API] Default behavior unchanged
+
 - **WHEN** `use_async_result(fetcher)` is called without `transfer`
-- **THEN** the resolved result SHALL be included in the hydration transfer payload during SSR as before this change
+- **THEN** the resolved result SHALL be included in the hydration transfer payload during SSR
 
-#### Scenario: transfer=False excludes data from the payload
+#### Scenario: [API] transfer=False excludes data from the payload
+
 - **WHEN** `use_async_result(fetcher, transfer=False)` is rendered during SSR or SSG
-- **THEN** the fetch SHALL execute for rendering
-- **AND** the hydration payload embedded in the HTML SHALL NOT contain the result
-- **AND** after hydration in the browser the fetcher SHALL execute client-side
+- **THEN** the fetch SHALL execute for rendering, the hydration payload SHALL NOT contain the result, and the fetcher SHALL execute on the client after hydration
 
-#### Scenario: Sensitive data is not baked into static artifacts
+#### Scenario: [API] Sensitive data is not baked into static artifacts
+
 - **WHEN** a page generated via SSG uses `use_async_result(fetcher, transfer=False)` for user-specific data
 - **THEN** the generated HTML files SHALL NOT contain that data in their hydration payloads
 
-### Requirement: AsyncResult shall provide structured async state
-`AsyncResult` SHALL expose signal state properties that enable declarative UI rendering of loading, success, and error states.
+### Requirement: AsyncResult shall provide structured async state [REQ-COMPOSABLE-007]
 
-#### Scenario: Accessing signal state predicates
+- **Boundary**: `api`
+
+`AsyncResult` SHALL expose `state`, `data`, and `error` signals plus computed predicates `is_pending`, `is_loading`, `is_success`, and `is_error` derived from `state`. Exactly one of `is_loading`, `is_success`, and `is_error` SHALL be true at any time after execution starts.
+
+#### Scenario: [API] Accessing signal state predicates
+
 - **WHEN** a developer accesses `result.is_loading`, `result.is_success`, `result.is_error`, or `result.is_pending`
-- **THEN** each SHALL be a `Computed[bool]` that derives from `result.state`
-- **AND** exactly one of `is_loading`, `is_success`, `is_error` SHALL be `True` at any time (mutually exclusive)
-- **AND** `is_pending` SHALL be `True` only before the first execution
+- **THEN** each SHALL be a `Computed[bool]` derived from `result.state`, mutually exclusive as stated, with `is_pending` true only before first execution
 
-#### Scenario: Displaying different UI for each state
-- **WHEN** a developer uses `switch()` with `result.is_loading`, `result.is_success`, and `result.is_error` as case conditions
-- **THEN** the corresponding generator SHALL render for the current state
-- **AND** transitions between states SHALL update the UI reactively
+#### Scenario: [API] Displaying different UI for each state
 
-#### Scenario: Data preservation on error (SWR stale data)
-- **WHEN** a successful fetch sets `data.value` to a result
-- **AND** a subsequent refetch fails with an error
-- **THEN** `data.value` SHALL retain the last successful value
-- **AND** `state.value` SHALL be `AsyncState.ERROR`
-- **AND** `error.value` SHALL contain the exception
+- **WHEN** a developer branches rendering on `result.is_loading`, `result.is_success`, and `result.is_error`
+- **THEN** the corresponding branch SHALL render for the current state and transitions SHALL update the UI reactively
 
-### Requirement: use_async shall execute side-effect-only async operations
-`use_async` SHALL accept an async function and execute it after the component renders. It SHALL NOT return a result object. It SHALL be used for fire-and-forget async operations.
+#### Scenario: [API] Data preservation on error
 
-#### Scenario: Triggering a side effect after rendering
+- **WHEN** a successful fetch sets `data.value` and a subsequent refetch fails with an error
+- **THEN** `data.value` SHALL retain the last successful value, `state.value` SHALL be `AsyncState.ERROR`, and `error.value` SHALL contain the exception
+
+### Requirement: use_async shall execute side-effect-only async operations [REQ-COMPOSABLE-008]
+
+- **Boundary**: `api`
+
+`use_async` SHALL accept an async function, execute it after the component renders, and SHALL NOT return a result object. It SHALL be used for fire-and-forget async operations and SHALL return `None`.
+
+#### Scenario: [API] Triggering a side effect after rendering
+
 - **WHEN** a developer calls `use_async(send_analytics_event)` inside a component setup
-- **THEN** the async function SHALL be executed after the component renders
-- **AND** no return value SHALL be provided (the function returns `None`)
+- **THEN** the async function SHALL execute after the component renders and no return value SHALL be provided
 
-### Requirement: AsyncState shall enumerate async operation phases
-`AsyncState` SHALL be a Python enum with four values: `PENDING` (not yet started), `LOADING` (in progress), `SUCCESS` (completed successfully), and `ERROR` (failed with an exception).
+### Requirement: AsyncState shall enumerate async operation phases [REQ-COMPOSABLE-009]
 
-#### Scenario: State transitions during a typical fetch cycle
-- **WHEN** `AsyncResult` is created with `immediate=False`
-- **THEN** `state.value` SHALL be `AsyncState.PENDING`
-- **WHEN** `refetch()` is called
-- **THEN** `state.value` SHALL become `AsyncState.LOADING`
-- **WHEN** the async function resolves successfully
-- **THEN** `state.value` SHALL become `AsyncState.SUCCESS`
-- **WHEN** the async function raises an exception
-- **THEN** `state.value` SHALL become `AsyncState.ERROR`
+- **Boundary**: `api`
 
-### Requirement: AsyncResult shall be testable without component context
-`AsyncResult` SHALL be constructable and usable outside of a component setup function. Its state machine, data preservation, and error handling SHALL work without a `contextvars.ContextVar` being set.
+`AsyncState` SHALL be an enum with exactly four values: `PENDING` (not yet started), `LOADING` (in progress), `SUCCESS` (completed successfully), and `ERROR` (failed with an exception).
 
-#### Scenario: Testing AsyncResult state transitions in unit tests
-- **WHEN** a developer creates `AsyncResult(fetch_func)` outside a component
-- **AND** calls `result.refetch()`
-- **THEN** the state SHALL transition correctly (PENDING → LOADING → SUCCESS or ERROR)
-- **AND** `data`, `error`, and computed predicates SHALL update accordingly
+#### Scenario: [API] State transitions during a typical fetch cycle
 
-### Requirement: Effect scope shall integrate with component lifecycle context
-A `create_effect_scope()` SHALL be established within the component setup context (via `_active_component_context` ContextVar). Effects created within this scope SHALL be automatically disposed when the component is destroyed, removing all producer/consumer edges from the signal graph.
+- **WHEN** `AsyncResult` is created with `immediate=False`, then `refetch()` is called, then the function resolves or raises
+- **THEN** `state.value` SHALL be `PENDING`, then `LOADING`, then `SUCCESS` on resolution or `ERROR` on exception
 
-#### Scenario: Effects created inside a component are auto-cleaned on destruction
-- **WHEN** a developer calls `effect(lambda: print(count.value))` inside a `@define_component` setup function
-- **AND** the component is later destroyed
-- **THEN** the effect's consumer edges SHALL be removed from the signal graph
-- **AND** the effect's cleanup callbacks SHALL be invoked
-- **AND** changes to `count.value` SHALL NOT trigger the effect
+### Requirement: AsyncResult shall be testable without component context [REQ-COMPOSABLE-010]
 
-#### Scenario: Existing composable use_async_result can use effect for watch cleanup
-- **WHEN** `use_async_result` uses `Signal.on_after_updating(result.refetch)` plus `consumer_destroy()` with `on_before_destroy` cleanup
-- **THEN** this pattern SHALL be replaced by `effect()` which automatically tracks dependencies and cleans up on scope disposal
-- **AND** the `watch` parameter behavior SHALL remain identical from the user's perspective
+- **Boundary**: `api`
 
-### Requirement: use_router shall provide typed router access via DI
-`use_router()` SHALL be a composable function that returns the Router instance by calling `inject()` with the framework's router DI key. It SHALL raise `InjectionError` if no router is provided (i.e., the app was created without a router).
+`AsyncResult` SHALL be constructable and usable outside of a component setup function. Its state machine, data preservation, and error handling SHALL work with no active component context.
 
-#### Scenario: Using use_router in a component
-- **WHEN** a component setup function calls `use_router()`
-- **AND** the app was created with a router
-- **THEN** the Router instance SHALL be returned
+#### Scenario: [API] Testing AsyncResult state transitions in unit tests
 
-#### Scenario: Using use_router without a router
-- **WHEN** a component setup function calls `use_router()`
-- **AND** the app was created without a router
-- **THEN** `InjectionError` SHALL be raised
+- **WHEN** a developer creates `AsyncResult(fetch_func)` outside a component and calls `result.refetch()`
+- **THEN** the state SHALL transition from `PENDING` through `LOADING` to `SUCCESS` or `ERROR`, and `data`, `error`, and predicates SHALL update accordingly
 
-#### Scenario: use_router is a thin inject wrapper
-- **WHEN** a developer inspects the `use_router` implementation
-- **THEN** it SHALL be equivalent to `return inject(RouterKey)` where `RouterKey` is the framework's public router DI key
+### Requirement: Effect scope shall integrate with component lifecycle context [REQ-COMPOSABLE-011]
 
-### Requirement: Composable functions shall return signal primitives with auto-scoped effects
-A composable function SHALL create `Signal`, `Computed`, and/or `effect` instances and return them for consumer use. When called within a component setup context, all effects created by the composable SHALL be registered in the active effect scope for automatic cleanup.
+- **Boundary**: `api`
 
-#### Scenario: Basic composable with auto-cleanup
-- **WHEN** a developer writes `def use_counter(initial=0): count = Signal(initial); ...; return count, increment`
-- **AND** calls it within a component's setup function
-- **THEN** `count` SHALL be a `Signal` instance whose changes propagate to all dependents
-- **AND** any effects created by `use_counter` SHALL be automatically cleaned up when the component is destroyed
+Each component setup SHALL establish an effect scope. Effects created during setup SHALL be registered in that scope and disposed when the component is destroyed, removing their signal-graph subscriptions and invoking cleanup callbacks.
 
-#### Scenario: Composable used outside a component context
-- **WHEN** a composable is called outside any effect scope (e.g., in a standalone script)
-- **THEN** effects created by the composable SHALL still function
-- **BUT** cleanup SHALL be the caller's responsibility via explicit `scope.dispose()` or manual `consumer_destroy()`
+#### Scenario: [API] Effects created inside a component are auto-cleaned on destruction
 
-### Requirement: use_theme shall return a Signal and ThemeController pair for theme manipulation
+- **WHEN** a developer creates an effect reading `count.value` inside a component setup and the component is later destroyed
+- **THEN** the effect's subscriptions SHALL be removed, its cleanup callbacks SHALL be invoked, and later `count.value` changes SHALL NOT trigger the effect
 
-The framework SHALL provide a `webcompy.ui.composables.use_theme` (also re-exported from `webcompy.ui.theme`) composable function. When called inside a component's setup function, it SHALL return a `(Signal[Theme], ThemeController)` tuple where the signal reflects the current theme state of the active `ThemeManager` and the controller exposes `set(theme)`, `toggle()`, and `cycle()` methods.
+#### Scenario: [API] Existing watch behavior remains stable across scope integration
 
-#### Scenario: Reading the current theme from a component
+- **WHEN** `use_async_result` is used with `watch` inside a component setup
+- **THEN** watch-driven refetching SHALL behave identically from the developer perspective, including cleanup on component destruction
 
-- **WHEN** a developer writes `theme, controller = use_theme()` inside a `@define_component` setup function
-- **THEN** `theme.value` SHALL return the current `Theme` value
-- **AND** the value SHALL update reactively when the `ThemeManager`'s signal changes
-- **AND** calling `controller.set(Theme.DARK)` SHALL update both the signal and the `<html>` `data-theme` attribute
+### Requirement: Composable functions shall return signal primitives with auto-scoped effects [REQ-COMPOSABLE-013]
 
-#### Scenario: Calling use_theme outside a component setup
+- **Boundary**: `api`
 
-- **WHEN** `use_theme()` is called outside of a component setup function
-- **THEN** the framework SHALL raise a `LookupError` with a message indicating that `use_theme` must be called inside a component setup context
+A composable SHALL create `Signal`, `Computed`, and/or effect instances and return them for consumer use. Effects created while a component setup context is active SHALL be registered in the active effect scope and cleaned up when the component is destroyed.
 
-### Requirement: use_theme shall integrate with the framework's DI scope
+#### Scenario: [API] Basic composable with auto-cleanup
 
-`use_theme()` SHALL resolve the active `ThemeManager` from the application DI scope. The same `ThemeManager` instance SHALL be returned to all components within the same app, ensuring consistent theme state across the app.
+- **WHEN** a developer defines a counter composable creating a signal and an effect, and calls it inside a component setup
+- **THEN** the signal SHALL propagate changes to dependents and its effects SHALL be cleaned up when the component is destroyed
 
-#### Scenario: Two components share the same ThemeManager
+#### Scenario: [API] Composable used outside a component context
+
+- **WHEN** a composable is called outside any effect scope, for example in a standalone script
+- **THEN** its effects SHALL still function, and cleanup SHALL be the caller's responsibility via explicit scope disposal
+
+### Requirement: use_theme shall return a Signal and ThemeController pair for theme manipulation [REQ-COMPOSABLE-014]
+
+- **Boundary**: `api`
+
+`use_theme` SHALL return a `(Signal[Theme], ThemeController)` pair bound to the active theme manager. The signal SHALL reflect the current theme reactively, and the controller SHALL expose `set(theme)`, `toggle()`, and `cycle()`.
+
+#### Scenario: [API] Reading the current theme from a component
+
+- **WHEN** a developer writes `theme, controller = use_theme()` inside a component setup function
+- **THEN** `theme.value` SHALL return the current `Theme`, SHALL update when the manager's theme changes, and `controller.set(Theme.DARK)` SHALL update both the signal and the dynamic `:root` `color-scheme` style rule without setting `data-theme` on `<html>`
+
+#### Scenario: [API] Calling use_theme without a theme manager
+
+- **WHEN** `use_theme()` is called with no theme manager in the active DI scope
+- **THEN** a `LookupError` SHALL be raised indicating a theme manager must be provided in the active DI scope
+
+### Requirement: use_theme shall integrate with the framework's DI scope [REQ-COMPOSABLE-015]
+
+- **Boundary**: `api`
+
+`use_theme()` SHALL resolve the active `ThemeManager` from the application DI scope. All components in the same app SHALL receive signals bound to the same manager instance, so a theme change in one component is visible in every other component.
+
+#### Scenario: [API] Two components share the same ThemeManager
 
 - **WHEN** component A calls `use_theme()` and component B calls `use_theme()` in the same app
-- **THEN** both calls SHALL return signals bound to the same `ThemeManager`
-- **AND** updating the theme from component A SHALL be visible in component B's signal
+- **THEN** both calls SHALL return signals bound to the same `ThemeManager`, and updating the theme from component A SHALL be visible in component B's signal
 
-### Requirement: use_theme shall be importable from the public `webcompy.ui.theme` and `webcompy.ui.composables` paths
+### Requirement: use_theme shall be importable from the public `webcompy.ui.theme` and `webcompy.ui.composables` paths [REQ-COMPOSABLE-016]
 
-`use_theme` SHALL be importable from both `webcompy.ui.theme` and `webcompy.ui.composables`. Both import paths SHALL refer to the same function object. The function body SHALL declare its framework dependencies (the active `ThemeManager` and friends) via lazy imports inside the function body to avoid the circular import that arises from the public re-export chain.
+- **Boundary**: `api`
 
-The previously private `webcompy.ui._composables` module path SHALL NOT be part of the public API; user code that imports from it will fail because the module is removed.
+`use_theme` SHALL be importable from both `webcompy.ui.theme` and `webcompy.ui.composables`, and both import paths SHALL refer to the same callable. The former private module path SHALL NOT be part of the public API.
 
-#### Scenario: Importing use_theme from webcompy.ui.theme
+#### Scenario: [API] Importing use_theme from webcompy.ui.theme
+
 - **WHEN** a developer writes `from webcompy.ui.theme import use_theme`
-- **THEN** the import SHALL succeed
-- **AND** the imported `use_theme` SHALL be callable
+- **THEN** the import SHALL succeed and the imported `use_theme` SHALL be callable
 
-#### Scenario: Importing use_theme from webcompy.ui.composables
+#### Scenario: [API] Importing use_theme from webcompy.ui.composables
+
 - **WHEN** a developer writes `from webcompy.ui.composables import use_theme`
-- **THEN** the import SHALL succeed
-- **AND** the imported `use_theme` SHALL be callable
+- **THEN** the import SHALL succeed and the imported `use_theme` SHALL be callable
 
-#### Scenario: Both public import paths refer to the same function
+#### Scenario: [API] Both public import paths refer to the same function
+
 - **WHEN** a developer imports `use_theme` from both `webcompy.ui.theme` and `webcompy.ui.composables`
 - **THEN** the two imported objects SHALL be the same callable
 
-#### Scenario: Private underscore path is not part of the public API
-- **WHEN** a developer writes `from webcompy.ui._composables import use_theme`
-- **THEN** the import SHALL fail (the module is not part of the public API)
+#### Scenario: [API] Private module path is not part of the public API
 
-### Requirement: use_state() shall create transferable Signal instances with factory-skip
+- **WHEN** a developer writes an import of `use_theme` from the former private module path
+- **THEN** the import SHALL fail because that module is not part of the public API
 
-The framework SHALL provide a `use_state()` composable function importable from `webcompy` and `webcompy.signal`. It SHALL accept a zero-argument factory callable and return a `Signal[T]` instance. On the server (or when no hydration payload is available), the factory SHALL run to produce the initial value. On the browser during hydration, the factory SHALL be skipped if the hydration payload contains a value for this signal's key, and the `Signal` SHALL be created with the restored value.
+### Requirement: use_state() shall create transferable Signal instances with factory-skip [REQ-COMPOSABLE-017]
 
-The function SHALL use `typing.overload` to provide two typed signatures:
-1. `use_state(factory: Callable[[], T]) -> Signal[T]` — auto-generated key
-2. `use_state(key: str, factory: Callable[[], T]) -> Signal[T]` — explicit key
+- **Boundary**: `api`
 
-Direct value arguments (e.g., `use_state(0)`) SHALL NOT be accepted — the first argument MUST be callable. Callable factories that require arguments (e.g., `lambda value: value`) SHALL NOT be accepted; the factory MUST be callable with zero arguments.
+`use_state` SHALL be importable from `webcompy` and `webcompy.signal` and SHALL accept `(factory)` or `(key, factory)` with a zero-argument factory, returning `Signal[T]`. On the server the factory SHALL run; during browser hydration the factory SHALL be skipped when a transferred value exists for the key.
 
-#### Scenario: Creating a transferable signal with factory
+#### Scenario: [API] Creating a transferable signal with factory
+
 - **WHEN** a developer writes `count = use_state(lambda: 0)` inside a component setup function
-- **THEN** a `Signal[int]` SHALL be returned
-- **AND** on the server, the factory `lambda: 0` SHALL run to produce the initial value
-- **AND** on the browser during hydration, the factory SHALL be skipped if a transferred value exists
+- **THEN** a `Signal[int]` SHALL be returned, the factory SHALL run on the server, and it SHALL be skipped during browser hydration when a transferred value exists
 
-#### Scenario: Creating a transferable signal with explicit key
-- **WHEN** a developer writes `count = use_state("counter", lambda: 0)`
-- **THEN** the signal SHALL be registered with key `"counter"` for payload matching
-- **AND** the key SHALL be used during both collection and restoration
+#### Scenario: [API] Creating a transferable signal with explicit key
 
-#### Scenario: Factory reads server-only data
-- **WHEN** a developer writes `theme = use_state(lambda: inject(COOKIE_PORT_KEY).get("theme", "light"))`
-- **THEN** on the server, the factory SHALL read the cookie value
-- **AND** the value SHALL be collected and transferred to the browser
-- **AND** on the browser during hydration, the factory SHALL be skipped and the transferred value used
+- **WHEN** a developer writes `count = use_state("counter", lambda: 0)` inside a component setup function
+- **THEN** the signal SHALL be registered with key `"counter"` for payload matching during both collection and restoration
 
-#### Scenario: use_state() outside component context
+#### Scenario: [API] Factory reads server-only data
+
+- **WHEN** a developer writes a `use_state` factory that reads a server-provided value during setup
+- **THEN** on the server the factory SHALL read that value, the value SHALL be transferred to the browser, and the factory SHALL be skipped during hydration
+
+#### Scenario: [API] use_state() outside component context
+
 - **WHEN** `use_state(factory)` is called outside a component setup function
-- **THEN** the factory SHALL always run (no payload check)
-- **AND** a `Signal` SHALL be returned without transfer registration
-- **AND** a `UserWarning` SHALL be emitted ("use_state() called outside component setup; signal will not be transferred")
-- **AND** no error SHALL be raised
+- **THEN** the factory SHALL always run, a `Signal` SHALL be returned without transfer registration, a `UserWarning` SHALL be emitted, and no error SHALL be raised
 
-#### Scenario: Type safety with overload
-- **WHEN** a developer writes `use_state(0)` (non-callable first argument)
-- **THEN** a type checker SHALL report a type error
-- **AND** at runtime, a `TypeError` SHALL be raised
+#### Scenario: [API] Type safety with overload
 
-#### Scenario: Non-zero-argument factory detection is best-effort
-- **WHEN** a developer writes `use_state(lambda value: value)`
-- **THEN** a type checker SHALL report a type error (via `@overload` signatures)
-- **AND** at runtime, the framework SHALL attempt to validate the factory via `inspect.signature()`
-- **AND** if validation detects required parameters, a `UserWarning` SHALL be emitted ("Factory appears to require arguments; use a zero-argument callable")
-- **AND** if validation is inconclusive (e.g., `*args`/`**kwargs`, C extension, `functools.partial`), the framework SHALL silently proceed — the factory will fail at call time with a natural Python exception if arguments are required
-- **AND** under no circumstances SHALL a `TypeError` be raised preemptively before attempting to call the factory
+- **WHEN** a developer writes `use_state(0)` with a non-callable first argument
+- **THEN** a type checker SHALL report a type error and at runtime a `TypeError` SHALL be raised
 
-### Requirement: use_reactive_list() shall create transferable ReactiveList instances with factory-skip
+#### Scenario: [API] Non-zero-argument factory detection is best-effort
 
-The framework SHALL provide a `use_reactive_list()` composable function importable from `webcompy` and `webcompy.signal`. It SHALL accept a zero-argument factory callable returning a `list[V]` and return a `ReactiveList[V]` instance. The factory-skip mechanism SHALL work identically to `use_state()`: on the server, the factory runs; on the browser during hydration, the factory is skipped if a value exists.
+- **WHEN** a developer writes `use_state(lambda value: value)` with a factory requiring an argument
+- **THEN** a type checker SHALL report a type error; at runtime a `UserWarning` SHALL be emitted when validation detects required parameters, inconclusive validation SHALL proceed silently, and no `TypeError` SHALL be raised before the factory is called
 
-The function SHALL use `typing.overload` to provide two typed signatures:
-1. `use_reactive_list(factory: Callable[[], list[V]]) -> ReactiveList[V]` — auto-generated key
-2. `use_reactive_list(key: str, factory: Callable[[], list[V]]) -> ReactiveList[V]` — explicit key
+### Requirement: use_reactive_list() shall create transferable ReactiveList instances with factory-skip [REQ-COMPOSABLE-018]
 
-#### Scenario: Creating a transferable reactive list
+- **Boundary**: `api`
+
+`use_reactive_list` SHALL be importable from `webcompy` and `webcompy.signal` and SHALL accept `(factory)` or `(key, factory)` with a zero-argument factory returning `list[V]`, returning `ReactiveList[V]`. Factory-skip during browser hydration SHALL work as specified for `use_state`.
+
+#### Scenario: [API] Creating a transferable reactive list
+
 - **WHEN** a developer writes `items = use_reactive_list(lambda: [1, 2, 3])` inside a component setup function
-- **THEN** a `ReactiveList[int]` SHALL be returned
-- **AND** the returned instance SHALL support mutation methods (`append`, `pop`, etc.) that trigger change events
-- **AND** on the browser during hydration, the factory SHALL be skipped if a transferred value exists
+- **THEN** a `ReactiveList[int]` SHALL be returned supporting mutation methods that trigger change events, and the factory SHALL be skipped during hydration when a transferred value exists
 
-#### Scenario: Mutations on a transferred ReactiveList
-- **WHEN** a `ReactiveList` was created via `use_reactive_list()` with a restored value
-- **AND** the developer calls `items.append(4)`
-- **THEN** the change event SHALL fire normally
-- **AND** `on_after_updating` callbacks SHALL be notified
+#### Scenario: [API] Mutations on a transferred ReactiveList
 
-#### Scenario: use_reactive_list() outside component context
+- **WHEN** a `ReactiveList` created via `use_reactive_list()` holds a restored value and the developer calls `items.append(4)`
+- **THEN** the change event SHALL fire normally and update callbacks SHALL be notified
+
+#### Scenario: [API] use_reactive_list() outside component context
+
 - **WHEN** `use_reactive_list(factory)` is called outside a component setup function
-- **THEN** the factory SHALL always run (no payload check)
-- **AND** a `ReactiveList` SHALL be returned without transfer registration
-- **AND** a `UserWarning` SHALL be emitted
-- **AND** no error SHALL be raised
+- **THEN** the factory SHALL always run, a `ReactiveList` SHALL be returned without transfer registration, a `UserWarning` SHALL be emitted, and no error SHALL be raised
 
-### Requirement: use_reactive_dict() shall create transferable ReactiveDict instances with factory-skip
+### Requirement: use_reactive_dict() shall create transferable ReactiveDict instances with factory-skip [REQ-COMPOSABLE-019]
 
-The framework SHALL provide a `use_reactive_dict()` composable function importable from `webcompy` and `webcompy.signal`. It SHALL accept a zero-argument factory callable returning a `dict[K, V]` and return a `ReactiveDict[K, V]` instance. The factory-skip mechanism SHALL work identically to `use_state()`.
+- **Boundary**: `api`
 
-The function SHALL use `typing.overload` to provide two typed signatures:
-1. `use_reactive_dict(factory: Callable[[], dict[K, V]]) -> ReactiveDict[K, V]` — auto-generated key
-2. `use_reactive_dict(key: str, factory: Callable[[], dict[K, V]]) -> ReactiveDict[K, V]` — explicit key
+`use_reactive_dict` SHALL be importable from `webcompy` and `webcompy.signal` and SHALL accept `(factory)` or `(key, factory)` with a zero-argument factory returning `dict[K, V]`, returning `ReactiveDict[K, V]`. Factory-skip during browser hydration SHALL work as specified for `use_state`.
 
-#### Scenario: Creating a transferable reactive dict
+#### Scenario: [API] Creating a transferable reactive dict
+
 - **WHEN** a developer writes `settings = use_reactive_dict(lambda: {"theme": "dark"})` inside a component setup function
-- **THEN** a `ReactiveDict[str, str]` SHALL be returned
-- **AND** the returned instance SHALL support mutation methods (`__setitem__`, `pop`, etc.) that trigger change events
-- **AND** on the browser during hydration, the factory SHALL be skipped if a transferred value exists
+- **THEN** a `ReactiveDict[str, str]` SHALL be returned supporting mutation methods that trigger change events, and the factory SHALL be skipped during hydration when a transferred value exists
 
-#### Scenario: use_reactive_dict() outside component context
+#### Scenario: [API] use_reactive_dict() outside component context
+
 - **WHEN** `use_reactive_dict(factory)` is called outside a component setup function
-- **THEN** the factory SHALL always run (no payload check)
-- **AND** a `ReactiveDict` SHALL be returned without transfer registration
-- **AND** a `UserWarning` SHALL be emitted
-- **AND** no error SHALL be raised
+- **THEN** the factory SHALL always run, a `ReactiveDict` SHALL be returned without transfer registration, a `UserWarning` SHALL be emitted, and no error SHALL be raised
 
-### Requirement: Composable auto-key shall use caller source location
+### Requirement: Composable auto-key shall use caller source location [REQ-COMPOSABLE-020]
 
-When the `key` parameter is omitted, all composables (`use_state()`, `use_reactive_list()`, `use_reactive_dict()`) SHALL generate a key from the caller's source location using `inspect.currentframe()` and `dis.get_instructions()`. The key format SHALL be `"{filename}:{start_line}:{start_col}"` (Python 3.12+ positions API). If the positions API is unavailable, the fallback format SHALL be `"{filename}:{lineno}"`. The key SHALL be stable across server and browser environments (same source file and line).
+- **Boundary**: `api`
 
-#### Scenario: Auto-key from source location
-- **WHEN** `use_state(lambda: 0)` is called at `my_component.py:10:14`
-- **THEN** the generated key SHALL be `"my_component.py:10:14"`
-- **AND** the same key SHALL be generated on both server and browser
+When the key is omitted, `use_state`, `use_reactive_list`, and `use_reactive_dict` SHALL derive the transfer key from the caller's module and source position as `{module}:{lineno}:{col}`. When column position is unavailable, the key SHALL be `{module}:{lineno}` and SHALL be identical on server and browser for the same source.
 
-#### Scenario: Same-line calls get distinct keys
+#### Scenario: [API] Auto-key from source location
+
+- **WHEN** `use_state(lambda: 0)` is called from module `my_component` at line 10, column 14
+- **THEN** the generated key SHALL be `"my_component:10:14"` on both server and browser
+
+#### Scenario: [API] Same-line calls get distinct keys
+
 - **WHEN** two `use_state()` calls appear on the same source line
-- **THEN** the column number SHALL disambiguate them
-- **AND** each call SHALL get a distinct key
+- **THEN** the column number SHALL disambiguate them and each call SHALL get a distinct key
 
-#### Scenario: Fallback when positions API unavailable
-- **WHEN** `dis.get_instructions()` or `instr.positions` is not available (e.g., limited runtime)
-- **THEN** the fallback key format SHALL be `"{filename}:{lineno}"`
-- **AND** same-line calls SHALL share a key (user SHALL use explicit key to disambiguate)
+#### Scenario: [API] Fallback when positions API unavailable
 
-#### Scenario: Fallback with same-line collisions emits UserWarning
-- **WHEN** the `file:line` fallback is active
-- **AND** multiple composable calls on the same line lack explicit keys
-- **THEN** the second and subsequent same-line composable invocations SHALL emit a `UserWarning` ("Auto-key collision detected at {filename}:{lineno} with {previous_key}. Use an explicit key to disambiguate.")
-- **AND** the warning SHALL only be emitted once per component per collision (deduplicated via Python's `warnings` module default behavior)
+- **WHEN** column position information is not available in the runtime
+- **THEN** the fallback key format SHALL be `{module}:{lineno}`, same-line calls SHALL share a key, and the developer SHALL use an explicit key to disambiguate
 
-### Requirement: Signal() direct construction is supported without UserWarning
+#### Scenario: [API] Fallback with same-line collisions emits UserWarning
 
-`Signal.__init__()` SHALL create a Signal instance normally without emitting any `UserWarning`. Third-party libraries that subclass `Signal` or call it directly SHALL NOT see any framework-issued `UserWarning`. `use_state()` is the recommended pattern for component setups that participate in SSR transfer, but `Signal()` is not deprecated and remains part of the supported public API.
+- **WHEN** the `{module}:{lineno}` fallback is active and multiple composable calls on the same line lack explicit keys
+- **THEN** subsequent same-line invocations SHALL emit a `UserWarning` about the auto-key collision, emitted once per component per collision
 
-#### Scenario: Direct Signal() construction emits no warning
-- **WHEN** user code calls `Signal(0)` directly (e.g. inside a third-party subclass or test helper)
+### Requirement: Signal() direct construction is supported without UserWarning [REQ-COMPOSABLE-021]
+
+- **Boundary**: `api`
+
+`Signal(value)` direct construction SHALL create a signal normally with no framework-issued `UserWarning`, including for subclasses and test helpers. `use_state` SHALL remain the recommended pattern only for component setups that participate in SSR transfer; `Signal` SHALL remain importable from `webcompy.signal`.
+
+#### Scenario: [API] Direct Signal() construction emits no warning
+
+- **WHEN** user code calls `Signal(0)` directly, for example in a subclass or test helper
+- **THEN** no `UserWarning` SHALL be emitted and the `Signal` SHALL be created and function normally
+
+#### Scenario: [API] Composables emit no warning
+
+- **WHEN** `use_state(lambda: 0)` creates a `Signal` internally inside a component setup
 - **THEN** no `UserWarning` SHALL be emitted
-- **AND** the `Signal` SHALL still be created and function normally
 
-#### Scenario: Composables emit no warning
-- **WHEN** `use_state(lambda: 0)` creates a `Signal` internally
-- **THEN** no `UserWarning` SHALL be emitted
+#### Scenario: [API] Signal type annotation still works
 
-#### Scenario: Signal type annotation still works
 - **WHEN** a developer writes `count: Signal[int] = use_state(lambda: 0)`
-- **THEN** the type annotation SHALL be valid
-- **AND** `Signal` SHALL remain importable from `webcompy.signal`
+- **THEN** the type annotation SHALL be valid and `Signal` SHALL remain importable from `webcompy.signal`
 
-### Requirement: use_counter SHALL NOT participate in hydration transfer
+### Requirement: use_counter SHALL NOT participate in hydration transfer [REQ-COMPOSABLE-022]
 
-`use_counter` SHALL create a counter signal that is not registered with `Context._transferable_signals`. The counter state SHALL reset to `initial` on every component setup (including browser hydration) and SHALL NOT emit a `UserWarning`.
+- **Boundary**: `api`
 
-#### Scenario: use_counter ignores hydration transfer
-- **WHEN** a developer calls `use_counter(initial)` inside a component setup function
-- **THEN** the counter signal SHALL NOT be registered with `Context._transferable_signals`
-- **AND** the counter state SHALL reset to `initial` on every component setup (including browser hydration)
-- **AND** the framework SHALL NOT log a `UserWarning` for the counter
+`use_counter(initial)` SHALL return a `(Signal[int], increment, decrement)` triple whose signal is not registered for SSR transfer, emits no `UserWarning`, and resets to `initial` on every setup including hydration. In `v0.0.20`, `use_counter` is defined in the signal composable module and is not re-exported from `webcompy` or `webcompy.signal` top level.
 
-### Requirement: Storage composables shall degrade gracefully on failure
+#### Scenario: [API] use_counter ignores hydration transfer
 
-Storage composables SHALL follow a non-fatal failure policy: a corrupted stored value (invalid JSON) SHALL produce a `logging.warning` and fall back to the default; a non-JSON-serializable value on write SHALL produce a warning and skip the write; a `setItem` failure (quota, privacy mode) SHALL be caught, logged, and swallowed. No storage failure SHALL break signal reactivity or propagate to the caller.
+- **WHEN** `use_counter(initial)` is invoked during component setup
+- **THEN** the counter signal SHALL NOT be registered for SSR transfer, SHALL reset to `initial` on every setup including hydration, and no `UserWarning` SHALL be emitted
 
-#### Scenario: Corrupted stored value
-- **GIVEN** `localStorage` contains invalid JSON under key `"settings"`
+### Requirement: Storage composables shall fall back to defaults on failure [REQ-COMPOSABLE-023]
+
+- **Boundary**: `api`
+
+Storage composables SHALL follow a non-fatal failure policy: an invalid-JSON stored value SHALL log a warning and fall back to the default; a non-JSON-serializable value on write SHALL log a warning and skip the write; a storage write failure SHALL be logged and swallowed. No storage failure SHALL propagate to the caller or break signal reactivity.
+
+#### Scenario: [API] Corrupted stored value
+
+- **GIVEN** browser storage contains invalid JSON under key `"settings"`
 - **WHEN** `use_local_storage("settings", lambda: {})` is called in the browser
-- **THEN** a warning SHALL be logged
-- **AND** the signal's value SHALL be `{}`
+- **THEN** a warning SHALL be logged and the signal's value SHALL be `{}`
 
-#### Scenario: Non-serializable value skips write
+#### Scenario: [API] Non-serializable value skips write
+
 - **GIVEN** `data = use_local_storage("data", None)` in the browser
 - **WHEN** `data.value = object()` is assigned
-- **THEN** a warning SHALL be logged
-- **AND** the write SHALL be skipped
-- **AND** the signal's in-memory value SHALL update normally
+- **THEN** a warning SHALL be logged, the write SHALL be skipped, and the signal's in-memory value SHALL update normally
 
-### Requirement: Storage persistence composables shall provide reactive browser storage state
+### Requirement: Storage persistence composables shall provide reactive browser storage state [REQ-COMPOSABLE-024]
 
-The framework SHALL provide `use_local_storage(key, default)` and `use_session_storage(key, default)` composables, importable from `webcompy` top-level and from `webcompy.storage`, each returning a `Signal[T]`. `default` SHALL accept either a value or a zero-argument factory callable.
+- **Boundary**: `api`
 
-When an active `StoragePort` with `noop == False` is available via `STORAGE_PORT_KEY` (including `BrowserRenderContext` in `pyscript` mode and `FakeStoragePort` in `webcompy_testing`)—or when called outside a `RenderContext` in the main-thread PyScript environment—the composable SHALL read the current stored value for `key` synchronously at creation time and use its JSON-decoded value as the signal's initial value; when the key is absent, the default SHALL be used. Every subsequent update of the returned signal SHALL be automatically JSON-encoded with `json.dumps` and written back through the active `StoragePort` (`"local"` or `"session"` area).
+`use_local_storage(key, default)` and `use_session_storage(key, default)` SHALL be importable from `webcompy` and `webcompy.storage`, each returning `Signal[T]`. `default` SHALL accept a value or a zero-argument factory. With a live storage port, creation SHALL read the JSON-decoded stored value or the default, and updates SHALL be written back as JSON through the port.
 
-When the resolved `StoragePort` has `noop == True` (`ServerStoragePort` during SSR/SSG) or no live browser storage is available outside a `RenderContext` in non-browser CPython environments, the composable SHALL NOT access any browser storage API and SHALL return `Signal(default)`.
+#### Scenario: [API] Read persisted value on creation
 
-#### Scenario: Read persisted value on creation
-- **GIVEN** the browser's `localStorage` contains `{"theme": "\"dark\""}`-style JSON under key `"theme"`
+- **GIVEN** browser local storage contains a JSON-encoded `"dark"` under key `"theme"`
 - **WHEN** a component setup calls `use_local_storage("theme", "light")`
 - **THEN** the returned signal's value SHALL be `"dark"`
 
-#### Scenario: Default when key absent
+#### Scenario: [API] Default when key absent
+
 - **WHEN** a component setup calls `use_local_storage("missing", lambda: 42)` and the key is absent
 - **THEN** the returned signal's value SHALL be `42`
 
-#### Scenario: Automatic write-back on update
-- **GIVEN** `theme = use_local_storage("theme", "light")` in a live client (`pyscript`) or `FakeStoragePort` test context
+#### Scenario: [API] Automatic write-back on update
+
+- **GIVEN** `theme = use_local_storage("theme", "light")` in a live browser client or fake-port test context
 - **WHEN** `theme.value = "dark"` is assigned
-- **THEN** the active `StoragePort` (and underlying browser `localStorage`) SHALL persist `'"dark"'` under `"theme"`
+- **THEN** the active storage port SHALL persist `'"dark"'` under `"theme"`
 
-#### Scenario: SSR performs no storage access
-- **WHEN** `use_local_storage("theme", "light")` is called during SSR/SSG (`ServerStoragePort.noop == True`)
-- **THEN** the returned signal's value SHALL be `"light"`
-- **AND** no browser storage API SHALL be accessed
+#### Scenario: [API] SSR performs no storage access
 
-#### Scenario: Callable outside component setup
+- **WHEN** `use_local_storage("theme", "light")` is called during SSR/SSG with a no-op storage port
+- **THEN** the returned signal's value SHALL be `"light"` and no browser storage API SHALL be accessed
+
+#### Scenario: [API] Callable outside component setup
+
 - **WHEN** `use_local_storage("k", 0)` is called outside any component setup function
-- **THEN** a working `Signal` SHALL be returned
-- **AND** no `UserWarning` SHALL be emitted
+- **THEN** a working `Signal` SHALL be returned and no `UserWarning` shall be emitted
 
-#### Scenario: Storage-backed signals are excluded from SSR transfer
+#### Scenario: [API] Storage-backed signals are excluded from SSR transfer
+
 - **WHEN** a component uses `use_local_storage` inside setup during SSR
 - **THEN** the signal SHALL NOT be registered in the SSR transfer payload
 
-### Requirement: use_local_storage shall support opt-in cross-tab synchronization via BrowserStoragePort
+### Requirement: use_local_storage shall support opt-in cross-tab synchronization via BrowserStoragePort [REQ-COMPOSABLE-025]
 
-`use_local_storage` SHALL accept a keyword-only `sync_tabs: bool = False` parameter. When `sync_tabs=True` inside an active DI scope whose `StoragePort` has `noop == False` (`BrowserStoragePort` or `FakeStoragePort`), the returned signal SHALL subscribe via `StoragePort.subscribe_storage(key, callback)` to `storage` events from other tabs of the same origin: when another tab writes the subscribed key, the signal SHALL update to the incoming JSON-decoded value with normal reactivity (consumers notified); when another tab removes the key (`removeItem`, or `clear()` covering it), the signal SHALL reset to its default (re-invoking a factory default). Applying a remote value SHALL NOT trigger the automatic storage write-back, so receiving an event never re-broadcasts. Events for keys with no subscriber SHALL be ignored. A remote payload that fails JSON decoding SHALL log a warning and reset to the default. Concurrent writes from two tabs follow the platform's last-writer-wins event order; no merging is performed. Delivery of a value equal to the signal's current value is a no-op (no notification), consistent with the signal equality contract.
+- **Boundary**: `api`
 
-When `sync_tabs=False` (default), behavior SHALL be identical to before. When `StoragePort.noop == True` (SSR/SSG) or no live browser storage exists in non-browser environments, `sync_tabs=True` SHALL be a no-op (no listener is created; the default is rendered). `use_session_storage` SHALL NOT gain this capability.
+`use_local_storage` SHALL accept keyword-only `sync_tabs: bool = False`. With `sync_tabs=True` and a live storage port, `storage` events from other tabs SHALL update the signal to the JSON-decoded incoming value; removal or clear SHALL reset it to the default. Applying a remote value SHALL NOT write back; concurrent writes SHALL follow last-writer-wins.
 
-Event listeners and proxies SHALL follow the framework's resource lifecycle (disposed on component/effect-scope teardown and `RenderContext.dispose()`), using a single shared window listener per app (`BrowserStoragePort`) with key-based dispatch rather than one listener per signal instance.
+#### Scenario: [API] Remote write updates the signal
 
-#### Scenario: Remote write updates the signal
 - **GIVEN** tab A and tab B both created `theme = use_local_storage("theme", "light", sync_tabs=True)`
 - **WHEN** tab B sets `theme.value = "dark"`
-- **THEN** tab A's `theme` signal SHALL become `"dark"`
-- **AND** tab A's templates consuming `theme` SHALL re-render
+- **THEN** tab A's `theme` signal SHALL become `"dark"` and templates consuming `theme` SHALL re-render
 
-#### Scenario: No re-broadcast from the receiving tab
+#### Scenario: [API] No re-broadcast from the receiving tab
+
 - **GIVEN** tab A receives a remote update for key `"theme"`
 - **WHEN** tab A applies `"dark"` to its `theme` signal
-- **THEN** tab A SHALL NOT write `"theme"` back to `localStorage` as part of applying the remote value
+- **THEN** tab A SHALL NOT write `"theme"` back to local storage as part of applying the remote value
 
-#### Scenario: Remote removal resets to default
+#### Scenario: [API] Remote removal resets to default
+
 - **GIVEN** `settings = use_local_storage("settings", lambda: {}, sync_tabs=True)` in tab A
 - **WHEN** tab B removes the `"settings"` key
 - **THEN** tab A's `settings` signal SHALL reset to `{}`
 
-#### Scenario: Default preserves current behavior
+#### Scenario: [API] Default preserves current behavior
+
 - **WHEN** `use_local_storage("theme", "light")` is called without `sync_tabs`
 - **THEN** no `storage` event subscription SHALL be registered for that instance
 
-#### Scenario: Server-side no-op
+#### Scenario: [API] Server-side no-op
+
 - **WHEN** `use_local_storage("theme", "light", sync_tabs=True)` is called during SSR/SSG
 - **THEN** no listener SHALL be created and the default SHALL be rendered
 
-#### Scenario: Corrupted remote payload
-- **WHEN** another tab stores invalid JSON under the subscribed key
-- **THEN** a warning SHALL be logged
-- **AND** the signal SHALL reset to its default
+#### Scenario: [API] Corrupted remote payload
 
-#### Scenario: Remote clear resets all synced keys
+- **WHEN** another tab stores invalid JSON under the subscribed key
+- **THEN** a warning SHALL be logged and the signal SHALL reset to its default
+
+#### Scenario: [API] Remote clear resets all synced keys
+
 - **GIVEN** tab A subscribed to keys `"theme"` and `"settings"` with `sync_tabs=True`
 - **WHEN** tab B calls `localStorage.clear()`
 - **THEN** tab A's `"theme"` and `"settings"` signals SHALL each reset to their defaults
 
-#### Scenario: Event for an unregistered key is ignored
+#### Scenario: [API] Event for an unregistered key is ignored
+
 - **GIVEN** tab A subscribed only to key `"theme"`
 - **WHEN** tab B writes key `"other"`
 - **THEN** tab A's `"theme"` signal SHALL remain unchanged
 
-#### Scenario: No active app DI scope
+#### Scenario: [API] No active app DI scope
+
 - **WHEN** `use_local_storage("theme", "light", sync_tabs=True)` is called outside any app DI scope in a live client environment
-- **THEN** a warning SHALL be logged
-- **AND** no `storage` event listener SHALL be registered
-- **AND** the signal SHALL behave like a normal non-syncing signal
+- **THEN** a warning SHALL be logged, no `storage` event listener SHALL be registered, and the signal SHALL behave as a normal non-syncing signal

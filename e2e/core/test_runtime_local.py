@@ -14,10 +14,7 @@ import pytest
 
 from webcompy_server._html import PYODIDE_VERSION
 
-pytestmark = [
-    pytest.mark.e2e,
-    pytest.mark.skipif(os.environ.get("CI") == "true", reason="Requires external CDN access"),
-]
+pytestmark = [pytest.mark.e2e, pytest.mark.cdn]
 
 PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent
 E2E_DIR = pathlib.Path(__file__).parent
@@ -315,6 +312,7 @@ def test_strict_csp_static_site_mounts_without_violations(runtime_local_static_s
         clean_path.unlink(missing_ok=True)
 
 
+@pytest.mark.spec("TEST-TSRT-009")
 def test_plain_pyscript_script_type_py_smoke(runtime_local_static_site, runtime_local_static_server, page):
     import html
     import json

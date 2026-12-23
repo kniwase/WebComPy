@@ -2,7 +2,7 @@
 
 ## はじめに
 
-WebComPy は PyScript 上で動作する Python フロントエンドフレームワークです。
+WebComPy はブラウザ上で Direct Pyodide により動作する Python フロントエンドフレームワークです。
 このプロジェクトでは AI エージェントを活用した開発を前提としています。
 人間・AI エージェントを問わず、すべてのコントリビューターが同じワークフローで協業します。
 
@@ -26,13 +26,15 @@ uv sync
 ```
 
 このプロジェクトは [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/)
-構成で、`packages/` 以下に4つのパッケージがあります:
+構成で、`packages/` 以下に6つのパッケージがあります:
 - `packages/webcompy/` — コアブラウザランタイム（外部依存ゼロ）
 - `packages/webcompy-server/` — サーバーサイドレンダリング
 - `packages/webcompy-cli/` — CLIツール（開発サーバー、SSG、プロジェクト生成）
 - `packages/webcompy-testing/` — テストユーティリティ
+- `packages/webcompy-data/` — ピュアPython データクライアント（`webcompy-data`）
+- `packages/webcompy-data-server/` — CPython サーバーデータ連携（`webcompy-data-server`）
 
-個別パッケージのwheelをビルドする場合（例: PyScript用）:
+個別パッケージのwheelをビルドする場合:
 
 ```bash
 uv build --package webcompy
@@ -49,8 +51,8 @@ uv run playwright install chromium
 ### クイックコマンド
 
 ```bash
-uv run python -m webcompy start --dev --app docs_app.bootstrap:app     # 開発サーバー
-uv run python -m webcompy generate --app docs_app.bootstrap:app         # 静的サイト生成
+uv run python -m webcompy start --dev --config docs_app.webcompy_config     # 開発サーバー
+uv run python -m webcompy generate --config docs_app.webcompy_config         # 静的サイト生成
 uv run ruff check .                                                   # リンター
 uv run ruff format .                                                   # フォーマッター
 uv run pyright                                                         # 型チェック

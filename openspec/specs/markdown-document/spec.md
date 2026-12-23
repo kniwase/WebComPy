@@ -12,127 +12,176 @@ All document-oriented rendering differences are opt-in; the default Markdown out
 
 ## Requirements
 
-### Requirement: Flat frontmatter blocks shall parse key-value string metadata
+### Requirement: Flat frontmatter blocks shall parse key-value string metadata [REQ-MDDOC-001]
 
-A Markdown document whose first line is exactly `---` SHALL be treated as having a flat frontmatter block terminated by the next line that is exactly `---`. Each non-empty line inside the block SHALL be parsed as `key: value`, producing a `dict[str, str]` entry with surrounding whitespace stripped. Lines without a colon SHALL raise `WebComPyException`. The remainder of the source after the closing delimiter SHALL be treated as the Markdown body.
+- **Boundary**: `api`
 
-#### Scenario: Flat frontmatter extraction
+A document whose first line is exactly `---` SHALL have flat frontmatter ending at the next line exactly `---`. Each non-empty line SHALL parse as `key: value` with surrounding whitespace stripped into string metadata. A line without a colon or a missing closing delimiter SHALL raise `WebComPyException`. The remainder SHALL be the Markdown body.
 
-- **WHEN** a document starts with `---`, the lines `title: Getting Started` and `section: guide`, a closing `---`, and a Markdown body
-- **THEN** metadata is `{"title": "Getting Started", "section": "guide"}` and the body excludes the frontmatter block
+#### Scenario: [API] Flat frontmatter extraction
 
-#### Scenario: Document without frontmatter
+- **WHEN** a document starts with `---`, lines `title: Getting Started` and `section: guide`, a closing `---`, and a body
+- **THEN** metadata SHALL equal `{"title": "Getting Started", "section": "guide"}` and the body SHALL exclude the block
+
+#### Scenario: [API] Document without frontmatter
 
 - **WHEN** a document's first line is not a frontmatter delimiter
-- **THEN** metadata is empty and the entire source is the Markdown body
+- **THEN** metadata SHALL be empty and the entire source SHALL be the Markdown body
 
-#### Scenario: Malformed flat frontmatter line
+#### Scenario: [API] Malformed flat frontmatter line
 
 - **WHEN** a flat frontmatter block contains a line without a colon
-- **THEN** `WebComPyException` is raised identifying the offending line
+- **THEN** `WebComPyException` SHALL be raised identifying the offending line
 
-### Requirement: TOML frontmatter blocks shall parse structured metadata
+#### Scenario: [API] Unterminated flat frontmatter block
 
-A Markdown document whose first line is exactly `+++` SHALL be treated as having a TOML frontmatter block terminated by the next line that is exactly `+++`. The block SHALL be parsed with stdlib `tomllib`, producing a `dict[str, Any]` that may contain nested tables and arrays. TOML parse failures SHALL raise `WebComPyException` wrapping the TOML error.
+- **WHEN** a document starts with `---` and has no closing `---` line
+- **THEN** `WebComPyException` SHALL be raised stating the block is unterminated
 
-#### Scenario: TOML frontmatter with nested structures
+### Requirement: TOML frontmatter blocks shall parse structured metadata [REQ-MDDOC-002]
+
+- **Boundary**: `api`
+
+A document whose first line is exactly `+++` SHALL have TOML frontmatter ending at the next line exactly `+++`, parsed into structured metadata that may contain nested tables and arrays. Invalid TOML SHALL raise `WebComPyException` including the TOML parse error message. A missing closing delimiter SHALL raise `WebComPyException`.
+
+#### Scenario: [API] TOML frontmatter with nested structures
 
 - **WHEN** a document starts with `+++`, contains `title = "Guide"` and a `[page]` table with `order = 2`, and a closing `+++`
-- **THEN** metadata is `{"title": "Guide", "page": {"order": 2}}` and the body excludes the frontmatter block
+- **THEN** metadata SHALL equal `{"title": "Guide", "page": {"order": 2}}` and the body SHALL exclude the block
 
-#### Scenario: Invalid TOML
+#### Scenario: [API] Invalid TOML
 
 - **WHEN** a `+++` frontmatter block is not valid TOML
-- **THEN** `WebComPyException` is raised including the TOML parse error message
+- **THEN** `WebComPyException` SHALL be raised including the TOML parse error message
 
-### Requirement: load_markdown_document shall load, split, and render a Markdown resource
+#### Scenario: [API] Unterminated TOML frontmatter block
 
-`load_markdown_document(source: str | Path)` SHALL be an async public API exported from `webcompy.template`. It SHALL load the document text via `ResourcePort.load_text` (so SSR reads are recorded for hydration transfer), split frontmatter from the body, render the body with the document transforms (heading id injection, code block replacement, class map injection, opt-in heading permalink anchors, and scrollable table wrapping via `<div class="prose-table-wrapper">` — each overridable via keyword arguments with documentation-oriented defaults, executed in a consolidated traversal producing identical element trees and TOC metadata to sequential transforms), and extract the table of contents. It SHALL return a `MarkdownDocument`. Raw `render_markdown()` and `markdown-conformance` behavior SHALL remain unchanged.
+- **WHEN** a document starts with `+++` and has no closing `+++` line
+- **THEN** `WebComPyException` SHALL be raised stating the block is unterminated
 
-#### Scenario: Loading a document in component setup
+### Requirement: load_markdown_document shall load, split, and render a Markdown resource [REQ-MDDOC-003]
+
+- **Boundary**: `api`
+
+`load_markdown_document(source)` SHALL asynchronously load text through resource loading, split frontmatter from the body, render the body, apply document transforms, and return a `MarkdownDocument`. Defaults SHALL enable heading ids, code block replacement, and table wrapping; heading anchors SHALL default to off. Direct `render_markdown` SHALL remain unchanged.
+
+#### Scenario: [API] Loading a document in component setup
 
 - **WHEN** `doc = await load_markdown_document("docs/getting-started.md")` is awaited inside an `async def` component setup
-- **THEN** `doc.content` is the rendered element tree, `doc.metadata` holds the frontmatter, and `doc.toc` lists the headings
+- **THEN** `doc.content` SHALL be the rendered element tree, `doc.metadata` SHALL hold the frontmatter, and `doc.toc` SHALL list the headings
 
-#### Scenario: Consolidated transforms match sequential transform semantics
+#### Scenario: [API] Consolidated transforms match sequential transform semantics
 
-- **WHEN** `load_markdown_document()` renders a document containing headings (with duplicates and `{{ }}` interpolations), fenced `python`/`bash` code blocks, `classes` mappings, GFM tables, and `heading_anchors=True`
-- **THEN** heading slug deduplication, `CodeBlock` replacement, additive `classes` attributes (excluding synthetic `prose-table-wrapper` divs), wrapped tables, anchor `<a class="heading-anchor">` insertion, and clean `MarkdownDocument.toc` entries SHALL match applying the transforms sequentially
+- **WHEN** a document with duplicate headings and `{{ }}` interpolations, fenced `python`/`bash` blocks, `classes` mappings, GFM tables, and `heading_anchors=True` is loaded
+- **THEN** slug deduplication, `CodeBlock` replacement, additive `classes`, wrapped tables, anchor insertion, and TOC entries SHALL equal applying the transforms sequentially
 
-#### Scenario: Tables in document mode are wrapped for horizontal scrolling
+#### Scenario: [API] Tables in document mode are wrapped for horizontal scrolling
 
-- **WHEN** a Markdown document containing a GFM table is loaded with `load_markdown_document`
-- **THEN** the rendered `<table>` in `doc.content` SHALL be wrapped in a `<div class="prose-table-wrapper">` container
-- **AND** calling `render_markdown()` directly on the same table SHALL continue to emit a bare `<table>` with no wrapper
+- **WHEN** a document containing a GFM table is loaded with `load_markdown_document`
+- **THEN** the `<table>` in `doc.content` SHALL be wrapped in a `<div class="prose-table-wrapper">` container
+- **AND** `render_markdown()` on the same table SHALL continue to emit a bare `<table>` with no wrapper
 
-#### Scenario: SSR resource transfer
+#### Scenario: [API] SSR resource transfer
 
 - **WHEN** a document is loaded during server-side rendering
-- **THEN** the resource read is recorded by `ServerResourcePort` so the browser does not refetch the file during hydration
+- **THEN** the resource read SHALL be recorded for hydration transfer so the browser does not refetch the file during hydration
 
-### Requirement: MarkdownDocument shall bundle content, metadata, and toc
+#### Scenario: [API] Unclosed fenced code block
 
-`load_markdown_document` SHALL return an immutable `MarkdownDocument` dataclass with fields `content: ElementAbstract`, `metadata: Mapping[str, Any]`, and `toc: tuple[HeadingInfo, ...]`. `HeadingInfo` SHALL carry `level: int` (1–6), `text: str` (resolved heading text), and `id: str` (the slug id injected into the heading element). TOC ids SHALL always match the ids present in `content`.
+- **WHEN** a fenced code block has no closing fence
+- **THEN** the source from the opening fence to the end of the document SHALL render as one code block and no exception SHALL be raised
 
-#### Scenario: Result structure
+#### Scenario: [API] Inline script and dangerous link URLs
+
+- **WHEN** the body contains an inline `<script>` element or a `javascript:`, `data:`, or `vbscript:` link or image destination
+- **THEN** no script element and no `href` or `src` carrying the dangerous destination SHALL appear in the rendered tree, and the link text SHALL be preserved
+
+#### Scenario: [API] Block-level script block rejected
+
+- **WHEN** the body is a block-level `<script>` HTML block
+- **THEN** `WebComPyException` SHALL be raised stating that `<script>` is not allowed in templates
+
+### Requirement: MarkdownDocument shall bundle content, metadata, and toc [REQ-MDDOC-004]
+
+- **Boundary**: `api`
+
+`load_markdown_document` SHALL return an immutable `MarkdownDocument` with `content`, `metadata`, and `toc`. Each `HeadingInfo` SHALL carry `level` (1–6), resolved `text`, and slug `id`. With heading ids enabled (the default), each TOC `id` SHALL equal the id on the corresponding heading in `content`.
+
+#### Scenario: [API] Result structure
 
 - **WHEN** a document with frontmatter and three headings is loaded
-- **THEN** `MarkdownDocument.metadata` equals the parsed frontmatter, `MarkdownDocument.toc` has three `HeadingInfo` entries in document order, and each entry's `id` exists on the corresponding heading element in `content`
+- **THEN** `metadata` SHALL equal the parsed frontmatter, `toc` SHALL have three entries in document order, and each entry's `id` SHALL exist on the corresponding heading element in `content`
 
-### Requirement: TOC extraction shall resolve heading text and levels from the element tree
+#### Scenario: [API] Heading ids disabled
 
-TOC extraction SHALL walk the rendered element tree (including fragments and template-directive subtrees rendered at setup time), collect `<h1>`–`<h6>` elements in document order, resolve heading text from text-node descendants (resolving `Computed`-wrapped text to its current value), and pair each with the slug id injected by the heading id transform. Headings nested inside dynamic subtrees that cannot be statically inspected MAY be omitted from the TOC.
+- **WHEN** a document is loaded with heading ids disabled and a heading has no existing `id`
+- **THEN** the TOC entry for that heading SHALL have an empty `id`
 
-#### Scenario: Headings collected in document order
+### Requirement: TOC extraction shall resolve heading text and levels from the element tree [REQ-MDDOC-005]
+
+- **Boundary**: `api`
+
+TOC extraction SHALL traverse the rendered element tree in document order, including fragments, collect `<h1>`–`<h6>` elements, and resolve each heading's text from descendant text with interpolated values resolved. Headings in dynamic subtrees that cannot be inspected at setup time MAY be omitted from the TOC.
+
+#### Scenario: [API] Headings collected in document order
 
 - **WHEN** a document contains an `<h1>`, two `<h2>`s, and an `<h3>` nested in a `{% for %}` block
-- **THEN** the TOC lists all resolvable headings in document order with their levels and ids
+- **THEN** the TOC SHALL list all resolvable headings in document order with their levels and ids
 
-#### Scenario: Interpolated heading text
+#### Scenario: [API] Interpolated heading text
 
-- **WHEN** a heading contains `{{ title }}` bound to a signal with value `"Intro"`
-- **THEN** the TOC entry's `text` is `"Intro"`
+- **WHEN** a heading contains `{{ title }}` bound to a value `"Intro"`
+- **THEN** the TOC entry's `text` SHALL equal `"Intro"`
 
-### Requirement: A prose typography preset stylesheet shall be provided opt-in
+### Requirement: A prose typography preset stylesheet shall be provided opt-in [REQ-MDDOC-006]
 
-The framework SHALL ship a `prose.css` stylesheet under `webcompy/ui/_styles/`, registered in `_STYLES_FILES` so it is served at `/_webcompy-ui/prose.css` and copied during SSG like the other framework stylesheets. It SHALL NOT be imported by `index.css`. All rules SHALL be scoped under a `.prose` wrapper class and wrapped in `@layer prose`. Colors, spacing, and fonts SHALL reference the existing `tokens.css` CSS variables so the preset follows the active theme. The preset SHALL cover headings, paragraphs, lists, tables, blockquotes, horizontal rules, inline code, and code blocks. Code blocks SHALL receive symmetric vertical spacing (`margin: var(--space-4) 0`) from a `.prose pre` rule. Wide tables SHALL scroll horizontally inside `.prose .prose-table-wrapper` (`max-width: 100%; overflow-x: auto;`) without expanding their parent container; `.prose :not(pre) > code`, headings, and paragraphs SHALL wrap long unbroken identifiers/URLs safely on narrow viewports (`overflow-wrap: anywhere` or equivalent); and `.prose img` SHALL constrain `max-width: 100%; height: auto;`. `prose.css` SHALL declare the cascade layer order (`@layer reset, tokens, components, prose, webcompy-scope`) before its rules so the `prose` layer is ordered after `components` regardless of stylesheet load order, and the code block stylesheet (`code-block.css`) SHALL be wrapped in `@layer components` so the layered preset rule takes precedence over the block's base `margin: 0`.
+- **Boundary**: `end-user`
 
-#### Scenario: Stylesheet served and copied
+The framework SHALL provide an opt-in `prose.css` typography preset served at `/_webcompy-ui/prose.css` and copied during SSG, and SHALL NOT import it into the default stylesheet, so it is not linked automatically. Its rules SHALL be scoped under `.prose` in `@layer prose` and SHALL reference theme token variables for colors, spacing, and fonts.
+
+#### Scenario: [EndUser] Stylesheet served and copied
 
 - **WHEN** the dev server or SSG output is inspected
-- **THEN** `prose.css` is available at `/_webcompy-ui/prose.css` alongside the other framework stylesheets without being linked automatically
+- **THEN** `prose.css` SHALL be available at `/_webcompy-ui/prose.css` without being linked automatically
 
-#### Scenario: Scoped and themed rules
-
-- **WHEN** `prose.css` content is inspected
-- **THEN** every rule selector is scoped under `.prose`, the rules live in `@layer prose`, and color/font values reference `tokens.css` variables rather than hard-coded values
-
-#### Scenario: Wide tables and long inline code do not overflow container
-
-- **WHEN** `prose.css` styles a `.prose` article containing a wide `.prose-table-wrapper > table` and long unbroken inline `<code>` spans inside a narrow or desktop-constrained column
-- **THEN** `.prose-table-wrapper` scrolls horizontally within the column width and inline `<code>` wraps within the column without pushing `.prose` wider than its container
-
-#### Scenario: Code blocks have symmetric vertical spacing
+#### Scenario: [EndUser] Scoped and themed rules
 
 - **WHEN** `prose.css` content is inspected
-- **THEN** it contains a `.prose pre` rule setting `margin: var(--space-4) 0`
+- **THEN** every rule selector SHALL be scoped under `.prose`, the rules SHALL live in `@layer prose`, and color and font values SHALL reference theme token variables
 
-#### Scenario: Prose layer declared after components
+#### Scenario: [EndUser] Wide tables and long inline code stay within container
+
+- **WHEN** a `.prose` article contains a wide `.prose-table-wrapper > table` and long unbroken inline `<code>` spans in a narrow column
+- **THEN** `.prose-table-wrapper` SHALL scroll horizontally within the column width (`max-width: 100%; overflow-x: auto;`), inline `<code>` SHALL wrap within the column, and `.prose img` SHALL constrain `max-width: 100%; height: auto;`
+
+#### Scenario: [EndUser] Code blocks have symmetric vertical spacing
 
 - **WHEN** `prose.css` content is inspected
-- **THEN** it declares the cascade layer order `@layer reset, tokens, components, prose, webcompy-scope` before its `@layer prose` rules
+- **THEN** it SHALL contain a `.prose pre` rule setting `margin: var(--space-4) 0`
 
-#### Scenario: Code block stylesheet participates in the layer system
+#### Scenario: [EndUser] Prose layer declared after components
 
-- **WHEN** `code-block.css` content is inspected
-- **THEN** its rules are wrapped in `@layer components`
+- **WHEN** `prose.css` content is inspected
+- **THEN** it SHALL declare `@layer reset, tokens, components, prose, webcompy-scope;` before its `@layer prose` rules
 
-### Requirement: Document mode SHALL support opt-in clickable heading anchor links without altering TOC text
+#### Scenario: [EndUser] Code block stylesheet participates in the layer system
 
-`load_markdown_document()` SHALL support an opt-in `heading_anchors: bool = False` (or document transform option) that appends a clickable permalink anchor (`<a class="heading-anchor" href="#{id}">`) inside `<h2>`–`<h6>` heading elements that carry an `id`, styled subtly in `prose.css` (within `@layer prose`). Heading TOC extraction (`MarkdownDocument.toc`) SHALL resolve clean heading text excluding anchor link glyphs so TOC labels are never polluted with `#`.
+- **WHEN** the code block stylesheet is inspected
+- **THEN** its rules SHALL be wrapped in `@layer components` so the prose `.prose pre` margin takes precedence over the base `margin: 0`
 
-#### Scenario: Heading anchor link added without polluting TOC
+### Requirement: Document mode SHALL support opt-in clickable heading anchor links without altering TOC text [REQ-MDDOC-007]
 
-- **WHEN** `load_markdown_document()` renders a Markdown heading `## Reactive Signals` with heading anchors enabled
-- **THEN** the rendered `<h2>` carries `id="reactive-signals"` and a clickable `<a class="heading-anchor" href="#reactive-signals">` child
-- **AND** `MarkdownDocument.toc` records text `"Reactive Signals"` without a trailing `"#"`
+- **Boundary**: `end-user`
+
+With `heading_anchors=True`, each `<h2>`–`<h6>` heading carrying an `id` SHALL gain a child anchor `<a class="heading-anchor" href="#{id}">#</a>` styled within `@layer prose`. `<h1>` headings SHALL NOT gain an anchor. TOC text SHALL exclude the anchor text.
+
+#### Scenario: [EndUser] Heading anchor link added without polluting TOC
+
+- **WHEN** `load_markdown_document()` renders `## Reactive Signals` with heading anchors enabled
+- **THEN** the rendered `<h2>` SHALL carry `id="reactive-signals"` and a child `<a class="heading-anchor" href="#reactive-signals">`
+- **AND** `toc` SHALL record text `"Reactive Signals"` with no trailing `"#"`
+
+#### Scenario: [EndUser] Heading anchors disabled by default
+
+- **WHEN** a document is loaded without `heading_anchors=True`
+- **THEN** no rendered heading SHALL contain a `heading-anchor` child

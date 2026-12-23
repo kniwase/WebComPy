@@ -1,0 +1,16 @@
+# Tasks: Wave 3 (Batch 3D): Refresh Teleport, Transition, Head VDOM, and Styles & Consolidate Scoped CSS
+
+- [x] **T1a. Verify source & tests for `teleport`, `transition`, and `head-vdom`** (<= 1.5h): Inspect `_teleport.py`, `_transition.py`, `head-vdom` modules, and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T1b. Verify source & tests for `app-styles`, `reactive-scoped-style`, and `scoped-css-incremental`** (<= 1.5h): Inspect `webcompy/app/styles/`, `webcompy/components/_css_utils.py`, and existing style tests.
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T2a. Remove `skip_specs: true` and refresh `teleport`, `transition`, and `head-vdom` + `-testing` specs** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; refresh `teleport` (`REQ-TELEPORT-*`), `transition` (`REQ-TRANS-*`), and `head-vdom` (`REQ-HEAD-*`) alongside their 1-to-1 `-testing` specs per `openspec/config.yaml`.
+  - Verification: `npx --no-install openspec validate --changes`
+- [x] **T2b. Refresh `app-styles` and `reactive-scoped-style` (absorbing `scoped-css-incremental`) + `-testing` specs and fix `## Purpose`** (<= 2h): Refresh `app-styles` (`REQ-APPSTYLE-*`) and `reactive-scoped-style` (`REQ-SCOPEDCSS-*`) alongside their `-testing` specs, replace placeholder `## Purpose` blocks directly in `openspec/specs/app-styles/spec.md` and `openspec/specs/reactive-scoped-style/spec.md`, and sync deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only teleport teleport-testing transition transition-testing head-vdom head-vdom-testing app-styles app-styles-testing reactive-scoped-style reactive-scoped-style-testing --check-legacy`
+- [x] **T3. Retire `scoped-css-incremental` & update references** (<= 0.5h): Verify `.openspec.yaml` has `retire_capabilities: true`, remove `openspec/specs/scoped-css-incremental/`, and update references in `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`.
+  - Verification: `python3 scripts/check-doc-spec-refs.py`
+- [x] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and verify domain ID prefix registry.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [x] **T5. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave3-portal-head-styles`) and confirm zero strict validation warnings (including placeholder `Purpose`) on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only teleport teleport-testing transition transition-testing head-vdom head-vdom-testing app-styles app-styles-testing reactive-scoped-style reactive-scoped-style-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`

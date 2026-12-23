@@ -2,75 +2,97 @@
 
 ## Purpose
 
-Environment probes codify PyScript-only contracts (WebLoop ordering, FFI lifecycle, JS interop, UTF-16 DOM behavior, and non-COI `PyWorker` messaging) as a small authoritative battery, and a version-bump sweep executes the same battery (and optionally the dual-run tier) at two PyScript versions to surface behavioral deltas before the pinned PYSCRIPT_VERSION is changed.
+Environment probes codify browser-only contracts (WebLoop ordering, FFI lifecycle, JS interop, UTF-16 DOM behavior, and non-COI worker messaging) as a small authoritative battery, and a version-bump sweep executes the same battery (and optionally the dual-run tier) at two Pyodide versions to surface behavioral deltas before the pinned Pyodide version is changed.
 
 ## Requirements
 
-### Requirement: Probe battery shall reside under tests/browser/probes/ and execute via the browser tier harness
+### Requirement: Probe battery shall reside under the browser probes directory and execute via the browser tier harness [REQ-BPROBES-001]
 
-Probe tests SHALL reside in `tests/browser/probes/test_probe_*.py` and SHALL be ordinary browser-tier tests collected and executed through the browser test harness (real Pyodide main thread loaded via the TypeScript host runtime, `app`/`dom_root` fixtures, per-test isolation, console-error capture). Each probe SHALL codify a single browser-runtime contract and SHALL use an idiomatic browser-tier test name describing the contract. The driver SHALL group results for `tests/browser/probes/**` under a `probes` suite in the pytest report and in machine-readable artifacts, and SHALL treat any probe failure as a hard failure.
+- **Boundary**: `contract`
 
-#### Scenario: Probe failure is authoritative
-- **WHEN** `tests/browser/probes/test_probe_webloop_ordering.py::test_sleep_zero_ordering` fails in the browser tier
-- **THEN** the pytest session SHALL fail (non-zero exit) and the `probes` suite in the report SHALL list the probe as failed
+Probe tests SHALL live in the browser probes directory and SHALL execute as ordinary browser-tier tests through the harness with per-test isolation and console-error capture. Each probe SHALL codify a single browser-runtime contract under an idiomatic test name. Probe results SHALL group under a probes suite and any probe failure SHALL be a hard failure.
 
-#### Scenario: Probe authoring is a normal browser test
-- **WHEN** an author adds `tests/browser/probes/test_probe_utf16_dom.py` using `def test_splittext_surrogate(browser_dom)` against `BrowserDOMPort`
-- **THEN** the test SHALL be collected as a browser-tier item without any custom probe DSL
+#### Scenario: [Contract] Probe failure is authoritative
 
-### Requirement: Initial probe set shall cover the core environment contracts
+- **WHEN** a probe test fails in the browser tier
+- **THEN** the session SHALL fail non-zero and the probes suite SHALL list the probe as failed
 
-The initial probe set SHALL cover: `asyncio.sleep(0)` WebLoop ordering, `create_proxy`/`destroy` lifecycle, `js` `to_js`/`is_js_none`/`undefined` interop, lazy `_PyodideBrowserModule` global resolution, `Text.splitText` UTF-16 splitting, non-COI direct Pyodide Web Worker startup via `WorkerHost` with `MessageChannel` messaging, `ArrayBuffer` transfer, `terminate()`, and worker `IS_WORKER`/`ENVIRONMENT == "browser-worker"`/`logging` parity, and non-COI main-brokered worker-to-worker P2P `MessageChannel` handoff with direct peer `ArrayBuffer` zero-copy transfer. Each probe SHALL document its contract in its module docstring.
+#### Scenario: [Contract] Probe authoring is a normal browser test
 
-#### Scenario: Initial probes are present
-- **WHEN** the `tests/browser/probes/` directory is listed
-- **THEN** at least one file matching each of the seven contract areas above SHALL exist
+- **WHEN** an author adds a probe module using ordinary browser-tier fixtures
+- **THEN** the test SHALL be collected as a browser-tier item without a custom probe DSL
 
-#### Scenario: Non-COI PyWorker messaging probe verifies worker contract
-- **WHEN** `scripts/run-browser-tests.sh --probes` runs in headless Chromium without `COOP`/`COEP` headers
-- **THEN** `tests/browser/probes/test_probe_worker_messaging.py` SHALL verify booting a direct Pyodide worker via `globalThis.__webcompy_host__.workerHost.spawn(...)`, reading `globalThis.__webcompy_worker_host__.controlPort`, transferring `ArrayBuffer` ownership in both directions (`byteLength == 0` on sender), importing `webcompy` with `IS_WORKER is True`, `IS_BROWSER is True`, `IS_BROWSER_MAIN is False`, `IS_SERVER is False`, and `ENVIRONMENT == "browser-worker"`, logging via `webcompy.logging`, and terminating cleanly with zero console errors
+### Requirement: Initial probe set shall cover the core environment contracts [REQ-BPROBES-002]
 
-#### Scenario: Non-COI worker-to-worker P2P MessageChannel probe verifies direct peer transfer
-- **WHEN** `scripts/run-browser-tests.sh --probes` runs in headless Chromium without `COOP`/`COEP` headers
-- **THEN** `tests/browser/probes/test_probe_worker_peer_channel.py` SHALL verify booting two direct Pyodide workers via `WorkerHost`, brokering a `MessageChannel` (`port1` / `port2`) from the main thread to connect the two workers directly, exchanging bidirectional `ArrayBuffer` transferables directly between the two workers (`byteLength == 0` on sender after `postMessage`) with zero main-thread RPC relay frames after handoff, and terminating both workers cleanly with zero console errors
+- **Boundary**: `contract`
 
-### Requirement: Version-bump sweep shall execute probes (and optionally dual-run) at two PyScript versions and emit a delta
+The initial probe set SHALL cover nine contract areas: sleep-zero loop ordering, proxy lifecycle, JS interop conversions, lazy browser proxy resolution, UTF-16 DOM text splitting, non-COI worker startup and messaging, buffer transfer ownership, worker termination with environment parity, and direct peer-to-peer worker channel transfer. Each probe SHALL document its contract in its module docstring.
 
-A manually-triggered version-bump sweep SHALL execute the `tests/browser/probes/**` suite (and, if `WEBCOMPY_RUN_DUAL=1` is set, the eligible dual-run tier as well) twice: once with harness runtime assets from the pinned `PYODIDE_VERSION` and once with assets from the candidate version supplied via `WEBCOMPY_PYODIDE_CANDIDATE=<version>` (downloaded via `webcompy_cli/_runtime_downloader`). Both runs SHALL use the same harness code. The sweep SHALL write `artifacts/browser-version-sweep.json` (`{pinned_version, candidate_version, probes: {only_pinned_pass, only_candidate_pass, both_pass, both_fail}, dualrun?: <same buckets as browser-dualrun>}`) and SHALL fail the CI job if any probe regresses (`regressions` non-empty; equivalently `probes.only_pinned_pass` non-empty). Candidate assets SHALL never be promoted automatically.
+#### Scenario: [Contract] Initial probes cover nine areas
 
-#### Scenario: Sweep detects a probe regression at the candidate version
-- **WHEN** the sweep runs with `WEBCOMPY_PYODIDE_CANDIDATE=314.1.0` and a UTF-16 probe passes at the pinned version but fails at the candidate
-- **THEN** `artifacts/browser-version-sweep.json` SHALL list that probe under `regressions` and in `probes.only_pinned_pass`
-- **AND** the CI job SHALL exit non-zero
+- **WHEN** the browser probes directory is listed
+- **THEN** at least one probe file for each of the nine contract areas SHALL exist
 
-#### Scenario: Sweep without candidate runs no sweep
-- **WHEN** `WEBCOMPY_PYODIDE_CANDIDATE` is not set
-- **THEN** the sweep workflow SHALL be a no-op (or shall skip its steps with a message) and SHALL not overwrite any existing sweep artifact
+#### Scenario: [Contract] Worker messaging probe verifies the worker contract without cross-origin isolation
 
-### Requirement: Probe and sweep entry points
+- **WHEN** the probes entry point runs without cross-origin isolation headers
+- **THEN** the worker messaging probe SHALL verify worker boot, control-channel access, bidirectional buffer transfer with sender detachment, worker environment flags, logging, clean termination, and zero console errors
 
-The canonical entry points SHALL reuse the browser tier: `scripts/run-browser-tests.sh --probes` SHALL run only `tests/browser/probes/**` in the harness, and the sweep workflow SHALL be triggered via `workflow_dispatch` with input `pyodide_candidate_version` (mapped to `WEBCOMPY_PYODIDE_CANDIDATE`) or via `WEBCOMPY_PYODIDE_CANDIDATE` set in the shell. The `tests/browser/probes/` directory SHALL be discoverable by the harness manifest flow without manual registration; any new `test_probe_*.py` added there SHALL be included automatically in the next harness collection.
+#### Scenario: [Contract] Peer channel probe verifies direct transfer
 
-#### Scenario: Probes-only run
-- **WHEN** `scripts/run-browser-tests.sh --probes` is invoked
-- **THEN** only files under `tests/browser/probes/**` SHALL be collected and executed via the harness
+- **WHEN** the probes entry point runs without cross-origin isolation headers
+- **THEN** the peer-channel probe SHALL verify two workers exchanging buffers directly after main-thread brokering with no relay frames and clean termination
 
-#### Scenario: Auto-discovery of new probes
-- **WHEN** `tests/browser/probes/test_probe_new_contract.py` is added
-- **THEN** the next harness probe run SHALL include it without any code change to the harness or the sweep workflow
+### Requirement: Version-bump sweep shall execute probes (and optionally dual-run) at two Pyodide versions and emit a delta [REQ-BPROBES-003]
 
-### Requirement: Probe battery shall verify PyScript Blob Object URLs and File.slice chunked reading
+- **Boundary**: `contract`
 
-`tests/browser/probes/` SHALL include a probe test verifying inside a real Pyodide Chromium environment that `BrowserBlobUrlPort` creates a fetchable `blob:` URL from binary `bytes` (and `b""`), that `revoke_object_url` invalidates subsequent fetches of that URL, and that `_BrowserLocalFile.read_chunks()` reads a multi-chunk `js.File.new(...)` instance via `File.slice().arrayBuffer()` with byte-exact fidelity.
+A manually triggered sweep SHALL execute the probe suite, and the dual-run tier when enabled, twice with pinned and candidate Pyodide assets supplied by environment variable obtained through the runtime downloader. Both runs SHALL use the same harness code. The sweep SHALL write a versioned delta artifact and SHALL fail when any probe regresses from pinned pass to candidate fail. Candidate assets SHALL never be promoted automatically.
 
-#### Scenario: In-browser probe validates Blob URL lifecycle and File.slice streaming
-- **WHEN** the browser probe suite runs via `scripts/run-browser-tests.sh --probes`
-- **THEN** the Blob URL creation/fetch/revocation and `LocalFile.read_chunks()` probes SHALL pass with zero console errors
+#### Scenario: [Contract] Sweep detects a candidate regression
 
-### Requirement: Probe battery shall verify BrowserIndexedDBPort across main thread and PyWorker
+- **WHEN** the sweep runs with a candidate version and a probe passes pinned but fails candidate
+- **THEN** the delta artifact SHALL list that probe as a regression and the job SHALL exit non-zero
 
-`tests/browser/probes/` SHALL include a probe test verifying inside a real Pyodide Chromium runtime that `BrowserIndexedDBPort` writes binary bytes on the main thread and reads/updates those exact bytes inside a spawned Web Worker resolving `inject(INDEXED_DB_PORT_KEY)` from `run_worker()`'s `WorkerServer.di_scope` without COOP/COEP headers.
+#### Scenario: [Contract] Sweep without candidate is a no-op
 
-#### Scenario: Cross-thread main-to-worker IndexedDB binary persistence passes in Chromium
-- **WHEN** the browser probe suite runs via `scripts/run-browser-tests.sh --probes`
-- **THEN** binary bytes written to `BrowserIndexedDBPort` on the main thread SHALL be readable byte-for-byte via `inject(INDEXED_DB_PORT_KEY)` inside a worker procedure with zero console errors
+- **WHEN** no candidate version is supplied
+- **THEN** the sweep SHALL skip without overwriting any existing sweep artifact
+
+### Requirement: Probe and sweep entry points [REQ-BPROBES-004]
+
+- **Boundary**: `contract`
+
+The probes entry point SHALL run only the probes directory through the browser tier. The sweep SHALL trigger manually with a candidate version input or environment variable. New probe files SHALL be discovered automatically without manual registration.
+
+#### Scenario: [Contract] Probes-only run collects only probes
+
+- **WHEN** the probes-only entry point is invoked
+- **THEN** only files under the probes directory SHALL be collected and executed
+
+#### Scenario: [Contract] New probes are auto-discovered
+
+- **WHEN** a new probe file is added to the probes directory
+- **THEN** the next probe run SHALL include it without harness code changes
+
+### Requirement: Probe battery shall verify Blob object URLs and file slice chunked reading [REQ-BPROBES-005]
+
+- **Boundary**: `contract`
+
+The probes directory SHALL include a probe verifying in a real browser that the blob URL port creates fetchable blob URLs from binary bytes including empty bytes, that revocation invalidates subsequent fetches, and that local-file chunk reading over sliced files preserves bytes exactly.
+
+#### Scenario: [Contract] Blob lifecycle and sliced reading pass in-browser
+
+- **WHEN** the probe suite runs in a real browser
+- **THEN** blob URL creation, fetch, and revocation plus chunked slice reading SHALL pass with zero console errors
+
+### Requirement: Probe battery shall verify the browser IndexedDB port across main thread and worker [REQ-BPROBES-006]
+
+- **Boundary**: `contract`
+
+The probes directory SHALL include a probe verifying in a real browser runtime that the IndexedDB port writes binary bytes on the main thread and reads and updates the exact bytes inside a spawned worker resolving the port from the worker dependency scope without cross-origin isolation headers.
+
+#### Scenario: [Contract] Cross-thread IndexedDB persistence passes in Chromium
+
+- **WHEN** the probe suite runs in a real browser
+- **THEN** bytes written on the main thread SHALL be readable byte-for-byte inside a worker procedure with zero console errors

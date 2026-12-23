@@ -6,199 +6,222 @@ The dependency resolver classifies application dependencies for browser deployme
 
 ## Requirements
 
-### Requirement: Dependencies shall be classified using Pyodide lock data with delivery-mode-aware PackageKind
-Dependency classification SHALL consult the Pyodide lock file to determine if a package is available from the Pyodide CDN and what kind of package it is. The `ClassifiedDependency` dataclass SHALL use a `kind: PackageKind` enum field instead of separate `is_wasm`, `is_pure_python`, and `in_pyodide_cdn` boolean fields. `PackageKind` has three values: `WASM` (WASM-compiled, must load from CDN), `CDN_PURE_PYTHON` (pure-Python, available on CDN), and `LOCAL_PURE_PYTHON` (pure-Python, not on CDN, must bundle locally). The `in_pyodide_cdn` information is derived from `kind != LOCAL_PURE_PYTHON`.
+### Requirement: Dependencies shall be classified using Pyodide lock data with delivery-mode-aware PackageKind [REQ-DEPRES-001]
 
-#### Scenario: WASM package classification
-- **WHEN** a dependency `numpy` is found in the Pyodide lock and its wheel filename contains `wasm32`
+- **Boundary**: `contract`
+
+Classification SHALL consult the Pyodide lock and assign exactly one `PackageKind`. A `wasm32` wheel filename yields `WASM` and a wheel filename without it yields `CDN_PURE_PYTHON`; a lock-absent package is `LOCAL_PURE_PYTHON` unless it contains native extension files, which SHALL be rejected. CDN availability is `kind` not equal to `LOCAL_PURE_PYTHON`.
+
+#### Scenario: [Contract] WASM package classification
+
+- **WHEN** dependency `numpy` is in the Pyodide lock with a wheel filename containing `wasm32`
 - **THEN** `numpy` SHALL be classified with `kind=PackageKind.WASM`
-- **AND** `kind != PackageKind.LOCAL_PURE_PYTHON` SHALL be `True` (i.e., `in_pyodide_cdn` is `True`)
 
-#### Scenario: CDN pure-Python package classification
-- **WHEN** a dependency `httpx` is found in the Pyodide lock and its wheel filename does not contain `wasm32`
+#### Scenario: [Contract] CDN pure-Python package classification
+
+- **WHEN** dependency `httpx` is in the Pyodide lock with a wheel filename not containing `wasm32`
 - **THEN** `httpx` SHALL be classified with `kind=PackageKind.CDN_PURE_PYTHON`
-- **AND** `kind != PackageKind.LOCAL_PURE_PYTHON` SHALL be `True` (i.e., `in_pyodide_cdn` is `True`)
 
-#### Scenario: Local pure-Python package classification
-- **WHEN** a dependency `flask` is NOT found in the Pyodide lock
-- **AND** `flask`'s installed package directory contains no `.so`, `.pyd`, or `.dylib` files
+#### Scenario: [Contract] Local pure-Python package classification
+
+- **WHEN** dependency `flask` is absent from the Pyodide lock and its local package directory contains no `.so`, `.pyd`, or `.dylib` files
 - **THEN** `flask` SHALL be classified with `kind=PackageKind.LOCAL_PURE_PYTHON`
-- **AND** `kind != PackageKind.LOCAL_PURE_PYTHON` SHALL be `False` (i.e., `in_pyodide_cdn` is `False`)
 
-#### Scenario: C extension package not in Pyodide CDN
-- **WHEN** a dependency is NOT found in the Pyodide lock
-- **AND** its installed package directory contains `.so`, `.pyd`, or `.dylib` files
-- **THEN** an error SHALL be reported indicating the package cannot be used in the browser
-- **AND** the build SHALL fail
+#### Scenario: [Contract] C extension package not in Pyodide CDN
 
-### Requirement: WASM detection shall use wheel filename platform tag
-WASM package detection in `classify_dependencies()` SHALL use the classification function defined in the `package-kind` capability (see `specs/package-kind/spec.md`). The `package_type` field in the Pyodide lock SHALL NOT be used for WASM detection.
+- **WHEN** a dependency is absent from the Pyodide lock and its local package directory contains `.so`, `.pyd`, or `.dylib` files
+- **THEN** an error SHALL report that the package cannot be used in the browser and the build SHALL fail
 
-#### Scenario: Classification delegates to PackageKind-based detection
-- **WHEN** `classify_dependencies()` encounters a package in the Pyodide lock
-- **THEN** it SHALL use the `PackageKind`-based classification function to determine the package kind
-- **AND** it SHALL NOT reference the `package_type` field from the Pyodide lock
+### Requirement: WASM detection shall use wheel filename platform tag [REQ-DEPRES-002]
 
-### Requirement: ClassifiedDependency shall use PackageKind enum
-`ClassifiedDependency` SHALL have the following fields:
-- `name: str`
-- `version: str`
-- `source: Literal["explicit", "transitive"]` — whether the developer listed it or it was auto-discovered
-- `kind: PackageKind` — the package category (`WASM`, `CDN_PURE_PYTHON`, or `LOCAL_PURE_PYTHON`)
-- `pyodide_file_name: str | None` — the `.whl` file name from the Pyodide lock (when `kind != LOCAL_PURE_PYTHON`)
-- `pyodide_sha256: str | None` — the SHA256 hash from the Pyodide lock (when `kind != LOCAL_PURE_PYTHON`)
-- `pkg_dir: pathlib.Path | None` — the local package directory path (when `kind == LOCAL_PURE_PYTHON`)
+- **Boundary**: `contract`
 
-The previous `is_wasm`, `is_pure_python`, and `in_pyodide_cdn` boolean fields SHALL NOT be present. The previous `source` values `"pyodide_cdn"` and `"fallback_cdn"` SHALL NOT be used.
+`WASM` detection SHALL inspect the lock entry `file_name` platform tag for `wasm32`. The lock `package_type` field SHALL NOT be used for detection.
 
-#### Scenario: Explicit WASM dependency
-- **WHEN** a developer lists `numpy` in `AppConfig.dependencies`
-- **AND** `numpy` is available in the Pyodide CDN as a WASM package
-- **THEN** `ClassifiedDependency` SHALL have `source="explicit"`, `kind=PackageKind.WASM`, `pyodide_file_name` and `pyodide_sha256` populated
-- **AND** `is_wasm`, `is_pure_python`, and `in_pyodide_cdn` SHALL NOT be present
+#### Scenario: [Contract] Classification delegates to PackageKind-based detection
 
-#### Scenario: Explicit CDN pure-Python dependency
-- **WHEN** a developer lists `httpx` in `AppConfig.dependencies`
-- **AND** `httpx` is available in the Pyodide CDN as a pure-Python package
-- **THEN** `ClassifiedDependency` SHALL have `source="explicit"`, `kind=PackageKind.CDN_PURE_PYTHON`, `pyodide_file_name` and `pyodide_sha256` populated
+- **WHEN** a package in the Pyodide lock is classified
+- **THEN** the `PackageKind` SHALL be determined from the `file_name` platform tag
+- **AND** the lock `package_type` field SHALL NOT be consulted
 
-#### Scenario: Transitive local-only dependency
-- **WHEN** `flask` is auto-discovered as a transitive dependency
-- **AND** `flask` is not available in the Pyodide CDN
-- **THEN** `ClassifiedDependency` SHALL have `source="transitive"`, `kind=PackageKind.LOCAL_PURE_PYTHON`, `pyodide_file_name=None`, `pyodide_sha256=None`
+### Requirement: ClassifiedDependency shall use PackageKind enum [REQ-DEPRES-003]
 
-### Requirement: Transitive dependencies shall be resolved via Pyodide lock with local metadata fallback
-Transitive dependencies SHALL be resolved using the Pyodide lock `depends` field as the primary source and local `importlib.metadata` as a best-effort fallback for packages not in the lock. This enables more complete dependency discovery when `serve_all_deps=True`.
+- **Boundary**: `api`
 
-#### Scenario: Transitive dependency in Pyodide lock
+A classified dependency SHALL expose exactly `name`, `version`, `source`, `kind`, `pyodide_file_name`, `pyodide_sha256`, and `pkg_dir`, with `kind` as the single classification field. The lock filename and SHA-256 fields SHALL be `None` only when `kind` is `LOCAL_PURE_PYTHON`.
+
+#### Scenario: [API] Explicit WASM dependency
+
+- **WHEN** a developer lists `numpy` in `WebComPyBuildConfig.dependencies` and `numpy` is a `WASM` lock package
+- **THEN** the result SHALL have `source="explicit"`, `kind=PackageKind.WASM`, and populated `pyodide_file_name` and `pyodide_sha256`
+
+#### Scenario: [API] Explicit CDN pure-Python dependency
+
+- **WHEN** a developer lists `httpx` in `WebComPyBuildConfig.dependencies` and `httpx` is a `CDN_PURE_PYTHON` lock package
+- **THEN** the result SHALL have `source="explicit"`, `kind=PackageKind.CDN_PURE_PYTHON`, and populated `pyodide_file_name` and `pyodide_sha256`
+
+#### Scenario: [API] Transitive local-only dependency
+
+- **WHEN** `flask` is auto-discovered as a transitive dependency absent from the Pyodide lock
+- **THEN** the result SHALL have `source="transitive"`, `kind=PackageKind.LOCAL_PURE_PYTHON`, `pyodide_file_name=None`, and `pyodide_sha256=None`
+
+### Requirement: Transitive dependencies shall be resolved via Pyodide lock with local metadata fallback [REQ-DEPRES-004]
+
+- **Boundary**: `contract`
+
+Transitive dependencies SHALL be discovered by recursively walking the lock `depends` field. For a `LOCAL_PURE_PYTHON` dependency, local package metadata SHALL supplement lock data. An undiscoverable transitive dependency SHALL produce a warning, not an error.
+
+#### Scenario: [Contract] Transitive dependency in Pyodide lock
+
 - **WHEN** `httpx` depends on `httpcore` and `h2`, both in the Pyodide lock
-- **THEN** `httpcore` and `h2` SHALL be discovered by recursively walking the `depends` field
-- **AND** they SHALL be classified with `kind=PackageKind.CDN_PURE_PYTHON` or `kind=PackageKind.WASM` and appropriate CDN metadata
+- **THEN** `httpcore` and `h2` SHALL be discovered by recursively walking `depends` and classified against the lock
 
-#### Scenario: Transitive dependency not in Pyodide lock but installed locally
-- **WHEN** `flask` depends on `click` and `click` is not in the Pyodide lock
-- **AND** `click` is installed locally
-- **THEN** `click` SHALL be discovered via `importlib.metadata.requires()` fallback
-- **AND** `click` SHALL be classified with `in_pyodide_cdn=False`
+#### Scenario: [Contract] Transitive dependency not in Pyodide lock but installed locally
 
-#### Scenario: Transitive dependency not in lock and not installed locally
-- **WHEN** a transitive dependency is not found in the Pyodide lock and not installed locally
-- **THEN** a warning SHALL be reported (not an error)
-- **AND** the developer SHALL be instructed to add the dependency to `AppConfig.dependencies`
+- **WHEN** `flask` is local-only, depends on `click`, `click` is absent from the lock, and `click` is installed locally
+- **THEN** `click` SHALL be discovered via local package metadata and classified with `kind=PackageKind.LOCAL_PURE_PYTHON`
 
-### Requirement: Locally bundled packages shall be verified at build time
-When resolving a lock file for bundling (via `get_bundled_deps()` or equivalent), the resolver SHALL verify that each package expected to be bundled is actually present in the local Python environment. This ensures SSR/SSG consistency: the version used by the CPython server for pre-rendering MUST match the version bundled into the browser wheel.
+#### Scenario: [Contract] Transitive dependency not in lock and not installed locally
 
-#### Scenario: Package found locally and version matches lock file
-- **WHEN** a bundled package with lock file version `2.1.5` is found in the local environment via `importlib.util.find_spec()`
-- **AND** `importlib.metadata.version()` reports version `2.1.5`
+- **WHEN** a transitive dependency is absent from the lock and not installed locally
+- **THEN** a warning SHALL instruct the developer to add the dependency to `WebComPyBuildConfig.dependencies`, and no error SHALL be reported
+
+### Requirement: Locally bundled packages shall be verified at build time [REQ-DEPRES-005]
+
+- **Boundary**: `api`
+
+At build time, each local-only package expected to be bundled SHALL be verified in the local environment by import discovery and lock-version equality. A missing package or version mismatch SHALL fail the build with an error naming the package and the lock version.
+
+#### Scenario: [API] Package found locally and version matches lock file
+
+- **WHEN** a bundled package with lock version `2.1.5` is found locally at version `2.1.5`
 - **THEN** the package directory SHALL be included in the bundled deps list
 
-#### Scenario: Local-only package not found locally
-- **WHEN** a local-only package (`in_pyodide_cdn=False`) expected to be bundled is not found in the local environment via `importlib.util.find_spec()`
-- **THEN** the resolver SHALL report an error with the package name and lock file version
-- **AND** the error message SHALL include an installation command (e.g., `pip install <package>==<version>`)
-- **AND** the build SHALL fail
+#### Scenario: [API] Local-only package not found locally
 
-#### Scenario: Package found locally but version differs from lock file
-- **WHEN** a bundled package with lock file version `2.1.5` is found in the local environment
-- **AND** `importlib.metadata.version()` reports a different version (e.g., `3.0.2`)
-- **THEN** the resolver SHALL report an error indicating the version mismatch
-- **AND** the error message SHALL include the expected (lock file) version and the actual (local) version
-- **AND** the error message SHALL suggest installing the lock file version (e.g., `pip install <package>==2.1.5`)
-- **AND** the build SHALL fail
+- **WHEN** a local-only package with lock version `2.1.5` is not found locally
+- **THEN** an error SHALL name the package and lock version, SHALL include `pip install <package>==2.1.5`, and the build SHALL fail
 
-#### Scenario: CDN pure-Python package version mismatch
-- **WHEN** a CDN pure-Python package (in `pure_python_packages` with `in_pyodide_cdn=True`) has a local version that differs from the lock file
-- **THEN** a warning SHALL be reported (not an error) indicating the version mismatch
-- **AND** the local version SHALL be used for SSR/SSG
-- **AND** the build SHALL continue
+#### Scenario: [API] Package found locally but version differs from lock file
 
-### Requirement: Local environment validation SHALL consider serve_all_deps and CDN availability
-`validate_local_environment()` SHALL differentiate between CDN-available and local-only packages, and adjust error severity based on `serve_all_deps`.
+- **WHEN** a bundled package with lock version `2.1.5` is found locally at version `3.0.2`
+- **THEN** an error SHALL state both versions, SHALL include `pip install <package>==2.1.5`, and the build SHALL fail
 
-#### Scenario: CDN-available package missing locally with serve_all_deps=True
-- **WHEN** a pure-Python package with `in_pyodide_cdn=True` is not installed locally
-- **AND** `serve_all_deps=True`
-- **THEN** a warning SHALL be reported (not an error)
-- **AND** the build SHALL continue (the package will be downloaded from CDN)
+#### Scenario: [API] CDN pure-Python package version mismatch
 
-#### Scenario: CDN-available package missing locally with serve_all_deps=False
-- **WHEN** a pure-Python package with `in_pyodide_cdn=True` is not installed locally
-- **AND** `serve_all_deps=False`
-- **THEN** a warning SHALL be reported (not an error)
-- **AND** the build SHALL continue (the package will be loaded from CDN in the browser)
+- **WHEN** a `CDN_PURE_PYTHON` package has a local version differing from the lock version
+- **THEN** a warning SHALL be reported, the local version SHALL be used for SSR/SSG, and the build SHALL continue
 
-#### Scenario: Local-only package missing locally
-- **WHEN** a pure-Python package with `in_pyodide_cdn=False` is not installed locally
-- **THEN** an error SHALL be reported regardless of `serve_all_deps`
-- **AND** the build SHALL fail
+### Requirement: Local environment validation SHALL consider serve_all_deps and CDN availability [REQ-DEPRES-006]
 
-### Requirement: The Pyodide lock shall be fetched from CDN with local caching
-The Pyodide lock file SHALL be fetched from `https://cdn.jsdelivr.net/pyodide/v{version}/full/pyodide-lock.json` and cached locally at `{app_package_path}/.webcompy_modules/pyodide-lock/pyodide-lock-{version}.json`. The Pyodide version SHALL be derived from the PyScript version via a mapping table. If the fetch fails and no cache exists, a `PyodideLockFetchError` SHALL be raised.
+- **Boundary**: `api`
 
-#### Scenario: Fetching Pyodide lock for the first time
-- **WHEN** the Pyodide lock cache does not exist for the required version
-- **THEN** it SHALL be fetched from the CDN and saved to the cache directory
+`validate_local_environment` SHALL warn for a missing or version-mismatched `CDN_PURE_PYTHON` package under either `serve_all_deps` value. It SHALL error for a missing or version-mismatched `LOCAL_PURE_PYTHON` package under either value.
 
-#### Scenario: Using cached Pyodide lock
-- **WHEN** the Pyodide lock cache exists for the required version
-- **THEN** the cached file SHALL be used without network requests
+#### Scenario: [API] CDN-available package missing locally with serve_all_deps=True
 
-#### Scenario: Network failure with no cache
+- **WHEN** a `CDN_PURE_PYTHON` package is not installed locally and `serve_all_deps=True`
+- **THEN** a warning SHALL be reported, no error SHALL be reported, and the build SHALL continue
+
+#### Scenario: [API] CDN-available package missing locally with serve_all_deps=False
+
+- **WHEN** a `CDN_PURE_PYTHON` package is not installed locally and `serve_all_deps=False`
+- **THEN** a warning SHALL be reported, no error SHALL be reported, and the build SHALL continue
+
+#### Scenario: [API] Local-only package missing locally
+
+- **WHEN** a `LOCAL_PURE_PYTHON` package is not installed locally under either `serve_all_deps` value
+- **THEN** an error SHALL be reported and the build SHALL fail
+
+### Requirement: The Pyodide lock shall be fetched from CDN with local caching [REQ-DEPRES-007]
+
+- **Boundary**: `contract`
+
+The Pyodide lock SHALL be fetched from `https://cdn.jsdelivr.net/pyodide/v{version}/full/pyodide-lock.json` and cached as `pyodide-lock-{version}.json` in the app module cache. A valid cache SHALL be used with zero network requests. Fetch or parse failure without a cache SHALL raise `PyodideLockFetchError`.
+
+#### Scenario: [Contract] Fetching Pyodide lock for the first time
+
+- **WHEN** no lock cache exists for the required version
+- **THEN** the lock SHALL be fetched from the CDN URL and saved to the cache file for that version
+
+#### Scenario: [Contract] Using cached Pyodide lock
+
+- **WHEN** a valid lock cache exists for the required version
+- **THEN** the cached file SHALL be used and zero network requests SHALL be made
+
+#### Scenario: [Contract] Network failure with no cache
+
 - **WHEN** the CDN is unreachable and no cache exists
-- **THEN** a `PyodideLockFetchError` SHALL be raised
-- **AND** the error message SHALL indicate that network access is required
+- **THEN** `PyodideLockFetchError` SHALL be raised with a message stating that network access is required
 
-#### Scenario: Invalid response from CDN
-- **WHEN** the CDN returns a response that cannot be parsed as valid JSON
-- **THEN** a `PyodideLockFetchError` SHALL be raised
-- **AND** the error message SHALL indicate that the CDN data was invalid
+#### Scenario: [Contract] Invalid response from CDN
 
-### Requirement: The PyScript version shall map to a Pyodide version
-The PyScript version used in generated HTML (`PYSCRIPT_VERSION`) SHALL map to a specific Pyodide version for lock file resolution. Both the active pinned PyScript version and prior PyScript versions retained for version-bump sweep comparisons SHALL resolve cleanly in the mapping table.
+- **WHEN** the CDN response cannot be parsed as JSON and no cache exists
+- **THEN** `PyodideLockFetchError` SHALL be raised
 
-#### Scenario: Mapping PyScript 2026.3.1
-- **WHEN** the PyScript version is `2026.3.1`
-- **THEN** the Pyodide version SHALL be `0.29.3`
+### Requirement: The pinned PYODIDE_VERSION shall determine the Pyodide lock version [REQ-DEPRES-008]
 
-#### Scenario: Mapping PyScript 2026.7.3
-- **WHEN** the PyScript version is `2026.7.3`
-- **THEN** the Pyodide version SHALL be `314.0.3`
+- **Boundary**: `api`
 
-### Requirement: Per-worker dependencies shall be classified independently using the shared Pyodide lock
-Dependency resolution (`resolve_dependencies()` and `classify_dependencies()`) SHALL resolve main-thread and per-worker dependencies independently using the single cached `pyodide-lock-{version}.json`. Each configured worker's `dependencies` or `dependencies_from` group SHALL produce its own `ClassifiedDependency` list (`WASM`, `CDN_PURE_PYTHON`, `LOCAL_PURE_PYTHON`) without adding worker-only explicit or transitive dependencies into main-thread results.
+Lock resolution SHALL use the pinned `PYODIDE_VERSION` (`314.0.3`) directly, with no mapping table consulted. An explicitly supplied version SHALL be used exactly as supplied for fetch and cache naming.
 
-#### Scenario: Classifying worker dependencies independently from main dependencies
-- **WHEN** main `WebComPyBuildConfig.dependencies` is empty and `workers["chart"].dependencies` lists `["numpy", "custom_pure_helper"]`
-- **THEN** worker dependency resolution SHALL classify `numpy` as `PackageKind.WASM` and `custom_pure_helper` as `PackageKind.LOCAL_PURE_PYTHON` (or `CDN_PURE_PYTHON`) for `"chart"` alone
-- **THEN** main `ClassifiedDependency` resolution SHALL remain empty
+#### Scenario: [API] Pinned version resolution
 
-#### Scenario: Resolving worker optional dependency group from pyproject.toml
-- **WHEN** `WorkerBuildConfig(dependencies_from="worker-chart")` is configured alongside `[project.optional-dependencies]` in `pyproject.toml`
-- **THEN** resolver SHALL extract dependency strings from the `worker-chart` optional group and classify them with the shared Pyodide lock
-- **THEN** a missing group name or missing `pyproject.toml` SHALL raise `WebComPyCliException`
+- **WHEN** lock resolution runs without an explicitly supplied version
+- **THEN** the lock version SHALL equal `314.0.3`
 
-### Requirement: External worker packages shall resolve dependencies from their own pyproject.toml
-When `WorkerBuildConfig.package_path` is set, dependency resolution SHALL inspect the external package root's `pyproject.toml` unless `dependencies` is explicitly set. With `dependencies_from` set, it SHALL read `[project.optional-dependencies.<group>]` from the worker `pyproject.toml`; otherwise it SHALL read `[project.dependencies]` (defaulting to `[]` if absent) and filter `webcompy`, the main app name, and the worker package's own name.
+#### Scenario: [API] Explicitly supplied version resolution
 
-#### Scenario: Resolving default project.dependencies from external worker pyproject.toml
-- **WHEN** `WorkerBuildConfig(package_path="../workers/chart")` has `dependencies=None` and `dependencies_from=None`, and `pyproject.toml` lists `["webcompy", "my-app", "numpy>=2.0"]`
-- **THEN** worker resolution SHALL filter framework/main/self names and resolve `["numpy"]` cleanly against `pyodide-lock-{version}.json`
+- **WHEN** a candidate Pyodide version string is explicitly supplied
+- **THEN** lock fetch URL and cache filename SHALL use that exact supplied version
 
-#### Scenario: Resolving external worker optional dependency group from worker pyproject.toml
-- **WHEN** `WorkerBuildConfig(package_path="../workers/chart", dependencies_from="browser")` is configured
-- **THEN** resolver SHALL read `[project.optional-dependencies.browser]` from the worker's `pyproject.toml` (and fail fast with `WebComPyCliException` if the worker `pyproject.toml` or group is missing)
+### Requirement: Per-worker dependencies shall be classified independently using the shared Pyodide lock [REQ-DEPRES-009]
 
-#### Scenario: Explicit dependencies override external worker pyproject.toml
-- **WHEN** `WorkerBuildConfig(package_path="../workers/chart", dependencies=["scipy"])` is configured alongside a worker `pyproject.toml` listing `["numpy"]`
-- **THEN** resolver SHALL use explicit `["scipy"]` instead of `[project.dependencies]` from `pyproject.toml`
+- **Boundary**: `contract`
 
-### Requirement: Server-only workspace packages SHALL be rejected when declared in browser or worker dependencies
+Main and per-worker dependencies SHALL be classified independently against the single shared cached Pyodide lock file. Worker-only explicit or transitive dependencies SHALL NOT appear in main-thread results.
 
-`classify_dependencies()` and `classify_worker_dependencies()` SHALL reject server-only WebComPy workspace distributions (`webcompy-data-server`, `webcompy-server`, `webcompy-cli`, and `webcompy-testing`, normalized across `-` and `_`) if listed in `WebComPyBuildConfig.dependencies` or `WorkerBuildConfig.dependencies`, reporting an actionable error directing browser and worker code to `webcompy-data`.
+#### Scenario: [Contract] Classifying worker dependencies independently from main dependencies
 
-#### Scenario: Rejecting webcompy-data-server from browser or worker dependency lists
+- **WHEN** main `WebComPyBuildConfig.dependencies` is empty and worker `chart` dependencies list `["numpy", "custom_pure_helper"]`
+- **THEN** worker `chart` SHALL classify `numpy` as `WASM` and `custom_pure_helper` as `LOCAL_PURE_PYTHON` or `CDN_PURE_PYTHON`
+- **AND** main classification SHALL remain empty
 
-- **WHEN** `WebComPyBuildConfig(dependencies=["webcompy-data-server"])` or `WorkerBuildConfig(dependencies=["webcompy_data_server"])` is evaluated during build or dev startup
-- **THEN** dependency classification SHALL report a build error stating that `webcompy-data-server` is a server-only CPython package and instructing the developer to use `webcompy-data` in browser/worker dependencies instead
+#### Scenario: [Contract] Resolving worker optional dependency group from pyproject.toml
+
+- **WHEN** a worker sets `dependencies_from="worker-chart"` with a matching `[project.optional-dependencies]` group
+- **THEN** the group entries SHALL be classified against the shared Pyodide lock
+- **AND** a missing group or missing `pyproject.toml` SHALL raise `WebComPyCliException`
+
+### Requirement: External worker packages shall resolve dependencies from their own pyproject.toml [REQ-DEPRES-010]
+
+- **Boundary**: `contract`
+
+For a worker with `package_path` and no explicit `dependencies`, resolution SHALL read the worker `pyproject.toml`: the `dependencies_from` group when set, otherwise `[project.dependencies]` defaulting to `[]` when absent. Framework, main-app, and worker-self names SHALL be filtered out.
+
+#### Scenario: [Contract] Resolving default project.dependencies from external worker pyproject.toml
+
+- **WHEN** a worker has `package_path` set, `dependencies=None`, `dependencies_from=None`, and its `pyproject.toml` lists `["webcompy", "my-app", "numpy>=2.0"]`
+- **THEN** worker resolution SHALL return exactly `["numpy"]` for classification against the shared lock
+
+#### Scenario: [Contract] Resolving external worker optional dependency group from worker pyproject.toml
+
+- **WHEN** a worker has `package_path` set and `dependencies_from="browser"`
+- **THEN** resolution SHALL read `[project.optional-dependencies.browser]` from the worker `pyproject.toml`
+- **AND** a missing worker `pyproject.toml` or missing group SHALL raise `WebComPyCliException`
+
+#### Scenario: [Contract] Explicit dependencies override external worker pyproject.toml
+
+- **WHEN** a worker has `package_path` set and `dependencies=["scipy"]` alongside a worker `pyproject.toml` listing `["numpy"]`
+- **THEN** resolution SHALL use exactly `["scipy"]` and SHALL NOT read `[project.dependencies]` from the worker `pyproject.toml`
+
+### Requirement: Server-only workspace packages SHALL be rejected when declared in browser or worker dependencies [REQ-DEPRES-011]
+
+- **Boundary**: `api`
+
+Server-only distributions `webcompy-data-server`, `webcompy-server`, `webcompy-cli`, and `webcompy-testing`, normalized across `-`, `_`, and `.`, SHALL be rejected when declared in browser or worker dependencies or reached transitively. The error SHALL direct browser and worker code to `webcompy-data`.
+
+#### Scenario: [API] Rejecting webcompy-data-server from browser or worker dependency lists
+
+- **WHEN** `WebComPyBuildConfig(dependencies=["webcompy-data-server"])` or a worker declares `webcompy_data_server`
+- **THEN** classification SHALL report an error stating the package is server-only CPython and directing the developer to `webcompy-data`

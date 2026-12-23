@@ -26,7 +26,7 @@ def _wait_for_peer_iframe(page, title: str):
         except Exception:
             pass
         if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
-            pytest.fail(f"Peer iframe {title!r} PyScript did not initialize cleanly")
+            pytest.fail(f"Peer iframe {title!r} Direct Pyodide did not initialize cleanly")
 
 
 def test_examples_storage_sync_between_peer_windows(docs_page_on, assert_no_console_errors):

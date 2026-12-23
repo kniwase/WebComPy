@@ -6,72 +6,82 @@ Field-first form abstraction built on top of the reactive Signal system. A `Fiel
 
 ## Requirements
 
-### Requirement: Field shall wrap a Signal with validation and interaction state
+### Requirement: Field shall wrap a Signal with validation and interaction state [REQ-FORMS-001]
 
-The framework SHALL provide a `Field` class and `use_field(signal, validators=[...])` composable in the `webcompy.forms` module. `Field` SHALL expose:
+- **Boundary**: `api`
 
-- `value` — the underlying `Signal` (the same object passed in)
-- `errors` — `Computed[list[str]]` of validation messages, re-evaluated on value change
-- `valid` / `invalid` — `Computed[bool]` derived from `errors`
-- `touched` — `Signal[bool]`, initially `False`
-- `dirty` — `Signal[bool]`, initially `False`
-- `reset()` — restores the value captured at construction and clears `touched`/`dirty`
+`use_field(signal, validators=[...])` SHALL return a `Field` whose `value` is the passed `Signal` object. `errors` (`Computed[list[str]]`) SHALL re-evaluate on value change; `valid`/`invalid` SHALL derive from `errors`. `touched`/`dirty` SHALL start `False`, SHALL NOT join SSR transfer, and `reset()` SHALL restore the construction value and clear both. `Field` SHALL NOT be a `SignalBase`.
 
-`Field` SHALL NOT be a `SignalBase` subclass. `touched`/`dirty` SHALL be transient UI state and SHALL NOT participate in SSR transfer. `use_field` SHALL be callable inside or outside component setup.
+#### Scenario: [API] Creating a field
 
-#### Scenario: Creating a field
 - **WHEN** `use_field(Signal(""), validators=[required()])` is called
 - **THEN** `field.valid.value` SHALL be `False` and `field.errors.value` SHALL contain the required message
 - **AND** `field.touched.value` and `field.dirty.value` SHALL be `False`
 
-#### Scenario: Errors react to value changes
+#### Scenario: [API] Errors react to value changes
+
 - **WHEN** a field with `required()` has its value set to `"alice"`
 - **THEN** `field.errors.value` SHALL become `[]` and `field.valid.value` SHALL become `True`
 
-#### Scenario: Reset restores initial state
+#### Scenario: [API] Reset restores initial state
+
 - **WHEN** a field's value, `touched`, and `dirty` have changed and `reset()` is called
 - **THEN** the value SHALL return to the construction-time value and `touched`/`dirty` SHALL be `False`
 
-### Requirement: Built-in validators shall cover common rules
+### Requirement: Built-in validators shall cover common rules [REQ-FORMS-002]
 
-The framework SHALL provide validator factories in `webcompy.forms`: `required`, `min_length(n)`, `max_length(n)`, `pattern(regex)`, `email`, `min_value(n)`, `max_value(n)`. Each SHALL accept an optional custom message and return a `(value) -> str | None` callable. `required` SHALL treat `None`, whitespace-only strings, and `False` as missing. `email` SHALL use a pragmatic (non-RFC-complete) pattern. `min_value`/`max_value` SHALL be used for numeric bounds (the names `min`/`max` SHALL NOT be used, to avoid shadowing builtins).
+- **Boundary**: `api`
 
-#### Scenario: Required with checkbox
+Factories `required`, `min_length`, `max_length`, `pattern`, `email`, `min_value`, `max_value` SHALL accept an optional custom message and return `(value) -> str | None`. `required` SHALL reject `None`, blank strings, and `False`; `email` SHALL require a `user@domain.tld` shape. `pattern` SHALL search, not full-match; wrong-type inputs SHALL raise `WebComPyException`.
+
+#### Scenario: [API] Required with checkbox
+
 - **WHEN** `required()` validates `False`
-- **THEN** the required message SHALL be returned (enabling "must agree" checkboxes)
+- **THEN** the required message SHALL be returned
 
-#### Scenario: Custom message
+#### Scenario: [API] Custom message
+
 - **WHEN** `min_length(8, message="Too short")` validates `"abc"`
 - **THEN** `"Too short"` SHALL be returned
 
-#### Scenario: Multiple validators accumulate
+#### Scenario: [API] Multiple validators accumulate
+
 - **WHEN** a field has `[required(), min_length(8)]` and the value is `""`
-- **THEN** `errors` SHALL contain the required message (and any others that fail)
+- **THEN** `errors` SHALL contain the required message and every other failing message
 
-### Requirement: `:bind` shall wire Field interaction state
+### Requirement: `:bind` shall wire Field interaction state [REQ-FORMS-003]
 
-When `:bind` receives a `Field`, it SHALL bind `field.value` per the elements `:bind` rules, SHALL set `field.dirty` to `True` on each write-back, and SHALL register a `blur` handler that sets `field.touched` to `True` (chained before any user `blur` handler).
+- **Boundary**: `end-user`
 
-#### Scenario: Blur marks touched
-- **WHEN** a `Field` is bound via `html.INPUT({":bind": field})` and the input fires `blur`
+When `:bind` receives a `Field`, it SHALL bind `field.value` per element rules, set `dirty` to `True` before each successful write-back updates the value, and chain a `blur` handler that sets `touched` to `True` before any user `blur` handler.
+
+#### Scenario: [EndUser] Blur marks touched
+
+- **WHEN** a `Field` is bound to an input via `:bind` and the input fires `blur`
 - **THEN** `field.touched.value` SHALL become `True`
 
-#### Scenario: Edit marks dirty
+#### Scenario: [EndUser] Edit marks dirty
+
 - **WHEN** a bound field's write-back handler runs
 - **THEN** `field.dirty.value` SHALL become `True` before the value update
 
-### Requirement: Form shall aggregate fields and orchestrate submission
+### Requirement: Form shall aggregate fields and orchestrate submission [REQ-FORMS-004]
 
-`use_form(**fields)` SHALL return a `Form` exposing `valid`/`invalid` (all fields valid), `touched`/`dirty` (any field), `touch_all()`, `reset()` (all fields), `values()` (name→value dict), `submitting` (`Signal[bool]`), and `submit_error` (`Signal[BaseException | None]`). `form.submit(handler)` SHALL return an event handler that: calls `ev.preventDefault()`, calls `touch_all()`, returns early if any field is invalid, otherwise invokes `handler(values)` (awaiting it if awaitable) with `submitting` toggled around the call and exceptions captured into `submit_error`.
+- **Boundary**: `api`
 
-#### Scenario: Submit blocked when invalid
+`use_form(**fields)` SHALL return a `Form` with all-valid `valid`/`invalid`, any-field `touched`/`dirty`, `touch_all()`, `reset()`, `values()`, `submitting`, `submit_error`. `submit(handler)` SHALL prevent default, touch all fields, skip `handler` when invalid, and otherwise run `handler(values())`, awaiting awaitables, with `submitting` toggled and exceptions stored in `submit_error`.
+
+#### Scenario: [API] Submit blocked when invalid
+
 - **WHEN** `form.submit(handler)` fires and any field is invalid
-- **THEN** all fields SHALL be touched (errors visible), `handler` SHALL NOT be called, and `submitting` SHALL remain `False`
+- **THEN** all fields SHALL be touched, `handler` SHALL NOT be called, and `submitting` SHALL remain `False`
 
-#### Scenario: Successful async submit
+#### Scenario: [API] Successful async submit
+
 - **WHEN** all fields are valid and the submit handler is an async function
 - **THEN** `submitting` SHALL be `True` during the await and `False` after, and `handler` SHALL receive the values dict
 
-#### Scenario: Handler exception captured
+#### Scenario: [API] Handler exception captured
+
 - **WHEN** the submit handler raises
 - **THEN** the exception SHALL be stored in `submit_error` and `submitting` SHALL return to `False`

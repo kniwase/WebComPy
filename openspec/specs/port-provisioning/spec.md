@@ -2,235 +2,305 @@
 
 ## Purpose
 
-Port provisioning — registering browser or server port implementations into the DI scope — is moved out of `RenderContext.__init__`'s monolithic `if/else` block into subclass-specific `_register_ports()` methods. This ensures core never imports server-side port implementations, and server-side packages can register their own ports without modifying core.
+Port provisioning registers browser or server port implementations into the DI scope using subclass polymorphism across `RenderContext` subclasses (`BrowserRenderContext` and `ServerRenderContext`). This ensures the browser core never imports server-side port implementations, while server packages register their own ports without modifying core.
 
 ## Requirements
 
-### Requirement: Port registration shall use subclass polymorphism
+### Requirement: Port registration shall use subclass polymorphism [REQ-PORTPROV-001]
 
-The `_register_ports()` abstract method on `RenderContext` SHALL be the single extension point for port provisioning. Subclasses SHALL import and provide their environment-specific port implementations. Core SHALL NOT import any `Server*Port` class. `webcompy-server` SHALL NOT import any `Browser*Port` class.
+- **Boundary**: `contract`
 
-#### Scenario: Core does not import ServerDOMPort
-- **WHEN** `webcompy` is imported in any environment
-- **THEN** `webcompy.ports._server` SHALL not exist
-- **AND** attempting `from webcompy.ports._server import ServerDOMPort` SHALL raise `ModuleNotFoundError`
+Each render-context subclass SHALL provision the port implementations for its own environment. The shared base and core package SHALL NOT import server port implementations, and the server package SHALL NOT import browser port implementations.
 
-#### Scenario: Server does not import BrowserDOMPort
-- **WHEN** `webcompy_server` is imported
-- **THEN** it SHALL only import core modules and port ABCs
-- **AND** no `Browser*Port` class SHALL be imported
+#### Scenario: [Contract] Core excludes server port implementations
 
-### Requirement: DI keys shall remain in core
+- **WHEN** the core package is imported in a fresh interpreter
+- **THEN** no server port implementation SHALL be loaded
+- **AND** importing a server DOM port class from the core package SHALL raise `ModuleNotFoundError`
 
-All seven `InjectKey` constants (`DOM_PORT_KEY`, `FFI_PORT_KEY`, `FETCH_PORT_KEY`, `COOKIE_PORT_KEY`, `HISTORY_PORT_KEY`, `HOST_PORT_KEY`, `MEDIA_QUERY_PORT_KEY`) SHALL remain in `packages/webcompy/src/webcompy/ports/_keys.py`. Server and testing packages SHALL import these keys from core.
+#### Scenario: [Contract] Server excludes browser port implementations
 
-#### Scenario: Keys importable from core
-- **WHEN** a developer writes `from webcompy.ports._keys import DOM_PORT_KEY`
-- **THEN** the key SHALL be importable without installing `webcompy-server`
+- **WHEN** the server package is imported in a fresh interpreter
+- **THEN** only core modules and port abstract base classes SHALL be loaded for ports
+- **AND** no browser port class SHALL be imported
 
-#### Scenario: Server uses core keys
-- **WHEN** `ServerRenderContext._register_ports()` is called
-- **THEN** it SHALL use `from webcompy.ports._keys import DOM_PORT_KEY, ...` to look up keys
+### Requirement: DI keys shall remain in core [REQ-PORTPROV-002]
 
-### Requirement: Port ABCs and browser implementations shall remain in core
+- **Boundary**: `contract`
 
-All seven port ABCs (`DOMPort`, `FetchPort`, `FFIPort`, `HistoryPort`, `HostPort`, `CookiePort`, `MediaQueryPort`) and all seven browser implementations (`BrowserDOMPort`, `BrowserFetchPort`, `BrowserFFIPort`, `BrowserHistoryPort`, `BrowserHostPort`, `BrowserCookiePort`, `BrowserMediaQueryPort`) SHALL remain in `webcompy/ports/` and `webcompy/ports/_browser/` respectively.
+All port injection keys SHALL be defined in core and re-exported from the public ports package. The server and testing packages SHALL import these keys from core and SHALL NOT define replacement keys for the same ports.
 
-#### Scenario: Browser port classes importable from core
-- **WHEN** a developer writes `from webcompy.ports._browser._dom import BrowserDOMPort`
+#### Scenario: [Contract] Keys importable from core without the server package
+
+- **WHEN** a port injection key such as `DOM_PORT_KEY` is imported from the public ports package
+- **THEN** the import SHALL succeed without the server package installed
+
+#### Scenario: [Contract] Server contexts use core keys
+
+- **WHEN** a server render context is created
+- **THEN** its ports SHALL resolve under the same core keys used by browser contexts
+
+### Requirement: Port ABCs and browser implementations shall remain in core [REQ-PORTPROV-003]
+
+- **Boundary**: `contract`
+
+Core SHALL define the port abstract base classes and the browser port implementations, and SHALL re-export the abstract base classes and injection keys from the public ports package.
+
+#### Scenario: [Contract] Browser port classes importable and environment-guarded
+
+- **WHEN** the browser DOM port class is imported from the core package and instantiated outside a browser main-thread environment
+- **THEN** the import SHALL succeed
+- **AND** instantiation SHALL raise `WebComPyException`
+
+### Requirement: Server port implementations shall live in webcompy-server [REQ-PORTPROV-004]
+
+- **Boundary**: `contract`
+
+The server package SHALL provide the server port implementations and the server virtual-DOM node and event classes. A server cookie port SHALL receive the render context cookie header when it is created.
+
+#### Scenario: [Contract] Server port classes importable from the server package
+
+- **WHEN** a server port class such as `ServerDOMPort` is imported from the server ports package
 - **THEN** the class SHALL be importable
-- **AND** it SHALL raise `WebComPyException` if instantiated outside the browser environment
+- **AND** a server cookie port created for a context SHALL parse the cookies in that context cookie header
 
-### Requirement: Server port implementations shall live in webcompy-server
+#### Scenario: [Contract] Virtual-DOM classes importable from the server package
 
-All seven server port implementations (`ServerDOMPort`, `ServerFetchPort`, `ServerFFIPort`, `ServerHistoryPort`, `ServerHostPort`, `ServerCookiePort`, `ServerMediaQueryPort`) and the `VirtualDOMNode`/`VirtualDOMEvent` classes SHALL live in `webcompy_server/ports/`. The `_server` suffix SHALL be removed from the path since the package name already disambiguates. `ServerCookiePort` SHALL accept a `cookie_header` string parameter (added in main #178) that is forwarded from `RenderContext.__init__`'s `self._cookie_header`.
-
-#### Scenario: Server port classes importable from webcompy-server
-- **WHEN** a developer writes `from webcompy_server.ports import ServerDOMPort`
-- **THEN** the class SHALL be importable
-
-#### Scenario: VirtualDOMNode importable from webcompy-server
-- **WHEN** a developer writes `from webcompy_server.ports import VirtualDOMNode, VirtualDOMEvent`
+- **WHEN** the server virtual-DOM node and event classes are imported from the server ports package
 - **THEN** both classes SHALL be importable
 
-### Requirement: Plugin-provided ports shall integrate with subclass-based provisioning
+### Requirement: Plugin-provided ports shall integrate with subclass-based provisioning [REQ-PORTPROV-005]
 
-Plugins registered via `WebComPyAppConfig.plugins` that provide additional port implementations or override existing ones SHALL continue to work. `PluginManager.init_render_context()` SHALL be called in `RenderContext.__init__` AFTER `_register_ports()`, allowing plugins to override or augment ports provided by the subclass.
+- **Boundary**: `contract`
 
-#### Scenario: Plugin overrides a port after subclass provision
-- **WHEN** a plugin's `init_render_context()` provides a custom `DOMPort`
-- **AND** `RenderContext.__init__` calls `_register_ports()` then `init_render_context()`
-- **THEN** the plugin's `DOMPort` SHALL override the one provided by `_register_ports()`
+After a render context provisions its subclass ports, plugin context initialization SHALL run. A port supplied by a plugin for an injection key SHALL replace the subclass-provided port for that key in that context.
 
-### Requirement: ASYNC_SCHEDULER_PORT_KEY shall be provisioned in all RenderContext DI scopes
+#### Scenario: [Contract] Plugin overrides a port after subclass provisioning
 
-`ASYNC_SCHEDULER_PORT_KEY: InjectKey[AsyncSchedulerPort]` SHALL be defined in `packages/webcompy/src/webcompy/ports/_keys.py` alongside the existing port keys. The `ServerRenderContext._register_ports()` method SHALL provide a `ServerAsyncSchedulerPort` instance via this key. The browser render context SHALL provide a `BrowserAsyncSchedulerPort` instance via this key. The `FakeRenderContext` or equivalent in `webcompy_testing` SHALL provide a `FakeAsyncSchedulerPort` instance.
+- **WHEN** a plugin supplies a custom DOM port during context initialization
+- **THEN** injecting the DOM port key in that context SHALL return the plugin-supplied port
 
-#### Scenario: ASYNC_SCHEDULER_PORT_KEY in core keys
-- **WHEN** a developer writes `from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY`
-- **THEN** the key SHALL be importable without installing `webcompy-server`
+### Requirement: ASYNC_SCHEDULER_PORT_KEY shall be provisioned in all RenderContext DI scopes [REQ-PORTPROV-006]
 
-#### Scenario: Server context provisions ServerAsyncSchedulerPort
-- **WHEN** `ServerRenderContext._register_ports()` is called
-- **THEN** a `ServerAsyncSchedulerPort` instance SHALL be provided via `ASYNC_SCHEDULER_PORT_KEY` in the DI scope
+- **Boundary**: `contract`
 
-#### Scenario: Browser context provisions BrowserAsyncSchedulerPort
-- **WHEN** the browser render context is initialized
-- **THEN** a `BrowserAsyncSchedulerPort` instance SHALL be provided via `ASYNC_SCHEDULER_PORT_KEY` in the DI scope
+Core SHALL define `ASYNC_SCHEDULER_PORT_KEY`. Browser contexts SHALL provide a browser async-scheduler port, server contexts SHALL provide a server async-scheduler port unless a test scheduler override is set, and testing renders SHALL provide a fake async-scheduler port.
 
-### Requirement: CUSTOM_ELEMENT_PORT_KEY shall live in core keys
+#### Scenario: [Contract] ASYNC_SCHEDULER_PORT_KEY importable from core
 
-The framework SHALL define `CUSTOM_ELEMENT_PORT_KEY: InjectKey[CustomElementPort]` in `packages/webcompy/src/webcompy/ports/_keys.py` alongside the existing port keys.
+- **WHEN** `ASYNC_SCHEDULER_PORT_KEY` is imported from the public ports package
+- **THEN** the import SHALL succeed without the server package installed
 
-#### Scenario: Key importable from core
-- **WHEN** a developer writes `from webcompy.ports._keys import CUSTOM_ELEMENT_PORT_KEY`
-- **THEN** the key SHALL be importable without installing `webcompy-server`
+#### Scenario: [Contract] Server context provisions the server scheduler port
 
-### Requirement: All render contexts shall provision a CustomElementPort
+- **WHEN** a server render context is created without a test scheduler override
+- **THEN** `ASYNC_SCHEDULER_PORT_KEY` SHALL resolve to the server async-scheduler port in that context
 
-The browser render context SHALL provide a browser `CustomElementPort` implementation via `CUSTOM_ELEMENT_PORT_KEY`. The server render context SHALL provide a no-op implementation that never accesses browser APIs or creates FFI proxies. The testing render path SHALL provide a fake implementation that records or no-ops registration and binding.
+#### Scenario: [Contract] Browser and testing contexts provision their scheduler ports
 
-#### Scenario: Browser context provisions the browser port
-- **WHEN** a `BrowserRenderContext` is created
-- **THEN** `CUSTOM_ELEMENT_PORT_KEY` SHALL resolve to a browser custom-element port
-- **AND** the port SHALL be able to define and bind custom elements
+- **WHEN** a browser render context is created and a testing render runs
+- **THEN** `ASYNC_SCHEDULER_PORT_KEY` SHALL resolve to the browser async-scheduler port in the browser context
+- **AND** it SHALL resolve to the fake async-scheduler port in the testing render
 
-#### Scenario: Server context provisions a no-op port
-- **WHEN** a `ServerRenderContext` is created
-- **THEN** `CUSTOM_ELEMENT_PORT_KEY` SHALL resolve to a no-op port
-- **AND** calling its registration or binding methods SHALL not access browser APIs or raise
+### Requirement: CUSTOM_ELEMENT_PORT_KEY shall live in core keys [REQ-PORTPROV-007]
 
-#### Scenario: Testing path provisions a fake port
-- **WHEN** the testing render path provisions ports
-- **THEN** `CUSTOM_ELEMENT_PORT_KEY` SHALL resolve to a fake implementation
-- **AND** unit tests SHALL run without a browser or PyScript runtime
+- **Boundary**: `contract`
 
-### Requirement: EVENT_SOURCE_PORT_KEY shall live in core keys
+`CUSTOM_ELEMENT_PORT_KEY` SHALL be defined in core and re-exported from the public ports package, importable without the server package.
 
-The framework SHALL define `EVENT_SOURCE_PORT_KEY: InjectKey[EventSourcePort]` in `packages/webcompy/src/webcompy/ports/_keys.py` alongside the existing port keys.
+#### Scenario: [Contract] CUSTOM_ELEMENT_PORT_KEY importable from core
 
-#### Scenario: Key importable from core
-- **WHEN** a developer writes `from webcompy.ports._keys import EVENT_SOURCE_PORT_KEY`
-- **THEN** the key SHALL be importable without installing `webcompy-server`
+- **WHEN** `CUSTOM_ELEMENT_PORT_KEY` is imported from the public ports package
+- **THEN** the import SHALL succeed without the server package installed
 
-### Requirement: All render contexts shall provision an EventSourcePort
+### Requirement: All render contexts shall provision a CustomElementPort [REQ-PORTPROV-008]
 
-The browser render context SHALL provide a browser `EventSourcePort` implementation via `EVENT_SOURCE_PORT_KEY`. The server render context SHALL provide a no-op implementation that never accesses browser APIs or creates FFI proxies. The testing render path SHALL provide a fake implementation that records subscriptions and delivers scripted events.
+- **Boundary**: `contract`
 
-#### Scenario: Browser context provisions the browser port
-- **WHEN** a `BrowserRenderContext` is created
-- **THEN** `EVENT_SOURCE_PORT_KEY` SHALL resolve to a browser event-source port
-- **AND** the port SHALL be able to open native `EventSource` connections
+Browser contexts SHALL provide a browser custom-element port under `CUSTOM_ELEMENT_PORT_KEY`. Server contexts SHALL provide a no-op custom-element port. Testing renders SHALL provide a fake custom-element port.
 
-#### Scenario: Server context provisions a no-op port
-- **WHEN** a `ServerRenderContext` is created
-- **THEN** `EVENT_SOURCE_PORT_KEY` SHALL resolve to a no-op port
-- **AND** calling its open method SHALL not access browser APIs and SHALL return a no-op cleanup
-- **AND** the port SHALL be marked no-op (`noop`) so the composable can distinguish it from real ports (e.g., testing fakes) resolved outside the browser
+#### Scenario: [Contract] Browser context provisions the browser port
 
-#### Scenario: Testing path provisions a fake port
-- **WHEN** the testing render path provisions ports
-- **THEN** `EVENT_SOURCE_PORT_KEY` SHALL resolve to a fake implementation
-- **AND** unit tests SHALL run without a browser or PyScript runtime
+- **WHEN** a browser render context is created
+- **THEN** `CUSTOM_ELEMENT_PORT_KEY` SHALL resolve to a browser custom-element port that can define and bind custom elements
 
-### Requirement: WEBSOCKET_PORT_KEY shall live in core keys
+#### Scenario: [Contract] Server context provisions a no-op port
 
-The framework SHALL define `WEBSOCKET_PORT_KEY: InjectKey[WebSocketPort]` in `packages/webcompy/src/webcompy/ports/_keys.py` alongside the existing port keys.
+- **WHEN** a server render context is created
+- **THEN** `CUSTOM_ELEMENT_PORT_KEY` SHALL resolve to a no-op port whose registration and binding methods do not access browser APIs and do not raise
 
-#### Scenario: Key importable from core
-- **WHEN** a developer writes `from webcompy.ports._keys import WEBSOCKET_PORT_KEY`
-- **THEN** the key SHALL be importable without installing `webcompy-server`
+#### Scenario: [Contract] Testing path provisions a fake port
 
-### Requirement: All render contexts shall provision a WebSocketPort
+- **WHEN** a testing render provisions ports
+- **THEN** `CUSTOM_ELEMENT_PORT_KEY` SHALL resolve to a fake implementation and the test SHALL run without a browser runtime
 
-The browser render context SHALL provide a browser `WebSocketPort` implementation via `WEBSOCKET_PORT_KEY`. The server render context SHALL provide a no-op implementation that never accesses browser APIs or creates FFI proxies. The testing render path SHALL provide a fake implementation that records connections and delivers scripted messages.
+### Requirement: EVENT_SOURCE_PORT_KEY shall live in core keys [REQ-PORTPROV-009]
 
-#### Scenario: Browser context provisions the browser port
-- **WHEN** a `BrowserRenderContext` is created
-- **THEN** `WEBSOCKET_PORT_KEY` SHALL resolve to a browser websocket port
-- **AND** the port SHALL be able to open native `WebSocket` connections
+- **Boundary**: `contract`
 
-#### Scenario: Server context provisions a no-op port
-- **WHEN** a `ServerRenderContext` is created
-- **THEN** `WEBSOCKET_PORT_KEY` SHALL resolve to a no-op port
-- **AND** its open/send/close methods SHALL not access browser APIs and SHALL be safe to call
+`EVENT_SOURCE_PORT_KEY` SHALL be defined in core and re-exported from the public ports package, importable without the server package.
 
-#### Scenario: Testing path provisions a fake port
-- **WHEN** the testing render path provisions ports
-- **THEN** `WEBSOCKET_PORT_KEY` SHALL resolve to a fake implementation
-- **AND** unit tests SHALL run without a browser or PyScript runtime
+#### Scenario: [Contract] EVENT_SOURCE_PORT_KEY importable from core
 
-### Requirement: Optional render-context ports shall instantiate lazily on first injection
+- **WHEN** `EVENT_SOURCE_PORT_KEY` is imported from the public ports package
+- **THEN** the import SHALL succeed without the server package installed
 
-`BrowserRenderContext._register_ports()` and `ServerRenderContext._register_ports()` MAY register non-boot-critical ports into `DIScope` using callable factories that import and instantiate the port once on first `inject()`. On the browser, optional ports (`MARKDOWN_PORT_KEY`, `WORKER_PORT_KEY`, realtime, transition, media-query, custom-element, cookie, resource, and deferred `FETCH_PORT_KEY` when hydration `fetches` is empty) SHALL defer construction until first use while preserving `PluginManager.init_render_context()` overrides.
+### Requirement: All render contexts shall provision an EventSourcePort [REQ-PORTPROV-010]
 
-#### Scenario: Static browser startup skips importing unused optional port implementations
-- **WHEN** a `BrowserRenderContext` initializes for an application without Markdown (`MARKDOWN_PORT_KEY`), WebSocket (`WEBSOCKET_PORT_KEY`), EventSource (`EVENT_SOURCE_PORT_KEY`), Worker (`WORKER_PORT_KEY`), Transition (`TRANSITION_PORT_KEY`), MediaQuery (`MEDIA_QUERY_PORT_KEY`), CustomElement (`CUSTOM_ELEMENT_PORT_KEY`), cookies (`COOKIE_PORT_KEY`), external resources (`RESOURCE_PORT_KEY`), or hydrated fetches
-- **THEN** unused optional port modules (`DefaultMarkdownParser`, `BrowserWebSocketPort`, `BrowserEventSourcePort`, `BrowserWorkerPort`, `BrowserTransitionPort`, `BrowserFetchPort`, etc.) SHALL NOT be imported or instantiated during `RenderContext.__init__`
+- **Boundary**: `contract`
 
-#### Scenario: Lazy port instantiates once and caches on first inject
-- **WHEN** application or framework code resolves a lazily registered port key such as `inject(WEBSOCKET_PORT_KEY)` or `inject(WORKER_PORT_KEY)` multiple times within the same `RenderContext`
-- **THEN** the provider factory SHALL import and instantiate the port on the first `inject()` call
-- **AND** subsequent `inject()` calls on that `RenderContext` SHALL return the exact same cached port instance
+Browser contexts SHALL provide a browser event-source port under `EVENT_SOURCE_PORT_KEY`. Server contexts SHALL provide a no-op event-source port marked with `noop` true. Testing renders SHALL provide a fake event-source port.
 
-#### Scenario: Plugin overrides take precedence over lazy port providers
-- **WHEN** a plugin registers a custom port implementation for a port key during `PluginManager.init_render_context()` after `_register_ports()`
-- **THEN** `inject()` SHALL return the plugin-supplied port instance without invoking the replaced lazy factory
+#### Scenario: [Contract] Browser context provisions the browser port
 
-### Requirement: WebComPyApp shall expose a lazy WorkerRegistry via app.workers
+- **WHEN** a browser render context is created
+- **THEN** `EVENT_SOURCE_PORT_KEY` SHALL resolve to a browser event-source port that can open native event-source connections
 
-`WebComPyApp` SHALL expose an `app.workers` property returning a per-app `WorkerRegistry` instance scoped to that application. Accessing `app.workers` SHALL construct and cache the registry lazily on first access so applications that do not define Web Workers incur zero worker-module import overhead during initialization.
+#### Scenario: [Contract] Server context provisions a no-op port
 
-#### Scenario: Unused app.workers skips worker registry creation
-- **WHEN** a `WebComPyApp` is instantiated without accessing `app.workers`
-- **THEN** `app._worker_registry` SHALL remain `None` and `webcompy.worker` SHALL NOT be imported during `WebComPyApp.__init__`
+- **WHEN** a server render context is created
+- **THEN** `EVENT_SOURCE_PORT_KEY` SHALL resolve to a no-op port with `noop` true whose open method does not access browser APIs and returns a no-op cleanup callback
 
-#### Scenario: Repeated app.workers access returns the same WorkerRegistry
-- **WHEN** `app.workers` is accessed multiple times on the same `WebComPyApp`
-- **THEN** each access SHALL return the identical `WorkerRegistry` instance isolated to that app
+#### Scenario: [Contract] Testing path provisions a fake port
 
-### Requirement: RenderContext.dispose shall clean up DI-scoped worker connection pools
+- **WHEN** a testing render provisions ports
+- **THEN** `EVENT_SOURCE_PORT_KEY` SHALL resolve to a fake implementation that records subscriptions and delivers scripted events
 
-Each `RenderContext` SHALL provide `_WORKER_CLIENT_POOL_KEY` lazily within its own `DIScope` rather than via module-level globals. `RenderContext.dispose()` SHALL inspect whether `_WORKER_CLIENT_POOL_KEY` was materialized and dispose all active worker sessions owned by that `RenderContext` explicitly without relying on `__del__`.
+### Requirement: WEBSOCKET_PORT_KEY shall live in core keys [REQ-PORTPROV-011]
 
-#### Scenario: RenderContext disposal closes materialized worker pools
-- **WHEN** a `RenderContext` materializes `_WORKER_CLIENT_POOL_KEY` via `use_worker` and `RenderContext.dispose()` is invoked
-- **THEN** all worker connections managed by that pool SHALL close cleanly
+- **Boundary**: `contract`
 
-#### Scenario: Disposing an unused RenderContext does not instantiate worker pools
-- **WHEN** `RenderContext.dispose()` runs on a context that never resolved `_WORKER_CLIENT_POOL_KEY`
-- **THEN** `_WORKER_CLIENT_POOL_KEY` SHALL NOT be instantiated during teardown
+`WEBSOCKET_PORT_KEY` SHALL be defined in core and re-exported from the public ports package, importable without the server package.
 
-### Requirement: Async task scheduling inside Web Workers shall route through _aio_run_task
+#### Scenario: [Contract] WEBSOCKET_PORT_KEY importable from core
 
-When executing inside a PyScript Web Worker (`IS_WORKER == True`), `_aio_run_task(coro)` in `webcompy.aio._aio` SHALL schedule the coroutine as an `asyncio.Task` tracked in `_aio_run_worker_tasks` via the worker runner without attempting main-thread `RenderContext` resolution or emitting missing-context warnings.
+- **WHEN** `WEBSOCKET_PORT_KEY` is imported from the public ports package
+- **THEN** the import SHALL succeed without the server package installed
 
-#### Scenario: _aio_run_task schedules tracked worker tasks when IS_WORKER is True
-- **WHEN** `_aio_run_task(coro)` is called while `IS_WORKER == True`
-- **THEN** an `asyncio.Task` SHALL be created and tracked in `_aio_run_worker_tasks` without consulting `RenderContext` or logging missing-scheduler warnings
+### Requirement: All render contexts shall provision a WebSocketPort [REQ-PORTPROV-012]
 
-### Requirement: STORAGE_PORT_KEY shall be provisioned across browser, server, and testing render contexts
+- **Boundary**: `contract`
 
-`packages/webcompy/src/webcompy/ports/_keys.py` SHALL define `STORAGE_PORT_KEY: InjectKey[StoragePort] = InjectKey("webcompy-port-storage")`. `BrowserRenderContext._register_ports()` SHALL lazily provision `BrowserStoragePort`, `ServerRenderContext._register_ports()` SHALL provision `ServerStoragePort` (`noop=True`), and `webcompy_testing` render helpers SHALL provision `FakeStoragePort` supporting deterministic in-memory storage and simulated cross-tab events.
+Browser contexts SHALL provide a browser WebSocket port under `WEBSOCKET_PORT_KEY`. Server contexts SHALL provide a no-op WebSocket port. Testing renders SHALL provide a fake WebSocket port.
 
-#### Scenario: STORAGE_PORT_KEY resolves environment-appropriate implementations
-- **WHEN** `inject(STORAGE_PORT_KEY)` is called inside `BrowserRenderContext`, `ServerRenderContext`, or a `webcompy_testing` context
-- **THEN** it SHALL resolve to `BrowserStoragePort`, `ServerStoragePort`, or `FakeStoragePort` respectively without requiring `webcompy-server` to import browser modules
+#### Scenario: [Contract] Browser context provisions the browser port
 
-### Requirement: BLOB_URL_PORT_KEY, FILE_PORT_KEY, and DOWNLOAD_PORT_KEY shall live in core keys and provision lazily across all render contexts
+- **WHEN** a browser render context is created
+- **THEN** `WEBSOCKET_PORT_KEY` SHALL resolve to a browser WebSocket port that can open native WebSocket connections
 
-`packages/webcompy/src/webcompy/ports/_keys.py` SHALL define `BLOB_URL_PORT_KEY: InjectKey[BlobUrlPort]`, `FILE_PORT_KEY: InjectKey[FilePort]`, and `DOWNLOAD_PORT_KEY: InjectKey[DownloadPort]`. `BrowserRenderContext._register_ports()` and `ServerRenderContext._register_ports()` SHALL register lazy callable factories for all three keys:
-- `BrowserRenderContext`: `BrowserBlobUrlPort`, `BrowserFilePort`, and `BrowserDownloadPort`.
-- `ServerRenderContext`: `ServerBlobUrlPort`, `ServerFilePort`, and `ServerDownloadPort`.
+#### Scenario: [Contract] Server context provisions a no-op port
 
-#### Scenario: Unused file and blob ports incur zero startup instantiation
-- **WHEN** a `BrowserRenderContext` initializes without injecting `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, or `DOWNLOAD_PORT_KEY`
-- **THEN** none of the three port classes SHALL be instantiated during context startup, and injecting any key later SHALL instantiate and cache its port once per context
+- **WHEN** a server render context is created
+- **THEN** `WEBSOCKET_PORT_KEY` SHALL resolve to a no-op port whose open, send, and close methods do not access browser APIs and do not raise
 
-### Requirement: INDEXED_DB_PORT_KEY shall provision lazily across BrowserRenderContext, ServerRenderContext, and WorkerServer
+#### Scenario: [Contract] Testing path provisions a fake port
 
-`packages/webcompy/src/webcompy/ports/_keys.py` SHALL define `INDEXED_DB_PORT_KEY: InjectKey[IndexedDBPort]`. `BrowserRenderContext._register_ports()` and `run_worker()` (on `WorkerServer.di_scope`) SHALL register lazy callable factories producing `BrowserIndexedDBPort`; `ServerRenderContext._register_ports()` SHALL register a lazy factory producing `ServerIndexedDBPort`. Disposing a `RenderContext` or closing a `WorkerServer` SHALL invoke `port.close()` if and only if `INDEXED_DB_PORT_KEY` was materialized in that scope.
+- **WHEN** a testing render provisions ports
+- **THEN** `WEBSOCKET_PORT_KEY` SHALL resolve to a fake implementation that records connections and delivers scripted messages
 
-#### Scenario: Disposing an unused RenderContext does not instantiate IndexedDBPort
-- **WHEN** a `BrowserRenderContext` is created and disposed without injecting `INDEXED_DB_PORT_KEY`
-- **THEN** `BrowserIndexedDBPort` SHALL NOT be instantiated during startup or teardown
+### Requirement: Optional render-context ports shall instantiate lazily on first injection [REQ-PORTPROV-013]
+
+- **Boundary**: `contract`
+
+Browser and server contexts MAY register non-boot-critical ports in the DI scope as callable factories. A factory SHALL import and construct its port on first injection and the scope SHALL cache that instance for later injections in the same context.
+
+#### Scenario: [Contract] Browser startup skips unused optional port construction
+
+- **WHEN** a browser render context is created for an application that does not use markdown, WebSocket, event source, worker, transition, media query, custom element, cookie, resource, storage, blob URL, file, download, or IndexedDB ports, and no hydration fetch data is present
+- **THEN** none of those optional port implementations SHALL be imported or instantiated during context creation
+
+#### Scenario: [Contract] Lazy port instantiates once and caches on first injection
+
+- **WHEN** a lazily registered port key such as `WEBSOCKET_PORT_KEY` or `WORKER_PORT_KEY` is injected more than once in the same context
+- **THEN** the port SHALL be constructed on the first injection
+- **AND** every later injection in that context SHALL return the identical cached instance
+
+#### Scenario: [Contract] Plugin overrides take precedence over lazy port providers
+
+- **WHEN** a plugin registers a custom port for a key after the context registers its lazy factory
+- **THEN** injection SHALL return the plugin-supplied port without invoking the replaced factory
+
+### Requirement: WebComPyApp shall expose a lazy WorkerRegistry via app.workers [REQ-PORTPROV-014]
+
+- **Boundary**: `contract`
+
+`WebComPyApp` SHALL expose `app.workers` returning a `WorkerRegistry` scoped to that application. The registry SHALL be constructed and cached on first access to `app.workers`.
+
+#### Scenario: [Contract] Unaccessed app.workers skips registry creation
+
+- **WHEN** a `WebComPyApp` is constructed in a fresh interpreter without accessing `app.workers`
+- **THEN** no `WorkerRegistry` SHALL be constructed for that application during construction
+
+#### Scenario: [Contract] Repeated app.workers access returns the same registry
+
+- **WHEN** `app.workers` is accessed more than once on the same application
+- **THEN** each access SHALL return the identical `WorkerRegistry` instance scoped to that application
+
+### Requirement: RenderContext.dispose shall clean up DI-scoped worker connection pools [REQ-PORTPROV-015]
+
+- **Boundary**: `contract`
+
+Each render context SHALL provide its worker client pool lazily inside its own DI scope. Disposing a context SHALL dispose that pool only if the pool was materialized, and SHALL NOT instantiate the pool during disposal.
+
+#### Scenario: [Contract] Disposal closes a materialized worker pool
+
+- **WHEN** a render context has materialized its worker client pool and the context is disposed
+- **THEN** every worker connection managed by that pool SHALL be closed by the disposal
+
+#### Scenario: [Contract] Disposing an unused context does not instantiate a worker pool
+
+- **WHEN** a render context is disposed without ever resolving its worker client pool
+- **THEN** the worker client pool SHALL NOT be instantiated during disposal
+
+### Requirement: Async task scheduling inside Web Workers shall route through the worker scheduler [REQ-PORTPROV-016]
+
+- **Boundary**: `contract`
+
+Inside a Web Worker, task scheduling SHALL use the injected async-scheduler port when a live-client context provides one. Otherwise it SHALL create a tracked task on the running loop, return `None` when no loop is running, and emit no missing-context warning.
+
+#### Scenario: [Contract] Worker scheduling uses the scheduler port or a tracked task
+
+- **WHEN** a coroutine is scheduled inside a Web Worker with a live-client scheduler available
+- **THEN** the scheduler port SHALL receive the coroutine
+- **WHEN** no scheduler is available and an event loop is running
+- **THEN** a task SHALL be created and tracked until it completes
+- **WHEN** no event loop is running and no scheduler is available
+- **THEN** the result SHALL be `None`
+
+### Requirement: STORAGE_PORT_KEY shall be provisioned across browser, server, and testing render contexts [REQ-PORTPROV-017]
+
+- **Boundary**: `contract`
+
+`STORAGE_PORT_KEY` SHALL be defined in core with the name `webcompy-port-storage`. Browser contexts SHALL lazily provide a browser storage port, server contexts SHALL lazily provide a no-op server storage port, and testing renders SHALL provide a fake storage port when no parent scope provides the key.
+
+#### Scenario: [Contract] STORAGE_PORT_KEY resolves environment-appropriate implementations
+
+- **WHEN** `STORAGE_PORT_KEY` is injected in a browser context, a server context, and a testing render, and no parent testing scope already provides the key
+- **THEN** it SHALL resolve to the browser, server, and fake storage ports respectively
+- **AND** the server resolution SHALL NOT import browser port implementations
+
+### Requirement: BLOB_URL_PORT_KEY, FILE_PORT_KEY, and DOWNLOAD_PORT_KEY shall live in core keys and provision lazily across all render contexts [REQ-PORTPROV-018]
+
+- **Boundary**: `contract`
+
+`BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, and `DOWNLOAD_PORT_KEY` SHALL be defined in core. Browser and server contexts SHALL register lazy callable factories for all three keys, and testing renders SHALL provide fake implementations for keys no parent scope provides.
+
+#### Scenario: [Contract] Unused blob, file, and download ports are not constructed at startup
+
+- **WHEN** a browser render context is created without injecting `BLOB_URL_PORT_KEY`, `FILE_PORT_KEY`, or `DOWNLOAD_PORT_KEY`
+- **THEN** none of the three port implementations SHALL be instantiated during context creation
+- **WHEN** any of the three keys is injected later in that context
+- **THEN** its port SHALL be instantiated once and cached for that context
+
+### Requirement: INDEXED_DB_PORT_KEY shall provision lazily across BrowserRenderContext, ServerRenderContext, and WorkerServer [REQ-PORTPROV-019]
+
+- **Boundary**: `contract`
+
+`INDEXED_DB_PORT_KEY` SHALL be defined in core. Browser contexts and worker servers SHALL lazily provide a browser IndexedDB port and server contexts SHALL lazily provide a server IndexedDB port. Disposal or closing SHALL close the port only if it was materialized in that scope.
+
+#### Scenario: [Contract] IndexedDB port is lazy and closed only when materialized
+
+- **WHEN** a browser context is created and disposed without injecting `INDEXED_DB_PORT_KEY`
+- **THEN** the browser IndexedDB port SHALL NOT be instantiated during creation or disposal
+- **WHEN** the key is injected and the owning context or worker server is then disposed or closed
+- **THEN** the materialized port `close` method SHALL be invoked exactly once for that scope

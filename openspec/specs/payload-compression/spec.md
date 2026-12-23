@@ -2,86 +2,104 @@
 
 ## Purpose
 
-After the hydration data transfer feature, the SSR/SSG payload includes Signal values alongside `AsyncResult` data and `FetchPort` response caches. For stateful applications the embedded `<script type="application/json" id="__webcompy_data__">` payload can grow substantially, increasing page size and parse time.
+SSR/SSG hydration payloads include `Signal` values alongside `AsyncResult` data and `FetchPort` response caches, which can substantially increase the size of the embedded `<script type="application/json" id="__webcompy_data__">` tag.
 
-This capability adds optional gzip compression to the transfer payload. When the serialized payload exceeds a configurable byte threshold, it SHALL be gzip-compressed via the stdlib `zlib` module, base64-encoded, and marked with a `__webcompy_compressed__` flag in the payload metadata. The browser-side deserializer detects the flag and decompresses accordingly. Compression uses only stdlib modules (`zlib`, `base64`, `json`), ensuring compatibility with both CPython (server) and PyScript/Emscripten (browser) environments without external dependencies.
+This capability adds optional zlib compression (`zlib.compress`, RFC 1950) to the transfer payload. When the serialized JSON exceeds a configurable byte threshold, it SHALL be zlib-compressed, base64-encoded, and marked with a `__webcompy_compressed__` envelope flag. Browser deserialization detects the flag and decompresses using only stdlib modules (`zlib`, `base64`, `json`), ensuring parity across CPython (server) and Direct Pyodide (Emscripten browser) without external dependencies.
 
 ## Requirements
 
-### Requirement: serialize_payload shall support optional gzip compression
+### Requirement: serialize_payload shall support optional zlib compression [REQ-COMPRESS-001]
 
-`serialize_payload(payload, compression_threshold: int | None = 1024)` SHALL compress the serialized JSON when its byte length exceeds `compression_threshold`. Compression SHALL use `zlib.compress()` (stdlib). The compressed bytes SHALL be base64-encoded via `base64.b64encode()` and wrapped in an envelope: `{"__webcompy_compressed__": true, "__webcompy_transfer_version__": <version>, "data": "<base64>"}`. When the serialized JSON does not exceed the threshold, or when `compression_threshold` is `None` or `0`, the payload SHALL be stored uncompressed (no envelope).
+- **Boundary**: `contract`
 
-#### Scenario: Payload above threshold is compressed
+`serialize_payload(payload, compression_threshold=1024)` SHALL zlib-compress only when the UTF-8 JSON byte length exceeds the threshold, base64-encoding the bytes in `{"__webcompy_compressed__": true, "__webcompy_transfer_version__": <version>, "data": "<base64>"}`. At/below the threshold, or for `None`/`<=0`, output SHALL be uncompressed JSON with no envelope.
+
+#### Scenario: [Contract] Payload above threshold is compressed
+
 - **WHEN** `serialize_payload(payload, compression_threshold=1024)` is called
 - **AND** the serialized JSON exceeds 1024 bytes
 - **THEN** the output SHALL be the compression envelope with `"__webcompy_compressed__": true`
-- **AND** the `"data"` field SHALL contain the base64-encoded gzip-compressed JSON
+- **AND** the `"data"` field SHALL contain the base64-encoded zlib-compressed JSON
 
-#### Scenario: Payload below threshold is not compressed
+#### Scenario: [Contract] Payload below threshold is not compressed
+
 - **WHEN** `serialize_payload(payload, compression_threshold=1024)` is called
 - **AND** the serialized JSON is 500 bytes
 - **THEN** the output SHALL be the uncompressed JSON (no envelope)
 - **AND** no `"__webcompy_compressed__"` key SHALL be present
 
-#### Scenario: Compression disabled by threshold=None
+#### Scenario: [Contract] Compression disabled by threshold=None
+
 - **WHEN** `serialize_payload(payload, compression_threshold=None)` is called
 - **THEN** the output SHALL be uncompressed regardless of payload size
 
-#### Scenario: Compression disabled by threshold=0
+#### Scenario: [Contract] Compression disabled by threshold=0
+
 - **WHEN** `serialize_payload(payload, compression_threshold=0)` is called
 - **THEN** the output SHALL be uncompressed regardless of payload size
 
-### Requirement: deserialize_payload shall detect and decompress compressed payloads
+### Requirement: deserialize_payload shall detect and decompress compressed payloads [REQ-COMPRESS-002]
 
-`deserialize_payload(text)` SHALL check for the presence of `"__webcompy_compressed__"` in the parsed JSON. If present and `true`, the function SHALL base64-decode the `"data"` field, gzip-decompress it via `zlib.decompress()`, and JSON-parse the result. If the flag is absent or `false`, the function SHALL process the JSON as before (uncompressed path).
+- **Boundary**: `contract`
 
-#### Scenario: Deserializing a compressed payload
+`deserialize_payload(text)` SHALL HTML-unescape and JSON-parse `text`. Only when `__webcompy_compressed__` is `true` SHALL it base64-decode `data`, `zlib.decompress` the bytes, UTF-8-decode, and JSON-parse the inner object. Absent/`false` SHALL use the uncompressed path; invalid compressed data SHALL return `None`.
+
+#### Scenario: [Contract] Deserializing a compressed payload
+
 - **WHEN** `deserialize_payload(text)` receives a JSON string containing `"__webcompy_compressed__": true`
-- **THEN** the `"data"` field SHALL be base64-decoded
-- **AND** the result SHALL be gzip-decompressed via `zlib.decompress()`
-- **AND** the decompressed string SHALL be JSON-parsed
-- **AND** the resulting `TransferPayload` SHALL be returned
+- **THEN** the `"data"` field SHALL be base64-decoded and zlib-decompressed
+- **AND** the decompressed JSON SHALL be parsed and the resulting `TransferPayload` SHALL be returned
 
-#### Scenario: Deserializing an uncompressed payload (backward compatibility)
+#### Scenario: [Contract] Deserializing an uncompressed payload (backward compatibility)
+
 - **WHEN** `deserialize_payload(text)` receives a JSON string without `"__webcompy_compressed__"`
-- **THEN** the JSON SHALL be processed as before (uncompressed path)
-- **AND** the behavior SHALL be identical to the pre-compression implementation
+- **THEN** the JSON SHALL be processed on the uncompressed path
+- **AND** the resulting payload fields SHALL equal the parsed JSON fields
 
-### Requirement: Compression shall use only stdlib modules
+### Requirement: Compression shall use only stdlib modules [REQ-COMPRESS-003]
 
-The compression and decompression logic SHALL use only `zlib`, `base64`, and `json` from the Python standard library. No third-party compression libraries SHALL be required. This ensures the codec works in both CPython (server) and PyScript/Emscripten (browser) environments without external dependencies.
+- **Boundary**: `contract`
 
-#### Scenario: No third-party compression dependency
-- **WHEN** the `webcompy.hydration._payload` module is imported
+Compression and decompression SHALL use only stdlib `zlib`, `base64`, and `json`, and SHALL require no third-party compression library. The codec SHALL run in CPython server rendering and Direct Pyodide browser hydration.
+
+#### Scenario: [Contract] No third-party compression dependency
+
+- **WHEN** payload serialization and deserialization run
 - **THEN** only stdlib modules (`zlib`, `base64`, `json`) SHALL be used for compression
-- **AND** no `import brotli` or similar third-party imports SHALL exist
+- **AND** no third-party compression import SHALL be required
 
-### Requirement: The compression envelope shall preserve the transfer version
+### Requirement: The compression envelope shall preserve the transfer version [REQ-COMPRESS-004]
 
-The compression envelope SHALL include the `"__webcompy_transfer_version__"` field at the top level (alongside `"__webcompy_compressed__"` and `"data"`). This field is **informational/diagnostic** — it allows version inspection without decompression. The **authoritative** version is the one inside the decompressed JSON. If the two disagree, the inner (decompressed) version SHALL take precedence and the envelope version SHALL be treated as a stale cache. The serializer SHALL keep both in sync at serialization time.
+- **Boundary**: `contract`
 
-#### Scenario: Envelope contains version field
+The envelope SHALL contain `__webcompy_transfer_version__` beside `__webcompy_compressed__` and `data`, equal to the payload version at serialization. The envelope value SHALL be informational only; the decompressed inner JSON version SHALL govern, including when the two values differ.
+
+#### Scenario: [Contract] Envelope contains version field
+
 - **WHEN** a compressed payload is produced
-- **THEN** the envelope SHALL contain `"__webcompy_transfer_version__"` with the correct version number
-- **AND** after decompression, the inner JSON SHALL also contain the version (for consistency)
+- **THEN** the envelope SHALL contain `"__webcompy_transfer_version__"` equal to the payload version
+- **AND** the inner JSON SHALL contain the same version
 
-#### Scenario: Inner version is authoritative on mismatch
+#### Scenario: [Contract] Inner version is authoritative on mismatch
+
 - **WHEN** the envelope's `"__webcompy_transfer_version__"` differs from the decompressed JSON's version
-- **THEN** the inner (decompressed) version SHALL be treated as authoritative
+- **THEN** the inner version SHALL be treated as authoritative
 - **AND** the envelope version SHALL be treated as informational only
 
-### Requirement: SSR/SSG shall read compression_threshold from WebComPyAppConfig
+### Requirement: SSR/SSG shall read compression_threshold from WebComPyAppConfig [REQ-COMPRESS-005]
 
-SSR and SSG entry points that invoke `serialize_payload()` SHALL read `compression_threshold` from `WebComPyAppConfig` (via `app.config.compression_threshold`) and pass it to `serialize_payload()`. The default behavior SHALL match the library default (`1024`). Setting `compression_threshold=None` or `0` via config SHALL disable compression for the entire SSR/SSG output.
+- **Boundary**: `contract`
 
-#### Scenario: Default config applies default threshold
+SSR/SSG serialization SHALL use `compression_threshold` from `WebComPyAppConfig` (default `1024`). `None` or `<=0` in config SHALL disable compression for the entire SSR/SSG output, so no compression envelope SHALL be emitted.
+
+#### Scenario: [Contract] Default config applies default threshold
+
 - **WHEN** a developer uses `WebComPyAppConfig()` with no `compression_threshold` argument
-- **AND** SSR/SSG serializes the hydration payload
-- **THEN** `serialize_payload()` SHALL be called with `compression_threshold=1024`
+- **AND** SSR/SSG serializes a hydration payload whose JSON exceeds 1024 bytes
+- **THEN** the output SHALL contain the compression envelope
 
-#### Scenario: Config None disables SSR/SSG compression
+#### Scenario: [Contract] Config None disables SSR/SSG compression
+
 - **WHEN** a developer uses `WebComPyAppConfig(compression_threshold=None)`
-- **AND** SSR/SSG serializes the hydration payload
-- **THEN** `serialize_payload()` SHALL be called with `compression_threshold=None`
-- **AND** the resulting HTML SHALL NOT contain a `__webcompy_compressed__` envelope
+- **AND** SSR/SSG serializes a hydration payload whose JSON exceeds 1024 bytes
+- **THEN** the output SHALL NOT contain a `__webcompy_compressed__` envelope

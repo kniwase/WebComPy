@@ -1,0 +1,5 @@
+schema: spec-driven
+created: '2026-12-23'
+retire_capabilities: true
+x-wave: wave-14
+x-pr: PR 14-5

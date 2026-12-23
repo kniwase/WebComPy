@@ -1,4 +1,4 @@
-"""Browser test tier: tests execute inside a real PyScript runtime via the harness."""
+"""Browser test tier: tests execute inside a real Direct Pyodide runtime via the harness."""
 
 from __future__ import annotations
 
@@ -113,7 +113,7 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 def app() -> None:
     """Placeholder for the in-page ``app`` fixture resolved by the harness runner.
 
-    The test function is executed inside the PyScript page, never locally;
+    The test function is executed inside the Direct Pyodide page, never locally;
     this exists only so standard pytest fixture resolution succeeds.
     """
     return None

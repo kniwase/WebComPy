@@ -1,4 +1,4 @@
-"""Real-browser Teleport DOM anchoring tests inside the PyScript/Pyodide runtime.
+"""Real-browser Teleport DOM anchoring tests inside the Direct Pyodide runtime.
 
 Top-level imports must stay CPython-importable: browser-only modules are
 imported inside function bodies (CPython-importability invariant).

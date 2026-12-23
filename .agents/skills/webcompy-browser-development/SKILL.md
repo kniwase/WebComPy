@@ -3,7 +3,7 @@ name: webcompy-browser-development
 description: Develop WebComPy browser-side runtime code (components, elements, reactive signals, router, ports). Use when modifying packages/webcompy browser runtime internals.
 ---
 
-You are working on browser-side WebComPy runtime code that runs via PyScript/Emscripten.
+You are working on browser-side WebComPy runtime code that runs via Direct Pyodide (Emscripten).
 
 ## Core Responsibilities
 
@@ -16,13 +16,13 @@ You are working on browser-side WebComPy runtime code that runs via PyScript/Ems
 
 ## Key Constraints
 
-- No standard library modules are available at runtime in the browser
+- Browser code executes in Pyodide (CPython standard library is available; server-only third-party packages are excluded)
 - Browser APIs are accessed through the `js` module
 - Use `platform.system() == "Emscripten"` to detect browser environment
 
 ## Runtime Context Detection
 
-`packages/webcompy/src/webcompy/` and `packages/webcompy/src/webcompy/_browser/` are browser-accessible. Code entering the browser checks `platform.system() == "Emscripten"`. Imports of `js` indicate browser code paths; `uvicorn`/`starlette`/`aiofiles` imports indicate server-only code (must not appear in browser modules).
+`packages/webcompy/src/webcompy/` and `packages/webcompy/src/webcompy/ports/_browser/` are browser-accessible. Code entering the browser checks `platform.system() == "Emscripten"`. Imports of `js` indicate browser code paths; `uvicorn`/`starlette`/`aiofiles` imports indicate server-only code (must not appear in browser modules).
 
 ## OpenSpec References
 
@@ -30,14 +30,12 @@ Before modifying runtime code, read the relevant specs to ensure compliance:
 
 - `openspec/specs/reactive/spec.md` — Signal equality, notification, lazy evaluation
 - `openspec/specs/effect/spec.md` — Side-effect tracking and cleanup
-- `openspec/specs/elements/spec.md` — DOM element creation, reactive updates, conditional/list rendering
+- `openspec/specs/elements/spec.md` — DOM element creation, reactive updates, conditional/list rendering, and repeat/switch nesting at arbitrary depth
 - `openspec/specs/list-reconciliation/spec.md` — Key-based DOM reconciliation for lists
-- `openspec/specs/nested-dynamic-element/spec.md` — repeat/switch nesting at arbitrary depth
 - `openspec/specs/router/spec.md` — Client-side routing modes and path params
 - `openspec/specs/router-hooks/spec.md` — before_route_change, after_route_change, on_route_error
 - `openspec/specs/browser-api/spec.md` — Browser environment detection
-- `openspec/specs/di-scope/spec.md` — DI resolution boundary and lifecycle
-- `openspec/specs/di-injection/spec.md` — provide/inject pattern
+- `openspec/specs/di-injection/spec.md` — DI resolution boundary, lifecycle, and provide/inject pattern
 - `openspec/specs/app-lifecycle/spec.md` — App start/run/shutdown
 - `openspec/specs/scroll-restoration/spec.md` — Push top-reset, popstate restore, and same-path hash preservation
 

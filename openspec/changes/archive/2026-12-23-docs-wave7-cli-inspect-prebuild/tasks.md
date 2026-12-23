@@ -1,0 +1,16 @@
+# Tasks: Wave 7 (Batch 7A): Refresh CLI, Inspect, Prebuild, Lockfile, and Loading Screen Specs
+
+- [x] **T1a. Verify source & tests for `cli` and `lockfile`** (<= 2h): Inspect `packages/webcompy-cli/` (`_cli.py`, `_server.py`, `_generate.py`, `_lock.py`, `_lockfile_sync.py`) and existing tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T1b. Verify source & tests for `inspect-cli`, `inspect-pyexec`, `prebuild`, and `loading-screen`** (<= 1.5h): Inspect `_inspect.py`, `_inspect_pyexec.py`, `_prebuild.py`, loading-screen templates/runtime, and existing tests.
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T2a. Remove `skip_specs: true` and refresh `cli` + `cli-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`, refresh `cli` (`REQ-CLI-*`, compressing 16 `>500`-char reqs and stripping 13 leaks, 4 vague words, and 11 legacy refs), and author 1-to-1 `cli-testing` (`TEST-CLI-*`).
+  - Verification: `npx --no-install openspec validate --changes`
+- [x] **T2b. Refresh `inspect-cli` (absorbing `inspect-pyexec`), `prebuild`, `lockfile`, and `loading-screen` + `-testing` specs and sync deltas** (<= 2h): Refresh `inspect-cli` (`REQ-INSPECT-*`), `prebuild` (`REQ-PREBUILD-*`), `lockfile` (`REQ-LOCK-*`), and `loading-screen` (`REQ-LOADING-*`) alongside their 1-to-1 `-testing` specs, then sync deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only cli cli-testing inspect-cli inspect-cli-testing prebuild prebuild-testing lockfile lockfile-testing loading-screen loading-screen-testing --check-legacy`
+- [x] **T3. Retire `inspect-pyexec` & repoint `PyExec Harness Confinement` references** (<= 0.5h): Verify `.openspec.yaml` has `retire_capabilities: true`, remove `openspec/specs/inspect-pyexec/`, and repoint `AGENTS.md:93`, `openspec/SPEC_INDEX.md`, and `.agents/skills/webcompy-review/SKILL.md` (including `PyExec Harness Confinement`) to `inspect-cli/spec.md`.
+  - Verification: `python3 scripts/check-doc-spec-refs.py && python3 scripts/check_llms_docs.py`
+- [x] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and domain ID prefix registry.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [x] **T5. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave7-cli-inspect-prebuild`) and confirm zero strict validation warnings on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only cli cli-testing inspect-cli inspect-cli-testing prebuild prebuild-testing lockfile lockfile-testing loading-screen loading-screen-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`

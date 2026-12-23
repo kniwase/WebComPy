@@ -6,108 +6,146 @@ Progressive Web App support — installability and offline capability — provid
 
 ## Requirements
 
-### Requirement: PWA support shall be declarative and disabled by default
+### Requirement: PWA support shall be declarative and disabled by default [REQ-PWA-001]
 
-The build configuration SHALL provide a `PWAConfig` (under the build/server configuration) with an `enabled` flag defaulting to false. When disabled, no manifest, Service Worker, registration script, or related injection SHALL be produced. Enabling PWA SHALL require no user JavaScript.
+- **Boundary**: `api`
 
-#### Scenario: Disabled by default
+`PWAConfig` SHALL default `enabled` to `False`. Disabled SHALL produce no manifest, worker, registration, or injection. Enabled SHALL require no user JavaScript and SHALL require a `ManifestConfig`.
+
+#### Scenario: [API] Disabled by default
 
 - **WHEN** an application builds without PWA configuration
-- **THEN** the output SHALL contain no Service Worker, no manifest link, and no registration script
+- **THEN** the output SHALL contain no worker, no manifest link, and no registration entry
 
-### Requirement: The Web App Manifest shall be generated, served, and linked
+#### Scenario: [API] Enabled without manifest rejected
 
-When PWA is enabled, `ManifestConfig` (name, short_name, icons, display, theme_color, background_color, start_url and scope defaulting from the app base URL) SHALL be serialized to `manifest.webmanifest`, emitted into static output and served by the server at a stable path, and the document builder SHALL inject `<link rel="manifest">` into the head of rendered pages. The manifest SHALL be emitted and served at the path `manifest.webmanifest` relative to the application base URL with the `application/manifest+json` media type.
+- **WHEN** `enabled=True` is set without a `ManifestConfig`
+- **THEN** validation SHALL raise an error naming the missing manifest
 
-#### Scenario: Manifest reaches the page
+### Requirement: The Web App Manifest shall be generated, served, and linked [REQ-PWA-002]
+
+- **Boundary**: `api`
+
+When enabled, `ManifestConfig` SHALL serialize to `manifest.webmanifest` with `start_url` and `scope` defaulting to the base URL, served at `manifest.webmanifest` relative to the base URL as `application/manifest+json`, and linked from rendered page heads.
+
+#### Scenario: [API] Manifest reaches the page
 
 - **WHEN** a PWA-enabled application is served or generated
-- **THEN** the page head SHALL contain the manifest link
-- **AND** fetching the manifest path SHALL return the serialized ManifestConfig with start_url and scope resolved from the base URL
+- **THEN** the page head SHALL contain a `rel="manifest"` link to `manifest.webmanifest`
+- **AND** fetching that path SHALL return the serialized config with `start_url` and `scope` resolved from the base URL
 
-### Requirement: The Service Worker shall be generated at build time from a framework-owned template
+### Requirement: The Service Worker shall be generated at build time from a framework-owned template [REQ-PWA-003]
 
-The framework SHALL ship a Service Worker template implementing precaching, strategy dispatch, cache cleanup, and offline fallback. At build time the effective PWA configuration (precache manifest, runtime rules, fallback path, versioned cache names) SHALL be embedded into the template and `sw.js` emitted into the output. When served dynamically, the worker SHALL be delivered at the path `sw.js` relative to the application base URL with the `application/javascript` media type and `Cache-Control: no-cache` response headers. Users SHALL NOT write or supply Service Worker code in v1, and no third-party Service Worker library SHALL be required.
+- **Boundary**: `api`
 
-#### Scenario: Generated worker carries the build configuration
+The framework SHALL embed the effective configuration (precache list, runtime rules, fallback, versioned cache names) in its owned worker template and emit `sw.js`, served dynamically at `sw.js` relative to the base URL as `application/javascript` with `Cache-Control: no-cache`. Users SHALL NOT supply worker code.
+
+#### Scenario: [API] Generated worker carries the build configuration
 
 - **WHEN** a PWA-enabled application builds with runtime rules configured
-- **THEN** the emitted `sw.js` SHALL contain the serialized configuration and implement precache install, fetch dispatch, and activate cleanup without external fetches
+- **THEN** the emitted `sw.js` SHALL contain the serialized configuration and SHALL implement precache install, fetch dispatch, and activate cleanup without external fetches
 
-### Requirement: Precache shall enumerate build output automatically with runtime precache opt-in
-`precache` SHALL accept `"auto"` (default) and `"none"` (excluding build output while keeping any offline fallback sole entry). Python runtime precaching SHALL stay opt-in via `precache_runtime` with a size warning (rejecting `precache="none"` + `precache_runtime`). `_pwa.py:32` (`RUNTIME_ASSET_PREFIX`) SHALL use `PYODIDE_VERSION`; `runtime_entry_urls()` (`_pwa.py:305-321`) SHALL return absolute CDN URLs for the 5 Pyodide files (`get_pyodide_runtime_assets()`); `precache_entries_for_artifacts()` (`_pwa.py:433-474`) SHALL ensure the 3 same-origin `_webcompy-runtime/<name>.<hash>.js` bundles are precached under `precache="auto"` in both SSG and dynamic (`dist_dir=None`) modes.
+### Requirement: Precache shall enumerate build output automatically with runtime precache opt-in [REQ-PWA-004]
 
-#### Scenario: Auto precache covers build output
-- **WHEN** a PWA-enabled SSG build completes
-- **THEN** the precache manifest SHALL include generated pages, clean URLs, emitted assets (including scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles), and SHALL exclude the heavy Python/Pyodide runtime unless `precache_runtime=True`
+- **Boundary**: `api`
 
-#### Scenario: Precache disabled
+`precache` SHALL be `"auto"` (default) or `"none"`; `"none"` SHALL enumerate no build output but keep a configured fallback. `precache_runtime` SHALL be opt-in, SHALL be rejected with `"none"`, and SHALL warn on size. CDN precaching SHALL use the 5 Pyodide core files of the current version; local precaching SHALL use version-prefixed local assets.
+
+#### Scenario: [API] Auto precache covers build output
+
+- **WHEN** a PWA-enabled static build completes
+- **THEN** the precache list SHALL include generated pages, clean URLs, emitted assets, and the scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles
+- **AND** it SHALL exclude the heavy Python runtime unless `precache_runtime=True`
+
+#### Scenario: [API] Precache disabled
+
 - **WHEN** a PWA-enabled build sets `precache="none"`
-- **THEN** the precache manifest SHALL contain no build-output entries, SHALL NOT enumerate `dist_dir`, and SHALL still include any configured offline fallback override
+- **THEN** the precache list SHALL contain no build-output entries
+- **AND** it SHALL still include any configured offline fallback override
 
-#### Scenario: Offline navigation to a generated page serves its cached index
-- **WHEN** an offline user navigates to the URL of a generated page (for example `/documents/foo/`)
-- **THEN** the Service Worker SHALL serve the page's precached `index.html` response rather than the offline fallback
+#### Scenario: [API] Offline navigation to a generated page
 
-#### Scenario: Runtime precache warns about size
-- **WHEN** `precache_runtime=True` is enabled (local or CDN)
-- **THEN** the build SHALL log a warning stating the summed local runtime size (or noting offline startup is not guaranteed for CDN serving)
+- **WHEN** an offline user navigates to a generated page URL such as `/documents/foo/`
+- **THEN** the worker SHALL serve the precached `index.html` response rather than the offline fallback
 
-#### Scenario: CDN runtime precache and dynamic server mode exclude PyScript
-- **WHEN** PWA generation runs with `precache_runtime=True` in CDN mode or with `dist_dir=None` in dynamic server mode
-- **THEN** `runtime_entry_urls()` returns the 5 absolute Pyodide CDN URLs (`get_pyodide_runtime_assets(pyodide_version)`), `precache_entries_for_artifacts()` includes the 3 scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles under `precache="auto"`, and zero PyScript URLs appear
+#### Scenario: [API] Runtime precache warns about size
 
-### Requirement: Runtime caching shall follow explicit pattern rules with three strategies
+- **WHEN** `precache_runtime=True` is enabled with local assets
+- **THEN** the build SHALL warn with the summed local runtime size in MB
+- **WHEN** `precache_runtime=True` is enabled with CDN serving
+- **THEN** the build SHALL warn that only entry files are precached and offline startup is not guaranteed
 
-Runtime rules SHALL match requests by URL pattern (prefix or glob) and apply one of `cache-first`, `network-first`, or `stale-while-revalidate`, with optional max-entries and max-age eviction. Runtime rules SHALL apply to same-origin requests only; cross-origin requests SHALL pass through without implicit caching. Requests matching no rule SHALL pass through to the network without implicit caching. Entries stored by a runtime rule SHALL be kept in a cache isolated from the precache, and max-entries eviction SHALL affect only the matching rule's cache.
+#### Scenario: [API] CDN runtime precache and dynamic server mode
 
-#### Scenario: network-first rule serves fresh data with offline fallback to cache
+- **WHEN** generation runs with `precache_runtime=True` in CDN mode, or in dynamic server mode with no output directory
+- **THEN** the precache list SHALL contain the 5 absolute Pyodide CDN core URLs for the current version, plus any distinct lock file URL
+- **AND** under `precache="auto"` it SHALL still contain the 3 scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles
+- **AND** no other runtime URLs SHALL appear
+
+### Requirement: Runtime caching shall follow explicit pattern rules with three strategies [REQ-PWA-005]
+
+- **Boundary**: `end-user`
+
+Runtime rules SHALL match same-origin requests by prefix or glob (`*` one segment, `**` any depth) and apply `cache-first`, `network-first`, or `stale-while-revalidate`, with optional max-entries and max-age. Cross-origin and unmatched requests SHALL pass through without caching; rule caches SHALL be isolated from precache.
+
+#### Scenario: [EndUser] network-first rule serves fresh data with offline fallback to cache
 
 - **WHEN** a runtime rule matches `/api/` with `network-first` and the network is unavailable
 - **THEN** the cached response for the request SHALL be served if present
 
-### Requirement: Worker updates shall activate immediately and clean old caches
+### Requirement: Worker updates shall activate immediately and clean old caches [REQ-PWA-006]
 
-The generated worker SHALL call `skipWaiting` on install and `clientsClaim` on activate. Cache storage names SHALL include the build version, and the activate step SHALL delete caches belonging to previous versions. Precache install SHALL be resilient: a failure to fetch an individual entry SHALL be logged and SHALL NOT fail the install event.
+- **Boundary**: `end-user`
 
-#### Scenario: New deployment replaces caches
+The generated worker SHALL call `skipWaiting` on install and `clients.claim()` on activate. Cache names SHALL include the build version; activate SHALL delete prior-version caches. A failed precache entry SHALL be logged and SHALL NOT fail installation.
+
+#### Scenario: [EndUser] New deployment replaces caches
 
 - **WHEN** a new build deploys and its worker activates
 - **THEN** the new version SHALL take control of clients immediately
 - **AND** caches from previous versions SHALL be deleted
 
-### Requirement: Offline navigation shall serve a fallback page
+### Requirement: Offline navigation shall serve a fallback page [REQ-PWA-007]
 
-Navigation requests that fail while offline and match no precached entry SHALL respond with a configured fallback page; the framework SHALL provide a default minimal offline page embedded in the worker, overridable by path (the override file SHALL be added to the precache manifest when configured). The fallback response SHALL be served with a successful (2xx) status and a header identifying it as the offline fallback.
+- **Boundary**: `end-user`
 
-#### Scenario: Offline navigation shows the fallback
+Offline navigation matching no precached entry SHALL serve the configured fallback page or the embedded default page with status 200 and `X-WebComPy-Offline: fallback`. A configured override SHALL be added to the precache list.
+
+#### Scenario: [EndUser] Offline navigation shows the fallback
 
 - **WHEN** the user navigates to a non-precached page while offline
 - **THEN** the fallback page SHALL be served with a successful status instead of a network error
 
-### Requirement: Registration shall be injected with the correct scope and dev mode shall stay safe
+### Requirement: Registration shall be injected with the correct scope and dev mode shall stay safe [REQ-PWA-008]
 
-When PWA is enabled, the document builder SHALL inject a registration script registering `sw.js` scoped to the application base URL (including prefixed/embedded deployments). In dev mode the Service Worker SHALL be disabled by default (no generation or registration) to avoid interference with hot reload; explicit enablement SHALL be possible.
+- **Boundary**: `api`
 
-#### Scenario: Registration respects base URL
+When `PWAConfig(enabled=True)` is configured, rendered pages SHALL carry registration for `sw.js` scoped to `base_url` and a `manifest.webmanifest` link. With default `PWAConfig(enabled=False)` (default dev-server configuration), no worker SHALL be generated or registered (`v0.0.20` applies no separate dev-mode override when `enabled=True` is explicitly configured).
+
+#### Scenario: [API] Registration respects base URL
 
 - **WHEN** a PWA-enabled app is served under a base URL prefix
-- **THEN** the registration script SHALL register the worker at that prefix scope
+- **THEN** the registration entry SHALL name `sw.js` under that prefix with scope equal to the base URL
 
-#### Scenario: Dev mode does not register a worker
+#### Scenario: [API] Dev mode does not register a worker
 
-- **WHEN** the dev server runs with default settings
-- **THEN** no Service Worker SHALL be generated or registered
+- **WHEN** the dev server runs with default `PWAConfig` settings (`enabled=False`)
+- **THEN** no worker SHALL be generated or registered
 
-### Requirement: PWA automatic precaching shall keep worker bootstraps precached while deferring heavy worker payloads
-Under `precache="auto"`, `build_precache_entries()` SHALL retain lightweight `/_webcompy-worker/*.py` bootstrap scripts while excluding worker-only WASM wheels (`_webcompy-assets/packages/*` unused by main) and `worker_*_deps-*.zip` archives unless `precache_runtime=True`. When `precache_runtime=True`, those worker wheels and archives SHALL enter the precache manifest and its size warning.
+### Requirement: PWA automatic precaching shall keep worker bootstraps precached while deferring heavy worker payloads [REQ-PWA-009]
 
-#### Scenario: Deferring worker-only heavy payloads when precache_runtime is false
-- **WHEN** PWA `precache="auto"` and `precache_runtime=False` are built for an app whose worker uses local `"numpy"` WASM wheel and `worker_chart_deps-0+sha.12345678.zip`
-- **THEN** the generated precache manifest SHALL include `/_webcompy-worker/chart-*.py` and main `.zip`/`.whl` archives
-- **THEN** it SHALL exclude `worker_chart_deps-0+sha.12345678.zip` and the worker-only `"numpy-*.whl"` under `/_webcompy-assets/packages/`
-- **THEN** any WASM wheel also required by main `dependencies` SHALL remain handled identically to main WASM wheels
+- **Boundary**: `api`
 
-#### Scenario: Including worker payloads and warning cost when precache_runtime is true
-- **WHEN** PWA `precache="auto"` and `precache_runtime=True` are enabled with local runtime/worker assets
-- **THEN** worker-only WASM wheels and `worker_*_deps-*.zip` archives SHALL be included in the precache manifest and counted in the runtime storage size warning
+Under `precache="auto"` and `precache_runtime=False`, `/_webcompy-worker/*.py` bootstraps and main archives SHALL be precached, while worker-only WASM wheels and worker dependency archives SHALL be excluded. With `precache_runtime=True` they SHALL be included and counted in the size warning.
+
+#### Scenario: [API] Deferring worker-only heavy payloads when precache_runtime is false
+
+- **WHEN** `precache="auto"` and `precache_runtime=False` are built for an app whose worker uses a local WASM wheel and a worker dependency archive
+- **THEN** the precache list SHALL include the worker bootstrap scripts and main archives
+- **AND** it SHALL exclude the worker dependency archive and the worker-only WASM wheel
+- **AND** any WASM wheel also required by main dependencies SHALL remain included as a main asset
+
+#### Scenario: [API] Including worker payloads and warning cost when precache_runtime is true
+
+- **WHEN** `precache="auto"` and `precache_runtime=True` are enabled with local runtime and worker assets
+- **THEN** worker-only WASM wheels and worker dependency archives SHALL be included in the precache list and counted in the runtime size warning

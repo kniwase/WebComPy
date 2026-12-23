@@ -2,162 +2,426 @@
 
 ## Purpose
 
-Verification specification covering decorator-based routing, `SubRouter`, lazy compilation, and verb-named router hook requirements in `router` and `router-hooks` with concrete boundary classes and environment-independent pass criteria.
+Verification specification covering `router` requirements (decorator/imperative registration, `SubRouter`, lazy compilation, nested routes, prerender overrides, and path-derived custom element names) with concrete boundary classes and environment-independent pass criteria.
 
 ## Requirements
 
-### Requirement: Dual API Coexistence Verification
+### Requirement: browser URL synchronization verification [TEST-ROUTER-001]
 
-- **Traces**: `router` — Dual Official Route Registration APIs with Unified `RouterPage` IR
-- **Tier**: `unit`
-- **Boundary-Classes**: table-only `Router`, decorator-only `Router`, mixed table + decorator + `SubRouter` registration order
-- **Pass-Criteria**: Compiled `__routes__` and `__chains__` contain all routes in registration order; navigation via `FakeHistoryPort` resolves both table-registered and decorator-registered pages identically.
+- **Traces**: `REQ-ROUTER-001`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; link click, popstate back/forward, programmatic navigation, guard cancel, guard redirect
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: click, back/forward, and programmatic navigation render the matched page with no full reload; a cancelled navigation leaves the URL unchanged; normal navigations push and redirects replace history entries; anchor `href` equals the expected encoded target.
 
-#### Scenario: Mixed table and decorator routes resolve cleanly
+#### Scenario: Traced requirement 001 holds
 
-- **WHEN** a `Router` combines a constructor `RouterPage`, `@router.page`, and `router.include_router(sub)`
-- **THEN** all routes SHALL match and render their expected components without error
+- **WHEN** click, back/forward, programmatic, cancelled, and redirected navigations are exercised in a browser document
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: Lazy Compilation & Subclass Setter Verification
+### Requirement: hash and history mode verification [TEST-ROUTER-002]
 
-- **Traces**: `router` — Lazy Route Compilation and Subclass-Compatible Properties
-- **Tier**: `unit`
-- **Boundary-Classes**: post-`WebComPyApp` route registration, repeated property reads without recompilation when `_dirty == False`, `Router` subclass directly assigning `self.__routes__ = []` / `__chains__` / `__route_variants__` / `__pages__`
-- **Pass-Criteria**: `app.routes` reflects routes added after `WebComPyApp(router=router)`; subclass direct assignments succeed without `AttributeError`; existing `tests/test_plugin_system.py` passes unchanged.
+- **Traces**: `REQ-ROUTER-002`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; `mode="hash"`, `mode="history"`, with and without `base_url`
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `RouterLink` hrefs use `#/path` form in hash mode and clean `/path` form in history mode for identical target and query inputs, with `base_url` applied once in history mode.
 
-#### Scenario: Dynamic `app.routes` and subclass setter compatibility
+#### Scenario: Traced requirement 002 holds
 
-- **WHEN** `@router.page("/late")` is called after `WebComPyApp(router=router)` and a `Router` subclass assigns `self.__routes__ = []`
-- **THEN** `app.routes` SHALL include `"/late"` and the subclass assignment SHALL succeed
+- **WHEN** identical links render under hash-mode and history-mode routers with a fake history port
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: `@page`, `add_page`, and `add_lazy_page` Contract Verification
+### Requirement: path parameter capture verification [TEST-ROUTER-003]
 
-- **Traces**: `router` — `@page`, `add_page`, and `add_lazy_page` Registration Contract
-- **Tier**: `unit`
-- **Boundary-Classes**: raw sync function, raw async function, pre-decorated `ComponentGenerator` (no double-wrap), pre-decorated `ComponentGenerator` with conflicting `custom_element_name` or `display` (error), `add_lazy_page` with `resources`
-- **Pass-Criteria**: Decorated functions return `ComponentGenerator` supporting `.scoped_style`; pre-decorated components keep their original identity; conflicting kwargs raise `WebComPyRouterException` without mutating `_pages`; `add_lazy_page` produces a `LazyComponentGenerator`.
+- **Traces**: `REQ-ROUTER-003`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; single dynamic segment, multiple dynamic segments, link-side substitution
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `/users/42` against `/users/{id}` yields `path_params` `{"id": "42"}`; a link with reactive `path_params` generates the substituted target path.
 
-#### Scenario: Double-wrap prevention and conflicting option rejection
+#### Scenario: Traced requirement 003 holds
 
-- **WHEN** a pre-decorated `ComponentGenerator` is registered with and without conflicting `custom_element_name`/`display`
-- **THEN** the valid registration SHALL return the identical `ComponentGenerator` and the conflicting registration SHALL raise `WebComPyRouterException`
+- **WHEN** dynamic routes are matched and linked with concrete segment values
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: Static Type Contract & Invariance Verification
+### Requirement: nested children path joining verification [TEST-ROUTER-004]
 
-- **Traces**: `router` — Strict `ComponentContext[TypedRouterContext]` Typing and `ComponentGenerator` Invariance Compatibility
-- **Tier**: `typecheck`
-- **Boundary-Classes**: valid sync/async `ComponentContext[RouterContext]`, valid `create_typed_route()` concrete `ComponentGenerator` passed to `add_page` / `SubRouter(layout=...)` / `include_router(layout=...)`, bare and parameterized `@sub.layout` / `@router.not_found`; invalid `ComponentContext[None]`, zero-arg function, `ComponentContext[int]`
-- **Pass-Criteria**: `uv run pyright` reports 0 errors on all valid fixtures and reports at least 1 type error on each of the 3 invalid fixtures.
+- **Traces**: `REQ-ROUTER-004`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; joined child path, empty-path index child, bare parent without index, flat pages
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `/docs/guide` yields chain `[DocsLayout, GuidePage]`; index child yields `[DocsLayout, DocsIndex]` at `/docs`; bare `/docs` without index yields the router default; flat pages yield single-level chains.
 
-#### Scenario: Pyright enforces strict RouterContext signature and invariance
+#### Scenario: Traced requirement 004 holds
 
-- **WHEN** `uv run pyright` runs against valid and invalid route decorator fixtures
-- **THEN** valid fixtures SHALL pass with 0 errors and all 3 invalid fixtures SHALL fail type checking
+- **WHEN** nested and flat page tables are matched at joined, index, bare-parent, and flat paths
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: Path-Derived Custom Element Naming & Collision Isolation
+### Requirement: route context information verification [TEST-ROUTER-005]
 
-- **Traces**: `router` — Path-Derived Custom Element Naming and Cross-Module Function Name Isolation
-- **Tier**: `unit`
-- **Boundary-Classes**: `"/"` -> `"home-page"`, `""` -> `"home-page"`, `"/user/status"` -> `"user-status-page"`, `"/users/{id}"` -> `"users-id-page"`, `"/users/{userId}"` -> `"users-user-id-page"`, `"/404"` -> `"page-404"`, `"/2026/news"` -> `"page-2026-news"`, `@sub.layout` with `prefix="/docs"` -> `"docs-layout"`, `@sub.layout` with `prefix=""` -> `"root-layout"`, `@router.not_found` -> `"not-found-page"`, two `SubRouter`s both defining `def index(...)`, colliding paths `/users/id` and `/users/{id}`
-- **Pass-Criteria**: Every derived tag matches the decision table and `^[a-z][a-z0-9._-]*$` with a hyphen; duplicate `def index` across distinct prefixes registers cleanly; genuine tag collision raises an error mentioning `custom_element_name`.
+- **Traces**: `REQ-ROUTER-005`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; path, query, path_params, navigation state present together and absent
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: navigating to `/search?q=python&page=2` yields context `path` `/search`, `query` `{"q": "python", "page": "2"}`, empty `path_params`, and empty `params` state.
 
-#### Scenario: All path-derivation cases and cross-module `def index` pass
+#### Scenario: Traced requirement 005 holds
 
-- **WHEN** each boundary path and two distinct-prefix `def index` functions are registered
-- **THEN** derived tags SHALL match the decision table and genuine tag collisions SHALL fail fast with guidance
+- **WHEN** a component captures its router context after navigation to a query-bearing path
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: `SubRouter` Two-Mode Expansion Verification
+### Requirement: ancestor path parameter accumulation verification [TEST-ROUTER-006]
 
-- **Traces**: `router` — `SubRouter` Two-Mode Expansion (`layout` Nested vs Flat Prefix)
-- **Tier**: `unit`
-- **Boundary-Classes**: `SubRouter` with `@sub.layout` (bare & parameterized) producing nested 2-level `ChainEntry`, `SubRouter` with `layout=None` producing flat 1-level prefixed `ChainEntry`
-- **Pass-Criteria**: Layout mode generates a parent `RouterPage` with `children` and preserves the layout instance across sibling navigations; flat mode generates 1-level prefixed routes.
+- **Traces**: `REQ-ROUTER-006`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; two-level accumulation, name collision (child wins), shared navigation values
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `/users/42/docs/7` yields leaf `path_params` `{"uid": "42", "doc_id": "7"}`; on collision the child value wins; `path`, `query`, and `params` are equal at every level.
 
-#### Scenario: Nested layout mode vs flat prefix mode chains
+#### Scenario: Traced requirement 006 holds
 
-- **WHEN** a layout `SubRouter` and a flat `SubRouter` are included on a `Router`
-- **THEN** `__chains__` SHALL contain a 2-level chain for the layout group and a 1-level chain for the flat group
+- **WHEN** parent and leaf contexts are captured for a two-level parameterized match, including a colliding name case
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: Group Inheritance, Include-Time Overrides & Cycle Rejection
+### Requirement: navigation state passing verification [TEST-ROUTER-007]
 
-- **Traces**: `router` — `SubRouter` Group Default Inheritance, Include-Time Overrides, and Recursive Nesting
-- **Tier**: `unit`
-- **Boundary-Classes**: `prerender` inheritance and child override, `meta` / `path_params` shallow merge (child precedence), `resources` deduplicated merge, `include_router(..., prefix=..., layout=..., prerender=...)` overrides, 3-level nested `SubRouter`, self-inclusion (`sub.include_router(sub)`), 2-node cycle (`a -> b -> a`)
-- **Pass-Criteria**: All inherited and overridden fields resolve with child > include-override > group-default precedence; self-inclusion and cycles raise `WebComPyRouterException`.
+- **Traces**: `REQ-ROUTER-007`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `api`; JSON-serializable params, absent params, non-serializable params
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: link `params` are stored verbatim in history state and read back from the destination context `params`; absent params yield empty state; non-serializable params log a warning and store `None`.
 
-#### Scenario: Multi-level nesting, overrides, and cycle detection
+#### Scenario: Traced requirement 007 holds
 
-- **WHEN** nested `SubRouter`s apply group defaults and include-time overrides, and cyclic inclusion is attempted
-- **THEN** nested paths and metadata SHALL resolve accurately and cyclic inclusion SHALL raise `WebComPyRouterException`
+- **WHEN** navigations carry serializable, absent, and non-serializable params through a browser history
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: `@router.not_found` Verification
+### Requirement: lazy route definition and resolution verification [TEST-ROUTER-008]
 
-- **Traces**: `router` — `@router.not_found` Fallback Registration
-- **Tier**: `unit`
-- **Boundary-Classes**: bare `@router.not_found`, parameterized `@router.not_found(custom_element_name="custom-404")`, pre-decorated `ComponentGenerator`
-- **Pass-Criteria**: Unmatched paths render the registered fallback component; default tag is `"not-found-page"`.
+- **Traces**: `REQ-ROUTER-008`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; deferred import, missing colon, empty module/attribute, relative path, empty caller file, non-generator attribute
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: the target module is absent from `sys.modules` before first use and present after render or preload; each malformed `import_path` raises `WebComPyRouterException` at call time; a non-generator attribute raises at resolution time.
 
-#### Scenario: Fallback renders on unmatched route
+#### Scenario: Traced requirement 008 holds
 
-- **WHEN** navigation targets `"/does-not-exist"` on a `Router` with `@router.not_found`
-- **THEN** the fallback component SHALL render with tag `"not-found-page"` (or the explicit custom tag)
+- **WHEN** lazy routes with valid and malformed import paths are defined, preloaded, and navigated to using unique test modules
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: SSR & Request-Clone Route Preservation
+### Requirement: lazy auto-preload verification [TEST-ROUTER-009]
 
-- **Traces**: `router` — Request-Scoped Router Clones Preserve Dynamically Registered Routes
-- **Tier**: `integration`
-- **Boundary-Classes**: `ServerRenderContext` rendering decorator-registered root route, nested `SubRouter` layout + child route, and `@router.not_found` route, with mandatory `ctx.dispose()` in `finally`
-- **Pass-Criteria**: Rendered HTML contains the expected custom element tags and text; no active render context leaks to subsequent tests.
+- **Traces**: `REQ-ROUTER-009`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `api`; `preload=True`, `preload=False`, non-browser immediate preload, failing module
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `preload=True` lazy modules import after initial render via scheduled macro task in a live client and immediately otherwise; with `preload=False` imports wait for navigation; a failing module raises no app error, is skipped by later passes, and is retried on navigation.
 
-#### Scenario: SSR renders decorator and SubRouter routes cleanly with disposal
+#### Scenario: Traced requirement 009 holds
 
-- **WHEN** `ServerRenderContext` renders routes registered via `@router.page` and `SubRouter` and calls `ctx.dispose()` in `finally`
-- **THEN** SSR HTML SHALL match expected output and subsequent test suites SHALL run with zero context leakage
+- **WHEN** routers with each preload setting render initially, preload in a non-browser context, and navigate to a failing lazy route
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: SSG / Prebuild Variant & Prerender Compatibility
+### Requirement: hover and focus preload verification [TEST-ROUTER-010]
 
-- **Traces**: `router` — `webcompy-cli` SSG and Prebuild Compatibility
-- **Tier**: `integration`
-- **Boundary-Classes**: `router.__route_variants__` expansion of `SubRouter` dynamic `path_params`, `router.get_route_prerender(i)` with group-inherited `prerender=True`/`False`, `router.preload_lazy_routes()` on `add_lazy_page`
-- **Pass-Criteria**: Expanded variants, prerender booleans, and lazy preload results match equivalent dictionary-table definitions identically.
+- **Traces**: `REQ-ROUTER-010`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; mouseenter, focus, lazy target, eager target, declared resources, duplicate resources
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `mouseenter` and `focus` import the target lazy module; an eager target imports nothing; declared chain `resources` are passed deduplicated to `ResourcePort.preload` exactly once per preload trigger.
 
-#### Scenario: Route variants and prerender flags match CLI expectations
+#### Scenario: Traced requirement 010 holds
 
-- **WHEN** `SubRouter` registers dynamic `path_params` and `prerender` defaults
-- **THEN** `__route_variants__` and `get_route_prerender()` SHALL return exact expected values for `webcompy-cli`
+- **WHEN** hover and focus events dispatch on links to lazy, eager, and resource-declaring routes in a browser document
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: Verb-Named Hook Registration Verification
+### Requirement: active-state link styling verification [TEST-ROUTER-011]
 
-- **Traces**: `router-hooks` — Verb-Named Hook Registration Methods on `Router`
-- **Tier**: `unit`
-- **Boundary-Classes**: `@router.add_before_change_hook` (decorator & direct call, redirect & cancel), `@router.add_after_change_hook`, `@router.add_route_error_hook`, interleaved ordering with direct `.append(...)`
-- **Pass-Criteria**: Each method returns the original callable, preserves exact FIFO execution order, executes redirects/cancellations/after-hooks/error-hooks identically to list registration.
+- **Traces**: `REQ-ROUTER-011`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; prefix, boundary, trailing slash, root, exact, query, no-match, absent active_class
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: table cases produce the stated `class`/`aria-current` presence; navigation flips both links; SSR HTML has active attributes; no `active_class` yields neither attribute.
 
-#### Scenario: Decorator and direct verb hook calls fire in FIFO order
+#### Scenario: Traced requirement 011 holds
 
-- **WHEN** hooks are registered via decorators, direct calls, and list `.append()`
-- **THEN** all hooks SHALL execute in exact registration order and return their original callable
+- **WHEN** links are rendered and navigated across each table case in a browser document and via SSR
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: Request-Clone Hook Inheritance & Isolation
+### Requirement: router view wrapper-free rendering verification [TEST-ROUTER-012]
 
-- **Traces**: `router-hooks` — Request-Scoped Clones Inherit Verb-Registered Hooks
-- **Tier**: `unit`
-- **Boundary-Classes**: `_clone_for_request()` inheriting verb-registered before/after/error hooks; mutating clone hook list without affecting parent `Router`
-- **Pass-Criteria**: Cloned router invokes all inherited hooks; appending to clone's hook list leaves parent `Router` lists unmodified.
+- **Traces**: `REQ-ROUTER-012`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; browser render, server-generated HTML
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: the rendered parent contains the matched component nodes directly with no wrapper element node; server HTML contains the route content with no router-view wrapper element.
 
-#### Scenario: Cloned router isolates hook mutations
+#### Scenario: Traced requirement 012 holds
 
-- **WHEN** a hook is added to `router` via `add_before_change_hook`, cloned via `_clone_for_request()`, and another hook is appended on the clone
-- **THEN** the clone SHALL execute both hooks while the parent `router` SHALL retain only the original hook
+- **WHEN** a matched route renders in a browser document and via server HTML generation
+- **THEN** every stated pass criterion SHALL hold with exact value equality
 
-### Requirement: End-to-End Multi-Module App Routing Flow
+### Requirement: chain level by depth verification [TEST-ROUTER-013]
 
-- **Traces**: `router` — Dual Official Route Registration APIs with Unified `RouterPage` IR; `router` — Lazy Route Compilation and Subclass-Compatible Properties; `router` — Path-Derived Custom Element Naming and Cross-Module Function Name Isolation; `router` — `SubRouter` Two-Mode Expansion (`layout` Nested vs Flat Prefix); `router` — `@router.not_found` Fallback Registration; `router-hooks` — Verb-Named Hook Registration Methods on `Router`
-- **Tier**: `integration`
-- **Boundary-Classes**: `WebComPyApp` combining root `@router.page`, layout `SubRouter`, flat `SubRouter`, `@router.not_found`, and `@router.add_before_change_hook` redirect guard across sequential navigations
-- **Pass-Criteria**: Navigating `/` -> `/docs/intro` -> `/docs/guide` (layout preserved) -> `/admin` (redirected to `/login` by guard) -> `/unknown` (`not-found-page`) succeeds cleanly in both client (`TestRenderer` + `FakeHistoryPort`) and SSR (`ServerRenderContext` with `dispose()`).
+- **Traces**: `REQ-ROUTER-013`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; depth 0, depth 1, depth equal to chain length, depth beyond chain, duplicate depth views
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: depth 0 renders chain level 0 and depth 1 renders level 1; a view at or beyond chain length renders nothing and raises nothing; two views at one depth render the same level.
 
-#### Scenario: Full multi-module navigation lifecycle
+#### Scenario: Traced requirement 013 holds
 
-- **WHEN** an app executes sequential navigations across root, nested layout, guarded redirect, and unmatched routes
-- **THEN** every transition SHALL render the expected component chain and update history state accurately
+- **WHEN** nested layouts with views at depths 0, 1, and beyond the chain render a two-level match
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: chain level reuse and remount verification [TEST-ROUTER-014]
+
+- **Traces**: `REQ-ROUTER-014`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; identical level, leaf param change, query change, ancestor param change
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: preserved levels keep instance identity and run no setup; changed levels and all deeper levels remount with setup run exactly once per level per navigation, per the identity table in `REQ-ROUTER-014`.
+
+#### Scenario: Traced requirement 014 holds
+
+- **WHEN** navigations change only a leaf, only the query, and only an ancestor param while setup counts are recorded
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: in-flight render invalidation verification [TEST-ROUTER-015]
+
+- **Traces**: `REQ-ROUTER-015`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; pending setup, SSR outgoing DOM, superseding navigation, return to mounted route
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: while incoming setup awaits a test-controlled future, outgoing nodes remain attached; commit replaces them atomically; superseded renders commit nothing and propagate no `CancelledError`; return preserves the mounted instance.
+
+#### Scenario: Traced requirement 015 holds
+
+- **WHEN** navigation to a future-gated route is superseded, then repeated with a return to the mounted route
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: per-view match subscription verification [TEST-ROUTER-016]
+
+- **Traces**: `REQ-ROUTER-016`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `contract`; two views subscribed, one view destroyed, surviving view updates
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: after one view is destroyed, a match change updates only the surviving view (its render count increments by 1) and the destroyed view renders no further updates.
+
+#### Scenario: Traced requirement 016 holds
+
+- **WHEN** one of two subscribed views is destroyed and the current match changes via a fake history port
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: nested lazy, hook, and SSG integration verification [TEST-ROUTER-017]
+
+- **Traces**: `REQ-ROUTER-017`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `contract`; lazy child, shared lazy generator, hook counts, nested SSG paths, dynamic parent variants
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: hover preload imports the lazy child module; sibling navigation fires each hook exactly once; SSG emits `/docs/` and `/docs/guide/`; dynamic parents expand to `/users/alice/docs/` and `/users/bob/docs/` in declaration order.
+
+#### Scenario: Traced requirement 017 holds
+
+- **WHEN** a nested lazy route is hovered, sibling navigation runs with counting hooks, and SSG generates the nested routes
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: unmatched route default verification [TEST-ROUTER-018]
+
+- **Traces**: `REQ-ROUTER-018`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `end-user`; no default configured, default component configured
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: an unmatched URL renders the exact text `Not Found` with no default, and renders the default component with current path and query context when one is configured.
+
+#### Scenario: Traced requirement 018 holds
+
+- **WHEN** an undefined path is matched with and without a configured default component
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: history port constructor verification [TEST-ROUTER-020]
+
+- **Traces**: `REQ-ROUTER-020`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; injected fake history port, mode taken from port, push/replace recording
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a router constructed with a fake `HistoryPort` reports the port mode and records `push_url`/`replace_url`/`navigate` calls with normalized target paths on that fake port.
+
+#### Scenario: Traced requirement 020 holds
+
+- **WHEN** normal and redirected navigations commit through a recording fake history port
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: router DI composable verification [TEST-ROUTER-023]
+
+- **Traces**: `REQ-ROUTER-023`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; router provided under `RouterKey`, no router provided
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_router()` returns the identical instance provided under `RouterKey`; in a scope with no router it raises `InjectionError`.
+
+#### Scenario: Traced requirement 023 holds
+
+- **WHEN** `use_router()` is called inside scopes with and without a provided router
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: per-level error boundary verification [TEST-ROUTER-024]
+
+- **Traces**: `REQ-ROUTER-024`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; leaf raises, preserved-identity retry, identity-change remount
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a raising leaf leaves ancestor instance identity and state unchanged and renders empty at that level; a preserved-identity navigation retries the level; an identity change mounts a fresh instance with no error fallback shown.
+
+#### Scenario: Traced requirement 024 holds
+
+- **WHEN** a level raises during render, then recovers via preserved-identity navigation, and separately remounts via param change
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: hydration prerendered content adoption verification [TEST-ROUTER-025]
+
+- **Traces**: `REQ-ROUTER-025`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; synchronous route hydration, asynchronously-gated route hydration, loading indicator timing
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: prerendered route nodes remain the same document nodes after hydration for sync and future-gated async routes; routed content is present in the document before the loading-indicator removal callback executes.
+
+#### Scenario: Traced requirement 025 holds
+
+- **WHEN** SSR pages with sync and async routes hydrate in a browser document with node identity recorded
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: hydration render completion verification [TEST-ROUTER-026]
+
+- **Traces**: `REQ-ROUTER-026`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`; adopted DOM interactivity, lifecycle hook counts during hydration
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: after hydration, a signal change updates the adopted DOM; `on_before_rendering` and `on_after_rendering` each fire exactly once for the hydration render.
+
+#### Scenario: Traced requirement 026 holds
+
+- **WHEN** an adopted hydrated page with counting lifecycle hooks receives a signal-driven interaction
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: per-route prerender override verification [TEST-ROUTER-027]
+
+- **Traces**: `REQ-ROUTER-027`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; non-boolean values `"static"` and `1`, ancestor value, child override, unspecified chain
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `"static"` and `1` each raise `WebComPyRouterException` at construction; `/admin` resolves `False`, `/admin/help` resolves `True`, and a chain with no explicit value resolves `None`.
+
+#### Scenario: Traced requirement 027 holds
+
+- **WHEN** routers are constructed with invalid and nested-valid `prerender` values and effective overrides are read per route
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: dual registration API coexistence verification [TEST-ROUTER-028]
+
+- **Traces**: `REQ-ROUTER-028`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; table-only, decorator-only, mixed table plus decorator plus included SubRouter
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: table-only, decorator-only, and mixed routers compile to equal route and chain sequences for equivalent inputs, and the mixed router preserves registration order across all three sources.
+
+#### Scenario: Traced requirement 028 holds
+
+- **WHEN** equivalent routes are registered via each API style on separate routers with a fake history port
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: lazy compilation and subclass setter verification [TEST-ROUTER-029]
+
+- **Traces**: `REQ-ROUTER-029`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; registration after app creation, repeated reads without mutation, subclass direct assignment
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `app.routes` includes a route registered after `WebComPyApp(router=router)` creation; repeated `__routes__` reads without mutation return the identical cached list; subclass assignments to `__routes__`, `__chains__`, `__route_variants__`, and `__pages__` succeed.
+
+#### Scenario: Traced requirement 029 holds
+
+- **WHEN** a late route is registered after app creation, tables are read repeatedly, and a subclass assigns the four properties
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: page registration contract verification [TEST-ROUTER-030]
+
+- **Traces**: `REQ-ROUTER-030`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; raw sync/async, pre-decorated, conflicting options, lazy page with resources
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: raw functions return a `ComponentGenerator` supporting `scoped_style`; pre-decorated input returns the identical object; conflicting options raise with route count unchanged; `add_lazy_page` resolves via preload.
+
+#### Scenario: Traced requirement 030 holds
+
+- **WHEN** raw, pre-decorated, conflicting, and lazy registrations run on both `Router` and `SubRouter`
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: static typing and invariance verification [TEST-ROUTER-031]
+
+- **Traces**: `REQ-ROUTER-031`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; valid sync/async signatures, typed-route generators, `None`/`int` context, zero-argument function
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `pyright` reports 0 errors for every valid fixture and at least 1 error for each invalid fixture (`ComponentContext[None]`, `ComponentContext[int]`, zero-arg).
+
+#### Scenario: Traced requirement 031 holds
+
+- **WHEN** `pyright` checks the valid and invalid decorator fixtures
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: path-derived element naming verification [TEST-ROUTER-032]
+
+- **Traces**: `REQ-ROUTER-032`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; root, plain, dynamic, numeric paths; layout prefixes; not-found; duplicate names; collisions
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: derived tags equal the `REQ-ROUTER-032` table and match `^[a-z][a-z0-9._-]*$` with a hyphen; `def index` under `/docs` and `/blog` registers as `"docs-page"`/`"blog-page"`; colliding paths error naming `custom_element_name`.
+
+#### Scenario: Traced requirement 032 holds
+
+- **WHEN** each table path, both `def index` registrations, and the colliding pair are registered without explicit names
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: sub-router two-mode expansion verification [TEST-ROUTER-033]
+
+- **Traces**: `REQ-ROUTER-033`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; bare layout, parameterized layout, layout-less flat group
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a layout group compiles to a 2-level chain with a parent page carrying `children`; a layout-less group compiles to 1-level chains at prefixed paths; bare and parameterized `layout` forms both register.
+
+#### Scenario: Traced requirement 033 holds
+
+- **WHEN** layout and flat `SubRouter` groups are included on one router and their chains are read
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: sub-router group inheritance and cycle rejection verification [TEST-ROUTER-034]
+
+- **Traces**: `REQ-ROUTER-034`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; prerender/meta/path_params/resources merging, three-level nesting, self-inclusion, two-node cycle
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: inclusion resolves `/app/api/v2/items` (`prerender` `False` unless child `True`); meta child keys win; variant count equals the `path_params` product; resources parent-first deduplicated; self/cycle inclusion raises.
+
+#### Scenario: Traced requirement 034 holds
+
+- **WHEN** nested groups apply defaults and include-time overrides, then self and cyclic inclusions are attempted
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: not-found fallback registration verification [TEST-ROUTER-035]
+
+- **Traces**: `REQ-ROUTER-035`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `api`; bare decorator, parameterized decorator, pre-decorated generator, explicit custom name
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: unmatched paths render the registered fallback; the default tag is `"not-found-page"` and an explicit `custom_element_name` replaces it; a pre-decorated generator is returned identical with no double-wrapping.
+
+#### Scenario: Traced requirement 035 holds
+
+- **WHEN** navigation targets an unmatched path under bare, parameterized, and explicit-name fallback registrations
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: request-clone route preservation verification [TEST-ROUTER-036]
+
+- **Traces**: `REQ-ROUTER-036`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `contract`; decorator root route, nested SubRouter route, not-found fallback, clone mutation isolation
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: per-request rendering of each registered path yields the same custom element tags and text as root-router rendering; registering an extra route on the clone leaves root routes unchanged; render contexts are disposed in `finally` blocks.
+
+#### Scenario: Traced requirement 036 holds
+
+- **WHEN** a request-scoped clone renders decorator, SubRouter, and fallback paths and then receives an extra registration
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: SSG and prebuild compatibility verification [TEST-ROUTER-037]
+
+- **Traces**: `REQ-ROUTER-037`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `contract`; dynamic variants, group prerender flags, lazy preload through `add_lazy_page`
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `__route_variants__` expands `/docs/a` and `/docs/b` for the dynamic SubRouter route; `get_route_prerender` returns the group-inherited flags per index; `preload_lazy_routes()` resolves lazy modules registered via `add_lazy_page`.
+
+#### Scenario: Traced requirement 037 holds
+
+- **WHEN** variants, prerender flags, and lazy preloading are read from a router built with SubRouter group defaults
+- **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: end-to-end multi-module routing flow verification [TEST-ROUTER-FLOW-001]
+
+- **Traces**: `REQ-ROUTER-001`, `REQ-ROUTER-028`, `REQ-ROUTER-033`, `REQ-ROUTER-035`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: `end-user`, `api`, `contract`; root, layout group, flat group, redirect, fallback; client + SSR
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `/` -> `/docs/intro` -> `/docs/guide` -> `/admin` -> `/unknown` render expected chains (layout preserved; `/admin` -> `/login`; `/unknown` -> `not-found-page`) in client renderer and SSR.
+
+#### Scenario: Traced flow holds
+
+- **WHEN** the combined app executes the sequential navigations in a client renderer with a fake history port, then via SSR with disposal
+- **THEN** every stated pass criterion SHALL hold with exact value equality at each step

@@ -2,203 +2,234 @@
 
 ## Purpose
 
-`Suspense` is a declarative async boundary that shows fallback content while children are loading and swaps to real content when complete. It bridges the gap between WebComPy's fully async rendering pipeline (introduced in `feat/async-rendering-pipeline`) and user-facing loading UI: developers no longer need to manage `use_async_result` fire-and-forget patterns for server-side data fetching, and on the client they no longer see flash-of-loading for data that was already resolved during SSR.
+`Suspense` is a declarative async boundary that shows fallback content while children are loading and swaps to real content when complete. It integrates with WebComPy's async rendering pipeline: during SSR `Suspense` awaits children (with a configurable timeout) so resolved content appears in HTML, and during browser hydration resolved states avoid redundant fetches and flash-of-loading UI.
 
-`Suspense` is implemented as a `DynamicElement` (`SuspenseElement`) following the same pattern as `SwitchElement` and `RepeatElement`. A `suspense()` generator function is provided in `webcompy.elements.generators` matching the `switch()`/`repeat()` API style.
+`Suspense` is constructed through the `suspense()` generator function in `webcompy.elements`, matching the `switch()` and `repeat()` API style.
 
 ## Requirements
 
-### Requirement: Suspense shall be a DynamicElement
+### Requirement: Suspense shall be a DynamicElement [REQ-SUSPENSE-001]
 
-`SuspenseElement` SHALL extend `DynamicElement` and SHALL store a no-op `_on_set_parent()` (no signal subscriptions are required). `SuspenseElement` SHALL accept `fallback` (a `Callable[[], ElementChildren]` generator), `children` (a `Callable[[], ElementChildren]` generator), optional `error_fallback` (a `Callable[[], ElementChildren]` generator), and optional `timeout` (a `float` in seconds, default `10.0`).
+- **Boundary**: `api`
 
-#### Scenario: Suspense is registered as a DynamicElement
-- **WHEN** `SuspenseElement` is instantiated with `fallback`, `children`, and optional `error_fallback` / `timeout` parameters
-- **THEN** it SHALL be a subclass of `DynamicElement`
-- **AND** it SHALL store the children generator, fallback generator, and any optional `error_fallback` and `timeout` values
-- **AND** the `children()` callable SHALL NOT be called during `__init__`; the call SHALL be deferred to `_render()`
+`Suspense` SHALL be a dynamic element accepting `fallback`, `children`, optional `error_fallback`, and optional `timeout` (default `10.0`). Construction SHALL store these values and SHALL NOT invoke `children`.
 
-### Requirement: Suspense children shall be lazy
+#### Scenario: [API] Suspense is registered as a DynamicElement
 
-The `children` parameter SHALL be `Callable[[], ElementChildren]` (a zero-argument function) and SHALL be invoked only when `SuspenseElement` is ready to render children. The `fallback` parameter SHALL also be `Callable[[], ElementChildren]` for consistency. This lazy-evaluation pattern mirrors the `switch()` API where generators are called conditionally.
+- **WHEN** a developer constructs `Suspense(fallback=..., children=..., error_fallback=..., timeout=...)`
+- **THEN** the instance SHALL be a `DynamicElement` storing the four values
+- **AND** `children` SHALL NOT be called during construction
 
-#### Scenario: Children generator is not called until Suspense is ready
-- **WHEN** `SuspenseElement.__init__(fallback, children, ...)` stores a `children` callable
-- **THEN** `children()` SHALL NOT be called during `__init__`
-- **AND** the call to `children()` SHALL be deferred to `_render()`
+### Requirement: Suspense children shall be lazy [REQ-SUSPENSE-002]
 
-### Requirement: Suspense shall await children during SSR/SSG
+- **Boundary**: `api`
 
-In non-pyscript (server) environments, `SuspenseElement._render()` SHALL wait for all unresolved async child setups before completing its own render. Specifically: the function SHALL provide `SUSPENSE_RESOLVING_KEY=True` in the DI scope, traverse the children subtree to collect each unresolved `Component._pending_async_template` coroutine, and `await asyncio.wait_for(asyncio.gather(*coroutines), timeout=timeout)`. On success, each component's template SHALL be set, `__init_component()` SHALL be called, and `_pending_async_template` SHALL be cleared. On timeout, the discarded probe subtree SHALL be destroyed (destroy hooks, effect scopes, and child DI scopes released) and the fallback SHALL be rendered with provisional, non-consuming transfer ids (see the `signal-value-transfer` capability) so per-name ordinal counters stay aligned with the browser's provisional hydration fallback; a warning SHALL be logged. On exception, if `error_fallback` is provided, it SHALL be rendered with provisional, non-consuming transfer ids (same as the timeout fallback) so error and timeout fallbacks leave ordinal counters identically aligned; otherwise the exception SHALL propagate to the root render. After resolution completes (success or failure), the active DI scope SHALL be restored to the scope that was active before the Suspense subtree entered resolution, so a child `provide()` during resolution does not leak its scope into Suspense siblings or surrounding code.
+`fallback` and `children` SHALL each be zero-argument callables returning element children. Neither callable SHALL be invoked during construction; `children` SHALL be invoked only when the boundary renders its content.
 
-#### Scenario: SSR/SSG awaits async children
-- **WHEN** `SuspenseElement._render()` runs in a non-pyscript environment and its children subtree contains `Component` instances with unresolved `_pending_async_template` coroutines
-- **THEN** the coroutines SHALL be gathered and awaited with a timeout
-- **AND** the children SHALL be rendered with their resolved templates in the SSR output (no fallback in the final HTML)
-- **AND** the resolved data SHALL be available for the transfer payload collection that runs after the render
+#### Scenario: [API] Children generator is not called until Suspense is ready
 
-#### Scenario: SSR/SSG timeout renders fallback
-- **WHEN** `SuspenseElement._render()` runs in a non-pyscript environment and the children async setup does not complete within `timeout` seconds
-- **THEN** the fallback SHALL be rendered into the output
-- **AND** a warning SHALL be logged indicating which Suspense timed out
+- **WHEN** a `Suspense` is constructed with counting `fallback` and `children` callables
+- **THEN** each call count SHALL be `0` after construction
+- **AND** `children` SHALL be invoked only at render time
 
-#### Scenario: Suspense resolution does not leak a child provide() scope
-- **WHEN** a Suspense child component calls `provide(key, value)` during its setup
-- **AND** a sibling component after the Suspense tries to `inject(key, default)`
-- **THEN** the sibling SHALL receive the `default` (the value SHALL NOT resolve)
-- **AND** the active DI scope after resolution SHALL be the scope active before the Suspense subtree entered resolution
+### Requirement: Suspense shall await children during SSR/SSG [REQ-SUSPENSE-003]
 
-### Requirement: Suspense shall render fallback first in the browser then swap
+- **Boundary**: `end-user`
 
-In the pyscript (browser) environment, `SuspenseElement._render()` SHALL first check whether children have unresolved async setup. If children have unresolved `_pending_async_template` coroutines, the fallback SHALL be rendered and async child resolution SHALL be scheduled. If children have no unresolved async setup, they SHALL be rendered directly without a fallback. The active DI scope SHALL be snapshotted before the probe children are generated; after probe generation the caller SHALL be restored to that snapshot before constructing the fallback, and again after fallback construction before scheduling deferred resolution, so a probed child `provide()` does not leak into the fallback or the caller. Fallback and error-fallback construction in the browser (`_browser_render` initial fallback, `_browser_resolve` timeout path, and `_handle_error` error fallback) SHALL use provisional, non-consuming transfer ids (bare `generate_id(name)`) so browser-only fallbacks do not advance per-name ordinal counters that the SSR tree did not advance. Deferred resolution and hydration adoption SHALL exit with the same DI scope restoration as server resolution — the scope active before the Suspense subtree entered resolution SHALL be restored when resolution completes. Discarded probe subtrees on timeout, cancellation, or error replacement SHALL be destroyed via a single-owner recursive teardown that releases destroy hooks, effect scopes, and child DI scopes exactly once without touching the live fallback; timeout and cancellation SHALL both use this path so a sync probe component is not leaked and a pending component's cleanup is not invoked twice.
+During SSR/SSG in a non-live-client context, the boundary SHALL await unresolved async child setups before completing its render, bounded by `timeout`. The active scope SHALL be restored after resolution so a child provider does not leak to siblings.
 
-#### Scenario: Browser shows fallback immediately
-- **WHEN** `SuspenseElement._render()` runs in the pyscript environment and its children have unresolved async setup
+#### Scenario: [EndUser] SSR/SSG awaits async children
+
+- **WHEN** server rendering contains a child with unresolved async setup
+- **THEN** the pending setups SHALL be awaited concurrently up to `timeout`
+- **AND** resolved children SHALL appear in the final HTML with no fallback content
+- **AND** resolved data SHALL be available to transfer collection after the render
+
+#### Scenario: [EndUser] SSR/SSG timeout renders fallback
+
+- **WHEN** async child setup has not completed when `timeout` expires in a non-live-client context
+- **THEN** the fallback SHALL be rendered in place of the children
+- **AND** a warning identifying the timed-out boundary SHALL be logged
+- **AND** the discarded probe subtree SHALL be destroyed (destroy hooks, effect scopes, and child scopes released)
+
+#### Scenario: [EndUser] Suspense resolution does not leak a child provide() scope
+
+- **WHEN** a child calls `provide(key, value)` during setup during server resolution
+- **AND** a following sibling requests that key with a default
+- **THEN** the sibling SHALL receive the default value
+- **AND** the active scope after resolution SHALL be the scope active before the boundary entered resolution
+
+### Requirement: Suspense shall render fallback first in the browser then swap [REQ-SUSPENSE-004]
+
+- **Boundary**: `end-user`
+
+In a live-client (Direct Pyodide browser) context, the boundary SHALL render `fallback` while child async setup is unresolved and SHALL schedule deferred resolution. When no setup is unresolved, children SHALL render directly with no fallback.
+
+#### Scenario: [EndUser] Browser shows fallback while children are pending
+
+- **WHEN** live-client rendering encounters unresolved async child setup
 - **THEN** the fallback SHALL be rendered into the DOM
-- **AND** async child resolution SHALL be scheduled via `asyncio.ensure_future()`
+- **AND** deferred resolution SHALL be scheduled through the async scheduler to swap in the children on completion
 
-#### Scenario: Browser renders sync children directly
-- **WHEN** `SuspenseElement._render()` runs in the pyscript environment and its children have no unresolved async setup
+#### Scenario: [EndUser] Browser renders sync children directly
+
+- **WHEN** live-client rendering encounters children with no unresolved async setup
 - **THEN** the children SHALL be rendered directly
 - **AND** no fallback SHALL appear in the DOM
 
-#### Scenario: Browser swaps fallback for resolved children
-- **WHEN** the async child resolution scheduled by `SuspenseElement._render()` completes
-- **THEN** the fallback children SHALL be replaced with the resolved children using `_patch_children()`
+#### Scenario: [EndUser] Browser swaps fallback for resolved children
 
-### Requirement: Suspense shall catch async exceptions and render error_fallback
+- **WHEN** the scheduled deferred resolution completes successfully
+- **THEN** the fallback SHALL be replaced by the resolved children in the DOM
+- **AND** the active scope SHALL be restored to the scope active before the boundary entered resolution
 
-`SuspenseElement._render()` SHALL wrap the `await asyncio.gather(*coroutines)` call in a `try/except`. If an exception is raised and `error_fallback` is provided:
-- In server (SSR/SSG) environments, the error_fallback SHALL be rendered inline by setting `self._children` directly.
-- In browser (pyscript) environments, the error SHALL be delegated to `_handle_error()` which SHALL render `error_fallback` via `_patch_children()`, position nodes, invoke `child._render()`, and clean up pending state.
+### Requirement: Suspense shall catch async exceptions and render error_fallback [REQ-SUSPENSE-005]
 
-If `error_fallback` is not provided in either environment, the exception SHALL propagate to the caller per the foundation's sequential short-circuit semantics. The foundation's `ElementWithChildren._render()` and `DynamicElement._refresh()` loops SHALL NOT have a general `try/except` — adding one would conflict with sequential short-circuit semantics.
+- **Boundary**: `end-user`
 
-#### Scenario: Async child raises with error_fallback provided
-- **WHEN** an async child setup raises an exception and `error_fallback` is provided to the enclosing `SuspenseElement`
-- **THEN** `error_fallback` SHALL be rendered in place of the fallback
-- **AND** the pending async state SHALL be cleared
-- **AND** no other async tasks SHALL leak
+When async child setup raises, the boundary SHALL render `error_fallback` in its place if provided and SHALL clear pending state. Without `error_fallback`, the exception SHALL NOT be swallowed by the boundary.
 
-#### Scenario: Async child raises without error_fallback
-- **WHEN** an async child setup raises an exception and `error_fallback` is NOT provided
-- **THEN** the exception SHALL propagate out of `SuspenseElement._render()`
-- **AND** it SHALL NOT be swallowed at the Suspense level
-- **AND** if no enclosing `SuspenseElement` exists, the root render's `resolve_async(..., on_error=_log_error)` hook SHALL log the exception
+#### Scenario: [EndUser] Async child raises with error_fallback provided
 
-#### Scenario: Sibling element render is unaffected by failing Suspense
-- **WHEN** a `SuspenseElement` is a sibling of another element and the Suspense's child async setup raises (with no `error_fallback`)
-- **THEN** the exception SHALL propagate from the Suspense per the foundation's short-circuit semantics
-- **AND** `ElementWithChildren._render()` SHALL NOT wrap the await in a `try/except`
-- **AND** subsequent siblings SHALL NOT be rendered (sequential short-circuit)
+- **WHEN** an async child setup raises and `error_fallback` is provided to the enclosing boundary
+- **THEN** the `error_fallback` content SHALL be rendered in place of the fallback (inline in server output; swapped into the DOM after browser deferred resolution)
+- **AND** the pending async state SHALL be cleared with no scheduled resolution task remaining for the failed boundary
 
-### Requirement: Sibling Suspense elements shall render sequentially
+#### Scenario: [EndUser] Async child raises without error_fallback
 
-Multiple `Suspense` siblings SHALL render one-by-one via `await`, NOT concurrently via `asyncio.gather()`. This matches the `async-rendering` spec's foundational sibling-rendering rule. Within a single `Suspense` boundary, async children SHALL resolve concurrently via `asyncio.gather(*coroutines)`.
+- **WHEN** an async child setup raises and `error_fallback` is NOT provided
+- **THEN** in server rendering the exception SHALL propagate out of boundary rendering and SHALL NOT be swallowed
+- **AND** in live-client deferred resolution the exception SHALL be routed to error handling for the boundary and logged, rather than silently dropped
 
-#### Scenario: Multiple sibling Suspense elements render sequentially
-- **WHEN** an `ElementWithChildren._render()` has multiple `SuspenseElement` children
-- **THEN** `await suspense1._render()` SHALL be called first
-- **AND** after suspense1 completes, `await suspense2._render()` SHALL be called
-- **AND** after suspense2 completes, `await suspense3._render()` SHALL be called
-- **AND** the parent SHALL continue only after all Suspense children complete
+#### Scenario: [EndUser] Sibling element render is unaffected by failing Suspense
 
-### Requirement: Suspense shall coordinate with SUSPENSE_RESOLVING_KEY
+- **WHEN** a server-rendered `Suspense` has a sibling element and its child async setup raises with no `error_fallback`
+- **THEN** the exception SHALL propagate from the boundary
+- **AND** subsequent siblings SHALL NOT be rendered (sequential short-circuit stops the parent render)
 
-`SUSPENSE_RESOLVING_KEY: InjectKey[bool]` SHALL be provided with value `True` by `SuspenseElement._render()` (scoped to the Suspense subtree) and absent (`False` or not provided) in all other contexts. When `SUSPENSE_RESOLVING_KEY` is `True`, `Component._render()` SHALL skip the `_pending_async_template` resolution block entirely — Suspense is responsible for resolving it. When the value is `False` or the key is not provided, `Component._render()` SHALL await `_pending_async_template` directly.
+### Requirement: Sibling Suspense elements shall render sequentially [REQ-SUSPENSE-006]
 
-`SUSPENSE_RESOLVING_KEY` SHALL be defined in `packages/webcompy/src/webcompy/di/_keys.py` as `InjectKey[bool]` and exported from `packages/webcompy/src/webcompy/di/__init__.py`.
+- **Boundary**: `contract`
 
-#### Scenario: Child component defers to Suspense when key is provided
-- **WHEN** `SUSPENSE_RESOLVING_KEY` is provided with value `True` in the DI scope during `Component._render()` and the component has `_pending_async_template` set
-- **THEN** `Component._render()` SHALL NOT call `await self._pending_async_template`
-- **AND** the Suspense boundary SHALL be responsible for the resolution
+Sibling `Suspense` boundaries SHALL render sequentially (one completes before the next starts). Within one boundary, unresolved async child setups SHALL resolve concurrently.
 
-#### Scenario: Child component resolves its own template when key is absent
-- **WHEN** `SUSPENSE_RESOLVING_KEY` is not provided (or `False`) in the DI scope during `Component._render()` and the component has `_pending_async_template` set
-- **THEN** `Component._render()` SHALL `await self._pending_async_template` directly
-- **AND** the resolved template SHALL be set, `_pending_async_template` SHALL be cleared, and `__init_component()` SHALL be called
+#### Scenario: [Contract] Multiple sibling Suspense elements render sequentially
 
-### Requirement: Suspense shall expose a suspense() generator function
+- **WHEN** a parent contains multiple `Suspense` siblings with async children
+- **THEN** the first SHALL complete rendering before the second starts, and the second before the third
+- **AND** the parent SHALL continue only after all `Suspense` children complete
+- **AND** children of a single boundary SHALL be awaited concurrently
 
-A `suspense()` function SHALL be exported from `packages/webcompy/src/webcompy/elements/generators.py` with the signature `def suspense(*, fallback: NodeGenerator, children: NodeGenerator, error_fallback: NodeGenerator | None = None, timeout: float = 10.0) -> SuspenseElement`. A `Suspense` alias for `SuspenseElement` SHALL be exported from `packages/webcompy/src/webcompy/elements/__init__.py`.
+### Requirement: Suspense shall coordinate with SUSPENSE_RESOLVING_KEY [REQ-SUSPENSE-007]
 
-#### Scenario: Calling suspense() creates a SuspenseElement
+- **Boundary**: `contract`
+
+`SUSPENSE_RESOLVING_KEY` SHALL be importable from `webcompy.di` and SHALL be provided as `True` only inside a `Suspense` subtree during resolution. A child component SHALL defer its pending async setup to the boundary when the key is `True`, and SHALL await it directly otherwise.
+
+#### Scenario: [Contract] Child component defers to Suspense when key is provided
+
+- **WHEN** `SUSPENSE_RESOLVING_KEY` is `True` in the active scope and a child component has unresolved async setup
+- **THEN** the child SHALL NOT await its pending setup itself
+- **AND** the `Suspense` boundary SHALL be responsible for the resolution
+
+#### Scenario: [Contract] Child component resolves its own template when key is absent
+
+- **WHEN** `SUSPENSE_RESOLVING_KEY` is absent or `False` and a child component has unresolved async setup
+- **THEN** the child SHALL await its pending setup directly
+- **AND** the resolved template SHALL be set, pending state cleared, and component initialization SHALL run
+
+### Requirement: Suspense shall expose a suspense() generator function [REQ-SUSPENSE-008]
+
+- **Boundary**: `api`
+
+`suspense()` SHALL be importable from `webcompy.elements` with keyword-only `fallback`, `children`, optional `error_fallback` (`None` by default), and `timeout` (`10.0` by default), returning a `Suspense` element. `Suspense` SHALL be importable from `webcompy.elements` as the element class.
+
+#### Scenario: [API] Calling suspense() creates a SuspenseElement
+
 - **WHEN** a developer calls `suspense(fallback=..., children=...)`
-- **THEN** it SHALL return a `SuspenseElement` instance configured with the provided parameters
+- **THEN** it SHALL return a `Suspense` element configured with the provided parameters
+- **AND** omitted `error_fallback` SHALL be `None` and omitted `timeout` SHALL be `10.0`
 
-#### Scenario: Suspense is importable from webcompy.elements
+#### Scenario: [API] Suspense is importable from webcompy.elements
+
 - **WHEN** a developer writes `from webcompy.elements import Suspense`
 - **THEN** the import SHALL succeed
-- **AND** `Suspense` SHALL be usable as a class to construct a `SuspenseElement` directly
+- **AND** `Suspense` SHALL be usable as a class to construct a `Suspense` element directly
 
-### Requirement: Suspense hydration shall use has_resolved_data
+### Requirement: Suspense hydration shall use has_resolved_data [REQ-SUSPENSE-009]
 
-`SuspenseElement._hydrate_node()` SHALL call `has_resolved_data(key)` (from the `hydration-data-transfer` capability) for each descendant component to decide whether to render the children immediately or keep the fallback, where the lookup key SHALL be the component's per-instance transfer id (see the `signal-value-transfer` capability), falling back to the bare `component_id` when no per-instance transfer id is assigned. If `True` for all children, the children SHALL be hydrated directly: their prerendered DOM nodes SHALL be adopted, and they SHALL complete exactly one hydration render (reactive setup) per the adopt-and-render contract — adoption alone SHALL NOT end their hydration. If `False` (or the payload is missing) for any child, the fallback SHALL be hydrated and async resolution SHALL be scheduled; the scheduled resolution SHALL reuse the children generated by the hydration probe instead of regenerating them, so per-instance transfer-id ordinals stay aligned with the SSR-collected payload keys. The active DI scope SHALL be snapshotted **before** the probe children are generated (their setup may call `provide()`), and both the fast path and the deferred resolution path SHALL restore that snapshot via the same scope restoration used elsewhere, so a probed child setup does not leak its scope into Suspense siblings. Component construction triggered by the hydration fallback SHALL use provisional, non-consuming transfer ids so the fallback does not advance per-name ordinal counters that the SSR tree's construction did not advance.
+- **Boundary**: `contract`
 
-#### Scenario: Suspense hydrates children directly when data is in payload
-- **WHEN** `SuspenseElement._hydrate_node()` runs in the browser and `has_resolved_data(transfer_id)` returns `True` for all children
-- **THEN** the resolved children SHALL be adopted from the prerendered DOM and rendered directly
-- **AND** their hydration render SHALL run (reactive setup completes)
+During hydration, each descendant component SHALL be checked by its per-instance transfer identifier (ordinal-suffixed when assigned, bare component identifier otherwise). If all children are resolved they SHALL adopt the prerendered children; otherwise the fallback SHALL be hydrated and deferred resolution SHALL reuse the probe-generated children.
+
+#### Scenario: [Contract] Suspense hydrates children directly when data is in payload
+
+- **WHEN** hydration runs in the browser and the resolved-data check returns `True` for every descendant component
+- **THEN** the children SHALL be adopted from the prerendered DOM and rendered directly, completing exactly one hydration render (reactive setup)
 - **AND** the fallback SHALL NOT appear in the DOM after hydration
 
-#### Scenario: Resolved suspense children keep their SSR nodes
-- **WHEN** all Suspense children have resolved data in the transfer payload keyed by their per-instance transfer ids (`<generate_id(name)>#<ordinal>`)
-- **AND** the prerendered DOM contains the resolved content
+#### Scenario: [Contract] Resolved suspense children keep their SSR nodes
+
+- **WHEN** all children have resolved data under ordinal-suffixed transfer identifiers and the prerendered DOM contains the resolved content
 - **THEN** the prerendered DOM nodes SHALL remain in the document through hydration (no removal and rebuild)
 
-#### Scenario: Bare component ids do not trigger the fast path when ordinals exist
-- **WHEN** a `RenderContext` is active so collected payload keys carry ordinal suffixes
-- **THEN** `SuspenseElement._hydrate_node()` SHALL NOT treat a child as resolved by matching its bare `component_id`
+#### Scenario: [Contract] Bare component ids do not trigger the fast path when ordinals exist
 
-#### Scenario: Suspense hydrates fallback when data is not in payload
-- **WHEN** `SuspenseElement._hydrate_node()` runs in the browser and `has_resolved_data(transfer_id)` returns `False` for any child
+- **WHEN** collected payload keys carry ordinal suffixes under an active render context
+- **THEN** a child SHALL NOT be treated as resolved by matching its bare component identifier alone
+
+#### Scenario: [Contract] Suspense hydrates fallback when data is not in payload
+
+- **WHEN** the resolved-data check returns `False` for any child, or the payload entry is missing
 - **THEN** the fallback SHALL be hydrated
-- **AND** async resolution SHALL be scheduled as a render-scoped task (so the initial hydration window's render-task drain covers it and deferred setups still restore) to swap fallback for resolved children when the data arrives
-- **AND** the scheduled resolution SHALL receive the probe-generated children instances rather than regenerating the subtree
+- **AND** deferred resolution SHALL be scheduled as a render-scoped task reusing the probe-generated children instances rather than regenerating the subtree
 
-#### Scenario: Hydration probe does not leak a child provide() scope
-- **WHEN** a probed component's setup calls `provide()` during `SuspenseElement._hydrate_node()`
-- **AND** hydration takes either the fast path (all children resolved) or the deferred path
-- **THEN** the active DI scope after hydration/deferred resolution SHALL be the scope active before the probe children were generated
-- **AND** the fallback SHALL be constructed under that original scope (not under the leaked descendant)
+#### Scenario: [Contract] Hydration probe does not leak a child provide() scope
 
-#### Scenario: Deferred probe _browser_render does not leak into caller
-- **WHEN** `SuspenseElement._browser_render()` generates probe children that call `provide()`
-- **AND** the children contain unresolved async setup so a fallback is rendered and deferred resolution is scheduled
-- **THEN** `_active_di_scope` immediately after `_browser_render()` returns SHALL be the scope active before probe generation
-- **AND** the fallback subtree SHALL be parented under that original scope
+- **WHEN** a probed component calls `provide()` during the hydration probe, on either the fast path or the deferred path
+- **THEN** the active scope after hydration or deferred resolution SHALL be the scope active before the probe children were generated
+- **AND** any fallback constructed SHALL be built under that original scope
 
-#### Scenario: Hydration fallback construction does not consume transfer ordinals
+#### Scenario: [Contract] Deferred probe browser render does not leak into caller
+
+- **WHEN** browser rendering generates probe children that call `provide()` and the children contain unresolved async setup, so a fallback is rendered and deferred resolution is scheduled
+- **THEN** the active scope immediately after browser rendering returns SHALL be the scope active before probe generation
+- **AND** the fallback subtree SHALL be constructed under that original scope
+
+#### Scenario: [Contract] Hydration fallback construction does not consume transfer ordinals
+
 - **WHEN** the hydration fallback generator constructs components of the same name as components rendered elsewhere
-- **THEN** those fallback components SHALL receive provisional transfer ids that SSR never produced
+- **THEN** those fallback components SHALL receive provisional transfer identifiers (no ordinal suffix) that SSR did not produce
 - **AND** the per-name ordinal counters SHALL remain as they were after the probe tree was generated
-- **AND** a same-named component created after the Suspense boundary SHALL receive the same ordinal it would have received relative to the SSR tree
+- **AND** a same-named component created after the boundary SHALL receive the same ordinal it would have received relative to the SSR tree without the fallback
 
-#### Scenario: Browser-side deferred resolution is bounded by the element timeout
-- **WHEN** the scheduled browser-side resolution exceeds the Suspense element's `timeout`
-- **THEN** the pending setup coroutines SHALL be cleaned up
-- **AND** a warning SHALL be logged
+#### Scenario: [Contract] Browser-side deferred resolution is bounded by the element timeout
+
+- **WHEN** the scheduled browser-side resolution has not completed when the element `timeout` expires
+- **THEN** the pending setup SHALL be cleaned up and a warning SHALL be logged
 - **AND** the fallback SHALL remain rendered
-- **AND** the discarded probe subtree SHALL be destroyed via the single-owner recursive path (destroy hooks, effect scopes, and child DI scopes released exactly once) without removing the live fallback
+- **AND** the discarded probe subtree SHALL be destroyed without removing the live fallback (destroy hooks, effect scopes, and child DI scopes released)
 
-#### Scenario: Cancelled deferred resolution destroys the sync probe subtree
-- **WHEN** the scheduled browser-side resolution (`_browser_resolve`) is cancelled (e.g., the `SuspenseElement` is removed during a route change)
-- **THEN** the discarded probe subtree SHALL be destroyed recursively (including synchronously-created probe components and their effect/DI scopes) without touching the live fallback
+#### Scenario: [Contract] Cancelled deferred resolution destroys the sync probe subtree
 
-#### Scenario: SSR timeout fallback uses provisional transfer ids
-- **WHEN** `SuspenseElement._server_render()` times out and renders the fallback
-- **THEN** the fallback components SHALL receive provisional, non-consuming transfer ids (bare `generate_id(name)`)
-- **AND** the per-name ordinal counters SHALL remain as they were after the probe tree was generated
-- **AND** a same-named component created after the Suspense boundary SHALL receive the same ordinal it would have received relative to the SSR tree without the timeout fallback
+- **WHEN** the scheduled browser-side resolution is cancelled because the boundary is removed (for example during a route change)
+- **THEN** the discarded probe subtree SHALL be destroyed, including synchronously-created probe components and their effect and DI scopes
+- **AND** the live fallback SHALL NOT be touched
 
-#### Scenario: SSR error fallback uses provisional transfer ids
-- **WHEN** `SuspenseElement._server_render()` encounters an exception and `error_fallback` is provided
-- **THEN** the `error_fallback` components SHALL receive provisional, non-consuming transfer ids (bare `generate_id(name)`)
-- **AND** the per-name ordinal counters SHALL remain as they were after the probe tree was generated
-- **AND** a same-named component created after the Suspense boundary SHALL receive the same ordinal it would have received relative to the SSR tree without the error fallback
+#### Scenario: [Contract] SSR timeout fallback uses provisional transfer ids
 
-#### Scenario: Browser fallback uses provisional transfer ids
-- **WHEN** `SuspenseElement._browser_render()` renders the fallback for unresolved children, or `_handle_error` renders the `error_fallback` after a deferred resolution error
-- **THEN** the fallback components SHALL receive provisional, non-consuming transfer ids (bare `generate_id(name)`)
+- **WHEN** server rendering times out and renders the fallback
+- **THEN** the fallback components SHALL receive provisional, non-consuming transfer identifiers (bare identifier, no ordinal suffix)
+- **AND** the per-name ordinal counters SHALL remain as they were after the probe tree was generated, so a same-named component after the boundary receives the same ordinal as without the timeout fallback
+
+#### Scenario: [Contract] SSR error fallback uses provisional transfer ids
+
+- **WHEN** server rendering encounters an exception and `error_fallback` is provided
+- **THEN** the `error_fallback` components SHALL receive provisional, non-consuming transfer identifiers (bare identifier, no ordinal suffix)
+- **AND** the per-name ordinal counters SHALL remain as they were after the probe tree was generated, so a same-named component after the boundary receives the same ordinal as without the error fallback
+
+#### Scenario: [Contract] Browser fallback uses provisional transfer ids
+
+- **WHEN** browser rendering renders the fallback for unresolved children, or renders `error_fallback` after a deferred resolution error
+- **THEN** the fallback components SHALL receive provisional, non-consuming transfer identifiers (bare identifier, no ordinal suffix)
 - **AND** the per-name ordinal counters SHALL remain as they were after the probe tree was generated

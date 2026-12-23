@@ -1,0 +1,16 @@
+# Tasks: Wave 2 (Batch 2B): Consolidate RenderContext & DI Specs and Refresh Plugin System
+
+- [x] **T1a. Verify source & tests for `render-context`, `render-context-abc`, `di-injection`, and `di-scope`** (<= 1.5h): Inspect `app/_render_context.py`, `di/`, `components/_component.py`, and tests so every refreshed Requirement reflects verified `v0.0.20` behavior (file a GitHub Discussion per `CONTRIBUTING.md` for any bug found; do not edit code).
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T1b. Verify source & tests for `plugin-system` and `plugin-script`** (<= 1h): Inspect `webcompy/plugin/`, `webcompy_server/_plugin.py`, and existing plugin tests.
+  - Verification: `git diff --stat -- packages/ runtime/src/` (must be empty)
+- [x] **T2a. Remove `skip_specs: true` and author `render-context` + `-testing` + `-invariants` and `di-injection` + `-testing`** (<= 2h): Remove temporary `skip_specs: true` from `.openspec.yaml`; consolidate `render-context` (`REQ-CTX-*`, absorbing `render-context-abc`), `render-context-invariants` (`INV-CTX-*`), and `di-injection` (`REQ-DI-*`, absorbing `di-scope`) with 1-to-1 `-testing` specs per `openspec/config.yaml`.
+  - Verification: `npx --no-install openspec validate --changes`
+- [x] **T2b. Author refreshed `plugin-system` and `plugin-script` + `-testing` specs and sync deltas** (<= 1.5h): Refresh `plugin-system` (`REQ-PLUGIN-*`) and `plugin-script` (`REQ-PLGSCR-*`) alongside their 1-to-1 `-testing` specs, then sync deltas into `openspec/specs/`.
+  - Verification: `python3 scripts/audit_specs.py --strict --only render-context render-context-testing render-context-invariants di-injection di-injection-testing plugin-system plugin-system-testing plugin-script plugin-script-testing --check-legacy`
+- [x] **T3. Retire merged capabilities & update references** (<= 0.5h): Verify `.openspec.yaml` has `retire_capabilities: true`, remove `openspec/specs/render-context-abc/` and `openspec/specs/di-scope/`, and update references in `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, and `.agents/skills/webcompy-browser-development/SKILL.md:39`.
+  - Verification: `python3 scripts/check-doc-spec-refs.py`
+- [x] **T4. Sync `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md`** (<= 0.5h): Update File → Spec Mapping, Current Specs, Framework Invariants, and domain ID prefix registry.
+  - Verification: `npx --no-install openspec validate --changes && python3 scripts/check-doc-spec-refs.py`
+- [x] **T5. Archive Change & confirm zero audit/Delta issues** (<= 0.5h): Complete `openspec-sync-specs` / `openspec-archive-change` (or `npx --no-install openspec archive docs-wave2-context-di-plugins`) and confirm zero strict validation warnings on touched specs, zero audit issues, and zero production code diffs.
+  - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --only render-context render-context-testing render-context-invariants di-injection di-injection-testing plugin-system plugin-system-testing plugin-script plugin-script-testing --check-legacy && python3 scripts/audit_specs.py --strict --checks 1 && git diff --stat -- packages/ runtime/src/`
