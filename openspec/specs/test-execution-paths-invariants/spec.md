@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Permanent test-execution-path invariants: unit tests are the default discovery target, E2E and browser tiers live apart and require opt-in environment variables, canonical runner scripts set those gates, and the conformance harness runs in the unit tier. Wave 9 extends this layout to four physical layers.
+Permanent test-execution-path invariants: the four physical test layers (acceptance, invariants, unit, browser) plus the separate E2E tree are the default discovery target layout, E2E and browser tiers require opt-in environment variables, canonical runner scripts set those gates, the conformance harness runs in the unit tier, layer conftest files are isolated by fixture privilege, and the TypeScript runtime tests are protected Boundary C contract tests.
 
 ## Requirements
 

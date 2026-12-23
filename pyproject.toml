@@ -96,10 +96,12 @@ reportAttributeAccessIssue = "warning"
 exclude = [
     "docs/**",
     "docs_app/**",
-    "tests/**",
     "e2e/**",
     "**/node_modules/**",
     ".venv/**",
+    "tests/unit/**",
+    "tests/browser/**",
+    "tests/conftest.py",
 ]
 include = [
     "packages/webcompy/src/webcompy",
@@ -109,7 +111,8 @@ include = [
     "packages/webcompy-data/src/webcompy_data",
     "packages/webcompy-data-server/src/webcompy_data_server",
     "docs_app",
-    "tests",
+    "tests/acceptance",
+    "tests/invariants",
 ]
 extraPaths = [
     "packages/webcompy/src",
