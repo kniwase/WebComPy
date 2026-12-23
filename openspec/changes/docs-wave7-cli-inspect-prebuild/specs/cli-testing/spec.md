@@ -527,7 +527,7 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-044`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a zero-dependency external worker emits `worker_calc_deps-0+sha.{hash8}.zip` containing `ext_calc/`, registered for that worker, while the main archive excludes `ext_calc/` and `#wc-manifest.pyodide` has no `"packages"`; prebuild keeps `schema_version` `1` and carries the archive in the manifest, emitted module, and manifest worker config.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a zero-dependency external worker emits `worker_calc_deps-0+sha.{hash8}.zip` containing `ext_calc/`, registered for that worker, while the main archive excludes `ext_calc/` and `#wc-manifest.pyodide` has no `"packages"`; prebuild keeps `schema_version` `2` and carries the archive in the manifest, emitted module, and manifest worker config.
 
 #### Scenario: Traced requirement 044 holds
 

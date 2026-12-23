@@ -861,7 +861,7 @@ Each resolved external worker package SHALL be bundled into `_webcompy-app-packa
 #### Scenario: [Contract] External worker archive flows through prebuild and PWA precache deferral
 
 - **WHEN** prebuild or static generation builds an app using an external worker package alongside worker dependency archives
-- **THEN** the prebuild manifest `schema_version` SHALL remain `1` and the archive SHALL be carried in the manifest, the `--emit-python` output, and the manifest worker `config`, with PWA `precache="auto"` gating deferring precache until the archive is available
+- **THEN** the prebuild manifest `schema_version` SHALL remain `2` and the archive SHALL be carried in the manifest, the `--emit-python` output, and the manifest worker `config`, with PWA `precache="auto"` gating deferring precache until the archive is available
 
 ### Requirement: External worker entrypoints shall be statically validated via AST without importing the module [REQ-CLI-045]
 
