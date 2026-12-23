@@ -47,7 +47,7 @@ Demo entry code SHALL enter the iframe through the manifest `files` mapping from
 
 - **Boundary**: `contract`
 
-The manifest `files` mapping SHALL contain only the demo entry file, the inherited framework archive, and declared shared modules. Demo data files SHALL NOT be mapped; data access SHALL use absolute HTTP URLs.
+The manifest `files` mapping SHALL contain only the demo entry file, the inherited framework archive, and declared shared modules (`local_sqlite_analytics/__init__.py`, `contracts.py`, `compute_tasks.py`). Demo data files SHALL NOT be mapped; data access SHALL use absolute HTTP URLs.
 
 #### Scenario: [Contract] Data files are accessed over HTTP
 
@@ -59,7 +59,7 @@ The manifest `files` mapping SHALL contain only the demo entry file, the inherit
 
 - **WHEN** `standard.html?app=local_sqlite_analytics` initializes
 - **THEN** `files` SHALL include `/_demos/local_sqlite_analytics/webcompy_data.zip` mapped to `./`
-- **AND** `files` SHALL include the shared modules `contracts.py` and `compute_tasks.py`
+- **AND** `files` SHALL include `/_demos/local_sqlite_analytics/__init__.py`, `contracts.py`, and `compute_tasks.py`
 
 ### Requirement: Demo source code SHALL be fetched for display [REQ-DEMOISO-004]
 
@@ -96,7 +96,7 @@ Iframe assets SHALL use identical versioned URLs as the parent page so the brows
 
 - **Boundary**: `contract`
 
-Lightweight demos with no extra packages SHALL inherit the parent `index_url` and `lockfile_url` for locally served versioned Pyodide assets. Demos with extra packages SHALL use the CDN Pyodide index so bare package names resolve.
+Lightweight demos with no extra packages (except `worker_matplotlib`, which needs CDN worker package resolution) SHALL inherit the parent `index_url` and `lockfile_url` for locally served versioned Pyodide assets. Demos with extra packages and `worker_matplotlib` SHALL use the CDN Pyodide index.
 
 #### Scenario: [Contract] Lightweight demo inherits local index
 
@@ -191,13 +191,13 @@ The demo shell SHALL size each auto-resize iframe to the measured demo content h
 
 - **Boundary**: `contract`
 
-The shell SHALL whitelist `web_workers` with no extra packages and run its app in an isolated iframe spawning `/_demos/web_workers/worker.py`. The worker script SHALL guard entry under `IS_WORKER`; the docs shell SHALL register zero user workers.
+The shell SHALL whitelist `web_workers` with no extra packages and run its app in an isolated iframe spawning `/_demos/web_workers/worker.py`. The worker script SHALL guard entry under `IS_WORKER`; the docs shell SHALL register zero user workers in `#wc-manifest.workers.entries`.
 
 #### Scenario: [Contract] Shell registers zero user workers
 
 - **WHEN** a user visits a web-workers documentation page
 - **THEN** the parent document SHALL NOT contain `/_webcompy-worker/` script tags
-- **AND** the `webcompy-workers` meta SHALL list only `__webcompy_executor__`
+- **AND** `#wc-manifest.workers.entries` SHALL list only `__webcompy_executor__`
 - **AND** the iframe SHALL spawn `/_demos/web_workers/worker.py` and execute its RPC contracts
 
 #### Scenario: [Contract] CPython rendering skips the worker loop
@@ -206,11 +206,11 @@ The shell SHALL whitelist `web_workers` with no extra packages and run its app i
 - **THEN** `IS_WORKER` SHALL be false and the worker loop SHALL NOT start
 - **AND** the in-process transport SHALL execute the unary, streaming, and binary contracts
 
-### Requirement: Matplotlib in Worker demo shall boot zero-micropip in an isolated iframe and load Matplotlib in PyWorker [REQ-DEMOISO-013]
+### Requirement: Matplotlib in Worker demo boots zero-micropip in an isolated iframe and runs Matplotlib in a Pyodide Web Worker [REQ-DEMOISO-013]
 
 - **Boundary**: `contract`
 
-The shell SHALL whitelist `worker_matplotlib` with no main-thread packages while `matplotlib_sample` keeps `numpy` and `matplotlib`. The app SHALL spawn its worker lazily with config `{"packages": ["numpy", "matplotlib"], "interpreter": None, "lockFileURL": None}`.
+The shell SHALL whitelist `worker_matplotlib` with no main-thread packages while `matplotlib_sample` keeps `numpy` and `matplotlib`. The app SHALL spawn its Pyodide Web Worker lazily with config `{"packages": ["numpy", "matplotlib"], "interpreter": None, "lockFileURL": None}`.
 
 #### Scenario: [Contract] Main thread stays package-free while worker renders
 

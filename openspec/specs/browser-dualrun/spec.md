@@ -31,22 +31,22 @@ A read-only classifier SHALL walk the unit test tree without importing any test 
 
 - **Boundary**: `contract`
 
-The sweep SHALL run the eligible subset under CPython and in the browser harness with per-test isolation, collect the same outcome shape from both sides, and diff them into both-pass, CPython-only-fail, browser-only-fail, and both-fail buckets. The artifact SHALL record counts, buckets, both maps, and duration. The sweep SHALL default to informational. Unknown in-page fixtures SHALL bucket as browser-only failures.
+The sweep SHALL run the eligible subset under CPython and in the browser harness with per-test isolation, collect the same outcome shape from both sides, and diff them into `both-pass`, `CPython-only-fail`, `PyScript-only-fail` (`v0.0.20` literal bucket key), and `both-fail` buckets. The artifact SHALL record counts, buckets, both maps, and duration, defaulting to informational.
 
 #### Scenario: [Contract] Both-pass bucket collects unanimous passes
 
 - **WHEN** every eligible test passes in both interpreters
-- **THEN** the both-pass bucket SHALL contain all test ids and the other buckets SHALL be empty
+- **THEN** the `both-pass` bucket SHALL contain all test ids and the other buckets SHALL be empty
 
 #### Scenario: [Contract] Browser-only failure is surfaced with evidence
 
 - **WHEN** a test passes under CPython but fails in the browser runtime
-- **THEN** the browser-only-fail bucket SHALL contain that test id with its browser traceback and CPython outcome recorded
+- **THEN** the `PyScript-only-fail` bucket SHALL contain that test id with its browser traceback and CPython outcome recorded
 
 #### Scenario: [Contract] Fixture miss buckets as browser-only failure
 
 - **WHEN** a dual-run test requests a fixture absent from the in-page registry
-- **THEN** the harness SHALL return a failure naming the fixture and the diff SHALL bucket it as browser-only-fail
+- **THEN** the harness SHALL return a failure naming the fixture and the diff SHALL bucket it as `PyScript-only-fail`
 
 ### Requirement: Dual-run invocation and artifact contract for Pyodide [REQ-BDUALRUN-003]
 

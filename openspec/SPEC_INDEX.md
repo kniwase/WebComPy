@@ -317,8 +317,6 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `plugin-system-testing` | Verification specification tracing every requirement in `plugin-system` to deterministic tier-1 pass criteria |
 | `plugin-script` | Declarative loading of JavaScript resources, including synchronous pre-paint `<head>` scheduling before stylesheets |
 | `plugin-script-testing` | Verification specification tracing every requirement in `plugin-script` to deterministic tier-1 pass criteria |
-| `reactive-dropdown` | Demonstration of reactive dropdown menus |
-| `reactive-dropdown-testing` | Verification specification tracing every requirement in `reactive-dropdown` to deterministic pass criteria |
 | `demo-iframe-isolation` | Isolated iframe Direct Pyodide contexts for demos (supporting `.zip` framework inheritance via `config.files`, isolated Pyodide Web Worker demos with only built-in `"__webcompy_executor__"` on the docs shell including Matplotlib-in-Worker, and the static-hostable Local SQLite & Parallel Analytics demo with `webcompy_data.zip` + `_wc_executor.py`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
 | `inspect-cli-testing` | Verification specification tracing every requirement in `inspect-cli` to deterministic pass criteria |
@@ -432,5 +430,5 @@ Authoritative registry of `<DOMAIN>` prefixes used in `[REQ|TEST|INV-<DOMAIN>-<N
 | W3 | DOM & Rendering | `ELEM`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS` |
 | W4 | State & Router | `REACT`, `ROSIG`, `EFFECT`, `SIGSTR`, `SIGXFER`, `ROUTER`, `RHOOKS`, `SCROLL`, `I18N`, `FORMS`, `THEME`, `TOKENS` |
 | W5 | Server, RPC & Data | `SSG`, `HYDRATE`, `CODEC`, `COMPRESS`, `ASGI`, `SFETCH`, `FETCHMW`, `JRPC`, `RPCCON`, `RPCMW`, `RPCSTR`, `RPCWS`, `SSE`, `SSEPARSE`, `WS`, `TAPI`, `TREAL`, `TRESP`, `DATA`, `DATACTR`, `DATASYNC`, `DATASRV`, `IDB`, `FILEIO` |
-| W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `RDROP`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER` |
+| W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER` |
 | W7 | CLI, Build & SingleHTML | `CLI`, `INSPECT`, `PREBUILD`, `LOCK`, `DEPRES`, `PKGKIND`, `CACHE`, `WHEEL`, `PWA`, `SINGLEHTML`, `LOADING` |

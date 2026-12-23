@@ -61,7 +61,7 @@ Build `prerender` depth (`"none"` | `"static"` | `"all"`, default `"none"`) and 
 
 - **Boundary**: `contract`
 
-`create_prebuilt_asgi_app(app, prebuilt=None, *, mounts=None, static_routes=None, root_app=None, serve_assets=True, resource_port=None, resources_dir=None)` SHALL serve the prebuilt `public/` tree, resolve `prebuilt=None` from `WEBCOMPY_PREBUILT_DIR`, and keep mounts, runtime static-route overrides, and `/_webcompy-rpc` active regardless of `serve_assets` and `ssr_enabled`.
+`create_prebuilt_asgi_app(app, prebuilt=None, *, mounts=None, static_routes=None, server_plugins=(), root_app=None, serve_assets=True, resource_port=None, resources_dir=None)` SHALL serve `public/`, resolve `prebuilt=None` from `WEBCOMPY_PREBUILT_DIR`, and keep mounts, `server_plugins`, runtime static routes, and `/_webcompy-rpc` active regardless of `serve_assets` and `ssr_enabled`.
 
 #### Scenario: [Contract] Serving prebuilt app serves pre-rendered routes without SSR and renders dynamic routes
 
@@ -82,7 +82,7 @@ Build `prerender` depth (`"none"` | `"static"` | `"all"`, default `"none"`) and 
 #### Scenario: [Contract] Missing WEBCOMPY_PREBUILT_DIR fails fast when prebuilt=None
 
 - **WHEN** `create_prebuilt_asgi_app(app)` is called with `prebuilt=None` and `WEBCOMPY_PREBUILT_DIR` is unset or empty
-- **THEN** `WebComPyException` SHALL be raised immediately
+- **THEN** initialization SHALL raise `WebComPyException` before returning an ASGI app
 
 ### Requirement: --emit-python SHALL generate a standalone Python manifest module for VFS-constrained runtimes [REQ-PREBUILD-004]
 

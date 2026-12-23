@@ -120,7 +120,7 @@ Offline navigation matching no precached entry SHALL serve the configured fallba
 
 - **Boundary**: `api`
 
-When enabled, rendered pages SHALL carry registration for `sw.js` scoped to the base URL, including prefixed deployments, and a manifest link to `manifest.webmanifest`. With default dev-server settings, no worker SHALL be generated or registered.
+When `PWAConfig(enabled=True)` is configured, rendered pages SHALL carry registration for `sw.js` scoped to `base_url` and a `manifest.webmanifest` link. With default `PWAConfig(enabled=False)` (default dev-server configuration), no worker SHALL be generated or registered (`v0.0.20` applies no separate dev-mode override when `enabled=True` is explicitly configured).
 
 #### Scenario: [API] Registration respects base URL
 
@@ -129,7 +129,7 @@ When enabled, rendered pages SHALL carry registration for `sw.js` scoped to the 
 
 #### Scenario: [API] Dev mode does not register a worker
 
-- **WHEN** the dev server runs with default settings
+- **WHEN** the dev server runs with default `PWAConfig` settings (`enabled=False`)
 - **THEN** no worker SHALL be generated or registered
 
 ### Requirement: PWA automatic precaching shall keep worker bootstraps precached while deferring heavy worker payloads [REQ-PWA-009]

@@ -46,15 +46,14 @@ The command-line interface bridges development and deployment with three core wo
 
 - **Boundary**: `api`
 
-`python -m webcompy init` SHALL copy the project template into the current directory, creating `app.py`, an `app/static/` directory, a root `__init__.py`, and one `webcompy_config.py` holding `config = WebComPyBuildConfig(app, ...)` with `WebComPyBuildConfig` imported from `webcompy_cli.config`.
+`python -m webcompy init` SHALL copy the project template into the current directory, creating `app/app.py`, an `app/static/` directory, an `app/__init__.py` directory marker, and one `webcompy_config.py` holding `config = WebComPyBuildConfig(app, ...)` with `WebComPyBuildConfig` imported from `webcompy_cli.config`.
 
 #### Scenario: [API] Scaffolding a new project
 
 - **WHEN** a developer runs `python -m webcompy init`
 - **THEN** template files SHALL be copied to the current directory
-- **AND** an `app/static/` directory and a root `__init__.py` SHALL be created
+- **AND** `app/__init__.py`, `app/app.py`, and `app/static/` SHALL be created (and `bootstrap.py` SHALL NOT be created)
 - **AND** `webcompy_config.py` SHALL contain `from webcompy_cli.config import WebComPyBuildConfig`
-- **AND** `app.py` SHALL be created and `bootstrap.py` SHALL NOT be created
 
 ### Requirement: Application configuration shall be discovered via --config or webcompy_config.py [REQ-CLI-004]
 
@@ -352,7 +351,7 @@ In runtime-local mode (non-single-file), generated HTML SHALL set `#wc-manifest.
 
 - **Boundary**: `api`
 
-The `start` and `generate` subcommands SHALL accept `--wheel-mode <mode>` where `<mode>` is `"bundled"` or `"split"`. The flag SHALL override `wheel_mode` for the invocation.
+The `start`, `generate`, and `prebuild` subcommands SHALL accept `--wheel-mode <mode>` where `<mode>` is `"bundled"` or `"split"`. The flag SHALL override `wheel_mode` for the invocation.
 
 #### Scenario: [API] Overriding with --wheel-mode split
 
@@ -363,7 +362,7 @@ The `start` and `generate` subcommands SHALL accept `--wheel-mode <mode>` where 
 
 - **Boundary**: `api`
 
-The `start`, `generate`, and `inspect serve` subcommands SHALL accept `--runtime-serving <mode>` where `<mode>` is `"cdn"` or `"local"`. The flag SHALL override `runtime_serving` for the invocation.
+The `start`, `generate`, `prebuild`, and `inspect serve` subcommands SHALL accept `--runtime-serving <mode>` where `<mode>` is `"cdn"` or `"local"`. The flag SHALL override `runtime_serving` for the invocation.
 
 #### Scenario: [API] Overriding with --runtime-serving local
 
@@ -432,7 +431,7 @@ The dev and prod server SHALL expose `GET {base_url}_webcompy-resource/{path}` f
 
 - **Boundary**: `contract`
 
-Static generation SHALL copy every allow-listed resource to `{dist}/_webcompy-resource/{path}`, preserving the package-relative directory structure, after creating the dist directory and before static-file and app-package copies. Non-allow-listed files SHALL NOT be copied.
+Static generation SHALL copy every allow-listed resource to `{dist}/_webcompy-resource/{path}`, preserving package-relative paths, after `copy_static_files()` and after writing app packages, workers, WASM, and runtime assets in `materialize_build_assets()`. Non-allow-listed files SHALL NOT be copied.
 
 #### Scenario: [Contract] Allow-listed resources appear in dist
 
@@ -450,8 +449,8 @@ Static generation SHALL copy every allow-listed resource to `{dist}/_webcompy-re
 
 #### Scenario: [Contract] Static host serves the same URL
 
-- **WHEN** the generated `dist/` directory is deployed to a static host and a browser fetches `{base_url}_webcompy-resource/templates/card.html`
-- **THEN** the host SHALL serve the copied file with the same content as the live server resource endpoint
+- **WHEN** the generated `dist/` directory is served over static HTTP
+- **THEN** GET `{base_url}_webcompy-resource/templates/card.html` SHALL return `200` with the source file content
 
 ### Requirement: The server shall mount user-provided ASGI applications [REQ-CLI-025]
 
@@ -951,8 +950,8 @@ CLI flags SHALL override the same-named `WebComPyBuildConfig` field per invocati
 
 - **WHEN** a developer runs `python -m webcompy start --dev --no-serve-all-deps --wasm-serving local --runtime-serving local`
 - **THEN** `serve_all_deps` SHALL be `False`, `wasm_serving` SHALL be `"local"`, and `runtime_serving` SHALL be `"local"` for the session
-- **WHEN** a developer runs `python -m webcompy generate --standalone --single-file`
-- **THEN** `standalone` SHALL be `True` and `single_file` SHALL be `True` for the session
+- **WHEN** a developer runs `python -m webcompy generate --dist ./out --single-file` (without `--standalone`, which is mutually exclusive with `--single-file`)
+- **THEN** `dist` SHALL be `"./out"` and `single_file` SHALL be `True` for the session
 
 ### Requirement: Generated HTML shall include the main-thread loading controller script [REQ-CLI-050]
 

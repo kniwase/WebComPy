@@ -109,7 +109,7 @@ Badge SHALL render a compact status label with variant styling hooks (unknown va
 
 - **Boundary**: `api`
 
-Each family component SHALL exist as a headless component (behavior-only, `data-state`, class pass-through) and a themed component composing it with token-based defaults from the primitives stylesheet. Both SHALL be re-exported at the `webcompy.ui` top level, with themed identity equal to the `webcompy.ui.components` export.
+Each family component SHALL exist as a headless component under `webcompy.ui.headless` (behavior-only, `data-state`, class pass-through) and a themed component under `webcompy.ui.components` composing it with token-based defaults from the primitives stylesheet. Only themed components SHALL be re-exported at `webcompy.ui` top level, with identity equal to `webcompy.ui.components`.
 
 #### Scenario: [API] Themed variants consume tokens
 

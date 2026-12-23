@@ -63,11 +63,11 @@ The production docs site exposes no `data-testid` hooks, so docs E2E tests SHALL
 
 #### Scenario: [Contract] Verifying the home page heading
 - **WHEN** a test navigates to `/`
-- **THEN** the test locates the hero via `page.get_by_role("heading", name="Build Frontend in Python", level=1)`
+- **THEN** the test SHALL locate the hero via `page.get_by_role("heading", name="Build Frontend in Python", level=1)`
 
 #### Scenario: [Contract] Verifying a button exists on the Forms example
 - **WHEN** a test navigates to `/documents/examples/forms`
-- **THEN** the test locates the demo submit button by role
+- **THEN** the test SHALL locate the demo submit button by role
 
 ### Requirement: Each docs page shall have a dedicated test file [REQ-DOCSE2E-005]
 - **Boundary**: `contract`
