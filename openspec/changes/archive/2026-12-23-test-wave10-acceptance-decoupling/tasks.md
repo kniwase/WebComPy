@@ -10,5 +10,5 @@
   - Verification: `uv run python -m pytest tests/acceptance/ --tb=short`
 - [x] **T3b. Tag `runtime/tests/*.test.ts` (8 Vitest files) with `TEST-TSRT-*` IDs** (<= 1h): Tag every test in `runtime/tests/*.test.ts` with its matching `TEST-TSRT-<NNN>` ID from `openspec/specs/ts-runtime-testing/spec.md` so TS runtime tests achieve 100% 1-to-1 traceability ahead of Wave 13.
   - Verification: `npm -w runtime run lint && npm -w runtime run typecheck && npm -w runtime run test`
-- [ ] **T4. Verify zero skips, clean lint/typecheck, and archive** (<= 0.5h): Verify `tests/acceptance/` runs with `0 skipped` (via explicit pytest report check), `uv run pyright` and `uv run ruff check .` pass, and archive `test-wave10-acceptance-decoupling`.
+- [x] **T4. Verify zero skips, clean lint/typecheck, and archive** (<= 0.5h): Verify `tests/acceptance/` runs with `0 skipped` (via explicit pytest report check), `uv run pyright` and `uv run ruff check .` pass, and archive `test-wave10-acceptance-decoupling`.
   - Verification: `uv run pyright && uv run ruff check . && uv run python -c "import subprocess, sys; r = subprocess.run(['uv','run','python','-m','pytest','tests/acceptance/','--tb=short'], text=True, capture_output=True); print(r.stdout); sys.exit(1 if r.returncode or ' skipped' in r.stdout else 0)" && npx --no-install openspec validate --all --strict`
