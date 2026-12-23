@@ -88,23 +88,22 @@ Each application instance SHALL own its DI scope and render context. Application
 - **THEN** each SHALL create its own render context, router, component store, and DI scope
 - **AND** components in one application SHALL NOT see DI values from the other
 
-### Requirement: Project structure discoverable by convention [INV-ARCH-006]
+### Requirement: Configuration discovered from webcompy_config or --config [INV-ARCH-006]
 
 - **Boundary**: `contract`
-- **Scope**: `packages/webcompy-cli/src/webcompy_cli/` (config discovery)
+- **Scope**: `packages/webcompy-cli/src/webcompy_cli/_utils.py` (`discover_config`), `packages/webcompy-cli/src/webcompy_cli/_argparser.py` (`--config`)
 
-The CLI SHALL discover the application instance from the conventional build configuration file or from an explicit app flag. Configuration at the project root or inside the app package SHALL both be honored. The optional server configuration file SHALL supply server and generation settings when present.
+The CLI SHALL discover the application and server configuration from the conventional `webcompy_config` module or an explicit `--config` module path exposing a `config` `WebComPyBuildConfig` instance. Server and generation settings SHALL reside on that configuration object without separate server-file discovery or an app-import flag.
 
-#### Scenario: [Contract] Dev server starts from root configuration
+#### Scenario: [Contract] CLI discovers default configuration module
 
-- **WHEN** a developer runs the dev server and root configuration defines the app import path
-- **THEN** the CLI SHALL discover the application instance and SHALL use server configuration when present
+- **WHEN** a developer runs a CLI command without `--config` and `webcompy_config` is importable with a `config` `WebComPyBuildConfig` attribute
+- **THEN** the CLI SHALL import `webcompy_config` and read application, build, and server settings from `config`
 
-#### Scenario: [Contract] Explicit app flag needs no root configuration
+#### Scenario: [Contract] Explicit --config overrides default discovery
 
-- **WHEN** a developer runs the dev server with an explicit app import flag
-- **THEN** the CLI SHALL import that application directly
-- **AND** server configuration SHALL be searched in the app package first, then at the project root
+- **WHEN** a developer runs a CLI command with `--config my_pkg.webcompy_config`
+- **THEN** the CLI SHALL import that module and resolve `config.app` and `config.server` without consulting a separate server config file
 
 ### Requirement: CLI provides start, generate, and init workflows [INV-ARCH-007]
 

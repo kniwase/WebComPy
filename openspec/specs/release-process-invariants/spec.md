@@ -121,7 +121,7 @@ The release workflow SHALL run with empty default permissions and serialized con
 ### Requirement: Documentation variants without in-repo hosting config [INV-RELEASE-006]
 
 - **Boundary**: `contract`
-- **Scope**: `docs_app/_llms.py`
+- **Scope**: `docs_app/app.py` (`WEBCOMPY_DOCS_VARIANT`), `docs_app/layout/__init__.py` (`DocsRoot`), `docs_app/_llms.py`
 
 Documentation hosting SHALL use external platform Git integration with no in-repository hosting configuration or tokens. The development variant SHALL render a banner and noindex metadata; the release variant SHALL omit both and retain verification metadata. The canonical site URL SHALL remain the release origin.
 
