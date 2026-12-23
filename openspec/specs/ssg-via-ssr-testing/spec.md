@@ -35,12 +35,12 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 - **Traces**: `REQ-SSG-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a history-mode request renders through the awaiting handler inside a DI scope with the path set, and a hash-mode request with cached HTML returns the cached HTML without per-request rendering.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a history-mode request renders through the awaiting handler inside a DI scope with the path set; a hash-mode request with cached HTML and no `Cookie`/`Authorization` headers returns the cached HTML without per-request rendering, while forwarded `Cookie`/`Authorization` headers trigger dynamic async rendering.
 
 #### Scenario: Traced requirement 003 holds
 
-- **WHEN** history-mode and hash-mode requests are dispatched through the ASGI app with a recording DI scope
-- **THEN** the history response HTML and the hash cached HTML SHALL equal the expected strings exactly
+- **WHEN** history-mode and hash-mode requests (with and without `Cookie`/`Authorization` headers) are dispatched through the ASGI app
+- **THEN** the history response HTML, cached hash HTML, and dynamic forwarded-header response SHALL equal the expected strings exactly
 
 ### Requirement: per-route render-context disposal verification [TEST-SSG-004]
 
@@ -83,12 +83,12 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 - **Traces**: `REQ-SSG-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: creation returns synchronously without awaiting rendering, the serving object exposes the ASGI app, HTML generator, hash cache, and artifacts, hash pre-rendering populates the cache in a separate step, and a raising component propagates before any server run call.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: creation returns synchronously without awaiting rendering, exposing ASGI app, HTML generator, hash cache, and artifacts; hash pre-rendering populates the cache and propagates raising errors before server start; `run_server()` calls `create_asgi_app()` in prod mode and passes `factory=True, reload=True` to `uvicorn.run()` in importable dev mode.
 
 #### Scenario: Traced requirement 007 holds
 
-- **WHEN** hash-mode and history-mode apps are created synchronously, hash pre-rendering runs separately including a raising component case, and `run_server` runs with a recording server runner
-- **THEN** exposed serving fields SHALL be present, the hash cache SHALL equal the pre-rendered HTML, and the raising case SHALL record no server run
+- **WHEN** hash/history apps are created synchronously, hash pre-rendering runs (including a raising case), and `run_server` runs in prod and dev modes with a recording server runner
+- **THEN** exposed fields, cache contents, factory-mode dev invocation, and aborted server start SHALL match expectations exactly
 
 ### Requirement: async static generation entry-point verification [TEST-SSG-008]
 

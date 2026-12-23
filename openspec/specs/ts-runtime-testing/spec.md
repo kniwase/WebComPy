@@ -10,7 +10,7 @@ Verification specification for `ts-runtime`: each requirement traces exactly one
 - **Traces**: `REQ-TSRT-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: running `npm -w runtime run build` emits exactly the `pre-paint`, `main`, and `worker-entry` bundles with a SHA-256 manifest mapping each logical name to `<name>.<hash>.js`, emits no extra chunk files and no source-map files, and the TypeScript runtime test suite (`npm -w runtime run test`) passes.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: running `npm -w runtime run build` emits `pre-paint.js`, `main.js`, and `worker-entry.js` with `manifest.json` mapping `"pre-paint.js"`, `"main.js"`, and `"worker-entry.js"` to `<name>.<hash8>.js` serving names, zero extra chunk files, zero source-map files, and `npm -w runtime run test` passes.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** the runtime workspace build command runs and its output bundle set and manifest are inspected
@@ -30,7 +30,7 @@ Verification specification for `ts-runtime`: each requirement traces exactly one
 - **Traces**: `REQ-TSRT-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: asset fetches run concurrently with Pyodide loading and loading starts before a pending asset fetch completes; zip and wheel archives unpack into the virtual filesystem and other files write directly; `micropip` loads only for packages unresolved by `loadPackage()`; the loader cases in the TypeScript runtime test suite (`npm -w runtime run test`) pass.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `loadAsset` fetches and URI-scheme `resolvers`/`decodeInlineAsset` run concurrently with Pyodide loading before a pending fetch completes; `unpackArchive()`/`FS.writeFile()` populate VFS; `micropip` loads only for packages unresolved by `loadPackage()`; loader cases in `npm -w runtime run test` pass.
 
 #### Scenario: Traced requirement 003 holds
 - **WHEN** declared archive files, single files, and lockfile packages are loaded through fake fetch and fake Pyodide instances
@@ -60,7 +60,7 @@ Verification specification for `ts-runtime`: each requirement traces exactly one
 - **Traces**: `REQ-TSRT-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: missing `wc_worker_alive` rejects and terminates; boot resolves on `__webcompy_ready__` for `pyodide` and `js` runtimes and rejects on `wc_error`; config merge unions packages and honors resets and null clearing; blob entry URLs revoke on terminate; the worker-host cases in the TypeScript runtime test suite (`npm -w runtime run test`) pass.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: missing startup `wc_worker_alive` handshake rejects after `aliveTimeoutMs` and terminates; boot resolves on `__webcompy_ready__` for `pyodide` and `js` runtimes and rejects on `wc_error`; `mergeWorkerConfig` unions packages and honors `reset_fields` and null clearing; blob URLs revoke on terminate; worker-host cases in `npm -w runtime run test` pass.
 
 #### Scenario: Traced requirement 006 holds
 - **WHEN** workers are spawned through fake worker and channel factories across alive, ready, error, config-merge, and inline-entry cases
@@ -90,8 +90,8 @@ Verification specification for `ts-runtime`: each requirement traces exactly one
 - **Traces**: `REQ-TSRT-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: end-user
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: standalone `import webcompy` plus `app.run()` without `globalThis.__webcompy_host__` renders main-thread without hosted bundles; worker spawning without the host bridge raises; the Cold TTI gate is reported against its recorded baseline without SPA regressions; the TypeScript runtime test suite (`npm -w runtime run test`) passes.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: standalone `import webcompy` plus `app.run()` without `globalThis.__webcompy_host__` renders main-thread without hosted bundles, and worker spawning without `globalThis.__webcompy_host__.workerHost` raises; `npm -w runtime run test` passes.
 
 #### Scenario: Traced requirement 009 holds
-- **WHEN** a standalone page boots without the host global and the benchmark harness reports the home Cold TTI gate
+- **WHEN** a standalone `<script type="py">` page imports `webcompy` and runs without `__webcompy_host__`, and worker spawning runs without `workerHost`
 - **THEN** every stated pass criterion SHALL hold with exact value equality

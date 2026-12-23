@@ -66,7 +66,7 @@ Three serving modes produce HTML through the same `create_asgi_app()` → `send_
 
 - **Boundary**: `contract`
 
-The HTML request handler SHALL be async for history-mode routes, SHALL await the HTML generator, and SHALL return cached pre-rendered HTML for hash-mode requests without per-request rendering.
+The HTML request handler SHALL be async for both modes: history-mode routes SHALL await the HTML generator, and hash-mode requests SHALL return cached pre-rendered HTML when present without forwarded `Cookie` or `Authorization` headers, dynamically awaiting per-request rendering when those headers exist.
 
 #### Scenario: [Contract] Handling a history-mode request
 
@@ -75,8 +75,9 @@ The HTML request handler SHALL be async for history-mode routes, SHALL await the
 
 #### Scenario: [Contract] Handling a hash-mode request
 
-- **WHEN** a request arrives for a hash-mode app with cached HTML
+- **WHEN** a request arrives for a hash-mode app with cached HTML and no `Cookie` or `Authorization` headers
 - **THEN** the pre-rendered HTML SHALL be returned without awaiting per-request rendering
+- **AND** when `Cookie` or `Authorization` headers are present, the async handler SHALL render dynamically per request
 
 ### Requirement: Per-route RenderContext lifecycle shall be guaranteed during SSG [REQ-SSG-004]
 
@@ -160,7 +161,7 @@ Build setup (dependency resolution, lockfile, runtime assets, wheel building) SH
 
 - **Boundary**: `api`
 
-`create_asgi_app()` SHALL remain synchronous and SHALL NOT run async operations during construction. The returned serving object SHALL expose the ASGI app, HTML generator, hash cache, and build artifacts. Hash-mode pre-rendering SHALL be a separate async step after creation; failure there SHALL propagate and the ASGI app SHALL NOT start.
+`create_asgi_app()` SHALL remain synchronous and expose the ASGI app, HTML generator, hash cache, and build artifacts; hash-mode pre-rendering SHALL run asynchronously afterward. In `run_server()`, non-reload prod runs SHALL call `create_asgi_app()` synchronously, while dev reload on importable apps SHALL delegate to `uvicorn.run(..., reload=True, factory=True)`.
 
 #### Scenario: [API] Creating an ASGI app for a hash-mode app
 
@@ -176,13 +177,9 @@ Build setup (dependency resolution, lockfile, runtime assets, wheel building) SH
 
 #### Scenario: [API] Calling create_asgi_app() from run_server()
 
-- **WHEN** `run_server()` needs to create the ASGI app
-- **THEN** it SHALL call `create_asgi_app()` synchronously to obtain the serving object
-- **AND** the mode SHALL be `"dev"` if the `--dev` flag is present, otherwise `"prod"`
-- **AND** for hash-mode, it SHALL run the hash pre-render step with `asyncio.run()` after creation
-- **AND** the serving ASGI app SHALL be passed to `uvicorn.run()`
-- **AND** `run_server()` SHALL remain synchronous
-- **AND** the server dev flag SHALL be read after creation to configure file-watch reload
+- **WHEN** `run_server()` runs in non-reload prod mode vs importable dev reload mode
+- **THEN** prod mode SHALL call `create_asgi_app()` synchronously (running hash pre-render via `asyncio.run()` when hash-mode) and pass the ASGI app to `uvicorn.run()`
+- **AND** dev mode with an importable app SHALL evaluate the dev flag beforehand and pass the factory target to `uvicorn.run(..., reload=True, factory=True)`
 
 #### Scenario: [API] Hash-mode pre-rendering raises during component rendering
 

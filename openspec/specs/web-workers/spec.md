@@ -10,7 +10,7 @@ Define the core `webcompy.worker` runtime for declaring dedicated Python Web Wor
 
 - **Boundary**: `api`
 
-`WebWorker` and `WorkerRegistry` SHALL be lazily re-exported from `webcompy`. `WebWorker(name, script=None, entrypoint='', config=None, inherit_config=True)` SHALL own a procedure registry accepting `Procedure` and `StreamingProcedure` binds, default `inherit_config` to `True`, and raise `TypeError` for non-`bool` values. `WorkerRegistry` SHALL reject empty or duplicate names with `ValueError`.
+`WebWorker` and `WorkerRegistry` SHALL be lazily re-exported from `webcompy`. `WebWorker(name, *, script=None, entrypoint='', config=None, inherit_config=True)` SHALL accept keyword-only `script`, `entrypoint`, `config`, and `inherit_config`, own a `Procedure`/`StreamingProcedure` registry (rejecting `Subscription`), default `inherit_config` to `True`, and validate `bool`; `WorkerRegistry` SHALL reject empty/duplicate names.
 
 #### Scenario: [API] Binding contracts to a WebWorker
 
@@ -133,7 +133,7 @@ When `worker.script` is non-empty, spawning SHALL use it directly. When it is `N
 
 - **Boundary**: `contract`
 
-With `inherit_config=True`, spawning SHALL merge page base config, worker-config metadata, and `worker.config` in that order and pass the result to the host. Root-relative URLs SHALL resolve against the page origin; `js_modules` SHALL be a flat `{url: module_name}` map with `None` removals; an empty `packages` result SHALL omit the `packages` key.
+With `inherit_config=True`, `BrowserWorkerPort` SHALL merge `[meta_config, worker.config]` into `config` + `reset_fields` and forward them to `WorkerHost.spawn()`, which merges `[defaultPyodide, manifestEntry.config, reset_fields, options.config]`. Root-relative URLs resolve against origin, `js_modules` merges flat `{url: name}` with `None` removals, and empty `packages` omits the key.
 
 #### Scenario: [Contract] WebWorker config adds packages while inheriting page files and runtime settings
 
@@ -164,21 +164,21 @@ With `inherit_config=True`, spawning SHALL merge page base config, worker-config
 - **WHEN** the base config, metadata, and `worker.config` provide no non-empty `packages`, or explicit `packages=[]` yields an empty list
 - **THEN** the normalized worker config SHALL NOT contain a `"packages"` key
 
-### Requirement: BrowserWorkerPort SHALL support full config replacement and decoupled base config discovery [REQ-WORKER-009]
+### Requirement: BrowserWorkerPort and WorkerHost enforce inherit_config=False isolation and origin fallback [REQ-WORKER-009]
 
 - **Boundary**: `contract`
 
-With `inherit_config=False`, spawning SHALL pass an isolated Pyodide config built only from `worker.config`, plus the page `index_url` fallback when `worker.config` supplies neither `index_url` nor `interpreter`. Inherited packages, files, and lockfile URLs SHALL NOT carry over.
+With `inherit_config=False`, `BrowserWorkerPort` SHALL build an isolated `pyodide` config strictly from `worker.config`, falling back to the page/origin `index_url` only when neither `index_url` nor `interpreter` is set (inheriting no `files` or `lockfile_url`). With `inherit_config=True` and no page manifest `defaultPyodide`, `WorkerHost.spawn()` SHALL throw.
 
 #### Scenario: [Contract] inherit_config False replaces page and metadata config while preserving script resolution
 
 - **WHEN** `worker.inherit_config` is `False` and `worker.config` specifies only `{"packages": ["numpy"]}`
 - **THEN** the spawn options SHALL contain `index_url` and `packages: ["numpy"]` without page `files` or `lockfile_url`
 
-#### Scenario: [Contract] Absent Pyodide page config degrades to empty base configuration
+#### Scenario: [Contract] Absent page manifest succeeds only with inherit_config=False and throws when inherit_config=True
 
-- **WHEN** the document contains no page manifest element and a worker provides config via the worker-configs meta tag or `WebWorker.config`
-- **THEN** spawning SHALL fall back to origin-based defaults via the host without raising
+- **WHEN** the page manifest lacks `defaultPyodide` and a worker spawns with `inherit_config=False` vs `inherit_config=True`
+- **THEN** `inherit_config=False` SHALL resolve via origin/config fallback without raising, while `inherit_config=True` SHALL fail with `No Pyodide configuration available`
 
 ### Requirement: Build-isolated worker dependencies shall reach workers without polluting main runtime state [REQ-WORKER-010]
 
@@ -347,3 +347,14 @@ Worker framing SHALL extract `bytes`, `bytearray`, and `memoryview` leaves into 
 
 - **WHEN** an executor worker crashes while running a task and additional tasks remain queued
 - **THEN** the active task's future SHALL fail with `RpcError` or `WorkerExecutionError`, the dead slot SHALL be discarded, and queued tasks SHALL continue on healthy replacement slots
+
+### Requirement: WorkerPoolExecutor lifecycle, map, WorkerFuture, and as_completed APIs [REQ-WORKER-019]
+
+- **Boundary**: `api`
+
+`webcompy.worker` SHALL export `WorkerFuture` (`await`, `result(timeout=None)`, `exception(timeout=None)`, `cancel(force=False)`, `done()`, `cancelled()`, `running()`, `add_done_callback`), `as_completed(fs, *, timeout=None)`, and `WorkerPoolExecutor` methods `submit()`, `map(fn, *iterables, timeout=None, ordered=True, max_in_flight=None)`, `warm_up(count=None)`, and `shutdown(*, wait=True, cancel_futures=False)`.
+
+#### Scenario: [API] WorkerFuture inspection, timeout, and as_completed iteration
+
+- **WHEN** futures submitted to `WorkerPoolExecutor` complete or time out via `result(timeout=...)` and `as_completed(...)`
+- **THEN** `done()`/`cancelled()`/`running()` SHALL reflect state, `as_completed` SHALL yield in completion order, and `map()` SHALL support ordered and unordered bounded execution

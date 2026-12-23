@@ -71,7 +71,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a `datetime` round-trips through the `datetime` type tag to an equal value, a dataclass instance round-trips to an equal instance, an unencodable value is dropped with a warning, and a plain JSON-native value round-trips with no type tags added.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: a `datetime` round-trips through the `datetime` type tag to an equal value, a dataclass instance round-trips to an equal instance, an unencodable value (and `None` async_results/signals in `v0.0.20`) is dropped with a warning, and a non-`None` plain JSON-native value round-trips with no type tags added.
 
 #### Scenario: Traced requirement 006 holds
 
@@ -83,7 +83,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-007`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the first self-site GET issues one network request and an identical second GET issues zero additional requests returning an equal response; two identical external fetches issue two network requests; after `clear_cache()` the next self-site GET issues a new network request.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: the first self-site GET issues one network request and an identical second GET issues zero additional requests returning an equal response (keyed by resolved path, SHA-256 body hash for non-GET, and `Accept` header for binary responses); two identical external fetches issue two network requests; after `clear_cache()` the next self-site GET issues a new network request.
 
 #### Scenario: Traced requirement 007 holds
 

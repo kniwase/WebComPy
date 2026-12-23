@@ -59,11 +59,11 @@ Verification specification for `server-fetch-asgi`: each requirement traces exac
 - **Traces**: `REQ-SFETCH-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `base_url="/myapp/"`, `/api/data` and `./api/data` SHALL dispatch to `/myapp/api/data`; mount `/api` paths `/api/users` and `/api?foo=bar` SHALL dispatch without the prefix with query intact; with `base_url="/"` paths SHALL dispatch unchanged.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `base_url="/myapp/"` and `embedded=False`, `/api/data` and `./api/data` SHALL dispatch to `/myapp/api/data`; with `embedded=True`, `/api/data` SHALL dispatch to `/api/data` while `./api/data` SHALL dispatch to `/myapp/api/data`; mount `/api` paths `/api/users` and `/api?foo=bar` SHALL dispatch without the prefix with query intact; with `base_url="/"` paths SHALL dispatch unchanged.
 
 #### Scenario: Traced requirement 005 holds
 
-- **WHEN** the five fetches above are made under each configuration and the dispatched paths recorded
+- **WHEN** the fetches above are made under `embedded=False` and `embedded=True` configurations and dispatched paths recorded
 - **THEN** each recorded path SHALL equal the stated path exactly
 
 ### Requirement: CLI configuration verification [TEST-SFETCH-006]
@@ -107,12 +107,12 @@ Verification specification for `server-fetch-asgi`: each requirement traces exac
 - **Traces**: `REQ-SFETCH-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `root_app=host`, self-site dispatch SHALL target `host` and serving-app creation SHALL NOT reconfigure the port; without `root_app`, dispatch SHALL target the internal serving app.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `create_prebuilt_asgi_app(..., root_app=host)` and post-`create_asgi_app()` `configure_server_context(app, root_app=host)` SHALL dispatch self-site fetches to `host` with no reconfiguration error; without `root_app`, dispatch SHALL target the internal serving app.
 
 #### Scenario: Traced requirement 009 holds
 
-- **WHEN** `configure_server_context` runs with and without `root_app`, the serving app is created, and a self-site fetch is made
-- **THEN** the responding app SHALL be `host` in the first case and the internal serving app in the second, with no reconfiguration error
+- **WHEN** `create_prebuilt_asgi_app` and `configure_server_context` run with and without `root_app` and a self-site fetch is made
+- **THEN** the responding app SHALL be `host` in the embedded cases and the internal serving app in the default case, with no reconfiguration error
 
 ### Requirement: SSR header forwarding verification [TEST-SFETCH-010]
 

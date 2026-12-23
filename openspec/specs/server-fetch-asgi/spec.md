@@ -41,7 +41,7 @@ Enable WebComPy components to fetch data from their own application's API endpoi
 
 - **Boundary**: `contract`
 
-`ServerFetchPort.configure(asgi_app, blocked_paths, base_url, mount_prefixes, embedded)` SHALL bind the port after the ASGI app exists. A second call SHALL raise `WebComPyException` without changing state. Self-site fetch before configuration SHALL return status `500`.
+`ServerFetchPort.configure(asgi_app, blocked_paths=..., base_url=..., mount_prefixes=..., *, embedded=False)` SHALL bind the port after the ASGI app exists, accepting `embedded` as keyword-only. A second call SHALL raise `WebComPyException` without changing state. Self-site fetch before configuration SHALL return status `500`.
 
 #### Scenario: [Contract] Configuring with an ASGI app binds both routes
 
@@ -119,12 +119,17 @@ Page routes registered with a page component SHALL be blocked during SSR/SSG sel
 
 - **Boundary**: `contract`
 
-Self-site paths SHALL resolve against `base_url`: absolute paths take the `base_url` prefix, `./` paths resolve from the `base_url` root, and mount-prefix paths dispatch without the prefix. Default `base_url="/"` SHALL leave paths unchanged.
+Self-site paths SHALL resolve against `base_url`: when `embedded=False`, non-mount absolute paths take the `base_url` prefix, mount-prefix paths dispatch without it, and `./` paths resolve from `base_url` root. When `embedded=True`, absolute `/` paths dispatch unchanged while `./` paths resolve from `base_url` root.
 
 #### Scenario: [Contract] Absolute path takes the base_url prefix
 
-- **WHEN** `base_url="/myapp/"` is configured with no matching mount and `fetch("/api/data")` is called
+- **WHEN** `base_url="/myapp/"` and `embedded=False` are configured with no matching mount and `fetch("/api/data")` is called
 - **THEN** the request SHALL route to `/myapp/api/data` within the ASGI app
+
+#### Scenario: [Contract] Embedded mode preserves root-relative absolute paths
+
+- **WHEN** `base_url="/myapp/"` and `embedded=True` are configured and `fetch("/api/data")` is called
+- **THEN** the request SHALL route to `/api/data` without adding the `base_url` prefix
 
 #### Scenario: [Contract] Default base_url leaves paths unchanged
 
@@ -196,18 +201,17 @@ Blocked-path derivation SHALL include page routes only. Mount-prefix paths SHALL
 
 - **Boundary**: `contract`
 
-`configure_server_context(app, root_app=host)` SHALL bind self-site dispatch to `host` in embedded mode, and serving-app creation SHALL NOT reconfigure the port. Without `root_app`, dispatch SHALL use the internal serving app per REQ-SFETCH-006.
+`create_prebuilt_asgi_app(..., root_app=host)` SHALL bind self-site dispatch to `host` without overwriting it, and calling `configure_server_context(app, root_app=host)` after `create_asgi_app()` SHALL bind self-site dispatch to `host` in embedded mode. Calling `configure_server_context(app)` without `root_app` SHALL use the internal serving app per REQ-SFETCH-006.
 
 #### Scenario: [Contract] root_app binding dispatches through the host
 
-- **WHEN** `configure_server_context(app, root_app=host)` is called with the serving app mounted into `host`
-- **THEN** self-site fetches during SSR SHALL dispatch through `host` via ASGI transport
-- **AND** serving-app creation SHALL NOT reconfigure the port
+- **WHEN** `create_prebuilt_asgi_app(..., root_app=host)` runs or `configure_server_context(app, root_app=host)` runs after `create_asgi_app()` with the app mounted into `host`
+- **THEN** self-site fetches during SSR SHALL dispatch through `host` via ASGI transport without double-configuration errors
 
 #### Scenario: [Contract] Default binding uses the internal serving app
 
 - **WHEN** `configure_server_context(app)` is called without `root_app`
-- **THEN** self-site fetches SHALL dispatch through the internal serving app
+- **THEN** self-site fetches SHALL dispatch to the internal serving ASGI app
 
 ### Requirement: ServerFetchPort SHALL forward SSR request Cookie and Authorization headers strictly to self-site URLs [REQ-SFETCH-010]
 

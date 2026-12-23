@@ -143,7 +143,7 @@ The result: components with transferred data skip the `LOADING` phase entirely o
 
 - **Boundary**: `contract`
 
-Serialization SHALL codec-encode async-result data, fetch bodies, and signal values before JSON encoding, and deserialization SHALL decode them after parsing, for every accepted payload version. Plain JSON-native values SHALL pass through with no type tags added; a value that cannot be encoded SHALL be dropped with a warning.
+Serialization SHALL codec-encode async-result data, fetch bodies, and signal values using `transfer-codec` rules, and deserialization SHALL decode them after parsing. Non-`None` plain JSON-native values SHALL pass through untagged; unencodable values—and in `v0.0.20` `None` `async_results` / `signals` values—SHALL be dropped with a warning.
 
 #### Scenario: [Contract] AsyncResult data with datetime is transferred correctly
 
@@ -161,7 +161,7 @@ Serialization SHALL codec-encode async-result data, fetch bodies, and signal val
 
 #### Scenario: [Contract] Non-serializable value failing the codec is dropped
 
-- **WHEN** an async result resolves to a value the codec cannot encode
+- **WHEN** an async result resolves to a value the codec cannot encode (or `None` in `v0.0.20` async_results/signals serialization)
 - **AND** the payload is serialized
 - **THEN** the entry SHALL be dropped from the payload
 - **AND** a warning SHALL be logged
@@ -177,7 +177,7 @@ Serialization SHALL codec-encode async-result data, fetch bodies, and signal val
 
 - **Boundary**: `contract`
 
-Server-side fetches of self-site URLs SHALL cache textual responses: GET responses by URL, and other methods by method, URL, and body. A repeated identical fetch SHALL return the cached response with no new network request. External-URL responses SHALL NOT be cached, and clearing the cache SHALL force the next fetch to use the network.
+Server-side self-site fetches SHALL cache responses keyed by resolved post-`base_url` path (and method/SHA-256 body hash for non-GET), also retaining binary responses per `Accept` header in the port cache while `REQ-HYDRATE-008` excludes binary entries from SSR transfer. External URLs SHALL NOT cache, and `clear_cache()` SHALL empty all caches.
 
 #### Scenario: [Contract] Self-site GET response is cached
 

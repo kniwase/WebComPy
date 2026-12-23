@@ -12,7 +12,7 @@ Hydration data transfer includes source `Signal`, `ReactiveList`, and `ReactiveD
 
 - **Boundary**: `contract`
 
-After the rendered tree completes on the server, collection SHALL place each transfer-registered `Signal`, `ReactiveList`, and `ReactiveDict` value in the hydration payload under that component instance's transfer id and signal key. Computed values SHALL NOT be collected. Encoding to the `__webcompy_`-tagged JSON form SHALL occur during payload serialization.
+After the rendered tree completes on the server, collection SHALL place each transfer-registered `Signal`, `ReactiveList`, and `ReactiveDict` value in the hydration payload under that component instance's transfer id and signal key. Computed values SHALL NOT be collected. Serialization uses `transfer-codec` rules; non-encodable values (and `None` in `v0.0.20`) are dropped with a warning.
 
 #### Scenario: [Contract] Collecting a Signal value created via use_state()
 
@@ -41,7 +41,7 @@ After the rendered tree completes on the server, collection SHALL place each tra
 
 #### Scenario: [Contract] Non-serializable Signal value is dropped with a warning
 
-- **WHEN** a Signal holds a value that transfer encoding cannot encode, such as a file handle, and payload serialization processes it
+- **WHEN** a Signal holds a value that serialization drops (such as a file handle or `None` in `v0.0.20`) and payload serialization processes it
 - **THEN** the Signal SHALL be excluded from the serialized payload
 - **AND** a warning SHALL be logged
 

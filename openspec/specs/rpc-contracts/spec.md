@@ -79,12 +79,12 @@ A `Subscription` contract SHALL validate a dataclass `params_type`, `replay_size
 
 - **Boundary**: `contract`
 
-`notify` SHALL send zero or more `RpcCall` values as id-less JSON-RPC notifications in one round-trip; empty input SHALL return `None` without I/O. Mixed transports, and streaming or subscription values, SHALL raise `RpcError`. A transport with a notify dispatch hook SHALL receive all calls in one delegation.
+`notify` SHALL send zero or more `RpcCall` values as id-less JSON-RPC notifications in one round-trip; empty input returns `None` without I/O. Mixed transports, streaming/subscription calls, and custom transports lacking `RpcHttpClient`/`RpcWsClient`/notify-hook support SHALL raise `RpcError`. A single `notify(c)` sends a 1-element array `[envelope]`.
 
 #### Scenario: [Contract] Single notify
 
-- **WHEN** `c = add(client, AddParams(1, 1))` and `await notify(c)` runs against a conforming transport
-- **THEN** one JSON-RPC notification SHALL be sent without `id`
+- **WHEN** `c = add(client, AddParams(1, 1))` and `await notify(c)` runs against `RpcHttpClient`, `RpcWsClient`, or a notify-hook transport
+- **THEN** a single-element JSON-RPC notification array without `id` SHALL be sent
 - **AND** no result SHALL be returned
 
 #### Scenario: [Contract] Multiple notify as one array
@@ -176,7 +176,7 @@ An `RpcCall` SHALL be the awaitable result of calling a `Procedure`, capturing n
 
 - **Boundary**: `contract`
 
-`batch` SHALL execute zero or more `RpcCall` values from one transport in a single round-trip and return results in input order, with typed overloads for up to six heterogeneous calls. Empty input SHALL return `()` without I/O. Mixed transports and streaming or subscription values SHALL raise `RpcError`; `return_exceptions=True` SHALL return `RpcError` entries in place of failed results.
+`batch` SHALL execute zero or more `RpcCall` values from `RpcHttpClient`, `RpcWsClient`, or a batch-hook transport in one round-trip (unsupported custom `RpcTransport` raises `RpcError`), returning results in order with overloads up to six heterogeneous calls. Empty input returns `()`; mixed transports or stream/subscription calls raise `RpcError`; `return_exceptions=True` embeds `RpcError`.
 
 #### Scenario: [Contract] Heterogeneous batch over HTTP
 
@@ -190,13 +190,18 @@ An `RpcCall` SHALL be the awaitable result of calling a `Procedure`, capturing n
 
 #### Scenario: [Contract] Batch over a hook-based transport
 
-- **WHEN** `batch` targets a transport exposing a batch dispatch hook
-- **THEN** `batch` SHALL delegate execution to that hook and return the typed tuple in input order
+- **WHEN** `await batch(c1, c2)` targets a transport exposing a batch dispatch hook
+- **THEN** `batch` SHALL delegate both calls to that hook in one operation and return results in input order
 
 #### Scenario: [Contract] return_exceptions surfaces per-call errors
 
 - **WHEN** one succeeding and one failing call are passed with `return_exceptions=True`
 - **THEN** the result SHALL be `(value, RpcError)` in input order without raising
+
+#### Scenario: [Contract] Empty batch is a no-op
+
+- **WHEN** `await batch()` with no calls is evaluated
+- **THEN** no I/O SHALL occur and `()` SHALL be returned
 
 #### Scenario: [Contract] Mixed transports are rejected
 
@@ -212,11 +217,6 @@ An `RpcCall` SHALL be the awaitable result of calling a `Procedure`, capturing n
 
 - **WHEN** a `Subscription` result is passed to `batch`
 - **THEN** `RpcError` SHALL be raised indicating subscription calls cannot be batched
-
-#### Scenario: [Contract] Empty batch is a no-op
-
-- **WHEN** `await batch()` with no calls is evaluated
-- **THEN** no I/O SHALL occur and `()` SHALL be returned
 
 ### Requirement: bind shall register contract implementations with signature validation [REQ-RPCCON-009]
 

@@ -11,7 +11,7 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 - **Traces**: `REQ-SIGXFER-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly with payload-value equality: collected entries equal the expected mapping for auto-key, explicit-key, list, and dict values; computed and non-encodable keys are absent, with a warning for the latter; no-composable components have no entry; duplicate instances keep distinct ids and values.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly with payload-value equality: collected entries equal the expected mapping for auto-key, explicit-key, list, and dict values; computed, non-encodable, and `None` (`v0.0.20`) keys are absent, with a warning for dropped entries; no-composable components have no entry; duplicate instances keep distinct ids and values.
 
 #### Scenario: Traced requirement 001 holds
 

@@ -107,7 +107,7 @@ Verification specification for JSON-RPC requirements: each requirement traces ex
 - **Traces**: `REQ-JRPC-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: flagged streams return the stated status, headers, and ordered events; binary negotiation uses the rpc-stream media type; mid-stream raises emit one error frame and no done.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: flagged streams return the stated status, headers, and ordered events; pre-iteration binary negotiation uses `application/vnd.webcompy.rpc-stream+bin` when `Accept` allows and element schema has binary types or request used WCPB; mid-stream raises emit one error frame and no done.
 
 #### Scenario: Traced requirement 009 holds
 
@@ -131,7 +131,7 @@ Verification specification for JSON-RPC requirements: each requirement traces ex
 - **Traces**: `REQ-JRPC-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: middleware SHALL observe the procedure name, pre-encoding typed params, mutable headers, and result type on `call`, `notify`, `batch`, and SSE streaming paths; an added `Authorization` header SHALL appear verbatim on the outgoing POST alongside `Content-Type: application/json`.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: middleware SHALL observe the procedure name, pre-encoding typed params, mutable headers, and result type on `call`, `notify`, `batch`, and both SSE and WCPB streaming paths; an added `Authorization` header SHALL appear verbatim on the outgoing POST alongside `Content-Type: application/json`.
 
 #### Scenario: Traced requirement 011 holds
 
@@ -155,7 +155,7 @@ Verification specification for JSON-RPC requirements: each requirement traces ex
 - **Traces**: `REQ-JRPC-013`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: core helpers dispatch single/batch/notify with server-absent imports and matching error codes; cancellation closes generators; server helpers import and serve.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: core internal dispatch/envelope helpers run single/batch/notify with `webcompy_server` absent and matching error codes; cancellation closes generators; `create_dispatcher_app` and `dispatch_payload` import from `webcompy_server.rpc` and serve.
 
 #### Scenario: Traced requirement 013 holds
 

@@ -252,7 +252,7 @@ A `"stream": true` member SHALL select streamed responses for `StreamingProcedur
 
 - **Boundary**: `contract`
 
-A flagged streaming request SHALL stream `item`/`done`/`error` events: `application/vnd.webcompy.rpc-stream+bin` length-prefixed WCPB chunks when `Accept` allows and binary buffers are present, else `text/event-stream`, both `200` with `Cache-Control: no-store`. Pre-stream errors SHALL answer JSON; disconnect SHALL close the generator.
+A flagged streaming request SHALL stream `item`/`done`/`error` events: `application/vnd.webcompy.rpc-stream+bin` length-prefixed WCPB chunks when `Accept` allows and either the element schema carries binary types or the request used WCPB, else `text/event-stream`, both `200` with `Cache-Control: no-store`. Pre-stream errors answer JSON; disconnect closes the generator.
 
 #### Scenario: [Contract] Successful stream emits items then done
 
@@ -305,7 +305,7 @@ A flagged streaming request SHALL stream `item`/`done`/`error` events: `applicat
 
 - **Boundary**: `api`
 
-The HTTP client paths (`call`, `notify`, `batch`, SSE streaming) SHALL invoke registered `RpcMiddleware` around dispatch. Middleware SHALL observe procedure name, typed params before encoding, mutable per-call headers, and result type; mutated values SHALL affect envelope encoding and request headers respectively.
+All HTTP client paths (`call`, `notify`, `batch`, and both SSE and WCPB binary streaming) SHALL invoke registered `RpcMiddleware` around dispatch. Middleware SHALL observe procedure name, typed params before encoding, mutable per-call headers, and result type; mutated values SHALL affect envelope encoding and request headers respectively.
 
 #### Scenario: [API] Auth header middleware
 
@@ -327,12 +327,12 @@ Per-call middleware headers SHALL merge onto transport headers at the HTTP bound
 
 - **Boundary**: `api`
 
-The core `webcompy.rpc` package SHALL provide transport-neutral envelope codecs and dispatch/stream-execution helpers importable without the server package or server framework. HTTP, WebSocket, and in-process callers SHALL share validation, `meta` allowlist decoding, error sanitization, and generator-close cleanup; existing server RPC entry points SHALL remain compatible.
+Core `webcompy.rpc` internal dispatch and envelope modules (not re-exported in `webcompy.rpc.__all__`) SHALL provide transport-neutral envelope codecs and dispatch/stream helpers independent of `webcompy_server`. HTTP, WebSocket, and in-process callers share validation, allowlist decoding, sanitization, and cleanup; `webcompy_server.rpc` retains public `create_dispatcher_app` and `dispatch_payload`.
 
 #### Scenario: [API] Dispatching JSON-RPC payloads without importing webcompy_server
 
-- **WHEN** a browser or in-process runtime imports core RPC dispatch helpers from `webcompy.rpc` and dispatches single, batch, or notification payloads against a `ProcedureRegistry`
-- **THEN** execution SHALL succeed without importing `webcompy_server` or the server framework
+- **WHEN** an internal or in-process runtime uses core `webcompy.rpc` dispatch helpers against a `ProcedureRegistry`
+- **THEN** execution SHALL succeed without importing `webcompy_server` or Starlette
 - **AND** envelope validation, strict parameter reconstruction, allowlist `meta` decoding, and `-32600`/`-32601`/`-32602`/`-32603` error mapping SHALL match server HTTP/WebSocket dispatch behavior
 
 #### Scenario: [API] Shared stream execution preserves error and generator cleanup semantics

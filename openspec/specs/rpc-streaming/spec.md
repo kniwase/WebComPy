@@ -108,7 +108,7 @@ Outside a live browser client (SSR/SSG), stream client APIs SHALL NOT dispatch i
 
 #### Scenario: [API] SSG produces an empty stream
 
-- **WHEN** a page using `rpc.stream(...)` is statically generated
+- **WHEN** a page using a `StreamingProcedure` contract call (`export_chunks(http_client, ...)`) is statically generated
 - **THEN** no HTTP request SHALL be issued
 - **AND** the returned stream SHALL be immediately empty with `state == CLOSED`
 - **AND** the hydration payload SHALL contain no entry for the stream

@@ -10,7 +10,7 @@ Defines the framework-internal Server-Sent Events framing codec: an incremental 
 
 - **Boundary**: `contract`
 
-The parser SHALL accept arbitrarily split `text/event-stream` chunks and yield events only at a terminating blank line. `event_type` SHALL default to `"message"` and `last_event_id` to `""`; consecutive `data:` lines SHALL join with `\n`; `event:`/`id:` SHALL set type/id, the id SHALL persist until overridden, `:` lines SHALL be ignored, and a trailing unterminated event SHALL NOT be yielded.
+The parser SHALL split chunks on `\n` (stripping `\r`), strip at most one leading space after `:`, ignore `:` comments and NUL-containing `id:` fields, join `data:` lines with `\n`, yield events only at blank lines when `data:` was seen, default `event_type` to `"message"`, persist `last_event_id`, and discard unterminated trailing events.
 
 #### Scenario: [Contract] Event split across chunks parses identically
 
@@ -24,8 +24,8 @@ The parser SHALL accept arbitrarily split `text/event-stream` chunks and yield e
 
 #### Scenario: [Contract] Named events and ids
 
-- **WHEN** `"event: status\nid: 7\ndata: ok\n\n"` is fed
-- **THEN** one event SHALL be yielded with `event_type == "status"`, `data == "ok"`, and `last_event_id == "7"`
+- **WHEN** `"event: status\nid: 7\ndata: ok\n\n"` is fed (and another field includes `id: bad\x00id`)
+- **THEN** the valid event SHALL yield `event_type == "status"`, `data == "ok"`, and `last_event_id == "7"`, while NUL-containing `id:` lines SHALL be ignored
 
 #### Scenario: [Contract] Id persists across events
 
@@ -34,8 +34,8 @@ The parser SHALL accept arbitrarily split `text/event-stream` chunks and yield e
 
 #### Scenario: [Contract] Comments are ignored
 
-- **WHEN** `": keepalive\ndata: x\n\n"` is fed
-- **THEN** exactly one event SHALL be yielded with `data == "x"`
+- **WHEN** `": keepalive\ndata: x\n\n"` is fed (or a blank line without prior `data:` is fed)
+- **THEN** comments and empty no-data frames SHALL emit no event, and `": keepalive\ndata: x\n\n"` SHALL yield one event with `data == "x"`
 
 #### Scenario: [Contract] Trailing incomplete event is discarded at end of input
 
@@ -51,9 +51,9 @@ The parser SHALL accept arbitrarily split `text/event-stream` chunks and yield e
 
 - **Boundary**: `contract`
 
-The formatter SHALL emit blank-line-terminated frames containing an `event:` line only for a non-`"message"` type, an `id:` line only for a non-empty id, and one `data:` line per line of the data value. Feeding an emitted frame to the parser SHALL yield the original event.
+The SSE frame formatter accepting `(event_type="message", data="", event_id=None)` SHALL emit blank-line-terminated frames containing an `event:` line only for non-`"message"` types, an `id:` line only for non-empty `event_id`, and one `data:` line per line of `data`. Feeding an emitted frame to the parser SHALL yield the original event.
 
 #### Scenario: [Contract] Formatter output round-trips through the parser
 
-- **WHEN** a frame is produced for `event_type="item"`, `data="a\nb"`, `id="3"` and fed to the parser
+- **WHEN** a frame is produced for `event_type="item"`, `data="a\nb"`, `event_id="3"` and fed to the parser
 - **THEN** one event SHALL be yielded with `event_type == "item"`, `data == "a\nb"`, and `last_event_id == "3"`

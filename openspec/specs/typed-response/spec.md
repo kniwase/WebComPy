@@ -12,7 +12,7 @@ The metadata format keeps the response body pristine (progressive enhancement): 
 
 - **Boundary**: `api`
 
-`encode_with_meta(value)` SHALL return `(json_data, meta)`: pristine JSON and a JSON Pointer path-to-tag map. It SHALL accept dataclasses, `model_dump()` values, and plain structures, tagging `bytes`, `bytearray`, `set`, `frozenset`, `tuple`, `decimal`, `datetime`, `date`, `time`, `uuid`, and `path`. JSON-native and `Enum` values SHALL add no tag, with no web framework import.
+`encode_with_meta(value)` SHALL return `(json_data, meta)`: pristine JSON and a JSON Pointer path-to-tag map. It SHALL accept dataclasses, `model_dump()` values, and plain structures, tagging `bytes`, `bytearray`, `memoryview` (tagged `"bytes"`), `set`, `frozenset`, `tuple`, `decimal`, `datetime`, `date`, `time`, `uuid`, and `path`. JSON-native and `Enum` values SHALL add no tag, with no web framework import.
 
 #### Scenario: [API] Dataclass with non-JSON-native fields
 
@@ -73,13 +73,13 @@ In body mode, meta SHALL appear under `__webcompy_transfer_meta__`, even when em
 
 - **Boundary**: `api`
 
-`TypedJSONResponse` SHALL apply `encode_with_meta`, default to header mode, and omit the meta header when meta is empty. Importing the contrib module without Starlette SHALL raise `ImportError`; importing the server package SHALL NOT require Starlette.
+`TypedJSONResponse` SHALL apply `encode_with_meta`, default to header mode, and omit the meta header when meta is empty. Importing `webcompy_server.contrib` without Starlette SHALL raise `ImportError` (`webcompy_server` eagerly imports ASGI routing which depends on Starlette); `encode_with_meta` in `webcompy.hydration` SHALL require no web framework.
 
 #### Scenario: [API] Returning a typed response
 
 - **WHEN** an endpoint returns `TypedJSONResponse(record)`
 - **THEN** the response SHALL carry meta in header mode by default
-- **AND** importing the server package without Starlette SHALL NOT fail, while importing the contrib module without Starlette SHALL raise `ImportError`
+- **AND** `encode_with_meta` SHALL import without Starlette, while importing `webcompy_server` or `webcompy_server.contrib` without Starlette SHALL raise `ImportError`
 
 ### Requirement: Metadata decoding uses a closed set of type tags [REQ-TRESP-005]
 
