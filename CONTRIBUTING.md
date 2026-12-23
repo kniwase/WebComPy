@@ -267,7 +267,7 @@ and use distinct invocation paths:
     duplicate parameter values within a single mark are rejected by both the
     driver and the in-page runner (ambiguous payload dispatch)
   - Top-level imports in browser test modules must be CPython-importable;
-    `import js` / `from pyscript import ...` belong inside function bodies
+    `import js` belongs inside function bodies
     and `Fake*` symbol imports from `webcompy_testing` are forbidden at top
     level (`webcompy_testing.browser_runner` is allowed as the tier API)
     (enforced by `scripts/check-browser-imports.py`)

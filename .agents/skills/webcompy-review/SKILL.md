@@ -70,8 +70,8 @@ Bugs in baseline code that the PR did not modify SHALL be 🔵 Note with a recom
 Watch for these WebComPy-specific issues that generic reviewers miss. The authoritative requirements live in the owning specs — the headings below map each invariant to its spec file(s). Read the corresponding spec (Step 4) as the checklist; headings are navigation aids, not the requirements themselves.
 
 - **Dual Environment** — `architecture-invariants/spec.md`
-- **No New Globals** — `architecture-invariants/spec.md`, `di-injection/spec.md`
-- **RenderContext Isolation** — `render-context/spec.md`, `render-context-invariants/spec.md`
+- **No New Globals** — `architecture-invariants/spec.md`, `di-injection/spec.md`, `di-injection-testing/spec.md`
+- **RenderContext Isolation** — `render-context/spec.md`, `render-context-testing/spec.md`, `render-context-invariants/spec.md`
 - **Reactive Contracts** — `reactive/spec.md`, `reactive-testing/spec.md`, `reactive-invariants/spec.md`, `effect/spec.md`, `effect-testing/spec.md`
 - **Element Signal Ownership** — `elements/spec.md`, `elements-testing/spec.md`, `reactive/spec.md`, `reactive-testing/spec.md`
 - **Event Handler Leaks** — `elements/spec.md`, `elements-testing/spec.md`
@@ -80,17 +80,17 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **FetchPort Streaming Contract** — `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`
 - **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `fetch-middleware-testing/spec.md`, `rpc-middleware/spec.md`, `rpc-middleware-testing/spec.md`
 - **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`, `typed-realtime-testing/spec.md`
-- **Error Handling** — `error-handling/spec.md`
-- **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-invariants/spec.md`, `async-rendering-testing/spec.md`
+- **Error Handling** — `error-handling/spec.md`, `error-handling-testing/spec.md`
+- **Lifecycle Ordering** — `components/spec.md`, `components-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `async-rendering-invariants/spec.md`
 - **Async Rendering Pipeline** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Async Signal Callback Execution** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **No Bare Asyncio Scheduling** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`, `async-scheduler-invariants/spec.md`
 - **Async Dynamic Element Refresh** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Hydration Guard** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`
-- **Node Cache Strict is-None Check** — `async-rendering/spec.md`, `async-rendering-testing/spec.md`
+- **Node Cache Strict is-None Check** — `async-rendering-invariants/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Browser Test Tier Importability** — `browser-test-harness/spec.md`
-- **DI Scope Rules** — `di-injection/spec.md`, `render-context-invariants/spec.md`
-- **Hydration** — `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`
+- **DI Scope Rules** — `di-injection/spec.md`, `di-injection-testing/spec.md`, `render-context-invariants/spec.md`
+- **Hydration** — `hydration-data-transfer/spec.md`, `hydration-data-transfer-testing/spec.md`, `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Hydration Adopt & Render** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`, `teleport/spec.md`, `teleport-testing/spec.md`
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
@@ -104,8 +104,8 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Signal Value Transfer** — `signal-value-transfer/spec.md`, `signal-value-transfer-testing/spec.md`
 - **Payload Compression** — `payload-compression/spec.md`, `payload-compression-testing/spec.md`
 - **ResourcePort** — `resource-port/spec.md`, `resource-port-testing/spec.md`
-- **RouterView** — `router/spec.md`
-- **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-hooks-testing/spec.md`, `router-testing/spec.md`
+- **RouterView Depth and Level Reuse** — `router/spec.md`, `router-testing/spec.md`
+- **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-testing/spec.md`, `router-hooks/spec.md`, `router-hooks-testing/spec.md`
 - **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`, `teleport-testing/spec.md`
 - **Custom Element Components** — `custom-element-components/spec.md`, `custom-element-components-testing/spec.md`, `components/spec.md`, `components-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
@@ -115,9 +115,9 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-disclosure-testing/spec.md`, `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
 - **Transition Sequence Contract** — `transition/spec.md`, `transition-testing/spec.md`
 - **FragmentElement** — `elements/spec.md`, `elements-testing/spec.md`
-- **Scoped CSS** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`
-- **Scoped CSS Incremental** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`
-- **Head VDOM** — `head-vdom/spec.md`, `head-vdom-testing/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`, `plugin-script/spec.md`
+- **Composable Usage** — `composables/spec.md`, `composables-testing/spec.md`
+- **Scoped CSS** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`, `css-architecture-invariants/spec.md`
+- **Head VDOM** — `head-vdom/spec.md`, `head-vdom-testing/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`, `plugin-script/spec.md`, `plugin-script-testing/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`, `loading-screen-testing/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `loading-screen/spec.md`, `loading-screen-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `release-process-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`, `pwa-testing/spec.md`
@@ -137,19 +137,20 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
 - **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
 - **PyExec Harness Confinement** — `inspect-cli/spec.md`, `inspect-cli-testing/spec.md`
+- **Test Execution Paths & Protected-Test Governance** — `test-execution-paths-invariants/spec.md`
 - **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
-- **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `browser-api-testing/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
-- **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `web-workers-testing/spec.md`, `transfer-codec/spec.md`, `transfer-codec-testing/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`, `rpc-contracts/spec.md`, `rpc-contracts-testing/spec.md`, `testing-module/spec.md`, `cli/spec.md`, `cli-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `pwa/spec.md`, `pwa-testing/spec.md`
-- **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `cli-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `pwa/spec.md`, `pwa-testing/spec.md`, `app-config/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
-- **External Worker Package Isolation & Static AST Validation** — `app-config/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `cli/spec.md`, `cli-testing/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
-- **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `prebuild-testing/spec.md`, `app-config/spec.md`
+- **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `browser-api-testing/spec.md`, `render-context/spec.md`, `render-context-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
+- **Web Workers Transport, Transferable Framing & Pooled Executor** — `web-workers/spec.md`, `web-workers-testing/spec.md`, `transfer-codec/spec.md`, `transfer-codec-testing/spec.md`, `di-injection/spec.md`, `di-injection-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`, `rpc-contracts/spec.md`, `rpc-contracts-testing/spec.md`, `testing-module/spec.md`, `testing-module-testing/spec.md`, `cli/spec.md`, `cli-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `pwa/spec.md`, `pwa-testing/spec.md`
+- **Prebuild O(1) Cold-Start & Asset Offload** — `prebuild/spec.md`, `prebuild-testing/spec.md`, `app-config/spec.md`, `app-config-testing/spec.md`
 - **Lazy Top-Level Imports & On-Demand Browser Proxy/Ports** — `architecture-invariants/spec.md`, `browser-api/spec.md`, `browser-api-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **Zero-Micropip Archive, Worker Isolation & Preload Contracts** — `wheel-builder/spec.md`, `wheel-builder-testing/spec.md`, `cli/spec.md`, `cli-testing/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `demo-iframe-isolation/spec.md`
-- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `json-rpc-testing/spec.md`, `rpc-middleware/spec.md`, `rpc-middleware-testing/spec.md`, `plugin-system/spec.md`, `di-injection/spec.md`, `server-fetch-asgi/spec.md`, `server-fetch-asgi-testing/spec.md`, `app-config/spec.md`
+- **Per-Worker Dependency Isolation & Precache Gating** — `cli/spec.md`, `cli-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `pwa/spec.md`, `pwa-testing/spec.md`, `app-config/spec.md`, `app-config-testing/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
+- **External Worker Package Isolation & Static AST Validation** — `app-config/spec.md`, `app-config-testing/spec.md`, `dependency-resolver/spec.md`, `dependency-resolver-testing/spec.md`, `lockfile/spec.md`, `lockfile-testing/spec.md`, `cli/spec.md`, `cli-testing/spec.md`, `web-workers/spec.md`, `web-workers-testing/spec.md`
+- **Server RPC DI/Plugin Confinement & Self-Site SSR Forwarding** — `json-rpc/spec.md`, `json-rpc-testing/spec.md`, `rpc-middleware/spec.md`, `rpc-middleware-testing/spec.md`, `plugin-system/spec.md`, `plugin-system-testing/spec.md`, `di-injection/spec.md`, `di-injection-testing/spec.md`, `server-fetch-asgi/spec.md`, `server-fetch-asgi-testing/spec.md`, `app-config/spec.md`, `app-config-testing/spec.md`
 - **Subscription Partition Fail-Closed Isolation** — `rpc-contracts/spec.md`, `rpc-contracts-testing/spec.md`, `rpc-websocket/spec.md`, `rpc-websocket-testing/spec.md`, `json-rpc/spec.md`, `json-rpc-testing/spec.md`, `rpc-middleware/spec.md`, `rpc-middleware-testing/spec.md`
-- **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `cli-testing/spec.md`, `wheel-builder/spec.md`, `wheel-builder-testing/spec.md`, `app-config/spec.md`
+- **CLI Secret File Fail-Closed Guard** — `cli/spec.md`, `cli-testing/spec.md`, `wheel-builder/spec.md`, `wheel-builder-testing/spec.md`, `app-config/spec.md`, `app-config-testing/spec.md`
 - **Release Intent Gate** — `release-process-invariants/spec.md`
 - **File I/O & Blob URL Lifecycle** — `file-io/spec.md`, `file-io-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
 - **IndexedDB Binary Storage & Coalesced Persistence** — `indexed-db-storage/spec.md`, `indexed-db-storage-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`

@@ -3,7 +3,7 @@ name: webcompy-browser-development
 description: Develop WebComPy browser-side runtime code (components, elements, reactive signals, router, ports). Use when modifying packages/webcompy browser runtime internals.
 ---
 
-You are working on browser-side WebComPy runtime code that runs via PyScript/Emscripten.
+You are working on browser-side WebComPy runtime code that runs via Direct Pyodide (Emscripten).
 
 ## Core Responsibilities
 
@@ -16,13 +16,13 @@ You are working on browser-side WebComPy runtime code that runs via PyScript/Ems
 
 ## Key Constraints
 
-- No standard library modules are available at runtime in the browser
+- Browser code executes in Pyodide (CPython standard library is available; server-only third-party packages are excluded)
 - Browser APIs are accessed through the `js` module
 - Use `platform.system() == "Emscripten"` to detect browser environment
 
 ## Runtime Context Detection
 
-`packages/webcompy/src/webcompy/` and `packages/webcompy/src/webcompy/_browser/` are browser-accessible. Code entering the browser checks `platform.system() == "Emscripten"`. Imports of `js` indicate browser code paths; `uvicorn`/`starlette`/`aiofiles` imports indicate server-only code (must not appear in browser modules).
+`packages/webcompy/src/webcompy/` and `packages/webcompy/src/webcompy/ports/_browser/` are browser-accessible. Code entering the browser checks `platform.system() == "Emscripten"`. Imports of `js` indicate browser code paths; `uvicorn`/`starlette`/`aiofiles` imports indicate server-only code (must not appear in browser modules).
 
 ## OpenSpec References
 

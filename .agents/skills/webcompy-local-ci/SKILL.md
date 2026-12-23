@@ -33,16 +33,19 @@ Execute these commands in order. Stop on the first failure unless instructed oth
 
 5. **Static Site Generation (optional)**
    ```bash
-   uv run python -m webcompy generate --app docs_app.bootstrap:app
+   uv run python -m webcompy generate --config docs_app.webcompy_config
    ```
-   - Only if docs_app or webcompy/cli/ files were changed
+   - Only if docs_app or webcompy_cli/ files were changed
 
-6. **OpenSpec Validation (optional)**
+6. **OpenSpec & Protected-Test Validation (optional)**
    ```bash
-   npx @fission-ai/openspec@latest validate --specs
-   npx @fission-ai/openspec@latest validate --changes
+   npx --no-install openspec validate --specs --strict
+   npx --no-install openspec validate --changes --strict
+   python3 scripts/audit_specs.py --strict --check-legacy
+   python3 scripts/check_protected_tests.py
+   python3 scripts/check_protected_tests.py --trace
    ```
-   - Only if openspec/ files were changed and @fission-ai/openspec is installed
+   - Only if `openspec/` or protected test files were changed and `@fission-ai/openspec` is installed
 
 7. **Doc Spec Reference Check**
    ```bash

@@ -11,51 +11,74 @@ the per-area reference.
 
 - **Dual Environment** — `architecture-invariants/spec.md`
 - **No New Globals** — `architecture-invariants/spec.md`, `di-injection/spec.md`
-- **RenderContext Isolation** — `render-context/spec.md`
-- **Reactive Contracts** — `reactive/spec.md`, `effect/spec.md`
+- **RenderContext Isolation** — `render-context/spec.md`, `render-context-invariants/spec.md`
+- **Reactive Contracts** — `reactive/spec.md`, `reactive-invariants/spec.md`, `effect/spec.md`
 - **Element Signal Ownership** — `elements/spec.md`, `reactive/spec.md`
 - **Event Handler Leaks** — `elements/spec.md`
+- **Readonly Signal & Event Source Lifecycle** — `readonly-signal/spec.md`
+- **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `websocket-composable/spec.md`, `sse-parser/spec.md`
+- **FetchPort Streaming Contract** — `port-abstraction/spec.md`
+- **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
+- **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
 - **Error Handling** — `error-handling/spec.md`
-- **Lifecycle Ordering** — `components/spec.md`, `async-rendering/spec.md`
+- **Lifecycle Ordering** — `components/spec.md`, `async-rendering/spec.md`, `async-rendering-invariants/spec.md`
 - **Async Rendering Pipeline** — `async-rendering/spec.md`
-- **DI Scope Rules** — `di-injection/spec.md`
+- **Async Signal Callback Execution** — `async-rendering/spec.md`
+- **No Bare Asyncio Scheduling** — `async-scheduler/spec.md`, `async-scheduler-invariants/spec.md`
+- **Async Dynamic Element Refresh** — `async-rendering/spec.md`
+- **Hydration Guard** — `async-rendering/spec.md`, `hydration-data-transfer/spec.md`
+- **Node Cache Strict is-None Check** — `async-rendering-invariants/spec.md`, `async-rendering/spec.md`
+- **Browser Test Tier Importability** — `browser-test-harness/spec.md`
+- **DI Scope Rules** — `di-injection/spec.md`, `render-context-invariants/spec.md`
 - **Hydration** — `hydration-data-transfer/spec.md`, `elements/spec.md`, `async-rendering/spec.md`
-- **Hydration Adopt & Render** — `elements/spec.md`, `async-rendering/spec.md`
+- **Hydration Adopt & Render** — `elements/spec.md`, `async-rendering/spec.md`, `teleport/spec.md`
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `async-rendering/spec.md`
-- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md`, `virtual-dom/spec.md`, `code-block/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`
+- **Hydration Text-Node Normalization** — `elements/spec.md`
+- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md`, `virtual-dom/spec.md`, `code-block/spec.md`
+- **Transfer Codec** — `transfer-codec/spec.md`
 - **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-api-client/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`
 - **RPC Contract Binding** — `rpc-contracts/spec.md`, `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`
 - **RPC WebSocket Rejoin & Cursor Integrity** — `rpc-websocket/spec.md`, `json-rpc/spec.md`
+- **Signal Value Transfer** — `signal-value-transfer/spec.md`
+- **Payload Compression** — `payload-compression/spec.md`
+- **ResourcePort** — `resource-port/spec.md`
 - **RouterView Depth and Level Reuse** — `router/spec.md`
-- **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`
+- **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`
 - **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`
-- **Custom Element Components** — `custom-element-components/spec.md`, `components/spec.md`
+- **Custom Element Components** — `custom-element-components/spec.md`, `components/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
 - **Overlay Instance Identity & Toggle Ownership** — `ui-overlay/spec.md`
 - **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`
 - **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`
 - **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-primitives/spec.md`
 - **Transition Sequence Contract** — `transition/spec.md`
+- **FragmentElement** — `elements/spec.md`
 - **Composable Usage** — `composables/spec.md`
-- **Realtime Connection Lifecycle** — `sse-composable/spec.md`, `websocket-composable/spec.md`, `sse-parser/spec.md`
-- **FetchPort Streaming Contract** — `port-abstraction/spec.md`
-- **Fetch/RPC Middleware Ordering and Delegation** — `fetch-middleware/spec.md`, `rpc-middleware/spec.md`
-- **Realtime Type Allowlist Decoding** — `typed-realtime/spec.md`
-- **Scoped CSS** — `reactive-scoped-style/spec.md`
+- **Scoped CSS** — `reactive-scoped-style/spec.md`, `css-architecture-invariants/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
-- **Node Cache Strict is-None Check** — `async-rendering/spec.md`
-- **Browser Test Tier Importability** — `browser-test-harness/spec.md`
-- **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
-- **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
-- **PyExec Harness Confinement** — `inspect-cli/spec.md`
-- **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **PWA Worker Generation, Precache & Scope** — `pwa/spec.md`
 - **I18n Cookie-Only Locale Parity** — `i18n/spec.md`
 - **Theme & Design Token Contrast Parity** — `theme-system/spec.md`, `design-tokens/spec.md`, `demo-iframe-isolation/spec.md`, `app-styles/spec.md`
+- **Testing Module** — `testing-module/spec.md`
+- **Inspect CLI Independence** — `inspect-cli/spec.md`
+- **Template Engine** — `template-engine/spec.md`
+- **CSS Text Templates** — `template-engine/spec.md`
+- **Markdown Port & Default Parser** — `template-engine/spec.md`, `markdown-conformance/spec.md`
+- **GFM Conformance Harness** — `markdown-conformance/spec.md`
+- **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `markdown-document/spec.md`
+- **MarkdownForElement** — `template-engine/spec.md`
+- **Template Binder Control Flow** — `template-engine/spec.md`
+- **Template Binder Component Tag Resolution** — `template-engine/spec.md`
+- **Forms** — `forms/spec.md`
+- **Dual-Run Eligibility Classification** — `browser-dualrun/spec.md`
+- **Probe Authority, Non-COI Worker Messaging & Hard Gate** — `browser-probes/spec.md`
+- **PyExec Harness Confinement** — `inspect-cli/spec.md`
+- **Test Execution Paths & Protected-Test Governance** — `test-execution-paths-invariants/spec.md`
+- **Docstring Coverage & OpenSpec Reference Ban** — `api-docstrings-invariants/spec.md`
 - **LLM Documentation Freshness** — `docs-llms-txt/spec.md`
 - **Docs Cross-Links, Demo Isolation & Content-Based E2E Selectors** — `docs-site-documents/spec.md`, `demo-iframe-isolation/spec.md`, `docs-e2e/spec.md`
 - **Emscripten, Browser Main, Worker, and Server Runtime Separation** — `browser-api/spec.md`, `render-context/spec.md`, `prebuild/spec.md`, `async-rendering/spec.md`
@@ -229,7 +252,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `router` | Client-side routing, hash/history modes, path params, dual dictionary-table and decorator/imperative registration (`@page`, `add_page`, `add_lazy_page`, `include_router`, `@not_found`), `SubRouter` modular grouping, lazy compilation, RouterLink active state, hover/focus chain & resource preloading |
 | `router-hooks` | Navigation lifecycle callbacks and verb-named registration methods (`add_before_change_hook`, `add_after_change_hook`, `add_route_error_hook`) |
 | `router-hooks-testing` | Verification specification tracing every requirement in `router-hooks` to deterministic pass criteria |
-| `router-testing` | Verification specification tracing `router` and `router-hooks` decorator/`SubRouter`/lazy-compilation requirements to concrete boundary classes and pass criteria |
+| `router-testing` | Verification specification tracing `router` requirements (incl. decorator/`SubRouter`/lazy-compilation) to concrete boundary classes and pass criteria |
 | `scroll-restoration` | Window scroll management across navigations (`BrowserScrollManager`): scroll-to-top on push, position restore on Back/Forward, `scrollRestoration="manual"`, config opt-out, post-render scheduling with bounded height-clamped retry |
 | `scroll-restoration-testing` | Verification specification tracing every requirement in `scroll-restoration` to deterministic pass criteria |
 | `app` | Application bootstrapping, hydration, head management |
@@ -238,7 +261,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `app-lifecycle-testing` | Verification specification tracing every requirement in `app-lifecycle` to deterministic tier-1 pass criteria |
 | `app-config` | AppConfig, ServerConfig, GenerateConfig dataclasses |
 | `app-config-testing` | Verification specification tracing every requirement in `app-config` to deterministic tier-1 pass criteria |
-| `project-config` | Two-file project configuration (`webcompy_config.py` and app module) |
+| `project-config` | Single-file project configuration (`webcompy_config.py` with `WebComPyBuildConfig` and app module) |
 | `project-config-testing` | Verification specification tracing every requirement in `project-config` to deterministic tier-1 pass criteria |
 | `cli` | Dev server (with external worker reload watching), SSG, project scaffolding, zero-`micropip` `.zip` `files` boot for zero-dep apps, `WorkerBuildConfig` / `WebComPyBuildConfig.workers` per-worker dependency and external package `.zip` isolation, static AST entrypoint validation, deterministic user Web Worker bootstrap generation/serving (`/_webcompy-worker/`, with built-in `"__webcompy_executor__"` handled directly by `worker-entry.js` `role="executor"`), `#wc-manifest` v2 emission, union local WASM resolution, prod/SSG static and UI CSS cache busting (`?v=<hash>`), aggregate resource version metadata and immutable versioned resource headers, and immutable archive (`.whl`/`.zip`)/WASM cache headers |
 | `cli-testing` | Verification specification tracing every requirement in `cli` to deterministic pass criteria |
@@ -247,7 +270,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `render-context` | Request-scoped rendering state isolation (`RenderContext`, `BrowserRenderContext`, `ServerRenderContext`), per-context live-client state binding, disposal, and ContextVar signal graph fallbacks |
 | `render-context-testing` | Verification specification tracing every requirement in `render-context` to deterministic tier-1 pass criteria |
 | `render-context-invariants` | Permanent ContextVar unwind, module-level fallback save/restore, and per-context isolation invariants |
-| `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser`, including `StoragePort`, `DOMPort.query_bounding_client_rect`, `TransitionPort.resolve_computed_style`, `HostPort.trigger_download`, static-subtree bulk element creation hooks, worker peer-brokering hooks (`PeerChannelRequest`, `bridge_peer`), and worker-global network ports (`BrowserFetchPort` with single-pass `arrayBuffer()` & `ByteFetchStream`/`stream_bytes`; `BrowserWebSocketPort` with binary `bytes`/`Uint8Array` & `on_binary`; `BrowserEventSourcePort`) |
+| `port-abstraction` | Typed, injectable port ABCs replacing monolithic `browser`, including `StoragePort`, `DOMPort.query_bounding_client_rect`, `TransitionPort` (`resolve_computed_style`), `MediaQueryPort`, `DownloadPort.trigger_download`, static-subtree bulk element creation hooks, worker peer-brokering hooks (`PeerChannelRequest`, `bridge_peer`), and worker-global network ports (`BrowserFetchPort` with single-pass `arrayBuffer()` & `ByteFetchStream`/`stream_bytes`; `BrowserWebSocketPort` with binary `bytes`/`Uint8Array` & `on_binary`; `BrowserEventSourcePort`) |
 | `port-abstraction-testing` | Verification specification tracing every requirement in `port-abstraction` to deterministic pass criteria |
 | `port-provisioning` | Subclass-polymorphic `_register_ports()` provisioning across `BrowserRenderContext` and `ServerRenderContext` with lazy `DIScope` callable factories for optional ports |
 | `port-provisioning-testing` | Verification specification tracing every requirement in `port-provisioning` to deterministic pass criteria |
@@ -296,7 +319,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `plugin-script-testing` | Verification specification tracing every requirement in `plugin-script` to deterministic tier-1 pass criteria |
 | `reactive-dropdown` | Demonstration of reactive dropdown menus |
 | `reactive-dropdown-testing` | Verification specification tracing every requirement in `reactive-dropdown` to deterministic pass criteria |
-| `demo-iframe-isolation` | Isolated iframe PyScript contexts for demos (supporting `.zip` framework inheritance via `config.files`, isolated Pyodide `PyWorker` demos with only built-in `"__webcompy_executor__"` on the docs shell including Matplotlib-in-Worker, and the static-hostable Local SQLite & Parallel Analytics demo with `webcompy_data.zip` + `_wc_executor.py`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
+| `demo-iframe-isolation` | Isolated iframe Direct Pyodide contexts for demos (supporting `.zip` framework inheritance via `config.files`, isolated Pyodide Web Worker demos with only built-in `"__webcompy_executor__"` on the docs shell including Matplotlib-in-Worker, and the static-hostable Local SQLite & Parallel Analytics demo with `webcompy_data.zip` + `_wc_executor.py`), parent theme sync, design-token contrast parity, component-scoped style boundaries, and responsive auto-sizing |
 | `inspect-cli` | CLI tool for browser inspection of WebComPy apps |
 | `inspect-cli-testing` | Verification specification tracing every requirement in `inspect-cli` to deterministic pass criteria |
 | `json-rpc` | JSON-RPC 2.0 dispatcher, shared `WCPB` v1 binary sidecar codec (`_binary_codec`), content-negotiated HTTP binary/JSON transport (`application/vnd.webcompy.rpc-frame+bin`), transport-neutral core envelope/dispatch/stream-runner helpers (`webcompy.rpc._envelope`, `_dispatch`), procedure registry, metadata extension, allowlist type decoding, typed browser client |
