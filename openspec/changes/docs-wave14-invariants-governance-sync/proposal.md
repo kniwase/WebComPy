@@ -11,7 +11,7 @@ A holistic audit of all 11 `*-invariants/spec.md` specs and universal governance
 2. `test-execution-paths-invariants` contains an internal contradiction (`INV-TESTPATH-001` says bare `pytest` discovers "only unit test files" while `INV-TESTPATH-008` says all non-browser layers are collected), and completely omits the permanent Waves 10–13 test-governance invariants (`pytest-asyncio` strict mode migrated from `REQ-ASYNCR-017`, public-only acceptance + `@pytest.mark.spec`, Hypothesis/mutation config, and `scripts/check_protected_tests.py` + CI guard gates).
 3. `INV-PKGTOP-004` incorrectly claims missing Playwright errors direct users to an `inspect` extra (`_inspect.py` suggests `uv sync --group dev` / `pip install playwright`), `INV-PKGTOP-006` omits `webcompy-data` and `webcompy-data-server` boundaries, and `INV-PKGTOP-001` omits `requires-python = ">=3.12"`.
 4. `INV-ASCHED-002` omits `_aio_run_browser` and `_aio_run_server` in `aio/_aio.py`, and `INV-ASCHED-003` omits `_warm_one` in `worker/_pool.py`.
-5. `INV-RELEASE-006` Scope omits `docs_app/app.py` and `docs_app/layout/document.py`, and `INV-CSSARCH-007` omits `single_file=True` inline `<style data-webcompy-index-css>` placement.
+5. `INV-RELEASE-006` Scope omits `docs_app/app.py` and `docs_app/layout/__init__.py`, and `INV-CSSARCH-007` omits `single_file=True` inline `<style data-webcompy-index-css>` placement.
 6. `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` have drifted apart (66 vs. 88 invariant headings, missing `-invariants` refs, stale `Current Specs` descriptions), and `CONTRIBUTING.md`, `CONTRIBUTING.ja.md`, and `.agents/skills/*` still contain obsolete `PyScript`, missing-stdlib, `_browser/`, two-file config, and `--app` references.
 
 ## What Changes

@@ -40,9 +40,18 @@ The CLI package SHALL depend on the core package, the server package, the ASGI f
 ### Requirement: Each package has distinct public API boundaries [INV-PKGTOP-006]
 
 - **Boundary**: `contract`
-- **Scope**: `packages/*/src/*/__init__.py`
+- **Scope**: `packages/*/src/*/__init__.py`, `packages/webcompy-data/src/webcompy_data/testing.py`, `packages/webcompy-data-server/src/webcompy_data_server/testing.py`
 
-The core SHALL export only browser-runtime and shared abstractions. The server SHALL export server port implementations and HTML generation. The CLI SHALL export ASGI factories, server runners, static generation, config discovery, inspect, and lockfile utilities. The testing package SHALL export the test renderer, fake ports, scope helpers, and ASGI test utilities. The data client SHALL export pure-Python query/mutation contracts, caches, reactive data hooks, SQLite worker sync, and data-client test doubles. The data-server package SHALL export server connection config, secret utilities, connector adapters, cache stores, the server plugin, and server test doubles.
+Each of the six workspace packages SHALL confine its public exports to its layer boundary.
+
+| Package | Public boundary |
+|---|---|
+| `webcompy` | Browser runtime and shared abstractions |
+| `webcompy-server` | Server ports and HTML generation |
+| `webcompy-cli` | ASGI factories, runners, SSG, config, inspect, lockfile |
+| `webcompy-testing` | Test renderer, fake ports, scope helpers, ASGI test helpers |
+| `webcompy-data` | Query/mutation contracts, caches, hooks, SQLite sync, data fakes |
+| `webcompy-data-server` | Connection config, secrets, connectors, server cache, plugin, fakes |
 
 #### Scenario: [Contract] Core does not expose server-only symbols
 

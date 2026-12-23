@@ -52,8 +52,8 @@ uv run playwright install chromium
 ### Quick Commands
 
 ```bash
-uv run python -m webcompy start --dev --app docs_app.bootstrap:app     # Dev server
-uv run python -m webcompy generate --app docs_app.bootstrap:app         # Static site
+uv run python -m webcompy start --dev --config docs_app.webcompy_config     # Dev server
+uv run python -m webcompy generate --config docs_app.webcompy_config         # Static site
 uv run ruff check .                                                   # Lint
 uv run ruff format .                                                   # Format
 uv run pyright                                                         # Type check

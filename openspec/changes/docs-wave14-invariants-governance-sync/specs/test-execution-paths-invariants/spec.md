@@ -42,7 +42,7 @@ Async Python tests SHALL use `pytest-asyncio` in strict mode: async test functio
 - **Boundary**: `contract`
 - **Scope**: `tests/acceptance/`, `tests/invariants/`, `runtime/tests/`, `pyproject.toml` (`markers = ["spec:..."]`, `[tool.pyright] include/exclude`)
 
-Acceptance and invariant Python test layers and TypeScript runtime tests SHALL act as protected contract suites: Python acceptance tests SHALL import only public framework APIs, SHALL avoid `.assert_called*`, `sleep(`, skips, xfails, and `# type: ignore`, SHALL carry registered `@pytest.mark.spec` markers, and SHALL remain inside pyright type-checking scope alongside invariants. TypeScript runtime tests SHALL carry `[TEST-TSRT-*]` tags and forbid `.skip`, `.todo`, `.only`, `@ts-ignore`, and `@ts-expect-error`.
+Protected Python (`tests/acceptance/`, `tests/invariants/`) and TypeScript (`runtime/tests/`) suites SHALL forbid skips, xfails, `.todo`, `.only`, `# type: ignore`, `@ts-ignore`, and `@ts-expect-error`. Acceptance tests SHALL use only public APIs, avoid `.assert_called*` and `sleep(`, carry `@pytest.mark.spec`, and pass pyright alongside invariants; TypeScript tests SHALL carry `[TEST-TSRT-*]` tags.
 
 #### Scenario: [Contract] Protected test layers pass type checking and marker resolution
 
@@ -66,7 +66,7 @@ Invariant verification SHALL include Hypothesis property and oracle suites in th
 - **Boundary**: `contract`
 - **Scope**: `scripts/check_protected_tests.py`, `.github/workflows/ci.yml` (`detect-scope`, `openspec`, `review`)
 
-CI SHALL execute `scripts/check_protected_tests.py` unconditionally on pull requests to block anti-tampering violations in protected layers, `--trace` to block orphan, malformed, or missing protected-layer spec markers while reporting uncovered spec IDs by tier, and `--guard` to block pull-request edits to protected layers lacking either a co-modified `openspec/specs/` file or the `approved-protected-test-edit` label. Scope detection SHALL expose protected-test and testing-spec change outputs, and the AI review job SHALL compute diffs locally via `git diff` first with `gh pr diff` fallback.
+CI SHALL run `scripts/check_protected_tests.py` unconditionally on pull requests, `--trace` when protected-test or testing-spec files change (or non-PR) to fail orphan/untagged protected markers while reporting uncovered IDs, and `--guard` when protected tests change to require a co-modified `openspec/specs/` file or `approved-protected-test-edit` label. AI review diffs SHALL prefer local `git diff`.
 
 #### Scenario: [Contract] Unapproved protected-layer edit fails the CI guard
 
