@@ -183,9 +183,9 @@ Property/oracle suites SHALL live in the acceptance layer. Mutation testing SHAL
 ### Requirement: Protected-test anti-tampering, traceability, and diff-guard CI gates [INV-TESTPATH-013]
 
 - **Boundary**: `contract`
-- **Scope**: `scripts/check_protected_tests.py`, `tests/.trace-baseline.json`, `scripts/mutation_floors.json`, `pyproject.toml`, `runtime/stryker.config.mjs`, `.github/workflows/ci.yml`
+- **Scope**: `scripts/check_protected_tests.py`, guarded baseline/floor/mutation configs, `.github/workflows/ci.yml`
 
-CI SHALL run `scripts/check_protected_tests.py` always, `--trace` against the non-increasing baseline, and `--guard` on protected or guarded-config edits. The guard SHALL require matching co-modified specs or the `approved-protected-test-edit` label, also for untagged/deleted files, added baseline IDs, weakened mutation floors or target scopes/counts, and narrowed mutation runner configs.
+CI SHALL run anti-tamper always, `--trace` against the non-increasing baseline, and `--guard` on protected or guarded-config edits. The guard SHALL require matching specs or `approved-protected-test-edit`, including for untagged/deleted files, added baseline IDs, and weakened floors or mutation scopes.
 
 #### Scenario: [Contract] Unapproved protected-layer edit fails the CI guard
 
