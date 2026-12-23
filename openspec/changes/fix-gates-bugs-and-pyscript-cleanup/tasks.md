@@ -7,7 +7,7 @@
 
 ## 2. Core Runtime Bug Fixes
 
-- [ ] 2.1 Narrow `repeat()` and `RepeatElement.__init__` `@overload` signatures and docstrings in `packages/webcompy/src/webcompy/elements/generators.py` and `packages/webcompy/src/webcompy/elements/types/_repeat.py` to the 3 runtime-matched forms, and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_repeat.py tests/unit/test_dict_mutation.py tests/unit/test_keyed_repeat.py --tb=short` pass.
+- [x] 2.1 Narrow `repeat()` and `RepeatElement.__init__` `@overload` signatures and docstrings in `packages/webcompy/src/webcompy/elements/generators.py` and `packages/webcompy/src/webcompy/elements/types/_repeat.py` to the 3 runtime-matched forms, and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_repeat.py tests/unit/test_dict_mutation.py tests/unit/test_keyed_repeat.py --tb=short` pass.
 - [ ] 2.2 Introduce `_ENCODE_FAILED` sentinel in `packages/webcompy/src/webcompy/hydration/_payload.py` so `None` values survive in `fetches`, `async_results`, and `signals`, add unit and acceptance round-trip tests in `tests/unit/test_hydration_payload_private.py` and `tests/acceptance/contracts/test_signal_value_transfer.py`, and verify those suites pass.
 - [ ] 2.3 Replace the raw truthiness parent guard in `packages/webcompy/src/webcompy/elements/types/_dynamic.py` (`_reposition_node`) with `_is_null_dom_node(parent)`, add falsy live/null parent tests in `tests/unit/test_switch_patch.py`, and verify `uv run python -m pytest tests/unit/test_switch_patch.py --tb=short` passes.
 
