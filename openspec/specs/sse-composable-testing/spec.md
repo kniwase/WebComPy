@@ -10,7 +10,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; duplicate event preservation and SSEvent equality, state notification sequence, dual import identity, ConnectionState member set
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: two identical emitted events are collected as two equal `SSEvent` values in order, `state` notifications equal `[ConnectionState.OPEN]`, the two import paths resolve to the identical object, and `ConnectionState` members equal the four stated values.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; default message event selection, named event type filtering
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with no `events` argument only the emitted `message` event is collected as `SSEvent(event="message", data="hello", last_event_id="7")`, and with `events=("status",)` only the emitted `status` event is collected.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; same-URL GET multiplexing, different URL isolation, GET reopen with event union, non-GET body and header equivalence, last-detach connection close
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: fake port open counts equal `1` for two same-URL GET subscribers, `2` for different URLs, `2` for a GET reopen with the union, `2` for different non-GET bodies, `1` for identical non-GET requests, `2` for different header values, and `1` for header names differing only in case; open connections become empty only after the last detach.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; unbounded queue preserves all events in order, max_queue drops oldest, capped subscriber isolation from uncapped
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: an unbounded subscriber collects all 100 buffered events in order, a `max_queue=2` subscriber given three events collects only the second and third, and a capped subscriber beside an uncapped subscriber retains only its newest events while the uncapped subscriber retains all events.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; closed subscriber finishes iteration, shared connection survives single detach, repeat close idempotent, final detach closes connection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after subscriber A closes, A raises `StopAsyncIteration` on the next read, B collects the next emitted event, exactly one underlying connection stays open, a second A `close()` raises nothing, and after B closes zero connections stay open.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; standalone fake port warns and opens separate connections, missing port and scope returns closed empty handle
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with a fake port and no app DI scope, two calls record two `UserWarning` values and two separate port opens and both collect the emitted event; with no resolvable port and no scope, one `UserWarning` is recorded, the collected list equals `[]`, `state` equals `CLOSED`, and recorded opens equal `[]`.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-007`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; main-context relative URL passthrough, worker-context URL location resolution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in a real browser main context on a page served at `/app/`, the recorded native `EventSource` constructor argument equals `"/events"`; in a worker context, the recorded argument equals the URL resolved against the worker location.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; SSR no-op port returns closed empty handle with warning, SSR payload omits realtime entry, non-noop fake port outside browser opens connection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with a no-op server port during static generation, recorded opens equal `[]`, warnings equal one `UserWarning`, collected values equal `[]`, `state` equals `CLOSED`, and the generated payload contains no realtime entry; with a non-noop fake port outside the browser, one connection opens through the fake and events are collected.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; component destroy chains user hook and detaches, abandoned handle garbage collection detaches
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: destroying the component runs the pre-existing user hook exactly once and closes the sole underlying connection, and garbage-collecting an abandoned handle after a `break` exit closes the sole underlying connection with no further opens.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; events bare string and element TypeError, empty events ValueError, max_queue non-positive ValueError, max_queue bool and string TypeError, validation precedes opens and warnings
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: bare-string `events`, a non-string element, and an empty element raise `TypeError`; `events=()` and `max_queue` values `0` and `-1` raise `ValueError`; `max_queue` values `True` and `"5"` raise `TypeError`; recorded opens and warnings both equal `[]` after every invalid call.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; POST fetch transport request recording and event delivery, GET native EventSource path, GET body and empty method validation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a fake fetch port records exactly `[("/query", "POST", {"Content-Type": "application/json"}, '{"q":"x"}')]` and delivers the emitted `result` event as an `SSEvent`; the default GET call records one EventSource open and zero fetch opens; GET with `body` raises `ValueError` and an empty `method` raises `TypeError` with recorded opens equal `[]`.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; stream end reconnect state sequence, scheduler retry increment with Last-Event-ID, 500 handshake retry loop, close stops retries while reconnecting
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after an id `"7"` stream ends, states equal `[CONNECTING, OPEN, RECONNECTING]`, one fake-scheduler step raises request count from `1` to `2` with `Last-Event-ID` equal to `"7"` and state `OPEN`; a `500` handshake adds one request per step until close, then zero per step with state `CLOSED`.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; shared fetch connection per-subscriber event filtering, no reopen on new subscriber event type, SSR non-GET empty handle warning
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: two subscribers with `events=("a",)` and `events=("b",)` on one fake fetch connection record exactly one fetch open, subscriber A collects only the `a` event, subscriber B collects only the `b` event, and a non-GET call during SSR records one `UserWarning`, collected values `[]`, `state` equal to `CLOSED`, and zero fetch opens.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `sse-composable`: each requirement traces exactly
 
 - **Traces**: `REQ-SSE-014`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; non-GET URL unchanged without base_url prefix, single fake fetch open record for POST
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a fake fetch port records exactly one open with URL equal to `"/query"` for a POST call made on a page served at `/app/`, with no `base_url` prefix in the recorded URL.
 
 #### Scenario: Traced requirement 014 holds

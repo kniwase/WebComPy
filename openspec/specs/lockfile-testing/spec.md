@@ -10,7 +10,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; CDN available entry key set, local-only entry key omission
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: saved JSON for `httpx` equals keys `version`, `source`, `in_pyodide_cdn: true`, `pyodide_file_name`, and `pyodide_sha256` with no extra keys, and for `flask` equals `version`, `source`, and `in_pyodide_cdn: false` with no `pyodide_file_name` or `pyodide_sha256` key.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; saved lock reload mapping equality, matching resolution zero fetch reuse
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a lock file saved in a temporary repository directory reloads with identical `wasm_packages` and `pure_python_packages` mappings, and resolution with unchanged dependencies and `pyodide_version` returns that lock file without invoking the Pyodide lock fetch.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; app package lock path derivation, single file creation boundary
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: for app package directory `<tmp>/myapp`, the lock file path equals `<tmp>/myapp/webcompy-lock.json`, and saving there creates exactly that file.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; CDN true name inclusion, CDN false exclusion, missing lock empty list
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the CDN-name query on a fixture with `httpx` true and `flask` false returns the list `["httpx"]`, and on a missing lock file returns `[]`.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; serve_all_deps true local-only result, serve_all_deps false local-only result, CDN WASM exclusion, missing lock empty list
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: for both `serve_all_deps=True` and `False`, the bundled result contains only the local-only entry name with its local directory, excludes CDN-available and WASM names, and a missing lock file returns `[]`.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; matching and mismatched pin report lines, extra and unpinned entry reporting, both-source separate sections, sync_group browser scoped comparison, lock file byte preservation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: lines contain `(matches)` for equal pins, a mismatch line with `lock=2.1.5`, `requirements.txt=3.0.2`, and `pip install markupsafe==2.1.5`, a `not in lock file` line, a `not pinned` line for `requests>=2.31`, separate source sections when both files exist, and with `sync_group="browser"` only `[project.optional-dependencies.browser]` is compared.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; uv argv selection, pip fallback argv selection, installer exit code propagation, missing lock stderr and exit
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with a fake `uv` executable the invoked argv equals `uv pip install -r <path>`, without `uv` it equals `<interpreter> -m pip install -r <path>`, a fake installer exit code of `7` propagates as exit code `7`, and a missing lock file prints `Lock file not found` to stderr and exits `1`.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; pyproject upward root discovery, rootless error fragments, explicit relative path resolution without upward walk
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: discovery from `<tmp>/project/my_app` returns `<tmp>/project` when only `<tmp>/project/pyproject.toml` exists, raises an error containing `requirements_path` and `webcompy_config.py` when no `pyproject.toml` exists at or above, and an explicit relative `requirements_path` resolves against the app package directory with no upward walk result.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; first export recorded lockfile sync config line, second export recorded path reuse
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after a first `--export` with discovery, `webcompy_config.py` in the fixture contains the line `lockfile_sync_config = LockfileSyncConfig(requirements_path='<relative path>')`, and a second export uses that recorded path while the fixture discovery marker stays unchanged.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; default cdn serving field, local serving field, known hash entry key set, unknown hash sha256 omission
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: saved JSON contains `"wasm_serving": "cdn"` by default and `"local"` when configured, a WASM entry with a known hash equals keys `version`, `file_name`, `source`, and `sha256`, and a WASM entry with no known hash omits the `sha256` key.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; default cdn runtime serving and runtime_assets omission, local runtime serving and runtime_assets presence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: saved JSON contains `"runtime_serving": "cdn"` with no `runtime_assets` key by default, and `"runtime_serving": "local"` with a `runtime_assets` object when configured local.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; local generation five key URL shape and null hash, hash update computed values and stale key removal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: local generation for `pyodide_version` `314.0.3` yields exactly the 5 keys `pyodide.mjs`, `pyodide.asm.wasm`, `pyodide.asm.mjs`, `python_stdlib.zip`, `pyodide-lock.json` with templated `url` and `"sha256": null`; after update each `sha256` equals its computed hash and stale keys are absent.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; standalone true fields and runtime_assets presence, standalone unset false field
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: saved JSON with `standalone=True` contains `"standalone": true`, `"wasm_serving": "local"`, `"runtime_serving": "local"`, and a `runtime_assets` object with no `standalone_assets` key, and with standalone unset contains `"standalone": false`.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-014`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; standalone false regeneration cdn cdn omission, standalone true regeneration local local and five URLs, mode-only switch saved JSON invariance
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: regeneration with `standalone=False` yields `false`, `"cdn"`, `"cdn"`, and no `runtime_assets` key; with `True` yields `true`, `"local"`, `"local"`, and 5 asset URLs; a mode-only switch on a matching lock file leaves saved JSON unchanged.
 
 #### Scenario: Traced requirement 014 holds
@@ -178,7 +178,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-015`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; worker-only local-only missing error text, worker-only CDN missing warning text and zero errors
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a worker-only local-only package absent locally produces one error naming the package and `pip install <package>==<version>`, and a worker-only CDN-available package absent locally produces zero errors and one warning containing the worker name and `SSR workers are no-ops`.
 
 #### Scenario: Traced requirement 015 holds
@@ -190,7 +190,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-016`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; zero dependency worker key omission, third-party worker entries, worker sync pyproject lines with framework main app and self omitted
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: zero-dependency external workers produce no `workers` key, third-party workers produce `workers.<name>` entries, and sync lines reference the worker `pyproject.toml` with no lines for `webcompy`, the main app package, or the worker itself.
 
 #### Scenario: Traced requirement 016 holds
@@ -202,7 +202,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-017`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; v3 key set and pyscript_version omission, version 1 absent regeneration, version 2 error fragment
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated JSON has `"version": 3`, the fixture `pyodide_version`, `wasm_packages`, and `pure_python_packages` keys, and no `pyscript_version` key; a `version: 1` file loads as absent and regenerates to `"version": 3`; a `version: 2` file raises an error containing `Unsupported lockfile schema version 2` and `Regenerate it by running 'webcompy lock'`.
 
 #### Scenario: Traced requirement 017 holds
@@ -214,7 +214,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-018`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; three package pinned lines, explicit path override, missing pyproject error fragments, missing lock exit 1
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: exporting a fixture with `numpy`, `httpx`, and `flask` writes lines `numpy==<version>`, `httpx==<version>`, and `flask==<version>` to the discovered `requirements.txt`, an explicit `requirements_path` overrides discovery, a missing `pyproject.toml` error contains `requirements_path` and `webcompy_config.py`, and a missing lock file exits `1`.
 
 #### Scenario: Traced requirement 018 holds
@@ -226,7 +226,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-019`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; no worker dependencies workers omission, per-worker package maps with empty top-level maps, export union single pin
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: saved JSON omits `workers` when no worker has dependencies, records `numpy` under `workers["chart"]["wasm_packages"]` and `my-pure-helper` under `workers["chart"]["pure_python_packages"]` with empty top-level maps for the chart fixture, and export writes each union package exactly once.
 
 #### Scenario: Traced requirement 019 holds
@@ -238,7 +238,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-020`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; full match empty issue list, missing and stale issue strings, local-only missing mismatch unknown-version errors, CDN warning only, WASM-only zero issues with regeneration outcomes
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: validation returns `[]` only on full main, worker, and `pyodide_version` match, with `missing` or `Stale` issue strings per mismatch; each local-only missing, mismatched, or unknown-version error contains the package name and lock version; CDN packages produce warnings only; WASM-only fixtures produce zero errors and zero warnings.
 
 #### Scenario: Traced requirement 020 holds
@@ -250,7 +250,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-021`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; wasm map membership and entry key set, pure-python CDN package exclusion from wasm map
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: saved JSON `wasm_packages` keys equal exactly `{"numpy"}` with keys `version`, `file_name`, and `source` (plus `sha256` only when known), and `httpx` appears in `pure_python_packages` and not in `wasm_packages`.
 
 #### Scenario: Traced requirement 021 holds

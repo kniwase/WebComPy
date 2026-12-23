@@ -10,7 +10,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; auto prerendered content resolution, auto non-prerendered overlay resolution, explicit overlay override, mode chrome match
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated pages carry mode values matching the resolved mode for auto with pre-rendered content (`content`), auto without pre-rendered content (`overlay`), and explicit `overlay` on a pre-rendered page, with spinner or bar chrome matching the resolved mode.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-002`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; slow boot reveal-step visible chrome, fast boot pre-reveal no painted chrome, dormant styling pre-reveal absence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in the real browser harness, framework chrome and dormant styling have not been painted before the reveal step when boot completes first, and the active mode chrome becomes visible at the reveal step when boot is held in progress past it.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; stage ceiling progression, monotonic increase below current ceiling, below-full width before completion, stages disabled frame trickle without jumps
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in a fake DOM driven by staged animation-frame and stage events, `--wc-progress` equals the completed stage ceiling fraction at each stage transition, increases monotonically without exceeding the current ceiling, stays below full width before completion, and with `stages` false advances by frame steps without stage jumps.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-004`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; block click interception with scroll retained, passthrough native navigation, inert mount attribute, post-completion interception state removal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in the real browser harness, a click under default `block` does not navigate and the page remains scrollable, a click under `passthrough` navigates natively, `inert` is present on the mount during boot under `inert`, and all interception state is absent after completion.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-005`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; muted opacity and saturation beyond reveal, wake to final even fade-first completion, fast boot no dormant flash, dormant false full vibrancy, custom selector treatment
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in the real browser harness, computed mount opacity and saturation are below final values past the reveal step, return to final values on completion even when the fade step ends first, never drop on fast boot or with `dormant` `False`, and do so at a custom selector.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-006`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; fading state before removal ordering, removal after fade step, aria-busy present during boot and absent after completion
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in the real browser harness, the fading state is observed on the loading element before its removal, removal follows the fade step, and the mount `aria-busy` attribute is present during boot and absent after the completion sequence.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; light-dark theme token references, custom property overrides, dark theme selector scoping in overlay only, prefers-color-scheme fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated loading CSS references `light-dark()` theme tokens and `--wc-*` overrides, scopes the dark backdrop rule to `html[data-theme='dark']` in `overlay` mode only, and retains a `prefers-color-scheme` fallback path.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; status role and stage label live region, sub-status initial aria-hidden, reduced motion zero spin trickle frames and no transitions, reveal step and stage text retained
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated markup gives the element `role="status"` with stage label inside and sub-status `aria-hidden`; reduced-motion CSS and fake-DOM checks show zero spin or trickle frame requests, no fade or dormant transitions, the reveal step retained, and stage text still settable.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; preset structure output, string and file template resolution, zero or two contract ids failure, authored attribute preservation, status bar timeout reload hook behavior
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated pages contain each preset structure, string and file templates (file relative to the app package), generation fails naming `webcompy-loading` for zero or two such IDs, authored attributes are preserved, and status/bar/timeout/reload hooks act in fake-DOM steps.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; default stage message order, error substatus aria-hidden removal and timeout unhide, reload click single invocation, completion observer and listener disconnect
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in a fake DOM with fake timers, default stage messages set in order, error writes sub-status text and removes only its `aria-hidden` while unhiding a timeout containing reload, a reload click calls page reload once, and `data-wc-complete` disconnects the observer and listener.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; default stage label mapping, configured message label override, packages-only sub-status acceptance, unknown key configuration error, stages false markup and label omission
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: fake-DOM stage steps set status text to default labels and to configured `messages` labels per stage, sub-status text is accepted only during `packages`, an unknown `messages` key raises a configuration error, and with `stages` false generation omits status markup and stage steps change no label or ceiling.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `loading-screen`: each requirement traces exactly
 
 - **Traces**: `REQ-LOADING-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; one interval silence timeout reveal, intervening stage event reset including runtime_ready stages false, completion prevents reveal, zero timeout disabled
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in a fake DOM with fake scheduler steps, one watchdog interval without a stage event reveals `[data-wc-timeout]`, intervening stage events (including `runtime_ready` with `stages` false) keep it hidden until a further full interval, completion prevents revelation, and `timeout_seconds` `0` disables it.
 
 #### Scenario: Traced requirement 012 holds

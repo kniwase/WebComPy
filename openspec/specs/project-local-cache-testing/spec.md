@@ -10,7 +10,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 
 - **Traces**: `REQ-CACHE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; first creation gitignore and file set, second creation path content invariance
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: for app package `<tmp>/myapp`, creation yields `<tmp>/myapp/.webcompy_modules/.gitignore` with content `*` and no other file, and a second creation leaves both paths and contents unchanged.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 
 - **Traces**: `REQ-CACHE-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; hash-matching seeded wheel zero download reuse, missing seeded wheel single download write
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a seeded `<tmp>/myapp/.webcompy_modules/pyodide-packages/314.0.3/<file_name>` with matching SHA-256 gives download count `0` and that path, and with no seeded file gives download count `1` and the same path written.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 
 - **Traces**: `REQ-CACHE-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; empty cache five runtime downloads paths, fully seeded cache zero downloads
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: an empty `<tmp>/myapp/.webcompy_modules` gives download count `5` and the five files `pyodide.mjs`, `pyodide.asm.wasm`, `pyodide.asm.mjs`, `python_stdlib.zip`, `pyodide-lock.json` under `runtime-assets/314.0.3/pyodide/`, and a seeded set gives count `0`.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 
 - **Traces**: `REQ-CACHE-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; seeded runtime and wheel 200 byte bodies, unseeded filename 404 boundary
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with seeded cache bytes, `GET /_webcompy-assets/314.0.3/pyodide/pyodide.mjs` and `GET /_webcompy-assets/packages/<file_name>` return status `200` with bodies equal to the seeded bytes, and an unseeded filename returns status `404`.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 
 - **Traces**: `REQ-CACHE-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; seeded runtime and wheel dist byte copies, zero download count, only dist new top-level entry
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with seeded cache bytes and download count `0`, `<tmp>/dist/_webcompy-assets/314.0.3/pyodide/pyodide.mjs` and `<tmp>/dist/_webcompy-assets/packages/<file_name>` exist with bytes equal to the seeded bytes, and the only new top-level entry in `<tmp>` is `dist`.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 
 - **Traces**: `REQ-CACHE-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; seeded global cache unchanged with five local downloads, absent global directory stays absent with five local downloads
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with `HOME` set to `<tmp>/home` containing one seeded file under `.cache/webcompy/`, a local-serving run gives download count `5`, leaves that seeded file set unchanged, and writes the five runtime files under `<tmp>/myapp/.webcompy_modules/runtime-assets/314.0.3/pyodide/`; with no seeded directory it remains absent.
 
 #### Scenario: Traced requirement 006 holds

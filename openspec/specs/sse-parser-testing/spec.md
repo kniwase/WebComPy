@@ -10,7 +10,7 @@ Verification specification for `sse-parser`: each requirement traces exactly one
 
 - **Traces**: `REQ-SSEPARSE-001`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; split-chunk and CRLF framing, multiline data join, named event and id persistence, NUL id ignore and leading-space strip, comment no-data and trailing partial suppression
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: split-chunk, multiline, named, id-persistence, NUL-id ignore, leading-space strip, comment, no-data blank line, trailing-partial, and CRLF inputs yield `[("message", "hello", "")]`, `[("message", "a\nb", "")]`, `[("status", "ok", "7")]`, `last_event_id` `["7", "7"]`, one event with `data == "x"`, `[]`, and `[("message", "hi", "")]`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `sse-parser`: each requirement traces exactly one
 
 - **Traces**: `REQ-SSEPARSE-002`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; non-default event and id frame round-trip, default message frame omits event and id lines
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a frame for `event_type="item"`, `data="a\nb"`, `event_id="3"` parses to `[("item", "a\nb", "3")]`; a frame for default `event_type="message"` with `data="x"` and no `event_id` parses to `[("message", "x", "")]` and contains no `event:` or `id:` line.
 
 #### Scenario: Traced requirement 002 holds

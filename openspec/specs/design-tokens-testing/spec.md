@@ -10,7 +10,7 @@ Verification specification for `design-tokens`: each requirement traces exactly 
 
 - **Traces**: `REQ-TOKENS-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; root light token declaration, light theme CSS exact form, dark theme override declaration, system theme media-scoped override, absence of `data-theme`
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the stylesheet defines `--color-bg: #ffffff` on `:root`; light theme CSS equals `":root {\n  color-scheme: light;\n}"` with no token declarations; dark theme CSS carries `--color-bg: #0d1117 !important;`; system theme CSS carries that dark declaration only inside `@media (prefers-color-scheme: dark)`; no source contains `data-theme`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `design-tokens`: each requirement traces exactly 
 
 - **Traces**: `REQ-TOKENS-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; spacing and radius scale values, base font size, light and dark shadow values, stylesheet-runtime token name parity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: spacing runs `--space-1: 0.25rem` to `--space-8: 4rem`, `--font-size-base: 1rem`, and radius values are `4px`, `6px`, `8px`; light `--shadow-lg` equals `"0 8px 24px rgba(140, 149, 159, 0.2)"` and dark `--shadow-lg` equals `"0 8px 24px rgba(0, 0, 0, 0.6)"`; the 29 color, shadow, and syntax names match across stylesheet and runtime sets.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `design-tokens`: each requirement traces exactly 
 
 - **Traces**: `REQ-TOKENS-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; root `color-scheme` declaration, light and dark theme emission, media-scoped system theme emission, reset native-control declarations, card background and border exclusions for checkbox/radio/range/color/file inputs
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: stylesheet `:root` contains `color-scheme: light dark;`; themes emit light, dark, and media-scoped dark `color-scheme`; reset native-control rules match the scenario's exact declarations, card background/border excluding checkbox, radio, range, color, and file inputs.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `design-tokens`: each requirement traces exactly 
 
 - **Traces**: `REQ-TOKENS-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; standalone token stylesheet byte equality, hashed entry stylesheet link, hashed token import inside entry stylesheet, scheme-free asset href
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated output contains `/_webcompy-ui/tokens.css` byte-equal to the bundled stylesheet; HTML links `{base_url}_webcompy-ui/index.css?v={hash}` where `{hash}` is the first 8 hex chars of the SHA-256 of the emitted `index.css`; no token or index href contains an `http://` or `https://` scheme.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `design-tokens`: each requirement traces exactly 
 
 - **Traces**: `REQ-TOKENS-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; light theme six-pair contrast ratios, dark theme six-pair contrast ratios, WCAG 2.1 AA 4.5:1 minimum
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the six pair ratios named in the scenario are, light, `15.80:1`, `15.80:1`, `6.39:1`, `5.19:1`, `5.19:1`, `5.74:1` and, dark, `16.02:1`, `14.64:1`, `6.31:1`, `6.11:1`, `4.63:1`, `5.62:1`; every ratio SHALL be `>= 4.5:1`.
 
 #### Scenario: Traced requirement 005 holds

@@ -10,7 +10,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-001`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; different value single notification, equal value and distinct equal list suppression, `Computed` read subscription and recomputation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a different set fires each dependent once with the new value, an equal set (including a distinct equal list) fires zero times, and a read inside a `Computed` subscribes it so a later change recomputes it.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-002`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; lazy unread change deferral, single recomputation on read, unchanged result version and downstream stability, conditional branch dependency switching, constant computed construction-only execution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: unread changes execute the factory zero times, the next read executes it exactly once with the updated result, an unchanged result leaves version and downstream callbacks unchanged, conditional branches switch dependencies exactly, and a dependency-free computed returns its constant with one construction-time execution.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-003`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `use_computed` eager factory execution, top-level and signal-module import surface, annotation usability, non-callable `TypeError`
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_computed` returns a `Computed` with the factory executed once at construction, the name imports from `webcompy` and `webcompy.signal`, `computed` is absent from both modules, `Computed` imports from `webcompy.signal` for annotation, and a non-callable factory raises `TypeError`.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-004`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `Signal` direct construction warning absence, `Computed` direct construction warning absence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: constructing `Signal(0)` and `Computed(fn)` records zero warnings of any category.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-005`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; per-instance single method execution, distinct cached `Computed` per instance
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the method executes exactly once per instance across repeated accesses on that instance, each instance holding a distinct cached `Computed`.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-006`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; list append notification and contents, dict key set notification, dict set mutation record
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: appending to a `ReactiveList` and setting a key on a `ReactiveDict` each notify dependents once per mutation with exact resulting contents, and the dict mutation record equals a `set` operation with the exact key and value.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-007`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; fresh list `None` record, append pop insert tuple records, clear reverse sort `None` index and value
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a fresh list record is `None`, and append, pop, insert, clear, reverse, and sort each leave the exact `(op, index, value)` tuple specified for that operation, including `None` index and value for clear, reverse, and sort.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-008`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; current list value callback argument, mutation record non-delivery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the callback argument equals the current list value and is a list, never a mutation record.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-009`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; readonly view source tracking, write `AttributeError`, source value preservation after failed write
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: reads through the view equal the source value before and after a source change, a write through the view raises `AttributeError`, and the source value after the failed write equals its prior value.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-011`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; computed destroy subscription cleanup, component destroy callback silence, idempotent second destroy
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after destruction a computed executes zero further times and a destroyed component receives zero callbacks, and a second destruction raises nothing and changes no counts.
 
 #### Scenario: Traced requirement 011 holds
@@ -130,7 +130,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-012`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; before callback old value, after callback new value, equal set callback silence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the before callback sequence equals `[old_value]`, the after callback sequence equals `[new_value]`, and an equal set appends to neither sequence.
 
 #### Scenario: Traced requirement 012 holds
@@ -142,7 +142,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-014`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; diamond cleaned-then-remarked propagation, later root mutation propagation, single-producer computed parity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a downstream consumer of a diamond middle node receives the updated value on the mutation after the cleaned-then-remarked sweep and on every later root mutation, with the callback sequence equal to the exact list of updated values, and a single-producer computed propagates identically.
 
 #### Scenario: Traced requirement 014 holds
@@ -154,7 +154,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-015`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; nested diamond once-per-mutation callback, zero factory executions during sweep, mid-sweep-cleaned consumer dispatch, mid-sweep registration boundary
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a nested diamond callback fires exactly once per mutation with exact values, factory counts stay at zero during each sweep, a consumer of a mid-sweep-cleaned node fires exactly once, and a mid-sweep-registered consumer fires zero times for the in-flight mutation and once for the next.
 
 #### Scenario: Traced requirement 015 holds
@@ -166,7 +166,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-016`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; changed recompute per-consumer delivery, equal recompute notification suppression
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with two consumers and a changed recomputed value both sequences equal `[new_value]`, and with an equal recomputed value both sequences equal `[]`.
 
 #### Scenario: Traced requirement 016 holds
@@ -178,7 +178,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-017`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; after-update detached consumer suppression, before-update detached consumer suppression, destroying callback single delivery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a consumer destroyed by an earlier-dispatched callback fires zero times for that mutation in both after-update and before-update dispatch, while the destroying callback fires exactly once.
 
 #### Scenario: Traced requirement 017 holds
@@ -190,7 +190,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-018`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; stale `Computed` registration baseline, equal result suppression, differing result single delivery on return to prior value
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: registration on a stale `Computed` fires zero times, a later result equal to the registration-time value fires zero times, and a result differing from that baseline (including return to the pre-stale value) fires exactly once with the exact value.
 
 #### Scenario: Traced requirement 018 holds
@@ -202,7 +202,7 @@ Verification specification for the reactive signal graph: each requirement trace
 
 - **Traces**: `REQ-REACT-019`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; failing subscriber sibling isolation, setter exception suppression and error reporting, producer value consistency, later mutation recovery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with a raising first subscriber the remaining subscribers each receive `[new_value]` once, the setter returns normally, the producer value equals the new value, the error is reported exactly once, and a later mutation notifies non-failing consumers exactly once again.
 
 #### Scenario: Traced requirement 019 holds

@@ -10,7 +10,7 @@ Verification specification for `typed-realtime`: each requirement traces exactly
 
 - **Traces**: `REQ-TREAL-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; typed iteration reconstructs dataclass instances, typed send emits one framed JSON object, untyped handle yields raw text, non-dataclass message_type TypeError
 - **Pass-Criteria**: With a dataclass `message_type`, iteration SHALL yield instances of that type and `send` SHALL emit exactly one framed JSON object per message; without `message_type`, iteration SHALL yield raw text unchanged; a non-dataclass `message_type` SHALL raise `TypeError` at call time.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `typed-realtime`: each requirement traces exactly
 
 - **Traces**: `REQ-TREAL-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; body envelope with empty meta mapping, metadata fields accepted on receive, datetime UUID Decimal and Enum round-trip types
 - **Pass-Criteria**: Sent frames SHALL be single JSON objects holding payload fields plus `__webcompy_transfer_meta__` (an empty mapping with no metadata fields, accepted on receive); a message with `datetime`, `UUID`, `Decimal`, and Enum fields SHALL round-trip equal with each field restored to its declared type.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `typed-realtime`: each requirement traces exactly
 
 - **Traces**: `REQ-TREAL-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; malformed JSON frame skipped with last_error, schema mismatch and unknown tag skipped, non-mapping meta skipped, valid frame resets last_error, non-ValueError decoder error propagates
 - **Pass-Criteria**: Malformed JSON, schema-mismatch, unknown-tag, and non-mapping-meta frames SHALL each be skipped with `.last_error` set and a warning, SHALL yield nothing, and SHALL leave the subscription and connection usable; the next valid frame SHALL be yielded with `.last_error` reset to `None`; a decoder raising `RuntimeError` SHALL propagate to the consumer with `.last_error` remaining `None`.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `typed-realtime`: each requirement traces exactly
 
 - **Traces**: `REQ-TREAL-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; strict missing field skipped, strict extra field skipped, lenient extra field reconstructed, valid frame resets last_error
 - **Pass-Criteria**: In strict mode a frame with a missing declared field and a frame with an undeclared extra field SHALL each be skipped with `.last_error` set; the extra-field frame with `strict=False` SHALL be yielded as a `message_type` instance; a following valid frame SHALL reset `.last_error` to `None`.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `typed-realtime`: each requirement traces exactly
 
 - **Traces**: `REQ-TREAL-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; app-scoped custom type round-trip with meta tag, unregistered tag skipped without class resolution, registration without app DI scope warns and no-ops
 - **Pass-Criteria**: Within an app DI scope, a registered custom type SHALL round-trip as an instance of that type with its tag present in the frame meta member; the same tag without registration SHALL be skipped with `.last_error` set, with no class resolved from the wire tag; registration with no app DI scope SHALL emit `UserWarning` and SHALL be a no-op.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `typed-realtime`: each requirement traces exactly
 
 - **Traces**: `REQ-TREAL-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; non-live typed handle warning empty CLOSED, send refused when closed, SSG hydration payload excludes typed realtime state
 - **Pass-Criteria**: Outside a live browser client the typed handle SHALL emit a `UserWarning`, iterate empty, report `CLOSED` state, and refuse sends as closed; SSR/SSG output for a typed-handle page SHALL contain no typed message, decode error, or allowlist entry in the hydration payload.
 
 #### Scenario: Traced requirement 006 holds

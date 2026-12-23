@@ -10,7 +10,7 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 - **Traces**: `REQ-SIGXFER-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; auto-key and explicit-key signal entries, list and dict value entries, computed and non-encodable exclusion warnings, no-composable absence, duplicate-instance distinct ids
 - **Pass-Criteria**: The traced behavior SHALL hold exactly with payload-value equality: collected entries equal the expected mapping for auto-key, explicit-key, list, and dict values; computed, non-encodable, and `None` (`v0.0.20`) keys are absent, with a warning for dropped entries; no-composable components have no entry; duplicate instances keep distinct ids and values.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 - **Traces**: `REQ-SIGXFER-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; hydration-window factory skip, non-hydration factory execution, outside-setup warning, restored-value copy isolation without notifications, distinct same-line auto keys
 - **Pass-Criteria**: The traced behavior SHALL hold exactly with restored-value equality: factory count is `0` on a window-open match and `1` otherwise (no entry, server, closed window, outside setup with warning); restored values equal payload values; payloads stay unchanged after mutation; no update callbacks fire; same-line keys are distinct without absolute paths.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 - **Traces**: `REQ-SIGXFER-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; render-to-collection phase order, post-settlement signal value capture
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the recorded order of render completion, pending-work settlement, transfer collection, and render-context disposal equals the stated sequence, and collected Signal values equal the post-settlement values.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 - **Traces**: `REQ-SIGXFER-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; version 3 payload structure, version 1 backward-compatible empty signals, version 2 signals preservation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a produced payload parses with `__webcompy_transfer_version__` equal to `3` and a `signals` key whose decoded values equal the original Signal values; a version `1` payload deserializes with `signals` equal to `{}`; a version `2` payload deserializes with its signals entries preserved exactly.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 - **Traces**: `REQ-SIGXFER-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; creation-order same-name restoration, ordinal-free scoped-style attribute, bare-id fallback without render context
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: two same-name instances restore values `1` and `2` in creation order; the scoped-style attribute equals `webcompy-cid-<md5(name)>` with no ordinal suffix; a component built without a render context has transfer id equal to `webcompy-cid-<md5(name)>`.
 
 #### Scenario: Traced requirement 005 holds

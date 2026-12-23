@@ -10,7 +10,7 @@ Verification specification for `payload-compression`: each requirement traces ex
 
 - **Traces**: `REQ-COMPRESS-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; below and equal threshold uncompressed, above-threshold envelope and payload equality, disabled threshold None zero negative
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: at threshold `1024`, lengths `500`/`1024` produce no envelope key, length `1025` produces a `true` envelope whose decoded `data` JSON equals the uncompressed JSON exactly; `None`/`0`/`-1` produce no envelope at `1025`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `payload-compression`: each requirement traces ex
 
 - **Traces**: `REQ-COMPRESS-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; compressed round-trip field equality, absent and false flag uncompressed path, invalid compressed envelope returns None
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: compressed round-trip fields (version, fetches, async results, signals, resources) equal the originals; absent/`false` flag payloads equal their parsed JSON; missing, non-string, invalid base64/zlib, or non-object compressed data returns `None`.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `payload-compression`: each requirement traces ex
 
 - **Traces**: `REQ-COMPRESS-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; fresh CPython round-trip, stdlib-only decompression, no third-party brotli import
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in a fresh CPython process, serialization and deserialization round-trip succeed, `data` decompresses to the inner JSON using only stdlib `zlib`/`base64`/`json`, and no `brotli` module appears in `sys.modules` after the round-trip.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `payload-compression`: each requirement traces ex
 
 - **Traces**: `REQ-COMPRESS-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; matching envelope and inner version 3, inner version authoritative on envelope mismatch
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: envelope and inner `__webcompy_transfer_version__` both equal the serialized payload version (`3` for a default payload); with envelope version `999` and inner version `3`, deserialization returns version `3` exactly.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `payload-compression`: each requirement traces ex
 
 - **Traces**: `REQ-COMPRESS-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; default compression_threshold 1024, default config SSR envelope emission, None and zero config compression disabled
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `WebComPyAppConfig().compression_threshold` equals `1024`; the payload parsed from default-config SSR output over 1024 bytes contains the envelope, and payloads parsed from `compression_threshold=None` and `compression_threshold=0` SSR output contain no envelope.
 
 #### Scenario: Traced requirement 005 holds

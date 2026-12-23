@@ -10,7 +10,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-001`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; typed DI key import, injected async-results mapping identity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `HYDRATION_DATA_KEY` imports from `webcompy.di` and accepts the async-results mapping as its injected value, with the injected mapping equal to the provided mapping.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-002`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; present transfer id returns True, absent transfer id returns False, missing payload returns False without exception
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a payload containing the queried transfer id yields `True`, a payload without it yields `False`, and no payload yields `False` with no exception raised.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-003`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; default version 3 section exposure, version 3 section round-trip, version 2 resources default empty, version 1 signals and resources default empty
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a default payload reports version `3` with all five sections accessible; a serialized version 3 payload contains the version and `signals`/`resources` keys; deserialized version 3 sections equal the serialized sections; version 2 yields empty `resources`; version 1 yields empty `signals` and `resources`.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-004`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; HTML-escaped JSON round-trip, special-character escaping, unencodable entry omission with warning
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: serialized output HTML-unescapes to valid JSON equal to the expected sections, special characters in string values appear only in escaped form, and an unencodable async-result entry is absent from the output with a warning logged.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-005`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; valid versions 1 through 3 parsing, unsupported version 999 rejection, malformed and non-object JSON rejection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: valid version 1, 2, and 3 JSON return payloads with the stated section defaults; version `999`, malformed JSON, and a non-object document each return `None` with no exception propagating.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-006`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; datetime type-tag round-trip, dataclass reconstruction, unencodable value drop with warning, plain JSON-native passthrough without tags
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a `datetime` round-trips through the `datetime` type tag to an equal value, a dataclass instance round-trips to an equal instance, an unencodable value (and `None` async_results/signals in `v0.0.20`) is dropped with a warning, and a non-`None` plain JSON-native value round-trips with no type tags added.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-007`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; self-site GET cache hit and miss, non-GET body hash keying, binary Accept header keying, external URL non-caching, clear_cache invalidation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the first self-site GET issues one network request and an identical second GET issues zero additional requests returning an equal response (keyed by resolved path, SHA-256 body hash for non-GET, and `Accept` header for binary responses); two identical external fetches issue two network requests; after `clear_cache()` the next self-site GET issues a new network request.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-008`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; self-site textual entry inclusion, external and empty body exclusion, 204 and binary media type exclusion, JSON inclusion at binary-equal size
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: transfer data contains only self-site textual entries with status other than `204` and a non-empty body; external, empty, `204`, `application/vnd.webcompy.rpc-frame+bin`, and `application/vnd.webcompy.rpc-stream+bin` entries are absent, while an `application/json` entry of equal size is present.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-009`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; restored success state and data, zero async-function invocation, no loading-state observation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after restoration the state is success, the data equals the transferred value, the error is `None`, the original async function invocation count is `0`, and no loading state is ever observed.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-010`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; open-window matching success restoration, missing payload entry fallback, closed-window fallback despite matching component name
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in an open window with a matching `success` entry the result restores with zero async-function invocations; with no entry or a closed window the async function runs exactly once through the normal lifecycle, even when the payload names the same component.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-011`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; seeded transfer response equality with zero network, unseeded URL network fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a fetch for a seeded transferred URL returns a response equal in status, headers, and body with zero network requests, and a fetch for an unseeded URL issues exactly one network request returning the network response.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-012`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; prerendered data script placement and payload equality, non-prerendered script absence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: prerendered HTML contains the `__webcompy_data__` script at the end of the body immediately before the app-loader scripts, its content HTML-unescapes to JSON equal to the collected payload, and non-prerendered HTML contains no data script.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-013`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; valid payload seeding and script removal, missing payload provides no sections, initial-window signal restoration, render-failure payload closure, hydration-disabled and JavaScript-callback closure
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with a valid data script, the fetch cache is seeded, all three DI sections equal the payload sections during setup, and the script element is removed; with no script, no section is provided; signal restoration occurs only in the initial window, including on render failure, hydration-disabled, and JavaScript-callback cases.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-014`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; four-section collection, signal-less component omission, duplicate instance distinct transfer ids, base64 resource and successful async selection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: all four sections equal expectations, with fetches equal to port transfer data, resources equal to base64 of recorded bytes, async entries only for successful transferable results, and signals by attribute name; a signal-less component is absent from `signals` and duplicate instances keep distinct ids and values.
 
 #### Scenario: Traced requirement 014 holds
@@ -178,7 +178,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-015`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; above-threshold compressed envelope round-trip, unflagged direct JSON parity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a payload serialized above the threshold carries the `__webcompy_compressed__` envelope with its version, deserializes equal to the original payload in every section, and an unflagged payload deserializes identically to direct JSON parsing.
 
 #### Scenario: Traced requirement 015 holds
@@ -190,7 +190,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-016`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; resource DI key import, embedded resource base64 decode with zero HTTP fetch
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `RESOURCE_DATA_KEY` imports from `webcompy.di`, and a resource load for a mapped path returns the base64-decoded bytes with zero HTTP fetch requests issued.
 
 #### Scenario: Traced requirement 016 holds
@@ -202,7 +202,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-017`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; loaded resource base64 recording, failed load omission, repeated path single entry, cross-page resource isolation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a loaded resource appears in `resources` as base64 of its bytes, a failed load is absent, two loads of one path in one pass yield one entry, and page B resources contain `documents/b.md` without `documents/a.md` while page A contains only `documents/a.md`.
 
 #### Scenario: Traced requirement 017 holds
@@ -214,7 +214,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-018`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; all-text mode full allowlisted embedding, order-independent page resources, binary resource exclusion, navigation zero endpoint requests, oversize text embedding
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with `all-text` mode every generated page payload contains all allow-listed text resources regardless of generation order, a binary `assets/logo.png` entry is absent, a client-side navigation load issues zero resource-endpoint requests, and an oversize text resource is still embedded.
 
 #### Scenario: Traced requirement 018 holds
@@ -226,7 +226,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-019`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; threshold-triggered compression with resources, resources equality after decompression, absence of resource-specific envelope fields
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: when the unencoded payload exceeds `compression_threshold`, the serialized output decompresses to JSON whose `resources` section equals the original resources mapping, with no resource-specific envelope fields present.
 
 #### Scenario: Traced requirement 019 holds

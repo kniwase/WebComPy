@@ -10,7 +10,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `use_i18n` triple return, missing manager `LookupError`, non-manager `TypeError`, manager-owned locale state
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_i18n()` returns the locale signal, a callable `t`, and a controller bound to the provided manager; with no manager it raises `LookupError` naming `I18nManager`; with a non-manager value it raises `TypeError`; locale state is held by the provided manager instance.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; call-time locale resolution, template locale-signal tracking, `en` to `ja` automatic re-render
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `t` resolves against the current locale signal value at call time, template interpolations using `t` track the locale signal, and switching locale from `en` to `ja` re-renders `{{ t("nav.home") }}` as the Japanese message with no subscription call and no manual refresh.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; nested dot-path lookup, keyword placeholder interpolation, unmatched placeholder literal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: dot-path keys resolve through nested catalog dictionaries, `{param}` placeholders interpolate from `t` keyword arguments, and a placeholder with no matching argument renders literally.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; dictionary plural category selection, interpolated count values, pipe shorthand `one` and non-`one` parts, other-only locale fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: dictionary plurals select the CLDR category for `count` with `count` interpolated (`count=1` gives "1 item", `count=3` gives "3 items" in `en`), and a pipe-separated string selects its first part for category `one` and its second part otherwise, including at an other-only locale.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; unregistered locale `one`/`other` fallback warning, opt-in Babel adapter registration, Russian `few`/`many` boundary selection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a locale absent from the built-in table uses `one`/`other` rules and emits a warning; the Babel adapter registers full CLDR rules only when called, and after registration category selection follows full CLDR rules at Russian `few`/`many` boundary values.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; exact-to-language fallback, language-to-configured-fallback chain, missing key string return
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: resolution tries the exact locale, then its language part, then the configured fallback locale, and a key absent along the whole chain returns the key string itself.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 
 - **Traces**: `REQ-I18N-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser cookie read and write, SSR request cookie resolution, default fallback without cookie, `Accept-Language` exclusion, equal-specificity sorted candidate selection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the browser reads the locale cookie through the cookie port else the default and writes the cookie on switch, SSR resolves from the request Cookie header else the default, `Accept-Language` is ignored, normalization is identical on both sides, and equal-specificity language matches pick the first candidate in sorted order.
 
 #### Scenario: Traced requirement 007 holds

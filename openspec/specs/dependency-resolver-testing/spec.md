@@ -10,7 +10,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; wasm32 plain-wheel lock-absent pure kinds, native-extension error with zero classified entries, no-network classification
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: wasm32, plain-wheel, and lock-absent pure fixtures classify as stated kinds, and a native-file lock-absent package errors with zero classified entries, without network.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; wasm32 filename contradicts non-WASM package_type, non-wasm32 filename contradicts WASM package_type
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a lock entry whose `file_name` contains `wasm32` but whose `package_type` states a non-WASM value classifies as `WASM`, and a lock entry whose `file_name` lacks `wasm32` but whose `package_type` states a WASM value classifies as `CDN_PURE_PYTHON`.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; explicit CDN kind source lock metadata, transitive local kind source none metadata, exact field-name set
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: explicit, CDN, and transitive fixtures expose the stated source, kind, lock fields, and exact field-name set.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; lock depends recursive discovery kinds, local metadata fallback discovery, undiscoverable warning and zero errors
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `httpx` with lock `depends` on `httpcore` and `h2` discovers exactly those two transitive names with lock kinds; local-only `flask` depending on lock-absent locally installed `click` discovers `click` with `kind=LOCAL_PURE_PYTHON`; an undiscoverable transitive name produces exactly one warning containing that name and zero errors.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; matching local version pass, missing and mismatched local error with install command, CDN mismatch warning only
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: matching local versions pass, missing/mismatched locals error once with the install command, and CDN mismatches warn only.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; missing CDN pure-Python zero errors one warning both flags, missing local pure-Python one error zero warnings both flags
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a missing `CDN_PURE_PYTHON` package yields zero errors and exactly one warning under both `serve_all_deps=True` and `serve_all_deps=False`, and a missing `LOCAL_PURE_PYTHON` package yields exactly one error and zero warnings under both values.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; cache miss single fetch and pinned file, cache hit zero fetches, network failure and invalid JSON error types
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: cache miss fetches once and writes the pinned file, cache hits fetch zero times, and fetch/invalid failures raise the stated errors.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; default pinned version URL and cache filename, explicit candidate version exact substitution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: default lock resolution uses version `314.0.3` in both the fetch URL and the cache filename, and resolution with an explicitly supplied candidate version uses that exact string in both places with no substituted value.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; empty main worker-only classification isolation, worker CDN or local pure helper kinds, missing dependencies_from group exception
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with empty main dependencies and worker `chart` dependencies `["numpy", "custom_pure_helper"]`, the main classified list equals `[]`, worker `chart` kinds equal exactly `WASM` for `numpy` and `LOCAL_PURE_PYTHON` or `CDN_PURE_PYTHON` for `custom_pure_helper` per the fixture lock, and a missing `dependencies_from` group raises `WebComPyCliException`.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; default project dependencies filtered name list, optional group resolution, explicit dependency override, missing manifest or group exception
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: default, group, and explicit worker dependencies resolve to the stated name lists, and missing manifest/group raises the stated exception.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 
 - **Traces**: `REQ-DEPRES-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; server-only spellings in main and worker scope, transitive server-only rejection, normalized separator variants, zero classified entries per rejection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: each server-only spelling in main, worker, or transitive dependencies produces exactly one stated rejection with zero classified entries.
 
 #### Scenario: Traced requirement 011 holds

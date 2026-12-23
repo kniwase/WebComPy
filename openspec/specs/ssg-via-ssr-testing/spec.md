@@ -10,7 +10,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; history-mode route and 404 output paths, hash-mode root index output, generated HTML equals server-rendered HTML
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: history-mode generation writes each route to `dist/{path}/index.html` plus `dist/404.html`, hash-mode generation writes `dist/index.html`, and generated HTML equals server-rendered HTML for the same routes.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; awaitable HTML generator, hash pre-render cache population
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the HTML generator is a coroutine function, awaiting it returns the rendered HTML string, and hash-mode pre-rendering awaits it to populate the cache.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; history-mode scoped await rendering, hash-mode cached response without credentials, hash-mode dynamic render on forwarded Cookie or Authorization
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a history-mode request renders through the awaiting handler inside a DI scope with the path set; a hash-mode request with cached HTML and no `Cookie`/`Authorization` headers returns the cached HTML without per-request rendering, while forwarded `Cookie`/`Authorization` headers trigger dynamic async rendering.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; per-route render context uniqueness, disposal once after success, disposal and exception propagation on failure
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: each fetched route creates a distinct render context disposed exactly once after success, and a raising route still disposes its context while the exception propagates from generation.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; live creation single artifact resolution, prebuilt zero resolution with manifest metadata, SSG reads serving artifacts without direct resolution, resolved artifact field completeness
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: live app creation resolves artifacts exactly once, prebuilt creation resolves zero times and loads manifest metadata, SSG reads artifacts from the serving object without resolving directly, and resolved artifacts carry every field named in `REQ-SSG-005`.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; dev mode flag and reload endpoint, dev mode wheel cache headers, prod and omitted mode defaults
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `mode="dev"` sets the dev flag true, includes the dev reload endpoint, and sets dev cache headers; `mode="prod"` and the omitted-mode default set each of those false.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; synchronous creation exposed fields, hash pre-render cache population and error propagation, run_server prod and dev factory invocation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: creation returns synchronously without awaiting rendering, exposing ASGI app, HTML generator, hash cache, and artifacts; hash pre-rendering populates the cache and propagates raising errors before server start; `run_server()` calls `create_asgi_app()` in prod mode and passes `factory=True, reload=True` to `uvicorn.run()` in importable dev mode.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; CLI asyncio.run invocation, async await invocation, sync asyncio.run invocation, byte-identical distribution output across entry points
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the generation function is a coroutine function, the CLI path runs it through `asyncio.run()`, awaiting it in async code completes generation, and `asyncio.run()` from sync code completes generation with the same output files.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; configured page route blocked with 500, app-package wheel route returns wheel bytes
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a server fetch to a configured page route returns status 500 without recursing, and a server fetch to the app-package wheel route returns status 200 with the wheel bytes.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; live serving artifacts equality and accessibility, prebuilt serving artifacts None
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the live-build serving object's `artifacts` field is the resolved `BuildArtifacts` instance with matching wheel filename and package-file bytes, remains accessible after creation, and prebuilt serving exposes `None`.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; repeated default version 0.0.0, explicit version passthrough
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: repeated calls with no explicit version return `"0.0.0"` every time, and a call with an explicit version returns that exact string unchanged.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; mounted API response during generation, mounted response baked into hydration payload, no mount-path distribution file
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a page fetching a mounted API during generation receives the mount response in-process, that response appears in the page hydration transfer payload, and no mount-path file is written under `dist/`.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; forward reversed and subset route order byte identity, lazy-layout scoped styles across orders, per-route resource isolation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: per-route HTML is byte-identical across forward, reversed, and subset generation orders, scoped styles from a lazy layout appear on its pages in every order, and no route payload contains another route's resource.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-014`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; virtual static route fetch and byte-identical write, configured mounts produce no files, export precedes PWA precache enumeration
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: each registered virtual static route is fetched in-process and written byte-identical under `dist/`, configured mounts produce no files, and export completes before PWA precache enumeration reads `dist/`.
 
 #### Scenario: Traced requirement 014 holds
@@ -178,7 +178,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-015`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; worker script artifact carriage, dev SSG prebuild identical bootstrap filename and payload
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: artifacts carry the worker script bytes and name-to-filename map resolved once, and dev app creation, SSG, and prebuild each expose the identical bootstrap filename and payload for a registered `entrypoint` worker.
 
 #### Scenario: Traced requirement 015 holds
@@ -190,7 +190,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-016`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; single-file scoped CSS generation succeeds, scoped markup placement after inline index stylesheet, no external stylesheet link for scoped CSS
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: single-file generation of an app with scoped CSS completes without assertion error, and the scoped style markup occurs immediately after the inline index stylesheet element with no external stylesheet link for it.
 
 #### Scenario: Traced requirement 016 holds
