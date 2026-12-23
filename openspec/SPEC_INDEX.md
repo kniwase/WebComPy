@@ -377,7 +377,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `readonly-signal-testing` | Verification specification tracing every requirement in `readonly-signal` to deterministic tier-1 pass criteria |
 | `transfer-codec` | Layered serialization engine (encode/decode) preserving Python type fidelity across the hydration boundary via `__webcompy_`-tagged JSON |
 | `transfer-codec-testing` | Verification specification tracing every requirement in `transfer-codec` to deterministic pass criteria |
-| `payload-compression` | Optional gzip compression of the hydration data transfer payload via stdlib `zlib`/`base64`, threshold-based activation, `__webcompy_compressed__` envelope flag |
+| `payload-compression` | Optional zlib compression of the hydration data transfer payload via stdlib `zlib`/`base64`, threshold-based activation, `__webcompy_compressed__` envelope flag |
 | `payload-compression-testing` | Verification specification tracing every requirement in `payload-compression` to deterministic pass criteria |
 | `ssg-via-ssr` | SSG via SSR: shared `BuildArtifacts` (including generated worker bootstrap payloads/mappings), ASGITransport route fetching, prod/dev ASGI app modes |
 | `ssg-via-ssr-testing` | Verification specification tracing every requirement in `ssg-via-ssr` to deterministic pass criteria |

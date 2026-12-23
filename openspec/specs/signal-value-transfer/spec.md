@@ -2,11 +2,9 @@
 
 ## Purpose
 
-`AsyncResult` states and `FetchPort` response caches are already transferred from server to browser via the hydration data mechanism. However, application-level `Signal` values (the primary state primitive) are not. Components that derive UI state directly from `Signal` values experience a flash of default values during hydration — the browser re-initializes signals with their defaults and only converges to the correct state when user interaction or async data updates them.
+Hydration data transfer includes source `Signal`, `ReactiveList`, and `ReactiveDict` values created via `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` alongside `AsyncResult` states and `FetchPort` response caches. During SSR, components collect source signal values registered during setup; on browser hydration, composables restore the transferred values directly instead of re-running initial factories, eliminating default-value flash.
 
-This capability extends the hydration data transfer to include `Signal`, `ReactiveList`, and `ReactiveDict` values created via the `use_state()`, `use_reactive_list()`, and `use_reactive_dict()` composables. Composables register created signals in `Context._transferable_signals` during setup, which `Component.__setup()` merges into `__signal_members__` for collection by `collect_transfer_data()`. On the browser, composables skip their factory when a hydration payload exists, restoring the value directly. This eliminates the flash of default values.
-
-> **BREAKING CHANGE**: Computed values are no longer collected for transfer. Only source Signals created via `use_state()` / `use_reactive_list()` / `use_reactive_dict()` are transferred. Browser-side, `Computed` instances are reconstructed from factory execution against the restored source signals.
+`Computed` values are not collected for transfer; browser-side `Computed` instances reconstruct lazily from factory execution against the restored source signals.
 
 ## Requirements
 

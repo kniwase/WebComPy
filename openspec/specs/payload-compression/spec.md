@@ -2,9 +2,9 @@
 
 ## Purpose
 
-After the hydration data transfer feature, the SSR/SSG payload includes Signal values alongside `AsyncResult` data and `FetchPort` response caches. For stateful applications the embedded `<script type="application/json" id="__webcompy_data__">` payload can grow substantially, increasing page size and parse time.
+SSR/SSG hydration payloads include `Signal` values alongside `AsyncResult` data and `FetchPort` response caches, which can substantially increase the size of the embedded `<script type="application/json" id="__webcompy_data__">` tag.
 
-This capability adds optional gzip compression to the transfer payload. When the serialized payload exceeds a configurable byte threshold, it SHALL be gzip-compressed via the stdlib `zlib` module, base64-encoded, and marked with a `__webcompy_compressed__` flag in the payload metadata. The browser-side deserializer detects the flag and decompresses accordingly. Compression uses only stdlib modules (`zlib`, `base64`, `json`), ensuring compatibility with both CPython (server) and PyScript/Emscripten (browser) environments without external dependencies.
+This capability adds optional zlib compression (`zlib.compress`, RFC 1950) to the transfer payload. When the serialized JSON exceeds a configurable byte threshold, it SHALL be zlib-compressed, base64-encoded, and marked with a `__webcompy_compressed__` envelope flag. Browser deserialization detects the flag and decompresses using only stdlib modules (`zlib`, `base64`, `json`), ensuring parity across CPython (server) and Direct Pyodide (Emscripten browser) without external dependencies.
 
 ## Requirements
 
