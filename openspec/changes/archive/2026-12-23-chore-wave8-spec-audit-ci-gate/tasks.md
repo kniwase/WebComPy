@@ -6,5 +6,5 @@
   - Verification: `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"`
 - [x] **T3. Verify `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` parity** (<= 0.5h): Confirm File → Spec Mapping, Current Specs, Framework Invariants, and Domain ID Prefix Registry match the complete post-Wave-7 capability set.
   - Verification: `python3 scripts/check-doc-spec-refs.py && python3 scripts/check_llms_docs.py`
-- [ ] **T4. Archive Change & confirm zero production diffs** (<= 0.5h): Archive `chore-wave8-spec-audit-ci-gate` via `openspec-archive-change` (or `npx --no-install openspec archive chore-wave8-spec-audit-ci-gate`) and confirm all CI-equivalent checks pass with zero diffs under `packages/` and `runtime/src/`.
+- [x] **T4. Archive Change & confirm zero production diffs** (<= 0.5h): Archive `chore-wave8-spec-audit-ci-gate` via `openspec-archive-change` (or `npx --no-install openspec archive chore-wave8-spec-audit-ci-gate`) and confirm all CI-equivalent checks pass with zero diffs under `packages/` and `runtime/src/`.
   - Verification: `npx --no-install openspec validate --all --strict && python3 scripts/audit_specs.py --strict --check-legacy && uv run ruff check . && git diff --stat -- packages/ runtime/src/`
