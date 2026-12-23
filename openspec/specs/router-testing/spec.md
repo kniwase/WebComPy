@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification covering decorator-based routing, `SubRouter`, lazy compilation, and verb-named router hook requirements in `router` and `router-hooks` with concrete boundary classes and environment-independent pass criteria.
+Verification specification covering `router` requirements (decorator/imperative registration, `SubRouter`, lazy compilation, nested routes, prerender overrides, and path-derived custom element names) with concrete boundary classes and environment-independent pass criteria.
 
 ## Requirements
 
