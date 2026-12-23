@@ -8,7 +8,7 @@
 
 ### Requirement: Worker async scheduling runs on the browser worker event loop [REQ-BAPI-010]
 **Reason**: Scenario title referenced a removed `"live-client worker render context"` hybrid runtime concept.
-**Migration**: Replaced by `Worker async scheduling runs on the browser worker event loop [REQ-BAPI-010]`? Wait — reworded to `Compute worker async scheduling runs on the worker event loop [REQ-BAPI-010]`.
+**Migration**: Replaced by `Compute worker async scheduling runs on the worker event loop [REQ-BAPI-010]`.
 
 ## MODIFIED Requirements
 

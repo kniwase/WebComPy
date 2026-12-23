@@ -12,7 +12,7 @@
 
 - **Boundary**: `api`
 
-`WebComPyApp` SHALL expose `routes`, `set_path`, `head`, `set_html_attr`, `remove_html_attr`, `html_attrs`, `set_title`, `set_meta`, `set_link`, `style` (via `append_style`), `scripts`, `router_mode`, and `scoped_styles` directly, removing `app.style` and delegating to the active context or config.
+`WebComPyApp` SHALL expose `routes`, `set_path`, `head`, `set_html_attr`, `remove_html_attr`, `html_attrs`, `set_title`, `set_meta`, `append_link`, `append_style`, `append_script`, `scripts`, `router_mode`, `scoped_styles`, and `di_scope`, removing `app.style` and delegating to the active context or config.
 
 #### Scenario: [API] Accessing app routes
 

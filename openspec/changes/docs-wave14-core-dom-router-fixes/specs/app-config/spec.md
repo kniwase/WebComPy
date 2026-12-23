@@ -63,7 +63,7 @@ When `serve_all_deps=True`, pure-Python packages present in the Pyodide CDN dist
 
 - **WHEN** a developer sets `WebComPyAppConfig(theme={"default": "dark"})` and no `webcompy-theme` cookie is present
 - **THEN** the theme manager SHALL start at `Theme.DARK`
-- **AND** SSR HTML SHALL emit `:root { color-scheme: dark; }` inside `<style data-webcompy-dynamic>` without setting `data-theme` on `<html>`
+- **AND** SSR HTML SHALL emit a `:root` rule declaring `color-scheme: dark` (with dark tokens) inside `<style data-webcompy-dynamic>` without setting `data-theme` on `<html>`
 
 #### Scenario: [API] Persistence disabled
 
