@@ -95,7 +95,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Hydration Mismatch Diagnostics** — `elements/spec.md`, `elements-testing/spec.md`, `async-rendering/spec.md`, `async-rendering-testing/spec.md`
 - **Scheduler Render-Task Scoping** — `async-scheduler/spec.md`, `async-scheduler-testing/spec.md`
 - **Hydration Text-Node Normalization** — `elements/spec.md`, `elements-testing/spec.md`
-- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `template-engine-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`
+- **Hybrid Static-Subtree Lazy Materialization & Patch Guard** — `elements/spec.md`, `elements-testing/spec.md`, `template-engine/spec.md`, `template-engine-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `virtual-dom/spec.md`, `virtual-dom-testing/spec.md`, `code-block/spec.md`, `code-block-testing/spec.md`
 - **Transfer Codec** — `transfer-codec/spec.md`, `transfer-codec-testing/spec.md`
 - **Metadata Type-Tag Decoding** — `typed-response/spec.md`, `typed-response-testing/spec.md`, `typed-api-client/spec.md`, `typed-api-client-testing/spec.md`
 - **JSON-RPC Allowlist Decoding** — `json-rpc/spec.md`, `json-rpc-testing/spec.md`
@@ -127,9 +127,9 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Inspect CLI Independence** — `inspect-cli/spec.md`
 - **Template Engine** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **CSS Text Templates** — `template-engine/spec.md`, `template-engine-testing/spec.md`
-- **Markdown Port & Default Parser** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-conformance/spec.md`
-- **GFM Conformance Harness** — `markdown-conformance/spec.md`
-- **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-document/spec.md`
+- **Markdown Port & Default Parser** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-conformance/spec.md`, `markdown-conformance-testing/spec.md`
+- **GFM Conformance Harness** — `markdown-conformance/spec.md`, `markdown-conformance-testing/spec.md`
+- **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-document/spec.md`, `markdown-document-testing/spec.md`
 - **MarkdownForElement** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **Template Binder Control Flow** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **Template Binder Component Tag Resolution** — `template-engine/spec.md`, `template-engine-testing/spec.md`

@@ -213,7 +213,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `template-engine` | HTML template parsing and variable interpolation that produces reactive WebComPy Element trees |
 | `template-engine-testing` | Verification specification tracing every requirement in `template-engine` to deterministic tier-3 pass criteria |
 | `markdown-document` | Markdown frontmatter parsing, `load_markdown_document` (with scrollable table wrapping and opt-in heading permalinks), TOC extraction (excluding anchor glyphs), opt-in `prose.css` typography preset and overflow containment |
+| `markdown-document-testing` | Verification specification tracing every requirement in `markdown-document` to deterministic pass criteria |
 | `markdown-conformance` | Byte-exact cmark-gfm compatibility of `DefaultMarkdownParser` HTML output, strict-xfail suite |
+| `markdown-conformance-testing` | Verification specification tracing every requirement in `markdown-conformance` to deterministic pass criteria |
 | `elements` | DOM element creation, reactive updates, conditional/list rendering, and `DomNodeRef.get_bounding_client_rect()` (`BoundingClientRect`) layout measurement |
 | `elements-testing` | Verification specification tracing every requirement in `elements` to deterministic tier-1/tier-2 pass criteria |
 | `list-reconciliation` | Key-based reconciliation for efficient DOM reuse |
@@ -358,6 +360,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `doc-spec-references-invariants` | Governance of how universal docs reference `openspec/specs/`; retired API-name blocklist; `scripts/check-doc-spec-refs.py` guardrail |
 | `api-docstrings-invariants` | Docstring coverage and Google-style structure for public interfaces of all six published packages; ban on OpenSpec artifact references in docstrings and comments; stdlib-only strict checker with migration baseline (`scripts/check-docstrings.py`); same-PR docstring-implementation sync with must-fix inconsistency blocking approval |
 | `code-block` | `CodeBlock` component rendering syntax-highlighted code as framework-managed token spans (direct children of `<code>`, wrapper-free static token batching, and zero-signal `DomNodeRef` copy button updates), plus the `highlight()` HTML-string API with dual `tok-*`/Pygments classes |
+| `code-block-testing` | Verification specification tracing every requirement in `code-block` to deterministic pass criteria |
 | `ui-primitives` | Two-layer first-party UI components: headless contract (behavior-only with structural CSS, `data-state` vocabularies, `class_name` pass-through), themed composition with token-based defaults, three import paths, stylesheet delivery through `/_webcompy-ui/`, and the Spinner pair |
 | `ui-primitives-testing` | Verification specification tracing every requirement in `ui-primitives` to deterministic pass criteria |
 | `ui-composables` | Theme composable (`use_theme()` returning `(Signal[Theme], ThemeController)`) under `webcompy.ui.composables` |
@@ -371,6 +374,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `ui-disclosure` | Disclosure and feedback components (Tabs, Collapse/Accordion, Alert, Progress, Badge, Skeleton, Card) as headless/themed pairs: tablist contract with roving tabindex and hidden persistent panels, key-based `tabs`/`items` props, per-instance hydration-stable DOM ids, Collapse/expand animated through the Transition capability via a CSS natural-height technique, Accordion open policy, variant-to-role Alert mapping, determinate/indeterminate Progress ARIA, decorative Skeleton, structural Card |
 | `ui-disclosure-testing` | Verification specification tracing every requirement in `ui-disclosure` to deterministic pass criteria |
 | `syntax-highlight-lexers` | `Lexer` protocol, lexer registry (name/alias/file-extension lookup), built-in Python/Bash/TOML lexers, `LexerInfo` introspection, Pygments adapter skeleton |
+| `syntax-highlight-lexers-testing` | Verification specification tracing every requirement in `syntax-highlight-lexers` to deterministic pass criteria |
 | `file-io` | Public `webcompy.files` namespace (`LocalFile`, `BufferLike`, `use_blob_url`, `extract_files`, `matches_accept`, `download_bytes`, `download_text`) backed by lazily-provisioned `BlobUrlPort`, `FilePort`, and `DownloadPort` across browser Pyodide, SSR/SSG (`noop=True`), and `webcompy-testing` fakes |
 | `file-io-testing` | Verification specification tracing every requirement in `file-io` to deterministic pass criteria |
 | `webcompy-data-core` | Pure-Python `webcompy-data` package (`webcompy_data`): declarative `QueryContract`/`MutationContract`/`StreamingQueryContract`, zero-dependency `ArrowTableBytes`/`ParquetBytes`/`DatasetTicket`, transport-agnostic `DataSource` DI (`ServerDataSource`, `WorkerDataSource` with root `shared=True` pinning and worker P2P routing), per-`DIScope` SWR `ClientQueryCache` + L2 `IndexedDBCachePersistence`, reactive hooks (`use_query`, `use_mutation`, `use_streaming_query`), and Layer 3 `FakeQueryClient` |
