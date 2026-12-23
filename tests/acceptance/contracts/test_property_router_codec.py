@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from webcompy.components import define_component
@@ -158,12 +158,29 @@ def test_transfer_codec_typed_values_round_trip(value: Any) -> None:
     assert decode(encode(value)) == value
 
 
+_KNOWN_TYPE_TAGS = frozenset(
+    {
+        "datetime",
+        "date",
+        "time",
+        "set",
+        "frozenset",
+        "bytes",
+        "decimal",
+        "tuple",
+        "path",
+        "uuid",
+        "enum",
+        "dataclass",
+    }
+)
+
+
 @given(tag=st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=12))
 @PROP_SETTINGS
 @pytest.mark.spec("TEST-CODEC-005")
 def test_transfer_codec_unknown_type_tag_decodes_to_none(tag: str) -> None:
-    if tag == "":
-        return
+    assume(tag not in _KNOWN_TYPE_TAGS)
     assert decode({"__webcompy_type__": tag, "__webcompy_value__": 1}) is None
 
 

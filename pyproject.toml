@@ -49,7 +49,15 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["e2e/core"]
+pythonpath = [
+    "e2e/core",
+    "packages/webcompy/src",
+    "packages/webcompy-server/src",
+    "packages/webcompy-cli/src",
+    "packages/webcompy-testing/src",
+    "packages/webcompy-data/src",
+    "packages/webcompy-data-server/src",
+]
 markers = [
     "browser: executed inside the real PyScript runtime via the browser test harness",
     "probe: environment probe codifying a PyScript runtime contract (hard gate)",
@@ -125,11 +133,39 @@ extraPaths = [
 ]
 stubPath = "packages/webcompy/src/webcompy/ports"
 
+[tool.mutmut]
+source_paths = ["src/webcompy/", "src/webcompy_data/"]
+only_mutate = [
+    "src/webcompy/signal/*",
+    "src/webcompy/router/*",
+    "src/webcompy/template/*",
+    "src/webcompy/hydration/*",
+    "src/webcompy/rpc/_binary_codec.py",
+    "src/webcompy/ajax/_sse.py",
+    "src/webcompy/ajax/_serde.py",
+    "src/webcompy_data/*",
+]
+paths_to_mutate = [
+    "packages/webcompy/src/webcompy/signal/",
+    "packages/webcompy/src/webcompy/router/",
+    "packages/webcompy/src/webcompy/template/",
+    "packages/webcompy/src/webcompy/hydration/",
+    "packages/webcompy/src/webcompy/rpc/_binary_codec.py",
+    "packages/webcompy/src/webcompy/ajax/_sse.py",
+    "packages/webcompy/src/webcompy/ajax/_serde.py",
+    "packages/webcompy-data/src/webcompy_data/",
+]
+tests_dir = ["tests/acceptance/"]
+also_copy = ["e2e"]
+mutate_only_covered_lines = true
+pytest_add_cli_args = ["-x", "-q", "-p", "no:cacheprovider"]
+
 [dependency-groups]
 dev = [
     "beautifulsoup4>=4.14.1",
     "fastapi>=0.141.1",
     "hypothesis>=6.177.3",
+    "mutmut>=3.10.0",
     "nest-asyncio2>=1.7.4",
     "nodeenv>=1.10.0",
     "playwright>=1.61.0",

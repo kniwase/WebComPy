@@ -231,3 +231,122 @@ def test_memoryview_annotated_contract_round_trips_through_wcpb() -> None:
     assert isinstance(restored.buf, bytearray)
     assert restored.buf == bytearray(b"def")
     assert restored.raw == b"ghi"
+
+
+def _craft_frame(json_bytes: bytes, buffers: list[bytes], *, version: int = 1, flags: int = 0) -> bytes:
+    header = struct.pack(">4sBBI", b"WCPB", version, flags, len(json_bytes))
+    body = header + json_bytes + struct.pack(">I", len(buffers))
+    for buf in buffers:
+        body += struct.pack(">I", len(buf)) + buf
+    return body
+
+
+@pytest.mark.spec("TEST-CODEC-001")
+def test_wcpb_round_trip_preserves_exact_leaf_types() -> None:
+    payload = {
+        "result": {
+            "none": None,
+            "yes": True,
+            "no": False,
+            "int": 7,
+            "float": 1.5,
+            "text": "héllo",
+            "tuple": (1, "a", b"x"),
+            "list": [1, [2, 3]],
+            "bytearray": bytearray(b"mut"),
+            "view": memoryview(b"view-bytes"),
+            "empty": b"",
+            "again": b"dup",
+            "again2": b"dup",
+        }
+    }
+    decoded = decode_wcpb(encode_wcpb(payload))
+    result = decoded["result"]
+    assert result["none"] is None
+    assert result["yes"] is True
+    assert result["no"] is False
+    assert type(result["int"]) is int
+    assert type(result["float"]) is float
+    assert result["text"] == "héllo"
+    assert result["tuple"] == [1, "a", b"x"]
+    assert result["list"] == [1, [2, 3]]
+    assert type(result["bytearray"]) is bytearray
+    assert bytes(result["bytearray"]) == b"mut"
+    assert type(result["view"]) is bytes
+    assert result["view"] == b"view-bytes"
+    assert result["empty"] == b""
+    assert result["again"] == b"dup"
+    assert result["again2"] == b"dup"
+
+
+@pytest.mark.spec("TEST-CODEC-001")
+def test_wcpb_shared_substructure_and_dataclass_round_trip() -> None:
+    shared = [b"shared"]
+    payload = {
+        "result": {
+            "first": shared,
+            "second": shared,
+            "node": RecursiveNode("root", [RecursiveNode("leaf", [], b"blob")]),
+        }
+    }
+    decoded = decode_wcpb(encode_wcpb(payload))
+    assert decoded["result"]["first"] == [b"shared"]
+    assert decoded["result"]["second"] == [b"shared"]
+    node = decoded["result"]["node"]
+    assert node["label"] == "root"
+    assert node["children"][0]["label"] == "leaf"
+    assert node["children"][0]["blob"] == b"blob"
+
+
+@pytest.mark.spec("TEST-CODEC-001")
+def test_wcpb_circular_reference_is_rejected() -> None:
+    loop: dict[str, object] = {}
+    loop["self"] = loop
+    with pytest.raises(Exception, match="Circular reference"):
+        encode_wcpb({"result": loop})
+
+
+@pytest.mark.spec("TEST-CODEC-001")
+def test_wcpb_decode_exact_limit_boundaries() -> None:
+    wire = encode_wcpb({"result": {"v": b"abc"}})
+    assert decode_wcpb(wire, max_frame_bytes=len(wire))["result"]["v"] == b"abc"
+    with pytest.raises(WcpbDecodeError, match="exceeds max_frame_bytes"):
+        decode_wcpb(wire, max_frame_bytes=len(wire) - 1)
+    assert decode_wcpb(wire, max_buffers=1)["result"]["v"] == b"abc"
+    with pytest.raises(WcpbDecodeError, match="buffer count 1 exceeds max_buffers"):
+        decode_wcpb(wire, max_buffers=0)
+    json_len = struct.unpack_from(">I", wire, 6)[0]
+    assert decode_wcpb(wire, max_json_bytes=json_len)["result"]["v"] == b"abc"
+    with pytest.raises(WcpbDecodeError, match="exceeds max_json_bytes"):
+        decode_wcpb(wire, max_json_bytes=json_len - 1)
+
+
+@pytest.mark.spec("TEST-CODEC-001")
+def test_wcpb_decode_rejects_malformed_headers_and_envelopes() -> None:
+    with pytest.raises(WcpbDecodeError, match="at least 14 bytes, got 13"):
+        decode_wcpb(b"WCPB" + b"\x00" * 9)
+    with pytest.raises(WcpbDecodeError, match="Malformed WCPB JSON envelope"):
+        decode_wcpb(_craft_frame(b"", []))
+    with pytest.raises(WcpbDecodeError, match="Invalid WCPB magic"):
+        decode_wcpb(struct.pack(">4sBBI", b"XXXX", 1, 0, 0) + struct.pack(">I", 0))
+    with pytest.raises(WcpbDecodeError, match="Unsupported WCPB version: 9"):
+        decode_wcpb(_craft_frame(b"{}", [], version=9))
+    with pytest.raises(WcpbDecodeError, match="Unsupported WCPB flags: 7"):
+        decode_wcpb(_craft_frame(b"{}", [], flags=7))
+    with pytest.raises(WcpbDecodeError, match="expected object with 'rpc' key"):
+        decode_wcpb(_craft_frame(b'{"x": 1}', []))
+    oversized_header = struct.pack(">4sBBI", b"WCPB", 1, 0, 100) + struct.pack(">I", 0)
+    with pytest.raises(WcpbDecodeError, match="JSON envelope exceeds frame bounds"):
+        decode_wcpb(oversized_header)
+    wire = encode_wcpb({"result": 1})
+    with pytest.raises(WcpbDecodeError, match="Trailing bytes"):
+        decode_wcpb(wire + b"x")
+    with pytest.raises(WcpbDecodeError, match="Expected bytes-like"):
+        decode_wcpb(123)  # type: ignore[arg-type]
+
+
+@pytest.mark.spec("TEST-CODEC-001")
+def test_wcpb_decode_rejects_unreferenced_buffers() -> None:
+    frame = _craft_frame(b'{"rpc": {"result": 1}}', [b"orphan"])
+    with pytest.raises(WcpbDecodeError, match="buffer"):
+        decode_wcpb(frame)

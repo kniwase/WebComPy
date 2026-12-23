@@ -497,3 +497,60 @@ class TestStringAndBracketAwareness:
     def test_comment_in_string_does_not_split_declarations(self):
         result = css_text(r'.x { content: "a; b"; color: red; }')
         assert result == {".x": {"content": '"a; b"', "color": "red"}}
+
+
+class TestParserEdgeCases:
+    @pytest.mark.spec("TEST-TMPL-030")
+    def test_comments_between_tokens_are_stripped(self):
+        assert css_text(".a /* c */ { color: /* in */ red; margin: 0; }") == {".a": {"color": "red", "margin": "0"}}
+
+    @pytest.mark.spec("TEST-TMPL-030")
+    def test_comment_markers_inside_strings_are_preserved(self):
+        assert css_text(r'.a { content: "/* not a comment */"; }') == {".a": {"content": '"/* not a comment */"'}}
+
+    @pytest.mark.spec("TEST-TMPL-030")
+    def test_escaped_quote_inside_string_does_not_end_string(self):
+        assert css_text(r'.a { content: "a\"b /* still string */"; color: red; }') == {
+            ".a": {"content": r'"a\"b /* still string */"', "color": "red"}
+        }
+
+    @pytest.mark.spec("TEST-TMPL-030")
+    def test_string_with_semicolons_colons_and_braces_is_one_value(self):
+        assert css_text(r'.a { content: "a;b{c:d}"; color: blue; }') == {
+            ".a": {"content": '"a;b{c:d}"', "color": "blue"}
+        }
+
+    @pytest.mark.spec("TEST-TMPL-030")
+    def test_url_value_with_colon_and_semicolon_params(self):
+        assert css_text(".a { background: url(data:image/svg+xml;utf8,<svg>); color: red; }") == {
+            ".a": {"background": "url(data:image/svg+xml;utf8,<svg>)", "color": "red"}
+        }
+
+    @pytest.mark.spec("TEST-TMPL-030")
+    def test_selector_with_colon_inside_attribute_string(self):
+        assert css_text('input[data-x="a:b"] { color: red; }') == {'input[data-x="a:b"]': {"color": "red"}}
+
+    @pytest.mark.spec("TEST-TMPL-003")
+    def test_nested_rules_and_media_queries(self):
+        result = css_text(".a { color: red; .b { color: blue; } } @media (min-width: 600px) { .c { color: green; } }")
+        assert result[".a"]["color"] == "red"
+        assert result[".a"][".b"] == {"color": "blue"}
+        assert result["@media (min-width: 600px)"][".c"] == {"color": "green"}
+
+    @pytest.mark.spec("TEST-TMPL-003")
+    def test_trailing_declaration_without_semicolon_and_garbage_segments(self):
+        assert css_text(".a { garbage; color: red }") == {".a": {"color": "red"}}
+        assert css_text(".a { color: red;; margin: 0 }") == {".a": {"color": "red", "margin": "0"}}
+
+    @pytest.mark.spec("TEST-TMPL-003")
+    def test_duplicate_property_last_wins(self):
+        assert css_text(".a { color: red; color: blue; }") == {".a": {"color": "blue"}}
+
+    @pytest.mark.spec("TEST-TMPL-016")
+    def test_closing_brace_inside_string_does_not_close_block(self):
+        assert css_text(r'.a { content: "}"; color: red; }') == {".a": {"content": '"}"', "color": "red"}}
+
+    @pytest.mark.spec("TEST-TMPL-016")
+    def test_unterminated_string_leaves_block_unbalanced(self):
+        with pytest.raises(WebComPyException, match="Unbalanced"):
+            css_text(r'.a { content: "oops; color: red; }')

@@ -20,6 +20,28 @@ describe("defineCustomElement", () => {
     );
   });
 
+  it("[TEST-TSRT-005] is a no-op without binding or callback and ignores non-function notify", () => {
+    const tag = "wc-test-noop";
+    defineCustomElement(tag, ["data-y"], "noop-1");
+    const el = document.createElement(tag);
+    expect(() => {
+      document.body.appendChild(el);
+      el.setAttribute("data-y", "1");
+      el.remove();
+    }).not.toThrow();
+
+    const tag2 = "wc-test-bad-notify";
+    const callback = vi.fn();
+    defineCustomElement(tag2, ["data-y"], "noop-2", callback);
+    const el2 = document.createElement(tag2) as HTMLElement & { __webcompyBinding?: unknown };
+    el2.__webcompyBinding = { notify: "not-a-function" };
+    document.body.appendChild(el2);
+    expect(callback).toHaveBeenCalledWith(1);
+    callback.mockClear();
+    el2.remove();
+    expect(callback).toHaveBeenCalledWith(2);
+  });
+
   it("[TEST-TSRT-005] dispatches codes 1, 3, and 2 to callback and prefers __webcompyBinding.notify", () => {
     const tag = "wc-test-lifecycle";
     const callback = vi.fn();

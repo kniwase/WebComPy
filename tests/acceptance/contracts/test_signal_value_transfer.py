@@ -82,8 +82,8 @@ class TestSignalCollectionSsr:
     def test_collects_reactive_list_and_dict(self):
         @define_component()
         def SignalCollectionsRoot(context):
-            use_reactive_list(lambda: [1, 2, 3])
-            use_reactive_dict(lambda: {"a": 1, "b": 2})
+            use_reactive_list("items", lambda: [1, 2, 3])
+            use_reactive_dict("attrs", lambda: {"a": 1, "b": 2})
             return html.DIV({}, "collections")
 
         payload = _render_payload(SignalCollectionsRoot)
