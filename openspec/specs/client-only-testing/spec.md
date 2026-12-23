@@ -10,7 +10,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; server render with fallback, server render without fallback (empty text), zero children side effects
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with `is_live_client()` false, the children callable is never called, the fallback callable is called once with a fallback or one empty text node without, and no side effects occur.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; uninstantiated browser-only component, absent browser-only element markup
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: during SSG the component is never instantiated, no `ImportError` or `NameError` occurs, and the canvas element is absent from the SSR output.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; live-client render with fallback suppressed, live-client render without fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with `is_live_client()` true, the children callable is called once, its content is rendered, and the fallback callable and content are absent.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; hydration replacing SSR fallback, hydration replacing empty placeholder
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after browser hydration the fallback or empty placeholder node is removed and the children content occupies the same parent position.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; direct parent insertion, zero wrapper nodes
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: rendered children are direct children of the parent `div` and no wrapper element node exists between them.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `client_only()` factory return type, output parity with `ClientOnly`
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `client_only` returns a `ClientOnlyElement` holding the given callables and renders identically to `ClientOnly` with the same arguments.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `client-only`: each requirement traces exactly on
 
 - **Traces**: `REQ-CLIENTONLY-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `webcompy.elements` exports, `ClientOnlyElement` alias identity, `webcompy.elements.types` export
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `ClientOnly` and `client_only` import from `webcompy.elements`, `ClientOnly` is `ClientOnlyElement`, and `ClientOnlyElement` imports from `webcompy.elements.types`.
 
 #### Scenario: Traced requirement 007 holds

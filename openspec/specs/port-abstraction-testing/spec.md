@@ -10,7 +10,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; six core ABCs and DOMNode import from webcompy.ports, direct ABC instantiation TypeError
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the six core ABCs and `DOMNode` import from `webcompy.ports`, and direct instantiation of each core ABC raises `TypeError`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-002`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser-main native DOM element/text nodes, FFI create_proxy invocation, location value read, history teardown popstate/proxy cleanup
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in `"browser-main"`, element and text creation return native nodes, FFI `create_proxy` is invoked, history `value` reads the normalized location, and teardown/finalization of `BrowserHistoryPort` removes the `popstate` listener and destroys its proxy.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; virtual HTML escaping and void tags, attached vs unattached/pseudo-class selector ValueError, httpx fetch, history initial_path, sync server macro task
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: virtual elements serialize with escaped text and unclosed void elements, selectors resolve or return `None` or raise `ValueError` for `div:hover`, fetch uses `httpx`, history stores `initial_path`, and server host macro tasks run synchronously.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; retained cookie attributes, per-write SSR Set-Cookie with cross-context isolation, delete Max-Age=0, SSG/hash-mode omission
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: all attributes are retained, SSR emits them per write with no cross-context leakage, `delete` emits `Max-Age=0`, SSG ignores writes, and hash-mode shells emit none.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; omitted expires/domain backward compatibility, browser UTC expires and domain serialization, SSR Set-Cookie Expires/Domain preservation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: omitting `expires` and `domain` preserves prior writes, browser writes include the UTC `expires` string and `domain`, and SSR `Set-Cookie` preserves both attributes.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; distinct InjectKey imports for core ports and FETCH_MIDDLEWARE_KEY, provide/inject resolution in scope
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: each core port key and `FETCH_MIDDLEWARE_KEY` imports as a distinct `InjectKey` from `webcompy.ports` and resolves through `provide()` and `inject()`.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; structural DOMNode conformance on raw element double, DOMNodeList length and indexing
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a raw element double satisfies `DOMNode` structurally through tree, attribute, listener, dispatch, content, and marker members, and `childNodes` yields a `DOMNodeList` with exact `length` and indexing.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; document-to-DOMPort vs window-to-HostPort scoping, dedicated sub-API/FFI ports without general-port absorption
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: document operations resolve to `DOMPort`, window operations to `HostPort`, cookie, history, fetch, and FFI surfaces each resolve to their dedicated ports, and no general port absorbs them.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser-double native Event vs server VirtualDOMEvent, exact type/bubbles/cancelable preservation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the browser port returns an event double carrying the requested type, `bubbles`, and `cancelable`, and the server port returns a `VirtualDOMEvent` with identical values.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser-double/server/fake create_comment parity, nodeName #comment and nodeType 8, textContent data equality
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: browser-double, server, and testing-fake comment creation each return a `#comment` node whose data equals the input via `textContent`.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; native node dispatchEvent delegation, VirtualDOMNode at-target/bubbling order, stopped propagation and preventDefault False return
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a native node double records delegation to native `dispatchEvent`, and `VirtualDOMNode` runs at-target then bubbling handlers in order, honoring stopped propagation and returning `False` after `preventDefault()`.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; DOMEvent export and member surface in webcompy.elements, webcompy.ports ImportError exclusion
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `DOMEvent` is importable from `webcompy.elements` exposing all listed members, and importing `DOMEvent` from `webcompy.ports` raises `ImportError`.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; AsyncSchedulerPort webcompy.ports import, schedule/await_pending abstract methods, direct instantiation TypeError
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `AsyncSchedulerPort` imports from `webcompy.ports` with `schedule` and `await_pending` as abstract methods, and direct instantiation raises `TypeError`.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-014`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser scheduler non-browser-main WebComPyException guard, ServerAsyncSchedulerPort schedule and await_pending drain
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: construction outside `"browser-main"` raises `WebComPyException`, and `ServerAsyncSchedulerPort` schedules a coroutine and drains it through `await_pending`.
 
 #### Scenario: Traced requirement 014 holds
@@ -178,7 +178,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-015`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract MarkdownPort, DefaultMarkdownParser in browser/server contexts, custom MARKDOWN_PORT_KEY provider override
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `MarkdownPort` is importable and abstract, both render contexts inject a `DefaultMarkdownParser` under `MARKDOWN_PORT_KEY`, and a provided custom parser wins injection.
 
 #### Scenario: Traced requirement 015 holds
@@ -190,7 +190,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-016`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; effective navigate on_push, popstate on_pop across dispatch paths, same-value no-notify, no-manager unchanged behavior
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: an effective navigation calls `on_push` once, a popstate navigation calls `on_pop` once on each dispatch path, same-value navigation calls neither, and no-manager behavior is unchanged.
 
 #### Scenario: Traced requirement 016 holds
@@ -202,7 +202,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-017`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; history-mode base_url vs hash-mode prefix, redirect replace_url, non-serializable state None fallback, server no-op vs fake recording
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: history-mode push records `/myapp/about/`, hash-mode push records `#/about/`, redirects use replace, non-serializable state becomes `None`, server ports do nothing, and fakes record both calls.
 
 #### Scenario: Traced requirement 017 holds
@@ -214,7 +214,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-018`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract CustomElementPort without component imports, fake ensure_defined and bind callback forwarding
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `CustomElementPort` is importable and abstract, its module imports no component class, and a fake implementation receives `ensure_defined` and `bind` calls with the supplied callbacks.
 
 #### Scenario: Traced requirement 018 holds
@@ -226,7 +226,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-019`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; matching definition-key reuse without re-registering, foreign/differing key WebComPyComponentException rejection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a matching definition key reuses the existing definition with no second registration, and a foreign or differing key raises `WebComPyComponentException` leaving the definition unchanged.
 
 #### Scenario: Traced requirement 019 holds
@@ -238,7 +238,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-020`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract EventSourcePort, browser native EventSource construction/listener forwarding, cleanup close and listener removal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `EventSourcePort` is importable and abstract, the browser port constructs a native `EventSource` with listeners for the requested types, forwards messages to callbacks, and cleanup closes it and removes listeners.
 
 #### Scenario: Traced requirement 020 holds
@@ -250,7 +250,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-021`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract WebSocketPort, arraybuffer binaryType, text/bytes send and receive forwarding, close listener/proxy cleanup
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `WebSocketPort` is importable and abstract, the browser port sets `binaryType` to `"arraybuffer"`, forwards text and binary `bytes`, sends `str` and `bytes` frames, and `close()` removes listeners and destroys proxies.
 
 #### Scenario: Traced requirement 021 holds
@@ -262,7 +262,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-022`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; pre-iteration status/headers/ok metadata, multi-chunk concatenation and StopAsyncIteration, single-chunk default fallback, idempotent double close()
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: metadata is readable before iteration, chunks concatenate to the full text then raise `StopAsyncIteration`, the default stream yields one chunk, and double `close()` aborts without raising.
 
 #### Scenario: Traced requirement 022 holds
@@ -274,7 +274,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-023`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; incremental streaming method/headers/body passthrough, split multi-byte UTF-8 reassembly, close() abort signal and reader cancel
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: incremental reads pass method, headers, and body unchanged, a code point split across chunks reassembles without corruption, and `close()` aborts the signal and cancels the reader.
 
 #### Scenario: Traced requirement 023 holds
@@ -286,7 +286,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-024`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; byte-identical bytes and str request bodies, deterministic bytes-body cache keys
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `bytes` and `str` bodies reach a recording transport byte-for-byte identical, and two identical `bytes` POSTs against a caching port share one cache entry.
 
 #### Scenario: Traced requirement 024 holds
@@ -298,7 +298,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-025`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; zero-middleware wrapper parity and delegation (transfer/cache/close/self-site/noop), dynamic post-registration middleware effect
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with no middleware the wrapper equals the bare port result and delegates transfer, cache, close, self-site, and `noop`, and a later registration changes subsequent request results.
 
 #### Scenario: Traced requirement 025 holds
@@ -310,7 +310,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-026`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; FETCH_MIDDLEWARE_KEY export in webcompy.ports, distinct per-context registry instances in browser and server contexts
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `FETCH_MIDDLEWARE_KEY` imports from `webcompy.ports` alongside the port keys, and browser and server contexts each inject a fresh registry under that key.
 
 #### Scenario: Traced requirement 026 holds
@@ -322,7 +322,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-027`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; hook-less custom port fallback, single-text direct creation vs bounded template clone cache, server-mode ServerDOMPort resolution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a hook-less custom port falls back to standard creation, one browser instance parses one template and clones it for the second rendering, single-text elements skip template parsing, and the server environment resolves `ServerDOMPort`.
 
 #### Scenario: Traced requirement 027 holds
@@ -334,7 +334,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-028`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; worker spawn/close ready transition and proxy cleanup, bridge_peer MessageChannel req_id/lease_id transfer, ServerWorkerPort noop
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: spawn then close flips `ready` from `True` to `False` and destroys proxies, `bridge_peer` transfers a fresh `MessageChannel` pair with `req_id` and `lease_id`, and the server port spawns nothing with `noop` true.
 
 #### Scenario: Traced requirement 028 holds
@@ -346,7 +346,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-029`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser-worker instantiation without window/document across all three network ports, server environment WebComPyException
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: all three browser network ports construct in `"browser-worker"` without `window` or `document` access, and each raises `WebComPyException` in the `"server"` environment.
 
 #### Scenario: Traced requirement 029 holds
@@ -358,7 +358,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-030`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract StoragePort, ServerStoragePort noop=True None/no-op defaults, browser-double null-key storage event subscriber notification
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `StoragePort` is abstract, the server port returns `None` with `noop` true and no-op mutations and unsubscribe, and a browser double dispatching a null-key event notifies every subscriber once.
 
 #### Scenario: Traced requirement 030 holds
@@ -370,7 +370,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-031`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract BlobUrlPort, ServerBlobUrlPort noop=True empty-string returns for non-empty and empty bytes, safe revoke
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `BlobUrlPort` is abstract, and `ServerBlobUrlPort` has `noop` true, returns `""` for `b"abc"` and for empty bytes, and revoke never raises.
 
 #### Scenario: Traced requirement 031 holds
@@ -382,7 +382,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-032`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; StorageQuotaError export, ServerIndexedDBPort noop=True None get, empty keys, no-op put/delete/clear
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: awaiting server `get` returns `None`, `keys` returns `[]`, `put`, `delete`, and `clear` complete with `noop` true, and `StorageQuotaError` is importable from `webcompy.ports`.
 
 #### Scenario: Traced requirement 032 holds
@@ -394,7 +394,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-033`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; default single-chunk stream_bytes, fake binary stream preserving invalid UTF-8 bytes, idempotent mid-stream double close()
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the default `stream_bytes` yields `fetch()` content as one raw chunk, a fake binary stream preserves invalid UTF-8 bytes exactly, and mid-stream double `close()` aborts idempotently.
 
 #### Scenario: Traced requirement 033 holds
@@ -406,7 +406,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-034`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; non-textual octet-stream response single arrayBuffer() read, zero clone()/text() calls, empty text and raw bytes content
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a non-textual response records zero `clone()` and zero `text()` calls, one `arrayBuffer()` read, `text == ""`, and `content` equal to the raw bytes.
 
 #### Scenario: Traced requirement 034 holds
@@ -418,7 +418,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-035`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; mounted browser element eight-key float BoundingClientRect vs virtual node all-zero float values
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a mounted browser node returns float values for all eight keys matching its live layout box, and a virtual node returns `0.0` for every key.
 
 #### Scenario: Traced requirement 035 holds
@@ -430,7 +430,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-036`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; dataTransfer.files and target.files LocalFile extraction, absent payload empty list, ServerFilePort noop=True empty/False defaults
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a browser-double event with `dataTransfer.files` or target files yields one `LocalFile` per handle, an absent payload yields `[]`, and the server port returns `[]` and `False` with `noop` true.
 
 #### Scenario: Traced requirement 036 holds
@@ -442,7 +442,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 
 - **Traces**: `REQ-PORT-037`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser anchor download click with deferred timer revokeObjectURL (no sync revoke), ServerDownloadPort noop=True zero I/O
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the browser port clicks an `<a download>` anchor with the given filename and defers `revokeObjectURL` to the timer with no synchronous revoke, and the server port has `noop` true with no I/O.
 
 #### Scenario: Traced requirement 037 holds

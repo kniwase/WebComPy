@@ -10,7 +10,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; explicit hyphenated name, PascalCase derived name, lowercased `observed_attributes`, hyphenless invalid name rejection, duplicate observed attribute rejection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: an explicit name is retained, a derived name from `MyCard` equals `my-card`, observed names are retained lowercased, a name without a hyphen raises `WebComPyComponentException`, and duplicate observed names raise `WebComPyComponentException`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`
+- **Boundary-Classes**: `end-user`; single `display: contents` default rule, defaults element preceding scoped styles, `display="block"` author override
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the `display: contents` rule text occurs once per document, the defaults style element precedes every component scoped style element, and a declared `display` value is present as an author override rule.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`
+- **Boundary-Classes**: `end-user`; single-root wrapper, multi-root ordered children, empty sequence zero children, keyed reorder wrapper identity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: one wrapper element exists per component instance, children equal the returned roots in order, an empty result yields zero children, and keyed reorder preserves one wrapper per item with no inner root lost or overlapped.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-004`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; host-bridge SSR in-place adoption, lazy component first-node registration, server render without registry access, lifecycle codes `1`/`2`/`3`
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the hosted definition is registered once before the existing server-rendered node is adopted in place, a lazy component is registered before its first node, server output contains the tag with no registry access, and lifecycle dispatch delivers codes `1`, `2`, and `3` to the bound component.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-005`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; matching-metadata reuse, mismatched `observed_attributes` rejection, foreign-library definition rejection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a second registration with matching metadata returns the identical constructor, a conflicting or foreign definition raises `WebComPyComponentException`, and the pre-existing constructor identity is unchanged after the raise.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-006`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; connect/disconnect single firing, already-connected adoption single mount, intra-document move coalescing, context vs decorator hook parity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: mount and unmount counts are `1` and `1` for connect then disconnect, an already-connected adopted node mounts exactly once, an intra-document move adds zero unmount and zero remount counts, and decorator-registered hooks produce the same counts as context-registered hooks.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-007`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; initial attribute read, `setAttribute` update, attribute removal to `None`, string `"42"`/valueless `""` preservation, no prop-to-attribute reflection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: prop values equal `"dark"`, then `"light"` after `setAttribute`, then `None` after removal, `"42"` and `""` remain strings, dependent content equals the current prop at each step, wrapper identity is unchanged, and a prop change leaves the DOM attribute value unchanged.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-008`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; destroyed-binding attribute/connection callback silence, branch-patching node adoption releasing prior binding with node preserved
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after binding destruction, further attribute changes and queued connection work add zero invocations to the destroyed component, and after adoption of the same node by a new component, the old component adds zero invocations while node identity is preserved.
 
 #### Scenario: Traced requirement 008 holds

@@ -10,7 +10,7 @@ Verification specification for project configuration: each requirement traces ex
 
 - **Traces**: `REQ-PROJCFG-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; default prebuild_dir and prerender, invalid prerender WebComPyException, blank prebuild_dir WebComPyException
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `prebuild_dir` defaults to `".webcompy-build"` and `prerender` defaults to `"none"`; a `prerender` outside `"none"`, `"static"`, and `"all"` or a blank `prebuild_dir` raises `WebComPyException`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for project configuration: each requirement traces ex
 
 - **Traces**: `REQ-PROJCFG-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; absent runtime_mode attribute, runtime_mode keyword TypeError, --runtime-mode unrecognized CLI argument error
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: no `runtime_mode` attribute exists on the configuration, the `runtime_mode` keyword argument raises `TypeError`, and `--runtime-mode` fails CLI parsing as an unrecognized argument.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for project configuration: each requirement traces ex
 
 - **Traces**: `REQ-PROJCFG-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; single_file mutual-exclusion WebComPyException (standalone/local/PWA/non-hash router), routerless/hash validation, start/prebuild warning ignore
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `single_file=True` with `standalone=True`, local `wasm_serving` or `runtime_serving`, `pwa.enabled=True`, or a non-`hash` router raises `WebComPyException`; routerless and `hash` configurations validate; `webcompy start` and `webcompy prebuild` warn and continue without single-file output.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for project configuration: each requirement traces ex
 
 - **Traces**: `REQ-PROJCFG-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; explicit --config module import, default webcompy_config fallback, missing module or invalid config WebComPyCliException
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: an explicit `--config` module path is imported when given, otherwise the default `webcompy_config` module is imported, and a missing module or a missing or wrongly typed `config` raises `WebComPyCliException`.
 
 #### Scenario: Traced requirement 004 holds

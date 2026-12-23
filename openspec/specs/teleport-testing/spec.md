@@ -10,7 +10,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; valid `to` target mount + signal update, preserved scoped attributes + handlers, empty/non-string `to` `ValueError`
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `Teleport` imports from `webcompy.elements`; a valid `to` mounts children under the target and not under the page root; a signal change updates only the target node; scoped attribute and handler survive; empty or non-string `to` raises `ValueError`.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; single comment anchor node, constant node count `1` across mutations, stable trailing sibling position
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the logical position holds one comment node with data `webcompy-teleport-anchor` in server and browser-created output, reported node count stays one while the subtree grows and shrinks, trailing sibling position is unchanged, and children exist only under the target.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; default SSR block + anchor, `ssr: False` anchor-only, unresolvable/unsupported selector warning, async setup + fail-fast error, empty block deferred items
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: default SSR HTML contains teleported markup under `body` between markers plus the anchor; `ssr: False` emits anchor only; unresolvable or unsupported selectors warn naming the selector with anchor only; async setup is reflected, child errors propagate fail-fast, and deferred items serialize inside an initially empty marker pair.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-004`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; percent-encoded marker comments, shared/differing ordinal claim parity, single-claim marker removal, repeated-render single enqueue, missing-marker client fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: parsed markers are distinct comments with selector percent-encoded including `-`; server ordinal order equals hydration claim order across shared and differing targets; each block is claimed once and markers are removed on claim; repeated rendering enqueues once; a missing marker warns, mounts client-side, and leaves the served block in place.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; rejected mount/subtree/`head` SSR targets, permitted `body` SSR emission, client-mount inner-target resolution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: targets at the app mount container, inside the app subtree, and inside `head` each log a warning naming the selector and emit anchor only with no head content; a `body` target receives emission; the client resolves an app-subtree target normally at mount.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; nonexistent selector warning, inline logical-position fallback replacing anchor, zero propagated exceptions
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a selector matching no node at mount logs one warning naming the selector, children render inline at the logical position replacing the anchor, and no exception propagates into the render tree.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-007`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; contiguous mount-order blocks across mutations/pending setup, external append/insert/remove stability, empty dynamic-container post-block insertion
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: same-target Teleports appear in mount order with contiguous non-interleaved blocks while subtrees grow, shrink, and complete pending async setup; external appends and preceding insertions or removals do not skew blocks; a previously empty second Teleport inserts after the first block with following host nodes intact.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; conditional removal, parent removal + replacement, reactive binding destruction
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: condition-false removal, parent removal, and replacement each remove teleported nodes from the target and the anchor from the logical parent, destroy reactive bindings, and leave no Teleport-owned node in the document.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; static host mount, external target removal without re-resolution or re-mount
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a Teleport to `body` or another static host node mounts under that node; external removal of the target detaches the content with the target, the target is not re-resolved, and no automatic re-mount into a replacement node occurs.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; equal distinct proxy wrappers in shared bucket, wrapper-tolerant ownership lookups, null-node non-matching
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: bindings returning fresh distinct wrappers that compare equal for one underlying node register both Teleports under one shared-target entry in mount order, mounted-node counting and sibling lookups recognize owned nodes, identical nodes compare same, and a null node compares same as no other node, including another null node.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `teleport`: each requirement traces exactly one `
 
 - **Traces**: `REQ-TELEPORT-011`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; host text/script/element preservation across element/text/`br` children, dynamic-container zero-mismatch host text, inline-fallback handling + zero leftover comments
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: remote mount, hydration, and refresh preserve pre-existing host text, script, and element siblings for element, text, and line-break children; dynamic-container hydration leaves host text siblings unchanged with no mismatch recorded; inline fallback uses normal handling; no block comments remain after SSR claim.
 
 #### Scenario: Traced requirement 011 holds

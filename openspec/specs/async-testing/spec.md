@@ -10,7 +10,7 @@ Verification specification for async utilities and the HTTP client: each require
 
 - **Traces**: `REQ-ASYNC-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; initial pending-to-loading transition, success value and predicates, failure retaining last success or default
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: pending precedes loading, success exposes the exact value, failure retains the last success or default, and predicates mirror state at every step.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for async utilities and the HTTP client: each require
 
 - **Traces**: `REQ-ASYNC-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; HTTP verbs (JSON/body_data/form_data) via FETCH_PORT_KEY in browser and server, missing FETCH_PORT_KEY or server form_element WebComPyHttpClientException
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: verb methods for JSON, `body_data`, and `form_data` dispatch through `FETCH_PORT_KEY` in both browser and server contexts, while `form_element` on server or missing `FETCH_PORT_KEY` raises `WebComPyHttpClientException`.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for async utilities and the HTTP client: each require
 
 - **Traces**: `REQ-ASYNC-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; response status/ok/headers metadata accuracy, raise-for-status passing on success and raising on error status
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: status, ok flag, and headers equal the canned response, and raise-for-status fails only on non-success statuses.
 
 #### Scenario: Traced requirement 003 holds

@@ -10,7 +10,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; generated head section ordering, scoped section placement, fake-port live-client non-duplication, matching-style text preservation + title sync
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated head order equals title, meta, hidden style, dynamic style, pre-paint items, links; the scoped section follows the framework stylesheet link and starts with the component-default style; a fake-port head contains the hidden style and component styles once; matching dynamic text is unchanged; a set title equals the document title.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `set_head` title/meta/link entries, `append_link` attributes, pre-context deferred application
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `set_head` title, meta, and link entries appear verbatim in the rendered head; an appended link appears with its given attributes; a call made before a render context exists takes effect unchanged on context creation.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; missing style single insertion, repeat-render zero duplicates, reactive style update vs removal, server default-style prefix
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a missing component style is added once and re-render adds zero duplicates; existing reactive style text equals the current rendered CSS after update; a removed reactive style is absent; server scoped output starts with the component-default style.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; head-placed script descriptor, pre-paint slot before links, body-placed script exclusion from head
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a head-placement descriptor script element is inside the generated head; a pre-paint descriptor appears before every link element in the head; a body-placement descriptor is absent from the head section.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; static attribute set, reactive attribute update, attribute removal, resolved mapping read-back
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: setting `lang` to `ja` yields `lang="ja"` on the generated and fake-port html elements; a reactive value change updates the attribute; removal deletes it; the resolved mapping read back equals the set values.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; fake-port initial style injection, repeated unchanged render idempotency
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the fake head node contains text `*[hidden]{display: none;}` and one style per component with scoped CSS after one render; a second unchanged render leaves the style child count equal with zero duplicates.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 
 - **Traces**: `REQ-HEAD-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; default `pre_paint=False`, explicit `pre_paint=True` head slot, deferred pre-context `pre_paint=True` retention
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the default `pre_paint` value is `False`; with `True` the script position is after every dynamic style and before every link element; a deferred pre-context call retains `True` in the generated head.
 
 #### Scenario: Traced requirement 007 holds

@@ -9,7 +9,7 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 ### Requirement: descriptor fields verification [TEST-PLGSCR-001]
 - **Traces**: `REQ-PLGSCR-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; attribute-only default fields, explicit inline script/condition/in_head/pre_paint retention
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `PluginScript(attrs={"type": "text/javascript"})` stores `attrs` verbatim with `script` `None`, `condition` `None`, `in_head` `False`, and `pre_paint` `False`; explicit `script`, `condition`, `in_head`, and `pre_paint` values are retained verbatim.
 
 #### Scenario: Traced requirement 001 holds
@@ -19,7 +19,7 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 ### Requirement: static rendering verification [TEST-PLGSCR-002]
 - **Traces**: `REQ-PLGSCR-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; unconditional head external script, unconditional body inline script, zero wrapper emission
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated HTML contains `<script type="text/javascript" src="https://example.com/lib.js"></script>` inside `<head>` for `in_head=True` and `<script type="text/javascript">console.log('hello')</script>` at the end of `<body>` for an inline descriptor, with no wrapper marker `(function(){` for either case.
 
 #### Scenario: Traced requirement 002 holds
@@ -29,7 +29,7 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 ### Requirement: conditional wrapper verification [TEST-PLGSCR-003]
 - **Traces**: `REQ-PLGSCR-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; verbatim condition wrapper, src+script onload vs inline-only gate, head/pre-paint vs body target, multi-script independent wrappers
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: HTML contains the condition verbatim in a `(function(){` wrapper; `src` with `script` sets `onload`; inline-only has no `createElement` or `onload`; head and pre-paint wrappers use `document.head.appendChild`, the body case uses `document.body.appendChild`; two descriptors yield two wrappers.
 
 #### Scenario: Traced requirement 003 holds
@@ -39,7 +39,7 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 ### Requirement: public import verification [TEST-PLGSCR-004]
 - **Traces**: `REQ-PLGSCR-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; PluginScript import from webcompy.app, exact five-field dataclass signature
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `from webcompy.app import PluginScript` succeeds and the imported class field names equal `{attrs, script, condition, in_head, pre_paint}`.
 
 #### Scenario: Traced requirement 004 holds
@@ -49,7 +49,7 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 ### Requirement: pre-paint ordering verification [TEST-PLGSCR-005]
 - **Traces**: `REQ-PLGSCR-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; pre_paint=True head placement after dynamic styles and before stylesheet links with in_head unset
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in generated HTML, the dynamic style marker index is less than the pre-paint script index, which is less than the stylesheet link index, with `in_head` unset on the pre-paint descriptor.
 
 #### Scenario: Traced requirement 005 holds

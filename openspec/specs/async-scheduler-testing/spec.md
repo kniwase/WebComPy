@@ -10,7 +10,7 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 
 - **Traces**: `REQ-ASCHED-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract AsyncSchedulerPort schedule/await_pending TypeError, ASYNC_SCHEDULER_PORT_KEY render-context injection
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `AsyncSchedulerPort` is abstract with `schedule` and `await_pending`, direct instantiation raises `TypeError`, and a render context injects a port instance under `ASYNC_SCHEDULER_PORT_KEY` in the server environment.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 
 - **Traces**: `REQ-ASCHED-002`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; render vs plain task registration, render-only drain skipping plain tasks, recursive render task drain, contained task exceptions
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in the browser harness the port registers tasks with render flags, `await_pending(only_render=True)` completes render tasks including recursively scheduled ones while leaving plain tasks registered for a later full drain, and task exceptions do not propagate.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 
 - **Traces**: `REQ-ASCHED-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; server task registration ignoring render flag, full drain including drain-scheduled tasks, contained exceptions and empty post-drain registry
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `schedule` returns the registered task for both flag values, `await_pending(only_render=True)` still drains plain tasks, tasks scheduled during the drain complete before return, and no task remains registered with no exception propagated.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 
 - **Traces**: `REQ-ASCHED-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; active DI-scope scheduler delegation, no-scope fallback warning and server sync run, worker-mode task retention with zero warnings
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with a DI scope active the coroutine runs through the injected scheduler, outside a scope the fallback schedules directly with exactly one missing-context warning (and runs synchronously when no loop runs on the server), and the worker-mode runner schedules directly with the task retained and no missing-context warning.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 
 - **Traces**: `REQ-ASCHED-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; port-tracked render task gating await_pending(only_render=True), untracked outside task excluded from drain wait
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a `render=True` task scheduled during hydration completes before `await_pending(only_render=True)` returns, and a task created outside the port does not block that return, proven by exact completion ordering flags.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 
 - **Traces**: `REQ-ASCHED-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; deferred collection without execution, render-only vs full recursive drain, settled placeholder callbacks/exceptions, executed placeholder cancel() False
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: scheduling collects without executing, `await_pending(only_render=True)` executes only render coroutines, `drain()` executes all including recursively scheduled ones, executed placeholders are done with callbacks invoked and exceptions recorded, and cancelling an executed placeholder returns `False`.
 
 #### Scenario: Traced requirement 006 holds

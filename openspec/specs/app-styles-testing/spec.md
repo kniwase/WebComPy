@@ -10,7 +10,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; static string, `Computed[str]`, multiple sequential ids `0..2`, `PrePaintStyle` registration + equal deduplication
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: string, `Computed[str]`, and `PrePaintStyle` registrations emit `<style data-webcompy-dynamic="0">` elements; three registrations emit ids `0`, `1`, `2` with independent contents; an equal `PrePaintStyle` re-registered adds no second element.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; raw dynamic CSS emission, absence of `@layer` wrapper
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: generated HTML contains `<style data-webcompy-dynamic="0">:root { --x: red; }</style>` for `append_style(":root { --x: red; }")`, and the emitted CSS text contains no `@layer` wrapper.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`
+- **Boundary-Classes**: `end-user`; signal-triggered computed CSS update, fake-DOM `textContent` sync
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after the appended computed's source signal is set, the matching `<style data-webcompy-dynamic>` element's text content equals the new CSS string, observed through a fake DOM port with no browser.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; post-disposal zero active consumers, post-disposal signal write no-op
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after render-context disposal, the appended computed has zero active consumers, and setting its source signal afterwards performs no style-element write.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; mixed `Signal`/string var mapping, empty mapping `""`, signal-driven re-evaluation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `reactive_style(":root", {"--color-accent": Signal("#0969da"), "--color-bg": "white"}).value` equals `":root {\n  --color-accent: #0969da;\n  --color-bg: white;\n}"`; an empty mapping yields `""`; setting the signal re-evaluates the computed.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; `Computed` content block formatting, signal-change verbatim re-evaluation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `reactive_block("body", Computed(lambda: f"color: {fg.value};")).value` equals `"body {\ncolor: <current fg value>;\n}"`, and changing `fg` changes the computed value to the new content verbatim.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; valid `PrePaintStyle` immutability, invalid `storage` `ValueError`, missing `default` `ValueError`, `webcompy.app` exports
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `pre_paint_vars(key="k", storage="local_storage", default="a", variants={"a": {"--x": "1"}, "b": {"--x": "2"}})` returns an immutable `PrePaintStyle` with one `:root` rule per variant; invalid `storage` or unknown `default` raises `ValueError`; all three symbols import from `webcompy.app`.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-008`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; `#wc-pre-paint` + sync script placement, known `localStorage` pre-paint swap, unknown stored-value ignore, cookie-backed SSR parity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: HTML has the `#wc-pre-paint` JSON manifest followed by a synchronous `pre-paint.js` script element before stylesheet links; in a real browser the stored `localStorage` variant applies before first paint, an unknown value leaves it unchanged, `data-webcompy-ssr-variant` is retained, and cookie-matched server CSS matches.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; valid signal lookup + write persistence, `TypeError`/`LookupError` guards, hydration mismatch deferral without duplicate storage write
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_pre_paint_style(spec)` returns the registered signal (`TypeError` for non-`PrePaintStyle`, `LookupError` if unregistered); setting a known variant persists it and updates the style element; hydrating static `"comfortable"` HTML while storage holds `"compact"` reads `"comfortable"` until hydration closes, then `"compact"` with no new storage write.
 
 #### Scenario: Traced requirement 009 holds

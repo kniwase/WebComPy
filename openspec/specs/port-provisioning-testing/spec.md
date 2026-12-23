@@ -10,7 +10,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; core import excluding server ports, ModuleNotFoundError on server DOM import from core, server import excluding browser ports
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: importing the core package loads no server port implementation and a server DOM port import from core raises `ModuleNotFoundError`; importing the server package imports no browser port class.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; core port keys importable without server package, shared key resolution across browser and server contexts, no replacement keys
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: every port injection key imports from the public ports package without the server package installed; browser and server contexts resolve ports under identical core keys; no replacement key is defined by the server or testing package for the same port.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; public port ABC/key imports, core browser DOM port import, non-browser-main instantiation WebComPyException
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: port abstract base classes and keys import from the public ports package; the browser DOM port class imports from core and instantiation outside a browser main-thread environment raises `WebComPyException`.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; server port and virtual-DOM class imports from server ports package, server cookie port header parsing
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: server port classes and the server virtual-DOM node and event classes import from the server ports package; a server cookie port created for a context parses the cookies in that context cookie header.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; post-subclass plugin context initialization order, plugin DOM port override precedence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: plugin context initialization runs after subclass provisioning, and a plugin-supplied DOM port replaces the subclass-provided DOM port for injection in that context.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; ASYNC_SCHEDULER_PORT_KEY core import without server package, server vs browser vs fake scheduler port resolution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `ASYNC_SCHEDULER_PORT_KEY` imports from the public ports package without the server package; a server context without a test override resolves the server scheduler port, a browser context resolves the browser scheduler port, and a testing render resolves the fake scheduler port.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; CUSTOM_ELEMENT_PORT_KEY core import without server package, identical key object across browser/server/testing
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `CUSTOM_ELEMENT_PORT_KEY` imports from the public ports package without the server package installed and is the identical key object used by browser, server, and testing provisioning.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser custom-element port vs server no-op port vs testing fake port resolution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a browser context resolves a browser custom-element port that defines and binds elements, a server context resolves a no-op port whose methods do not raise or access browser APIs, and a testing render resolves a fake port without a browser runtime.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; EVENT_SOURCE_PORT_KEY core import without server package, identical key object across browser/server/testing
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `EVENT_SOURCE_PORT_KEY` imports from the public ports package without the server package installed and is the identical key object used by browser, server, and testing provisioning.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser event-source port vs server noop=True cleanup vs testing fake subscription/delivery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a browser context resolves a browser event-source port, a server context resolves a no-op port with `noop` true whose open returns a no-op cleanup callback, and a testing render resolves a fake port that records subscriptions and delivers scripted events.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; WEBSOCKET_PORT_KEY core import without server package, identical key object across browser/server/testing
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `WEBSOCKET_PORT_KEY` imports from the public ports package without the server package installed and is the identical key object used by browser, server, and testing provisioning.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser WebSocket port vs server no-op open/send/close vs testing fake connection/message delivery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a browser context resolves a browser WebSocket port, a server context resolves a no-op port whose open, send, and close methods do not raise, and a testing render resolves a fake port that records connections and delivers scripted messages.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; unconstructed unused optional ports at browser context creation, single cached lazy instantiation, plugin override skipping factory
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: creating a browser context that uses no optional port and has no hydration fetch data imports and instantiates none of those optional implementations; repeated injection constructs once and returns the identical instance; a plugin replacement is returned without invoking the replaced factory.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-014`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; deferred WorkerRegistry creation before first app.workers access, per-app cached identity across repeated accesses and two apps
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: constructing an application without accessing `app.workers` constructs no `WorkerRegistry` for that application; repeated access returns the identical registry scoped to that application.
 
 #### Scenario: Traced requirement 014 holds
@@ -178,7 +178,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-015`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; context disposal closing materialized worker pool connections, unused-pool disposal skipping pool instantiation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: disposing a context with a materialized worker client pool closes every connection managed by that pool; disposing a context that never resolved the pool instantiates no pool during disposal.
 
 #### Scenario: Traced requirement 015 holds
@@ -190,7 +190,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-016`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; worker scheduling via live-client scheduler vs running-loop tracked task vs no-loop None return, zero missing-context warnings
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: scheduling in a Web Worker with a live-client scheduler delivers the coroutine to that scheduler; with no scheduler and a running loop the created task is tracked until completion; with no scheduler and no running loop the result is `None`; no missing-context warning is emitted in any case.
 
 #### Scenario: Traced requirement 016 holds
@@ -202,7 +202,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-017`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; STORAGE_PORT_KEY core definition, browser vs server (zero browser imports) vs testing fake storage port resolution
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `STORAGE_PORT_KEY` is defined in core; injection in browser, server, and testing contexts with no parent testing provider resolves the browser, server, and fake storage ports respectively; the server resolution imports no browser port implementation.
 
 #### Scenario: Traced requirement 017 holds
@@ -214,7 +214,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-018`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; core blob/file/download keys, unconstructed startup, single cached lazy browser instantiation, testing fake fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the three keys are defined in core; creating a browser context without injecting any of them instantiates none; later injection in that context instantiates and caches each port once; testing renders with no parent provider provide fake implementations for all three keys.
 
 #### Scenario: Traced requirement 018 holds
@@ -226,7 +226,7 @@ Verification specification for `port-provisioning`: each requirement traces exac
 
 - **Traces**: `REQ-PORTPROV-019`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; INDEXED_DB_PORT_KEY core definition, lazy browser/worker vs server resolution, unused-skip vs materialized single close() on disposal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `INDEXED_DB_PORT_KEY` is defined in core; browser contexts and worker servers lazily resolve the browser IndexedDB port and server contexts lazily resolve the server IndexedDB port; disposal or closing instantiates nothing when unused and invokes `close` exactly once when materialized.
 
 #### Scenario: Traced requirement 019 holds

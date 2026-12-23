@@ -10,7 +10,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-001`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser-main non-blocking schedule, SSG awaited HTML parity, sync-only DOM parity, hydrated adopted child single-schedule + logged failure
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: browser-main startup schedules the root render without blocking, SSG output equals the synchronous-pipeline output node for node, a hooked inline chain is absent for an adopted dynamic child, and its scheduled failure is logged exactly once with no un-awaited warning.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; text leaf zero-await mount, void element zero-I/O mount, no-await async override equivalence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: text and void leaf renders complete with zero await points and zero async I/O calls recorded, mounted node identity and position equal the pre-async result, and a custom no-await async override renders without any migration error.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; 3-sibling sequential order, list-order DOM positioning, mid-sequence exception abort, isolated parent context
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: three children start and complete in list order with no overlap, final DOM order equals list order, a failure in child 2 leaves child 3 unrendered and child 1 mounted, and each child observes the parent context with no sibling leakage.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; sync inline hook, async before/after awaited hooks, deferred navigation after-hook macro task
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: sync hooks run inline with zero scheduling records, async hooks complete before and after render at their hook points with DOM equal to sync-hook output, and a deferred async after-hook runs only after the current execution through one macro task.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; context-method async registration, decorator async registration, all three lifecycle hook kinds
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: async hooks registered via the context method and via decorator are stored, detected as async, and awaited during rendering for all three hook kinds with no registration error.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; sync-or-async zero-arg callable typing, all three `ComponentProperty` hook keys
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `ComponentProperty` types all three hook entries as sync-or-async zero-argument callables, and a type-checker run over a mapping passing async hooks reports zero errors for those entries.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; coroutine return type `str`, SSG page HTML parity, dev-server ASGI response parity
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `generate_html()` is a coroutine function returning `str`, SSG page output equals the expected HTML string exactly, and the dev-server response body equals the same generated HTML.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; coroutine signature, CLI `asyncio.run()` drive, complete multi-route file output before exit
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `generate_static_site()` is a coroutine function, the CLI entry drives it through `asyncio.run()`, and every registered route HTML file exists with expected content before the command exits.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-009`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; browser-main non-blocking mount + indicator removal, non-browser `WebComPyException` guard
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in browser-main `app.run()` returns without blocking and the app mounts into the DOM with the loading indicator removed inside the pipeline, and outside browser-main it raises `WebComPyException` exactly once with no mount.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; CPython synchronous completion, construction-time async dispatch, render-time sync wrapper, duplicate-registration guard
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: on CPython a list-signal change refreshes the DOM before the setter returns, construction-time registration dispatches the async refresh after sync dependents with deferred hooks scheduled, render-time registration without pending async setup uses the sync wrapper, and total registrations per element equal `1`.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; sync inline text update, async dispatcher delegation, direct subscription without wrappers, same-wave cascade
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a sync text callback updates the DOM before the setter returns, an async callback is delegated to the async dispatcher and completes before return on CPython, registration uses the subscription directly with zero wrapper conversions, and a cascading signal change propagates in the same wave.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-012`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; non-hydrate render-only pass, first-render hydration adoption, repeated-render single-adoption guard
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with hydration disabled zero children are adopted and no duplicate DOM nodes appear, and in hydration mode each child is adopted before rendering exactly once across repeated root renders.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; SSR/SSG awaited multi-level chain, non-live-client hydration disabled, zero pending tasks at disposal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: SSR and SSG generation return only after every child render completes through the awaited chain, hydration stays disabled without a live client, and zero initial-render tasks remain pending at context disposal.
 
 #### Scenario: Traced requirement 013 holds
@@ -166,7 +166,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-014`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; present-but-falsy wrapper identity reuse, absent-node creation only, no detached duplicate
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: when the cached wrapper around a valid element evaluates falsy in the browser harness, lookup returns the identical cached node, element-creation count stays unchanged, and no detached duplicate enters the DOM.
 
 #### Scenario: Traced requirement 014 holds
@@ -178,7 +178,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-015`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; absent cached node no-op, null/falsy parent no-op, truthy parent target-index placement
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: absent cached node is a no-op; a null or falsy parent is a no-op with the node unmoved; a truthy present parent receives the node at the exact target index.
 
 #### Scenario: Traced requirement 015 holds
@@ -190,7 +190,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-016`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; failed-primary-removal ownership fallback, intact following siblings, awaited document HTML generation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: when primary removal leaves a removed key's list item attached, the fallback removes exactly that owned node, following siblings keep their nodes and order, and document HTML generation awaits the async render and returns the HTML string.
 
 #### Scenario: Traced requirement 016 holds
@@ -202,7 +202,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-018`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser-main non-blocking schedule, CPython pre-return completion, server-Pyodide drain before serialization, sync-wrapper direct call, Python 3.14+ loop shutdown
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: browser-main schedules the hook without blocking while sync dependents finish first; CPython completes it before return with HTML reflecting mutations; server Pyodide drains scheduled work before serialization; the sync wrapper dispatches directly; Python 3.14+ shutdown raises zero timeout errors.
 
 #### Scenario: Traced requirement 018 holds
@@ -214,7 +214,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-019`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; render-drain-collect-dispose phase order, drained-task final signal values in payload
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the SSR pipeline order is render, scheduler drain, transfer-data collection, disposal, and the collected payload equals the final signal values set by drained tasks with zero values missing.
 
 #### Scenario: Traced requirement 019 holds
@@ -226,7 +226,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-020`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; recursive render-marked drain, non-blocking plain task, completed-task skip, non-propagating failure, empty-queue return
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a render-only drain in the browser harness returns only after render-marked tasks including drain-scheduled ones finish, a long plain task does not block it, completed tasks are not awaited again, task failures do not propagate, and an empty drain returns immediately.
 
 #### Scenario: Traced requirement 020 holds
@@ -238,7 +238,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-021`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; post-drain loading indicator removal, plain-task non-blocking, unchanged server awaited chain
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: in browser hydration the loading indicator is removed only after scheduled renders complete with routed content queryable at removal, the drain ignores plain tasks, and on the server the awaited chain still completes before HTML return.
 
 #### Scenario: Traced requirement 021 holds
@@ -250,7 +250,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-022`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; clean empty report, single aggregated mismatch warning without DOM banner, closed-window no-op, pre-hydration/server empty report
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: clean hydration logs zero warnings with an empty `hydration_report`, mismatching hydration logs exactly one console warning with counts by all present kinds and components and zero error banners, post-window records are no-ops, and the report is empty before hydration and on the server.
 
 #### Scenario: Traced requirement 022 holds

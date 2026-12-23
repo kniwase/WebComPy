@@ -10,7 +10,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; concurrent SSR path isolation, sequential transfer-payload isolation with shared component generators, single browser session context
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: SSR and concurrent contexts have independent DI, router, head, transfer, and signal state; browser creation yields one session context; later contexts see all component generators.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; SSR disposal of DI children/effect scopes/signal consumers and circular refs, browser run() non-auto-disposal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: SSR disposal disposes DI children, effect scopes, and signal consumers and releases circular references; browser `run()` does not auto-dispose.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; history-mode route HTML with head and scoped CSS, identical hash-mode HTML, browser render_html WebComPyException
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: history HTML includes the route tree, head, and scoped CSS; hash HTML is identical per request; browser `render_html()` raises `WebComPyException`.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; immutable app definitions across sequential contexts, zero rendering state prior to context creation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: configuration, root definition, and plugin classes are identical across context creations, and app construction creates no DI scope, router instance, document root, or ports.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; ambiguous mutable framework state placed on RenderContext rather than shared on WebComPyApp
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: newly added ambiguous mutable framework state is stored on the render context, never shared on the app.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; render_app_html context create-and-dispose finally cleanup, removed scope-helper ImportError, create_test_app override filtering
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: test helpers create and dispose a fresh context per render in `finally`; removed scope helpers are not importable; `create_test_app` filters overrides and configures server rendering.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; concurrent async signal tracking/notification isolation, monotonic non-resetting epoch on disposal, host-callback fallback tracking
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: concurrent contexts isolate tracking and notification state, disposal destroys owned consumers without resetting epoch order, and host callbacks still track consumers.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; abstract port-registration method only, inherited base/browser render_html WebComPyException, ServerRenderContext HTML override
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: only port registration is abstract, base rendering raises `WebComPyException`, the browser subclass inherits that behavior, and the server subclass returns HTML.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; configure_server_context switching app to ServerRenderContext and enabling render_html success
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after `configure_server_context(app)`, context creation yields a server context and `render_html()` succeeds.
 
 #### Scenario: Traced requirement 009 holds
@@ -118,7 +118,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; browser True vs server/worker False is_live_client, overlapping live contexts in-order and out-of-order disposal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: `BrowserRenderContext` reports `True`, `ServerRenderContext` and compute workers report `False`, and overlapping live contexts keep `is_live_client()` `True` until the last disposal.
 
 #### Scenario: Traced requirement 010 holds
@@ -130,7 +130,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; browser vs server port provisioning across all seven ports, server cookie header forwarding, missing-override TypeError
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: ports resolve to browser or server implementations by context, the server cookie port receives the header, and missing registration raises `TypeError`.
 
 #### Scenario: Traced requirement 011 holds
@@ -142,7 +142,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; default BrowserRenderContext selection, explicit context class override, configure_server_context replacement
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: no supplied class yields a browser context, a supplied class is used unchanged, and the server helper replaces the selection with the server class.
 
 #### Scenario: Traced requirement 012 holds
@@ -154,7 +154,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; idempotent repeat dispose(), post-disposal state access RuntimeError, failed construction partial disposal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: repeated disposal is a silent no-op, post-disposal state access raises `RuntimeError`, and failed construction leaves no active context.
 
 #### Scenario: Traced requirement 013 holds

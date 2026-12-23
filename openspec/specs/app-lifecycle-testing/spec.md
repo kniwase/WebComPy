@@ -10,7 +10,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; default vs custom browser mount selector, hydration on vs off, non-browser/missing-mount WebComPyException, enabled vs disabled profile data
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: browser mount targets, exception types, and profile-data presence match every stated case.
 
 #### Scenario: Traced requirement 001 holds
@@ -21,7 +21,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; SSG and dev-server SSR full routed subtree without hydration, default vs custom mount selector id
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: SSR/SSG HTML contains the full routed subtree and the mount id equals the configured selector id.
 
 #### Scenario: Traced requirement 002 holds
@@ -32,7 +32,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; enabled custom-elements and lazy-preload cluster recording, first-occurrence retention, disabled empty profile
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: bulk and lazy-preload phases record when enabled, first occurrence wins, disabled records nothing.
 
 #### Scenario: Traced requirement 003 holds
@@ -43,7 +43,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; per-request fresh server RenderContext with disposal, single long-lived browser RenderContext
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: server requests use distinct fresh contexts with disposal per render; a browser run uses one context.
 
 #### Scenario: Traced requirement 004 holds
@@ -54,7 +54,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; prod vs dev ASGI factory with custom port, run_server explicit vs omitted-app config discovery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: ASGI factory requires app and build config; dev mode and custom port apply; omitted app discovers via the single config module.
 
 #### Scenario: Traced requirement 005 holds
@@ -65,7 +65,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; per-route SSG HTML and wheel emission, custom relative out dir, omitted-app CLI config discovery
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: output has per-route HTML and wheel, honors a custom out dir, and omitted app discovers via the single config module.
 
 #### Scenario: Traced requirement 006 holds
@@ -76,7 +76,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`
+- **Boundary-Classes**: `api`; active-context vs no-context forwarded properties, sorted scoped_styles, removed app.style AttributeError
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: forwarded values match the active context, fallbacks match config, styles are sorted, removed accessor raises.
 
 #### Scenario: Traced requirement 007 holds
@@ -87,7 +87,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; server HTML generation task drain before disposal, ASGI handler task drain before disposal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: scheduled tasks complete before disposal in HTML generation and ASGI handling, with none pending after.
 
 #### Scenario: Traced requirement 008 holds
@@ -98,7 +98,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; non-live render skipping adoption, live-client render adopting, dynamic live-state toggle
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a non-live render adopts nothing, a live render adopts, and toggling live state changes the outcome in place.
 
 #### Scenario: Traced requirement 009 holds
@@ -109,7 +109,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; named custom-element pre-hydration registration, empty component-store skip, server render zero registry access
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: named definitions register before adoption, empty component-store startup skips custom-element registration without failing, and server render uses no browser registry.
 
 #### Scenario: Traced requirement 010 holds
@@ -121,7 +121,7 @@ Verification specification for application lifecycle requirements: each requirem
 
 - **Traces**: `REQ-LIFECYCLE-011`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`
+- **Boundary-Classes**: `contract`; lazy named component pre-creation registration, conflicting definition WebComPyComponentException abort
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a lazy named component registers before creation or adoption; an incompatible definition raises the component exception.
 
 #### Scenario: Traced requirement 011 holds

@@ -10,7 +10,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; initial `enter-from` class, frame-flushed `enter-active`/`enter-to` swap, timeout class cleanup
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: after the signal change the node carries only the enter-from class, flushing the injected frame queue replaces it with the enter-active and enter-to classes on the same node, and advancing the virtual clock to the scheduled timeout removes all three classes.
 
 #### Scenario: Traced requirement 001 holds
@@ -22,7 +22,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; `None`-triggered delayed leave + `on_leave_end`, parent Transition removal immediate teardown
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the node stays mounted through leave-from and the frame-flushed leave-active and leave-to classes, virtual-clock advance to the timeout removes it once, destroys its consumers, and runs a provided `on_leave_end` once; removing the Transition itself removes the child with no leave classes and no `on_leave_end` run.
 
 #### Scenario: Traced requirement 002 holds
@@ -34,7 +34,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; active-leave stable sibling accounting, post-leave single parent re-index
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: the trailing sibling index is unchanged and no re-index is recorded during the leave, and advancing the virtual clock past the leave timeout records exactly one re-index with the trailing sibling immediately after the empty slot.
 
 #### Scenario: Traced requirement 003 holds
@@ -46,7 +46,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; different-tag sequential leave-then-enter, same-tag during-leave deferred enter, same-tag steady-state in-place patch
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: a different-tag replacement is absent until the old leave timeout fires on the virtual clock and then enters; a same-tag result during leave stays pending until leave completes, then mounts and enters; a same-tag result outside leave patches the same node with no classes, swaps the inner structure, and fires the patched child's rendering hooks.
 
 #### Scenario: Traced requirement 004 holds
@@ -58,7 +58,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user
+- **Boundary-Classes**: `end-user`; SSR steady-state render, hydration adoption without animation, initial browser render without animation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: server-rendered HTML, hydrated content, and the first browser render contain the child with no enter or leave classes, and flushing frames and advancing the virtual clock afterwards adds none.
 
 #### Scenario: Traced requirement 005 holds
@@ -70,7 +70,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; invalid child shapes (`multi-node`/text/signal/string), missing/empty `name`, invalid `duration` (bool/negative/non-numeric/non-finite), non-callable `on_leave_end`
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: multi-node dynamic, text, signal, and string results raise `WebComPyException` with the prior tree intact; missing or empty `name`, boolean, negative, non-numeric, or non-finite `duration`, and non-callable `on_leave_end` each raise `WebComPyException` at construction or evaluation.
 
 #### Scenario: Traced requirement 006 holds
@@ -82,7 +82,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; explicit positive vs zero `duration`, multi-layer end-event/timeout resolution, infinite animation exclusion, unstyled immediate warning fallback
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: explicit duration finalizes at its virtual-clock timeout or first at-target end event regardless of styles; explicit zero finalizes at frame swap with no warning; styled layers need all counted end events or the longest-layer timeout (duration-plus-delay, repeat-last delay, infinite excluded); no styled layer warns once and finalizes immediately.
 
 #### Scenario: Traced requirement 007 holds
@@ -94,7 +94,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract
+- **Boundary-Classes**: `contract`; reduced-motion media query skip, disabled transition port immediate mount/removal
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with the fake media port reporting reduced motion, and separately with the fake transition port disabled, an appearing child mounts with no transition classes and a disappearing child is removed immediately, with no frame or timeout callback required.
 
 #### Scenario: Traced requirement 008 holds
@@ -106,7 +106,7 @@ Verification specification for `transition`: each requirement traces exactly one
 
 - **Traces**: `REQ-TRANS-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api
+- **Boundary-Classes**: `api`; `display: contents`/`none` warning + timeout finalization, box-generating `display` zero-warning sequence
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: with style-resolved duration and computed `display` set to `contents` or `none` in the fake style table, exactly one warning naming the transition is logged and the sequence finalizes when the virtual clock reaches the styled timeout; with a box-generating display, no warning is logged and the sequence runs normally.
 
 #### Scenario: Traced requirement 009 holds
