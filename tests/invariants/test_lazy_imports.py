@@ -26,6 +26,9 @@ def _run_python(code: str) -> str:
     return proc.stdout.strip()
 
 
+pytestmark = pytest.mark.spec("INV-ARCH-012")
+
+
 def test_import_webcompy_does_not_eagerly_load_optional_subsystems() -> None:
     out = _run_python(
         "\n".join(

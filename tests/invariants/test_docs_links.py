@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 from docs_app.docs_manifest import DOCS_INDEX, DOCS_ROOT, flatten_pages
 
 DOCS_DIR = Path(__file__).parent.parent.parent / "docs_app" / "documents"
@@ -18,6 +20,9 @@ def _body_link_targets() -> list[tuple[str, int, str]]:
             for match in _LINK_TARGET_RE.finditer(line):
                 targets.append((md_file.name, lineno, match.group(1)))
     return targets
+
+
+pytestmark = pytest.mark.spec("INV-DOCREF-001")
 
 
 def test_docs_bodies_do_not_link_to_md_sources() -> None:

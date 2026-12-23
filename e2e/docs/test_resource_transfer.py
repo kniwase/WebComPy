@@ -33,20 +33,14 @@ def test_documents_page_serves_sidebar_scoped_style(docs_server_url, page):
 
 
 @pytest.mark.e2e
-def test_static_home_excludes_docs_markdown_bundle(docs_server_url, page, serving_mode):
-    if serving_mode != "static":
-        pytest.skip("static SSG payload reduction applies to static serving mode")
-
+def test_static_home_excludes_docs_markdown_bundle(docs_server_url, page):
     resources, html_bytes = _fetch_ssr_resources_and_bytes(page, docs_server_url)
     assert [k for k in resources if k.endswith(".md")] == []
     assert html_bytes < 150_000
 
 
 @pytest.mark.e2e
-def test_static_navigation_fetches_resources_on_demand_and_caches(docs_server_url, docs_page_on, page, serving_mode):
-    if serving_mode != "static":
-        pytest.skip("SSG transfer guarantee applies to static serving mode")
-
+def test_static_navigation_fetches_resources_on_demand_and_caches(docs_server_url, docs_page_on, page):
     baked_resources, _ = _fetch_ssr_resources_and_bytes(
         page, f"{docs_server_url}documents/getting-started/installation/"
     )

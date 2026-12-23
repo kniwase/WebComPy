@@ -2,4 +2,3 @@ schema: spec-driven
 created: '2026-12-22'
 x-wave: wave-11
 x-pr: PR 11-1
-skip_specs: true  # Temporary until specs/docs-e2e and specs/e2e-testing deltas are authored in this Wave

@@ -5,6 +5,8 @@ from argparse import ArgumentParser, Namespace, _SubParsersAction
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from webcompy_cli._argparser import get_params
 from webcompy_cli._inspect import get_inspect_parser
 
@@ -37,6 +39,9 @@ def _subparsers_map(parser: ArgumentParser) -> dict[str, ArgumentParser]:
 
 def _long_flags(parser: ArgumentParser) -> set[str]:
     return {opt for opt in parser._option_string_actions if opt.startswith("--")}
+
+
+pytestmark = pytest.mark.spec("INV-DOCSTR-007")
 
 
 def test_documented_top_level_subcommands_match_parser() -> None:

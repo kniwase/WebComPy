@@ -119,6 +119,38 @@ def pytest_generate_tests(metafunc):
             metafunc.parametrize("serving_mode", ["prod", "static"], ids=["prod", "static"])
 
 
+_TEST_REQUIRED_MODE = {
+    ("test_resource_transfer.py", "test_static_home_excludes_docs_markdown_bundle"): "static",
+    ("test_resource_transfer.py", "test_static_navigation_fetches_resources_on_demand_and_caches"): "static",
+}
+
+
+def pytest_collection_modifyitems(config, items):
+    try:
+        option = config.getoption("--serving-mode")
+    except ValueError:
+        option = None
+    kept = []
+    deselected = []
+    for item in items:
+        item_path = getattr(item, "path", None)
+        filename = item_path.name if item_path is not None else ""
+        base_name = item.name.split("[")[0]
+        required = _TEST_REQUIRED_MODE.get((filename, base_name))
+        callspec = getattr(item, "callspec", None)
+        if callspec is not None and "serving_mode" in callspec.params:
+            item_mode = callspec.params["serving_mode"]
+        else:
+            item_mode = option
+        if required is not None and item_mode is not None and item_mode != required:
+            deselected.append(item)
+        else:
+            kept.append(item)
+    items[:] = kept
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "e2e: End-to-end tests requiring a browser and server")
 

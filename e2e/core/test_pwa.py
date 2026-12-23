@@ -297,18 +297,14 @@ class TestOfflineBehavior:
         assert response.status == 200
         assert "Custom Offline Page Active" in response.text()
 
-    def test_offline_precached_page_served_via_clean_url(self, serving_mode, pwa_base, page, console_messages):
-        if serving_mode != "static":
-            pytest.skip("precache enumeration is an SSG-output scenario")
+    def test_offline_precached_page_served_via_clean_url(self, pwa_base, page, console_messages):
         _goto_and_wait_worker(page, pwa_base)
         page.context.set_offline(True)
         page.goto(pwa_base + "about/", wait_until="domcontentloaded")
         assert page.evaluate("() => navigator.serviceWorker.controller !== null")
         expect(page.locator("[data-testid='about-page'] h1")).to_have_text("PWA About Page")
 
-    def test_offline_precached_page_served_via_index_retry(self, serving_mode, pwa_base, page, console_messages):
-        if serving_mode != "static":
-            pytest.skip("precache enumeration is an SSG-output scenario")
+    def test_offline_precached_page_served_via_index_retry(self, pwa_base, page, console_messages):
         _goto_and_wait_worker(page, pwa_base)
         page.context.set_offline(True)
         page.goto(pwa_base + "about", wait_until="domcontentloaded")
@@ -317,9 +313,7 @@ class TestOfflineBehavior:
 
 class TestPrefixedDeployment:
     @pytest.mark.pwa_transient_asset_errors
-    def test_registration_scope_follows_base_url_prefix(self, serving_mode, page, console_messages):
-        if serving_mode != "prod":
-            pytest.skip("prefixed serving is exercised against the prod server")
+    def test_registration_scope_follows_base_url_prefix(self, page, console_messages):
         port = _free_port()
         proc, handle = _start_server("pwa_config", port, {"PWA_BASE_URL": "/pwa/"})
         base = f"http://localhost:{port}/pwa/"
@@ -341,9 +335,7 @@ class TestPrefixedDeployment:
 
 class TestBuildRotation:
     @pytest.mark.pwa_transient_asset_errors
-    def test_new_build_activation_cleans_old_caches(self, serving_mode, page, console_messages):
-        if serving_mode != "static":
-            pytest.skip("cache rotation is verified against generated output")
+    def test_new_build_activation_cleans_old_caches(self, page, console_messages):
         dist_dir = TMP_DIR / "rotation-dist"
         if dist_dir.exists():
             shutil.rmtree(dist_dir)

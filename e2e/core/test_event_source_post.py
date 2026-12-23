@@ -4,10 +4,7 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-def test_sse_post_events_and_reconnect(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("SSE endpoint exists only in prod mode (asgi-mount)")
-
+def test_sse_post_events_and_reconnect(page_on):
     page = page_on("/event-source-post")
     expect(page.locator("[data-testid='sse-post-page']")).to_be_visible()
 

@@ -20,6 +20,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BROWSER_DIR = REPO_ROOT / "tests" / "browser"
 
 
+pytestmark = pytest.mark.spec("INV-TESTPATH-006")
+
+
 class TestInvocationTargeting:
     @pytest.mark.parametrize(
         ("arg", "expected"),

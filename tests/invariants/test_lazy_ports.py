@@ -9,6 +9,8 @@ import subprocess
 import sys
 from unittest.mock import MagicMock
 
+import pytest
+
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.app._render_context import BrowserRenderContext
@@ -48,6 +50,9 @@ def _stub_core_browser_ports(monkeypatch, fake_dom: MagicMock | None = None) -> 
         monkeypatch.setattr(f"{mod}.{cls}", MagicMock(**kwargs))
     monkeypatch.setattr("webcompy.ports._browser._dom.BrowserDOMPort", MagicMock(return_value=dom))
     return dom
+
+
+pytestmark = pytest.mark.spec("INV-ARCH-012")
 
 
 def test_server_render_context_defers_markdown_and_optional_port_factories_in_subprocess() -> None:

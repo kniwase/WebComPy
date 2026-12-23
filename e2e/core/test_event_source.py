@@ -4,10 +4,7 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-def test_sse_events_render_and_connection_is_shared(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("SSE endpoint exists only in prod mode (asgi-mount)")
-
+def test_sse_events_render_and_connection_is_shared(page_on):
     page = page_on("/event-source")
     expect(page.locator("[data-testid='sse-page']")).to_be_visible()
 

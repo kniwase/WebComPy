@@ -14,10 +14,7 @@ import pytest
 
 from webcompy_server._html import PYODIDE_VERSION
 
-pytestmark = [
-    pytest.mark.e2e,
-    pytest.mark.skipif(os.environ.get("CI") == "true", reason="Requires external CDN access"),
-]
+pytestmark = pytest.mark.e2e
 
 PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent
 E2E_DIR = pathlib.Path(__file__).parent

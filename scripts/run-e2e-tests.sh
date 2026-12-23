@@ -61,6 +61,13 @@ declare -A E2E_GROUPS=(
   ["data-layer"]="e2e/core/test_data_layer_dual_mode.py"
 )
 
+# Groups scoped to a single serving mode (collection filtering in
+# e2e/core/conftest.py deselects mode-mismatched tests; these groups
+# additionally avoid whole-group no-op runs in the other mode).
+declare -A GROUP_MODES=(
+  ["single-file"]="static"
+)
+
 # Docs groups are static-only in CI, except docs-documents (prod + static)
 declare -A DOCS_GROUPS=(
   ["docs-home"]="e2e/docs/test_home.py e2e/docs/test_examples_hello_world.py"
@@ -218,6 +225,9 @@ _build_run_tasks() {
     fi
 
     local modes=("${SERVING_MODES[@]}")
+    if [[ -n "${GROUP_MODES[$group_name]:-}" ]]; then
+      modes=("${GROUP_MODES[$group_name]}")
+    fi
     if [ -n "$SERVING_MODE_FILTER" ]; then
       if [[ ! " ${modes[*]} " =~ " ${SERVING_MODE_FILTER} " ]]; then
         continue

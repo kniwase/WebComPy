@@ -11,10 +11,7 @@ def _seqs(page) -> list[int]:
     return [int(item) for item in items]
 
 
-def test_rpc_ws_typed_call_round_trip(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("WebSocket RPC endpoint exists only in prod mode (asgi-mount)")
-
+def test_rpc_ws_typed_call_round_trip(page_on):
     page = page_on("/rpc-ws")
     expect(page.locator("[data-testid='rpc-ws-page']")).to_be_visible()
     expect(page.locator("[data-testid='rpc-ws-state']")).to_have_text("OPEN", timeout=30_000)
@@ -23,10 +20,7 @@ def test_rpc_ws_typed_call_round_trip(page_on, serving_mode):
     expect(page.locator("[data-testid='rpc-ws-result']")).to_have_text("ok:5", timeout=30_000)
 
 
-def test_rpc_ws_subscription_catch_up_after_server_initiated_close(page_on, serving_mode):
-    if serving_mode == "static":
-        pytest.skip("WebSocket RPC endpoint exists only in prod mode (asgi-mount)")
-
+def test_rpc_ws_subscription_catch_up_after_server_initiated_close(page_on):
     page = page_on("/rpc-ws")
     expect(page.locator("[data-testid='rpc-ws-page']")).to_be_visible()
     expect(page.locator("[data-testid='rpc-ws-state']")).to_have_text("OPEN", timeout=30_000)

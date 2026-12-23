@@ -5,6 +5,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS_DIR = ROOT / "scripts"
 
@@ -66,6 +68,9 @@ def _write_fixture_package(
         encoding="utf-8",
     )
     return pkg
+
+
+pytestmark = pytest.mark.spec("INV-DOCSTR-005")
 
 
 class TestCheckDocstringsAndSurface:

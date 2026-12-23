@@ -47,9 +47,7 @@ def _throttle(page, latency_ms, throughput):
 
 
 @pytest.fixture()
-def loading_server_factory(serving_mode):
-    if serving_mode == "static":
-        pytest.skip("Custom loading config variants run only against the prod server")
+def loading_server_factory():
     created = []
 
     def _spawn(loading_dict):

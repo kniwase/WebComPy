@@ -20,6 +20,8 @@ from docs_app.docs_manifest import DOCS_SECTIONS
 from scripts.check_llms_docs import main as check_llms_main
 from webcompy_cli._build import BuildArtifacts, _detect_resources
 
+pytestmark = pytest.mark.spec("INV-DOCREF-003")
+
 
 class TestLlmsGeneration:
     def test_collects_all_manifest_pages_and_demos(self) -> None:

@@ -132,9 +132,7 @@ def _write_test_project(project_dir: pathlib.Path) -> tuple[pathlib.Path, str]:
 
 
 @pytest.fixture(scope="module")
-def built_single_file_projects(pytestconfig) -> _BuiltDirs:
-    if pytestconfig.getoption("--serving-mode") == "prod":
-        pytest.skip("Single-file HTML output is generated via `webcompy generate` (static mode only)")
+def built_single_file_projects() -> _BuiltDirs:
 
     root = _resolve_tmp_dir()
     if root.exists():

@@ -15,6 +15,9 @@ MAIN_GUIDE = DOCS_DIR / "migration_from_jinja2_fastapi.md"
 COMPAT_NOTES = DOCS_DIR / "migration_compatibility_notes.md"
 
 
+pytestmark = pytest.mark.spec("INV-DOCREF-001")
+
+
 def test_compatibility_notes_documents_all_rejected_directives_with_exact_errors() -> None:
     content = COMPAT_NOTES.read_text(encoding="utf-8")
     for directive in sorted(_KNOWN_UNSUPPORTED_DIRECTIVES):

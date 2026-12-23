@@ -5,6 +5,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DISTRIBUTIONS: dict[str, str] = {
     "webcompy": "webcompy",
@@ -33,6 +35,9 @@ def _read_module_version() -> str:
 
 def _normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
+
+
+pytestmark = pytest.mark.spec("INV-RELEASE-002")
 
 
 class TestPackageDistributionMetadata:

@@ -22,9 +22,7 @@ def _free_port():
 
 
 @pytest.fixture
-def profile_server(serving_mode):
-    if serving_mode == "static":
-        pytest.skip("Profiling summary E2E targets the live prod server only")
+def profile_server():
     port = _free_port()
     env = os.environ.copy()
     env["PYTHONPATH"] = str(E2E_DIR) + os.pathsep + env.get("PYTHONPATH", "")

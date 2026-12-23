@@ -40,6 +40,9 @@ def _section(pages: list[DocsPageEntry], title: str = "Basic Usage") -> DocsSect
     return {"title": title, "pages": pages}
 
 
+pytestmark = pytest.mark.spec("INV-DOCREF-001")
+
+
 class TestValidateManifest:
     def test_manifest_paths_are_unique(self) -> None:
         validate_manifest(DOCS_SECTIONS)

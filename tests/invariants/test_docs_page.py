@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import pytest
+
 from docs_app.components.docs_page import _toc_href, examples_page_template
+
+pytestmark = pytest.mark.spec("INV-DOCREF-001")
 
 
 class TestTocHref:

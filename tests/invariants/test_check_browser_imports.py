@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 CHECKER = Path(__file__).resolve().parent.parent.parent / "scripts" / "check-browser-imports.py"
 
 
@@ -19,6 +21,9 @@ def write(root: Path, name: str, content: str) -> Path:
     path = root / name
     path.write_text(content)
     return path
+
+
+pytestmark = pytest.mark.spec("INV-ARCH-002")
 
 
 def test_clean_module_passes(tmp_path):

@@ -99,6 +99,9 @@ def verify_dists() -> ModuleType:
     return _load_script("verify_built_distributions")
 
 
+pytestmark = pytest.mark.spec("INV-RELEASE-003")
+
+
 class TestPep440ParsingAndOrdering:
     def test_accepts_finals_and_prereleases(self, bump_version: ModuleType) -> None:
         for text in ("0.0.13", "0.0.14", "0.0.14a1", "0.0.14b2", "0.0.14rc1", "1.22.3rc10"):
