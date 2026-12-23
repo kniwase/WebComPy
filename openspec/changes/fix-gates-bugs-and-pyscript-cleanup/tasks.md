@@ -25,7 +25,7 @@
 
 ## 5. Integration Verification
 
-- [ ] 5.1 Run full local CI checks (`ruff check`, `ruff format --check`, `pydoclint`, `check-browser-imports.py`, `pyright`, `pytest tests/`, `webcompy generate`, `openspec validate --strict`, `audit_specs.py --strict --check-legacy`, `check_protected_tests.py` modes, `check-docstrings.py`, `generate_api_reference.py --check`, `check-doc-spec-refs.py`, `check_llms_docs.py`, `bump_version.py --check`) and confirm all pass.
+- [x] 5.1 Run full local CI checks (`ruff check`, `ruff format --check`, `pydoclint`, `check-browser-imports.py`, `pyright`, `pytest tests/`, `webcompy generate`, `openspec validate --strict`, `audit_specs.py --strict --check-legacy`, `check_protected_tests.py` modes, `check-docstrings.py`, `generate_api_reference.py --check`, `check-doc-spec-refs.py`, `check_llms_docs.py`, `bump_version.py --check`) and confirm all pass.
 - [ ] 5.2 Verify SSR and SSG builds in a real browser (checking `/`, docs pages, an interactive `repeat()` demo, zero console errors, and `inspect query --property count` returning `[0]` on unmatched selectors).
 - [ ] 5.3 Complete iterative `webcompy-review` review cycle until approved with zero Must-Fix or Should-Improve findings.
 
