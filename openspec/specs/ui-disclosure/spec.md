@@ -6,94 +6,112 @@ First-party disclosure and feedback components — Tabs, Collapse, Accordion, Al
 
 ## Requirements
 
-### Requirement: Tabs shall implement the tablist accessibility contract
+### Requirement: Tabs shall implement the tablist accessibility contract [REQ-UIDISC-001]
 
-The headless Tabs SHALL render `role="tablist"` containing `role="tab"` elements, each with `aria-selected` and `aria-controls` referencing its `role="tabpanel"`. The active tab state SHALL be reactive (prop-driven) with a change callback. All panels SHALL be rendered; inactive panels SHALL stay mounted and be hidden via the boolean `hidden` attribute, preserving their internal state across switches. Tabs and panels SHALL expose `data-state="active" | "inactive"` on tab and panel elements.
+- **Boundary**: `end-user`
 
-#### Scenario: Panel state survives tab switches
+Tabs SHALL render `role="tablist"` containing `role="tab"` elements with `aria-selected` and `aria-controls` to their `role="tabpanel"`, plus `data-state="active"|"inactive"` on tabs and panels. All panels SHALL stay mounted; inactive panels SHALL carry boolean `hidden`. Active state SHALL support uncontrolled state, a signal-like value, or a plain value reporting through `on_select`.
 
-- **WHEN** a user switches from tab A (containing a form input with entered text) to tab B and back to tab A
-- **THEN** the input SHALL retain the entered text because panel A remained rendered (hidden) while inactive
+#### Scenario: [EndUser] Panel state survives tab switches
 
-### Requirement: Tabs shall provide arrow-key navigation with automatic activation
+- **WHEN** a user switches from tab A (with entered form text) to tab B and back to tab A
+- **THEN** the input SHALL retain the entered text because panel A remained mounted and hidden while inactive
 
-While focus is within the tablist, Left/Right arrows SHALL move focus to the previous/next tab with wrapping and SHALL activate it (automatic activation); Home/End SHALL jump to the first/last tab. Activation SHALL update the reactive active state and the visible panel. The active tab SHALL carry `tabindex="0"` and inactive tabs `tabindex="-1"` (roving tabindex).
+### Requirement: Tabs shall provide arrow-key navigation with automatic activation [REQ-UIDISC-002]
 
-#### Scenario: Arrow navigation wraps and activates
+- **Boundary**: `end-user`
+
+While focus is in the tablist, Left/Right arrows SHALL move focus to the previous/next tab with wrapping and SHALL activate it; Home/End SHALL jump to the first/last tab. Activation SHALL update reactive active state and the visible panel. The active tab SHALL carry `tabindex="0"` and inactive tabs `tabindex="-1"`.
+
+#### Scenario: [EndUser] Arrow navigation wraps and activates
 
 - **WHEN** focus is on the last of three tabs and the user presses Right Arrow
 - **THEN** focus SHALL move to the first tab and the first tab SHALL become active
 
-### Requirement: Tabs and Collapse shall generate per-instance hydration-stable DOM ids
+### Requirement: Tabs and Collapse shall generate per-instance hydration-stable DOM ids [REQ-UIDISC-003]
 
-The Tabs and Collapse SHALL derive their generated DOM ids (tablist, tab, panel, trigger, content) from the component instance's hydration-stable transfer id (sanitized for HTML id use), not from a name-only hash. Ids SHALL be unique among the instances rendered on a page and identical between the server-rendered output and the hydrated client tree, so `aria-controls` and `aria-labelledby` references resolve to the correct instance.
+- **Boundary**: `api`
 
-#### Scenario: Two tabs groups on one page have distinct ids
+Tabs and Collapse SHALL derive generated ids (tablist, tab, panel, trigger, content) from the instance hydration-stable transfer id, sanitized for HTML id use, not from a name-only hash. Ids SHALL be unique per instance on a page and identical in server output and the hydrated client tree, so `aria-controls` and `aria-labelledby` resolve to the own instance.
+
+#### Scenario: [API] Two tabs groups on one page have distinct ids
 
 - **WHEN** two Tabs components render on the same page
-- **THEN** their tab and panel elements SHALL have different `id` attribute values
+- **THEN** their tab and panel elements SHALL have different `id` values
 - **AND** each tab's `aria-controls` SHALL reference its own panel's id
 
-### Requirement: Collapse shall provide an accessible animated disclosure
+### Requirement: Collapse shall provide an accessible animated disclosure [REQ-UIDISC-004]
 
-The headless Collapse SHALL render a trigger with `aria-expanded` and `aria-controls` and a content region that expands/collapses when the trigger activates. Expand/collapse SHALL animate through the Transition capability (themed default uses a natural-height CSS technique without measurement); animation SHALL be disable-able. The trigger SHALL expose `data-state="open" | "closed"`; the content element SHALL expose `data-state="open"` while it is mounted (including during its leave sequence) and is removed from the DOM once closed. The open state SHALL be reactive with a change callback.
+- **Boundary**: `end-user`
 
-#### Scenario: Trigger toggles content with state exposure
+Collapse SHALL render a trigger with `aria-expanded`/`aria-controls` opening a content region. Expansion SHALL animate through Transition (themed default: natural height, no measurement; SHALL be disable-able). Trigger SHALL expose `data-state="open"|"closed"`; mounted content SHALL expose `data-state="open"` and be removed once closed. Open state SHALL be reactive with a change callback.
+
+#### Scenario: [EndUser] Trigger toggles content with state exposure
 
 - **WHEN** a Collapse trigger is activated while closed
-- **THEN** `aria-expanded` SHALL become true, the content SHALL expand with the transition classes applied, and `data-state` SHALL read `open`
+- **THEN** `aria-expanded` SHALL become true, the content SHALL expand with transition classes applied, and `data-state` SHALL read `open`
 
-### Requirement: Accordion shall compose Collapse items with an open policy
+### Requirement: Accordion shall compose Collapse items with an open policy [REQ-UIDISC-005]
 
-The Accordion SHALL compose multiple Collapse items under a shared open-state and SHALL support a single-open policy (opening one item closes the others) as well as multi-open (default). Item identity SHALL be key-based. A change callback SHALL report every item whose open state changed, including items closed by the single-open policy.
+- **Boundary**: `api`
 
-#### Scenario: Single-open policy closes siblings
+Accordion SHALL compose Collapse items under shared open state, supporting single-open (opening one closes others) and multi-open (default) policies. Item identity SHALL be key-based. The change callback SHALL report every item whose state changed, including items closed by the single-open policy.
 
-- **WHEN** an Accordion with the single-open policy has item A open and the user opens item B
+#### Scenario: [API] Single-open policy closes siblings
+
+- **WHEN** a single-open Accordion has item A open and the user opens item B
 - **THEN** item A SHALL close and item B SHALL be the only open item
 
-#### Scenario: Policy-driven closures reach the change callback
+#### Scenario: [API] Policy-driven closures reach the change callback
 
-- **WHEN** an Accordion with the single-open policy and a change callback has item A open and the user opens item B
-- **THEN** the callback SHALL be invoked for item A with a closed state and for item B with an open state
+- **WHEN** a single-open Accordion with a change callback has item A open and the user opens item B
+- **THEN** the callback SHALL be invoked for item A with closed state and for item B with open state
 
-### Requirement: Alert shall map variants to announcement roles
+### Requirement: Alert shall map variants to announcement roles [REQ-UIDISC-006]
 
-The headless Alert SHALL render inline feedback with variant semantics: error and warning variants SHALL use `role="alert"`, info and success variants SHALL use `role="status"`. An accessible message SHALL be announced according to the role's politeness. A dismiss action SHALL be available by prop with an accessible button. Dismissing SHALL hide the alert (the root carries the boolean `hidden` attribute, removing it from the accessibility tree) and invoke the optional dismiss callback.
+- **Boundary**: `end-user`
 
-#### Scenario: Error alert announces assertively
+Headless Alert SHALL render inline feedback where error/warning variants use `role="alert"` and info/success use `role="status"`, announced at the role politeness. A dismiss action SHALL be available by prop as an accessible button; dismissing SHALL set boolean `hidden` on the root (removing it from the accessibility tree) and invoke the optional dismiss callback.
+
+#### Scenario: [EndUser] Error alert announces assertively
 
 - **WHEN** an Alert with the error variant renders
 - **THEN** the element SHALL carry `role="alert"`
 
-### Requirement: Progress shall expose determinate and indeterminate states with correct ARIA
+### Requirement: Progress shall expose determinate and indeterminate states with correct ARIA [REQ-UIDISC-007]
 
-The headless Progress SHALL render `role="progressbar"` with an accessible label. In determinate mode it SHALL set `aria-valuenow`, `aria-valuemin`, and `aria-valuemax` from the value and bounds props, with `aria-valuenow` clamped to the configured bounds so it never falls outside `[min, max]`; the value, bounds, and indeterminate props SHALL be reactive to signal-like values. In indeterminate mode it SHALL omit `aria-valuenow` and expose `data-state="indeterminate"`. Determinate mode SHALL expose `data-state="determinate"`.
+- **Boundary**: `api`
 
-#### Scenario: Determinate values are exposed
+Progress SHALL render `role="progressbar"`, with `aria-label` when the label prop is supplied. Determinate SHALL set `aria-valuenow`/`aria-valuemin`/`aria-valuemax` from value/bounds, clamped to `[min, max]` (reversed bounds normalized). Value, bounds, and indeterminate SHALL accept signal-like values. Indeterminate SHALL omit `aria-valuenow`; modes SHALL expose matching `data-state`.
+
+#### Scenario: [API] Determinate values are exposed
 
 - **WHEN** a Progress renders with value 40 of 100
 - **THEN** `aria-valuenow` SHALL be 40 with `aria-valuemin` 0 and `aria-valuemax` 100 (or the configured bounds)
 
-#### Scenario: Out-of-range values are clamped
+#### Scenario: [API] Out-of-range values are clamped
 
 - **WHEN** a Progress renders with value 150 of bounds 0 to 100
 - **THEN** `aria-valuenow` SHALL be 100
 
-### Requirement: Badge, Skeleton, and Card shall provide themed structural primitives
+### Requirement: Badge, Skeleton, and Card shall provide themed structural primitives [REQ-UIDISC-008]
 
-Badge SHALL render a compact status label with variant styling hooks. Skeleton SHALL render loading placeholders marked `aria-hidden="true"` (decorative), with documented guidance to pair them with an accessible loading indicator. Card SHALL provide structural header/body/footer regions with class pass-through. None of the three carries interaction state.
+- **Boundary**: `api`
 
-#### Scenario: Skeleton is hidden from assistive technology
+Badge SHALL render a compact status label with variant styling hooks (unknown variant falling back to neutral). Skeleton SHALL render placeholders with `aria-hidden="true"`; callers SHALL pair them with an accessible loading indicator. Card SHALL render header/body/footer regions only for supplied slots, with class pass-through. None SHALL carry interaction state.
+
+#### Scenario: [API] Skeleton is hidden from assistive technology
 
 - **WHEN** a Skeleton renders inside a loading section
 - **THEN** the placeholder elements SHALL carry `aria-hidden="true"`
 
-### Requirement: Disclosure/feedback components shall ship as headless/themed pairs per the foundation contract
+### Requirement: Disclosure/feedback components shall ship as headless/themed pairs per the foundation contract [REQ-UIDISC-009]
 
-Each component in this family SHALL exist as a headless component honoring the headless contract (behavior-only, `data-state`, class pass-through) and a themed component composing it with token-based defaults in the primitives stylesheet, re-exported at the `webcompy.ui` top level.
+- **Boundary**: `api`
 
-#### Scenario: Themed variants consume tokens
+Each family component SHALL exist as a headless component (behavior-only, `data-state`, class pass-through) and a themed component composing it with token-based defaults from the primitives stylesheet. Both SHALL be re-exported at the `webcompy.ui` top level, with themed identity equal to the `webcompy.ui.components` export.
+
+#### Scenario: [API] Themed variants consume tokens
 
 - **WHEN** any themed component of this family renders
 - **THEN** its default styles SHALL consume design tokens and be overridable through class pass-through

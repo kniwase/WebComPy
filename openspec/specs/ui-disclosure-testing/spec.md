@@ -1,0 +1,97 @@
+# ui-disclosure-testing Specification
+
+## Purpose
+
+Verification specification for `ui-disclosure`: each requirement traces exactly one `REQ-UIDISC-*` requirement to deterministic, environment-independent pass criteria at tier-1, exercisable in CPython with the test renderer and fake DOM port (including recorded focus), without a browser or network access.
+
+## Requirements
+
+### Requirement: tablist contract verification [TEST-UIDISC-001]
+- **Traces**: `REQ-UIDISC-001`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: end-user
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: tablist/tab/panel roles, `aria-selected`, `aria-controls`, and `data-state` values match the active tab; inactive panels stay mounted with `hidden`; uncontrolled, signal-like, and plain-plus-callback modes each activate as stated.
+
+#### Scenario: Traced requirement 001 holds
+- **WHEN** tabs render under each active-state mode and selection switches A to B and back
+- **THEN** every stated pass criterion SHALL hold with exact attribute-value equality
+
+### Requirement: arrow-key navigation verification [TEST-UIDISC-002]
+- **Traces**: `REQ-UIDISC-002`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: end-user
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: Right/Left wrap and activate, Home/End jump to first/last, recorded focus lands on the activated tab, and `tabindex` is `"0"` on active and `"-1"` on inactive tabs only.
+
+#### Scenario: Traced requirement 002 holds
+- **WHEN** keydown events ArrowRight, ArrowLeft, Home, and End are dispatched to the tablist
+- **THEN** every stated pass criterion SHALL hold with exact focus-target and tabindex equality
+
+### Requirement: hydration-stable id verification [TEST-UIDISC-003]
+- **Traces**: `REQ-UIDISC-003`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: two Tabs instances yield disjoint tab/panel id sets; each `aria-controls` equals its own panel id; server-rendered ids equal client-rendered ids for the same instance.
+
+#### Scenario: Traced requirement 003 holds
+- **WHEN** two Tabs groups render server-side and client-side under the same app context
+- **THEN** every stated pass criterion SHALL hold with exact id-set equality
+
+### Requirement: collapse disclosure verification [TEST-UIDISC-004]
+- **Traces**: `REQ-UIDISC-004`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: end-user
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: trigger `aria-expanded`/`data-state` flip on toggle, mounted content carries `data-state="open"`, closed content is absent, callback receives the new boolean, and disabled animation mounts without transition classes.
+
+#### Scenario: Traced requirement 004 holds
+- **WHEN** collapse triggers toggle open and closed under animated and animation-disabled configurations
+- **THEN** every stated pass criterion SHALL hold with exact attribute and callback equality
+
+### Requirement: accordion open-policy verification [TEST-UIDISC-005]
+- **Traces**: `REQ-UIDISC-005`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: single-open leaves only the opened item open; multi-open (default) leaves toggled items open; the callback receives closed-then-open entries for policy-driven sibling closures.
+
+#### Scenario: Traced requirement 005 holds
+- **WHEN** items are opened in sequence under single-open and under default multi-open accordions
+- **THEN** every stated pass criterion SHALL hold with exact open-set and callback-sequence equality
+
+### Requirement: alert announcement-role verification [TEST-UIDISC-006]
+- **Traces**: `REQ-UIDISC-006`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: end-user
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: error/warning render `role="alert"`, info/success render `role="status"`; dismiss sets `hidden` on the root and invokes the dismiss callback exactly once.
+
+#### Scenario: Traced requirement 006 holds
+- **WHEN** alerts render per variant and a dismissible alert is dismissed
+- **THEN** every stated pass criterion SHALL hold with exact role and hidden-state equality
+
+### Requirement: progress ARIA verification [TEST-UIDISC-007]
+- **Traces**: `REQ-UIDISC-007`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: determinate emits clamped `aria-valuenow` with bounds and `data-state="determinate"`; values 150/100 and below-min clamp to the bound; reversed bounds emit swapped min/max; indeterminate omits `aria-valuenow`; signal-like updates re-emit values.
+
+#### Scenario: Traced requirement 007 holds
+- **WHEN** progress renders at in-range, above-max, below-min, reversed-bounds, and indeterminate inputs, then updates via signal-like props
+- **THEN** every stated pass criterion SHALL hold with exact ARIA-value equality
+
+### Requirement: structural primitives verification [TEST-UIDISC-008]
+- **Traces**: `REQ-UIDISC-008`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: Badge `data-variant` equals the prop (unknown value yields `"neutral"`); Skeleton carries `aria-hidden="true"`; Card renders a region element only for each supplied slot, with user classes appended after framework classes.
+
+#### Scenario: Traced requirement 008 holds
+- **WHEN** badge variants, skeleton shapes, and cards with full and partial slots render
+- **THEN** every stated pass criterion SHALL hold with exact attribute and region-count equality
+
+### Requirement: headless/themed pair verification [TEST-UIDISC-009]
+- **Traces**: `REQ-UIDISC-009`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: api
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: each of the eight names resolves in headless and themed namespaces, top-level export identity equals the themed export, and the primitives stylesheet contains a rule marker for every family component.
+
+#### Scenario: Traced requirement 009 holds
+- **WHEN** the three import paths are resolved and the primitives stylesheet text is inspected
+- **THEN** every stated pass criterion SHALL hold with exact identity and marker-presence equality

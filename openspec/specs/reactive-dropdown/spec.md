@@ -6,59 +6,66 @@ Demonstrate that WebComPy's reactive system (`Signal`, `Computed`, event handler
 
 ## Requirements
 
-### Requirement: Dropdown state SHALL be managed by reactive Signals
+### Requirement: Dropdown state SHALL be managed by reactive Signals [REQ-RDROP-001]
 
-Each dropdown menu SHALL use a `Signal[bool]` to track its open/closed state. Clicking the toggle button SHALL invert the Signal value.
+- **Boundary**: `api`
 
-#### Scenario: Clicking a dropdown toggle
+Each navbar dropdown SHALL use a `Signal[bool]` for its open state, owned by the navbar pattern (not by the first-party Dropdown component). Activating its toggle SHALL invert that menu's Signal value; menu visibility and `aria-expanded` SHALL derive from the Signal.
+
+#### Scenario: [API] Clicking a dropdown toggle
+
 - **WHEN** a user clicks a dropdown toggle button
 - **THEN** the dropdown menu SHALL open (if closed) or close (if open)
 - **AND** this SHALL be reflected in the `aria-expanded` attribute
 
-### Requirement: Dropdown menus SHALL close when clicking outside
+### Requirement: Dropdown menus SHALL close when clicking outside [REQ-RDROP-002]
 
-Clicking anywhere outside an open dropdown menu SHALL close all open dropdowns.
+- **Boundary**: `end-user`
 
-#### Scenario: Clicking outside an open dropdown
-- **WHEN** a dropdown menu is open
-- **AND** the user clicks outside the dropdown menu and toggle button
+Clicking outside an open dropdown menu and its toggle SHALL close every open dropdown in the navbar pattern, with each toggle's `aria-expanded` updating to `"false"`.
+
+#### Scenario: [EndUser] Clicking outside an open dropdown
+
+- **WHEN** a dropdown menu is open and the user clicks outside the menu and toggle button
 - **THEN** the dropdown SHALL close
 - **AND** the `aria-expanded` attribute SHALL update to `"false"`
 
-### Requirement: Dropdown menus SHALL support multiple instances with exclusive display
+### Requirement: Dropdown menus SHALL support multiple instances with exclusive display [REQ-RDROP-003]
 
-Multiple dropdown menus SHALL be able to coexist, each with independent open/close state. By default, opening one dropdown SHALL close all other dropdowns (exclusive display) to prevent UI clutter. All dropdowns SHALL close when clicking outside.
+- **Boundary**: `end-user`
 
-#### Scenario: Multiple dropdowns on the same page with exclusive display
-- **WHEN** a navbar contains two dropdown menus
-- **AND** the first dropdown is opened
-- **THEN** clicking the second dropdown toggle SHALL open the second menu
-- **AND** the first menu SHALL close (exclusive display)
+Multiple dropdowns SHALL coexist with independent per-menu Signal state. Opening one dropdown SHALL close all other dropdowns (exclusive display); clicking outside SHALL close all of them.
 
-#### Scenario: Clicking outside closes all dropdowns
-- **WHEN** multiple dropdowns are open
-- **AND** the user clicks outside any dropdown menu and toggle button
-- **THEN** all dropdowns SHALL close
-- **AND** all `aria-expanded` attributes SHALL update to `"false"`
+#### Scenario: [EndUser] Multiple dropdowns on the same page with exclusive display
 
-### Requirement: Dropdowns SHALL maintain proper ARIA attributes
+- **WHEN** a navbar contains two dropdown menus, the first is opened, and the second toggle is clicked
+- **THEN** the second menu SHALL open and the first menu SHALL close (exclusive display)
 
-Each dropdown toggle SHALL have:
-- `aria-expanded` reflecting the current open state
-- `aria-haspopup="true"`
-- `aria-controls` referencing the menu element id
+#### Scenario: [EndUser] Clicking outside closes all dropdowns
 
-#### Scenario: Screen reader navigation
+- **WHEN** multiple dropdowns are open and the user clicks outside any menu and toggle button
+- **THEN** all dropdowns SHALL close and all `aria-expanded` attributes SHALL update to `"false"`
+
+### Requirement: Dropdowns SHALL maintain proper ARIA attributes [REQ-RDROP-004]
+
+- **Boundary**: `end-user`
+
+In this navbar pattern each toggle SHALL carry `aria-expanded` reflecting open state, `aria-haspopup="true"`, and `aria-controls` referencing its menu element id. This differs observably from the first-party Dropdown trigger, which carries `aria-haspopup="menu"` with a `role="menu"` menu.
+
+#### Scenario: [EndUser] Screen reader navigation
+
 - **WHEN** a dropdown is closed
 - **THEN** `aria-expanded` SHALL be `"false"`
 - **WHEN** the dropdown is opened
 - **THEN** `aria-expanded` SHALL be `"true"`
 
-### Requirement: Navigation links SHALL remain functional
+### Requirement: Navigation links SHALL remain functional [REQ-RDROP-005]
 
-All `RouterLink` components within dropdown menus SHALL continue to work correctly for SPA navigation.
+- **Boundary**: `end-user`
 
-#### Scenario: Clicking a dropdown navigation link
+Every `RouterLink` inside an open navbar dropdown SHALL navigate via the router on activation, and activation SHALL close the dropdown (all menus in exclusive display).
+
+#### Scenario: [EndUser] Clicking a dropdown navigation link
+
 - **WHEN** a user clicks a link inside an open dropdown menu
-- **THEN** navigation SHALL occur via the router
-- **AND** the dropdown SHALL close
+- **THEN** navigation SHALL occur via the router and the dropdown SHALL close

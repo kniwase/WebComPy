@@ -108,11 +108,11 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Router Dual API, Lazy Compilation & SubRouter** — `router/spec.md`, `router-hooks/spec.md`, `router-hooks-testing/spec.md`, `router-testing/spec.md`
 - **Teleport Live DOM Anchoring, SSR Block Emission, Proxy-Safe Matching & Host Preservation** — `teleport/spec.md`, `teleport-testing/spec.md`
 - **Custom Element Components** — `custom-element-components/spec.md`, `custom-element-components-testing/spec.md`, `components/spec.md`, `components-testing/spec.md`, `port-abstraction/spec.md`, `port-abstraction-testing/spec.md`, `port-provisioning/spec.md`, `port-provisioning-testing/spec.md`
-- **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`
-- **Overlay Instance Identity & Toggle Ownership** — `ui-overlay/spec.md`
-- **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`
-- **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`
-- **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-primitives/spec.md`
+- **UI Primitives Two-Layer Contract** — `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
+- **Overlay Instance Identity & Toggle Ownership** — `ui-overlay/spec.md`, `ui-overlay-testing/spec.md`
+- **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`, `ui-form-controls-testing/spec.md`
+- **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-file-controls-testing/spec.md`, `ui-form-controls/spec.md`, `ui-form-controls-testing/spec.md`, `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
+- **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-disclosure-testing/spec.md`, `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
 - **Transition Sequence Contract** — `transition/spec.md`, `transition-testing/spec.md`
 - **FragmentElement** — `elements/spec.md`, `elements-testing/spec.md`
 - **Scoped CSS** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`
