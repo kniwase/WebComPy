@@ -2,8 +2,8 @@
 
 ## 1. Mutation Gate Hardening
 
-- [ ] 1.1 Harden `[tool.mutmut]` and StrykerJS config guard comparisons in `scripts/check_protected_tests.py` to an explicit widening-only allowlist, add dynamic-import limitation note to `_check_python_file` docstring, update `tests/unit/test_check_protected_tests.py`, and verify `uv run python -m pytest tests/unit/test_check_protected_tests.py --tb=short` passes.
-- [ ] 1.2 Add `--count-tolerance` (default `0.10`) absolute `detected`/`total` drop enforcement with warning output in `scripts/check_mutation_floors.py`, add unit tests in `tests/unit/test_mutation_floors.py`, and verify `uv run python -m pytest tests/unit/test_mutation_floors.py --tb=short` passes.
+- [x] 1.1 Harden `[tool.mutmut]` and StrykerJS config guard comparisons in `scripts/check_protected_tests.py` to an explicit widening-only allowlist, add dynamic-import limitation note to `_check_python_file` docstring, update `tests/unit/test_check_protected_tests.py`, and verify `uv run python -m pytest tests/unit/test_check_protected_tests.py --tb=short` passes.
+- [x] 1.2 Add `--count-tolerance` (default `0.10`) absolute `detected`/`total` drop enforcement with warning output in `scripts/check_mutation_floors.py`, add unit tests in `tests/unit/test_mutation_floors.py`, and verify `uv run python -m pytest tests/unit/test_mutation_floors.py --tb=short` passes.
 
 ## 2. Core Runtime Bug Fixes
 

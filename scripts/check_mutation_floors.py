@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_BASELINE = Path(__file__).resolve().parent / "mutation_floors.json"
+DEFAULT_COUNT_TOLERANCE = 0.10
 MUTANT_LINE_RE = re.compile(r"^\s*(\S+):\s*(.+?)\s*$")
 DETECTED_STATUSES = {"killed", "timeout"}
 
@@ -31,6 +32,7 @@ class Row:
     floor: float
     passed: bool
     note: str = ""
+    warning: str = ""
 
 
 def _mutant_module(mutant_name: str) -> str:
@@ -84,7 +86,39 @@ def _percent_failed(actual: float, floor: float) -> bool:
     return actual + 0.005 < floor
 
 
-def check_mutmut(results_path: Path, baseline: dict[str, Any]) -> tuple[list[Row], list[str]]:
+def _evaluate_count_floor(
+    label: str,
+    actual_detected: int,
+    floor_detected: int,
+    actual_total: int,
+    floor_total: int,
+    count_tolerance: float,
+) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    tol_pct = count_tolerance * 100.0
+    for metric, actual, floor in (
+        ("detected", actual_detected, floor_detected),
+        ("total", actual_total, floor_total),
+    ):
+        if floor <= 0 or actual >= floor:
+            continue
+        min_allowed = floor * (1.0 - count_tolerance)
+        if actual + 1e-9 < min_allowed:
+            errors.append(f"{label} {metric} count {actual} is below recorded {floor} beyond {tol_pct:.1f}% tolerance")
+        else:
+            warnings.append(
+                f"{label} {metric} count {actual} is below recorded {floor} (within {tol_pct:.1f}% tolerance)"
+            )
+    return errors, warnings
+
+
+def check_mutmut(
+    results_path: Path,
+    baseline: dict[str, Any],
+    *,
+    count_tolerance: float = DEFAULT_COUNT_TOLERANCE,
+) -> tuple[list[Row], list[str]]:
     errors: list[str] = []
     rows: list[Row] = []
     if not results_path.is_file():
@@ -101,8 +135,27 @@ def check_mutmut(results_path: Path, baseline: dict[str, Any]) -> tuple[list[Row
         floor_total = int(target["total"])
         floor_score = _score(floor_detected, floor_total)
         actual_score = _score(detected, total)
-        passed = total > 0 and not _percent_failed(actual_score, floor_score)
-        note = "" if total > 0 else "no results"
+        percent_fail = total <= 0 or _percent_failed(actual_score, floor_score)
+        count_errors, count_warnings = (
+            ([], [])
+            if total <= 0
+            else _evaluate_count_floor(
+                f"mutmut target '{name}'",
+                detected,
+                floor_detected,
+                total,
+                floor_total,
+                count_tolerance,
+            )
+        )
+        passed = not percent_fail and not count_errors
+        notes: list[str] = []
+        if total <= 0:
+            notes.append("no results")
+        if count_errors:
+            notes.append(f"count drop ({detected}/{total} vs {floor_detected}/{floor_total})")
+        elif count_warnings:
+            notes.append(f"warning: count drop ({detected}/{total} vs {floor_detected}/{floor_total})")
         rows.append(
             Row(
                 name=name,
@@ -111,11 +164,13 @@ def check_mutmut(results_path: Path, baseline: dict[str, Any]) -> tuple[list[Row
                 score=actual_score,
                 floor=floor_score,
                 passed=passed,
-                note=note,
+                note="; ".join(notes),
+                warning="; ".join(count_warnings),
             )
         )
-        if not passed:
+        if percent_fail:
             errors.append(f"mutmut target '{name}' score {actual_score:.2f}% is below floor {floor_score:.2f}%")
+        errors.extend(count_errors)
     return rows, errors
 
 
@@ -160,7 +215,12 @@ def _stryker_scores(counts: dict[str, int]) -> tuple[float, float]:
     return total_score, covered_score
 
 
-def check_stryker(path: Path, baseline: dict[str, Any]) -> tuple[list[Row], list[str]]:
+def check_stryker(
+    path: Path,
+    baseline: dict[str, Any],
+    *,
+    count_tolerance: float = DEFAULT_COUNT_TOLERANCE,
+) -> tuple[list[Row], list[str]]:
     errors: list[str] = []
     rows: list[Row] = []
     if not path.is_file():
@@ -174,25 +234,46 @@ def check_stryker(path: Path, baseline: dict[str, Any]) -> tuple[list[Row], list
         detected = sum(counts["detected"] for counts in files.values())
         survived = sum(counts["survived"] for counts in files.values())
         no_coverage = sum(counts["no_coverage"] for counts in files.values())
+        total = detected + survived + no_coverage
+        floor_detected = int(overall["detected"])
+        floor_survived = int(overall["survived"])
+        floor_no_coverage = int(overall["no_coverage"])
+        floor_total_count = floor_detected + floor_survived + floor_no_coverage
         actual_total, actual_covered = _stryker_scores(
             {"detected": detected, "survived": survived, "no_coverage": no_coverage}
         )
         floor_total, floor_covered = _stryker_scores(
             {
-                "detected": int(overall["detected"]),
-                "survived": int(overall["survived"]),
-                "no_coverage": int(overall["no_coverage"]),
+                "detected": floor_detected,
+                "survived": floor_survived,
+                "no_coverage": floor_no_coverage,
             }
         )
-        passed = not (_percent_failed(actual_total, floor_total) or _percent_failed(actual_covered, floor_covered))
+        percent_fail = _percent_failed(actual_total, floor_total) or _percent_failed(actual_covered, floor_covered)
+        count_errors, count_warnings = _evaluate_count_floor(
+            "Stryker overall",
+            detected,
+            floor_detected,
+            total,
+            floor_total_count,
+            count_tolerance,
+        )
+        passed = not percent_fail and not count_errors
+        note = ""
+        if count_errors:
+            note = f"count drop ({detected}/{total} vs {floor_detected}/{floor_total_count})"
+        elif count_warnings:
+            note = f"warning: count drop ({detected}/{total} vs {floor_detected}/{floor_total_count})"
         rows.append(
             Row(
                 name="all files (total)",
                 detected=detected,
-                total=detected + survived + no_coverage,
+                total=total,
                 score=actual_total,
                 floor=floor_total,
                 passed=passed,
+                note=note,
+                warning="; ".join(count_warnings),
             )
         )
         rows.append(
@@ -205,11 +286,12 @@ def check_stryker(path: Path, baseline: dict[str, Any]) -> tuple[list[Row], list
                 passed=passed,
             )
         )
-        if not passed:
+        if percent_fail:
             errors.append(
                 f"Stryker overall score {actual_total:.2f}% / covered {actual_covered:.2f}% "
                 f"is below floor {floor_total:.2f}% / {floor_covered:.2f}%"
             )
+        errors.extend(count_errors)
     for file_name, floors in baseline_stryker.get("files", {}).items():
         counts = files.get(file_name)
         if counts is None:
@@ -272,9 +354,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mutmut-results", type=Path, help="Path to mutmut results --all=true output")
     parser.add_argument("--stryker-json", type=Path, help="Path to Stryker mutation.json report")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE, help="Path to mutation floor baseline JSON")
+    parser.add_argument(
+        "--count-tolerance",
+        type=float,
+        default=DEFAULT_COUNT_TOLERANCE,
+        help="Fractional drop tolerated below recorded detected/total counts before failing (default: 0.10)",
+    )
     args = parser.parse_args(argv)
     if args.mutmut_results is None and args.stryker_json is None:
         print("error: provide --mutmut-results and/or --stryker-json", file=sys.stderr)
+        return 2
+    if not (0.0 <= args.count_tolerance <= 1.0):
+        print(f"error: --count-tolerance must be between 0.0 and 1.0 (got {args.count_tolerance})", file=sys.stderr)
         return 2
     try:
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
@@ -283,21 +374,31 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     all_errors: list[str] = []
+    all_warnings: list[str] = []
     output: list[str] = []
     if args.mutmut_results is not None:
-        rows, errors = check_mutmut(args.mutmut_results, baseline)
+        rows, errors = check_mutmut(args.mutmut_results, baseline, count_tolerance=args.count_tolerance)
         output.extend(render_markdown("Python mutation (mutmut)", rows))
         all_errors.extend(errors)
+        all_warnings.extend(row.warning for row in rows if row.warning)
     if args.stryker_json is not None:
-        rows, errors = check_stryker(args.stryker_json, baseline)
+        rows, errors = check_stryker(args.stryker_json, baseline, count_tolerance=args.count_tolerance)
         output.extend(render_markdown("TypeScript mutation (StrykerJS)", rows))
         all_errors.extend(errors)
+        all_warnings.extend(row.warning for row in rows if row.warning)
+    if all_warnings:
+        output.append("### Mutation count warnings")
+        output.append("")
+        output.extend(f"- {warning}" for warning in all_warnings)
+        output.append("")
     if all_errors:
         output.append("### Mutation floor regressions")
         output.append("")
         output.extend(f"- {error}" for error in all_errors)
         output.append("")
     print("\n".join(output))
+    for warning in all_warnings:
+        print(f"warning: {warning}", file=sys.stderr)
     for error in all_errors:
         print(f"error: {error}", file=sys.stderr)
     return 1 if all_errors else 0

@@ -8,6 +8,10 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
 
 _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_mutation_floors.py"
 _spec = importlib.util.spec_from_file_location("check_mutation_floors", _SCRIPT)
@@ -134,3 +138,86 @@ def test_cli_handles_missing_and_passing_inputs(tmp_path: Path, capsys: object) 
         ],
     )
     assert floors.main(["--mutmut-results", str(results), "--baseline", str(baseline)]) == 0
+
+
+def test_mutmut_count_drop_beyond_tolerance_fails_even_at_higher_percent(tmp_path: Path) -> None:
+    baseline = {
+        "mutmut": {
+            "targets": [{"name": "webcompy.signal", "prefixes": ["webcompy.signal"], "detected": 80, "total": 100}]
+        }
+    }
+    lines = [f"    webcompy.signal._core.x_f__mutmut_{i}: killed" for i in range(45)] + [
+        f"    webcompy.signal._core.x_f__mutmut_{i}: survived" for i in range(45, 50)
+    ]
+    results = _mutmut_results(tmp_path, lines)
+    rows, errors = floors.check_mutmut(results, baseline)
+    assert rows[0].passed is False
+    assert any("detected count 45 is below recorded 80" in error for error in errors)
+    assert any("total count 50 is below recorded 100" in error for error in errors)
+
+
+def test_mutmut_count_drop_within_tolerance_warns_and_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_data = {
+        "mutmut": {
+            "targets": [{"name": "webcompy.signal", "prefixes": ["webcompy.signal"], "detected": 80, "total": 100}]
+        }
+    }
+    baseline_path = tmp_path / "floors.json"
+    baseline_path.write_text(json.dumps(baseline_data), encoding="utf-8")
+    lines = [f"    webcompy.signal._core.x_f__mutmut_{i}: killed" for i in range(76)] + [
+        f"    webcompy.signal._core.x_f__mutmut_{i}: survived" for i in range(76, 95)
+    ]
+    results = _mutmut_results(tmp_path, lines)
+    code = floors.main(["--mutmut-results", str(results), "--baseline", str(baseline_path)])
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "### Mutation count warnings" in captured.out
+    assert "warning:" in captured.err
+
+
+def test_stryker_overall_count_drop_beyond_and_within_tolerance(tmp_path: Path) -> None:
+    baseline = {
+        "stryker": {
+            "overall": {"detected": 80, "survived": 20, "no_coverage": 0},
+            "files": {},
+        }
+    }
+    shrunk = _stryker_json(tmp_path, ["Killed"] * 45 + ["Survived"] * 5)
+    rows, errors = floors.check_stryker(shrunk, baseline)
+    assert rows[0].passed is False
+    assert any("Stryker overall detected count 45 is below recorded 80" in error for error in errors)
+    assert any("Stryker overall total count 50 is below recorded 100" in error for error in errors)
+
+    small_drop = _stryker_json(tmp_path, ["Killed"] * 76 + ["Survived"] * 19)
+    rows, errors = floors.check_stryker(small_drop, baseline)
+    assert errors == []
+    assert rows[0].passed is True
+    assert "within 10.0% tolerance" in rows[0].warning
+
+
+def test_cli_count_tolerance_validation_and_override(tmp_path: Path) -> None:
+    baseline_path = _write_baseline(tmp_path)
+    results = _mutmut_results(
+        tmp_path,
+        [
+            "    webcompy.signal._core.x_effect__mutmut_1: killed",
+            "    webcompy.signal._core.x_effect__mutmut_2: killed",
+            "    webcompy.signal._core.x_effect__mutmut_3: killed",
+            "    webcompy.ajax._sse.x_parse__mutmut_1: killed",
+            "    webcompy.ajax._serde.x_decode__mutmut_1: survived",
+        ],
+    )
+    assert (
+        floors.main(["--mutmut-results", str(results), "--baseline", str(baseline_path), "--count-tolerance", "1.5"])
+        == 2
+    )
+    assert (
+        floors.main(["--mutmut-results", str(results), "--baseline", str(baseline_path), "--count-tolerance", "0.0"])
+        == 1
+    )
+    assert (
+        floors.main(["--mutmut-results", str(results), "--baseline", str(baseline_path), "--count-tolerance", "0.3"])
+        == 0
+    )

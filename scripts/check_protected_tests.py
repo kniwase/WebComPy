@@ -308,6 +308,21 @@ def _literal_private_attr_call(
 
 
 def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False) -> list[str]:
+    """Run static anti-tamper AST checks on a protected Python test file.
+
+    Static AST inspection checks literal ``import`` and ``from ... import``
+    statements and does not evaluate dynamic ``importlib.import_module(...)``
+    calls.
+
+    Args:
+        path: Filesystem path to the Python file to scan.
+        display: Repository-relative path used in diagnostic messages.
+        is_acceptance: Whether to enforce acceptance-layer isolation rules.
+
+    Returns:
+        List of diagnostic messages for violations found in the file.
+
+    """
     findings: list[str] = []
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
@@ -1013,6 +1028,21 @@ def _extract_pyproject_mutmut(text: str, source: str) -> dict[str, Any] | None:
     return mutmut
 
 
+def _strict_config_equal(base_val: Any, cur_val: Any) -> bool:
+    if type(base_val) is not type(cur_val):
+        return False
+    if isinstance(base_val, dict):
+        return set(base_val) == set(cur_val) and all(_strict_config_equal(base_val[k], cur_val[k]) for k in base_val)
+    if isinstance(base_val, list):
+        return len(base_val) == len(cur_val) and all(
+            _strict_config_equal(a, b) for a, b in zip(base_val, cur_val, strict=True)
+        )
+    return base_val == cur_val
+
+
+_MUTMUT_ALLOWLIST_KEYS = frozenset({"source_paths", "only_mutate", "do_not_mutate", "mutate_only_covered_lines"})
+
+
 def _pyproject_mutmut_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
     try:
         current_mutmut = _extract_pyproject_mutmut(current_text, relative)
@@ -1064,28 +1094,25 @@ def _pyproject_mutmut_regressions(base_text: str | None, current_text: str, rela
             f"guard: {relative} adds [tool.mutmut].do_not_mutate entries {added_dnm}; requires '{APPROVAL_LABEL}' label"
         )
 
-    base_sel = _optional_str_list(
-        base_mutmut,
-        "pytest_add_cli_args_test_selection",
-        "[tool.mutmut].pytest_add_cli_args_test_selection",
-    )
-    cur_sel = _optional_str_list(
-        current_mutmut,
-        "pytest_add_cli_args_test_selection",
-        "[tool.mutmut].pytest_add_cli_args_test_selection",
-    )
-    if base_sel is not None and cur_sel != base_sel:
-        failures.append(
-            f"guard: {relative} modifies [tool.mutmut].pytest_add_cli_args_test_selection from "
-            f"{base_sel} to {cur_sel}; requires '{APPROVAL_LABEL}' label"
-        )
-
     base_cov = bool(base_mutmut.get("mutate_only_covered_lines", False))
     cur_cov = bool(current_mutmut.get("mutate_only_covered_lines", False))
     if cur_cov and not base_cov:
         failures.append(
             f"guard: {relative} enables [tool.mutmut].mutate_only_covered_lines; requires '{APPROVAL_LABEL}' label"
         )
+
+    other_keys = sorted((set(base_mutmut) | set(current_mutmut)) - _MUTMUT_ALLOWLIST_KEYS)
+    for key in other_keys:
+        in_base = key in base_mutmut
+        in_cur = key in current_mutmut
+        if in_base != in_cur:
+            action = "adds" if in_cur else "removes"
+            failures.append(f"guard: {relative} {action} [tool.mutmut].{key}; requires '{APPROVAL_LABEL}' label")
+        elif not _strict_config_equal(base_mutmut[key], current_mutmut[key]):
+            failures.append(
+                f"guard: {relative} modifies [tool.mutmut].{key} from "
+                f"{base_mutmut[key]!r} to {current_mutmut[key]!r}; requires '{APPROVAL_LABEL}' label"
+            )
     return failures
 
 
@@ -1307,6 +1334,9 @@ def _validate_stryker_config(config: dict[str, Any], source: str) -> None:
         raise ValueError(f"{source} jsonReporter must be an object")
 
 
+_STRYKER_ALLOWLIST_KEYS = frozenset({"mutate", "ignorePatterns", "mutator", "ignoreStatic", "reporters"})
+
+
 def _stryker_config_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
     try:
         current = _parse_stryker_config(current_text)
@@ -1356,36 +1386,39 @@ def _stryker_config_regressions(base_text: str | None, current_text: str, relati
         failures.append(
             f"guard: {relative} adds mutator.excludedMutations entries {added_excl}; requires '{APPROVAL_LABEL}' label"
         )
+    for key in sorted((set(base_mutator) | set(cur_mutator)) - {"excludedMutations"}):
+        in_base = key in base_mutator
+        in_cur = key in cur_mutator
+        if in_base != in_cur:
+            action = "adds" if in_cur else "removes"
+            failures.append(f"guard: {relative} {action} mutator.{key}; requires '{APPROVAL_LABEL}' label")
+        elif not _strict_config_equal(base_mutator[key], cur_mutator[key]):
+            failures.append(
+                f"guard: {relative} modifies mutator.{key} from {base_mutator[key]!r} to "
+                f"{cur_mutator[key]!r}; requires '{APPROVAL_LABEL}' label"
+            )
 
     if bool(current.get("ignoreStatic", False)) and not bool(base.get("ignoreStatic", False)):
         failures.append(f"guard: {relative} enables ignoreStatic; requires '{APPROVAL_LABEL}' label")
 
-    if current.get("testRunner") != base.get("testRunner"):
-        failures.append(
-            f"guard: {relative} changes testRunner from {base.get('testRunner')!r} to "
-            f"{current.get('testRunner')!r}; requires '{APPROVAL_LABEL}' label"
-        )
-
-    base_vitest_cfg = (base.get("vitest") or {}).get("configFile")
-    cur_vitest_cfg = (current.get("vitest") or {}).get("configFile")
-    if cur_vitest_cfg != base_vitest_cfg:
-        failures.append(
-            f"guard: {relative} changes vitest.configFile from {base_vitest_cfg!r} to "
-            f"{cur_vitest_cfg!r}; requires '{APPROVAL_LABEL}' label"
-        )
-
     base_reporters = _optional_str_list(base, "reporters", "reporters") or []
     cur_reporters = _optional_str_list(current, "reporters", "reporters") or []
-    if "json" in base_reporters and "json" not in cur_reporters:
-        failures.append(f"guard: {relative} removes 'json' from reporters; requires '{APPROVAL_LABEL}' label")
+    removed_reporters = sorted(set(base_reporters) - set(cur_reporters))
+    if removed_reporters:
+        failures.append(f"guard: {relative} removes reporter(s) {removed_reporters}; requires '{APPROVAL_LABEL}' label")
 
-    base_json_file = (base.get("jsonReporter") or {}).get("fileName")
-    cur_json_file = (current.get("jsonReporter") or {}).get("fileName")
-    if cur_json_file != base_json_file:
-        failures.append(
-            f"guard: {relative} changes jsonReporter.fileName from {base_json_file!r} to "
-            f"{cur_json_file!r}; requires '{APPROVAL_LABEL}' label"
-        )
+    other_keys = sorted((set(base) | set(current)) - _STRYKER_ALLOWLIST_KEYS)
+    for key in other_keys:
+        in_base = key in base
+        in_cur = key in current
+        if in_base != in_cur:
+            action = "adds" if in_cur else "removes"
+            failures.append(f"guard: {relative} {action} {key}; requires '{APPROVAL_LABEL}' label")
+        elif not _strict_config_equal(base[key], current[key]):
+            failures.append(
+                f"guard: {relative} modifies {key} from {base[key]!r} to {current[key]!r}; "
+                f"requires '{APPROVAL_LABEL}' label"
+            )
     return failures
 
 
