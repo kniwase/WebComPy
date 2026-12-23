@@ -97,16 +97,29 @@ TEST_ID_RE = re.compile(r"^TEST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 INV_ID_RE = re.compile(r"^INV-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 TEST_ID_IN_TEXT_RE = re.compile(r"TEST-[A-Za-z0-9-]+")
 TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b")
+PYTEST_DIRECT_SKIP_NAMES = frozenset({"skip", "skipif", "xfail", "importorskip"})
+PYTEST_MARK_SKIP_NAMES = frozenset({"skip", "skipif", "xfail"})
+PYTEST_MOD_CALL_SKIP_NAMES = frozenset({"skip", "xfail", "importorskip"})
+UNITTEST_SKIP_NAMES = frozenset({"skip", "skipIf", "skipUnless", "expectedFailure"})
+
 TS_FORBIDDEN_RES = (
-    (re.compile(r"\.(?:skip|todo)\s*\("), "skipped/todo test case"),
-    (re.compile(r"\.(?:only)\s*\("), "focused (.only) test case"),
+    (
+        re.compile(
+            r"\b(?:it|test|describe)\.(?:[A-Za-z0-9_$]+\.)*(?:skip|skipIf|todo)\s*(?:\(|\.)|\.(?:skip|todo)\s*\("
+        ),
+        "skipped/todo test case",
+    ),
+    (
+        re.compile(r"\b(?:it|test|describe)\.(?:[A-Za-z0-9_$]+\.)*only\s*(?:\(|\.)|\.(?:only)\s*\("),
+        "focused (.only) test case",
+    ),
     (re.compile(r"@ts-ignore\b"), "@ts-ignore directive"),
     (re.compile(r"@ts-expect-error\b"), "@ts-expect-error directive"),
 )
 TS_CASE_RE = re.compile(
     r"""(?<![\w.])
     (?:it|test)
-    (?:\.(?:only|each|skip|todo))?\s*\(\s*
+    (?:\.(?:only|each|skip|todo|concurrent|sequential|fails|skipIf|runIf)(?:\([^)\n]*\))?)*\s*\(\s*
     (?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)
     """,
     re.VERBOSE,
@@ -156,33 +169,70 @@ def _local_private_names(tree: ast.Module) -> set[str]:
     return names
 
 
-def _pytest_aliases(tree: ast.Module) -> set[str]:
-    """Local names bound to the pytest module or its mark/skip members."""
-    aliases = {"pytest"}
+def _collect_skip_aliases(
+    tree: ast.Module,
+) -> tuple[set[str], set[str], set[str], set[str], set[str]]:
+    """Return (pytest_mods, pytest_marks, pytest_direct_skips, unittest_mods, unittest_direct_skips)."""
+    pytest_mods = {"pytest"}
+    pytest_marks: set[str] = set()
+    pytest_direct_skips: set[str] = set()
+    unittest_mods = {"unittest"}
+    unittest_direct_skips: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name == "pytest":
-                    aliases.add(alias.asname or "pytest")
-        elif isinstance(node, ast.ImportFrom) and node.module == "pytest" and node.level == 0:
-            for alias in node.names:
-                if alias.name in {"skip", "skipif", "xfail", "mark"}:
-                    aliases.add(alias.asname or alias.name)
-    return aliases
+                    pytest_mods.add(alias.asname or "pytest")
+                elif alias.name == "unittest":
+                    unittest_mods.add(alias.asname or "unittest")
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module == "pytest":
+                for alias in node.names:
+                    local = alias.asname or alias.name
+                    if alias.name == "mark":
+                        pytest_marks.add(local)
+                    elif alias.name in PYTEST_DIRECT_SKIP_NAMES:
+                        pytest_direct_skips.add(local)
+            elif node.module in {"unittest", "unittest.case"}:
+                for alias in node.names:
+                    local = alias.asname or alias.name
+                    if alias.name in UNITTEST_SKIP_NAMES:
+                        unittest_direct_skips.add(local)
+    return pytest_mods, pytest_marks, pytest_direct_skips, unittest_mods, unittest_direct_skips
 
 
-def _is_pytest_skip_dotted(dotted: str, aliases: set[str]) -> bool:
+def _pytest_aliases(tree: ast.Module) -> set[str]:
+    """Local names bound to the pytest module or its mark/skip members."""
+    pytest_mods, pytest_marks, pytest_direct_skips, _, _ = _collect_skip_aliases(tree)
+    return pytest_mods | pytest_marks | pytest_direct_skips
+
+
+def _is_skip_dotted(
+    dotted: str,
+    pytest_mods: set[str],
+    pytest_marks: set[str],
+    pytest_direct_skips: set[str],
+    unittest_mods: set[str],
+    unittest_direct_skips: set[str],
+    *,
+    allow_direct: bool,
+) -> bool:
     if not dotted:
         return False
     parts = dotted.split(".")
-    if parts[0] not in aliases:
-        return False
-    tail = parts[1:]
-    if tail in (["skip"], ["xfail"]):
-        return True
-    if len(tail) == 2 and tail[0] == "mark" and tail[1] in {"skip", "skipif", "xfail"}:
-        return True
-    return parts[0] == "mark" and len(tail) == 1 and tail[0] in {"skip", "skipif", "xfail"}
+    if len(parts) == 1:
+        return allow_direct and (parts[0] in pytest_direct_skips or parts[0] in unittest_direct_skips)
+    if len(parts) == 2:
+        return (
+            (parts[0] in pytest_mods and parts[1] in PYTEST_MOD_CALL_SKIP_NAMES)
+            or (parts[0] in pytest_marks and parts[1] in PYTEST_MARK_SKIP_NAMES)
+            or (parts[0] in unittest_mods and parts[1] in UNITTEST_SKIP_NAMES)
+        )
+    if len(parts) == 3:
+        return (parts[0] in pytest_mods and parts[1] == "mark" and parts[2] in PYTEST_MARK_SKIP_NAMES) or (
+            parts[0] in unittest_mods and parts[1] == "case" and parts[2] in UNITTEST_SKIP_NAMES
+        )
+    return False
 
 
 def _is_unittest_mock_import(node: ast.Import | ast.ImportFrom) -> bool:
@@ -222,7 +272,17 @@ def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False)
         pass
 
     local_privates = _local_private_names(tree)
-    pytest_aliases = _pytest_aliases(tree)
+    skip_aliases = _collect_skip_aliases(tree)
+
+    handled_skip_nodes: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for decorator in node.decorator_list:
+                target = decorator.func if isinstance(decorator, ast.Call) else decorator
+                handled_skip_nodes.add(id(target))
+                dotted = _dotted(target)
+                if _is_skip_dotted(dotted, *skip_aliases, allow_direct=True):
+                    findings.append(f"{display}:{decorator.lineno}: forbidden skip/xfail decorator '{dotted}'")
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -249,21 +309,10 @@ def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False)
                             findings.append(
                                 f"{display}:{node.lineno}: private name '{alias.name}' imported from '{node.module}'"
                             )
-        elif isinstance(node, ast.Attribute):
-            if node.attr.startswith("assert_called"):
-                findings.append(f"{display}:{node.lineno}: forbidden '.{node.attr}' mock assertion")
-            elif _is_private(node.attr):
-                root_name = _root_name(node.value)
-                if root_name not in {"self", "cls"} and root_name not in local_privates:
-                    findings.append(
-                        f"{display}:{node.lineno}: private attribute access '.{node.attr}' on '{root_name or '?'}'"
-                    )
         elif isinstance(node, ast.Call):
             dotted = _dotted(node.func)
-            parts = dotted.split(".")
-            is_direct_skip = dotted in {"skip", "xfail"} and dotted in pytest_aliases
-            is_module_skip = len(parts) == 2 and parts[0] in pytest_aliases and parts[1] in {"skip", "xfail"}
-            if is_direct_skip or is_module_skip or _is_pytest_skip_dotted(dotted, pytest_aliases):
+            handled_skip_nodes.add(id(node.func))
+            if _is_skip_dotted(dotted, *skip_aliases, allow_direct=True):
                 findings.append(f"{display}:{node.lineno}: forbidden '{dotted}' call")
             if is_acceptance and dotted in {"sleep", "time.sleep"}:
                 findings.append(f"{display}:{node.lineno}: forbidden '{dotted}' call in acceptance test")
@@ -275,13 +324,20 @@ def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False)
                     )
 
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            for decorator in node.decorator_list:
-                target = decorator.func if isinstance(decorator, ast.Call) else decorator
-                dotted = _dotted(target)
-                is_bare_skip = dotted in {"skip", "skipif", "xfail"} and dotted in pytest_aliases
-                if is_bare_skip or _is_pytest_skip_dotted(dotted, pytest_aliases):
-                    findings.append(f"{display}:{decorator.lineno}: forbidden skip/xfail decorator '{dotted}'")
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("assert_called"):
+                findings.append(f"{display}:{node.lineno}: forbidden '.{node.attr}' mock assertion")
+            elif _is_private(node.attr):
+                root_name = _root_name(node.value)
+                if root_name not in {"self", "cls"} and root_name not in local_privates:
+                    findings.append(
+                        f"{display}:{node.lineno}: private attribute access '.{node.attr}' on '{root_name or '?'}'"
+                    )
+            elif id(node) not in handled_skip_nodes:
+                dotted = _dotted(node)
+                if _is_skip_dotted(dotted, *skip_aliases, allow_direct=False):
+                    findings.append(f"{display}:{node.lineno}: forbidden skip/xfail marker '{dotted}'")
+
     return findings
 
 
@@ -365,14 +421,14 @@ def _write_trace_baseline(root: Path, uncovered: set[str]) -> Path:
     return path
 
 
-def _spec_marker_id(decorator: ast.AST, aliases: set[str]) -> str | None:
+def _spec_marker_id(decorator: ast.AST, aliases: set[str], mark_aliases: set[str] | None = None) -> str | None:
     if not isinstance(decorator, ast.Call):
         return None
     dotted = _dotted(decorator.func)
     parts = dotted.split(".")
-    if len(parts) < 2 or parts[-1] != "spec" or "mark" not in parts[:-1]:
-        return None
-    if parts[0] not in aliases and parts[0] != "pytest":
+    is_mod_mark = len(parts) >= 3 and (parts[0] in aliases or parts[0] == "pytest") and "mark" in parts[1:-1]
+    is_direct_mark = bool(mark_aliases) and len(parts) == 2 and parts[0] in mark_aliases
+    if parts[-1] != "spec" or not (is_mod_mark or is_direct_mark):
         return None
     if not decorator.args or not isinstance(decorator.args[0], ast.Constant):
         return None
@@ -380,14 +436,14 @@ def _spec_marker_id(decorator: ast.AST, aliases: set[str]) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _module_pytestmark_spec(tree: ast.Module, aliases: set[str]) -> str | None:
+def _module_pytestmark_spec(tree: ast.Module, aliases: set[str], mark_aliases: set[str] | None = None) -> str | None:
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "pytestmark" for target in node.targets
         ):
             values = node.value.elts if isinstance(node.value, (ast.List, ast.Tuple)) else [node.value]
             for value in values:
-                marker = _spec_marker_id(value, aliases)
+                marker = _spec_marker_id(value, aliases, mark_aliases)
                 if marker is not None:
                     return marker
     return None
@@ -401,8 +457,9 @@ def _scan_python_markers(path: Path, display: str, required: bool) -> tuple[list
     untagged = 0
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
-    aliases = _pytest_aliases(tree)
-    module_marker = _module_pytestmark_spec(tree, aliases)
+    pytest_mods, pytest_marks, pytest_direct_skips, _, _ = _collect_skip_aliases(tree)
+    aliases = pytest_mods | pytest_marks | pytest_direct_skips
+    module_marker = _module_pytestmark_spec(tree, aliases, pytest_marks)
     if module_marker is not None:
         marker_ids.add(module_marker)
 
@@ -412,7 +469,7 @@ def _scan_python_markers(path: Path, display: str, required: bool) -> tuple[list
             class_ids = [
                 marker
                 for decorator in node.decorator_list
-                if (marker := _spec_marker_id(decorator, aliases)) is not None
+                if (marker := _spec_marker_id(decorator, aliases, pytest_marks)) is not None
             ]
             for marker in class_ids:
                 marker_ids.add(marker)
@@ -423,7 +480,7 @@ def _scan_python_markers(path: Path, display: str, required: bool) -> tuple[list
             own_ids = [
                 marker
                 for decorator in node.decorator_list
-                if (marker := _spec_marker_id(decorator, aliases)) is not None
+                if (marker := _spec_marker_id(decorator, aliases, pytest_marks)) is not None
             ]
             marker_ids.update(own_ids)
             if node.name.startswith("test_") or node.name == "test":

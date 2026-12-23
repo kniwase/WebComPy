@@ -17,13 +17,26 @@ from webcompy.components import define_component
 from webcompy.elements import html
 from webcompy_cli import create_asgi_app, prebuild_app
 from webcompy_cli.config import WebComPyBuildConfig
+from webcompy_testing import render_app_html
 
 RUNTIME_DIR = (
     Path(__file__).resolve().parents[3] / "packages" / "webcompy-server" / "src" / "webcompy_server" / "_runtime"
 )
 RUNTIME_URL_PREFIX = "_webcompy-runtime"
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
-PYODIDE_LOCK_CACHE = "pyodide-lock-314.0.3.json"
+
+
+def _pyodide_lock_filename(app: WebComPyApp) -> str:
+    rendered = render_app_html(
+        app,
+        app_package_name="probe",
+        dev_mode=False,
+        prerender=False,
+        wheel_filename="probe.whl",
+    )
+    match = re.search(r"/pyodide/v([^/]+)/", rendered)
+    assert match is not None, "Could not derive Pyodide version from render_app_html() output"
+    return f"pyodide-lock-{match.group(1)}.json"
 
 
 @define_component()
@@ -36,13 +49,13 @@ def _make_app_module(tmp_path: Path, pkg_name: str, *, base_url: str = "/") -> t
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "static").mkdir(exist_ok=True)
-    lock_cache = pkg / ".webcompy_modules" / "pyodide-lock" / PYODIDE_LOCK_CACHE
-    lock_cache.parent.mkdir(parents=True, exist_ok=True)
-    lock_cache.write_text('{"packages": {}}', encoding="utf-8")
     app = WebComPyApp(
         root_component=RuntimeProbeRoot,
         config=WebComPyAppConfig(base_url=base_url),
     )
+    lock_cache = pkg / ".webcompy_modules" / "pyodide-lock" / _pyodide_lock_filename(app)
+    lock_cache.parent.mkdir(parents=True, exist_ok=True)
+    lock_cache.write_text('{"packages": {}}', encoding="utf-8")
     mod = ModuleType(f"_runtime_probe_{pkg_name}")
     mod.__file__ = str(pkg / "app.py")
     mod.__dict__["app"] = app

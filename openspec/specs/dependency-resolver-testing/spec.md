@@ -108,13 +108,13 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 - **Traces**: `REQ-DEPRES-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; empty main worker-only classification isolation, worker CDN or local pure helper kinds, missing dependencies_from group exception
-- **Pass-Criteria**: SHALL hold: with empty main dependencies and worker `chart` dependencies `["numpy", "custom_pure_helper"]`, the main classified list equals `[]`, worker `chart` kinds equal exactly `WASM` for `numpy`.
+- **Pass-Criteria**: SHALL hold: with empty main dependencies and worker `chart` dependencies `["numpy", "custom_pure_helper"]`, the main classified list equals `[]`.
 
 #### Scenario: Traced requirement 009 holds
 
 - **WHEN** classification runs over the empty-main chart fixture and the missing-group fixture against one shared in-memory lock
 - **THEN** the main list, per-worker kinds, and raised exception type SHALL match exactly
-- **AND** `LOCAL_PURE_PYTHON` or `CDN_PURE_PYTHON` for `custom_pure_helper` per the fixture lock, and a missing `dependencies_from` group raises `WebComPyCliException`.
+- **AND** Worker `chart` kinds equal `WASM` for `numpy` and `LOCAL_PURE_PYTHON` or `CDN_PURE_PYTHON` for `custom_pure_helper` per the fixture lock, and a missing `dependencies_from` group raises `WebComPyCliException`.
 
 ### Requirement: External worker packages shall resolve dependencies from their own pyproject.toml verification [TEST-DEPRES-010]
 

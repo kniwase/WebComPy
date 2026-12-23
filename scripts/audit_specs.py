@@ -711,6 +711,18 @@ def audit_all(
                             title[:100],
                         )
                     )
+                elif m_pc.group(1).count("`") % 2 != 0:
+                    pc_line = line_no + body_part[: m_pc.start()].count("\n")
+                    issues.append(
+                        Issue(
+                            11,
+                            "unbalanced_backticks_pass_criteria",
+                            cap,
+                            pc_line,
+                            "Unbalanced inline-code backticks in `- **Pass-Criteria**:`",
+                            m_pc.group(1).strip()[:100],
+                        )
+                    )
 
             if extended:
                 for j, sm in enumerate(scens):
@@ -739,6 +751,34 @@ def audit_all(
                                 stitle[:100],
                             )
                         )
+                    for rel_idx, s_raw in enumerate(sblock.splitlines()):
+                        m_step = re.match(r"^\s*-\s+\*\*(WHEN|THEN|AND)\*\*\s*(.*)$", s_raw)
+                        if not m_step:
+                            continue
+                        step_kw, step_rest = m_step.group(1), m_step.group(2)
+                        step_line = sline + rel_idx
+                        if step_rest.count("`") % 2 != 0:
+                            issues.append(
+                                Issue(
+                                    12,
+                                    "unbalanced_backticks_scenario",
+                                    cap,
+                                    step_line,
+                                    f"Unbalanced inline-code backticks in scenario `**{step_kw}**` clause",
+                                    step_rest.strip()[:100],
+                                )
+                            )
+                        if step_kw == "AND" and re.match(r"^[.,;:)}\]]", step_rest.strip()):
+                            issues.append(
+                                Issue(
+                                    12,
+                                    "dangling_and_fragment",
+                                    cap,
+                                    step_line,
+                                    "Scenario `**AND**` clause starts with dangling punctuation or closing delimiter",
+                                    step_rest.strip()[:100],
+                                )
+                            )
 
             if kind == "behavior":
                 m_bound = BOUNDARY_RE.search(body_part)

@@ -74,10 +74,10 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 - **Traces**: `REQ-ASCHED-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; deferred collection without execution, render-only vs full recursive drain, settled placeholder callbacks/exceptions, executed placeholder cancel() False
-- **Pass-Criteria**: SHALL hold: scheduling collects without executing, `await_pending(only_render=True)` executes only render coroutines, `drain()` executes all including recursively scheduled ones, executed placeholders are done with callbacks invoked.
+- **Pass-Criteria**: SHALL hold: scheduling collects without executing, `await_pending(only_render=True)` executes only render coroutines, `drain()` executes all including recursively scheduled ones.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** plain, render, failing, recursive, and cancelled coroutines are scheduled on the fake port and drained in sequence
 - **THEN** execution order, placeholder states, callback records, `exception()` values, and cancel results SHALL match expectations exactly
-- **AND** Exceptions recorded, and cancelling an executed placeholder returns `False`.
+- **AND** Executed placeholders are done with callbacks invoked and exceptions recorded, and cancelling an executed placeholder returns `False`.

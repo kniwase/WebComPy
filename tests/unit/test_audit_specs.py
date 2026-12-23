@@ -233,3 +233,29 @@ def test_cli_default_strict_returns_nonzero_on_extended_violations(tmp_path: Pat
     specs_root = _write_spec_tree(tmp_path, "foo", bad_spec)
     exit_code = audit_specs.main(["--specs-root", str(specs_root), "--strict", "--check-legacy"])
     assert exit_code == 1
+
+
+def test_check11_and_12_flag_unbalanced_backticks_and_dangling_and_fragment(tmp_path: Path) -> None:
+    specs_root = _write_spec_tree(tmp_path, "foo", CLEAN_BEHAVIOR)
+    testing_spec = specs_root / "foo-testing" / "spec.md"
+    testing_spec.write_text(
+        "# foo-testing Specification\n\n"
+        "## Purpose\n\n"
+        "Verification specification for `foo` tracing every requirement to deterministic tier-1 pass criteria.\n\n"
+        "## Requirements\n\n"
+        "### Requirement: Foo verification [TEST-FOO-001]\n\n"
+        "- **Traces**: `REQ-FOO-001`\n"
+        "- **Tier**: `tier-1`\n"
+        "- **Boundary-Classes**: `api`; valid input, empty input, invalid type\n"
+        "- **Pass-Criteria**: Calling `foo()` emits `bar { x: 1.\n\n"
+        "#### Scenario: Traced requirement 001 holds\n\n"
+        "- **WHEN** valid input is supplied\n"
+        "- **THEN** every stated pass criterion SHALL hold with exact equality\n"
+        "- **AND** }` closes the rule identically in SSR and runtime output.\n",
+        encoding="utf-8",
+    )
+    issues, _ = audit_specs.audit_all(str(specs_root), check_legacy=True, extended=True)
+    codes = {(i.check, i.code) for i in issues}
+    assert (11, "unbalanced_backticks_pass_criteria") in codes
+    assert (12, "unbalanced_backticks_scenario") in codes
+    assert (12, "dangling_and_fragment") in codes

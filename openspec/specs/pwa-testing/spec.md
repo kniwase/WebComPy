@@ -114,10 +114,10 @@ Verification specification for PWA generation and serving: each requirement trac
 - **Traces**: `REQ-PWA-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; auto precache worker bootstrap and main archive inclusion, worker-only WASM and dependency archive exclusion, main-required WASM retention, precache_runtime true inclusion and warned total
-- **Pass-Criteria**: SHALL hold: under `"auto"`/`precache_runtime=False` the set includes `/_webcompy-worker/*.py` bootstraps and main archives, excludes worker dependency archives and worker-only WASM wheels.
+- **Pass-Criteria**: SHALL hold: `"auto"`/`precache_runtime=False` includes `/_webcompy-worker/*.py` and main archives, and excludes worker dependency archives and worker-only WASM.
 
 #### Scenario: Traced requirement 009 holds
 
 - **WHEN** precache lists are built for a fixture worker app under both `precache_runtime` values
 - **THEN** every stated pass criterion SHALL hold with exact set equality
-- **AND** Keeps any main-required WASM wheel; with `True` both excluded kinds are included and counted in the warned total.
+- **AND** Main-required WASM wheels are kept; with `precache_runtime=True`, both excluded kinds are included and counted in the warned total.

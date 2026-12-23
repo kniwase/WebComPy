@@ -71,10 +71,10 @@ Verification specification for `project-local-cache`: each requirement traces ex
 - **Traces**: `REQ-CACHE-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; seeded global cache unchanged with five local downloads, absent global directory stays absent with five local downloads
-- **Pass-Criteria**: SHALL hold: with `HOME` set to `<tmp>/home` containing one seeded file under `.cache/webcompy/`, a local-serving run gives download count `5`, leaves that seeded file set unchanged.
+- **Pass-Criteria**: SHALL hold: with `HOME` set to `<tmp>/home` containing one seeded file under `.cache/webcompy/`, a local-serving run gives download count `5` and leaves that seeded file set unchanged.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** a local-serving run executes with a seeded global cache and again with no global cache directory
 - **THEN** the download counts SHALL be `5` and `5`, the seeded set SHALL be unchanged or absent, and the five project-local paths SHALL exist
-- **AND** Writes the five runtime files under `<tmp>/myapp/.webcompy_modules/runtime-assets/314.0.3/pyodide/`; with no seeded directory it remains absent.
+- **AND** It writes the five runtime files under `<tmp>/myapp/.webcompy_modules/runtime-assets/314.0.3/pyodide/`; with no seeded directory it remains absent.

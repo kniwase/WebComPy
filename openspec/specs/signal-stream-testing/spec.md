@@ -11,13 +11,13 @@ Verification specification for `signal-stream` requirements: each requirement tr
 - **Traces**: `REQ-SIGSTR-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; initial value before consumption, ordered item delivery, equal consecutive item suppression, clean exhaustion finished state
-- **Pass-Criteria**: SHALL hold: with controlled async and plain iterables drained through the scheduler to completion, the value signal starts at the mandatory initial, follows each item in order, suppresses notification for equal consecutive items.
+- **Pass-Criteria**: SHALL hold: with controlled async and plain iterables drained through the scheduler to completion, the value signal starts at the mandatory initial, follows each item in order, and suppresses notification for equal consecutive items.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** controlled iterables with fixed sequences and equal consecutive items are drained to completion
 - **THEN** initial value, item order, notification sequence, and finished and error signals SHALL match exactly
-- **AND** Settles finished with no error on exhaustion.
+- **AND** It settles finished with no error on exhaustion.
 
 ### Requirement: to_signal error and cancellation verification [TEST-SIGSTR-002]
 

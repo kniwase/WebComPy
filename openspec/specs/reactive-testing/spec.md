@@ -23,13 +23,13 @@ Verification specification for the reactive signal graph: each requirement trace
 - **Traces**: `REQ-REACT-002`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; lazy unread change deferral, single recomputation on read, unchanged result version and downstream stability, conditional branch dependency switching, constant computed construction-only execution
-- **Pass-Criteria**: SHALL hold: unread changes execute the factory zero times, the next read executes it exactly once with the updated result, an unchanged result leaves version.
+- **Pass-Criteria**: SHALL hold: unread changes execute the factory zero times, the next read executes it exactly once with the updated result, and an unchanged result leaves version and downstream callbacks unchanged.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** dependencies change repeatedly unread, a result stays unchanged, a flag branch switches, and a constant computed is read repeatedly
 - **THEN** factory execution counts, versions, callback sequences, and returned values SHALL match those exact expectations
-- **AND** Downstream callbacks unchanged, conditional branches switch dependencies exactly, and a dependency-free computed returns its constant with one construction-time execution.
+- **AND** Conditional branches switch dependencies exactly, and a dependency-free computed returns its constant with one construction-time execution.
 
 ### Requirement: use_computed creation verification [TEST-REACT-003]
 

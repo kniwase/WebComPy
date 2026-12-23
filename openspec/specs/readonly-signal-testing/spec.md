@@ -11,13 +11,13 @@ Verification specification for `readonly-signal`: each requirement traces exactl
 - **Traces**: `REQ-ROSIG-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; initial read and callable initial storage, external `update` write and return value, equal update notification suppression, read-only assignment and `set_value` `AttributeError`, standalone no-warning use
-- **Pass-Criteria**: SHALL hold: `initial` is readable immediately, `update` stores.
+- **Pass-Criteria**: SHALL hold: `initial` is readable immediately, `update` stores and returns the current value, and an equal update does not notify.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** `use_readonly_signal` runs standalone with scalar and callable initial values and a recording consumer
 - **THEN** values, return values, notifications, and raised `AttributeError` values SHALL match expectations exactly
-- **AND** Returns the current value, an equal update does not notify, a callable `initial` is stored as a plain value, value assignment and `set_value` raise `AttributeError`, and a standalone call emits no `UserWarning`.
+- **AND** A callable `initial` is stored as a plain value, value assignment and `set_value` raise `AttributeError`, and a standalone call emits no `UserWarning`.
 
 ### Requirement: hydration transfer exclusion verification [TEST-ROSIG-002]
 
@@ -36,13 +36,13 @@ Verification specification for `readonly-signal`: each requirement traces exactl
 - **Traces**: `REQ-ROSIG-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; transformed `resize` event update, equal transformed value suppression, destroy listener removal, outside-setup warning with no attachment, transform exception containment
-- **Pass-Criteria**: SHALL hold: a transformed event updates and notifies, an equal transformed value does not notify, destroy unsubscribes and blocks later updates, outside setup emits one `UserWarning`.
+- **Pass-Criteria**: SHALL hold: a transformed event updates and notifies, an equal transformed value does not notify, destroy unsubscribes and blocks later updates, and calls outside setup emit one `UserWarning` and attach nothing.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** a fake host port dispatches `resize` events inside setup, outside setup, with no listener, and with a raising `transform`
 - **THEN** signal values, notifications, warnings, and listener counts SHALL match expectations exactly
-- **AND** Attaches nothing, no listener available keeps `initial`, and a `transform` exception is logged and swallowed with the signal unchanged.
+- **AND** When no listener is available `initial` is kept, and a `transform` exception is logged and swallowed with the signal unchanged.
 
 ### Requirement: document event bridging verification [TEST-ROSIG-004]
 

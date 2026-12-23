@@ -37,26 +37,26 @@ Verification specification for Markdown document requirements: each requirement 
 - **Traces**: `REQ-MDDOC-003`
 - **Tier**: tier-1
 - **Boundary-Classes**: `api`; document transform and TOC equality, table wrapper placement versus direct rendering, recorded SSR resource reads and unclosed fence rendering, inline script and dangerous destination stripping, block-level script `WebComPyException`
-- **Pass-Criteria**: SHALL hold: rendered HTML and element trees, table wrapper placement, sequential-transform equivalence, recorded SSR reads, unclosed-fence code content.
+- **Pass-Criteria**: SHALL hold: rendered HTML, element trees, table wrapper placement, sequential-transform equivalence, and SSR reads match expected values.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** documents with headings, fenced code, tables, an unclosed fence, inline script, dangerous URLs, and a block-level script block are loaded and the same table is rendered directly
 - **THEN** every stated pass criterion SHALL hold with exact HTML, element-tree, and TOC equality
-- **AND** TOC tuples SHALL equal the expected values. Inline script and dangerous destinations SHALL produce no script element or dangerous `href`/`src`, and a block-level `<script>` block SHALL raise `WebComPyException`.
+- **AND** Unclosed-fence code content and TOC tuples equal expected values; inline scripts and dangerous destinations are stripped; block `<script>` raises `WebComPyException`.
 
 ### Requirement: MarkdownDocument result structure verification [TEST-MDDOC-004]
 
 - **Traces**: `REQ-MDDOC-004`
 - **Tier**: tier-1
 - **Boundary-Classes**: `api`; result field values, `HeadingInfo` document-order TOC tuples, enabled heading-id parity, disabled empty TOC ids
-- **Pass-Criteria**: SHALL hold: `content`, `metadata`, and `toc` field values SHALL equal the expected values, TOC entries SHALL equal the expected `HeadingInfo` tuple in document order.
+- **Pass-Criteria**: SHALL hold: `content`, `metadata`, and `toc` field values SHALL equal the expected values, and TOC entries SHALL equal the expected `HeadingInfo` tuple in document order.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** a frontmatter document with three headings is loaded with heading ids enabled and disabled
 - **THEN** every stated pass criterion SHALL hold with exact TOC tuple equality
-- **AND** TOC ids SHALL equal heading ids with ids enabled and be empty with ids disabled for headings without an existing `id`. Rendered HTML equality SHALL hold exactly.
+- **AND** TOC ids SHALL equal heading ids with ids enabled and be empty with ids disabled for headings without an existing `id`; rendered HTML equality SHALL hold exactly.
 
 ### Requirement: TOC heading extraction verification [TEST-MDDOC-005]
 
@@ -75,13 +75,13 @@ Verification specification for Markdown document requirements: each requirement 
 - **Traces**: `REQ-MDDOC-006`
 - **Tier**: tier-1
 - **Boundary-Classes**: `end-user`; prose stylesheet serving and SSG copy, default import absence, `.prose` scoping and layer order, typography margin and overflow declarations, code block layer membership
-- **Pass-Criteria**: SHALL hold: `prose.css` is served at `/_webcompy-ui/prose.css`, absent from default imports, scoped under `.prose` in `@layer prose` with layer order `@layer reset, tokens, components, prose, webcompy-scope;`.
+- **Pass-Criteria**: SHALL hold: `prose.css` is served at `/_webcompy-ui/prose.css`, absent from default imports, and scoped under `.prose` in `@layer prose` with layer order `@layer reset, tokens, components, prose, webcompy-scope;`.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** the served stylesheets and SSG output are inspected
 - **THEN** every stated pass criterion SHALL hold with exact stylesheet-content equality
-- **AND** `.prose pre` margin `var(--space-4) 0`, stated overflow declarations, and code block rules in `@layer components`.
+- **AND** `.prose pre` carries margin `var(--space-4) 0` and the stated overflow declarations, and code block rules sit in `@layer components`.
 
 ### Requirement: Heading anchor links verification [TEST-MDDOC-007]
 

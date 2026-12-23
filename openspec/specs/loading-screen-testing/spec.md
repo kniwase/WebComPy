@@ -35,13 +35,13 @@ Verification specification for `loading-screen`: each requirement traces exactly
 - **Traces**: `REQ-LOADING-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; stage ceiling progression, monotonic increase below current ceiling, below-full width before completion, stages disabled frame trickle without jumps
-- **Pass-Criteria**: SHALL hold: in a fake DOM driven by staged animation-frame.
+- **Pass-Criteria**: SHALL hold: in a fake DOM driven by staged animation-frame and stage events, `--wc-progress` equals the completed stage ceiling fraction at each stage transition.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** a fake-DOM bar receives stage transitions and frame steps with stages enabled and disabled
 - **THEN** `--wc-progress` values SHALL match the stated fractions at each step exactly
-- **AND** Stage events, `--wc-progress` equals the completed stage ceiling fraction at each stage transition, increases monotonically without exceeding the current ceiling, stays below full width before completion, and with `stages` false advances by frame steps without stage jumps.
+- **AND** It increases monotonically without exceeding the current ceiling, stays below full width before completion, and with `stages` false advances by frame steps without stage jumps.
 
 ### Requirement: Interaction policy during boot verification [TEST-LOADING-004]
 
@@ -61,13 +61,13 @@ Verification specification for `loading-screen`: each requirement traces exactly
 - **Traces**: `REQ-LOADING-005`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `end-user`; muted opacity and saturation beyond reveal, wake to final even fade-first completion, fast boot no dormant flash, dormant false full vibrancy, custom selector treatment
-- **Pass-Criteria**: SHALL hold: in the real browser harness, computed mount opacity.
+- **Pass-Criteria**: SHALL hold: in the real browser harness, computed mount opacity and saturation are below final values past the reveal step.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** held boot completes in the default, fast, disabled, and custom-selector cases
 - **THEN** computed opacity and saturation SHALL match the stated muted and final outcomes at each staged event
-- **AND** Saturation are below final values past the reveal step, return to final values on completion even when the fade step ends first, never drop on fast boot or with `dormant` `False`, and do so at a custom selector.
+- **AND** They return to final values on completion even when the fade step ends first, never drop on fast boot or with `dormant` `False`, and do so at a custom selector.
 
 ### Requirement: Removal transition verification [TEST-LOADING-006]
 

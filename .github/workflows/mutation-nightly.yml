@@ -60,7 +60,6 @@ jobs:
         run: npm ci -w runtime
       - name: Run Stryker mutation testing
         id: stryker
-        continue-on-error: true
         run: |
           set -o pipefail
           npx -w runtime stryker run 2>&1 | tee mutation-stryker.log

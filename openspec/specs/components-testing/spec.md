@@ -339,26 +339,26 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-028`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; derived multi-word/acronym names, hyphenless/reserved rejection, decoupled explicit positional/keyword tags, invalid explicit tag rejection, bare/re-decoration errors
-- **Pass-Criteria**: SHALL hold: `UserCard` derives `user-card`, `HTTPRequest` derives `http-request`, `App` and `FontFace` raise `WebComPyComponentException`, explicit `user-card` succeeds decoupled from `Card` by position.
+- **Pass-Criteria**: SHALL hold: `UserCard` derives `user-card`, `HTTPRequest` derives `http-request`, `App` and `FontFace` raise `WebComPyComponentException`, and explicit `user-card` succeeds decoupled from `Card` by position and keyword.
 
 #### Scenario: Traced requirement 028 holds
 
 - **WHEN** definitions are attempted for derived, acronym, hyphenless, reserved, explicit, keyword, invalid, bare, and repeated decoration cases
 - **THEN** every stated pass criterion SHALL hold with exact retained tag names and exact exception types per case
-- **AND** Keyword, invalid explicit tags raise and do not register, bare use fails toward the called factory, and re-decoration raises.
+- **AND** Invalid explicit tags raise and do not register, bare use fails toward the called factory, and re-decoration raises.
 
 ### Requirement: display keyword verification [TEST-COMP-029]
 
 - **Traces**: `REQ-COMP-029`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; valid `display="block"` first-rule SSR/runtime parity, invalid `display` error listing valid values, author `:host` override
-- **Pass-Criteria**: SHALL hold: `display="block"` emits `user-card[webcompy-cid-{cid}] { display: block.
+- **Pass-Criteria**: SHALL hold: `display="block"` emits `user-card[webcompy-cid-{cid}] { display: block; }` as the first scoped rule identically in SSR and runtime output.
 
 #### Scenario: Traced requirement 029 holds
 
 - **WHEN** components are defined with a valid display, an invalid display, and a valid display plus author `:host` style
 - **THEN** every stated pass criterion SHALL hold with exact CSS text, exception content, and computed display value
-- **AND** }` as the first scoped rule identically in SSR and runtime output, `display="bolck"` raises `WebComPyComponentException` listing all valid values, and an author `:host` flex rule emitted later computes to `display: flex`.
+- **AND** `display="bolck"` raises `WebComPyComponentException` listing all valid values, and an author `:host` flex rule emitted later computes to `display: flex`.
 
 ### Requirement: multiple roots verification [TEST-COMP-030]
 

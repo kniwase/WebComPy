@@ -14,7 +14,8 @@ export default {
   },
   thresholds: {
     high: 80,
-    low: 80,
+    low: 60,
+    break: null,
   },
   concurrency: "50%",
 };

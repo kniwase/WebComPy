@@ -4,6 +4,7 @@
   "tests/acceptance/api/test_tier1_static.py": "module-scope side-effecting call at line 6",
   "tests/acceptance/api/test_tier2_interactive.py": "module-scope side-effecting call at line 8",
   "tests/acceptance/api/test_ts_runtime_assets.py": "top-level import from 'webcompy_cli' at line 18",
+  "tests/acceptance/api/test_webcompy_data_core.py": "top-level import of 'webcompy_testing.FakeIndexedDBPort' at line 58",
   "tests/acceptance/api/test_webcompy_data_server_config_and_secrets.py": "pragma 'browser-dualrun: skip'",
   "tests/acceptance/api/test_worker_definitions_and_hooks.py": "module-scope side-effecting call at line 21",
   "tests/acceptance/contracts/test_fake_async_scheduler_port.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 5",

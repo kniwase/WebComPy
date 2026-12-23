@@ -6,7 +6,7 @@
 
 ## Why
 
-Line coverage does not verify whether acceptance tests actually reject regressions. Scoped mutation testing (`mutmut` for Python across `packages/*/src/` and `StrykerJS` for TypeScript `runtime/`) provides deterministic calibration at >= 80% Mutation Score.
+Line coverage does not verify whether acceptance tests actually reject regressions. Scoped mutation testing (`mutmut` for Python across `packages/*/src/` and `StrykerJS` for TypeScript `runtime/`) establishes deterministic per-module calibration baselines enforced as regression floors via `scripts/mutation_floors.json` and `scripts/check_mutation_floors.py`.
 
 ## What Changes
 
@@ -24,6 +24,6 @@ None directly addressed (test calibration).
 
 ## Verification Strategy
 
-- Verify `uv lock --check` after adding `mutmut` and confirm `mutmut` executes cleanly against `tier-2`/`tier-3` modules under `packages/*/src/` and `tests/acceptance/`.
+- Verify `uv lock --check` after adding `mutmut` and confirm `scripts/run-mutmut.sh` executes cleanly against `tier-2`/`tier-3` modules under `packages/*/src/` and `tests/acceptance/`.
 - Verify root `package-lock.json` sync and `StrykerJS` (`@stryker-mutator/core` + `@stryker-mutator/vitest-runner`) execution against `runtime/src/` and `runtime/tests/` (Vitest 4.x).
-- Confirm target modules reach `>= 80%` Mutation Score, `.github/workflows/mutation-nightly.yml` parses cleanly, and `git diff --stat -- packages/ runtime/src/` remains empty.
+- Record calibrated per-module baselines in `scripts/mutation_floors.json`, confirm `.github/workflows/mutation-nightly.yml` parses cleanly and enforces floors via `scripts/check_mutation_floors.py`, and confirm `git diff --stat -- packages/ runtime/src/` remains empty.

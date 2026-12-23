@@ -185,7 +185,7 @@ def test_transfer_codec_unknown_type_tag_decodes_to_none(tag: str) -> None:
 
 
 @given(
-    payload=_json_native.filter(lambda v: not isinstance(v, (dict, list)) or True),
+    payload=_json_native,
     blob=st.binary(max_size=16),
     number=st.integers(min_value=-(10**6), max_value=10**6),
 )

@@ -8,6 +8,7 @@
 #   scripts/run-e2e-tests.sh --serving-mode=static    # all groups, static mode only
 #   scripts/run-e2e-tests.sh docs-home --serving-mode=static
 #   scripts/run-e2e-tests.sh --file e2e/core/test_overlay.py --serving-mode=static  # single file via canonical path
+#   scripts/run-e2e-tests.sh --include-cdn            # include CDN-dependent groups/tests (runtime-local, standalone, @pytest.mark.cdn)
 #   scripts/run-e2e-tests.sh --console-level=error   # only show console errors in output
 #   scripts/run-e2e-tests.sh --console-file-level=info # save error+warning+info to file
 #   scripts/run-e2e-tests.sh --parallel               # run groups in parallel (bounded, safe to always enable)
@@ -66,12 +67,14 @@ declare -A E2E_GROUPS=(
 # additionally avoid whole-group no-op runs in the other mode).
 declare -A GROUP_MODES=(
   ["single-file"]="static"
+  ["runtime-local"]="static"
+  ["standalone"]="static"
 )
 
 # Docs groups are static-only in CI, except docs-documents (prod + static)
 declare -A DOCS_GROUPS=(
   ["docs-home"]="e2e/docs/test_home.py e2e/docs/test_examples_hello_world.py"
-  ["docs-documents"]="e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py"
+  ["docs-documents"]="e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py"
   ["docs-demos"]="e2e/docs/test_examples_todo.py e2e/docs/test_examples_forms.py e2e/docs/test_examples_routing.py e2e/docs/test_examples_storage_sync.py e2e/docs/test_examples_transition.py e2e/docs/test_examples_teleport.py e2e/docs/test_examples_i18n_playground.py e2e/docs/test_demo_navigation.py"
   ["docs-matplotlib"]="e2e/docs/test_examples_matplotlib.py e2e/docs/test_examples_worker_matplotlib.py"
   ["docs-fetch"]="e2e/docs/test_examples_http_fetch.py e2e/docs/test_examples_fetch_middleware.py e2e/docs/test_examples_rpc_middleware.py e2e/docs/test_examples_web_workers.py"
@@ -84,6 +87,7 @@ SERVING_MODE_FILTER=""
 CONSOLE_LEVEL=""
 CONSOLE_FILE_LEVEL=""
 PARALLEL=0
+INCLUDE_CDN=0
 FILE_FILTER=""
 
 _args=("$@")
@@ -98,6 +102,8 @@ while [ $_i -lt ${#_args[@]} ]; do
     CONSOLE_FILE_LEVEL="${arg#--console-file-level=}"
   elif [[ "$arg" == "--parallel" ]]; then
     PARALLEL=1
+  elif [[ "$arg" == "--include-cdn" ]]; then
+    INCLUDE_CDN=1
   elif [[ "$arg" == --file ]]; then
     if [ $((_i + 1)) -ge ${#_args[@]} ]; then
       echo "error: --file requires a value. Use --file <path> (e.g., --file e2e/core/test_overlay.py)" >&2
@@ -121,6 +127,7 @@ while [ $_i -lt ${#_args[@]} ]; do
     echo "Options:"
     echo "  --serving-mode=prod|static    Run only the specified serving mode"
     echo "  --file <path>                 Run a single test file via the canonical path (e.g., --file e2e/core/test_overlay.py --serving-mode=static)"
+    echo "  --include-cdn                 Include E2E tests marked cdn (external CDN network access)"
     echo "  --console-level=off|error|warning|info|log|debug"
     echo "      Minimum console level to display in output (default: warning)"
     echo "  --console-file-level=off|error|warning|info|log|debug"
@@ -155,8 +162,18 @@ if [ -n "$FILE_FILTER" ] && [ ! -f "$FILE_FILTER" ]; then
   exit 1
 fi
 
+EXPLICIT_GROUPS=0
+if [ ${#SELECTED_GROUPS[@]} -ne 0 ]; then
+  EXPLICIT_GROUPS=1
+fi
 if [ ${#SELECTED_GROUPS[@]} -eq 0 ] && [ -z "$FILE_FILTER" ]; then
-  SELECTED_GROUPS=("${!E2E_GROUPS[@]}" "${!DOCS_GROUPS[@]}")
+  for _g in "${!E2E_GROUPS[@]}"; do
+    if [ "$INCLUDE_CDN" -eq 0 ] && [ "${WEBCOMPY_RUN_E2E_CDN:-0}" != "1" ] && { [ "$_g" = "runtime-local" ] || [ "$_g" = "standalone" ]; }; then
+      continue
+    fi
+    SELECTED_GROUPS+=("$_g")
+  done
+  SELECTED_GROUPS+=("${!DOCS_GROUPS[@]}")
 fi
 
 # Concurrency limit for --parallel: at most half of the CPUs available to this
@@ -340,18 +357,27 @@ _run_single() {
 
   local env_cmd=(env)
   env_cmd+=("WEBCOMPY_RUN_E2E=1")
+  if [ "$INCLUDE_CDN" -eq 1 ] || { [ "$EXPLICIT_GROUPS" -eq 1 ] && { [[ "$group_name" == "runtime-local" ]] || [[ "$group_name" == "standalone" ]]; }; }; then
+    env_cmd+=("WEBCOMPY_RUN_E2E_CDN=1")
+  fi
   for e in "${env_extra[@]}"; do
     env_cmd+=("$e")
   done
 
-  if "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
+  local rc=0
+  "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
      CONSOLE_FILE_LEVEL="$env_console_file_level" \
      CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-     uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1; then
+     uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1 || rc=$?
+  if [ "$rc" -eq 0 ]; then
     local elapsed=$(($(date +%s) - start_time))
     echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
     _print_console_logs "$console_dir" "$env_console_stdout_level"
     echo "0" > "$task_tmp_dir/.result"
+  elif [ "$group_name" = "file" ] && [ -z "$SERVING_MODE_FILTER" ] && [ "$rc" -eq 5 ]; then
+    local elapsed=$(($(date +%s) - start_time))
+    echo -e "${YELLOW}SKIP${NC}  $group_name ($mode)  ${elapsed}s  (all tests deselected by collection filter)"
+    echo "5" > "$task_tmp_dir/.result"
   else
     local elapsed=$(($(date +%s) - start_time))
     echo -e "${RED}FAIL${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
@@ -409,17 +435,22 @@ _run_single_bg() {
 
   local env_cmd=(env)
   env_cmd+=("WEBCOMPY_RUN_E2E=1")
+  if [ "$INCLUDE_CDN" -eq 1 ] || { [ "$EXPLICIT_GROUPS" -eq 1 ] && { [[ "$group_name" == "runtime-local" ]] || [[ "$group_name" == "standalone" ]]; }; }; then
+    env_cmd+=("WEBCOMPY_RUN_E2E_CDN=1")
+  fi
   for e in "${env_args[@]}"; do
     env_cmd+=("$e")
   done
 
   echo -e "${CYAN}━━━ $group_name ($mode) ━━━${NC}${port:+  port=$port} [background]"
 
+  local rc=0
   "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
     CONSOLE_FILE_LEVEL="$env_console_file_level" \
     CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
     uv run python -m pytest $files --tb=short --serving-mode="$mode" \
-    > "$log_file" 2>&1
+    > "$log_file" 2>&1 || rc=$?
+  return "$rc"
 }
 
 if [ "$PARALLEL" -eq 1 ]; then
@@ -432,6 +463,7 @@ if [ "$PARALLEL" -eq 1 ]; then
   done < <(_build_run_tasks)
 
   PASSED=0
+  SKIPPED=0
   FAILED=0
   declare -a FAILED_NAMES=()
 
@@ -456,8 +488,13 @@ if [ "$PARALLEL" -eq 1 ]; then
       if kill -0 "$pid" 2>/dev/null; then
         NEW_PIDS+=("$pid")
       else
-        if wait "$pid"; then
+        wait_rc=0
+        wait "$pid" || wait_rc=$?
+        if [ "$wait_rc" -eq 0 ]; then
           ((PASSED++)) || true
+        elif [[ "${PID_TASK[$pid]}" == file\ \(* ]] && [ -z "$SERVING_MODE_FILTER" ] && [ "$wait_rc" -eq 5 ]; then
+          ((SKIPPED++)) || true
+          echo -e "${YELLOW}SKIP${NC}  ${PID_TASK[$pid]}  (all tests deselected by collection filter)"
         else
           ((FAILED++)) || true
           FAILED_NAMES+=("${PID_TASK[$pid]}")
@@ -473,7 +510,7 @@ if [ "$PARALLEL" -eq 1 ]; then
 
   echo ""
   echo "──────────────────────────────────────────────"
-  echo -e "Total: ${GREEN}$PASSED passed${NC}, ${RED}$FAILED failed${NC}"
+  echo -e "Total: ${GREEN}$PASSED passed${NC}, ${YELLOW}$SKIPPED skipped${NC}, ${RED}$FAILED failed${NC}"
   if [ ${#FAILED_NAMES[@]} -gt 0 ]; then
     echo "Failures:"
     for name in "${FAILED_NAMES[@]}"; do
@@ -493,9 +530,16 @@ if [ "$PARALLEL" -eq 1 ]; then
   echo "Logs saved to: $CORPUS_DIR"
   echo "──────────────────────────────────────────────"
 
-  [ $FAILED -eq 0 ]
+  if [ "$FAILED" -ne 0 ]; then
+    exit 1
+  fi
+  if [ "$PASSED" -eq 0 ] && [ "$SKIPPED" -gt 0 ]; then
+    echo -e "${RED}error: no tests were collected in any serving mode${NC}" >&2
+    exit 1
+  fi
 else
   PASSED=0
+  SKIPPED=0
   FAILED=0
   declare -a FAILED_NAMES=()
 
@@ -542,18 +586,27 @@ else
 
     env_cmd=(env)
     env_cmd+=("WEBCOMPY_RUN_E2E=1")
+    if [ "$INCLUDE_CDN" -eq 1 ] || { [ "$EXPLICIT_GROUPS" -eq 1 ] && { [[ "$group_name" == "runtime-local" ]] || [[ "$group_name" == "standalone" ]]; }; }; then
+      env_cmd+=("WEBCOMPY_RUN_E2E_CDN=1")
+    fi
     for e in "${env_args[@]}"; do
       env_cmd+=("$e")
     done
 
-    if "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
+    rc=0
+    "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
        CONSOLE_FILE_LEVEL="$env_console_file_level" \
        CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-       uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1; then
+       uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then
       elapsed=$(($(date +%s) - start_time))
       echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
       _print_console_logs "$console_dir" "$env_console_stdout_level"
       ((PASSED++)) || true
+    elif [ "$group_name" = "file" ] && [ -z "$SERVING_MODE_FILTER" ] && [ "$rc" -eq 5 ]; then
+      elapsed=$(($(date +%s) - start_time))
+      echo -e "${YELLOW}SKIP${NC}  $group_name ($mode)  ${elapsed}s  (all tests deselected by collection filter)"
+      ((SKIPPED++)) || true
     else
       elapsed=$(($(date +%s) - start_time))
       echo -e "${RED}FAIL${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
@@ -573,7 +626,7 @@ else
 
   echo ""
   echo "──────────────────────────────────────────────"
-  echo -e "Total: ${GREEN}$PASSED passed${NC}, ${RED}$FAILED failed${NC}"
+  echo -e "Total: ${GREEN}$PASSED passed${NC}, ${YELLOW}$SKIPPED skipped${NC}, ${RED}$FAILED failed${NC}"
   if [ ${#FAILED_NAMES[@]} -gt 0 ]; then
     echo "Failures:"
     for name in "${FAILED_NAMES[@]}"; do
@@ -583,5 +636,11 @@ else
   echo "Logs saved to: $CORPUS_DIR"
   echo "──────────────────────────────────────────────"
 
-  [ $FAILED -eq 0 ]
+  if [ "$FAILED" -ne 0 ]; then
+    exit 1
+  fi
+  if [ "$PASSED" -eq 0 ] && [ "$SKIPPED" -gt 0 ]; then
+    echo -e "${RED}error: no tests were collected in any serving mode${NC}" >&2
+    exit 1
+  fi
 fi

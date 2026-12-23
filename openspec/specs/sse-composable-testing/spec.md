@@ -35,13 +35,13 @@ Verification specification for `sse-composable`: each requirement traces exactly
 - **Traces**: `REQ-SSE-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; same-URL GET multiplexing, different URL isolation, GET reopen with event union, non-GET body and header equivalence, last-detach connection close
-- **Pass-Criteria**: SHALL hold: fake port open counts equal `1` for two same-URL GET subscribers, `2` for different URLs, `2` for a GET reopen with the union, `2` for different non-GET bodies, `1` for identical non-GET requests, `2` for different header values.
+- **Pass-Criteria**: SHALL hold: fake port open counts equal `1` for same-URL GET, `2` for different URLs, `2` for GET reopen with event union, and `2` for different non-GET bodies.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** same-URL, different-URL, new-type, different-body, identical, and header-variant subscribers attach to fake ports and then detach in order
 - **THEN** recorded open counts SHALL equal the stated counts and the open-connection list SHALL become empty only after the final detach
-- **AND** `1` for header names differing only in case; open connections become empty only after the last detach.
+- **AND** Open counts equal `1` for identical non-GET requests, `2` for different header values, and `1` for header names differing only in case; open connections become empty only after the last detach.
 
 ### Requirement: subscriber queue capping verification [TEST-SSE-004]
 

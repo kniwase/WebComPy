@@ -84,10 +84,10 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 - **Traces**: `REQ-I18N-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; browser cookie read and write, SSR request cookie resolution, default fallback without cookie, `Accept-Language` exclusion, equal-specificity sorted candidate selection
-- **Pass-Criteria**: SHALL hold: the browser reads the locale cookie through the cookie port else the default.
+- **Pass-Criteria**: SHALL hold: the browser reads the locale cookie through the cookie port (else the default) and writes the cookie on switch.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** SSR and browser sides run with cookie `ja`, with no cookie, with an unsupported cookie value, and with value `en-CA` against supported `en-GB` and `en-US`, against fake cookie ports
 - **THEN** both sides SHALL resolve to `ja`, to the default, to the default, and to `en-GB` respectively
-- **AND** Writes the cookie on switch, SSR resolves from the request Cookie header else the default, `Accept-Language` is ignored, normalization is identical on both sides, and equal-specificity language matches pick the first candidate in sorted order.
+- **AND** SSR resolves from the request Cookie header (else the default), `Accept-Language` is ignored, normalization is identical on both sides, and equal-specificity matches pick the first candidate in sorted order.

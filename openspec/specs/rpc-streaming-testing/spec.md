@@ -11,13 +11,13 @@ Verification specification for `rpc-streaming`: each requirement traces exactly 
 - **Traces**: `REQ-RPCSTR-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; async and sync generator registration, unsubscripted and non-iterable annotation rejection, mismatched generator kind and element type rejection, non-generator and duplicate-name rejection
-- **Pass-Criteria**: Binding outcomes SHALL match exactly: async.
+- **Pass-Criteria**: Binding outcomes SHALL match exactly: async and sync generator functions with subscripted iterable annotations register with the element schema.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** valid async/sync generator bindings and each invalid binding form are registered against `StreamingProcedure` contracts in-process
 - **THEN** registered streaming flags, result schemas, and rejection outcomes SHALL match expectations exactly
-- **AND** Sync generator functions with subscripted iterable annotations register with the element schema, while bare, mismatched-kind, non-generator, non-iterable, element-mismatched, and duplicate-name bindings are rejected.
+- **AND** Bare, mismatched-kind, non-generator, non-iterable, element-mismatched, and duplicate-name bindings are rejected.
 
 ### Requirement: RpcStream iteration and lifecycle verification [TEST-RPCSTR-002]
 

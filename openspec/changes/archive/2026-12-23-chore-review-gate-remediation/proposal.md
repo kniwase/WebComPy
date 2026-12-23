@@ -13,7 +13,7 @@ An external review of the OpenSpec and test-suite refresh found five Must Fix it
 - Extend `scripts/check_protected_tests.py` with module-marker coverage counting, `INV-*` scanning and traceability, uncovered-ID ratchet (`tests/.trace-baseline.json`), capability-correlated `--guard`, assignment-variable private-attribute blocking, acceptance-only `unittest.mock`/`getattr`/`setattr`/`sleep(` bans.
 - Re-tag `runtime/tests/loading.test.ts` to matching `TEST-LOADING-*` IDs, add public-API acceptance coverage for `TEST-TSRT-001/002`, and tag the existing plain-PyScript E2E test with `TEST-TSRT-009`.
 - Fix `.github/workflows/ci.yml` runtime scope triggers and make `--trace` unconditional; add mutation score summaries and Wave 12 floor enforcement to `.github/workflows/mutation-nightly.yml` via `scripts/check_mutation_floors.py`.
-- Remove committed root `src/` symlinks, add `/src/` to `.gitignore`, add `scripts/run-mutmut.sh`, drop deprecated `paths_to_mutate`, include `tests/conformance` and `tests/conftest.py` in pyright, refresh pytest marker descriptions, and replace stale PyScript wording in agent prompts and test docstrings/comments where safe.
+- Remove committed root `src/` symlinks, protect ephemeral `src/` symlinks via a temporary `src/.gitignore` created by `scripts/run-mutmut.sh` (avoiding root `.gitignore` `/src/` because Hatchling applies it to workspace `packages/*/src/` directories), add `scripts/run-mutmut.sh`, drop deprecated `paths_to_mutate`, include `tests/conformance` and `tests/conftest.py` in pyright, refresh pytest marker descriptions, and replace stale PyScript wording in agent prompts and test docstrings/comments where safe.
 
 ## Known Issues Addressed
 

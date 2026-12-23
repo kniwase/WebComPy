@@ -48,10 +48,10 @@ Verification specification for `package-kind`: each requirement traces exactly o
 - **Traces**: `REQ-PKGKIND-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; WASM lock filename sha256 and absent pkg_dir, local pure-Python pkg_dir and absent Pyodide metadata
-- **Pass-Criteria**: SHALL hold: a `WASM` entry equals its fixture `name`, `version`, `source`, lock `file_name`, and lock `sha256` with `pkg_dir` equal to `None`, and a `LOCAL_PURE_PYTHON` entry equals its fixture `name`, `version`.
+- **Pass-Criteria**: SHALL hold: a `WASM` entry equals its fixture `name`, `version`, `source`, lock `file_name`, and lock `sha256` with `pkg_dir` equal to `None`.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** the WASM lock fixture and a temporary local pure-Python package are classified
 - **THEN** every stated field value SHALL equal the fixture value exactly
-- **AND** `source` with `pkg_dir` equal to the temporary local path and both Pyodide fields equal to `None`.
+- **AND** A `LOCAL_PURE_PYTHON` entry equals its fixture `name`, `version`, and `source` with `pkg_dir` equal to the temporary local path and both Pyodide fields equal to `None`.

@@ -106,6 +106,12 @@ def pytest_addoption(parser):
         choices=["prod", "static"],
         help="Run E2E tests against a single serving mode (prod or static)",
     )
+    parser.addoption(
+        "--include-cdn",
+        action="store_true",
+        default=False,
+        help="Include E2E tests that require external CDN network access",
+    )
 
 
 def pytest_generate_tests(metafunc):
@@ -124,6 +130,8 @@ _FILE_REQUIRED_MODE = {
     "test_rpc_ws.py": "prod",
     "test_websocket.py": "prod",
     "test_single_file.py": "static",
+    "test_runtime_local.py": "static",
+    "test_standalone.py": "static",
 }
 
 _TEST_REQUIRED_MODE = {
@@ -148,9 +156,17 @@ def pytest_collection_modifyitems(config, items):
         option = config.getoption("--serving-mode")
     except ValueError:
         option = None
+    try:
+        include_cdn = bool(config.getoption("--include-cdn"))
+    except ValueError:
+        include_cdn = False
+    include_cdn = include_cdn or os.environ.get("WEBCOMPY_RUN_E2E_CDN") == "1"
     kept = []
     deselected = []
     for item in items:
+        if not include_cdn and item.get_closest_marker("cdn") is not None:
+            deselected.append(item)
+            continue
         item_path = getattr(item, "path", None)
         filename = item_path.name if item_path is not None else ""
         base_name = item.name.split("[")[0]
@@ -171,6 +187,10 @@ def pytest_collection_modifyitems(config, items):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "e2e: End-to-end tests requiring a browser and server")
+    config.addinivalue_line(
+        "markers",
+        "cdn: End-to-end tests requiring external CDN network access (opt-in via --include-cdn or WEBCOMPY_RUN_E2E_CDN=1)",
+    )
     config.addinivalue_line(
         "markers", "pwa_transient_asset_errors: tolerate asset console errors caused by deliberate PWA test scenarios"
     )

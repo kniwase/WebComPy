@@ -48,13 +48,13 @@ Verification specification for `resource-port`: each requirement traces exactly 
 - **Traces**: `REQ-RESPORT-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; str and relative Path POSIX normalization, absolute/parent/unsupported-type WebComPyException before port call, missing port WebComPyException, webcompy top-level export
-- **Pass-Criteria**: SHALL hold: a string source reaches the fake port unchanged, a relative `Path` source reaches it in POSIX form, an absolute `Path`, a `..` path.
+- **Pass-Criteria**: SHALL hold: a string source reaches the fake port unchanged, and a relative `Path` source reaches it in POSIX form.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** both helpers run with string, relative `Path`, absolute `Path`, `..`, unsupported-type, and no-port inputs against a recording fake port
 - **THEN** every stated pass criterion SHALL hold with exact delegated paths, zero-call counts, and exact exception types
-- **AND** An unsupported type raise `WebComPyException` with zero port calls, a missing port raises `WebComPyException` naming the key, and both helpers import from `webcompy`.
+- **AND** An absolute `Path`, a `..` path, and an unsupported type raise `WebComPyException` with zero port calls; a missing port raises `WebComPyException` naming the key; both helpers import from `webcompy`.
 
 ### Requirement: cross-environment path resolution verification [TEST-RESPORT-005]
 

@@ -193,7 +193,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `testing-module-testing/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
 | `webcompy_data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md` |
 | `webcompy_data_server/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |
-| `tests/` (unit), `e2e/` (E2E) | `test-execution-paths-invariants/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
+| `tests/acceptance/`, `tests/invariants/`, `tests/unit/`, `tests/conformance/`, `e2e/` | `test-execution-paths-invariants/spec.md`, `e2e-testing/spec.md`, `markdown-document/spec.md` |
 | `tests/browser/`, `webcompy_testing/browser_runner/` | `browser-test-harness/spec.md`, `test-execution-paths-invariants/spec.md` |
 | `webcompy_cli/_browser_test_harness.py` | `browser-test-harness/spec.md`, `cli/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md` |
 | `webcompy_cli/_browser_probes.py`, `webcompy_cli/_dualrun_pytest_plugin.py`, `tests/.dualrun/` | `browser-dualrun/spec.md`, `browser-probes/spec.md` |
@@ -205,6 +205,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `templates/` | `docs-site-documents/spec.md`, `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `cli/spec.md` |
 | `e2e/docs/` | `docs-e2e/spec.md`, `demo-iframe-isolation/spec.md`, `test-execution-paths-invariants/spec.md` |
 | `.github/workflows/`, `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`, `CHANGELOG.md` | `release-process-invariants/spec.md` |
+| `scripts/audit_specs.py`, `scripts/check_protected_tests.py`, `tests/.trace-baseline.json` | `test-execution-paths-invariants/spec.md` |
+| `scripts/check_mutation_floors.py`, `scripts/run-mutmut.sh`, `scripts/mutation_floors.json`, `.github/workflows/mutation-nightly.yml` | `test-execution-paths-invariants/spec.md` |
 | `scripts/check-docstrings.py`, `scripts/_api_surface.py`, `[tool.pydoclint]` in `pyproject.toml` | `api-docstrings-invariants/spec.md`, `docs-api-reference/spec.md` |
 | `scripts/generate_api_reference.py` | `docs-api-reference/spec.md` |
 | `scripts/check_llms_docs.py` | `docs-llms-txt/spec.md` |

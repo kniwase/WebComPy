@@ -3,11 +3,12 @@ run-name: "Review #${{ github.event.pull_request.number }}"
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
     branches: [main, "support/*.x", release]
 
 jobs:
   detect-scope:
+    if: ${{ github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'approved-protected-test-edit' }}
     runs-on: ubuntu-latest
     outputs:
       has-code-changes: ${{ steps.check.outputs.has-code-changes }}
@@ -18,6 +19,7 @@ jobs:
       has-runtime-changes: ${{ steps.check.outputs.has-runtime-changes }}
       has-protected-test-changes: ${{ steps.check.outputs.has-protected-test-changes }}
       is-release-pr: ${{ steps.check.outputs.is-release-pr }}
+      is-label-only-reeval: ${{ steps.check.outputs.is-label-only-reeval }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -27,8 +29,16 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
         run: |
-          CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
+          IS_LABEL_REEVAL=false
+          if [ "$EVENT_NAME" = "pull_request" ] && { [ "$EVENT_ACTION" = "labeled" ] || [ "$EVENT_ACTION" = "unlabeled" ]; } && [ "$EVENT_LABEL" = "approved-protected-test-edit" ]; then
+            IS_LABEL_REEVAL=true
+          fi
+          echo "is-label-only-reeval=$IS_LABEL_REEVAL" >> "$GITHUB_OUTPUT"
+          CHANGED=$(git diff --no-renames --name-only "$BASE_SHA" HEAD)
           CODE=$(echo "$CHANGED" | grep -E '^(packages/|pyproject\.toml|uv\.lock)' || true)
           echo "has-code-changes=$([ -n "$CODE" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           SCRIPT_TEST=$(echo "$CHANGED" | grep -E '^(scripts/|tests/)' || true)
@@ -54,7 +64,7 @@ jobs:
   release-guards:
     name: Release Guards
     needs: [detect-scope]
-    if: ${{ needs.detect-scope.outputs.is-release-pr == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ needs.detect-scope.outputs.is-release-pr == 'true' && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -131,7 +141,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PROTECTION_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: git diff --name-only "$BASE_SHA" HEAD | python3 scripts/check_protected_tests.py --guard
+        run: git diff --no-renames --name-only "$BASE_SHA" HEAD | python3 scripts/check_protected_tests.py --guard
       - name: Validate docstring coverage
         run: python3 scripts/check-docstrings.py
       - name: Validate API reference sync
@@ -144,7 +154,8 @@ jobs:
         run: python3 scripts/bump_version.py --check
 
   openspec-check:
-    if: github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft
+    needs: [detect-scope]
+    if: needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -186,7 +197,7 @@ jobs:
 
   lint:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -222,7 +233,7 @@ jobs:
 
   typecheck:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -242,7 +253,7 @@ jobs:
 
   generate:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -258,7 +269,7 @@ jobs:
 
   test:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -285,7 +296,7 @@ jobs:
 
   runtime-check:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-runtime-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-runtime-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -316,7 +327,7 @@ jobs:
 
   browser-tests:
     needs: [detect-scope, lint, typecheck, test]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -352,7 +363,7 @@ jobs:
 
   wheel-smoke:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -375,7 +386,7 @@ jobs:
           path: ci-wheel-build.log
 
   e2e-matrix:
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope, lint, typecheck, generate, test]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -396,11 +407,11 @@ jobs:
             serving_mode: static
           - group:
               name: components
-              files: e2e/core/test_client_only.py e2e/core/test_component.py e2e/core/test_custom_element.py e2e/core/test_lifecycle.py e2e/core/test_scoped_style.py e2e/core/test_teleport.py e2e/core/test_disclosure.py
+              files: e2e/core/test_client_only.py e2e/core/test_component.py e2e/core/test_custom_element.py e2e/core/test_lifecycle.py e2e/core/test_scoped_style.py e2e/core/test_teleport.py e2e/core/test_overlay.py e2e/core/test_disclosure.py
             serving_mode: prod
           - group:
               name: components
-              files: e2e/core/test_client_only.py e2e/core/test_component.py e2e/core/test_custom_element.py e2e/core/test_lifecycle.py e2e/core/test_scoped_style.py e2e/core/test_teleport.py e2e/core/test_disclosure.py
+              files: e2e/core/test_client_only.py e2e/core/test_component.py e2e/core/test_custom_element.py e2e/core/test_lifecycle.py e2e/core/test_scoped_style.py e2e/core/test_teleport.py e2e/core/test_overlay.py e2e/core/test_disclosure.py
             serving_mode: static
           - group:
               name: reactive-lists
@@ -435,6 +446,14 @@ jobs:
               files: e2e/core/test_event.py e2e/core/test_event_source.py e2e/core/test_event_source_post.py e2e/core/test_websocket.py e2e/core/test_rpc_ws.py e2e/core/test_rpc_stream.py e2e/core/test_rpc_mock.py e2e/core/test_di.py e2e/core/test_two_way_binding.py e2e/core/test_form_fields.py e2e/core/test_storage.py e2e/core/test_storage_tab_sync.py e2e/core/test_readonly_signal.py
             serving_mode: static
           - group:
+              name: ui-form-controls
+              files: e2e/core/test_ui_form_controls.py
+            serving_mode: prod
+          - group:
+              name: ui-form-controls
+              files: e2e/core/test_ui_form_controls.py
+            serving_mode: static
+          - group:
               name: ui-file-controls
               files: e2e/core/test_ui_file_controls.py
             serving_mode: prod
@@ -449,22 +468,6 @@ jobs:
           - group:
               name: bundled-deps
               files: e2e/core/test_bundled_deps.py e2e/core/test_bundled_deps_browser.py
-            serving_mode: static
-          - group:
-              name: runtime-local
-              files: e2e/core/test_runtime_local.py
-            serving_mode: prod
-          - group:
-              name: runtime-local
-              files: e2e/core/test_runtime_local.py
-            serving_mode: static
-          - group:
-              name: standalone
-              files: e2e/core/test_standalone.py
-            serving_mode: prod
-          - group:
-              name: standalone
-              files: e2e/core/test_standalone.py
             serving_mode: static
           - group:
               name: plugin-script
@@ -559,10 +562,49 @@ jobs:
           name: ci-e2e-log-${{ matrix.group.name }}-${{ matrix.serving_mode }}
           path: ci-e2e-results.log
 
+  e2e-cdn:
+    # Non-blocking CDN-dependent E2E checks (excluded from review.needs so external CDN outages do not block PRs).
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    needs: [detect-scope, lint, typecheck, generate, test]
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: runtime-local
+            files: e2e/core/test_runtime_local.py
+            cmd: scripts/run-e2e-tests.sh runtime-local --serving-mode=static --include-cdn
+          - name: standalone
+            files: e2e/core/test_standalone.py
+            cmd: scripts/run-e2e-tests.sh standalone --serving-mode=static --include-cdn
+          - name: web-workers-cdn
+            files: e2e/core/test_web_workers.py
+            cmd: WEBCOMPY_RUN_E2E=1 WEBCOMPY_RUN_E2E_CDN=1 uv run python -m pytest e2e/core/test_web_workers.py -m cdn --tb=short --serving-mode=static
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-environment
+        with:
+          uv-sync-args: "--group docs"
+          playwright-install: "true"
+      - name: Run CDN E2E tests
+        run: |
+          ${{ matrix.cmd }} 2>&1 | tee ci-e2e-cdn-results.log
+          exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-e2e-cdn-log-${{ matrix.name }}
+          path: ci-e2e-cdn-results.log
+
   docs-e2e:
     # Docs E2E tests exercise the generated docs site, so they run only when the
     # site was (re)generated (i.e. docs_app/ or the source packages changed).
-    if: ${{ (needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope, generate]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -579,11 +621,11 @@ jobs:
             serving_mode: static
           - group:
               name: docs-documents
-              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
+              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
             serving_mode: prod
           - group:
               name: docs-documents
-              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
+              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
             serving_mode: static
           - group:
               name: docs-demos
@@ -643,10 +685,10 @@ jobs:
 
   review:
     name: AI Code Review
-    if: ${{ always() && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ always() && needs.detect-scope.result == 'success' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope, openspec, openspec-check, release-guards, lint, typecheck, generate, test, runtime-check, e2e-matrix, docs-e2e]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     concurrency:
       group: review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -693,7 +735,9 @@ jobs:
           TEST_STATUS="${{ needs.test.result }}"
           RUNTIME_STATUS="${{ needs.runtime-check.result }}"
           E2E_STATUS="${{ needs.e2e-matrix.result }}"
+          DOCS_E2E_STATUS="${{ needs.docs-e2e.result }}"
           GENERATE_STATUS="${{ needs.generate.result }}"
+          IS_LABEL_REEVAL="${{ needs.detect-scope.outputs.is-label-only-reeval }}"
 
           # Build summary table
           echo "## CI Results" > ci_summary_comment.md
@@ -755,6 +799,15 @@ jobs:
             echo "| E2E Tests (Playwright) | ⚠️ $E2E_STATUS |" >> ci_summary_comment.md
           fi
 
+          # Docs E2E
+          if [ "$DOCS_E2E_STATUS" = "success" ]; then
+            echo "| Docs E2E Tests (Playwright) | ✅ Passed |" >> ci_summary_comment.md
+          elif [ "$DOCS_E2E_STATUS" = "failure" ]; then
+            echo "| Docs E2E Tests (Playwright) | ❌ Failed |" >> ci_summary_comment.md
+          else
+            echo "| Docs E2E Tests (Playwright) | ⚠️ $DOCS_E2E_STATUS |" >> ci_summary_comment.md
+          fi
+
           # Add failure details in collapsible sections
           echo "" >> ci_summary_comment.md
 
@@ -804,7 +857,7 @@ jobs:
           fi
 
           # E2E details
-          if [ "$E2E_STATUS" = "failure" ]; then
+          if [ "$E2E_STATUS" = "failure" ] || [ "$DOCS_E2E_STATUS" = "failure" ]; then
             for f in ci-results/ci-e2e-log-*/ci-e2e-results.log; do
               add_failure_details "$f" "E2E Tests"
             done
@@ -814,12 +867,17 @@ jobs:
           echo "CI_RESULTS<<CI_RESULTS_EOF" >> "$GITHUB_ENV"
           echo "CI Results (already verified by CI pipeline — do NOT re-verify):" >> "$GITHUB_ENV"
           echo "" >> "$GITHUB_ENV"
+          if [ "$IS_LABEL_REEVAL" = "true" ]; then
+            echo "NOTE: This run is a label-only guard re-evaluation triggered by adding/removing 'approved-protected-test-edit'. Code, test, and E2E jobs were intentionally skipped for this event." >> "$GITHUB_ENV"
+            echo "" >> "$GITHUB_ENV"
+          fi
           echo "- Lint (ruff check + format): $LINT_STATUS" >> "$GITHUB_ENV"
           echo "- TypeCheck (pyright): $TYPECHECK_STATUS" >> "$GITHUB_ENV"
           echo "- Generate (SSG): $GENERATE_STATUS" >> "$GITHUB_ENV"
           echo "- Unit Tests (pytest): $TEST_STATUS" >> "$GITHUB_ENV"
           echo "- Runtime (TypeScript): $RUNTIME_STATUS" >> "$GITHUB_ENV"
           echo "- E2E Tests (Playwright): $E2E_STATUS" >> "$GITHUB_ENV"
+          echo "- Docs E2E Tests (Playwright): $DOCS_E2E_STATUS" >> "$GITHUB_ENV"
           echo "" >> "$GITHUB_ENV"
 
           # Add detailed logs for failures only (truncated to 30KB)
@@ -852,7 +910,7 @@ jobs:
               append_log "$f" "Runtime (TypeScript): $(basename "$f")"
             done
           fi
-          if [ "$E2E_STATUS" = "failure" ]; then
+          if [ "$E2E_STATUS" = "failure" ] || [ "$DOCS_E2E_STATUS" = "failure" ]; then
             for f in ci-results/ci-e2e-log-*/ci-e2e-results.log; do
               append_log "$f" "E2E: $(basename "$(dirname "$f")")"
             done
@@ -868,6 +926,7 @@ jobs:
           [ "$TEST_STATUS" != "success" ] && ALL_PASSED=false
           [ "$RUNTIME_STATUS" != "success" ] && [ "$RUNTIME_STATUS" != "skipped" ] && ALL_PASSED=false
           [ "$E2E_STATUS" != "success" ] && ALL_PASSED=false
+          [ "$DOCS_E2E_STATUS" != "success" ] && [ "$DOCS_E2E_STATUS" != "skipped" ] && ALL_PASSED=false
 
           if [ "$ALL_PASSED" = true ]; then
             echo "" >> ci_summary_comment.md
@@ -878,7 +937,7 @@ jobs:
           cat ci_summary_comment.md
 
       - name: Post CI results summary comment
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.detect-scope.outputs.is-label-only-reeval != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -1091,40 +1150,101 @@ jobs:
           4. Confirm the last line matches \`<!-- REVIEW_RESULT: approved -->\` or \`<!-- REVIEW_RESULT: changes_requested -->\`
           5. Only then are you truly done — do not stop before step 4"
 
-           _review_ok() {
-             [ -s .tmp/review-output.md ] || return 1
-             local last
-             last=$(grep -v '^[[:space:]]*$' .tmp/review-output.md | tail -n 1)
-             [ "$last" = "<!-- REVIEW_RESULT: approved -->" ] || [ "$last" = "<!-- REVIEW_RESULT: changes_requested -->" ]
-           }
+          RECOVERY_PROMPT="RECOVERY ONLY — Do NOT re-review the PR, do NOT read repository files, and do NOT run shell analysis.
+          The previous attempt completed its review in stdout instead of saving .tmp/review-output.md.
+          Your previous output is attached at .tmp/review-raw-output-attempt-1.log.
 
-           while [ $attempt -lt $MAX_ATTEMPTS ]; do
-             attempt=$((attempt + 1))
+          STEP-BY-STEP:
+          1. Locate the completed review starting with \`## Code Review:\` and ending with \`<!-- REVIEW_RESULT: approved -->\` or \`<!-- REVIEW_RESULT: changes_requested -->\` in .tmp/review-raw-output-attempt-1.log.
+          2. Write ONLY that final Markdown review to \`.tmp/review-output.md\` (using \`write\` with \`path=.tmp/review-output.md\`, or \`patch\` with \`*** Add File: .tmp/review-output.md\`).
+          3. Call \`read\` on \`path=.tmp/review-output.md\` to verify it ends with the \`<!-- REVIEW_RESULT: ... -->\` line.
+          4. Stop immediately."
 
-             RETRY_MSG=""
+          _review_ok() {
+            [ -s .tmp/review-output.md ] || return 1
+            local last
+            last=$(grep -v '^[[:space:]]*$' .tmp/review-output.md | tail -n 1)
+            [ "$last" = "<!-- REVIEW_RESULT: approved -->" ] || [ "$last" = "<!-- REVIEW_RESULT: changes_requested -->" ]
+          }
+
+          _recover_review_from_log() {
+            local log_path="$1"
+            [ -s "$log_path" ] || return 1
+            python3 - "$log_path" .tmp/review-output.md <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log_path = Path(sys.argv[1])
+          out_path = Path(sys.argv[2])
+          ansi_re = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+          tool_re = re.compile(r"^(?:\$|→|←|✗)\s")
+          turn_re = re.compile(r"^> webcompy-reviewer\b")
+          marker_re = re.compile(r"^<!-- REVIEW_RESULT: (approved|changes_requested) -->$")
+
+          cleaned = ansi_re.sub("", log_path.read_text(encoding="utf-8", errors="replace")).replace("\r", "")
+          lines = cleaned.splitlines()
+          turn_indices = [i for i, line in enumerate(lines) if turn_re.match(line)]
+          if not turn_indices:
+              sys.exit(1)
+
+          tail = lines[turn_indices[-1] + 1 :]
+          start_indices = [i for i, line in enumerate(tail) if line.startswith("## Code Review:")]
+          if not start_indices:
+              sys.exit(1)
+
+          start_idx = start_indices[-1]
+          end_indices = [i for i in range(start_idx, len(tail)) if marker_re.match(tail[i].strip())]
+          if not end_indices:
+              sys.exit(1)
+
+          end_idx = end_indices[-1]
+          block = tail[start_idx : end_idx + 1]
+          if any(tool_re.match(line) for line in block):
+              sys.exit(1)
+
+          text = "\n".join(block).strip()
+          if "### 📋 Summary of Changes" not in text or "### ✅ Verdict" not in text:
+              sys.exit(1)
+
+          out_path.parent.mkdir(parents=True, exist_ok=True)
+          out_path.write_text(text + "\n", encoding="utf-8")
+          PY
+          }
+
+          while [ $attempt -lt $MAX_ATTEMPTS ]; do
+            attempt=$((attempt + 1))
+            RAW_LOG=".tmp/review-raw-output-attempt-${attempt}.log"
+            : > "$RAW_LOG"
+
+            if [ $attempt -eq 1 ]; then
               FILES=(--file .tmp/pr-diff.txt --file .tmp/pr-diff-since-last.txt --file .tmp/pr-context.txt --file .tmp/ci-results.txt --file .tmp/scope-context.txt)
-             if [ $attempt -gt 1 ]; then
-               FILES+=(--file .tmp/review-raw-output.log)
-               RETRY_MSG="
-
-          RETRY ATTEMPT: The previous run completed without writing .tmp/review-output.md.
-          Your analysis from the previous attempt is in .tmp/review-raw-output.log — recover it.
-          You MUST write ONLY the final review to .tmp/review-output.md (using the \`write\` tool with \`path=.tmp/review-output.md\`, or \`patch\` if \`write\` is unavailable)."
+              RUN_PROMPT="$PROMPT"
+              ATTEMPT_TIMEOUT="20m"
+            else
+              FILES=(--file .tmp/review-raw-output-attempt-1.log)
+              RUN_PROMPT="$RECOVERY_PROMPT"
+              ATTEMPT_TIMEOUT="5m"
             fi
 
-            opencode run \
-              --standalone \
-              --archived \
-              --agent webcompy-reviewer \
-              "${FILES[@]}" \
-              --title "PR #$PR_NUMBER Review" \
-              "$PROMPT$RETRY_MSG" \
-              < /dev/null \
-              2>&1 | tee .tmp/review-raw-output.log || true
-            [ $attempt -eq 1 ] && cp .tmp/review-raw-output.log .tmp/review-raw-output-init.log
+            timeout --signal=TERM --kill-after=30s "$ATTEMPT_TIMEOUT" \
+              opencode run \
+                --standalone \
+                --archived \
+                --agent webcompy-reviewer \
+                "${FILES[@]}" \
+                --title "PR #$PR_NUMBER Review (attempt $attempt)" \
+                "$RUN_PROMPT" \
+                < /dev/null \
+                2>&1 | tee "$RAW_LOG" || true
 
             if _review_ok; then
               echo "::notice::Review output written on attempt $attempt"
+              break
+            fi
+
+            if _recover_review_from_log "$RAW_LOG" && _review_ok; then
+              echo "::warning::Attempt $attempt: recovered complete review from stdout into .tmp/review-output.md"
               break
             fi
 
@@ -1162,7 +1282,7 @@ jobs:
           fi
 
           SHA=$(git rev-parse HEAD)
-          REVIEW_RESULT=$(grep -oP '<!-- REVIEW_RESULT: \K(approved|changes_requested)' .tmp/review-output.md | head -1)
+          REVIEW_RESULT=$(grep -oP '<!-- REVIEW_RESULT: \K(approved|changes_requested)' .tmp/review-output.md | tail -1 || true)
           REVIEW_RESULT=${REVIEW_RESULT:-unknown}
 
           # Extract sections from review-output.md
@@ -1265,7 +1385,7 @@ jobs:
           if [ -n "$EXISTING_ID" ]; then
             OLD_BODY=$(echo "$EXISTING_COMMENT" | jq -r '.body')
             OLD_SHA=$(echo "$OLD_BODY" | sed -n 's/.*REVIEWED_AT: \([a-f0-9]\{40\}\).*/\1/p' | head -1)
-            OLD_RESULT=$(echo "$OLD_BODY" | grep -oP '<!-- REVIEW_RESULT: \K(approved|changes_requested)' | tail -1)
+            OLD_RESULT=$(echo "$OLD_BODY" | grep -oP '<!-- REVIEW_RESULT: \K(approved|changes_requested)' | tail -1 || true)
             OLD_BADGE="🟡 Changes requested"
             [ "$OLD_RESULT" = "approved" ] && OLD_BADGE="🟢 Approved"
             OLD_URL="https://github.com/$REPO/pull/$PR_NUMBER#issuecomment-$EXISTING_ID"
@@ -1297,16 +1417,16 @@ jobs:
                 --input - \
                 --silent
 
-            printf '\n\n### Review History\n%s' "$HISTORY_SECTION" >> .tmp/digest-body.txt
+            printf '\n\n### Review History\n%s\n' "$HISTORY_SECTION" >> .tmp/digest-body.txt
           fi
 
-          # Append markers (must be end of file)
-          printf '<!-- REVIEW_RESULT: %s -->\n<!-- REVIEWED_AT: %s -->' "$REVIEW_RESULT" "$SHA" >> .tmp/digest-body.txt
-
-          # Post digest comment and capture ID
+          # Truncate digest body BEFORE appending markers so REVIEW_RESULT/REVIEWED_AT are never cut off
           COMMENT_ID=$(cat .tmp/digest-body.txt \
-            | jq -Rs --argjson limit 60000 \
-              '{body: (. | if length > $limit then .[:$limit] + "\n\n[truncated]" else . end)}' \
+            | jq -Rs \
+              --argjson limit 59000 \
+              --arg result "$REVIEW_RESULT" \
+              --arg sha "$SHA" \
+              '{body: ((if length > $limit then .[:$limit] + "\n\n[truncated]" else . end) + "\n\n<!-- REVIEW_RESULT: " + $result + " -->\n<!-- REVIEWED_AT: " + $sha + " -->\n")}' \
             | gh api "repos/$REPO/issues/$PR_NUMBER/comments" \
               --method POST \
               --input - \
@@ -1322,33 +1442,40 @@ jobs:
           REVIEW_OUTCOME: ${{ steps.opencode-review.outcome }}
         run: |
           COMMENT_ID="${COMMENT_ID:-}"
+          if [ -z "$COMMENT_ID" ] && [ "$REVIEW_OUTCOME" = "failure" ]; then
+            echo "::warning::OpenCode review step encountered an infrastructure error"
+            gh pr review "$PR_NUMBER" --comment --body "CI review step encountered an error and could not complete. Please re-run the CI workflow."
+            echo "::error::OpenCode review step failed before producing a valid review"
+            exit 1
+          fi
+
           if [ -z "$COMMENT_ID" ]; then
-            COMMENT_ID=$(gh api repos/$REPO/issues/$PR_NUMBER/comments \
+            COMMENT_ID=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" \
               --jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | test("REVIEW_RESULT:")) | .id] | last // empty')
           fi
 
           if [ -z "$COMMENT_ID" ]; then
-            if [ "$REVIEW_OUTCOME" = "failure" ]; then
-              echo "::warning::OpenCode review step encountered an infrastructure error"
-              gh pr review $PR_NUMBER --comment --body "CI review step encountered an error and could not complete. Please re-run the CI workflow."
-            else
-              echo "::warning::No review result marker found in comments, requesting changes as safety default"
-              gh pr review $PR_NUMBER --request-changes --body "OpenCode review result could not be determined. Please review manually."
-              echo "::error::Review result undetermined - merge blocked as safety default"
-              exit 1
-            fi
+            echo "::warning::No review result marker found in comments, requesting changes as safety default"
+            gh pr review "$PR_NUMBER" --request-changes --body "OpenCode review result could not be determined. Please review manually."
+            echo "::error::Review result undetermined - merge blocked as safety default"
+            exit 1
           fi
 
-          COMMENT_BODY=$(gh api repos/$REPO/issues/comments/$COMMENT_ID --jq '.body')
+          COMMENT_BODY=$(gh api "repos/$REPO/issues/comments/$COMMENT_ID" --jq '.body')
           DIGEST_LINK="📋 [Review digest](https://github.com/$REPO/pull/$PR_NUMBER#issuecomment-$COMMENT_ID)"
 
-          NEW_RESULT=$(echo "$COMMENT_BODY" | grep -oP '<!-- REVIEW_RESULT: \K(approved|changes_requested)' | tail -1)
+          NEW_RESULT=$(echo "$COMMENT_BODY" | grep -oP '<!-- REVIEW_RESULT: \K(approved|changes_requested)' | tail -1 || true)
           if [ "$NEW_RESULT" = "changes_requested" ]; then
             BODY_CHANGES="## 🟡 Code Review: Changes Requested"
-            gh pr review $PR_NUMBER --request-changes --body "$(printf '%s\n' "$BODY_CHANGES" '' "${DIGEST_LINK}" '' 'OpenCode review identified issues that should be addressed before merging.')"
+            gh pr review "$PR_NUMBER" --request-changes --body "$(printf '%s\n' "$BODY_CHANGES" '' "${DIGEST_LINK}" '' 'OpenCode review identified issues that should be addressed before merging.')"
             echo "::error::Review requests changes - merge blocked"
             exit 1
-          else
+          elif [ "$NEW_RESULT" = "approved" ]; then
             BODY_APPROVED="## 🟢 Code Review: Approved"
-            gh pr review $PR_NUMBER --approve --body "$(printf '%s\n' "$BODY_APPROVED" '' "${DIGEST_LINK}" '' 'OpenCode review completed, no blocking issues found.')"
+            gh pr review "$PR_NUMBER" --approve --body "$(printf '%s\n' "$BODY_APPROVED" '' "${DIGEST_LINK}" '' 'OpenCode review completed, no blocking issues found.')"
+          else
+            echo "::warning::Unrecognized or missing review result marker ('$NEW_RESULT'), requesting changes as safety default"
+            gh pr review "$PR_NUMBER" --request-changes --body "$(printf '%s\n' '## 🟡 Code Review: Result Undetermined' '' "${DIGEST_LINK}" '' 'OpenCode review result marker was missing or unrecognized. Please review manually.')"
+            echo "::error::Review result undetermined - merge blocked as safety default"
+            exit 1
           fi

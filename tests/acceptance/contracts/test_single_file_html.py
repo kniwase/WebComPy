@@ -111,11 +111,20 @@ class TestSingleFileConfigValidation:
         pkg.mkdir()
         (pkg / "__init__.py").write_text("", encoding="utf-8")
         (pkg / "static").mkdir()
-        lock_cache = pkg / ".webcompy_modules" / "pyodide-lock" / "pyodide-lock-314.0.3.json"
-        lock_cache.parent.mkdir(parents=True, exist_ok=True)
-        lock_cache.write_text('{"packages": {}}', encoding="utf-8")
         router = Router({"path": "/", "component": SimpleRoot}, mode="hash")
         app = WebComPyApp(root_component=SimpleRoot, router=router)
+        rendered_html = render_app_html(
+            app,
+            app_package_name="probe",
+            dev_mode=False,
+            prerender=False,
+            wheel_filename="probe.whl",
+        )
+        version_match = re.search(r"/pyodide/v([^/]+)/", rendered_html)
+        assert version_match is not None, "Could not derive Pyodide version from rendered HTML"
+        lock_cache = pkg / ".webcompy_modules" / "pyodide-lock" / f"pyodide-lock-{version_match.group(1)}.json"
+        lock_cache.parent.mkdir(parents=True, exist_ok=True)
+        lock_cache.write_text('{"packages": {}}', encoding="utf-8")
         mod = ModuleType("_fake_pb_app")
         mod.__file__ = str(pkg / "app.py")
         mod.__dict__["app"] = app

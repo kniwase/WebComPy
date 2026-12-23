@@ -131,13 +131,13 @@ Verification specification for `router-hooks`: each requirement traces exactly o
 - **Traces**: `REQ-RHOOKS-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; allowed push entry, redirect replace entry, cancelled and superseded no-write, programmatic-link parity, browser traversal exclusion
-- **Pass-Criteria**: SHALL hold: the fake history port records one pushed entry for a normal allowed navigation to a changed path, one replaced entry for a redirect, no entries for a cancelled or superseded navigation, identical entries for programmatic.
+- **Pass-Criteria**: SHALL hold: the fake history port records one pushed entry for a normal allowed navigation to a changed path, one replaced entry for a redirect, and no entries for a cancelled or superseded navigation.
 
 #### Scenario: Traced requirement 011 holds
 
 - **WHEN** allowed, redirected, cancelled, superseded, programmatic, and browser-traversal navigations run against a fake history port
 - **THEN** every stated pass criterion SHALL hold with exact list equality
-- **AND** Link-initiated navigation, and no guard calls or writes for browser history traversal.
+- **AND** Programmatic and link-initiated navigation record identical entries, and browser history traversal performs no guard calls or writes.
 
 ### Requirement: verb-named hook registration verification [TEST-RHOOKS-012]
 

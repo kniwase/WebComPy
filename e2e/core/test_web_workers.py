@@ -760,6 +760,7 @@ def _verify_standalone_subpath_page(page: Page, origin: str, console_messages: l
         page.remove_listener("pageerror", _on_page_error)
 
 
+@pytest.mark.cdn
 def test_worker_standalone_offline_subpath(page: Page, console_messages) -> None:
 
     tmp_base = _resolve_worker_tmp_dir()
@@ -1203,6 +1204,7 @@ def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, 
             shutil.rmtree(ext_root)
 
 
+@pytest.mark.cdn
 def test_external_worker_package_standalone_subpath(page: Page, console_messages) -> None:
 
     tmp_base = _resolve_worker_tmp_dir()

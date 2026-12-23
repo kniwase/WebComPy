@@ -7,7 +7,7 @@
       {"name": "webcompy.hydration", "prefixes": ["webcompy.hydration"], "detected": 801, "total": 992},
       {"name": "webcompy.rpc._binary_codec", "prefixes": ["webcompy.rpc._binary_codec"], "detected": 330, "total": 408},
       {"name": "webcompy.ajax._sse+_serde", "prefixes": ["webcompy.ajax._sse", "webcompy.ajax._serde"], "detected": 194, "total": 238},
-      {"name": "webcompy_data", "prefixes": ["webcompy_data"], "detected": 0, "total": 72}
+      {"name": "webcompy_data", "prefixes": ["webcompy_data"], "detected": 50, "total": 151}
     ]
   },
   "stryker": {

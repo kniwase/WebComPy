@@ -47,13 +47,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; explicit --config module import, root webcompy_config discovery, missing-source error text and exit
-- **Pass-Criteria**: SHALL hold: `--config path.to.my_config` imports that module and reads `config`; without `--config`, `webcompy_config` is imported from the working directory; with neither, the CLI exits non-zero with stdout/stderr containing `No python module named 'webcompy_config'.
+- **Pass-Criteria**: SHALL hold: `--config path.to.my_config` imports that module and reads `config`; without `--config`, `webcompy_config` is imported from the working directory.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** config discovery runs via `--config`, via root `webcompy_config.py`, and with neither source
 - **THEN** the returned config identity SHALL match the selected module in the first two cases and the exact error text SHALL appear with a non-zero exit in the third
-- **AND** Provide --config flag or create webcompy_config.py.`.
+- **AND** With neither source, the CLI exits non-zero with stdout/stderr containing `No python module named 'webcompy_config'. Provide --config flag or create webcompy_config.py.`.
 
 ### Requirement: The dev server and SSG shall support both bundled and split wheel mode verification [TEST-CLI-005]
 
@@ -553,7 +553,7 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 
 - **WHEN** builds run with an external zero-dependency worker in SSR, prebuild, and static generation modes
 - **THEN** archive contents, registration, main archive listings, and manifest schema values SHALL match the stated values exactly
-- **AND** `#wc-manifest.pyodide` has no `"packages"`; prebuild keeps `schema_version` `2` and carries the archive in the manifest, emitted module, and manifest worker config.
+- **AND** `#wc-manifest.pyodide` omits `"packages"`; prebuild keeps `schema_version` `2` and carries the archive in the manifest, emitted module, and manifest worker config.
 
 ### Requirement: External worker entrypoints shall be statically validated via AST without importing the module verification [TEST-CLI-045]
 

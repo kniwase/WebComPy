@@ -25,7 +25,7 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 #### Scenario: Traced requirement 002 holds
 - **WHEN** HTML is generated from an unconditional head descriptor and an unconditional inline descriptor
 - **THEN** every stated pass criterion SHALL hold with exact value equality
-- **AND** `<script type="text/javascript">console.log('hello')</script>` at the end of `<body>` for an inline descriptor, with no wrapper marker `(function(){` for either case.
+- **AND** An inline descriptor emits `<script type="text/javascript">console.log('hello')</script>` at the end of `<body>`, with no wrapper marker `(function(){` for either case.
 
 ### Requirement: conditional wrapper verification [TEST-PLGSCR-003]
 - **Traces**: `REQ-PLGSCR-003`

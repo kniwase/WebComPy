@@ -541,3 +541,98 @@ def test_guard_skips_baseline_comparison_without_base_sha(
     assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", root=root) == 0
     captured = capsys.readouterr()
     assert "BASE_SHA is unset" in captured.out
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import unittest\n\n@unittest.skip('reason')\ndef test_a():\n    pass\n",
+        "import unittest\n\n@unittest.skipIf(True, 'reason')\ndef test_a():\n    pass\n",
+        "import unittest\n\n@unittest.skipUnless(False, 'reason')\ndef test_a():\n    pass\n",
+        "import unittest\n\n@unittest.expectedFailure\ndef test_a():\n    pass\n",
+        "import unittest as u\n\n@u.skip('reason')\ndef test_a():\n    pass\n",
+        "from unittest import skip as uskip\n\n@uskip('reason')\ndef test_a():\n    pass\n",
+        "from unittest.case import expectedFailure\n\n@expectedFailure\ndef test_a():\n    pass\n",
+        "import pytest\n\ndef test_a():\n    pytest.importorskip('nonexistent')\n",
+        "from pytest import importorskip\n\ndef test_a():\n    importorskip('nonexistent')\n",
+        "import pytest\n\npytestmark = pytest.mark.skip\n\ndef test_a():\n    pass\n",
+        "import pytest\n\npytestmark = [pytest.mark.xfail]\n\ndef test_a():\n    pass\n",
+        "from pytest import mark as m\n\n@m.skip\ndef test_a():\n    pass\n",
+        "from pytest import mark as m\n\n@m.skipif(True, reason='x')\ndef test_a():\n    pass\n",
+        "from pytest import mark as m\n\npytestmark = m.xfail\n\ndef test_a():\n    pass\n",
+    ],
+)
+def test_anti_tamper_flags_extended_python_skip_forms(tmp_path: Path, source: str) -> None:
+    root = _tree(tmp_path)
+    _write(root, "tests/acceptance/test_sample.py", source)
+    assert checker.run_anti_tamper(root) == 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "test.skipIf(true)('[TEST-FOO-001] x', () => {})\n",
+        "it.skipIf(cond)('[TEST-FOO-001] x', () => {})\n",
+        "describe.skipIf(cond)('suite', () => {})\n",
+        "it.skip.each([1])('[TEST-FOO-001] x %s', () => {})\n",
+        "it.only.each([1])('[TEST-FOO-001] x %s', () => {})\n",
+        "it.todo.each([1])('[TEST-FOO-001] x %s', () => {})\n",
+        "it.concurrent.skip('[TEST-FOO-001] x', () => {})\n",
+    ],
+)
+def test_anti_tamper_flags_ts_modifier_chains(tmp_path: Path, source: str) -> None:
+    root = _tree(tmp_path)
+    _write(root, "runtime/tests/chained.test.ts", source)
+    assert checker.run_anti_tamper(root) == 1
+
+
+def test_trace_flags_untagged_ts_modifier_chain(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(root, "runtime/tests/concurrent.test.ts", "test.concurrent('untagged case', () => {})\n")
+    assert checker.run_trace(root) == 1
+
+
+def test_trace_recognizes_aliased_pytest_mark_spec(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "tests/acceptance/test_sample.py",
+        "from pytest import mark as m\n\n@m.spec('TEST-FOO-001')\ndef test_a():\n    assert True\n",
+    )
+    assert checker.run_trace(root) == 0
+
+
+def test_guard_catches_renamed_protected_file_and_guarded_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import subprocess
+
+    root = _guard_tree(tmp_path)
+    _write(root, "tests/acceptance/test_moved.py", "def test_a():\n    assert True\n")
+    _write(root, MUTATION_FLOORS, json.dumps(_floors_payload()))
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "base"], check=True)
+    base_sha = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+
+    (root / "tests" / "browser").mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["git", "-C", str(root), "mv", "tests/acceptance/test_moved.py", "tests/browser/test_moved.py"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(root), "mv", MUTATION_FLOORS, "scripts/mutation_floors_moved.json"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "rename away"], check=True)
+
+    changed = subprocess.check_output(
+        ["git", "-C", str(root), "diff", "--no-renames", "--name-only", base_sha, "HEAD"],
+        text=True,
+    )
+    assert "tests/acceptance/test_moved.py" in changed
+    assert MUTATION_FLOORS in changed
+    assert _guard(monkeypatch, changed, base_sha=base_sha, root=root) == 1
+    assert _guard(monkeypatch, changed, labels="approved-protected-test-edit", base_sha=base_sha, root=root) == 0

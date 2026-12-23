@@ -35,13 +35,13 @@ Verification specification for `transfer-codec`: each requirement traces exactly
 - **Traces**: `REQ-CODEC-003`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; temporal types round-trip, collection types preserve kind, enum and nested dataclass reconstruction, bytes base64 and scalar types round-trip, path and UUID round-trip
-- **Pass-Criteria**: `decode(encode(v))` SHALL equal `v` exactly for a tz-aware `datetime`, `date`, `time`, `set`, `frozenset`, enum member, nested dataclass (inner field reconstructed as its dataclass type, not a dict), `b"hello"`.
+- **Pass-Criteria**: `decode(encode(v))` SHALL equal `v` exactly for a tz-aware `datetime`, `date`, `time`, `set`, `frozenset`, enum member, nested dataclass (inner field reconstructed as its dataclass type, not a dict), and `b"hello"`.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** each built-in type value is encoded then decoded
 - **THEN** every stated pass criterion SHALL hold with exact value and type equality
-- **AND** `Decimal("3.14159")`, `tuple` (decoded type SHALL be `tuple`), `Path`, and `UUID`; the encoded `bytes` payload SHALL equal `"aGVsbG8="`.
+- **AND** Round-trip equality also holds for `Decimal("3.14159")`, `tuple` (decoded type SHALL be `tuple`), `Path`, and `UUID`; the encoded `bytes` payload SHALL equal `"aGVsbG8="`.
 
 ### Requirement: custom handler registry verification [TEST-CODEC-004]
 

@@ -71,13 +71,13 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 - **Traces**: `REQ-LOCK-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; matching and mismatched pin report lines, extra and unpinned entry reporting, both-source separate sections, sync_group browser scoped comparison, lock file byte preservation
-- **Pass-Criteria**: SHALL hold: lines contain `(matches)` for equal pins, a mismatch line with `lock=2.1.5`, `requirements.txt=3.0.2`.
+- **Pass-Criteria**: SHALL hold: lines contain `(matches)` for equal pins, and a mismatch line with `lock=2.1.5`, `requirements.txt=3.0.2`, and `pip install markupsafe==2.1.5`.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** sync runs over temporary fixtures covering matches, mismatch, extra, range, both sources, and `sync_group="browser"`
 - **THEN** every stated report fragment SHALL appear exactly and the lock file bytes SHALL be unchanged
-- **AND** `pip install markupsafe==2.1.5`, a `not in lock file` line, a `not pinned` line for `requests>=2.31`, separate source sections when both files exist, and with `sync_group="browser"` only `[project.optional-dependencies.browser]` is compared.
+- **AND** Output includes `not in lock file`, `not pinned` for `requests>=2.31`, separate source sections when both files exist, and with `sync_group="browser"` only `[project.optional-dependencies.browser]` is compared.
 
 ### Requirement: The lock file shall support installing dependencies from the lock file verification [TEST-LOCK-007]
 
@@ -220,13 +220,13 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 - **Traces**: `REQ-LOCK-018`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; three package pinned lines, explicit path override, missing pyproject error fragments, missing lock exit 1
-- **Pass-Criteria**: SHALL hold: exporting a fixture with `numpy`, `httpx`, and `flask` writes lines `numpy==<version>`, `httpx==<version>`.
+- **Pass-Criteria**: SHALL hold: exporting a fixture with `numpy`, `httpx`, and `flask` writes lines `numpy==<version>`, `httpx==<version>`, and `flask==<version>` to the discovered `requirements.txt`.
 
 #### Scenario: Traced requirement 018 holds
 
 - **WHEN** export runs on the three-package fixture, with an explicit path, without `pyproject.toml`, and without a lock file
 - **THEN** the written lines, target paths, error fragments, and exit code `1` SHALL match the stated values
-- **AND** `flask==<version>` to the discovered `requirements.txt`, an explicit `requirements_path` overrides discovery, a missing `pyproject.toml` error contains `requirements_path` and `webcompy_config.py`, and a missing lock file exits `1`.
+- **AND** An explicit `requirements_path` overrides discovery, a missing `pyproject.toml` error contains `requirements_path` and `webcompy_config.py`, and a missing lock file exits `1`.
 
 ### Requirement: Lock file v3 shall support optional per-worker dependency sections verification [TEST-LOCK-019]
 

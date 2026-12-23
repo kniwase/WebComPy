@@ -16,46 +16,34 @@ from webcompy.exception import WebComPyException
 from webcompy.router import Router, RouterView, lazy
 from webcompy_testing import FakeHistoryPort, TestRenderer, create_test_asgi_app
 
-_SETUP_COUNTS: dict[str, int] = {}
-
-
-def _count(name: str) -> None:
-    _SETUP_COUNTS[name] = _SETUP_COUNTS.get(name, 0) + 1
-
 
 @define_component()
 def HomePage(ctx):
-    _count("home")
     return html.DIV({"data-testid": "home"}, "home")
 
 
 @define_component()
 def UserPage(ctx):
-    _count("user")
     return html.DIV({"data-testid": "user"}, "user")
 
 
 @define_component()
 def PostPage(ctx):
-    _count("post")
     return html.DIV({"data-testid": "post"}, "post")
 
 
 @define_component()
 def LayoutPage(ctx):
-    _count("layout")
     return html.DIV({"data-testid": "layout"}, RouterView())
 
 
 @define_component()
 def DetailPage(ctx):
-    _count("detail")
     return html.DIV({"data-testid": "detail"}, str(ctx.props.path_params.get("id")))
 
 
 @define_component()
 def ParamPage(ctx):
-    _count("param")
     return html.DIV(
         {"data-testid": "param"},
         str(ctx.props.path_params.get("name")),
@@ -64,19 +52,16 @@ def ParamPage(ctx):
 
 @define_component()
 def GuidePage(ctx):
-    _count("guide")
     return html.DIV({"data-testid": "guide"}, "guide")
 
 
 @define_component()
 def ApiPage(ctx):
-    _count("api")
     return html.DIV({"data-testid": "api"}, "api")
 
 
 @define_component()
 def DocsLayout(ctx):
-    _count("docs-layout")
     return html.DIV({"data-testid": "docs-layout"}, RouterView())
 
 
