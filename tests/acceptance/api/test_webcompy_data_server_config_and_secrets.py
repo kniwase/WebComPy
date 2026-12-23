@@ -23,6 +23,7 @@ from webcompy_data_server.secrets import (
 
 
 class TestSecretValueAndRedaction:
+    @pytest.mark.spec("TEST-DATASRV-002")
     def test_masking_and_json_type_error(self) -> None:
         secret = SecretValue("s3cr3t-token")
         assert str(secret) == "***"
@@ -37,6 +38,7 @@ class TestSecretValueAndRedaction:
         with pytest.raises(TypeError):
             json.dumps({"token": secret})
 
+    @pytest.mark.spec("TEST-DATASRV-001")
     def test_constant_time_equality_and_unhashable(self) -> None:
         a = SecretValue("alpha")
         b = SecretValue("alpha")
@@ -51,6 +53,7 @@ class TestSecretValueAndRedaction:
         with pytest.raises(TypeError):
             hash(a)
 
+    @pytest.mark.spec("TEST-DATASRV-002")
     def test_redact_dsn_and_sanitize_error_message(self) -> None:
         dsn = "postgresql+asyncpg://app:s3cr3t@db.internal:5432/prod"
         redacted = redact_dsn(dsn)
@@ -64,6 +67,7 @@ class TestSecretValueAndRedaction:
         assert "_live_999" not in sanitized
         assert "postgresql+asyncpg://app:***@db.internal:5432/prod" in sanitized
 
+    @pytest.mark.spec("TEST-CONFIG-003")
     def test_is_secret_field_classification(self) -> None:
         assert is_secret_field("password")
         assert is_secret_field("api_token")
@@ -76,6 +80,7 @@ class TestSecretValueAndRedaction:
         assert not is_secret_field("timeout_seconds")
 
     @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions check only")
+    @pytest.mark.spec("TEST-DATASRV-002")
     def test_load_secret_file_posix_permissions_and_newlines(self, tmp_path: Path) -> None:
         token_file = tmp_path / "api_token.txt"
         token_file.write_text("cf-secret-token\r\n", encoding="utf-8")
@@ -101,6 +106,7 @@ class TestSecretValueAndRedaction:
 
 
 class TestConnectionsConfigLoader:
+    @pytest.mark.spec("TEST-DATASRV-001")
     def test_optional_discovery_and_empty_env_disables_file(self, tmp_path: Path) -> None:
         cfg_absent = load_connections_config(base_dir=tmp_path, environ={})
         assert cfg_absent.source_file is None
@@ -144,6 +150,7 @@ class TestConnectionsConfigLoader:
                 environ={CONNECTIONS_FILE_ENV: str(tmp_path / "missing.toml")},
             )
 
+    @pytest.mark.spec("TEST-DATASRV-001")
     def test_three_tier_precedence_uppercase_merge_env_interpolation_and_fileless_startup(self, tmp_path: Path) -> None:
         (tmp_path / "connections.toml").write_text(
             "[defaults]\n"
@@ -198,6 +205,7 @@ class TestConnectionsConfigLoader:
         assert fileless.connections["only_env"].type == "sqlite"
         assert fileless.connections["only_env"].options["read_only"] is False
 
+    @pytest.mark.spec("TEST-DATASRV-001")
     def test_unknown_key_missing_env_nested_env_and_invalid_name_fail_closed(self, tmp_path: Path) -> None:
         bad_key_toml = tmp_path / "bad_key.toml"
         bad_key_toml.write_text(
@@ -242,6 +250,7 @@ class TestConnectionsConfigLoader:
             )
 
     @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions check only")
+    @pytest.mark.spec("TEST-DATASRV-002")
     def test_secret_file_conflict_and_strict_permissions_in_toml(self, tmp_path: Path) -> None:
         tok_path = tmp_path / "api.token"
         tok_path.write_text("my-secret-token\n", encoding="utf-8")

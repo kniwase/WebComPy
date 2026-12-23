@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from webcompy_server.ports._cookie import ServerCookiePort
+import pytest
+
+from webcompy_server.ports import ServerCookiePort
 
 EXPIRES = datetime(2024, 1, 1, tzinfo=UTC)
 
 
 class TestServerCookiePortSet:
+    @pytest.mark.spec("TEST-PORT-004")
     def test_full_attribute_set_produces_set_cookie_header(self) -> None:
         port = ServerCookiePort()
         port.set(
@@ -35,6 +38,7 @@ class TestServerCookiePortSet:
         assert "HttpOnly" in header
         assert "SameSite=Strict" in header
 
+    @pytest.mark.spec("TEST-PORT-004")
     def test_default_attributes_produce_minimal_header(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc")
@@ -46,6 +50,7 @@ class TestServerCookiePortSet:
         assert "HttpOnly" not in header
         assert "SameSite" not in header
 
+    @pytest.mark.spec("TEST-PORT-005")
     def test_naive_expires_is_treated_as_utc(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc", expires=datetime(2024, 1, 1))
@@ -54,6 +59,7 @@ class TestServerCookiePortSet:
 
         assert "expires=Mon, 01 Jan 2024 00:00:00 GMT" in header
 
+    @pytest.mark.spec("TEST-PORT-002")
     def test_read_path_updated_by_set(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc")
@@ -61,6 +67,7 @@ class TestServerCookiePortSet:
         assert port.get("session") == "abc"
         assert port.get_all() == {"session": "abc"}
 
+    @pytest.mark.spec("TEST-PORT-003")
     def test_values_requiring_quoting_are_serialized(self) -> None:
         port = ServerCookiePort()
         port.set("session", "a;b c")
@@ -71,6 +78,7 @@ class TestServerCookiePortSet:
 
 
 class TestServerCookiePortMultipleWrites:
+    @pytest.mark.spec("TEST-PORT-004")
     def test_multiple_cookies_produce_one_header_each(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc")
@@ -82,6 +90,7 @@ class TestServerCookiePortMultipleWrites:
         assert headers[0].startswith("session=abc")
         assert headers[1].startswith("theme=dark")
 
+    @pytest.mark.spec("TEST-PORT-016")
     def test_last_write_wins_for_same_name_and_path(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc")
@@ -92,6 +101,7 @@ class TestServerCookiePortMultipleWrites:
         assert len(headers) == 1
         assert headers[0].startswith("session=def")
 
+    @pytest.mark.spec("TEST-PORT-004")
     def test_same_name_different_path_produces_two_headers(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc", path="/")
@@ -101,6 +111,7 @@ class TestServerCookiePortMultipleWrites:
 
         assert len(headers) == 2
 
+    @pytest.mark.spec("TEST-PORT-004")
     def test_pending_writes_do_not_leak_between_instances(self) -> None:
         port1 = ServerCookiePort()
         port2 = ServerCookiePort()
@@ -110,6 +121,7 @@ class TestServerCookiePortMultipleWrites:
 
 
 class TestServerCookiePortDelete:
+    @pytest.mark.spec("TEST-PORT-004")
     def test_delete_emits_expiring_set_cookie(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc", path="/")
@@ -122,6 +134,7 @@ class TestServerCookiePortDelete:
         assert header.startswith("session=")
         assert "Max-Age=0" in header
 
+    @pytest.mark.spec("TEST-PORT-002")
     def test_delete_removes_cookie_from_read_path(self) -> None:
         port = ServerCookiePort()
         port.set("session", "abc")

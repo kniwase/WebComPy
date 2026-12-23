@@ -28,6 +28,7 @@ def _client(app):
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-COMP-001")
 async def test_function_style_component():
     from my_app.pages.component import FunctionStylePage
 
@@ -44,6 +45,7 @@ async def test_function_style_component():
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-COMP-001")
 async def test_class_style_component():
     from my_app.pages.classstyle import ClassStylePage
 

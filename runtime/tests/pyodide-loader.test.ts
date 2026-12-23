@@ -49,7 +49,7 @@ function createFakePyodide(options?: { failPackages?: readonly string[] }): {
 }
 
 describe("loadAsset and loadPyodideRuntime", () => {
-  it("supports custom scheme resolvers and fetch fallback", async () => {
+  it("[TEST-TSRT-003] supports custom scheme resolvers and fetch fallback", async () => {
     const inlineBuf = new Uint8Array([1, 2, 3]).buffer;
     const res = await loadAsset("inline:abc", {
       inline: async () => inlineBuf,
@@ -64,7 +64,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     expect(fetchSpy).toHaveBeenCalledWith("https://example.com/file.bin");
   });
 
-  it("fetches files in parallel, mounts zip and single file, skips micropip, and prepends sys.path", async () => {
+  it("[TEST-TSRT-003] fetches files in parallel, mounts zip and single file, skips micropip, and prepends sys.path", async () => {
     const events: string[] = [];
     const fake = createFakePyodide();
     const importMod = vi.fn(async () => {
@@ -118,7 +118,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     fetchSpy.mockRestore();
   });
 
-  it("starts loadPyodide before pending asset fetch completes", async () => {
+  it("[TEST-TSRT-003] starts loadPyodide before pending asset fetch completes", async () => {
     const fake = createFakePyodide();
     let resolveFetch: (() => void) | undefined;
     let loadPyodideStarted = false;
@@ -151,7 +151,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     fetchSpy.mockRestore();
   });
 
-  it("falls back to micropip only for unresolved packages", async () => {
+  it("[TEST-TSRT-003] falls back to micropip only for unresolved packages", async () => {
     const fake = createFakePyodide({ failPackages: ["custom-pkg"] });
     const subs: string[] = [];
 
@@ -171,7 +171,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     expect(subs).toEqual(["numpy", "custom-pkg"]);
   });
 
-  it("normalizes trailing /* on zip archive extractDir destinations", async () => {
+  it("[TEST-TSRT-003] normalizes trailing /* on zip archive extractDir destinations", async () => {
     const fake = createFakePyodide();
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -203,7 +203,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     fetchSpy.mockRestore();
   });
 
-  it("emits runtime_download after importPyodideModule resolves and before loadPyodide runs", async () => {
+  it("[TEST-TSRT-003] emits runtime_download after importPyodideModule resolves and before loadPyodide runs", async () => {
     const fake = createFakePyodide();
     const events: string[] = [];
     let resolveImport: (() => void) | undefined;
@@ -236,7 +236,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     ]);
   });
 
-  it("decodes inline: Base64 URIs directly with zero fetch calls and detects zip magic bytes", async () => {
+  it("[TEST-TSRT-003] decodes inline: Base64 URIs directly with zero fetch calls and detects zip magic bytes", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
     const zipB64 = btoa(String.fromCharCode(...zipBytes));
@@ -278,7 +278,7 @@ describe("loadAsset and loadPyodideRuntime", () => {
     fetchSpy.mockRestore();
   });
 
-  it("unpacks .whl URLs in config.files as zip archives", async () => {
+  it("[TEST-TSRT-003] unpacks .whl URLs in config.files as zip archives", async () => {
     const fake = createFakePyodide();
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

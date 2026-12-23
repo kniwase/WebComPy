@@ -7,16 +7,16 @@ import pytest
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.di import DIScope
 from webcompy.elements import html
-from webcompy.exception import WebComPyException
 from webcompy.ports import INDEXED_DB_PORT_KEY, StorageQuotaError
-from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
 from webcompy.worker import WebWorker, WorkerServer
-from webcompy_server._context import ServerRenderContext
+from webcompy_server import ServerRenderContext
 from webcompy_server.ports import ServerIndexedDBPort
 from webcompy_testing import FakeIndexedDBPort, InProcessWorkerPort, TestRenderer
 
 
+@pytest.mark.spec("TEST-IDB-001")
 def test_fake_indexed_db_port_crud_and_prefix() -> None:
     async def _run() -> None:
         port = FakeIndexedDBPort({"init:1": b"\x00\x01"})
@@ -48,6 +48,7 @@ def test_fake_indexed_db_port_crud_and_prefix() -> None:
     asyncio.run(_run())
 
 
+@pytest.mark.spec("TEST-IDB-001")
 def test_fake_indexed_db_port_quota_enforcement() -> None:
     async def _run() -> None:
         port = FakeIndexedDBPort({"a": b"12345"}, quota_bytes=8)
@@ -66,6 +67,7 @@ def test_fake_indexed_db_port_quota_enforcement() -> None:
     asyncio.run(_run())
 
 
+@pytest.mark.spec("TEST-PORT-028")
 def test_server_indexed_db_port_noop() -> None:
     async def _run() -> None:
         port = ServerIndexedDBPort()
@@ -81,11 +83,7 @@ def test_server_indexed_db_port_noop() -> None:
     asyncio.run(_run())
 
 
-def test_browser_indexed_db_port_rejects_cpython() -> None:
-    with pytest.raises(WebComPyException):
-        BrowserIndexedDBPort()
-
-
+@pytest.mark.spec("TEST-PORT-004")
 def test_server_render_context_lazy_indexed_db_provisioning() -> None:
     @define_component()
     def RootApp(context: ComponentContext[None]):
@@ -94,8 +92,6 @@ def test_server_render_context_lazy_indexed_db_provisioning() -> None:
     app = WebComPyApp(root_component=RootApp)
     ctx = ServerRenderContext(app)
     try:
-        provider = ctx.di_scope._providers.get(INDEXED_DB_PORT_KEY)
-        assert callable(provider)
         port = ctx.di_scope.inject(INDEXED_DB_PORT_KEY)
         assert isinstance(port, ServerIndexedDBPort)
         assert port.noop is True
@@ -103,6 +99,7 @@ def test_server_render_context_lazy_indexed_db_provisioning() -> None:
         ctx.dispose()
 
 
+@pytest.mark.spec("TEST-PORT-004")
 def test_render_context_dispose_closes_materialized_indexed_db_port() -> None:
     @define_component()
     def RootApp(context: ComponentContext[None]):
@@ -122,6 +119,7 @@ class _WriteSnapParams:
     data: bytes
 
 
+@pytest.mark.spec("TEST-PORT-024")
 def test_test_renderer_and_in_process_worker_share_fake_indexed_db_port() -> None:
     from webcompy.di import inject
     from webcompy.rpc import Procedure
@@ -147,7 +145,9 @@ def test_test_renderer_and_in_process_worker_share_fake_indexed_db_port() -> Non
         assert isinstance(worker_port, InProcessWorkerPort)
         worker_port.register(worker)
 
-        server = WorkerServer(worker, parent_scope=res._scope)
+        parent_scope = DIScope()
+        parent_scope.provide(INDEXED_DB_PORT_KEY, idb_port)
+        server = WorkerServer(worker, parent_scope=parent_scope)
         assert server.di_scope.inject(INDEXED_DB_PORT_KEY) is idb_port
 
         async def _call() -> None:

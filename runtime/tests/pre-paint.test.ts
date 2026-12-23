@@ -25,7 +25,7 @@ describe("applyPrePaintManifest", () => {
     document.cookie = "bad=; max-age=0; path=/";
   });
 
-  it("applies matching cookie variant and keeps first occurrence", () => {
+  it("[TEST-TSRT-004] applies matching cookie variant and keeps first occurrence", () => {
     const cookieGetter = vi
       .spyOn(document, "cookie", "get")
       .mockReturnValue("theme=dark; theme=light");
@@ -52,7 +52,7 @@ describe("applyPrePaintManifest", () => {
     cookieGetter.mockRestore();
   });
 
-  it("handles malformed URI encoding in cookie gracefully", () => {
+  it("[TEST-TSRT-004] handles malformed URI encoding in cookie gracefully", () => {
     const cookieGetter = vi
       .spyOn(document, "cookie", "get")
       .mockReturnValue("bad=%E0%A4%A; theme=dark");
@@ -76,7 +76,7 @@ describe("applyPrePaintManifest", () => {
     cookieGetter.mockRestore();
   });
 
-  it("reads local_storage and unwraps JSON string values", () => {
+  it("[TEST-TSRT-004] reads local_storage and unwraps JSON string values", () => {
     window.localStorage.setItem("wc-theme", JSON.stringify("dark"));
     setupDom(
       [
@@ -100,7 +100,7 @@ describe("applyPrePaintManifest", () => {
     expect(style?.textContent).toBe("body{background:black}");
   });
 
-  it("reads session_storage with case-insensitive matching", () => {
+  it("[TEST-TSRT-004] reads session_storage with case-insensitive matching", () => {
     window.sessionStorage.setItem("mode", "DaRk");
     setupDom(
       [
@@ -121,7 +121,7 @@ describe("applyPrePaintManifest", () => {
     expect(style?.textContent).toBe(".m{opacity:1}");
   });
 
-  it("does not write style textContent when css is unchanged", () => {
+  it("[TEST-TSRT-004] does not write style textContent when css is unchanged", () => {
     window.localStorage.setItem("theme", "light");
     setupDom(
       [
@@ -147,7 +147,7 @@ describe("applyPrePaintManifest", () => {
     expect(setter).not.toHaveBeenCalled();
   });
 
-  it("swallows invalid JSON and storage exceptions", () => {
+  it("[TEST-TSRT-004] swallows invalid JSON and storage exceptions", () => {
     setupDom([]);
     const script = document.getElementById("wc-pre-paint") as HTMLScriptElement;
     script.textContent = "{not-json";
@@ -161,7 +161,7 @@ describe("applyPrePaintManifest", () => {
     expect(document.querySelector('style[data-webcompy-dynamic="0"]')?.textContent).toBe("orig");
   });
 
-  it("handles null origin SecurityError without throwing", () => {
+  it("[TEST-TSRT-004] handles null origin SecurityError without throwing", () => {
     setupDom([{ i: 0, k: "theme", s: "local_storage", ci: false, v: [["dark", ".d{}"]] }], {
       0: ".light{}",
     });

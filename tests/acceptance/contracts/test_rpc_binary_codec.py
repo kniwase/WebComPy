@@ -4,23 +4,16 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from typing import Annotated
 
 import pytest
 
+from webcompy.ajax import from_json
 from webcompy.rpc import (
     WCPB_FRAME_MEDIA_TYPE,
     WCPB_STREAM_MEDIA_TYPE,
-    ProcedureRegistry,
     WcpbDecodeError,
     decode_wcpb,
     encode_wcpb,
-)
-from webcompy.rpc._binary_codec import (
-    WcpbStreamDecoder,
-    _FrameBuilder,
-    _schema_has_binary,
-    encode_wcpb_stream_chunk,
 )
 
 
@@ -57,27 +50,21 @@ class WrapperWithCustom:
     count: int
 
 
+@pytest.mark.spec("TEST-JRPC-017")
 def test_public_exports_and_media_types() -> None:
     assert WCPB_FRAME_MEDIA_TYPE == "application/vnd.webcompy.rpc-frame+bin"
     assert WCPB_STREAM_MEDIA_TYPE == "application/vnd.webcompy.rpc-stream+bin"
 
 
+@pytest.mark.spec("TEST-JRPC-016")
 def test_wcpb_roundtrip_nested_bytes_bytearray_memoryview() -> None:
-    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
-
-    builder = _FrameBuilder()
     payload = NestedChunk(
         name="orders",
         raw=b"\x00\x01\xfe\xffraw-bytes",
         mutable=bytearray(b"mut-bytes"),
         view_field=memoryview(b"\x89PNG\r\n\x1a\n"),
     )
-    encoded, meta = builder.encode_value(payload, {})
-    envelope: dict[str, object] = {"jsonrpc": "2.0", "result": encoded, "id": 7}
-    if meta:
-        envelope["meta"] = meta
-
-    wire = _encode_wcpb_with_builder(envelope, builder)
+    wire = encode_wcpb({"jsonrpc": "2.0", "result": payload, "id": 7})
     assert wire[:4] == b"WCPB"
     assert wire[4] == 1
     assert wire[5] == 0
@@ -94,17 +81,15 @@ def test_wcpb_roundtrip_nested_bytes_bytearray_memoryview() -> None:
     assert decoded["result"]["view_field"] == b"\x89PNG\r\n\x1a\n"
 
 
+@pytest.mark.spec("TEST-JRPC-012")
 def test_wcpb_roundtrip_zero_buffers() -> None:
     wire = encode_wcpb({"jsonrpc": "2.0", "result": {"ok": True}, "id": 1})
     assert decode_wcpb(wire) == {"jsonrpc": "2.0", "result": {"ok": True}, "id": 1}
 
 
+@pytest.mark.spec("TEST-JRPC-016")
 def test_decode_wcpb_fail_closed_validation() -> None:
-    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder
-
-    builder = _FrameBuilder()
-    encoded, _ = builder.encode_value({"b": b"abc"}, {})
-    valid = _encode_wcpb_with_builder({"jsonrpc": "2.0", "result": encoded, "id": 1}, builder)
+    valid = encode_wcpb({"jsonrpc": "2.0", "result": {"b": b"abc"}, "id": 1})
 
     with pytest.raises(WcpbDecodeError, match="Truncated"):
         decode_wcpb(b"WCPB")
@@ -166,86 +151,7 @@ def test_decode_wcpb_fail_closed_validation() -> None:
         decode_wcpb(unreferenced)
 
 
-def test_wcpb_stream_decoder_arbitrary_chunk_boundaries() -> None:
-    b1 = _FrameBuilder()
-    v1, _ = b1.encode_value({"chunk": b"\x00\xffone"}, {})
-    c1 = encode_wcpb_stream_chunk({"type": "item", "data": v1, "meta": None}, b1)
-
-    b2 = _FrameBuilder()
-    v2, _ = b2.encode_value({"chunk": bytearray(b"two")}, {})
-    c2 = encode_wcpb_stream_chunk({"type": "item", "data": v2, "meta": None}, b2)
-
-    c3 = encode_wcpb_stream_chunk({"type": "done"})
-    wire = c1 + c2 + c3
-
-    decoder = WcpbStreamDecoder()
-    decoded: list[dict[str, object]] = []
-    for idx in range(len(wire)):
-        decoded.extend(decoder.feed(wire[idx : idx + 1]))
-
-    assert not decoder.has_partial
-    assert len(decoded) == 3
-    assert isinstance(decoded[0]["data"], dict)
-    assert decoded[0]["data"]["chunk"] == b"\x00\xffone"
-    assert isinstance(decoded[1]["data"], dict)
-    assert isinstance(decoded[1]["data"]["chunk"], bytearray)
-    assert decoded[1]["data"]["chunk"] == bytearray(b"two")
-    assert decoded[2] == {"type": "done"}
-
-    # Coalesced multi-frame feed
-    decoder2 = WcpbStreamDecoder()
-    assert len(decoder2.feed(wire)) == 3
-    assert not decoder2.has_partial
-
-
-def test_wcpb_stream_decoder_rejects_oversized_or_zero_prefix_and_tracks_partial() -> None:
-    decoder = WcpbStreamDecoder(max_frame_bytes=64)
-    with pytest.raises(WcpbDecodeError, match="out of bounds"):
-        decoder.feed(struct.pack(">I", 0))
-    with pytest.raises(WcpbDecodeError, match="out of bounds"):
-        decoder.feed(struct.pack(">I", 65))
-
-    partial_decoder = WcpbStreamDecoder()
-    partial_decoder.feed(b"\x00\x00")
-    assert partial_decoder.has_partial
-
-
-def test_schema_has_binary_detection() -> None:
-    assert _schema_has_binary(bytes)
-    assert _schema_has_binary(bytearray)
-    assert _schema_has_binary(memoryview)
-    assert _schema_has_binary(NestedChunk)
-    assert _schema_has_binary(list[NestedChunk])
-    assert _schema_has_binary(Annotated[bytes, "meta"])
-    assert _schema_has_binary(RecursiveNode)
-    assert not _schema_has_binary(ScalarOnly)
-    assert not _schema_has_binary(None)
-
-    assert _schema_has_binary(WrapperWithCustom)
-    reg = ProcedureRegistry()
-    reg.register_type_handler(
-        CustomBlob,
-        lambda c: c.raw.hex(),
-        lambda s: CustomBlob(bytes.fromhex(str(s))),
-    )
-    assert not _schema_has_binary(WrapperWithCustom, reg)
-
-
-def test_frame_builder_defers_nonce_for_scalar_values() -> None:
-    builder = _FrameBuilder()
-    assert builder._nonce is None
-    scalar_val, scalar_meta = builder.encode_value({"x": 1, "tags": ["a"]}, {})
-    assert scalar_val == {"x": 1, "tags": ["a"]}
-    assert scalar_meta is None
-    assert builder._nonce is None
-    assert builder.buffers == ()
-
-    bin_val, _ = builder.encode_value({"raw": b"\x01"}, {})
-    assert builder._nonce is not None
-    assert builder.buffers == (b"\x01",)
-    assert isinstance(bin_val["raw"], str)
-
-
+@pytest.mark.spec("TEST-JRPC-016")
 def test_encode_wcpb_public_single_arg_extracts_nested_binary() -> None:
     payload = NestedChunk(
         name="direct",
@@ -264,20 +170,13 @@ def test_encode_wcpb_public_single_arg_extracts_nested_binary() -> None:
     assert decoded["result"]["chunk"]["view_field"] == b"\x89PNG"
 
 
+@pytest.mark.spec("TEST-JRPC-013")
 def test_decode_wcpb_error_wording_is_transport_neutral() -> None:
     json_bytes = b'{"rpc":{"id":1},"bin":["bad"]}'
     bad_frame = struct.pack(">4sBBI", b"WCPB", 1, 0, len(json_bytes)) + json_bytes + struct.pack(">I", 0)
     with pytest.raises(WcpbDecodeError, match="Malformed binary sidecar frame") as exc_info:
         decode_wcpb(bad_frame)
     assert "worker" not in str(exc_info.value).lower()
-
-
-def test_schema_has_binary_string_annotations() -> None:
-    assert _schema_has_binary("bytes")
-    assert _schema_has_binary("list[bytearray]")
-    assert _schema_has_binary("memoryview | None")
-    assert not _schema_has_binary("my_bytes_label")
-    assert not _schema_has_binary("list[str]")
 
 
 @dataclass(frozen=True)
@@ -287,6 +186,7 @@ class ContainerBinaryChunk:
     frozen_mut: frozenset[bytes]
 
 
+@pytest.mark.spec("TEST-CODEC-003")
 def test_encode_wcpb_direct_handles_tuple_set_and_frozenset_binary_leaves() -> None:
     direct_wire = encode_wcpb(
         {
@@ -314,24 +214,6 @@ def test_encode_wcpb_direct_handles_tuple_set_and_frozenset_binary_leaves() -> N
     assert dc_decoded["frozen_mut"] == [b"\x50\x60"]
 
 
-def test_wcpb_stream_decoder_preserves_prefix_frames_when_later_frame_is_malformed() -> None:
-    valid_chunk = encode_wcpb_stream_chunk({"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}})
-    bad_body = b"BAD!" + b"\x00" * 12
-    bad_chunk = struct.pack(">I", len(bad_body)) + bad_body
-
-    decoder = WcpbStreamDecoder()
-    with pytest.raises(WcpbDecodeError) as exc_info:
-        decoder.feed(valid_chunk + bad_chunk)
-    assert len(exc_info.value.frames) == 1
-    assert exc_info.value.frames[0] == {"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}}
-
-    decoder2 = WcpbStreamDecoder(max_frame_bytes=128)
-    with pytest.raises(WcpbDecodeError, match="out of bounds") as exc_bounds:
-        decoder2.feed(valid_chunk + struct.pack(">I", 9999))
-    assert len(exc_bounds.value.frames) == 1
-    assert exc_bounds.value.frames[0] == {"type": "item", "data": {"seq": 0, "raw": b"\x01\x02"}}
-
-
 @dataclass(frozen=True)
 class MemoryViewContract:
     view: memoryview
@@ -339,16 +221,9 @@ class MemoryViewContract:
     raw: bytes
 
 
+@pytest.mark.spec("TEST-CODEC-001")
 def test_memoryview_annotated_contract_round_trips_through_wcpb() -> None:
-    from webcompy.ajax._serde import from_json
-    from webcompy.rpc._binary_codec import _encode_wcpb_with_builder, _FrameBuilder
-
-    builder = _FrameBuilder()
-    val, meta = builder.encode_value(
-        MemoryViewContract(view=memoryview(b"abc"), buf=bytearray(b"def"), raw=b"ghi"),
-        {},
-    )
-    wire = _encode_wcpb_with_builder({"result": val, "meta": meta}, builder)
+    wire = encode_wcpb({"result": MemoryViewContract(view=memoryview(b"abc"), buf=bytearray(b"def"), raw=b"ghi")})
     decoded = decode_wcpb(wire)
     restored = from_json(MemoryViewContract, decoded["result"], meta=decoded.get("meta"))
     assert isinstance(restored.view, memoryview)

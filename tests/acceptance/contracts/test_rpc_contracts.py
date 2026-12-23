@@ -4,9 +4,22 @@ from dataclasses import dataclass
 
 import pytest
 
-from webcompy.rpc import Procedure, RpcCall, StreamingProcedure, Subscription, batch, notify
-from webcompy.rpc._errors import RpcError
-from webcompy.rpc._registry import ProcedureRegistry
+from webcompy.components import define_component
+from webcompy.elements import html
+from webcompy.ports import FETCH_PORT_KEY
+from webcompy.rpc import (
+    Procedure,
+    ProcedureRegistry,
+    RpcCall,
+    RpcError,
+    RpcStream,
+    RpcSubscription,
+    StreamingProcedure,
+    Subscription,
+    batch,
+    notify,
+)
+from webcompy_testing import create_test_app
 
 
 @dataclass
@@ -35,13 +48,9 @@ class FakeTransport:
         self.notifies.append((method, params))
 
     def stream(self, method, params=None, *, result_type=None):
-        from webcompy.rpc._stream import RpcStream
-
         return RpcStream(closed=False)
 
     def subscribe(self, method, params=None, *, event_type=None):
-        from webcompy.rpc._ws_client import RpcSubscription
-
         # return closed subscription for test
         class FakeClient:
             _registry = ProcedureRegistry()
@@ -49,6 +58,7 @@ class FakeTransport:
         return RpcSubscription(FakeClient(), method, params, event_type, closed=True)  # pyright: ignore[reportArgumentType]
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_procedure_returns_rpc_call():
     t = FakeTransport()
     proc = Procedure("add", AddParams, int)
@@ -63,6 +73,7 @@ def test_procedure_returns_rpc_call():
     assert t.calls[0][0] == "add"
 
 
+@pytest.mark.spec("TEST-RPCCON-002")
 def test_rpc_call_await_once():
     t = FakeTransport()
     proc = Procedure("add", AddParams, int)
@@ -81,6 +92,7 @@ def test_rpc_call_await_once():
         asyncio.run(_run3())
 
 
+@pytest.mark.spec("TEST-RPCCON-007")
 def test_rpc_call_bool_raises():
     t = FakeTransport()
     proc = Procedure("add", AddParams, int)
@@ -96,6 +108,7 @@ def test_rpc_call_bool_raises():
         len(c)
 
 
+@pytest.mark.spec("TEST-RPCCON-008")
 def test_batch_empty_no_io():
     import asyncio
 
@@ -103,32 +116,33 @@ def test_batch_empty_no_io():
     assert asyncio.run(batch()) == ()
 
 
+@pytest.mark.spec("TEST-RPCCON-004")
 def test_notify_empty_no_io():
     import asyncio
 
     assert asyncio.run(notify()) is None
 
 
+@pytest.mark.spec("TEST-RPCCON-002")
 def test_streaming_procedure_returns_stream():
     t = FakeTransport()
     proc = StreamingProcedure("produce", AddParams, int)
     s = proc(t, AddParams(2, 3))
-    from webcompy.rpc._stream import RpcStream
 
     assert isinstance(s, RpcStream)
 
 
+@pytest.mark.spec("TEST-RPCCON-008")
 def test_subscription_returns_subscription():
     t = FakeTransport()
     sub = Subscription("ticker", AddParams, int)
     # Use FakeTransport subscribe
     s = sub(t, AddParams(2, 3))
     # closed subscription still is RpcSubscription
-    from webcompy.rpc._ws_client import RpcSubscription
-
     assert isinstance(s, RpcSubscription)
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_reserved_name_rejected():
     with pytest.raises(ValueError):
         Procedure("_webcompy.internal", AddParams, int)
@@ -138,6 +152,7 @@ def test_reserved_name_rejected():
         Subscription("_webcompy.y", AddParams, int)
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_non_dataclass_rejected():
     with pytest.raises(TypeError, match="dataclass"):
         Procedure("add", int, int)
@@ -145,6 +160,7 @@ def test_non_dataclass_rejected():
         Procedure("add", str, int)
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_non_type_arg_rejected():
     with pytest.raises(TypeError):
         Procedure("add", "not a type", int)  # type: ignore
@@ -152,6 +168,7 @@ def test_non_type_arg_rejected():
         Procedure("add", AddParams, "not a type")  # type: ignore
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_generic_alias_arg_rejected():
     with pytest.raises(TypeError):
         Procedure("add", AddParams, list[int])
@@ -161,6 +178,7 @@ def test_generic_alias_arg_rejected():
         Subscription("ticker", AddParams, dict[str, int])
 
 
+@pytest.mark.spec("TEST-RPCCON-003")
 def test_replay_size_validation():
     with pytest.raises(ValueError):
         Subscription("ticker", AddParams, int, replay_size=0)
@@ -172,6 +190,7 @@ def test_replay_size_validation():
     assert s.replay_size == 10
 
 
+@pytest.mark.spec("TEST-RPCCON-004")
 def test_notify_delegation():
     import asyncio
 
@@ -182,6 +201,7 @@ def test_notify_delegation():
         asyncio.run(notify(Other()))  # type: ignore
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_batch_rejects_non_rpc_call():
     import asyncio
 
@@ -189,6 +209,7 @@ def test_batch_rejects_non_rpc_call():
         asyncio.run(batch("not a call"))  # type: ignore
 
 
+@pytest.mark.spec("TEST-RPCCON-008")
 def test_batch_mixed_transport_rejected():
     import asyncio
 
@@ -202,42 +223,35 @@ def test_batch_mixed_transport_rejected():
         asyncio.run(batch(c1, c2))
 
 
-def test_rpc_call_is_awaitable_and_batch_usable():
-    from webcompy.di import DIScope, provide
-    from webcompy.di._keys import RPC_REGISTRY_KEY
-    from webcompy.ports._keys import FETCH_PORT_KEY
+@define_component()
+def ScopeRootComp(context):
+    return html.DIV({}, "ok")
 
+
+def _rpc_context():
+    app = create_test_app(root_component=ScopeRootComp)
+    ctx = app.create_render_context("/")
+    ctx.di_scope.__enter__()
+    ctx.di_scope.provide(FETCH_PORT_KEY, type("F", (), {"fetch": lambda *a, **k: None})())
+    return ctx
+
+
+@pytest.mark.spec("TEST-RPCCON-001")
+def test_rpc_call_is_awaitable_and_batch_usable():
     t = FakeTransport()
     proc = Procedure("add", AddParams, int)
     c = proc(t, AddParams(2, 3))
     import asyncio
 
-    # FakeTransport batch requires registry but will be unsupported transport
-    registry = ProcedureRegistry()
-    fetch_port = type("F", (), {"fetch": lambda *a, **k: None})()
-    scope = DIScope()
-    scope.__enter__()
+    ctx = _rpc_context()
     try:
-        provide(RPC_REGISTRY_KEY, registry)
-        provide(FETCH_PORT_KEY, fetch_port)
         with pytest.raises(RpcError, match="unsupported transport"):
             asyncio.run(batch(c))
     finally:
-        scope.__exit__(None, None, None)
+        ctx.dispose()
 
 
-def _in_scope():
-    from webcompy.di import DIScope, provide
-    from webcompy.di._keys import RPC_REGISTRY_KEY
-    from webcompy.ports._keys import FETCH_PORT_KEY
-
-    scope = DIScope()
-    scope.__enter__()
-    provide(RPC_REGISTRY_KEY, ProcedureRegistry())
-    provide(FETCH_PORT_KEY, type("F", (), {"fetch": lambda *a, **k: None})())
-    return scope
-
-
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_batch_marks_calls_consumed():
     import asyncio
 
@@ -245,7 +259,7 @@ def test_batch_marks_calls_consumed():
     proc = Procedure("add", AddParams, int)
     c1 = proc(t, AddParams(1, 0))
     c2 = proc(t, AddParams(2, 0))
-    scope = _in_scope()
+    ctx = _rpc_context()
     try:
         with pytest.raises(RpcError, match="unsupported transport"):
             asyncio.run(batch(c1, c2))
@@ -262,16 +276,17 @@ def test_batch_marks_calls_consumed():
 
             asyncio.run(_reawait_c2())
     finally:
-        scope.__exit__(None, None, None)
+        ctx.dispose()
 
 
+@pytest.mark.spec("TEST-RPCCON-004")
 def test_notify_marks_calls_consumed():
     import asyncio
 
     t = FakeTransport()
     proc = Procedure("add", AddParams, int)
     c1 = proc(t, AddParams(1, 0))
-    scope = _in_scope()
+    ctx = _rpc_context()
     try:
         with pytest.raises(RpcError, match="unsupported transport"):
             asyncio.run(notify(c1))
@@ -282,9 +297,10 @@ def test_notify_marks_calls_consumed():
 
             asyncio.run(_reawait())
     finally:
-        scope.__exit__(None, None, None)
+        ctx.dispose()
 
 
+@pytest.mark.spec("TEST-RPCCON-004")
 def test_mixed_transport_rejection_does_not_consume_calls():
     import asyncio
 

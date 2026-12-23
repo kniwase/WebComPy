@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from webcompy.files._local_file import LocalFile
+from webcompy.files import LocalFile
 from webcompy.ports import (
     BLOB_URL_PORT_KEY,
     DOWNLOAD_PORT_KEY,
@@ -18,6 +18,7 @@ from webcompy.ports import (
 )
 
 
+@pytest.mark.spec("TEST-FILEIO-001")
 def test_local_file_from_bytes_and_chunk_boundaries() -> None:
     f = LocalFile.from_bytes(
         "sample.bin",
@@ -42,6 +43,7 @@ def test_local_file_from_bytes_and_chunk_boundaries() -> None:
     asyncio.run(_run())
 
 
+@pytest.mark.spec("TEST-FILEIO-001")
 def test_local_file_from_bytes_accepts_bytearray_and_memoryview() -> None:
     ba = bytearray(b"hello")
     f1 = LocalFile.from_bytes("a.bin", ba)
@@ -55,6 +57,7 @@ def test_local_file_from_bytes_accepts_bytearray_and_memoryview() -> None:
     asyncio.run(_run())
 
 
+@pytest.mark.spec("TEST-FILEIO-001")
 def test_local_file_zero_byte_file() -> None:
     f = LocalFile.from_bytes("empty.bin", b"")
     assert f.size == 0
@@ -69,6 +72,7 @@ def test_local_file_zero_byte_file() -> None:
 
 
 @pytest.mark.parametrize("bad_size", [0, -1, -1024])
+@pytest.mark.spec("TEST-FILEIO-001")
 def test_local_file_invalid_chunk_size_raises(bad_size: int) -> None:
     f = LocalFile.from_bytes("sample.bin", b"abc")
 
@@ -79,6 +83,7 @@ def test_local_file_invalid_chunk_size_raises(bad_size: int) -> None:
     asyncio.run(_run())
 
 
+@pytest.mark.spec("TEST-FILEIO-001")
 def test_local_file_from_text_and_multibyte_utf8() -> None:
     text = "こんにちは 🌍 WebComPy\nline2"
     f = LocalFile.from_text("greeting.txt", text, last_modified=42)
@@ -95,6 +100,7 @@ def test_local_file_from_text_and_multibyte_utf8() -> None:
     asyncio.run(_run())
 
 
+@pytest.mark.spec("TEST-FILEIO-002")
 def test_port_abcs_cannot_be_instantiated_directly() -> None:
     with pytest.raises(TypeError):
         BlobUrlPort()  # type: ignore[abstract]
@@ -104,6 +110,7 @@ def test_port_abcs_cannot_be_instantiated_directly() -> None:
         DownloadPort()  # type: ignore[abstract]
 
 
+@pytest.mark.spec("TEST-FILEIO-002")
 def test_port_keys_and_lazy_import_boundary() -> None:
     assert BLOB_URL_PORT_KEY.name == "webcompy-port-blob-url"
     assert FILE_PORT_KEY.name == "webcompy-port-file"
@@ -111,4 +118,4 @@ def test_port_keys_and_lazy_import_boundary() -> None:
     assert BlobUrlPort.noop is False
     assert FilePort.noop is False
     assert DownloadPort.noop is False
-    assert "webcompy.ports._file" in sys.modules
+    assert "webcompy.files" in sys.modules

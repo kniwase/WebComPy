@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from webcompy_server.ports._fetch import ServerFetchPort
+from webcompy_server.ports import ServerFetchPort
 
 
 class TestServerFetchCache:
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-002")
     async def test_cache_population_on_self_site_get(self):
         async def handler(request):
             return JSONResponse({"data": "cached"})
@@ -21,12 +24,14 @@ class TestServerFetchCache:
         response1 = await port.fetch("/api/data")
         assert response1.status_code == 200
 
-        assert "/api/data" in port._response_cache
-        cached = port._response_cache["/api/data"]
+        transfer_data = port.get_transfer_data()
+        assert "/api/data" in transfer_data
+        cached = transfer_data["/api/data"]
         assert cached.status_code == 200
-        assert cached.json() == {"data": "cached"}
+        assert json.loads(cached.body) == {"data": "cached"}
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-007")
     async def test_cache_hit_returns_cached_response(self):
         call_count = 0
 
@@ -48,6 +53,7 @@ class TestServerFetchCache:
         assert call_count == 1
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-010")
     async def test_cache_miss_makes_network_request(self):
         call_count = 0
 
@@ -72,14 +78,16 @@ class TestServerFetchCache:
 
         await port.fetch("/api/data")
         assert call_count == 1
-        assert "/api/data" in port._response_cache
+        assert "/api/data" in port.get_transfer_data()
 
         await port.fetch("/api/other")
         assert call_count == 2
-        assert "/api/other" in port._response_cache
-        assert port._response_cache["/api/other"].json() == {"data": "second"}
+        transfer_data = port.get_transfer_data()
+        assert "/api/other" in transfer_data
+        assert json.loads(transfer_data["/api/other"].body) == {"data": "second"}
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-008")
     async def test_non_get_cache_key_includes_method_and_body(self):
         posted_data = None
 
@@ -94,9 +102,10 @@ class TestServerFetchCache:
 
         await port.fetch("/api/data", method="POST", body='{"key": "value1"}')
         post_cache_key = 'POST:/api/data:{"key": "value1"}'
-        assert post_cache_key in port._response_cache
+        assert post_cache_key in port.get_transfer_data()
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-008")
     async def test_get_transfer_data_returns_correct_format(self):
         async def handler(request):
             return JSONResponse({"data": "ok"})
@@ -115,21 +124,31 @@ class TestServerFetchCache:
         assert entry.body is not None
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-001")
     async def test_clear_cache_empties_the_cache(self):
+        call_count = 0
+
         async def handler(request):
-            return JSONResponse({"data": "ok"})
+            nonlocal call_count
+            call_count += 1
+            return JSONResponse({"data": "ok", "call": call_count})
 
         app = Starlette(routes=[Route("/api/data", endpoint=handler)])
         port = ServerFetchPort()
         port.configure(app, blocked_paths=[])
 
         await port.fetch("/api/data")
-        assert len(port._response_cache) > 0
+        assert len(port.get_transfer_data()) > 0
 
         port.clear_cache()
-        assert len(port._response_cache) == 0
+        assert port.get_transfer_data() == {}
+
+        response = await port.fetch("/api/data")
+        assert call_count == 2
+        assert response.json() == {"data": "ok", "call": 2}
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-003")
     async def test_external_urls_not_cached(self):
         async def handler(request):
             return JSONResponse({"data": "ok"})
@@ -139,27 +158,42 @@ class TestServerFetchCache:
         port.configure(app, blocked_paths=[])
 
         await port.fetch("/api/data")
-        assert len(port._response_cache) == 1
-        assert "/api/data" in port._response_cache
+        assert len(port.get_transfer_data()) == 1
+        assert "/api/data" in port.get_transfer_data()
 
         assert port.is_self_site_url("https://example.com/api") is False
 
     @pytest.mark.asyncio
-    async def test_get_transfer_data_excludes_external(self):
-        port = ServerFetchPort()
-        app = Starlette(routes=[])
-        port.configure(app)
+    @pytest.mark.spec("TEST-SFETCH-008")
+    async def test_get_transfer_data_excludes_external(self, monkeypatch):
+        import httpx
 
-        port._response_cache["https://external.com/api"] = type(  # pyright: ignore[reportArgumentType]
-            "Resp", (), {"status_code": 200, "headers": {}, "text": "ext"}
-        )()
-        port._response_cache["/self/api"] = type("Resp", (), {"status_code": 200, "headers": {}, "text": "self"})()  # pyright: ignore[reportArgumentType]
+        async def self_handler(request):
+            return JSONResponse({"data": "self"})
+
+        class _FakeClient:
+            async def request(self, method, url, *, headers=None, content=None):
+                return httpx.Response(200, json={"data": "ext"})
+
+            async def aclose(self) -> None:
+                pass
+
+        fake = _FakeClient()
+        monkeypatch.setattr("httpx.AsyncClient", lambda *args, **kwargs: fake)
+
+        port = ServerFetchPort()
+        app = Starlette(routes=[Route("/self/api", endpoint=self_handler)])
+        port.configure(app, blocked_paths=[])
+
+        await port.fetch("/self/api")
+        await port.fetch("https://external.com/api")
 
         data = port.get_transfer_data()
         assert "/self/api" in data
         assert "https://external.com/api" not in data
 
     @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-SFETCH-008")
     async def test_get_transfer_data_includes_non_get(self):
         posted_data = None
 

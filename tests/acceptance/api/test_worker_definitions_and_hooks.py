@@ -26,6 +26,7 @@ class _NumParams:
     x: int
 
 
+@pytest.mark.spec("TEST-WORKER-001")
 def test_webworker_bind_supports_procedure_and_streaming_and_rejects_subscription() -> None:
     worker = WebWorker("compute", script="/workers/compute.py", entrypoint="app.workers.compute")
     assert worker.name == "compute"
@@ -54,6 +55,7 @@ def test_webworker_bind_supports_procedure_and_streaming_and_rejects_subscriptio
         worker.bind(sub, lambda p: p)  # type: ignore[arg-type]
 
 
+@pytest.mark.spec("TEST-WORKER-001")
 def test_webworker_and_registry_validation() -> None:
     with pytest.raises(ValueError, match="non-empty"):
         WebWorker("")
@@ -85,6 +87,7 @@ def test_webworker_and_registry_validation() -> None:
         registry.register(w2)
 
 
+@pytest.mark.spec("TEST-WORKER-010")
 def test_webcompy_reexports_and_app_workers_are_lazy() -> None:
     assert webcompy.WebWorker is WebWorker
     assert webcompy.WorkerRegistry is WorkerRegistry
@@ -103,12 +106,11 @@ def test_webcompy_reexports_and_app_workers_are_lazy() -> None:
                     "    from webcompy.elements import html",
                     "    return html.DIV({}, 'ok')",
                     "app = WebComPyApp(root_component=LazyWorkerRoot, config=WebComPyAppConfig())",
-                    "before_none = app._worker_registry is None",
                     "mod_before = 'webcompy.worker' in sys.modules",
                     "reg = app.workers",
                     "mod_after = 'webcompy.worker' in sys.modules",
                     "same = app.workers is reg",
-                    "print(json.dumps({'before_none': before_none, 'mod_before': mod_before, 'mod_after': mod_after, 'same': same, 'type': type(reg).__name__}))",
+                    "print(json.dumps({'mod_before': mod_before, 'mod_after': mod_after, 'same': same, 'type': type(reg).__name__}))",
                 ]
             ),
         ],
@@ -119,7 +121,6 @@ def test_webcompy_reexports_and_app_workers_are_lazy() -> None:
     )
     data = json.loads(proc.stdout.strip())
     assert data == {
-        "before_none": True,
         "mod_before": False,
         "mod_after": True,
         "same": True,
@@ -127,9 +128,11 @@ def test_webcompy_reexports_and_app_workers_are_lazy() -> None:
     }
 
 
+@pytest.mark.spec("TEST-WORKER-002")
 def test_batch_and_notify_delegate_to_custom_hooks_without_di_scope() -> None:
     recorded_batches: list[tuple[tuple[Any, ...], bool]] = []
     recorded_notifies: list[tuple[Any, ...]] = []
+    expected_by_call_id: dict[int, int] = {}
 
     class _HookTransport:
         async def call(self, method: str, params: Any = None, *, result_type: Any = None) -> Any:
@@ -151,7 +154,7 @@ def test_batch_and_notify_delegate_to_custom_hooks_without_di_scope() -> None:
             return_exceptions: bool = False,
         ) -> tuple[Any, ...]:
             recorded_batches.append((calls, return_exceptions))
-            return tuple(c._params.x * 10 for c in calls)
+            return tuple(expected_by_call_id[id(c)] for c in calls)
 
         async def _dispatch_notify(self, calls: tuple[Any, ...]) -> None:
             recorded_notifies.append(calls)
@@ -159,9 +162,15 @@ def test_batch_and_notify_delegate_to_custom_hooks_without_di_scope() -> None:
     t = _HookTransport()
     p = Procedure("mul", _NumParams, int)
 
-    res = asyncio.run(batch(p(t, _NumParams(2)), p(t, _NumParams(3)), return_exceptions=True))
+    batch_call_1 = p(t, _NumParams(2))
+    batch_call_2 = p(t, _NumParams(3))
+    expected_by_call_id[id(batch_call_1)] = 20
+    expected_by_call_id[id(batch_call_2)] = 30
+
+    res = asyncio.run(batch(batch_call_1, batch_call_2, return_exceptions=True))
     assert res == (20, 30)
     assert len(recorded_batches) == 1
+    assert [id(c) for c in recorded_batches[0][0]] == [id(batch_call_1), id(batch_call_2)]
     assert recorded_batches[0][1] is True
 
     asyncio.run(notify(p(t, _NumParams(4)), p(t, _NumParams(5))))

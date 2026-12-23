@@ -29,7 +29,7 @@ describe("LoadingController", () => {
     vi.useRealTimers();
   });
 
-  it("initializes 5 standard stages, fade var, mount aria-busy/inert, and monotonic bar", () => {
+  it("[TEST-TSRT-007] initializes 5 standard stages, fade var, mount aria-busy/inert, and monotonic bar", () => {
     const raf = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
     const ctrl = new LoadingController({
       doc: document,
@@ -77,7 +77,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("reveals timeout notice after watchdog expires unless data-wc-complete is set", async () => {
+  it("[TEST-TSRT-007] reveals timeout notice after watchdog expires unless data-wc-complete is set", async () => {
     const ctrl = new LoadingController({
       doc: document,
       win: window,
@@ -105,7 +105,7 @@ describe("LoadingController", () => {
     ctrl2.dispose();
   });
 
-  it("showError updates substatus and removes aria-hidden only from [data-wc-substatus]", () => {
+  it("[TEST-TSRT-007] showError updates substatus and removes aria-hidden only from [data-wc-substatus]", () => {
     const root = document.getElementById("webcompy-loading") as HTMLElement;
     root.setAttribute("aria-hidden", "true");
     const ctrl = new LoadingController({
@@ -123,7 +123,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("binds [data-wc-reload] click to window.location.reload()", () => {
+  it("[TEST-TSRT-007] binds [data-wc-reload] click to window.location.reload()", () => {
     const reload = vi.fn();
     Object.defineProperty(window, "location", {
       value: { reload },
@@ -140,7 +140,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("skips rAF trickle under prefers-reduced-motion", () => {
+  it("[TEST-TSRT-007] skips rAF trickle under prefers-reduced-motion", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,
       media: "(prefers-reduced-motion: reduce)",
@@ -161,7 +161,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("does not jump progress bar or change ceiling when stages is false", () => {
+  it("[TEST-TSRT-007] does not jump progress bar or change ceiling when stages is false", () => {
     const raf = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
     const ctrl = new LoadingController({
       doc: document,
@@ -185,7 +185,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("showError unhides [data-wc-timeout] when it contains [data-wc-reload]", () => {
+  it("[TEST-TSRT-007] showError unhides [data-wc-timeout] when it contains [data-wc-reload]", () => {
     const ctrl = new LoadingController({
       doc: document,
       win: window,
@@ -199,7 +199,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("disposes reload click listener when data-wc-complete is set", async () => {
+  it("[TEST-TSRT-007] disposes reload click listener when data-wc-complete is set", async () => {
     const reload = vi.fn();
     Object.defineProperty(window, "location", {
       value: { reload },
@@ -220,7 +220,7 @@ describe("LoadingController", () => {
     ctrl.dispose();
   });
 
-  it("ignores empty or whitespace data-wc-fade and falls back to manifest.fade_out_ms", () => {
+  it("[TEST-TSRT-007] ignores empty or whitespace data-wc-fade and falls back to manifest.fade_out_ms", () => {
     const root = document.getElementById("webcompy-loading") as HTMLElement;
     root.setAttribute("data-wc-fade", "   ");
     const ctrl = new LoadingController({

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { defineCustomElement } from "../src/core/custom-element";
 
 describe("defineCustomElement", () => {
-  it("registers a custom element idempotently and rejects key mismatch", () => {
+  it("[TEST-TSRT-005] registers a custom element idempotently and rejects key mismatch", () => {
     const tag = "wc-test-idem";
     const cls1 = defineCustomElement(tag, ["label"], "key-1");
     expect((cls1 as unknown as { webcompyDefinitionKey: string }).webcompyDefinitionKey).toBe(
@@ -20,7 +20,7 @@ describe("defineCustomElement", () => {
     );
   });
 
-  it("dispatches codes 1, 3, and 2 to callback and prefers __webcompyBinding.notify", () => {
+  it("[TEST-TSRT-005] dispatches codes 1, 3, and 2 to callback and prefers __webcompyBinding.notify", () => {
     const tag = "wc-test-lifecycle";
     const callback = vi.fn();
     defineCustomElement(tag, ["data-x"], "life-1", callback);

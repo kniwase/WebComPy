@@ -4,19 +4,18 @@ import html as html_module
 import json
 from dataclasses import dataclass
 
+import pytest
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from webcompy.ajax import HttpClient
-from webcompy.components._generator import define_component
+from webcompy.components import define_component, use_async_result
 from webcompy.di import inject
 from webcompy.elements import html
-from webcompy.hydration._collect import collect_transfer_data
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, FETCH_PORT_KEY
 from webcompy_server import generate_html
-from webcompy_testing import create_test_app
-from webcompy_testing._utils import run_sync
+from webcompy_testing import create_test_app, run_sync
 
 
 @dataclass
@@ -27,16 +26,12 @@ class User:
 
 @define_component()
 def TypedFetchRoot(context):
-    from webcompy.components._hooks import use_async_result
-
     result = use_async_result(lambda: HttpClient.get("/api/user", response_type=User))
     return html.DIV({"data-testid": "typed-root"}, result.data.value.name if result.data.value else "")
 
 
 @define_component()
 def NoTransferRoot(context):
-    from webcompy.components._hooks import use_async_result
-
     result = use_async_result(
         lambda: HttpClient.get("/api/secret", response_type=User),
         transfer=False,
@@ -50,19 +45,16 @@ def _render_with_api(root, *, api_path="/api/user", payload=None):
 
     app = create_test_app(root_component=root)
     asgi = Starlette(routes=[Route(api_path, endpoint=handler)])
-    fetch_port = app._server_fetch_port
-    fetch_port.configure(asgi, blocked_paths=[])
-    html_str, collected, ctx_port = _render(app)
-    return app, ctx_port, (html_str, collected)
+    html_str, fetch_port = _render(app, asgi)
+    return app, fetch_port, html_str
 
 
-def _render(app):
-    from webcompy.ports._keys import FETCH_PORT_KEY
-
-    async def _go():
+def _render(app, asgi):
+    async def go():
         ctx = app.create_render_context("/")
         try:
-            ctx_port = ctx.di_scope.inject(FETCH_PORT_KEY)
+            fetch_port = inject(FETCH_PORT_KEY)
+            fetch_port.configure(asgi, blocked_paths=[])
             scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.await_pending()
             html_str = await generate_html(
@@ -72,12 +64,11 @@ def _render(app):
                 prerender=True,
                 wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
             )
-            collected = collect_transfer_data(ctx._root)
-            return html_str, collected, ctx_port
+            return html_str, fetch_port
         finally:
             ctx.dispose()
 
-    return run_sync(_go())
+    return run_sync(go())
 
 
 def _extract_payload(html_str: str) -> dict:
@@ -88,21 +79,24 @@ def _extract_payload(html_str: str) -> dict:
 
 
 class TestTypedFetchDuringSsr:
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_typed_self_site_fetch_uses_asgi_transport_and_populates_cache(self):
-        _app, fetch_port, (html_str, _collected) = _render_with_api(TypedFetchRoot)
+        _app, fetch_port, html_str = _render_with_api(TypedFetchRoot)
 
         assert "typed-root" in html_str
 
-        assert "/api/user" in fetch_port._response_cache
-        cached = fetch_port._response_cache["/api/user"]
+        transfer_data = fetch_port.get_transfer_data()
+        assert "/api/user" in transfer_data
+        cached = transfer_data["/api/user"]
         assert cached.status_code == 200
-        assert cached.json() == {"id": 1, "name": "ada"}
+        assert cached.body == '{"id":1,"name":"ada"}' or json.loads(cached.body) == {"id": 1, "name": "ada"}
 
         payload = _extract_payload(html_str)
         assert payload["async_results"], "expected a transferred async-result entry"
 
+    @pytest.mark.spec("TEST-TRESP-004")
     def test_transfer_false_absent_from_hydration_payload(self):
-        _app, fetch_port, (html_str, _collected) = _render_with_api(
+        _app, fetch_port, html_str = _render_with_api(
             NoTransferRoot,
             api_path="/api/secret",
             payload={"id": 9, "name": "secret-ada"},
@@ -110,12 +104,14 @@ class TestTypedFetchDuringSsr:
 
         assert "notransfer-root" in html_str
 
-        assert "/api/secret" in fetch_port._response_cache
+        assert "/api/secret" in fetch_port.get_transfer_data()
 
         payload = _extract_payload(html_str)
         assert payload["async_results"] == {}
 
-    def test_collect_transfer_data_after_typed_render(self):
-        _app, fetch_port, (_html_str, collected) = _render_with_api(TypedFetchRoot)
-        assert collected.async_results, "expected a collected async-result entry"
-        assert "/api/user" in collected.fetches or "/api/user" in fetch_port._response_cache
+    @pytest.mark.spec("TEST-SIGXFER-003")
+    def test_typed_render_transfers_fetch_and_async_result(self):
+        _app, fetch_port, html_str = _render_with_api(TypedFetchRoot)
+        payload = _extract_payload(html_str)
+        assert payload["async_results"], "expected a collected async-result entry"
+        assert "/api/user" in payload["fetches"] or "/api/user" in fetch_port.get_transfer_data()

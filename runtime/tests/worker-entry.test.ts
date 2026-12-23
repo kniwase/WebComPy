@@ -7,7 +7,7 @@ describe("startWorkerEntry", () => {
     Reflect.deleteProperty(globalThis, "__webcompy_worker_host__");
   });
 
-  it("posts alive, installs __webcompy_worker_host__, prepends _wc_worker_deps, and runs script/entrypoint", async () => {
+  it("[TEST-TSRT-008] posts alive, installs __webcompy_worker_host__, prepends _wc_worker_deps, and runs script/entrypoint", async () => {
     const scopePost = vi.fn();
     const scope: WorkerScopeLike = {
       postMessage: scopePost,
@@ -65,7 +65,7 @@ describe("startWorkerEntry", () => {
     expect(portPost).not.toHaveBeenCalled();
   });
 
-  it("runs entrypoint supporting dotted WebWorker instances when script_url is absent", async () => {
+  it("[TEST-TSRT-008] runs entrypoint supporting dotted WebWorker instances when script_url is absent", async () => {
     const scope: WorkerScopeLike = { postMessage: vi.fn(), onmessage: null };
     const runPythonAsync = vi.fn().mockResolvedValue(undefined);
     const port = { postMessage: vi.fn() } as unknown as MessagePort;
@@ -104,7 +104,7 @@ describe("startWorkerEntry", () => {
     );
   });
 
-  it("reports wc_error to scope when controlPort is missing and to controlPort on boot failure", async () => {
+  it("[TEST-TSRT-008] reports wc_error to scope when controlPort is missing and to controlPort on boot failure", async () => {
     const scopePost1 = vi.fn();
     const scope1: WorkerScopeLike = { postMessage: scopePost1, onmessage: null };
     startWorkerEntry({ scope: scope1 });
@@ -154,7 +154,7 @@ describe("startWorkerEntry", () => {
     );
   });
 
-  it("boots built-in executor_worker when role is executor without script_url or entrypoint", async () => {
+  it("[TEST-TSRT-008] boots built-in executor_worker when role is executor without script_url or entrypoint", async () => {
     const scope: WorkerScopeLike = { postMessage: vi.fn(), onmessage: null };
     const runPythonAsync = vi.fn().mockResolvedValue(undefined);
     const port = { postMessage: vi.fn() } as unknown as MessagePort;

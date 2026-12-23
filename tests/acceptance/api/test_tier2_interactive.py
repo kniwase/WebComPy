@@ -13,6 +13,7 @@ def _add_e2e_path(monkeypatch):
     monkeypatch.setattr(sys, "path", [str(E2E_DIR), *sys.path])
 
 
+@pytest.mark.spec("TEST-COMPOSABLE-014")
 def test_switch_toggle():
     from my_app.pages.switch_test import SwitchPage
 
@@ -28,6 +29,7 @@ def test_switch_toggle():
         assert "switch-on" not in result.to_html()
 
 
+@pytest.mark.spec("TEST-TESTMOD-022")
 def test_switch_toggle_back():
     from my_app.pages.switch_test import SwitchPage
 
@@ -43,6 +45,7 @@ def test_switch_toggle_back():
         assert "switch-on" in result.to_html()
 
 
+@pytest.mark.spec("TEST-COMPOSABLE-002")
 def test_reactive_signal():
     from my_app.pages.signal import ReactivePage
 
@@ -56,6 +59,7 @@ def test_reactive_signal():
         assert count_el.textContent == "1"
 
 
+@pytest.mark.spec("TEST-COMPOSABLE-002")
 def test_reactive_computed():
     from my_app.pages.signal import ReactivePage
 
@@ -69,6 +73,7 @@ def test_reactive_computed():
         assert doubled_el.textContent == "2"
 
 
+@pytest.mark.spec("TEST-COMP-028")
 def test_repeat_add_items():
     from my_app.pages.repeat import RepeatPage
 
@@ -84,6 +89,7 @@ def test_repeat_add_items():
         assert result.to_html().count("<li") == 2
 
 
+@pytest.mark.spec("TEST-COMP-028")
 def test_repeat_remove_items():
     from my_app.pages.repeat import RepeatPage
 
@@ -106,6 +112,7 @@ def test_repeat_remove_items():
         assert "<li" not in result.to_html()
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_keyed_repeat_add_items():
     from my_app.pages.keyed_repeat import KeyedRepeatPage
 
@@ -121,7 +128,7 @@ def test_keyed_repeat_add_items():
         assert result.to_html().count("<li") == 2
 
 
-@pytest.mark.skip(reason="re-rendering creates new component instance, resetting signals")
+@pytest.mark.spec("TEST-COMP-018")
 def test_keyed_repeat_remove_first():
     from my_app.pages.keyed_repeat import KeyedRepeatPage
 
@@ -138,7 +145,7 @@ def test_keyed_repeat_remove_first():
         assert result.to_html().count("<li") == 2
 
 
-@pytest.mark.skip(reason="re-rendering creates new component instance, resetting signals")
+@pytest.mark.spec("TEST-COMP-005")
 def test_keyed_repeat_insert_at_start():
     from my_app.pages.keyed_repeat import KeyedRepeatPage
 
@@ -155,6 +162,7 @@ def test_keyed_repeat_insert_at_start():
         assert result.to_html().count("<li") == 3
 
 
+@pytest.mark.spec("TEST-COMP-009")
 def test_dict_repeat_add_items():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -170,6 +178,7 @@ def test_dict_repeat_add_items():
         assert result.to_html().count("<li") == 2
 
 
+@pytest.mark.spec("TEST-COMP-008")
 def test_dict_repeat_remove_first():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -186,6 +195,7 @@ def test_dict_repeat_remove_first():
         assert result.to_html().count("<li") == 2
 
 
+@pytest.mark.spec("TEST-COMP-009")
 def test_dict_repeat_clear():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -202,6 +212,7 @@ def test_dict_repeat_clear():
         assert "<li" not in result.to_html()
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_nested_dynamic_initial_list():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -211,6 +222,7 @@ def test_nested_dynamic_initial_list():
         assert result.to_html().count("list-item") == 3
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_nested_dynamic_switch_to_grid():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -223,6 +235,7 @@ def test_nested_dynamic_switch_to_grid():
         assert result.to_html().count("grid-item") == 3
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_nested_dynamic_switch_back():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -240,6 +253,7 @@ def test_nested_dynamic_switch_back():
         assert result.to_html().count("list-item") == 3
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_nested_dynamic_add_item():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -252,6 +266,7 @@ def test_nested_dynamic_add_item():
         assert result.to_html().count("list-item") == 4
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_nested_dynamic_add_then_switch():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -267,6 +282,7 @@ def test_nested_dynamic_add_then_switch():
         assert result.to_html().count("grid-item") == 4
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_nested_dynamic_remove_first():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -279,6 +295,7 @@ def test_nested_dynamic_remove_first():
         assert result.to_html().count("list-item") == 2
 
 
+@pytest.mark.spec("TEST-COMP-003")
 def test_di_provide_inject_from_parent():
     from my_app.pages.di_test import DiProviderWrapper
 
@@ -290,20 +307,27 @@ def test_di_provide_inject_from_parent():
         assert child.textContent == "dark-theme"
 
 
-@pytest.mark.skip(reason="app.provide() happens after init, but component renders during init")
+@pytest.mark.spec("TEST-COMP-008")
 def test_di_inject_from_app_level():
     from my_app.keys import AppThemeKey
     from my_app.pages.di_test import DiInjectPage
 
     from webcompy.app import WebComPyApp, WebComPyAppConfig
-    from webcompy_testing import TestRenderer
+    from webcompy_testing import render_app_html
 
     app = WebComPyApp(root_component=DiInjectPage, config=WebComPyAppConfig(base_url="/"))
-    app._di_scope.provide(AppThemeKey, "app-dark-theme")
-    with TestRenderer.render(DiInjectPage) as result:
-        assert "app-dark-theme" in result.to_html()
+    app.provide(AppThemeKey, "app-dark-theme")
+    html_str = render_app_html(
+        app,
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
+    )
+    assert "app-dark-theme" in html_str
 
 
+@pytest.mark.spec("TEST-COMP-011")
 def test_reactive_list_operations():
     from my_app.pages.signal import ReactivePage
 
@@ -323,6 +347,7 @@ def test_reactive_list_operations():
         assert list_count.textContent == "3"
 
 
+@pytest.mark.spec("TEST-COMP-011")
 def test_reactive_dict_operations():
     from my_app.pages.signal import ReactivePage
 
@@ -337,6 +362,7 @@ def test_reactive_dict_operations():
         assert dict_count.textContent == "2"
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_scoped_style_attribute_selector():
     from my_app.pages.scoped_style import ScopedStylePage
 
@@ -344,6 +370,7 @@ def test_scoped_style_attribute_selector():
     assert "webcompy-cid-" in style_content
 
 
+@pytest.mark.spec("TEST-COMP-005")
 def test_scoped_style_top_level_media_query():
     from my_app.pages.scoped_style import ScopedStylePage
 
@@ -354,6 +381,7 @@ def test_scoped_style_top_level_media_query():
     assert "@media[webcompy-cid-" not in style_content
 
 
+@pytest.mark.spec("TEST-COMP-010")
 def test_lifecycle_hooks_fire():
     from my_app.pages.lifecycle import LifecyclePage
 

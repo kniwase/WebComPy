@@ -63,7 +63,7 @@ describe("WorkerHost", () => {
     vi.useRealTimers();
   });
 
-  it("rejects and terminates when wc_worker_alive watchdog expires", async () => {
+  it("[TEST-TSRT-006] rejects and terminates when wc_worker_alive watchdog expires", async () => {
     vi.useFakeTimers();
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
@@ -87,7 +87,7 @@ describe("WorkerHost", () => {
     expect(fakeChannel.port2.close).toHaveBeenCalledTimes(1);
   });
 
-  it("transfers controlPort on wc_worker_boot and resolves on __webcompy_ready__", async () => {
+  it("[TEST-TSRT-006] transfers controlPort on wc_worker_boot and resolves on __webcompy_ready__", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -138,7 +138,7 @@ describe("WorkerHost", () => {
     expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it("supports runtime:'js' workers and rejects on wc_error", async () => {
+  it("[TEST-TSRT-006] supports runtime:'js' workers and rejects on wc_error", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -187,7 +187,7 @@ describe("WorkerHost", () => {
     expect(failingWorker.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it("merges per-worker config into pyodide and forwards defaultSysPathPrepend", async () => {
+  it("[TEST-TSRT-006] merges per-worker config into pyodide and forwards defaultSysPathPrepend", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -264,7 +264,7 @@ describe("WorkerHost", () => {
     await isoPromise;
   });
 
-  it("allows worker config to override index_url and clear lockfile_url with null", async () => {
+  it("[TEST-TSRT-006] allows worker config to override index_url and clear lockfile_url with null", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -299,7 +299,7 @@ describe("WorkerHost", () => {
     await spawnPromise;
   });
 
-  it("unions packages, clears null fields, and honors lockFileURL and interpreter overrides", async () => {
+  it("[TEST-TSRT-006] unions packages, clears null fields, and honors lockFileURL and interpreter overrides", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -378,7 +378,7 @@ describe("WorkerHost", () => {
     await clearPromise;
   });
 
-  it("rejects pyodide compute workers missing script_url and entrypoint but allows executor", async () => {
+  it("[TEST-TSRT-006] rejects pyodide compute workers missing script_url and entrypoint but allows executor", async () => {
     const workerFactory = vi.fn();
     const host = new WorkerHost({
       defaultPyodide: { index_url: "https://cdn.example/pyodide/" },
@@ -418,7 +418,7 @@ describe("WorkerHost", () => {
     handle.terminate();
   });
 
-  it("drops defaultPyodide fields when manifestEntry clears with null and options.config replaces them", async () => {
+  it("[TEST-TSRT-006] drops defaultPyodide fields when manifestEntry clears with null and options.config replaces them", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -468,7 +468,7 @@ describe("WorkerHost", () => {
     await spawnPromise;
   });
 
-  it("drops defaultPyodide and manifestEntry fields listed in options.reset_fields before applying options.config", async () => {
+  it("[TEST-TSRT-006] drops defaultPyodide and manifestEntry fields listed in options.reset_fields before applying options.config", async () => {
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
     const host = new WorkerHost({
@@ -519,7 +519,7 @@ describe("WorkerHost", () => {
     await spawnPromise;
   });
 
-  it("launches Blob Worker when inline_entry_code is set and revokes Blob URL on terminate", async () => {
+  it("[TEST-TSRT-006] launches Blob Worker when inline_entry_code is set and revokes Blob URL on terminate", async () => {
     const createObjectURL = vi
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:single-file-worker-1");
@@ -563,7 +563,7 @@ describe("WorkerHost", () => {
     revokeObjectURL.mockRestore();
   });
 
-  it("never creates Blob URLs when default_entry_url is configured", async () => {
+  it("[TEST-TSRT-006] never creates Blob URLs when default_entry_url is configured", async () => {
     const createObjectURL = vi.spyOn(URL, "createObjectURL");
     const fakeWorker = createFakeWorker();
     const fakeChannel = createFakeChannel();
@@ -593,7 +593,7 @@ describe("WorkerHost", () => {
     createObjectURL.mockRestore();
   });
 
-  it("does not allocate a Blob URL when spawn validation fails before worker creation", async () => {
+  it("[TEST-TSRT-006] does not allocate a Blob URL when spawn validation fails before worker creation", async () => {
     const createObjectURL = vi.spyOn(URL, "createObjectURL");
     const workerFactory = vi.fn();
 
@@ -624,7 +624,7 @@ describe("WorkerHost", () => {
     }
   });
 
-  it("revokes Blob URL if workerFactory throws synchronously", async () => {
+  it("[TEST-TSRT-006] revokes Blob URL if workerFactory throws synchronously", async () => {
     const createObjectURL = vi
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:single-file-worker-sync-err");
@@ -657,7 +657,7 @@ describe("WorkerHost", () => {
     }
   });
 
-  it("revokes Blob URL and terminates worker if channelFactory throws synchronously", async () => {
+  it("[TEST-TSRT-006] revokes Blob URL and terminates worker if channelFactory throws synchronously", async () => {
     const createObjectURL = vi
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:single-file-worker-chan-err");

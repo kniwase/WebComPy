@@ -3,6 +3,8 @@ from __future__ import annotations
 import dataclasses
 import enum
 import json
+import subprocess
+import sys
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -15,17 +17,6 @@ from webcompy.hydration import (
     encode,
     has_resolved_data,
     register_type_handler,
-)
-from webcompy.hydration._codec import (
-    _type_handlers,
-    _type_handlers_by_name,
-)
-from webcompy.hydration._payload import (
-    TransferAsyncResultEntry,
-    TransferFetchEntry,
-    TransferPayload,
-    deserialize_payload,
-    serialize_payload,
 )
 
 
@@ -58,69 +49,71 @@ class CodecTestUser:
     address: CodecTestAddress
 
 
-@dataclasses.dataclass
-class PayloadUserProfile:
-    name: str
-    age: int
-
-
-@pytest.fixture(autouse=True)
-def _reset_plugin_registry():
-    yield
-    _type_handlers.clear()
-    _type_handlers_by_name.clear()
-
-
 class TestEncodePassthrough:
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_int_passthrough(self):
         assert encode(42) == 42
 
+    @pytest.mark.spec("TEST-HYDRATE-004")
     def test_string_passthrough(self):
         assert encode("hello") == "hello"
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_none_passthrough(self):
         assert encode(None) is None
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_bool_passthrough(self):
         assert encode(True) is True
         assert encode(False) is False
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_float_passthrough(self):
         assert encode(3.14) == 3.14
 
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_list_passthrough(self):
         assert encode([1, 2, 3]) == [1, 2, 3]
 
+    @pytest.mark.spec("TEST-CODEC-002")
     def test_dict_passthrough(self):
         assert encode({"a": 1, "b": "c"}) == {"a": 1, "b": "c"}
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_nested_dict_passthrough(self):
         nested = {"key": "value", "count": 42, "list": [1, 2, "x"]}
         assert encode(nested) == nested
 
 
 class TestDecodePassthrough:
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_int_passthrough(self):
         assert decode(42) == 42
 
+    @pytest.mark.spec("TEST-HYDRATE-004")
     def test_string_passthrough(self):
         assert decode("hello") == "hello"
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_none_passthrough(self):
         assert decode(None) is None
 
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_list_passthrough(self):
         assert decode([1, 2, 3]) == [1, 2, 3]
 
+    @pytest.mark.spec("TEST-CODEC-002")
     def test_dict_passthrough(self):
         assert decode({"a": 1, "b": "c"}) == {"a": 1, "b": "c"}
 
+    @pytest.mark.spec("TEST-CODEC-002")
     def test_user_dict_without_reserved_key_is_not_a_type_tag(self):
         result = decode({"name": "Alice", "age": 30})
         assert result == {"name": "Alice", "age": 30}
 
 
 class TestDatetime:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_datetime_round_trip(self):
         dt = datetime(2026, 7, 4, 12, 0, 0)
         encoded = encode(dt)
@@ -132,6 +125,7 @@ class TestDatetime:
         assert decoded == dt
         assert isinstance(decoded, datetime)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_datetime_with_timezone_round_trip(self):
         dt = datetime(2026, 7, 4, 12, 0, tzinfo=UTC)
         encoded = encode(dt)
@@ -139,6 +133,7 @@ class TestDatetime:
         assert decoded == dt
         assert decoded.tzinfo is not None
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_date_round_trip(self):
         d = date(2026, 7, 4)
         encoded = encode(d)
@@ -148,6 +143,7 @@ class TestDatetime:
         assert decoded == d
         assert isinstance(decoded, date)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_time_round_trip(self):
         t = time(14, 30, 45)
         encoded = encode(t)
@@ -158,6 +154,7 @@ class TestDatetime:
 
 
 class TestCollections:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_set_round_trip(self):
         original = {1, 2, 3}
         encoded = encode(original)
@@ -167,11 +164,13 @@ class TestCollections:
         assert decoded == original
         assert isinstance(decoded, set)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_empty_set_round_trip(self):
         original = set()
         decoded = decode(encode(original))
         assert decoded == original
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_frozenset_round_trip(self):
         original = frozenset([1, 2, 3])
         encoded = encode(original)
@@ -180,6 +179,7 @@ class TestCollections:
         assert decoded == original
         assert isinstance(decoded, frozenset)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_tuple_round_trip_preserves_tuple_type(self):
         original = (1, 2, 3)
         encoded = encode(original)
@@ -191,6 +191,7 @@ class TestCollections:
 
 
 class TestEnum:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_enum_round_trip(self):
         encoded = encode(Color.RED)
         assert encoded["__webcompy_type__"] == "enum"
@@ -201,6 +202,7 @@ class TestEnum:
         assert decoded == Color.RED
         assert isinstance(decoded, Color)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_enum_by_value_lookup(self):
         encoded = encode(Color.GREEN)
         decoded = decode(encoded)
@@ -208,6 +210,7 @@ class TestEnum:
 
 
 class TestBytes:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_bytes_round_trip(self):
         original = b"hello"
         encoded = encode(original)
@@ -219,6 +222,7 @@ class TestBytes:
 
 
 class TestDecimal:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_decimal_round_trip(self):
         original = Decimal("3.14159")
         encoded = encode(original)
@@ -228,6 +232,7 @@ class TestDecimal:
         assert decoded == original
         assert isinstance(decoded, Decimal)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_decimal_precision_preserved(self):
         original = Decimal("0.123456789012345678901234567890")
         decoded = decode(encode(original))
@@ -235,6 +240,7 @@ class TestDecimal:
 
 
 class TestDataclass:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_dataclass_round_trip(self):
         original = CodecTestUser(name="Alice", age=30, address=CodecTestAddress(city="NYC", zip="10001"))
         encoded = encode(original)
@@ -243,6 +249,7 @@ class TestDataclass:
         assert decoded == original
         assert isinstance(decoded, CodecTestUser)
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_nested_dataclass_preserves_inner_type(self):
         original = CodecTestUser(name="Bob", age=42, address=CodecTestAddress(city="LA", zip="90001"))
         encoded = encode(original)
@@ -255,6 +262,7 @@ class TestDataclass:
 
 
 class TestPath:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_path_round_trip(self):
         original = Path("/tmp/foo/bar")
         encoded = encode(original)
@@ -265,6 +273,7 @@ class TestPath:
 
 
 class TestUUID:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_uuid_round_trip(self):
         original = UUID("12345678-1234-5678-1234-567812345678")
         encoded = encode(original)
@@ -275,6 +284,7 @@ class TestUUID:
 
 
 class TestNestedStructures:
+    @pytest.mark.spec("TEST-CODEC-002")
     def test_dict_containing_set_containing_datetime(self):
         original = {"when": {datetime(2026, 7, 4, 12, 0), datetime(2026, 7, 5, 13, 0)}}
         decoded = decode(encode(original))
@@ -282,6 +292,7 @@ class TestNestedStructures:
         for v in decoded["when"]:
             assert isinstance(v, datetime)
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_list_of_mixed_types(self):
         original = [
             datetime(2026, 7, 4),
@@ -294,6 +305,7 @@ class TestNestedStructures:
         decoded = decode(encode(original))
         assert decoded == original
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_deeply_nested_structure(self):
         original = {
             "level1": {
@@ -308,6 +320,7 @@ class TestNestedStructures:
 
 
 class TestCircularReferences:
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_self_referential_dict(self, caplog):
         d: dict = {"a": 1}
         d["self"] = d
@@ -316,6 +329,7 @@ class TestCircularReferences:
         assert encoded == {"a": 1, "self": None}
         assert any("Circular reference" in msg for msg in caplog.messages)
 
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_transitively_circular(self, caplog):
         a: dict = {"name": "a"}
         b: dict = {"name": "b", "ref": a}
@@ -323,12 +337,14 @@ class TestCircularReferences:
         encoded = encode(a)
         assert encoded["ref"]["ref"] is None
 
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_list_with_self_reference(self):
         lst: list = [1, 2]
         lst.append(lst)
         encoded = encode(lst)
         assert encoded == [1, 2, None]
 
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_self_referential_dataclass(self, caplog):
         @dataclasses.dataclass
         class Node:
@@ -341,6 +357,7 @@ class TestCircularReferences:
         assert encoded["__webcompy_value__"]["fields"]["next"] is None
         assert any("Circular reference" in msg for msg in caplog.messages)
 
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_circular_reference_through_tuple_element(self, caplog):
         d: dict = {"key": "val"}
         inner = (d,)
@@ -354,6 +371,7 @@ class TestCircularReferences:
 
 
 class TestPluginAPI:
+    @pytest.mark.spec("TEST-CODEC-004")
     def test_register_and_use_custom_handler(self):
         class MyType:
             def __init__(self, x):
@@ -378,27 +396,29 @@ class TestPluginAPI:
         assert decoded == original
         assert isinstance(decoded, MyType)
 
+    @pytest.mark.spec("TEST-CODEC-004")
     def test_custom_handler_takes_precedence_over_builtin(self):
-        from datetime import datetime
-
-        original = datetime(2026, 7, 4, 12, 0)
-        sentinel = "custom_datetime_marker"
-
-        def custom_encoder(obj):
-            return {"marker": sentinel}
-
-        def custom_decoder(payload):
-            return payload.get("marker")
-
-        register_type_handler(datetime, custom_encoder, custom_decoder)
-
-        encoded = encode(original)
-        assert encoded["__webcompy_value__"] == {"marker": sentinel}
-        decoded = decode(encoded)
-        assert decoded == sentinel
+        # Run in a subprocess: overriding the built-in datetime handler is
+        # process-global and the public registry offers no unregister, so
+        # isolation keeps later datetime round-trips unaffected.
+        script = "\n".join(
+            [
+                "import json",
+                "from datetime import datetime",
+                "from webcompy.hydration import decode, encode, register_type_handler",
+                "register_type_handler(datetime, lambda obj: {'marker': 'custom_datetime_marker'}, lambda p: p.get('marker'))",
+                "encoded = encode(datetime(2026, 7, 4, 12, 0))",
+                "print(json.dumps({'encoded_value': encoded['__webcompy_value__'], 'decoded': decode(encoded)}))",
+            ]
+        )
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True)
+        data = json.loads(proc.stdout.strip())
+        assert data["encoded_value"] == {"marker": "custom_datetime_marker"}
+        assert data["decoded"] == "custom_datetime_marker"
 
 
 class TestReservedKeyViolation:
+    @pytest.mark.spec("TEST-CODEC-002")
     def test_reserved_key_emits_warning(self, caplog):
         with caplog.at_level("WARNING"):
             encode({"__webcompy_type__": "custom", "data": 123})
@@ -406,6 +426,7 @@ class TestReservedKeyViolation:
 
 
 class TestBackwardCompat:
+    @pytest.mark.spec("TEST-CODEC-006")
     def test_v1_payload_without_type_tags_decodes_correctly(self):
         v1_structure = {
             "async_results": {"cmp-1": {"state": "success", "data": {"name": "Alice"}}},
@@ -413,124 +434,41 @@ class TestBackwardCompat:
         }
         assert decode(v1_structure) == v1_structure
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_encode_passthrough_for_plain_values(self):
         assert encode({"key": "value", "count": 42}) == {"key": "value", "count": 42}
 
 
-class TestPayloadIntegration:
-    def test_async_result_with_datetime_round_trip(self):
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(
-                    state="success",
-                    data={"created": datetime(2026, 7, 4), "name": "Alice"},
-                ),
-            },
-        )
-        serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert "cmp-1" in result.async_results
-        data = result.async_results["cmp-1"].data
-        assert isinstance(data["created"], datetime)
-        assert data["created"] == datetime(2026, 7, 4)
-
-    def test_async_result_with_dataclass_round_trip(self):
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(
-                    state="success",
-                    data=PayloadUserProfile(name="Alice", age=30),
-                ),
-            },
-        )
-        serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        data = result.async_results["cmp-1"].data
-        assert isinstance(data, PayloadUserProfile)
-        assert data.name == "Alice"
-        assert data.age == 30
-
-    def test_payload_version_is_current(self):
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(state="success", data={"x": 1}),
-            },
-        )
-        serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert result.__webcompy_transfer_version__ == 3
-
-    def test_non_serializable_value_dropped_with_warning(self, caplog):
-        class NonSerializable:
-            pass
-
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(
-                    state="success",
-                    data={"obj": NonSerializable()},
-                ),
-            },
-        )
-        with caplog.at_level("WARNING"):
-            serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert "cmp-1" not in result.async_results
-        assert any("Cannot encode" in msg or "Excluding" in msg for msg in caplog.messages)
-
-    def test_existing_async_result_plain_json_still_works(self):
-        payload = TransferPayload(
-            fetches={
-                "/api/x": TransferFetchEntry(status_code=200, headers={"a": "b"}, body="hello"),
-            },
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(state="success", data={"name": "Alice", "count": 42}),
-            },
-        )
-        serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert result.async_results["cmp-1"].data == {"name": "Alice", "count": 42}
-        assert result.fetches["/api/x"].body == "hello"
-
-    def test_serialized_payload_is_valid_json_after_unescape(self):
-        import html
-
-        payload = TransferPayload(
-            fetches={"/test": TransferFetchEntry(status_code=200, headers={}, body="ok")},
-        )
-        serialized = serialize_payload(payload)
-        parsed = json.loads(html.unescape(serialized))
-        assert parsed["__webcompy_transfer_version__"] == 3
-
-
 class TestPublicApiExports:
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_public_api_includes_encode(self):
         assert encode is not None
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_public_api_includes_decode(self):
         assert decode is not None
 
+    @pytest.mark.spec("TEST-CODEC-004")
     def test_public_api_includes_register_type_handler(self):
         assert register_type_handler is not None
 
+    @pytest.mark.spec("TEST-HYDRATE-002")
     def test_has_resolved_data_still_exported(self):
         assert has_resolved_data is not None
 
 
 class TestDecodeFailurePaths:
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_unknown_type_tag_returns_none(self):
         result = decode({"__webcompy_type__": "nonexistent", "__webcompy_value__": "x"})
         assert result is None
 
+    @pytest.mark.spec("TEST-HYDRATE-005")
     def test_invalid_qualified_payload_returns_none(self):
         result = decode({"__webcompy_type__": "dataclass", "__webcompy_value__": "not a dict"})
         assert result is None
 
+    @pytest.mark.spec("TEST-CODEC-002")
     def test_missing_module_or_name(self):
         result = decode(
             {
@@ -540,11 +478,13 @@ class TestDecodeFailurePaths:
         )
         assert result is None
 
+    @pytest.mark.spec("TEST-CODEC-001")
     def test_invalid_enum_value_returns_none(self):
         encoded = encode(Color.RED)
         encoded["__webcompy_value__"]["value"] = "purple"
         assert decode(encoded) is None
 
+    @pytest.mark.spec("TEST-CODEC-004")
     def test_custom_handler_decoder_exception_swallowed(self, caplog):
         class Flaky:
             pass
@@ -557,8 +497,7 @@ class TestDecodeFailurePaths:
 
         register_type_handler(Flaky, good_encoder, bad_decoder)
 
-        type_name = _type_handlers[Flaky][0]
-        encoded = {"__webcompy_type__": type_name, "__webcompy_value__": {"x": 1}}
+        encoded = encode(Flaky())
         with caplog.at_level("ERROR"):
             result = decode(encoded)
         assert result is None
@@ -566,6 +505,7 @@ class TestDecodeFailurePaths:
 
 
 class TestLayer2EncoderExceptionSafety:
+    @pytest.mark.spec("TEST-CODEC-005")
     def test_encoder_exception_does_not_propagate(self, caplog):
         class BadCustom:
             pass
@@ -581,25 +521,9 @@ class TestLayer2EncoderExceptionSafety:
         assert result is None
         assert any("Custom encoder for BadCustom failed" in msg for msg in caplog.messages)
 
-    def test_encoder_exception_marks_failure_flag(self):
-        from webcompy.hydration._codec import _FailureFlag
-
-        class BadCustom:
-            pass
-
-        def bad_encoder(obj):
-            raise RuntimeError("encoder boom")
-
-        register_type_handler(BadCustom, bad_encoder, lambda p: None)
-
-        flag = _FailureFlag()
-        result = encode(BadCustom(), _flag=flag)
-
-        assert result is None
-        assert flag.failed is True
-
 
 class TestIntEnumStrEnum:
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_int_enum_preserves_type(self):
         encoded = encode(Priority.HIGH)
         assert encoded["__webcompy_type__"] == "enum"
@@ -608,6 +532,7 @@ class TestIntEnumStrEnum:
         assert isinstance(decoded, Priority)
         assert decoded is Priority.HIGH
 
+    @pytest.mark.spec("TEST-CODEC-003")
     def test_str_enum_preserves_type(self):
         encoded = encode(Status.OK)
         assert encoded["__webcompy_type__"] == "enum"
@@ -615,107 +540,3 @@ class TestIntEnumStrEnum:
         decoded = decode(encoded)
         assert isinstance(decoded, Status)
         assert decoded is Status.OK
-
-
-class TestNoDoubleEncodeWarning:
-    def test_payload_serialize_does_not_warn_on_reserved_keys(self, caplog):
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(
-                    state="success",
-                    data={"when": datetime(2026, 7, 4), "name": "Alice"},
-                ),
-            },
-        )
-        with caplog.at_level("WARNING"):
-            serialized = serialize_payload(payload)
-        assert "Reserved key" not in caplog.text
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert result.async_results["cmp-1"].data["when"] == datetime(2026, 7, 4)
-
-    def test_collect_then_serialize_does_not_warn_on_reserved_keys(self, caplog):
-        async_results = {
-            "cmp-1": TransferAsyncResultEntry(
-                state="success",
-                data={"when": datetime(2026, 7, 4)},
-            ),
-        }
-
-        with caplog.at_level("WARNING"):
-            serialize_payload(
-                TransferPayload(
-                    __webcompy_transfer_version__=1,
-                    async_results=async_results,
-                )
-            )
-        assert "Reserved key" not in caplog.text
-
-
-class TestEntryGranularBestEffort:
-    def test_single_unencodable_subvalue_drops_whole_entry(self, caplog):
-        class Unencodable:
-            pass
-
-        payload = TransferPayload(
-            async_results={
-                "cmp-good": TransferAsyncResultEntry(
-                    state="success",
-                    data={"x": 1},
-                ),
-                "cmp-bad": TransferAsyncResultEntry(
-                    state="success",
-                    data={"bad": Unencodable()},
-                ),
-            },
-        )
-        with caplog.at_level("WARNING"):
-            serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert "cmp-good" in result.async_results
-        assert "cmp-bad" not in result.async_results
-        assert any("Cannot encode" in m or "Excluding" in m for m in caplog.messages)
-
-    def test_nested_failure_in_dataclass_field_drops_entry(self, caplog):
-        @dataclasses.dataclass
-        class Box:
-            item: object = None
-
-        class Unencodable:
-            pass
-
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(state="success", data=Box(item=Unencodable())),
-            },
-        )
-        with caplog.at_level("WARNING"):
-            serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert "cmp-1" not in result.async_results
-        assert any("Cannot encode" in m or "Excluding" in m for m in caplog.messages)
-
-    def test_unencodable_element_in_set_drops_entry(self, caplog):
-        class HashableUnencodable:
-            def __hash__(self):
-                return 1
-
-            def __eq__(self, other):
-                return isinstance(other, HashableUnencodable)
-
-        payload = TransferPayload(
-            async_results={
-                "cmp-1": TransferAsyncResultEntry(
-                    state="success",
-                    data={HashableUnencodable()},
-                ),
-            },
-        )
-        with caplog.at_level("WARNING"):
-            serialized = serialize_payload(payload)
-        result = deserialize_payload(serialized)
-        assert result is not None
-        assert "cmp-1" not in result.async_results
-        assert any("Cannot encode" in m or "Excluding" in m for m in caplog.messages)

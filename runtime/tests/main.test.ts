@@ -24,7 +24,7 @@ describe("bootstrapMain", () => {
     Reflect.deleteProperty(globalThis, "__webcompy_host__");
   });
 
-  it("parses manifest, registers PWA/dev reload, sets __webcompy_host__, and runs app", async () => {
+  it("[TEST-TSRT-007] parses manifest, registers PWA/dev reload, sets __webcompy_host__, and runs app", async () => {
     renderManifest({
       v: 2,
       app: { selector: "#webcompy-app", module: "my_app", attr: "app" },
@@ -65,7 +65,7 @@ describe("bootstrapMain", () => {
     expect(runPythonAsync).toHaveBeenCalledWith(expect.stringContaining('import_module("my_app")'));
   });
 
-  it("shows error on loading controller when Pyodide load fails", async () => {
+  it("[TEST-TSRT-007] shows error on loading controller when Pyodide load fails", async () => {
     renderManifest({
       v: 2,
       app: { selector: "#webcompy-app", module: "my_app", attr: "app" },
@@ -89,7 +89,7 @@ describe("bootstrapMain", () => {
     expect(consoleErr).toHaveBeenCalled();
   });
 
-  it("initializes LoadingController even when manifest.loading.dormant is true", async () => {
+  it("[TEST-TSRT-007] initializes LoadingController even when manifest.loading.dormant is true", async () => {
     renderManifest({
       v: 2,
       app: { selector: "#webcompy-app", module: "my_app", attr: "app" },
@@ -113,7 +113,7 @@ describe("bootstrapMain", () => {
     expect(consoleErr).toHaveBeenCalled();
   });
 
-  it("records runtime_ready when profile is enabled and supports callable entrypoints", async () => {
+  it("[TEST-TSRT-007] records runtime_ready when profile is enabled and supports callable entrypoints", async () => {
     renderManifest({
       v: 2,
       app: {

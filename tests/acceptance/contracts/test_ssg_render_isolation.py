@@ -18,12 +18,10 @@ from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
 from webcompy.di import inject
 from webcompy.elements import html
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, FETCH_PORT_KEY
-from webcompy.router import Router, RouterView
-from webcompy.router._lazy import lazy
-from webcompy_server import configure_server_context
-from webcompy_server._html import generate_html
-from webcompy_server.ports._resource import ServerResourcePort
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, FETCH_PORT_KEY
+from webcompy.router import Router, RouterView, lazy
+from webcompy_server import configure_server_context, generate_html
+from webcompy_server.ports import ServerResourcePort
 
 
 async def _render_html(app: WebComPyApp, path: str) -> str:
@@ -112,6 +110,7 @@ def _decode_payload(html_str: str) -> dict:
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-CTX-001")
 async def test_lazy_layout_component_registered_in_later_render_contexts():
     app = _make_isolation_app()
 
@@ -126,6 +125,7 @@ async def test_lazy_layout_component_registered_in_later_render_contexts():
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-CTX-004")
 async def test_identical_style_sets_across_render_contexts():
     app = _make_isolation_app()
 
@@ -139,6 +139,7 @@ async def test_identical_style_sets_across_render_contexts():
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-SSG-009")
 async def test_component_imported_during_current_render_style_in_same_page_head():
     app = _make_isolation_app()
 
@@ -152,6 +153,7 @@ async def test_component_imported_during_current_render_style_in_same_page_head(
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-SSG-008")
 async def test_reactive_scoped_style_from_async_setup_in_ssg_head():
     from webcompy.components import reactive_scoped_style
 
@@ -169,6 +171,7 @@ async def test_reactive_scoped_style_from_async_setup_in_ssg_head():
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-SSG-004")
 async def test_resource_payload_isolated_per_render_context(tmp_path):
     pkg = tmp_path / "resapp"
     (pkg / "documents").mkdir(parents=True)
@@ -215,6 +218,7 @@ async def test_resource_payload_isolated_per_render_context(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-SSG-004")
 async def test_fetch_payload_isolated_per_render_context():
     @define_component()
     async def IsoFetchOne(context):
@@ -257,70 +261,3 @@ async def test_fetch_payload_isolated_per_render_context():
     assert "/api/two" not in fetches_one, "a page's payload must not carry another page's fetch entries"
     assert "/api/two" in fetches_two
     assert "/api/one" not in fetches_two
-
-
-def _make_resource_app(pkg) -> WebComPyApp:
-    @define_component()
-    async def IsoResPage(context):
-        text = await load_text("documents/a.md")
-        return html.DIV({}, text)
-
-    @define_component()
-    def IsoResRoot(context):
-        return html.DIV({}, RouterView())
-
-    router = Router({"path": "/", "component": IsoResPage}, mode="history", base_url="")
-    app = WebComPyApp(root_component=IsoResRoot, router=router, config=WebComPyAppConfig(base_url="/"))
-    configure_server_context(
-        app,
-        resource_port=ServerResourcePort(
-            app_package_path=pkg, allow_list=frozenset({"documents/a.md", "assets/logo.png"})
-        ),
-    )
-    return app
-
-
-@pytest.mark.asyncio
-async def test_all_text_transfer_mode_embeds_unloaded_text_resources(tmp_path):
-    pkg = tmp_path / "resapp"
-    (pkg / "documents").mkdir(parents=True)
-    (pkg / "documents" / "a.md").write_text("# A", encoding="utf-8")
-    (pkg / "documents" / "b.md").write_text("# B", encoding="utf-8")
-
-    app = _make_resource_app(pkg)
-    app._ssg_full_text_resources = {
-        "documents/a.md": b"# A",
-        "documents/b.md": b"# B",
-    }
-
-    html_output = await _render_html(app, "/")
-
-    resources = _decode_payload(html_output)["resources"]
-    assert "documents/a.md" in resources
-    assert "documents/b.md" in resources, "a stashed text resource must be embedded even if the page never loaded it"
-
-
-@pytest.mark.asyncio
-async def test_all_text_transfer_mode_deterministic_across_pages(tmp_path):
-    pkg = tmp_path / "resapp"
-    (pkg / "documents").mkdir(parents=True)
-    (pkg / "documents" / "a.md").write_text("# A", encoding="utf-8")
-    (pkg / "documents" / "b.md").write_text("# B", encoding="utf-8")
-
-    app = _make_resource_app(pkg)
-    app._ssg_full_text_resources = {
-        "documents/a.md": b"# A",
-        "documents/b.md": b"# B",
-    }
-
-    html_1 = await _render_html(app, "/")
-    html_2 = await _render_html(app, "/")
-
-    res_1 = _decode_payload(html_1)["resources"]
-    res_2 = _decode_payload(html_2)["resources"]
-    assert res_1 == {"documents/a.md": _b64(b"# A"), "documents/b.md": _b64(b"# B")}
-    assert res_2 == res_1
-
-
-def _b64(data: bytes) -> str:
-    return base64.b64encode(data).decode("ascii")

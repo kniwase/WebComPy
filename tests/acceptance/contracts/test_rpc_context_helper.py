@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from webcompy.di import DIScope, InjectKey, inject
+from webcompy.di import DIScope, InjectionError, InjectKey, inject
 from webcompy.rpc import RpcRequestContext, RpcResponseMeta, RpcResponseMetaError
 from webcompy_testing import test_rpc_context
 
@@ -19,6 +19,7 @@ class _Req:
 
 
 @pytest.mark.asyncio
+@pytest.mark.spec("TEST-CTX-007")
 async def test_rpc_context_async_with_providers_cookies_and_exit_stack() -> None:
     parent = DIScope({_SERVER_KEY: "from-server"})
     cleaned: list[str] = []
@@ -55,9 +56,11 @@ async def test_rpc_context_async_with_providers_cookies_and_exit_stack() -> None
         assert "sid=new-sid" in ctx.response.cookies[0]
 
     assert cleaned == ["closed:fake-db"]
-    assert len(parent._children) == 0
+    with parent, pytest.raises(InjectionError):
+        inject(_DB_KEY)
 
 
+@pytest.mark.spec("TEST-CTX-007")
 def test_rpc_context_sync_with_sync_callback_and_async_callback_rejection() -> None:
     cleaned: list[str] = []
 
@@ -75,6 +78,7 @@ def test_rpc_context_sync_with_sync_callback_and_async_callback_rejection() -> N
         ctx.exit_stack.push_async_callback(_async_cb)
 
 
+@pytest.mark.spec("TEST-RPCCON-001")
 def test_rpc_context_ws_transport_locks_response_meta() -> None:
     with test_rpc_context(transport="ws") as ctx:
         assert ctx.request.transport == "ws"
