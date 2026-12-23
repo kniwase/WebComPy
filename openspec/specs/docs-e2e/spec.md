@@ -72,11 +72,12 @@ The production docs site exposes no `data-testid` hooks, so docs E2E tests SHALL
 ### Requirement: Each docs page shall have a dedicated test file [REQ-DOCSE2E-005]
 - **Boundary**: `contract`
 
-Each docs route SHALL have a dedicated test file in the docs E2E suite, named from the route path so the file for a route is identifiable without opening it.
+Each docs route requiring a real browser SHALL have a dedicated test file in the docs E2E suite, named from the route path. Route checks replaceable by `webcompy-testing` SHALL live in the acceptance suite instead of a browser test file.
 
 #### Scenario: [Contract] Test file organization
 - **WHEN** the docs routes include `/`, `/documents`, `/documents/examples/hello-world`, `/documents/examples/todo`, `/documents/examples/matplotlib`, and `/documents/examples/http-fetch`
-- **THEN** each route SHALL have a correspondingly named test file in the docs E2E suite
+- **THEN** each browser-required route SHALL have a correspondingly named test file in the docs E2E suite
+- **AND** route checks replaceable by `webcompy-testing` SHALL be covered in the acceptance suite
 
 ### Requirement: Example pages shall be tested for demo interactivity [REQ-DOCSE2E-006]
 - **Boundary**: `contract`
@@ -185,7 +186,7 @@ The data guides test SHALL run in the docs-documents group (prod and static) ove
 ### Requirement: Docs E2E CI matrix shall cover active test groups [REQ-DOCSE2E-012]
 - **Boundary**: `contract`
 
-The CI matrix SHALL include docs E2E groups docs-home, docs-documents, docs-demos, docs-matplotlib, docs-fetch, and docs-data. The docs-documents group SHALL run in prod and static modes; the other five groups SHALL run in static mode.
+The CI matrix SHALL include docs E2E groups docs-home, docs-documents, docs-demos, docs-matplotlib, docs-fetch, and docs-data. The docs-documents group SHALL run in prod and static modes; the other five groups SHALL run in static mode. Mode-mismatched tests SHALL be deselected at collection, never skipped at runtime.
 
 #### Scenario: [Contract] CI matrix configuration for docs E2E
 - **WHEN** the CI workflow runs

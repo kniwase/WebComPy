@@ -10,7 +10,7 @@ End-to-end browser testing validates that WebComPy applications load and render 
 
 - **Boundary**: `contract`
 
-E2E browser tests SHALL run the same assertions against the production server and the static site. Test authors SHALL write test functions once using a unified app-page fixture. Serving mode SHALL be selectable by CLI option or environment variable so CI matrix jobs each run one mode; with no mode specified the suite SHALL run both modes.
+E2E browser tests SHALL run the same assertions against the production server and the static site. Test authors SHALL write test functions once using a unified app-page fixture. Serving mode SHALL be selectable so CI jobs each run one mode; with no mode specified the suite SHALL run both. Mode-specific tests SHALL use collection filtering instead of runtime skips.
 
 #### Scenario: [Contract] Bootstrap test runs against both modes
 
@@ -59,7 +59,7 @@ After host-runtime initialization completes, tests SHALL be able to assert that 
 
 - **Boundary**: `contract`
 
-Tests validating static generation output such as wheel integrity, HTML content, and file structure SHALL NOT be parametrized by serving mode and SHALL remain in a dedicated static-generation test file.
+Tests validating static generation output such as wheel integrity, HTML content, and file structure SHALL NOT be parametrized by serving mode. Checks replaceable by `webcompy-testing` SHALL live in the acceptance suite; browser-required checks SHALL be scoped to their mode by collection filtering, never runtime skip.
 
 #### Scenario: [Contract] Static-only assertion runs once
 
@@ -70,7 +70,7 @@ Tests validating static generation output such as wheel integrity, HTML content,
 
 - **Boundary**: `contract`
 
-E2E configuration SHALL accept a serving-mode CLI option with production or static values. When provided, the serving-mode fixture SHALL yield only the requested mode without parametrize duplication.
+E2E configuration SHALL accept a serving-mode CLI option with production or static values. When provided, the fixture SHALL yield only the requested mode, and tests scoped to the other mode SHALL be deselected during collection.
 
 #### Scenario: [Contract] Single-mode run executes each test once
 
@@ -81,7 +81,7 @@ E2E configuration SHALL accept a serving-mode CLI option with production or stat
 
 - **Boundary**: `contract`
 
-The docs E2E suite SHALL support the same serving-mode option and parametrization as the core E2E suite, running both modes by default and a single mode when selected.
+The docs E2E suite SHALL support the same serving-mode option, parametrization, and collection filtering as the core E2E suite, running both modes by default and a single mode when selected.
 
 #### Scenario: [Contract] Docs tests run against both modes by default
 
