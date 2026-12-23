@@ -10,7 +10,7 @@ Verification specification for `ui-disclosure`: each requirement traces exactly 
 - **Traces**: `REQ-UIDISC-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; active and inactive tab ARIA state, mounted hidden panel preservation, uncontrolled signal-like and plain callback selection modes
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: tablist/tab/panel roles, `aria-selected`, `aria-controls`, and `data-state` values match the active tab; inactive panels stay mounted with `hidden`; uncontrolled, signal-like, and plain-plus-callback modes each activate as stated.
+- **Pass-Criteria**: SHALL hold exactly: tablist/tab/panel roles, `aria-selected`, `aria-controls`, and `data-state` values match the active tab; inactive panels stay mounted with `hidden`; uncontrolled, signal-like, and plain-plus-callback modes each activate as stated.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** tabs render under each active-state mode and selection switches A to B and back
@@ -40,7 +40,7 @@ Verification specification for `ui-disclosure`: each requirement traces exactly 
 - **Traces**: `REQ-UIDISC-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; trigger expanded and state flip, mounted content versus closed removal, callback boolean delivery, animation-disabled transition class omission
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: trigger `aria-expanded`/`data-state` flip on toggle, mounted content carries `data-state="open"`, closed content is absent, callback receives the new boolean, and disabled animation mounts without transition classes.
+- **Pass-Criteria**: SHALL hold exactly: trigger `aria-expanded`/`data-state` flip on toggle, mounted content carries `data-state="open"`, closed content is absent, callback receives the new boolean, and disabled animation mounts without transition classes.
 
 #### Scenario: Traced requirement 004 holds
 - **WHEN** collapse triggers toggle open and closed under animated and animation-disabled configurations
@@ -70,11 +70,12 @@ Verification specification for `ui-disclosure`: each requirement traces exactly 
 - **Traces**: `REQ-UIDISC-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; determinate in-range ARIA values, above-max and below-min clamping, reversed-bounds min-max swap, indeterminate omitted value, signal-like update re-emission
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: determinate emits clamped `aria-valuenow` with bounds and `data-state="determinate"`; values 150/100 and below-min clamp to the bound; reversed bounds emit swapped min/max; indeterminate omits `aria-valuenow`; signal-like updates re-emit values.
+- **Pass-Criteria**: SHALL hold: determinate emits clamped `aria-valuenow` with bounds and `data-state="determinate"`; values 150/100 and below-min clamp to the bound; reversed bounds emit swapped min/max; indeterminate omits `aria-valuenow`.
 
 #### Scenario: Traced requirement 007 holds
 - **WHEN** progress renders at in-range, above-max, below-min, reversed-bounds, and indeterminate inputs, then updates via signal-like props
 - **THEN** every stated pass criterion SHALL hold with exact ARIA-value equality
+- **AND** Signal-like updates re-emit values.
 
 ### Requirement: structural primitives verification [TEST-UIDISC-008]
 - **Traces**: `REQ-UIDISC-008`
@@ -90,8 +91,9 @@ Verification specification for `ui-disclosure`: each requirement traces exactly 
 - **Traces**: `REQ-UIDISC-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; eight-name headless and components resolution, top-level themed export identity, headless symbol exclusion, family stylesheet rule markers
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each of the eight names resolves in `webcompy.ui.headless` and `webcompy.ui.components`, top-level `webcompy.ui` exports equal the themed `webcompy.ui.components` exports (and exclude headless symbols), and the primitives stylesheet contains a rule marker for every family component.
+- **Pass-Criteria**: SHALL hold: each of the eight names resolves in `webcompy.ui.headless` and `webcompy.ui.components`, top-level `webcompy.ui` exports equal the themed `webcompy.ui.components` exports (and exclude headless symbols).
 
 #### Scenario: Traced requirement 009 holds
 - **WHEN** the `webcompy.ui`, `webcompy.ui.components`, and `webcompy.ui.headless` import paths are resolved and the primitives stylesheet text is inspected
 - **THEN** every stated pass criterion SHALL hold with exact identity and marker-presence equality
+- **AND** The primitives stylesheet contains a rule marker for every family component.

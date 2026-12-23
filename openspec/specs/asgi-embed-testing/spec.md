@@ -10,21 +10,23 @@ Verification specification for `asgi-embed`: each requirement traces exactly one
 - **Traces**: `REQ-ASGI-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; embedded SSR page render under mount prefix, build-time and prebuilt single-call mount forms, framework and allow-listed resource endpoint parity, host route passthrough
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: GET `/admin/` returns SSR HTML with status `200`; prebuilt single-call `root_app` dispatches self-site fetch to the host with no separate `configure_server_context()` call; framework and allow-listed `_webcompy-resource` requests under `/admin` match standalone status and body; GET `/api/items` returns the host response unchanged.
+- **Pass-Criteria**: SHALL hold: GET `/admin/` returns SSR HTML with status `200`; prebuilt single-call `root_app` dispatches self-site fetch to the host with no separate `configure_server_context()` call.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** the WebComPy ASGI app is mounted at `/admin` in a host Starlette app in build-time form and in prebuilt single-call form, and page, framework, resource, and host routes are requested in-process
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** Framework and allow-listed `_webcompy-resource` requests under `/admin` match standalone status and body; GET `/api/items` returns the host response unchanged.
 
 ### Requirement: base_url alignment verification [TEST-ASGI-002]
 - **Traces**: `REQ-ASGI-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; aligned base_url asset URL prefix, history-mode navigation under mount prefix, mismatched base_url startup tolerance
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `base_url="/admin/"` mounted at `/admin`, every script and asset URL in the SSR HTML begins with `/admin/`; history-mode navigation to `/users` sets the history URL to `/admin/users/`; mounting with a mismatched `base_url` completes startup without raising an error.
+- **Pass-Criteria**: SHALL hold: with `base_url="/admin/"` mounted at `/admin`, every script and asset URL in the SSR HTML begins with `/admin/`; history-mode navigation to `/users` sets the history URL to `/admin/users/`.
 
 #### Scenario: Traced requirement 002 holds
 - **WHEN** the app is mounted at `/admin` with aligned and with mismatched `base_url` values, SSR HTML URLs are read, and a history-mode navigation to `/users` runs against a fake history port
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** Mounting with a mismatched `base_url` completes startup without raising an error.
 
 ### Requirement: host fetch dispatch verification [TEST-ASGI-003]
 - **Traces**: `REQ-ASGI-003`

@@ -23,7 +23,7 @@ Verification specification for `payload-compression`: each requirement traces ex
 - **Traces**: `REQ-COMPRESS-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; compressed round-trip field equality, absent and false flag uncompressed path, invalid compressed envelope returns None
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: compressed round-trip fields (version, fetches, async results, signals, resources) equal the originals; absent/`false` flag payloads equal their parsed JSON; missing, non-string, invalid base64/zlib, or non-object compressed data returns `None`.
+- **Pass-Criteria**: SHALL hold exactly: compressed round-trip fields (version, fetches, async results, signals, resources) equal the originals; absent/`false` flag payloads equal their parsed JSON; missing, non-string, invalid base64/zlib, or non-object compressed data returns `None`.
 
 #### Scenario: Traced requirement 002 holds
 
@@ -59,9 +59,10 @@ Verification specification for `payload-compression`: each requirement traces ex
 - **Traces**: `REQ-COMPRESS-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; default compression_threshold 1024, default config SSR envelope emission, None and zero config compression disabled
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `WebComPyAppConfig().compression_threshold` equals `1024`; the payload parsed from default-config SSR output over 1024 bytes contains the envelope, and payloads parsed from `compression_threshold=None` and `compression_threshold=0` SSR output contain no envelope.
+- **Pass-Criteria**: SHALL hold: `WebComPyAppConfig().compression_threshold` equals `1024`.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** SSR serialization runs in-process under default config, `compression_threshold=None`, and `compression_threshold=0` with a payload over 1024 bytes
 - **THEN** the embedded payload SHALL contain the envelope only under the default config, with exact equality to `1024` for the default threshold
+- **AND** The payload parsed from default-config SSR output over 1024 bytes contains the envelope, and payloads parsed from `compression_threshold=None` and `compression_threshold=0` SSR output contain no envelope.

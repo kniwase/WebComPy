@@ -11,12 +11,13 @@ Verification specification for `resource-port`: each requirement traces exactly 
 - **Traces**: `REQ-RESPORT-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; direct ResourcePort instantiation TypeError, complete subclass UTF-8 text and raw bytes loads, missing/invalid-path ResourceNotFoundError
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: direct instantiation raises `TypeError`, a complete subclass instantiates, text loads return the exact UTF-8 decoded string, bytes loads return the exact raw bytes, and missing or invalid paths raise `ResourceNotFoundError` with the requested path in the message.
+- **Pass-Criteria**: SHALL hold: direct instantiation raises `TypeError`, a complete subclass instantiates, text loads return the exact UTF-8 decoded string, bytes loads return the exact raw bytes.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** the abstract class and a complete subclass are constructed and text, bytes, missing, and invalid-path loads run
 - **THEN** every stated pass criterion SHALL hold with exact value equality and exact exception types
+- **AND** Missing or invalid paths raise `ResourceNotFoundError` with the requested path in the message.
 
 ### Requirement: RESOURCE_PORT_KEY lookup verification [TEST-RESPORT-002]
 
@@ -47,12 +48,13 @@ Verification specification for `resource-port`: each requirement traces exactly 
 - **Traces**: `REQ-RESPORT-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; str and relative Path POSIX normalization, absolute/parent/unsupported-type WebComPyException before port call, missing port WebComPyException, webcompy top-level export
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a string source reaches the fake port unchanged, a relative `Path` source reaches it in POSIX form, an absolute `Path`, a `..` path, and an unsupported type raise `WebComPyException` with zero port calls, a missing port raises `WebComPyException` naming the key, and both helpers import from `webcompy`.
+- **Pass-Criteria**: SHALL hold: a string source reaches the fake port unchanged, a relative `Path` source reaches it in POSIX form, an absolute `Path`, a `..` path.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** both helpers run with string, relative `Path`, absolute `Path`, `..`, unsupported-type, and no-port inputs against a recording fake port
 - **THEN** every stated pass criterion SHALL hold with exact delegated paths, zero-call counts, and exact exception types
+- **AND** An unsupported type raise `WebComPyException` with zero port calls, a missing port raises `WebComPyException` naming the key, and both helpers import from `webcompy`.
 
 ### Requirement: cross-environment path resolution verification [TEST-RESPORT-005]
 
@@ -71,24 +73,26 @@ Verification specification for `resource-port`: each requirement traces exactly 
 - **Traces**: `REQ-RESPORT-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; base/server preload zero-IO no-op, browser sequential preload cache hit, concurrent preload+load single-fetch coalescing, non-fatal preload failure
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: base and server preloads complete with no recordings, a browser preload followed by a load issues one fetch in total, a concurrent preload and load for one path issue one fetch, and a failed browser preload does not raise while the following load raises `ResourceNotFoundError`.
+- **Pass-Criteria**: SHALL hold: base and server preloads complete with no recordings, a browser preload followed by a load issues one fetch in total, a concurrent preload and load for one path issue one fetch.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** preload and load calls run sequentially and concurrently through a counting fake fetch port, and a failing path is preloaded then loaded
 - **THEN** every stated pass criterion SHALL hold with exact fetch counts of one or zero and exact exception types
+- **AND** A failed browser preload does not raise while the following load raises `ResourceNotFoundError`.
 
 ### Requirement: InMemoryServerResourcePort embedded verification [TEST-RESPORT-007]
 
 - **Traces**: `REQ-RESPORT-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; embedded allow-listed text/bytes loads without disk I/O, missing/non-allow-listed/invalid-UTF-8 ResourceNotFoundError, fresh() clone recording isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: embedded text and bytes loads return the exact mapped values, missing keys, non-allow-listed paths, and invalid UTF-8 text raise `ResourceNotFoundError`, and two `fresh()` clones record only their own successful loads while sharing the embedded values.
+- **Pass-Criteria**: SHALL hold: embedded text and bytes loads return the exact mapped values, missing keys, non-allow-listed paths, and invalid UTF-8 text raise `ResourceNotFoundError`.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** two fresh clones load different entries from one embedded mapping and invalid entries are loaded through both methods
 - **THEN** every stated pass criterion SHALL hold with exact values, recording mappings, and exception types
+- **AND** Two `fresh()` clones record only their own successful loads while sharing the embedded values.
 
 ### Requirement: BrowserResourcePort payload and fetch verification [TEST-RESPORT-008]
 

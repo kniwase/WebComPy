@@ -11,12 +11,13 @@ Verification specification for `indexed-db-storage`: each requirement traces exa
 - **Traces**: `REQ-IDB-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; typed bytes (`bytes`/`bytearray`/`memoryview`), prefix `keys`/`clear`, absent/deleted `get`, synchronous `close() -> None`, quota overflow preservation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: typed puts read back byte-equal; `keys(prefix="ds:")` equals `["ds:a", "ds:b"]`; after prefix clear keys equal `["other:c"]`; absent/deleted `get` equals `None`; `close()` returns `None` synchronously; over-quota `put` raises `StorageQuotaError` without mutation.
+- **Pass-Criteria**: SHALL hold: typed puts read back byte-equal; `keys(prefix="ds:")` equals `["ds:a", "ds:b"]`; after prefix clear keys equal `["other:c"]`; absent/deleted `get` equals `None`; `close()` returns `None` synchronously.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** a fake port receives typed puts, prefix clear, delete, absent get, synchronous `close()`, and an over-quota put
 - **THEN** every stated byte value, key list, `None`, and `StorageQuotaError` SHALL hold with exact equality
+- **AND** Over-quota `put` raises `StorageQuotaError` without mutation.
 
 ### Requirement: IndexedDBState signals and codec validation verification [TEST-IDB-002]
 

@@ -87,18 +87,9 @@ The testing package SHALL depend on the core package, the server package, the AS
 ### Requirement: Each package has distinct public API boundaries [INV-PKGTOP-006]
 
 - **Boundary**: `contract`
-- **Scope**: `packages/*/src/*/__init__.py`, `packages/webcompy-data/src/webcompy_data/testing.py`, `packages/webcompy-data-server/src/webcompy_data_server/testing.py`
+- **Scope**: `packages/*/src/*/__init__.py`
 
-Each of the six workspace packages SHALL confine its public exports to its layer boundary.
-
-| Package | Public boundary |
-|---|---|
-| `webcompy` | Browser runtime and shared abstractions |
-| `webcompy-server` | Server ports and HTML generation |
-| `webcompy-cli` | ASGI factories, runners, SSG, config, inspect, lockfile |
-| `webcompy-testing` | Test renderer, fake ports, scope helpers, ASGI test helpers |
-| `webcompy-data` | Query/mutation contracts, caches, hooks, SQLite sync, data fakes |
-| `webcompy-data-server` | Connection config, secrets, connectors, server cache, plugin, fakes |
+Each of the six workspace packages SHALL confine public exports to its layer: `webcompy` (runtime, shared abstractions); `webcompy-server` (server ports, HTML); `webcompy-cli` (ASGI, SSG, config, inspect, lockfile); `webcompy-testing` (renderer, fakes, helpers); `webcompy-data` (contracts, cache, sync, fakes); `webcompy-data-server` (connections, secrets, connectors, cache, fakes).
 
 #### Scenario: [Contract] Core does not expose server-only symbols
 

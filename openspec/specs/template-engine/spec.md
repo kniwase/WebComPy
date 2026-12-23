@@ -283,12 +283,6 @@ Hole extraction SHALL track brace nesting and SHALL skip braces inside string li
 
 `value | filter(args)` SHALL apply a built-in filter (`upper`, `lower`, `title`, `capitalize`, `trim`, `length`, `join`, `default`, `replace`, `round`, `int`, `float`, `string`, `first`, `last`, `abs`), left operand first; chaining SHALL work. Unregistered names SHALL mean bitwise-or; registry names SHALL beat context variables. No registration API SHALL exist.
 
-| Right operand | Meaning |
-| --- | --- |
-| registered filter | filter application |
-| unregistered name | bitwise-or |
-| context name clash | registry wins |
-
 #### Scenario: [API] Simple, argument, and chained filters
 
 - **WHEN** `{{ name | upper }}`, `{{ items | join(', ') }}`, or `{{ name | trim | upper }}` is rendered
@@ -1244,12 +1238,6 @@ Plain Markdown segments rendered by the exact built-in parser SHALL use a bounde
 - **Boundary**: `contract`
 
 Purely static non-component subtrees SHALL skip eager inner `Element`/`TextElement` allocation at bind time while matching ordinary binding in tree, HTML, `textContent`, and lazy child access. Registered components SHALL disable collapsing. HTML5 boundaries (`listing`, `textarea`, `template`, `noscript`, `keygen`, `pre`, `table` bare rows) and `<svg>`/`<math>` (except `<foreignObject>`) SHALL keep browser semantics.
-
-| Kind | Outcome |
-| --- | --- |
-| static, single-text, empty | skips eager inner nodes; identical output |
-| component descendant | component invoked |
-| boundary tags (`table`, `pre`, `listing`, `textarea`, `template`, `noscript`, `keygen`), foreign | browser-consistent; `<foreignObject>` resumes collapsing |
 
 #### Scenario: [Contract] Nested static parity
 

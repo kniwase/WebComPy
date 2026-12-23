@@ -11,7 +11,7 @@ Verification specification for `app-styles`: each requirement traces exactly one
 - **Traces**: `REQ-APPSTYLE-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; static string, `Computed[str]`, multiple sequential ids `0..2`, `PrePaintStyle` registration + equal deduplication
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: string, `Computed[str]`, and `PrePaintStyle` registrations emit `<style data-webcompy-dynamic="0">` elements; three registrations emit ids `0`, `1`, `2` with independent contents; an equal `PrePaintStyle` re-registered adds no second element.
+- **Pass-Criteria**: SHALL hold exactly: string, `Computed[str]`, and `PrePaintStyle` registrations emit `<style data-webcompy-dynamic="0">` elements; three registrations emit ids `0`, `1`, `2` with independent contents; an equal `PrePaintStyle` re-registered adds no second element.
 
 #### Scenario: Traced requirement 001 holds
 
@@ -83,33 +83,36 @@ Verification specification for `app-styles`: each requirement traces exactly one
 - **Traces**: `REQ-APPSTYLE-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; valid `PrePaintStyle` immutability, invalid `storage` `ValueError`, missing `default` `ValueError`, `webcompy.app` exports
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `pre_paint_vars(key="k", storage="local_storage", default="a", variants={"a": {"--x": "1"}, "b": {"--x": "2"}})` returns an immutable `PrePaintStyle` with one `:root` rule per variant; invalid `storage` or unknown `default` raises `ValueError`; all three symbols import from `webcompy.app`.
+- **Pass-Criteria**: SHALL hold: `pre_paint_vars(key="k", storage="local_storage", default="a", variants={"a": {"--x": "1"}, "b": {"--x": "2"}})` returns an immutable `PrePaintStyle` with one `:root` rule per variant; invalid `storage` or unknown `default` raises `ValueError`.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** a pre-paint spec is declared with valid and invalid arguments and the three symbols are imported from `webcompy.app`
 - **THEN** every stated pass criterion SHALL hold with exact value and exception-type equality
+- **AND** All three symbols import from `webcompy.app`.
 
 ### Requirement: pre-paint manifest verification [TEST-APPSTYLE-008]
 
 - **Traces**: `REQ-APPSTYLE-008`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; `#wc-pre-paint` + sync script placement, known `localStorage` pre-paint swap, unknown stored-value ignore, cookie-backed SSR parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: HTML has the `#wc-pre-paint` JSON manifest followed by a synchronous `pre-paint.js` script element before stylesheet links; in a real browser the stored `localStorage` variant applies before first paint, an unknown value leaves it unchanged, `data-webcompy-ssr-variant` is retained, and cookie-matched server CSS matches.
+- **Pass-Criteria**: SHALL hold: HTML has the `#wc-pre-paint` JSON manifest followed by a synchronous `pre-paint.js` script element before stylesheet links.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** HTML is generated for registered pre-paint styles and loaded in a real browser with known, unknown, and cookie-matched stored variants
 - **THEN** every stated pass criterion SHALL hold with exact string and ordering equality
+- **AND** In a real browser the stored `localStorage` variant applies before first paint, an unknown value leaves it unchanged, `data-webcompy-ssr-variant` is retained, and cookie-matched server CSS matches.
 
 ### Requirement: use_pre_paint_style signal verification [TEST-APPSTYLE-009]
 
 - **Traces**: `REQ-APPSTYLE-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; valid signal lookup + write persistence, `TypeError`/`LookupError` guards, hydration mismatch deferral without duplicate storage write
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_pre_paint_style(spec)` returns the registered signal (`TypeError` for non-`PrePaintStyle`, `LookupError` if unregistered); setting a known variant persists it and updates the style element; hydrating static `"comfortable"` HTML while storage holds `"compact"` reads `"comfortable"` until hydration closes, then `"compact"` with no new storage write.
+- **Pass-Criteria**: SHALL hold: `use_pre_paint_style(spec)` returns the registered signal (`TypeError` for non-`PrePaintStyle`, `LookupError` if unregistered); setting a known variant persists it and updates the style element.
 
 #### Scenario: Traced requirement 009 holds
 
 - **WHEN** the signal is resolved, set to a known variant, and read during and after hydration with a mismatched stored variant
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** Hydrating static `"comfortable"` HTML while storage holds `"compact"` reads `"comfortable"` until hydration closes, then `"compact"` with no new storage write.

@@ -22,7 +22,7 @@ Framework code SHALL NOT use `asyncio.create_task`, `asyncio.ensure_future`, or 
 ### Requirement: Allowlisted direct creation in ports, aio runners, and singleflight caches [INV-ASCHED-002]
 
 - **Boundary**: `contract`
-- **Scope**: `ports/_browser/_async_scheduler.py`, `webcompy_server/ports/_async_scheduler.py`, `aio/_aio.py` (`_aio_run_browser`, `_aio_run_worker`, `_aio_run_server`, `_aio_run_task`), `webcompy_data/cache.py`, `webcompy_data_server/cache.py`, `webcompy_testing/_renderer.py`, `webcompy_testing/_worker.py` (peer tasks, `task_runner`)
+- **Scope**: `ports/_browser/_async_scheduler.py`, `webcompy_server/ports/_async_scheduler.py`, `aio/_aio.py`, `webcompy_data/cache.py`, `webcompy_data_server/cache.py`, `webcompy_testing/_renderer.py`, `webcompy_testing/_worker.py`
 
 Direct creation SHALL be permitted only where a port registers the task, an aio or test-double runner retains it or runs a no-context fallback, or a shielded singleflight entry shares it.
 

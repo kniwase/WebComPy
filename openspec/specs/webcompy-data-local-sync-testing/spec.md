@@ -35,12 +35,13 @@ Verification specification for `webcompy-data-local-sync`: each requirement trac
 - **Traces**: `REQ-DATASYNC-003`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; `TableSyncSpec`, `SyncEngine`, `SqliteWorkerConnection.bind_table_sync`, `use_table_sync`, replace swap, watermark upsert, tombstones, repeated primary key, failed-batch rollback, later streaming batch failure, tag invalidation after flush
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: sync batches apply atomically with stated conflict and rollback outcomes, `flush()` precedes tag invalidation, and earlier committed batches survive later failures.
+- **Pass-Criteria**: SHALL hold: sync batches apply atomically with stated conflict and rollback outcomes, `flush()` precedes tag invalidation.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** replace and upsert syncs run via `SqliteWorkerConnection.bind_table_sync` and `use_table_sync` through `c1` and `c2` with tombstones, repeated key, failing batch, and failing later streaming batch
 - **THEN** row sets, cursor sequence, invalidation counts, and raised errors SHALL equal the exact pass criteria
+- **AND** Earlier committed batches survive later failures.
 
 ### Requirement: Seed reset and failure dump verification [TEST-DATASYNC-004]
 

@@ -11,12 +11,13 @@ Verification specification for custom-element components: each requirement trace
 - **Traces**: `REQ-CE-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; explicit hyphenated name, PascalCase derived name, lowercased `observed_attributes`, hyphenless invalid name rejection, duplicate observed attribute rejection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: an explicit name is retained, a derived name from `MyCard` equals `my-card`, observed names are retained lowercased, a name without a hyphen raises `WebComPyComponentException`, and duplicate observed names raise `WebComPyComponentException`.
+- **Pass-Criteria**: SHALL hold: an explicit name is retained, a derived name from `MyCard` equals `my-card`, observed names are retained lowercased, a name without a hyphen raises `WebComPyComponentException`.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** components are defined with explicit names, a derived name, observed attributes, an invalid name, and duplicate observed attributes
 - **THEN** retained names and observed attributes SHALL equal the expected values and each invalid definition SHALL raise `WebComPyComponentException`
+- **AND** Duplicate observed names raise `WebComPyComponentException`.
 
 ### Requirement: Layout-transparent wrapper verification [TEST-CE-002]
 
@@ -47,12 +48,13 @@ Verification specification for custom-element components: each requirement trace
 - **Traces**: `REQ-CE-004`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; host-bridge SSR in-place adoption, lazy component first-node registration, server render without registry access, lifecycle codes `1`/`2`/`3`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the hosted definition is registered once before the existing server-rendered node is adopted in place, a lazy component is registered before its first node, server output contains the tag with no registry access, and lifecycle dispatch delivers codes `1`, `2`, and `3` to the bound component.
+- **Pass-Criteria**: SHALL hold: the hosted definition is registered once before the existing server-rendered node is adopted in place, a lazy component is registered before its first node, server output contains the tag with no registry access.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** server-rendered markup is hydrated through the host bridge and a lazy named component resolves
 - **THEN** node identity SHALL be preserved, registry definitions SHALL occur once per name, and dispatched lifecycle codes SHALL equal the expected sequence
+- **AND** Lifecycle dispatch delivers codes `1`, `2`, and `3` to the bound component.
 
 ### Requirement: Registry conflict verification [TEST-CE-005]
 
@@ -71,33 +73,36 @@ Verification specification for custom-element components: each requirement trace
 - **Traces**: `REQ-CE-006`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; connect/disconnect single firing, already-connected adoption single mount, intra-document move coalescing, context vs decorator hook parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: mount and unmount counts are `1` and `1` for connect then disconnect, an already-connected adopted node mounts exactly once, an intra-document move adds zero unmount and zero remount counts, and decorator-registered hooks produce the same counts as context-registered hooks.
+- **Pass-Criteria**: SHALL hold: mount and unmount counts are `1` and `1` for connect then disconnect, an already-connected adopted node mounts exactly once, an intra-document move adds zero unmount and zero remount counts.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** named components connect, disconnect, hydrate already connected, and move within one document
 - **THEN** mount and unmount invocation counts SHALL equal the expected integers at each step
+- **AND** Decorator-registered hooks produce the same counts as context-registered hooks.
 
 ### Requirement: Observed attribute props verification [TEST-CE-007]
 
 - **Traces**: `REQ-CE-007`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; initial attribute read, `setAttribute` update, attribute removal to `None`, string `"42"`/valueless `""` preservation, no prop-to-attribute reflection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: prop values equal `"dark"`, then `"light"` after `setAttribute`, then `None` after removal, `"42"` and `""` remain strings, dependent content equals the current prop at each step, wrapper identity is unchanged, and a prop change leaves the DOM attribute value unchanged.
+- **Pass-Criteria**: SHALL hold: prop values equal `"dark"`, then `"light"` after `setAttribute`, then `None` after removal, `"42"` and `""` remain strings, dependent content equals the current prop at each step, wrapper identity is unchanged.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** external JavaScript sets, changes, removes, and creates valueless observed attributes, then application code changes a prop
 - **THEN** prop values and dependent content SHALL equal the expected strings or `None` exactly
+- **AND** A prop change leaves the DOM attribute value unchanged.
 
 ### Requirement: Binding resource release verification [TEST-CE-008]
 
 - **Traces**: `REQ-CE-008`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; destroyed-binding attribute/connection callback silence, branch-patching node adoption releasing prior binding with node preserved
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: after binding destruction, further attribute changes and queued connection work add zero invocations to the destroyed component, and after adoption of the same node by a new component, the old component adds zero invocations while node identity is preserved.
+- **Pass-Criteria**: SHALL hold: after binding destruction, further attribute changes and queued connection work add zero invocations to the destroyed component.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** a binding is destroyed and later attribute changes occur, and a new component adopts the same node during branch patching
 - **THEN** destroyed-component invocation counts SHALL be unchanged and the adopted node SHALL be the identical node
+- **AND** After adoption of the same node by a new component, the old component adds zero invocations while node identity is preserved.

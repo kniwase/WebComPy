@@ -11,31 +11,33 @@ Verification specification for `webcompy-data-connectors`: each requirement trac
 - **Traces**: `REQ-DATACTR-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; fresh-interpreter `webcompy_data_server` import without `pyarrow`/drivers, blocked `pyarrow` `ImportError` message
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a fresh interpreter importing `webcompy_data_server` leaves `pyarrow`, `sqlite3`, `sqlalchemy`, `duckdb`, and `snowflake` absent from `sys.modules`; with `pyarrow` import blocked, an `ArrowTableBytes` query on a fake connection SHALL raise `ImportError` containing `webcompy-data-server[arrow]`.
+- **Pass-Criteria**: SHALL hold: a fresh interpreter importing `webcompy_data_server` leaves `pyarrow`, `sqlite3`, `sqlalchemy`, `duckdb`, and `snowflake` absent from `sys.modules`.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** `webcompy_data_server` is imported in a fresh interpreter and an Arrow query runs with `pyarrow` import blocked
 - **THEN** every stated pass criterion SHALL hold with exact equality
+- **AND** With `pyarrow` import blocked, an `ArrowTableBytes` query on a fake connection SHALL raise `ImportError` containing `webcompy-data-server[arrow]`.
 
 ### Requirement: DBAPIConnection PEP 249 off-loop verification [TEST-DATACTR-002]
 
 - **Traces**: `REQ-DATACTR-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `factory` vs `borrow`, neither/both `ConnectionConfigError`, off-loop concurrent steps, unmodified SQL/params, commit/rollback, `fetchmany(chunk_size)`, `close()`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: exact SQL/params at `cursor.execute`; commit/rollback `1`/`0` on success, `0`/`1` on failure; `chunk_size=2` over 4 rows yields `2` chunks; concurrent steps equal `5`; neither/both `factory`/`borrow` raises `ConnectionConfigError`; `close()` shuts down executor.
+- **Pass-Criteria**: SHALL hold: exact SQL/params at `cursor.execute`; commit/rollback `1`/`0` on success, `0`/`1` on failure; `chunk_size=2` over 4 rows yields `2` chunks; concurrent steps equal `5`.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** query, mutation, streaming, `factory`, and `borrow` cases run against fake PEP 249 connections
 - **THEN** every stated pass criterion SHALL hold with exact equality
+- **AND** Neither/both `factory`/`borrow` raises `ConnectionConfigError`; `close()` shuts down executor.
 
 ### Requirement: Duck-typed Arrow IPC verification [TEST-DATACTR-003]
 
 - **Traces**: `REQ-DATACTR-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; duck-typed `fetch_arrow_table`/`fetch_arrow_batches` cursor vs fallback row-fetch cursor
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: fake Arrow cursor unary `row_count` equals `3` and `score` equals `[10, 20, 30]`; streaming yields `2` frames concatenating to `[10, 20, 30]`; `fetchall`/`fetchmany` counts equal `0`/`0`; exact native SQL and parameters are recorded; fallback decodes fetched rows.
+- **Pass-Criteria**: SHALL hold exactly: fake Arrow cursor unary `row_count` equals `3` and `score` equals `[10, 20, 30]`; streaming yields `2` frames concatenating to `[10, 20, 30]`; `fetchall`/`fetchmany` counts equal `0`/`0`; exact native SQL and parameters are recorded; fallback decodes fetched rows.
 
 #### Scenario: Traced requirement 003 holds
 

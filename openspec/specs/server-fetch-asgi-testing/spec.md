@@ -59,12 +59,13 @@ Verification specification for `server-fetch-asgi`: each requirement traces exac
 - **Traces**: `REQ-SFETCH-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; non-embedded absolute path base_url prefix, embedded root-relative path unchanged, relative path base_url resolution, mount path prefix stripping with query preservation, root base_url passthrough
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `base_url="/myapp/"` and `embedded=False`, `/api/data` and `./api/data` SHALL dispatch to `/myapp/api/data`; with `embedded=True`, `/api/data` SHALL dispatch to `/api/data` while `./api/data` SHALL dispatch to `/myapp/api/data`; mount `/api` paths `/api/users` and `/api?foo=bar` SHALL dispatch without the prefix with query intact; with `base_url="/"` paths SHALL dispatch unchanged.
+- **Pass-Criteria**: SHALL hold: with `base_url="/myapp/"` and `embedded=False`, `/api/data` and `./api/data` SHALL dispatch to `/myapp/api/data`.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** the fetches above are made under `embedded=False` and `embedded=True` configurations and dispatched paths recorded
 - **THEN** each recorded path SHALL equal the stated path exactly
+- **AND** With `embedded=True`, `/api/data` SHALL dispatch to `/api/data` while `./api/data` SHALL dispatch to `/myapp/api/data`; mount `/api` paths `/api/users` and `/api?foo=bar` SHALL dispatch without the prefix with query intact; with `base_url="/"` paths SHALL dispatch unchanged.
 
 ### Requirement: CLI configuration verification [TEST-SFETCH-006]
 
@@ -107,21 +108,23 @@ Verification specification for `server-fetch-asgi`: each requirement traces exac
 - **Traces**: `REQ-SFETCH-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; prebuilt root_app host binding, post-creation configure_server_context root_app binding, default internal serving app binding
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `create_prebuilt_asgi_app(..., root_app=host)` and post-`create_asgi_app()` `configure_server_context(app, root_app=host)` SHALL dispatch self-site fetches to `host` with no reconfiguration error; without `root_app`, dispatch SHALL target the internal serving app.
+- **Pass-Criteria**: SHALL hold: `create_prebuilt_asgi_app(..., root_app=host)` and post-`create_asgi_app()` `configure_server_context(app, root_app=host)` SHALL dispatch self-site fetches to `host` with no reconfiguration error.
 
 #### Scenario: Traced requirement 009 holds
 
 - **WHEN** `create_prebuilt_asgi_app` and `configure_server_context` run with and without `root_app` and a self-site fetch is made
 - **THEN** the responding app SHALL be `host` in the embedded cases and the internal serving app in the default case, with no reconfiguration error
+- **AND** Without `root_app`, dispatch SHALL target the internal serving app.
 
 ### Requirement: SSR header forwarding verification [TEST-SFETCH-010]
 
 - **Traces**: `REQ-SFETCH-010`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; self-site SSR credential forwarding, external request credential exclusion, caller header case-insensitive precedence, concurrent context credential isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the ASGI handler SHALL receive the exact `Cookie` and `Authorization` values on self-site fetch; the stubbed external request SHALL receive neither; a caller-supplied same-name header SHALL win case-insensitively; a concurrent context SHALL receive neither.
+- **Pass-Criteria**: SHALL hold: the ASGI handler SHALL receive the exact `Cookie` and `Authorization` values on self-site fetch; the stubbed external request SHALL receive neither; a caller-supplied same-name header SHALL win case-insensitively.
 
 #### Scenario: Traced requirement 010 holds
 
 - **WHEN** two SSR contexts with distinct credentials perform self-site fetches plus one external fetch under the first context
 - **THEN** each handler SHALL receive only its own credentials, the external stub SHALL receive neither, and explicit caller headers SHALL win
+- **AND** A concurrent context SHALL receive neither.

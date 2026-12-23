@@ -35,12 +35,13 @@ Verification specification for project configuration: each requirement traces ex
 - **Traces**: `REQ-PROJCFG-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; single_file mutual-exclusion WebComPyException (standalone/local/PWA/non-hash router), routerless/hash validation, start/prebuild warning ignore
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `single_file=True` with `standalone=True`, local `wasm_serving` or `runtime_serving`, `pwa.enabled=True`, or a non-`hash` router raises `WebComPyException`; routerless and `hash` configurations validate; `webcompy start` and `webcompy prebuild` warn and continue without single-file output.
+- **Pass-Criteria**: SHALL hold: `single_file=True` with `standalone=True`, local `wasm_serving` or `runtime_serving`, `pwa.enabled=True`, or a non-`hash` router raises `WebComPyException`; routerless and `hash` configurations validate.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** `single_file=True` is combined with each incompatible option in turn and with a routerless app
 - **THEN** each incompatible combination SHALL raise `WebComPyException` and the routerless combination SHALL validate
+- **AND** `webcompy start` and `webcompy prebuild` warn and continue without single-file output.
 
 ### Requirement: Configuration discovery verification [TEST-PROJCFG-004]
 

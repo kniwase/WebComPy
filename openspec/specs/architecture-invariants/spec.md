@@ -93,7 +93,7 @@ Each application instance SHALL own its DI scope and render context. Application
 - **Boundary**: `contract`
 - **Scope**: `packages/webcompy-cli/src/webcompy_cli/_utils.py` (`discover_config`), `packages/webcompy-cli/src/webcompy_cli/_argparser.py` (`--config`)
 
-The CLI SHALL discover the application and server configuration from the conventional `webcompy_config` module or an explicit `--config` module path exposing a `config` `WebComPyBuildConfig` instance. Server and generation settings SHALL reside on that configuration object without separate server-file discovery or an app-import flag.
+The CLI SHALL discover application and server configuration from the conventional `webcompy_config` module or an explicit `--config` module path exposing a `config` `WebComPyBuildConfig`. Server and generation settings SHALL reside on that object without separate server-file discovery or an app-import flag.
 
 #### Scenario: [Contract] CLI discovers default configuration module
 

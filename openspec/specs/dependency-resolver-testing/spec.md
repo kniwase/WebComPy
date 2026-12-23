@@ -47,12 +47,13 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 - **Traces**: `REQ-DEPRES-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; lock depends recursive discovery kinds, local metadata fallback discovery, undiscoverable warning and zero errors
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `httpx` with lock `depends` on `httpcore` and `h2` discovers exactly those two transitive names with lock kinds; local-only `flask` depending on lock-absent locally installed `click` discovers `click` with `kind=LOCAL_PURE_PYTHON`; an undiscoverable transitive name produces exactly one warning containing that name and zero errors.
+- **Pass-Criteria**: SHALL hold: `httpx` with lock `depends` on `httpcore` and `h2` discovers exactly those two transitive names with lock kinds; local-only `flask` depending on lock-absent locally installed `click` discovers `click` with `kind=LOCAL_PURE_PYTHON`.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** classification runs over the lock-`depends`, local-fallback, and undiscoverable fixtures
 - **THEN** the discovered name sets, kinds, warning count `1`, and error count `0` SHALL match exactly
+- **AND** An undiscoverable transitive name produces exactly one warning containing that name and zero errors.
 
 ### Requirement: Locally bundled packages shall be verified at build time verification [TEST-DEPRES-005]
 
@@ -71,7 +72,7 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 - **Traces**: `REQ-DEPRES-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; missing CDN pure-Python zero errors one warning both flags, missing local pure-Python one error zero warnings both flags
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a missing `CDN_PURE_PYTHON` package yields zero errors and exactly one warning under both `serve_all_deps=True` and `serve_all_deps=False`, and a missing `LOCAL_PURE_PYTHON` package yields exactly one error and zero warnings under both values.
+- **Pass-Criteria**: SHALL hold exactly: a missing `CDN_PURE_PYTHON` package yields zero errors and exactly one warning under both `serve_all_deps=True` and `serve_all_deps=False`, and a missing `LOCAL_PURE_PYTHON` package yields exactly one error and zero warnings under both values.
 
 #### Scenario: Traced requirement 006 holds
 
@@ -107,12 +108,13 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 - **Traces**: `REQ-DEPRES-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; empty main worker-only classification isolation, worker CDN or local pure helper kinds, missing dependencies_from group exception
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with empty main dependencies and worker `chart` dependencies `["numpy", "custom_pure_helper"]`, the main classified list equals `[]`, worker `chart` kinds equal exactly `WASM` for `numpy` and `LOCAL_PURE_PYTHON` or `CDN_PURE_PYTHON` for `custom_pure_helper` per the fixture lock, and a missing `dependencies_from` group raises `WebComPyCliException`.
+- **Pass-Criteria**: SHALL hold: with empty main dependencies and worker `chart` dependencies `["numpy", "custom_pure_helper"]`, the main classified list equals `[]`, worker `chart` kinds equal exactly `WASM` for `numpy`.
 
 #### Scenario: Traced requirement 009 holds
 
 - **WHEN** classification runs over the empty-main chart fixture and the missing-group fixture against one shared in-memory lock
 - **THEN** the main list, per-worker kinds, and raised exception type SHALL match exactly
+- **AND** `LOCAL_PURE_PYTHON` or `CDN_PURE_PYTHON` for `custom_pure_helper` per the fixture lock, and a missing `dependencies_from` group raises `WebComPyCliException`.
 
 ### Requirement: External worker packages shall resolve dependencies from their own pyproject.toml verification [TEST-DEPRES-010]
 

@@ -35,12 +35,13 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-003`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; default version 3 section exposure, version 3 section round-trip, version 2 resources default empty, version 1 signals and resources default empty
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a default payload reports version `3` with all five sections accessible; a serialized version 3 payload contains the version and `signals`/`resources` keys; deserialized version 3 sections equal the serialized sections; version 2 yields empty `resources`; version 1 yields empty `signals` and `resources`.
+- **Pass-Criteria**: SHALL hold: a default payload reports version `3` with all five sections accessible; a serialized version 3 payload contains the version and `signals`/`resources` keys; deserialized version 3 sections equal the serialized sections.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** version 3, version 2, and version 1 payload JSON values are constructed, serialized, and deserialized in-process
 - **THEN** versions, section presence, and every section mapping SHALL match expectations exactly
+- **AND** Version 2 yields empty `resources`; version 1 yields empty `signals` and `resources`.
 
 ### Requirement: HTML-escaped serialization verification [TEST-HYDRATE-004]
 
@@ -71,36 +72,39 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; datetime type-tag round-trip, dataclass reconstruction, unencodable value drop with warning, plain JSON-native passthrough without tags
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a `datetime` round-trips through the `datetime` type tag to an equal value, a dataclass instance round-trips to an equal instance, an unencodable value (and `None` async_results/signals in `v0.0.20`) is dropped with a warning, and a non-`None` plain JSON-native value round-trips with no type tags added.
+- **Pass-Criteria**: SHALL hold: a `datetime` round-trips through the `datetime` type tag to an equal value, a dataclass instance round-trips to an equal instance, an unencodable value (and `None` async_results/signals in `v0.0.20`) is dropped with a warning.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** payloads holding a datetime, a dataclass instance, an unencodable value, and a plain JSON-native value are serialized and deserialized in-process
 - **THEN** decoded values SHALL equal the originals exactly, the unencodable entry SHALL be absent, and plain JSON SHALL carry no type tags
+- **AND** A non-`None` plain JSON-native value round-trips with no type tags added.
 
 ### Requirement: server fetch caching verification [TEST-HYDRATE-007]
 
 - **Traces**: `REQ-HYDRATE-007`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; self-site GET cache hit and miss, non-GET body hash keying, binary Accept header keying, external URL non-caching, clear_cache invalidation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the first self-site GET issues one network request and an identical second GET issues zero additional requests returning an equal response (keyed by resolved path, SHA-256 body hash for non-GET, and `Accept` header for binary responses); two identical external fetches issue two network requests; after `clear_cache()` the next self-site GET issues a new network request.
+- **Pass-Criteria**: SHALL hold: the first self-site GET issues one network request and an identical second GET issues zero additional requests returning an equal response (keyed by resolved path, SHA-256 body hash for non-GET, and `Accept` header for binary responses).
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** self-site and external fetches run against a counting fake transport, including a cache clear
 - **THEN** network request counts and returned responses SHALL match expectations exactly
+- **AND** Two identical external fetches issue two network requests; after `clear_cache()` the next self-site GET issues a new network request.
 
 ### Requirement: transfer fetch data exclusion verification [TEST-HYDRATE-008]
 
 - **Traces**: `REQ-HYDRATE-008`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; self-site textual entry inclusion, external and empty body exclusion, 204 and binary media type exclusion, JSON inclusion at binary-equal size
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: transfer data contains only self-site textual entries with status other than `204` and a non-empty body; external, empty, `204`, `application/vnd.webcompy.rpc-frame+bin`, and `application/vnd.webcompy.rpc-stream+bin` entries are absent, while an `application/json` entry of equal size is present.
+- **Pass-Criteria**: SHALL hold: transfer data contains only self-site textual entries with status other than `204` and a non-empty body.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** a server fetch cache holding self-site, external, empty, `204`, JSON, and binary entries is converted to transfer data in-process
 - **THEN** the transfer mapping SHALL equal the expected self-site textual entries exactly
+- **AND** External, empty, `204`, `application/vnd.webcompy.rpc-frame+bin`, and `application/vnd.webcompy.rpc-stream+bin` entries are absent, while an `application/json` entry of equal size is present.
 
 ### Requirement: async-result restoration verification [TEST-HYDRATE-009]
 
@@ -119,12 +123,13 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-010`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; open-window matching success restoration, missing payload entry fallback, closed-window fallback despite matching component name
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: in an open window with a matching `success` entry the result restores with zero async-function invocations; with no entry or a closed window the async function runs exactly once through the normal lifecycle, even when the payload names the same component.
+- **Pass-Criteria**: SHALL hold: in an open window with a matching `success` entry the result restores with zero async-function invocations.
 
 #### Scenario: Traced requirement 010 holds
 
 - **WHEN** `use_async_result` setups run in-process against fake payloads covering open-window match, no entry, and closed-window cases
 - **THEN** restored data and async-function invocation counts SHALL match expectations exactly in every case
+- **AND** With no entry or a closed window the async function runs exactly once through the normal lifecycle, even when the payload names the same component.
 
 ### Requirement: browser fetch cache seeding verification [TEST-HYDRATE-011]
 
@@ -155,24 +160,26 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-013`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; valid payload seeding and script removal, missing payload provides no sections, initial-window signal restoration, render-failure payload closure, hydration-disabled and JavaScript-callback closure
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with a valid data script, the fetch cache is seeded, all three DI sections equal the payload sections during setup, and the script element is removed; with no script, no section is provided; signal restoration occurs only in the initial window, including on render failure, hydration-disabled, and JavaScript-callback cases.
+- **Pass-Criteria**: SHALL hold: with a valid data script, the fetch cache is seeded, all three DI sections equal the payload sections during setup, and the script element is removed.
 
 #### Scenario: Traced requirement 013 holds
 
 - **WHEN** app startup runs against a fake DOM covering valid/missing scripts, failing render, hydration disabled, and a JavaScript-originated callback
 - **THEN** provided sections, script removal, and restoration outcomes SHALL match expectations exactly
+- **AND** With no script, no section is provided; signal restoration occurs only in the initial window, including on render failure, hydration-disabled, and JavaScript-callback cases.
 
 ### Requirement: transfer collection verification [TEST-HYDRATE-014]
 
 - **Traces**: `REQ-HYDRATE-014`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; four-section collection, signal-less component omission, duplicate instance distinct transfer ids, base64 resource and successful async selection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: all four sections equal expectations, with fetches equal to port transfer data, resources equal to base64 of recorded bytes, async entries only for successful transferable results, and signals by attribute name; a signal-less component is absent from `signals` and duplicate instances keep distinct ids and values.
+- **Pass-Criteria**: SHALL hold: all four sections equal expectations, with fetches equal to port transfer data, resources equal to base64 of recorded bytes, async entries only for successful transferable results, and signals by attribute name.
 
 #### Scenario: Traced requirement 014 holds
 
 - **WHEN** collection runs over a tree with fetches, resources, async results, signals, a signal-less component, and duplicate instances
 - **THEN** every section mapping SHALL equal the expected mapping exactly
+- **AND** A signal-less component is absent from `signals` and duplicate instances keep distinct ids and values.
 
 ### Requirement: compressed payload round-trip verification [TEST-HYDRATE-015]
 
@@ -203,7 +210,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-017`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; loaded resource base64 recording, failed load omission, repeated path single entry, cross-page resource isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a loaded resource appears in `resources` as base64 of its bytes, a failed load is absent, two loads of one path in one pass yield one entry, and page B resources contain `documents/b.md` without `documents/a.md` while page A contains only `documents/a.md`.
+- **Pass-Criteria**: SHALL hold exactly: a loaded resource appears in `resources` as base64 of its bytes, a failed load is absent, two loads of one path in one pass yield one entry, and page B resources contain `documents/b.md` without `documents/a.md` while page A contains only `documents/a.md`.
 
 #### Scenario: Traced requirement 017 holds
 
@@ -215,19 +222,20 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 - **Traces**: `REQ-HYDRATE-018`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; all-text mode full allowlisted embedding, order-independent page resources, binary resource exclusion, navigation zero endpoint requests, oversize text embedding
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `all-text` mode every generated page payload contains all allow-listed text resources regardless of generation order, a binary `assets/logo.png` entry is absent, a client-side navigation load issues zero resource-endpoint requests, and an oversize text resource is still embedded.
+- **Pass-Criteria**: SHALL hold: with `all-text` mode every generated page payload contains all allow-listed text resources regardless of generation order, a binary `assets/logo.png` entry is absent.
 
 #### Scenario: Traced requirement 018 holds
 
 - **WHEN** generation runs in-process in `all-text` mode over multiple routes and paths, followed by a simulated client-side navigation load
 - **THEN** every page `resources` mapping SHALL equal the expected allow-listed text set exactly and the endpoint request count SHALL be `0`
+- **AND** A client-side navigation load issues zero resource-endpoint requests, and an oversize text resource is still embedded.
 
 ### Requirement: compression over resources verification [TEST-HYDRATE-019]
 
 - **Traces**: `REQ-HYDRATE-019`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; threshold-triggered compression with resources, resources equality after decompression, absence of resource-specific envelope fields
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: when the unencoded payload exceeds `compression_threshold`, the serialized output decompresses to JSON whose `resources` section equals the original resources mapping, with no resource-specific envelope fields present.
+- **Pass-Criteria**: SHALL hold exactly: when the unencoded payload exceeds `compression_threshold`, the serialized output decompresses to JSON whose `resources` section equals the original resources mapping, with no resource-specific envelope fields present.
 
 #### Scenario: Traced requirement 019 holds
 

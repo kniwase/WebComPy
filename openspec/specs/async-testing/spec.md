@@ -23,7 +23,7 @@ Verification specification for async utilities and the HTTP client: each require
 - **Traces**: `REQ-ASYNC-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; HTTP verbs (JSON/body_data/form_data) via FETCH_PORT_KEY in browser and server, missing FETCH_PORT_KEY or server form_element WebComPyHttpClientException
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: verb methods for JSON, `body_data`, and `form_data` dispatch through `FETCH_PORT_KEY` in both browser and server contexts, while `form_element` on server or missing `FETCH_PORT_KEY` raises `WebComPyHttpClientException`.
+- **Pass-Criteria**: SHALL hold: verb methods for JSON, `body_data`, and `form_data` dispatch through `FETCH_PORT_KEY` in both browser and server contexts, while `form_element` on server or missing `FETCH_PORT_KEY` raises `WebComPyHttpClientException`.
 
 #### Scenario: Traced requirement 002 holds
 

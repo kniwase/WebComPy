@@ -35,24 +35,26 @@ Verification specification for `single-file-html-output`: each requirement trace
 - **Traces**: `REQ-SINGLEHTML-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; JSON `</script><!--`, executable JS `</script>`/`</SCRIPT>`/`</regex/`, CSS `</style>`/`</STYLE>`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: JSON payload `</script><!--` becomes `<\/script>\u003c!--`; JS `</script>` and `</SCRIPT>` become `<\/script>` and `<\/SCRIPT>` while `</regex/` is unchanged; CSS `</style>` and `</STYLE>` become `<\/style>` and `<\/STYLE>`; generated HTML contains no unescaped `</script>` or `</style>` terminator inside those inlined blocks.
+- **Pass-Criteria**: SHALL hold: JSON payload `</script><!--` becomes `<\/script>\u003c!--`; JS `</script>` and `</SCRIPT>` become `<\/script>` and `<\/SCRIPT>` while `</regex/` is unchanged; CSS `</style>` and `</STYLE>` become `<\/style>` and `<\/STYLE>`.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** controlled JS, CSS, and JSON payloads containing `</script>`, `</SCRIPT>`, `</regex/`, `</style>`, `</STYLE>`, and `<!--` are emitted in single-file HTML
 - **THEN** escaped substrings in the generated HTML SHALL equal the expected values exactly
+- **AND** Generated HTML contains no unescaped `</script>` or `</style>` terminator inside those inlined blocks.
 
 ### Requirement: Static and relative-resource warning verification [TEST-SINGLEHTML-004]
 
 - **Traces**: `REQ-SINGLEHTML-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `static/` files present, relative `resources`, virtual `static_routes`, `prebuild` ignore warning, clean project with no warnings
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `static/` or relative-`resources` builds succeed, stderr contains `single_file=True`, `static/`, and `resources`, and files equal `["index.html"]`; `static_routes` stderr contains `skips virtual static_routes`; `prebuild` warns and ignores `single_file`; absent inputs mean stderr lacks `does not inline files under`.
+- **Pass-Criteria**: SHALL hold: `static/` or relative-`resources` builds succeed, stderr contains `single_file=True`, `static/`, and `resources`, and files equal `["index.html"]`; `static_routes` stderr contains `skips virtual static_routes`.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** controlled projects with `static/` files, relative-URL `resources`, virtual `static_routes`, `prebuild`, and clean inputs are processed with `single_file=True`
 - **THEN** dist file lists and recorded stderr contents SHALL equal the expected values exactly
+- **AND** `prebuild` warns and ignores `single_file`; absent inputs mean stderr lacks `does not inline files under`.
 
 ### Requirement: Single-file option validation verification [TEST-SINGLEHTML-005]
 

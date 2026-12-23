@@ -11,12 +11,13 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 - **Traces**: `REQ-HEAD-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; generated head section ordering, scoped section placement, fake-port live-client non-duplication, matching-style text preservation + title sync
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: generated head order equals title, meta, hidden style, dynamic style, pre-paint items, links; the scoped section follows the framework stylesheet link and starts with the component-default style; a fake-port head contains the hidden style and component styles once; matching dynamic text is unchanged; a set title equals the document title.
+- **Pass-Criteria**: SHALL hold: generated head order equals title, meta, hidden style, dynamic style, pre-paint items, links; the scoped section follows the framework stylesheet link and starts with the component-default style.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** generated HTML and a fake-port live-client head are produced for the same head state
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** A fake-port head contains the hidden style and component styles once; matching dynamic text is unchanged; a set title equals the document title.
 
 ### Requirement: Head delegation verification [TEST-HEAD-002]
 
@@ -35,7 +36,7 @@ Verification specification for `head-vdom`: each requirement traces exactly one 
 - **Traces**: `REQ-HEAD-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; missing style single insertion, repeat-render zero duplicates, reactive style update vs removal, server default-style prefix
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a missing component style is added once and re-render adds zero duplicates; existing reactive style text equals the current rendered CSS after update; a removed reactive style is absent; server scoped output starts with the component-default style.
+- **Pass-Criteria**: SHALL hold exactly: a missing component style is added once and re-render adds zero duplicates; existing reactive style text equals the current rendered CSS after update; a removed reactive style is absent; server scoped output starts with the component-default style.
 
 #### Scenario: Traced requirement 003 holds
 

@@ -95,7 +95,7 @@ Verification specification for `router-hooks`: each requirement traces exactly o
 - **Traces**: `REQ-RHOOKS-008`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; string redirect guard chain re-run, history replacement without push, redirect loop exception after depth 10
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a string guard result re-runs the full guard chain for the redirect target, records a replaced history entry and no pushed entry for the original target, and a looping chain raises `WebComPyRouterException` to error handlers once its depth exceeds 10.
+- **Pass-Criteria**: SHALL hold exactly: a string guard result re-runs the full guard chain for the redirect target, records a replaced history entry and no pushed entry for the original target, and a looping chain raises `WebComPyRouterException` to error handlers once its depth exceeds 10.
 
 #### Scenario: Traced requirement 008 holds
 
@@ -131,31 +131,33 @@ Verification specification for `router-hooks`: each requirement traces exactly o
 - **Traces**: `REQ-RHOOKS-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; allowed push entry, redirect replace entry, cancelled and superseded no-write, programmatic-link parity, browser traversal exclusion
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the fake history port records one pushed entry for a normal allowed navigation to a changed path, one replaced entry for a redirect, no entries for a cancelled or superseded navigation, identical entries for programmatic and link-initiated navigation, and no guard calls or writes for browser history traversal.
+- **Pass-Criteria**: SHALL hold: the fake history port records one pushed entry for a normal allowed navigation to a changed path, one replaced entry for a redirect, no entries for a cancelled or superseded navigation, identical entries for programmatic.
 
 #### Scenario: Traced requirement 011 holds
 
 - **WHEN** allowed, redirected, cancelled, superseded, programmatic, and browser-traversal navigations run against a fake history port
 - **THEN** every stated pass criterion SHALL hold with exact list equality
+- **AND** Link-initiated navigation, and no guard calls or writes for browser history traversal.
 
 ### Requirement: verb-named hook registration verification [TEST-RHOOKS-012]
 
 - **Traces**: `REQ-RHOOKS-012`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; verb method callable identity, interleaved decorator and `append` FIFO order, verb cancel and redirect parity, verb after and error hook parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each verb method returns the identical callable (`is` equality) as decorator and direct call; interleaved verb registration and `append(...)` yields `[guard_a, guard_b, guard_c]` in FIFO order; verb cancelling, redirecting, after, and error hooks behave identically to list registration.
+- **Pass-Criteria**: SHALL hold: each verb method returns the identical callable (`is` equality) as decorator and direct call; interleaved verb registration and `append(...)` yields `[guard_a, guard_b, guard_c]` in FIFO order.
 
 #### Scenario: Traced requirement 012 holds
 
 - **WHEN** hooks are registered via decorators, direct verb calls, and list `append(...)`, then cancelling, redirecting, successful, and failing navigations run
 - **THEN** every stated pass criterion SHALL hold with exact identity and list equality
+- **AND** Verb cancelling, redirecting, after, and error hooks behave identically to list registration.
 
 ### Requirement: verb-registered clone inheritance verification [TEST-RHOOKS-013]
 
 - **Traces**: `REQ-RHOOKS-013`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; verb-registered clone inheritance, inherited-before-clone-added order, inherited error hook routing, clone verb append isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a clone inherits verb-registered before, after, and error hooks, executes inherited before clone-added hooks, routes a clone guard exception to the inherited error hook, and verb appends on the clone leave source lists unchanged.
+- **Pass-Criteria**: SHALL hold exactly: a clone inherits verb-registered before, after, and error hooks, executes inherited before clone-added hooks, routes a clone guard exception to the inherited error hook, and verb appends on the clone leave source lists unchanged.
 
 #### Scenario: Traced requirement 013 holds
 

@@ -47,24 +47,26 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; explicit --config module import, root webcompy_config discovery, missing-source error text and exit
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `--config path.to.my_config` imports that module and reads `config`; without `--config`, `webcompy_config` is imported from the working directory; with neither, the CLI exits non-zero with stdout/stderr containing `No python module named 'webcompy_config'. Provide --config flag or create webcompy_config.py.`.
+- **Pass-Criteria**: SHALL hold: `--config path.to.my_config` imports that module and reads `config`; without `--config`, `webcompy_config` is imported from the working directory; with neither, the CLI exits non-zero with stdout/stderr containing `No python module named 'webcompy_config'.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** config discovery runs via `--config`, via root `webcompy_config.py`, and with neither source
 - **THEN** the returned config identity SHALL match the selected module in the first two cases and the exact error text SHALL appear with a non-zero exit in the third
+- **AND** Provide --config flag or create webcompy_config.py.`.
 
 ### Requirement: The dev server and SSG shall support both bundled and split wheel mode verification [TEST-CLI-005]
 
 - **Traces**: `REQ-CLI-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; bundled single wheel vs split framework and app wheels, serve_all_deps True and False manifest rows, dev split cache header distinction, SSG wheel placement
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: bundled builds emit one wheel and split builds emit framework plus app wheels under `/_webcompy-app-package/` (or `dist/_webcompy-app-package/` for SSG); dev split headers are `max-age=86400, must-revalidate` for the framework wheel and `no-cache` for the app wheel; `#wc-manifest.pyodide.packages` matches the `serve_all_deps` row exactly.
+- **Pass-Criteria**: SHALL hold: bundled builds emit one wheel and split builds emit framework plus app wheels under `/_webcompy-app-package/` (or `dist/_webcompy-app-package/` for SSG).
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** dev serving and SSG run in bundled and split modes with `serve_all_deps` both `True` and `False`
 - **THEN** wheel file sets, manifest package lists, and dev cache headers SHALL equal the stated values exactly
+- **AND** Dev split headers are `max-age=86400, must-revalidate` for the framework wheel and `no-cache` for the app wheel; `#wc-manifest.pyodide.packages` matches the `serve_all_deps` row exactly.
 
 ### Requirement: Dependency classification behavior SHALL depend on serve_all_deps verification [TEST-CLI-006]
 
@@ -131,12 +133,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; --export pinned requirements output, --sync sync_group comparison report, --install uv argv selection, --install pip fallback argv, success exit code
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `--export` writes pinned `requirements.txt` content derived from the lock file; `--sync` reports the `sync_group` comparison against `pyproject.toml`; `--install` executes `uv pip install -r <path>` when `uv` resolves and the current Python `-m pip install -r <path>` otherwise, with exit code `0` on success.
+- **Pass-Criteria**: SHALL hold: `--export` writes pinned `requirements.txt` content derived from the lock file; `--sync` reports the `sync_group` comparison against `pyproject.toml`.
 
 #### Scenario: Traced requirement 011 holds
 
 - **WHEN** `webcompy lock --export`, `--sync`, and `--install` run against fixture lock and manifest files with a stubbed installer
 - **THEN** file contents, comparison output, executed install argv, and exit codes SHALL match the stated values exactly
+- **AND** `--install` executes `uv pip install -r <path>` when `uv` resolves and the current Python `-m pip install -r <path>` otherwise, with exit code `0` on success.
 
 ### Requirement: The dev server shall serve runtime assets locally verification [TEST-CLI-012]
 
@@ -179,24 +182,26 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-015`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; default resolved attribute and variable serialization, custom fade and interaction verbatim values, template-authored attribute preservation with injected mechanics
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: generated HTML carries `data-wc-mode`, `data-wc-interaction`, `data-wc-fade`, and `--wc-delay`/`--wc-fade` values equal to the resolved configuration; custom values `fade_out_ms=400` and `interaction="inert"` appear verbatim; template-authored attributes are preserved while missing mechanic attributes are injected.
+- **Pass-Criteria**: SHALL hold: generated HTML carries `data-wc-mode`, `data-wc-interaction`, `data-wc-fade`, and `--wc-delay`/`--wc-fade` values equal to the resolved configuration.
 
 #### Scenario: Traced requirement 015 holds
 
 - **WHEN** pages are generated with default loading, custom loading values, and a custom template lacking mechanic attributes
 - **THEN** parsed element attributes and style variables SHALL equal the stated values in each case
+- **AND** Custom values `fade_out_ms=400` and `interaction="inert"` appear verbatim; template-authored attributes are preserved while missing mechanic attributes are injected.
 
 ### Requirement: Custom loading templates shall be validated at generation time verification [TEST-CLI-016]
 
 - **Traces**: `REQ-CLI-016`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; valid template with hook output, hookless template warning success, missing contract id error, missing file path error
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a template with one `id="webcompy-loading"` element and at least one documented hook generates successfully and appears in output; a template with no hooks succeeds with a warning; a template without the ID or with a missing file path fails non-zero naming the contract or path.
+- **Pass-Criteria**: SHALL hold: a template with one `id="webcompy-loading"` element and at least one documented hook generates successfully and appears in output; a template with no hooks succeeds with a warning.
 
 #### Scenario: Traced requirement 016 holds
 
 - **WHEN** generation runs with the valid, hookless, ID-less, and missing-file templates in turn
 - **THEN** exit codes, warning presence, output markup, and error text SHALL match the four cases exactly
+- **AND** A template without the ID or with a missing file path fails non-zero naming the contract or path.
 
 ### Requirement: Temporary directories used for runtime asset downloads SHALL be cleaned up verification [TEST-CLI-017]
 
@@ -215,12 +220,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-018`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; runtime-local manifest index and lockfile URLs, runtime-local absence of legacy core assets, CDN runtime index URL reference
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: in runtime-local mode `#wc-manifest.pyodide.index_url` equals `{base_url}_webcompy-assets/{PYODIDE_VERSION}/pyodide/` and `lockfile_url` equals `{base_url}_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json` with no `core.js`/`core.css` tags; in CDN mode `index_url` references the Pyodide CDN URL for `PYODIDE_VERSION`.
+- **Pass-Criteria**: SHALL hold: in runtime-local mode `#wc-manifest.pyodide.index_url` equals `{base_url}_webcompy-assets/{PYODIDE_VERSION}/pyodide/` and `lockfile_url` equals `{base_url}_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide-lock.json` with no `core.js`/`core.css` tags.
 
 #### Scenario: Traced requirement 018 holds
 
 - **WHEN** HTML is generated in runtime-local and CDN runtime modes
 - **THEN** parsed manifest URLs SHALL equal the stated values exactly in each mode
+- **AND** In CDN mode `index_url` references the Pyodide CDN URL for `PYODIDE_VERSION`.
 
 ### Requirement: CLI --wheel-mode flag shall override WebComPyBuildConfig.wheel_mode verification [TEST-CLI-019]
 
@@ -251,12 +257,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-021`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; standalone exit and local runtime asset placement, standalone WASM wheel placement, CDN pure-Python bundling, local-only HTML asset references
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `generate --standalone` exits `0`, places runtime assets under `dist/_webcompy-assets/{PYODIDE_VERSION}/pyodide/` and WASM wheels under `dist/_webcompy-assets/packages/`, bundles CDN pure-Python packages into the app wheel, and generated HTML references only local asset URLs for those assets.
+- **Pass-Criteria**: SHALL hold: `generate --standalone` exits `0`, places runtime assets under `dist/_webcompy-assets/{PYODIDE_VERSION}/pyodide/` and WASM wheels under `dist/_webcompy-assets/packages/`, bundles CDN pure-Python packages into the app wheel.
 
 #### Scenario: Traced requirement 021 holds
 
 - **WHEN** `webcompy generate --standalone` runs against a fixture app with a stubbed CDN
 - **THEN** exit code SHALL be `0` and every listed output path and HTML reference SHALL match exactly
+- **AND** Generated HTML references only local asset URLs for those assets.
 
 ### Requirement: The CLI shall support switching between standalone and non-standalone modes across invocations verification [TEST-CLI-022]
 
@@ -275,12 +282,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-023`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; allow-listed 200 UTF-8 body, non-allow-listed 404 boundary, traversal 404 or 403 rejection, dev no-cache versus prod max-age headers
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: allow-listed GET returns `200` with UTF-8 body and `Content-Type: text/html`; non-allow-listed GET returns `404`; traversal GET returns `404` or `403` with no file body; dev responses carry `Cache-Control: no-cache, must-revalidate` and unversioned prod responses carry `public, max-age=3600`.
+- **Pass-Criteria**: SHALL hold: allow-listed GET returns `200` with UTF-8 body and `Content-Type: text/html`; non-allow-listed GET returns `404`; traversal GET returns `404` or `403` with no file body.
 
 #### Scenario: Traced requirement 023 holds
 
 - **WHEN** the in-process ASGI transport requests allow-listed, non-allow-listed, and traversal resource paths in dev and prod modes
 - **THEN** statuses, content types, bodies, and cache headers SHALL match the stated values exactly
+- **AND** Dev responses carry `Cache-Control: no-cache, must-revalidate` and unversioned prod responses carry `public, max-age=3600`.
 
 ### Requirement: Static site generation shall copy allow-listed resources to dist verification [TEST-CLI-024]
 
@@ -299,12 +307,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-025`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; mount callable single invocation, mounted route versus page SSR dispatch, unmatched mount 404, non-root base_url unprefixed mount, mount None route table invariance
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the mounts callable is invoked exactly once per app construction; `/api/users` reaches the mounted app and page routes still reach SSR; unmatched mounted paths return the mounted app's `404`; with non-root `base_url`, `/api/users` still reaches the mount unprefixed; `mounts=None` leaves the route table unchanged.
+- **Pass-Criteria**: SHALL hold: the mounts callable is invoked exactly once per app construction; `/api/users` reaches the mounted app and page routes still reach SSR; unmatched mounted paths return the mounted app's `404`.
 
 #### Scenario: Traced requirement 025 holds
 
 - **WHEN** in-process ASGI requests hit the mount, a page route, and an unmatched mounted path, with root and non-root `base_url` and with `mounts=None`
 - **THEN** handlers, statuses, call counts, and route tables SHALL match the stated values exactly
+- **AND** With non-root `base_url`, `/api/users` still reaches the mount unprefixed; `mounts=None` leaves the route table unchanged.
 
 ### Requirement: Mount path collisions shall fail fast at startup verification [TEST-CLI-026]
 
@@ -335,7 +344,7 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-028`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; prod wheel and local WASM immutable header, dev split framework and local WASM revalidate header, dev app no-cache header
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: prod wheel and local WASM responses return `200` with `Cache-Control: public, max-age=31536000, immutable`; dev responses return `max-age=86400, must-revalidate` for the split framework archive and local WASM wheels and `no-cache` for the app archive.
+- **Pass-Criteria**: SHALL hold exactly: prod wheel and local WASM responses return `200` with `Cache-Control: public, max-age=31536000, immutable`; dev responses return `max-age=86400, must-revalidate` for the split framework archive and local WASM wheels and `no-cache` for the app archive.
 
 #### Scenario: Traced requirement 028 holds
 
@@ -347,36 +356,39 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-029`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; prod UI and static asset query hashes, rewritten index.css import hashes, leaf stylesheet edit hash invalidation, SSG rewritten stylesheet output, dev unrewritten CSS no-cache
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: prod `?v=` equals SHA-256[:8] per file; `index.css` imports are rewritten hashed and its own hash covers the rewritten bytes (leaf edit changes both); SSG writes rewritten `dist/_webcompy-ui/index.css`; dev has no `?v=` and dev `index.css` is unrewritten with `no-cache, must-revalidate`.
+- **Pass-Criteria**: SHALL hold: prod `?v=` equals SHA-256[:8] per file; `index.css` imports are rewritten hashed and its own hash covers the rewritten bytes (leaf edit changes both); SSG writes rewritten `dist/_webcompy-ui/index.css`.
 
 #### Scenario: Traced requirement 029 holds
 
 - **WHEN** prod SSR, prod SSG, a leaf stylesheet edit, and dev serving are exercised with fixture stylesheets
 - **THEN** hash values, rewritten CSS bytes, file outputs, and cache headers SHALL match the stated values exactly
+- **AND** Dev has no `?v=` and dev `index.css` is unrewritten with `no-cache, must-revalidate`.
 
 ### Requirement: WebComPyBuildConfig shall support programmatic virtual static routes verification [TEST-CLI-030]
 
 - **Traces**: `REQ-CLI-030`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; invalid path class rejection in ASGI prebuilt prebuild and SSG, valid route MIME inference, text media type charset default
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: every invalid path class (empty, root, trailing slash, `..`, braces, `/_webcompy*`, `index.html`/`404.html`, duplicate, overlapping) raises `WebComPyException` naming the path at ASGI creation, prebuilt serving, prebuild, and static generation; a valid route defaults `media_type` by MIME inference with `charset=utf-8` for `text/*`.
+- **Pass-Criteria**: SHALL hold: every invalid path class (empty, root, trailing slash, `..`, braces, `/_webcompy*`, `index.html`/`404.html`, duplicate, overlapping) raises `WebComPyException` naming the path at ASGI creation, prebuilt serving, prebuild, and static generation.
 
 #### Scenario: Traced requirement 030 holds
 
 - **WHEN** each invalid path class and one valid route are configured in turn
 - **THEN** invalid cases SHALL raise naming the path and the valid case SHALL resolve the stated default media type
+- **AND** A valid route defaults `media_type` by MIME inference with `charset=utf-8` for `text/*`.
 
 ### Requirement: Virtual static routes shall be served via exact ASGI routes without redirects verification [TEST-CLI-031]
 
 - **Traces**: `REQ-CLI-031`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; prefixed and unprefixed exact 200 without redirect, dev per-request re-evaluation and no-cache, prod cached single handler invocation, Emscripten sync handler direct execution, prebuilt recorded header serving
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: routes return `200` (no `307`) prefixed and unprefixed; dev re-evaluates per request (`no-cache, must-revalidate`); prod caches after one handler call; Emscripten sync handlers run without `asyncio.to_thread`; prebuilt serves recorded headers from `public/`.
+- **Pass-Criteria**: SHALL hold: routes return `200` (no `307`) prefixed and unprefixed; dev re-evaluates per request (`no-cache, must-revalidate`); prod caches after one handler call.
 
 #### Scenario: Traced requirement 031 holds
 
 - **WHEN** in-process ASGI requests hit virtual routes in dev, prod, Emscripten-sync, non-root, and prebuilt configurations
 - **THEN** statuses, headers, bodies, and handler call counts SHALL match the stated values exactly
+- **AND** Emscripten sync handlers run without `asyncio.to_thread`; prebuilt serves recorded headers from `public/`.
 
 ### Requirement: Top-level CLI help shall surface documentation and LLM index URLs verification [TEST-CLI-032]
 
@@ -395,12 +407,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-033`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; prod aggregate digest meta emission, edit digest change, versioned immutable versus unversioned max-age responses, dev meta omission and revalidate header
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: prod `<meta name="webcompy-resource-version">` content equals the aggregate SHA-256[:8] digest and changes on edit; `?v=` GET returns `200` immutable, unversioned `public, max-age=3600`; dev omits the meta and dev resources return `no-cache, must-revalidate`.
+- **Pass-Criteria**: SHALL hold: prod `<meta name="webcompy-resource-version">` content equals the aggregate SHA-256[:8] digest and changes on edit; `?v=` GET returns `200` immutable, unversioned `public, max-age=3600`.
 
 #### Scenario: Traced requirement 033 holds
 
 - **WHEN** prod SSR/SSG generation, a resource edit, versioned and unversioned prod GETs, and dev serving are exercised
 - **THEN** digests, meta content, statuses, and cache headers SHALL match the stated values exactly
+- **AND** Dev omits the meta and dev resources return `no-cache, must-revalidate`.
 
 ### Requirement: The prebuild command shall materialize deployable prebuild artifacts verification [TEST-CLI-034]
 
@@ -419,12 +432,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-035`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; prebuilt manifest serving without resolution or writes, prebuilt dev flag incompatibility, prebuilt split flag incompatibility
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `start --prebuilt .webcompy-build` loads the manifest and serves from `public/` with a build-resolution call count of `0` and no disk writes; `--prebuilt` combined with `--dev` or `--wheel-mode split` exits non-zero naming the incompatible flag before the server starts.
+- **Pass-Criteria**: SHALL hold: `start --prebuilt .webcompy-build` loads the manifest and serves from `public/` with a build-resolution call count of `0` and no disk writes.
 
 #### Scenario: Traced requirement 035 holds
 
 - **WHEN** start runs with `--prebuilt` alone and with `--dev` and `--wheel-mode split` added
 - **THEN** serving source, resolution call count, exit codes, and error text SHALL match the stated values exactly
+- **AND** `--prebuilt` combined with `--dev` or `--wheel-mode split` exits non-zero naming the incompatible flag before the server starts.
 
 ### Requirement: Resource detection shall exclude virtual environment directories verification [TEST-CLI-036]
 
@@ -455,96 +469,104 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-038`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; bundled zip filename and files mapping, split framework and app zip mapping, split sys_path_prepend ordering, external dependency wheel and packages manifest
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: bundled zero-dependency builds emit `{app_name}-0+sha.{hash8}.zip` mapped to `"./"` with no `"packages"` key; split builds emit both hashed zips mapped to `"./_wc_fw"` and `"./_wc_app"` with `sys_path_prepend` `["./_wc_app", "./_wc_fw"]`; non-empty external packages emit `.whl` files with manifest `packages` entries.
+- **Pass-Criteria**: SHALL hold: bundled zero-dependency builds emit `{app_name}-0+sha.{hash8}.zip` mapped to `"./"` with no `"packages"` key.
 
 #### Scenario: Traced requirement 038 holds
 
 - **WHEN** builds run in bundled, split, and external-dependency configurations with empty and non-empty `pyodide_package_names`
 - **THEN** archive filenames, manifest `files`/`packages`/`sys_path_prepend` values SHALL match the stated values exactly
+- **AND** Split builds emit both hashed zips mapped to `"./_wc_fw"` and `"./_wc_app"` with `sys_path_prepend` `["./_wc_app", "./_wc_fw"]`; non-empty external packages emit `.whl` files with manifest `packages` entries.
 
 ### Requirement: Server and SSG SHALL serve and materialize generated worker scripts under /_webcompy-worker/ verification [TEST-CLI-039]
 
 - **Traces**: `REQ-CLI-039`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; prefixed and unprefixed worker GET 200 and content type, dev no-cache versus prod immutable headers, SSG worker materialization, empty worker map directory omission
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: prefixed and unprefixed worker GETs return `200` with `Content-Type: text/x-python; charset=utf-8`, `no-cache` in dev and `public, max-age=31536000, immutable` in prod; SSG writes `{dist}/_webcompy-worker/{filename}` when scripts exist and creates no such directory when the mapping is empty.
+- **Pass-Criteria**: SHALL hold: prefixed and unprefixed worker GETs return `200` with `Content-Type: text/x-python; charset=utf-8`, `no-cache` in dev and `public, max-age=31536000, immutable` in prod.
 
 #### Scenario: Traced requirement 039 holds
 
 - **WHEN** in-process ASGI worker GETs run in dev/prod with non-root `base_url` and SSG runs with present and empty worker mappings
 - **THEN** statuses, content types, cache headers, and directory existence SHALL match the stated values exactly
+- **AND** SSG writes `{dist}/_webcompy-worker/{filename}` when scripts exist and creates no such directory when the mapping is empty.
 
 ### Requirement: Generated HTML SHALL emit worker script metadata when generated workers exist verification [TEST-CLI-040]
 
 - **Traces**: `REQ-CLI-040`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; generated worker entry role and prefixed script_url, empty worker map executor-only entry, legacy worker meta absence
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `#wc-manifest.workers.entries["math"]` equals `{"role": "compute", "script_url": "/sub/_webcompy-worker/math-1234abcd.py"}` for a generated worker under `base_url="/sub/"`; with an empty worker map, `entries` contains only `{"__webcompy_executor__": {"role": "executor"}}` and no legacy worker meta element appears.
+- **Pass-Criteria**: SHALL hold: `#wc-manifest.workers.entries["math"]` equals `{"role": "compute", "script_url": "/sub/_webcompy-worker/math-1234abcd.py"}` for a generated worker under `base_url="/sub/"`.
 
 #### Scenario: Traced requirement 040 holds
 
 - **WHEN** HTML generation runs with a generated worker and with an empty worker script map
 - **THEN** parsed manifest entries SHALL equal the stated dicts exactly and legacy meta presence SHALL be `False`
+- **AND** With an empty worker map, `entries` contains only `{"__webcompy_executor__": {"role": "executor"}}` and no legacy worker meta element appears.
 
 ### Requirement: Worker dependencies shall remain isolated from main-thread startup archives and micropip verification [TEST-CLI-041]
 
 - **Traces**: `REQ-CLI-041`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; worker-only WASM main manifest omission, worker-only pure-Python dedicated archive registration, main archive and preload exclusion, main-duplicate package omission
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: worker-only external dependencies leave main `pyodide_package_names` empty and `#wc-manifest.pyodide` without `"packages"`; worker-only pure-Python dependencies produce a registered `worker_{slug}_deps-0+sha.{hash8}.zip` excluded from main extra wheels and preload links; packages already in main archives are omitted from the worker archive.
+- **Pass-Criteria**: SHALL hold: worker-only external dependencies leave main `pyodide_package_names` empty and `#wc-manifest.pyodide` without `"packages"`.
 
 #### Scenario: Traced requirement 041 holds
 
 - **WHEN** builds run with worker-only WASM, worker-only pure-Python, and main-duplicated pure-Python dependencies
 - **THEN** main manifest values, worker archive filenames, registration maps, and preload links SHALL match the stated values exactly
+- **AND** Worker-only pure-Python dependencies produce a registered `worker_{slug}_deps-0+sha.{hash8}.zip` excluded from main extra wheels and preload links; packages already in main archives are omitted from the worker archive.
 
 ### Requirement: Worker bootstrap scripts and metadata shall propagate resolved worker dependencies verification [TEST-CLI-042]
 
 - **Traces**: `REQ-CLI-042`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; bootstrap sys.path dependency prepend, worker manifest config packages files lockfile mapping, explicit-script config inclusion, local or standalone explicit packages warning
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: bootstrap inserts `"./_wc_worker_deps"` at `sys.path[0]` before `run_worker()`; manifest worker `config` equals resolved `packages`/`files`/`lockfile_url`, including explicit-`script` workers; explicit config packages under local/standalone emit the stated warning.
+- **Pass-Criteria**: SHALL hold: bootstrap inserts `"./_wc_worker_deps"` at `sys.path[0]` before `run_worker()`; manifest worker `config` equals resolved `packages`/`files`/`lockfile_url`, including explicit-`script` workers.
 
 #### Scenario: Traced requirement 042 holds
 
 - **WHEN** bootstrap generation and HTML generation run for archive-bearing, explicit-script, and locally-served worker configurations
 - **THEN** bootstrap source, manifest config dicts, and warning text SHALL match the stated values exactly
+- **AND** Explicit config packages under local/standalone emit the stated warning.
 
 ### Requirement: Local WASM and runtime serving shall cover main+worker assets across all base URLs verification [TEST-CLI-043]
 
 - **Traces**: `REQ-CLI-043`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; two-worker WASM single download deduplication, worker local package mapping and main omission, standalone worker CDN mirror, non-root prefixed and unprefixed GET
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: two `numpy` workers download one wheel to `_webcompy-assets/packages/`; worker `config.packages`/`lockfile_url` are local-mapped while main `#wc-manifest.pyodide` omits both; standalone mirrors worker CDN wheels; non-root GETs return `200` prefixed/unprefixed.
+- **Pass-Criteria**: SHALL hold: two `numpy` workers download one wheel to `_webcompy-assets/packages/`; worker `config.packages`/`lockfile_url` are local-mapped while main `#wc-manifest.pyodide` omits both; standalone mirrors worker CDN wheels.
 
 #### Scenario: Traced requirement 043 holds
 
 - **WHEN** local-WASM, standalone, and non-root builds run against fixture worker dependencies with a stubbed CDN
 - **THEN** download counts, manifest dicts, mirrored file sets, and GET statuses SHALL match the stated values exactly
+- **AND** Non-root GETs return `200` prefixed/unprefixed.
 
 ### Requirement: External worker packages shall be bundled into worker archives without polluting main bundles verification [TEST-CLI-044]
 
 - **Traces**: `REQ-CLI-044`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; zero-dependency external worker archive contents and registration, main archive and manifest exclusion, prebuild schema and manifest archive carry, emitted module and worker config archive carry
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a zero-dependency external worker emits `worker_calc_deps-0+sha.{hash8}.zip` containing `ext_calc/`, registered for that worker, while the main archive excludes `ext_calc/` and `#wc-manifest.pyodide` has no `"packages"`; prebuild keeps `schema_version` `2` and carries the archive in the manifest, emitted module, and manifest worker config.
+- **Pass-Criteria**: SHALL hold: a zero-dependency external worker emits `worker_calc_deps-0+sha.{hash8}.zip` containing `ext_calc/`, registered for that worker, while the main archive excludes `ext_calc/`.
 
 #### Scenario: Traced requirement 044 holds
 
 - **WHEN** builds run with an external zero-dependency worker in SSR, prebuild, and static generation modes
 - **THEN** archive contents, registration, main archive listings, and manifest schema values SHALL match the stated values exactly
+- **AND** `#wc-manifest.pyodide` has no `"packages"`; prebuild keeps `schema_version` `2` and carries the archive in the manifest, emitted module, and manifest worker config.
 
 ### Requirement: External worker entrypoints shall be statically validated via AST without importing the module verification [TEST-CLI-045]
 
 - **Traces**: `REQ-CLI-045`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; valid entrypoint zero-import pass, missing attribute syntax package mismatch unguarded call failures, pre-bootstrap failure boundary
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a valid entrypoint with browser-only top-level imports passes validation with a recorded import count of `0` for the target module; missing attribute, syntax error, package mismatch, and unguarded `run_worker()` each raise `WebComPyException` before any bootstrap emission.
+- **Pass-Criteria**: SHALL hold: a valid entrypoint with browser-only top-level imports passes validation with a recorded import count of `0` for the target module.
 
 #### Scenario: Traced requirement 045 holds
 
 - **WHEN** validation runs against the valid fixture and each invalid fixture in turn
 - **THEN** import counts, exception types, and emitted bootstrap file sets SHALL match the stated values exactly
+- **AND** Missing attribute, syntax error, package mismatch, and unguarded `run_worker()` each raise `WebComPyException` before any bootstrap emission.
 
 ### Requirement: Dev server file watching shall include external worker package directories verification [TEST-CLI-046]
 
@@ -563,36 +585,39 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-047`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; secret fixture rejection across four pipelines, named path and output byte absence, allowed root connections venv certificates and sqlite fixtures, pinpoint allowance permits listed fixture only
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each secret fixture raises `WebComPyCliException` naming its path in all four pipelines, with no secret bytes in outputs; root `connections.toml`, pruned venv certs, and `seed.db` pass; pinpointed fixture passes, `prod_key.pem` still raises.
+- **Pass-Criteria**: SHALL hold: each secret fixture raises `WebComPyCliException` naming its path in all four pipelines, with no secret bytes in outputs; root `connections.toml`, pruned venv certs, and `seed.db` pass.
 
 #### Scenario: Traced requirement 047 holds
 
 - **WHEN** pipelines run against the secret, allowed-fixture, and pinpointed-allowance fixture sets in turn
 - **THEN** exception types, named paths, output tree contents, and pass/fail outcomes SHALL match the stated values exactly
+- **AND** Pinpointed fixture passes, `prod_key.pem` still raises.
 
 ### Requirement: Generated HTML shall include Direct Pyodide bootstrapping verification [TEST-CLI-048]
 
 - **Traces**: `REQ-CLI-048`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; default manifest version module and runtime bundle, forbidden legacy script and core asset absence, custom selector div and manifest, profile true and false manifest values
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: manifest `"v": 2`, `app.module` `myapp.app`, module src `_webcompy-runtime/main.<hash>.js`, no `type="py"`/`type="mpy"`/`core.js`/`core.css`; custom selector yields matching div and manifest selector; `profile` is `true`/`false`-or-omitted per config with no inline block.
+- **Pass-Criteria**: SHALL hold: manifest `"v": 2`, `app.module` `myapp.app`, module src `_webcompy-runtime/main.<hash>.js`, no `type="py"`/`type="mpy"`/`core.js`/`core.css`; custom selector yields matching div and manifest selector.
 
 #### Scenario: Traced requirement 048 holds
 
 - **WHEN** HTML is generated for the default, custom-selector, profile-enabled, and profile-disabled configurations
 - **THEN** parsed manifest fields, element ids, script tags, and forbidden-string absence SHALL match the stated values exactly
+- **AND** `profile` is `true`/`false`-or-omitted per config with no inline block.
 
 ### Requirement: CLI flags shall override supported build config values verification [TEST-CLI-049]
 
 - **Traces**: `REQ-CLI-049`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; session field flag override without unflagged mutation, boolean negation pair flags, standalone flag on non-single-file runs, standalone and single-file mutual exclusion
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each flag in the decision table, when present on its listed command, sets the session field to the flag value and leaves unflagged fields at configured values; `--no-serve-all-deps` sets `serve_all_deps` `False`, `--standalone` sets `True` on non-single-file runs, `--single-file` sets `single_file` `True`, and `--standalone --single-file` raises `WebComPyException`.
+- **Pass-Criteria**: SHALL hold: each flag in the decision table, when present on its listed command, sets the session field to the flag value and leaves unflagged fields at configured values.
 
 #### Scenario: Traced requirement 049 holds
 
 - **WHEN** each subcommand is parsed with its table flags against opposite configured values
 - **THEN** session fields SHALL equal the flag values exactly and no other session field SHALL change
+- **AND** `--no-serve-all-deps` sets `serve_all_deps` `False`, `--standalone` sets `True` on non-single-file runs, `--single-file` sets `single_file` `True`, and `--standalone --single-file` raises `WebComPyException`.
 
 ### Requirement: Generated HTML shall include the main-thread loading controller script verification [TEST-CLI-050]
 
@@ -611,9 +636,10 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **Traces**: `REQ-CLI-051`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; entrypoint hash filename and run_worker call, split zip sys.path prepend order, explicit script no codegen, invalid entrypoint exception, zero-worker executor-only manifest
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: entrypoint yields deterministic `{slug}-{hash8}.py` calling `run_worker(...)` with zero worker-module imports; split prepends `["./_wc_app", "./_wc_fw", ...]` in bootstrap and manifest; explicit script emits none, invalid raises `WebComPyException`; zero workers emit no executor file, executor-only entries.
+- **Pass-Criteria**: SHALL hold: entrypoint yields deterministic `{slug}-{hash8}.py` calling `run_worker(...)` with zero worker-module imports; split prepends `["./_wc_app", "./_wc_fw", ...]` in bootstrap and manifest.
 
 #### Scenario: Traced requirement 051 holds
 
 - **WHEN** builds run for entrypoint, split-zip, explicit-script, invalid-entrypoint, and zero-worker fixture apps
 - **THEN** generated filenames and contents, import counts, exception types, and manifest entries SHALL match the stated values exactly
+- **AND** Explicit script emits none, invalid raises `WebComPyException`; zero workers emit no executor file, executor-only entries.

@@ -144,7 +144,7 @@ The root conftest SHALL hold only collection exclusion and safe state reset. Pri
 - **Boundary**: `contract`
 - **Scope**: `pyproject.toml` (`[tool.pytest.ini_options]`, `asyncio_mode` unset), `webcompy_testing` (`run_sync`, `TestRenderer`)
 
-Async Python tests SHALL use `pytest-asyncio` in strict mode: async test functions SHALL be `async def` carrying explicit `pytest.mark.asyncio` markers, and `asyncio_mode` SHALL NOT be enabled globally. Synchronous test helpers SHALL drive coroutines through a running-loop-aware helper rather than calling `asyncio.run()` inside an active loop.
+Async Python tests SHALL use `pytest-asyncio` strict mode: async tests SHALL be `async def` with explicit `pytest.mark.asyncio` markers, and `asyncio_mode` SHALL NOT be enabled globally. Synchronous test helpers SHALL drive coroutines through a running-loop-aware helper rather than calling `asyncio.run()` inside an active loop.
 
 #### Scenario: [Contract] Async and sync test execution coexist without event-loop conflict
 
@@ -154,9 +154,9 @@ Async Python tests SHALL use `pytest-asyncio` in strict mode: async test functio
 ### Requirement: Protected test layers enforce public-API isolation and spec tagging [INV-TESTPATH-011]
 
 - **Boundary**: `contract`
-- **Scope**: `tests/acceptance/`, `tests/invariants/`, `tests/conformance/`, `tests/conftest.py`, `runtime/tests/`, `pyproject.toml` (`markers = ["spec:..."]`, `[tool.pyright] include/exclude`)
+- **Scope**: `tests/acceptance/`, `tests/invariants/`, `tests/conformance/`, `tests/conftest.py`, `runtime/tests/`, `pyproject.toml`
 
-Protected Python (`tests/acceptance/`, `tests/invariants/`) and TypeScript (`runtime/tests/`) suites SHALL forbid skips, xfails, `.todo`, `.only`, `# type: ignore`, `@ts-ignore`, and `@ts-expect-error`. Acceptance tests SHALL use public APIs only, avoid `.assert_called*`, `unittest.mock`, `sleep(`, and `_`-prefixed literal `getattr`/`setattr` names, carry `@pytest.mark.spec`, and pass pyright; TypeScript tests SHALL carry registered `TEST-<DOMAIN>-<NNN>` tags.
+Protected test suites SHALL forbid skips, xfails, `.todo`, `.only`, `# type: ignore`, `@ts-ignore`, `@ts-expect-error`. Acceptance tests SHALL use public APIs, avoid `.assert_called*`, `unittest.mock`, `sleep(`, private literal `getattr`/`setattr`, carry `@pytest.mark.spec`, and pass pyright; runtime tests SHALL carry `TEST-*` tags.
 
 #### Scenario: [Contract] Protected test layers pass type checking and marker resolution
 
@@ -166,9 +166,9 @@ Protected Python (`tests/acceptance/`, `tests/invariants/`) and TypeScript (`run
 ### Requirement: Property, oracle, and scoped mutation suites verify core invariants [INV-TESTPATH-012]
 
 - **Boundary**: `contract`
-- **Scope**: `tests/acceptance/`, `pyproject.toml` (`[tool.mutmut]`, `hypothesis`, `mutmut`), `scripts/run-mutmut.sh`, `scripts/check_mutation_floors.py`, `scripts/mutation_floors.json`, `runtime/stryker.config.mjs`, `.github/workflows/mutation-nightly.yml`
+- **Scope**: `tests/acceptance/`, `pyproject.toml`, `scripts/run-mutmut.sh`, `scripts/mutation_floors.json`, `runtime/stryker.config.mjs`, `.github/workflows/mutation-nightly.yml`
 
-Invariant verification SHALL include Hypothesis property and oracle suites in the acceptance layer, tracing properties to registered `TEST-*` requirements. Scoped mutation testing SHALL configure `mutmut` (pure-Python core targets against acceptance tests via a `src/` symlink wrapper) and StrykerJS (TypeScript runtime targets against Vitest), run weekly and on manual dispatch with published module scores and failure below recorded Wave 12 floors without blocking pull requests.
+Property/oracle suites SHALL live in the acceptance layer. Mutation testing SHALL configure `mutmut` (core targets via `src/` symlink) and StrykerJS (runtime targets against Vitest), run weekly/manually, publish scores, and fail nightly regressions below floors without blocking pull requests.
 
 #### Scenario: [Contract] Scoped mutation configuration targets protected acceptance and runtime suites
 
@@ -178,9 +178,9 @@ Invariant verification SHALL include Hypothesis property and oracle suites in th
 ### Requirement: Protected-test anti-tampering, traceability, and diff-guard CI gates [INV-TESTPATH-013]
 
 - **Boundary**: `contract`
-- **Scope**: `scripts/check_protected_tests.py`, `tests/.trace-baseline.json`, `scripts/mutation_floors.json`, `.github/workflows/ci.yml` (`detect-scope`, `openspec`, `review`)
+- **Scope**: `scripts/check_protected_tests.py`, `tests/.trace-baseline.json`, `scripts/mutation_floors.json`, `.github/workflows/ci.yml`
 
-CI SHALL run `scripts/check_protected_tests.py` unconditionally, `--trace` unconditionally to fail orphan or untagged markers and uncovered `TEST-*` or `INV-*` IDs absent from the non-increasing baseline, and `--guard` on protected edits. The guard SHALL require each modified protected file's marker capability family to match a co-modified spec under `openspec/specs/<cap>/` or `openspec/changes/<id>/specs/<cap>/`, or the `approved-protected-test-edit` label; deleted or untagged files SHALL require the label. The guard SHALL compare `tests/.trace-baseline.json` and `scripts/mutation_floors.json` with the base revision and require the label when uncovered IDs are added or recorded floors are lowered or removed, regardless of co-modified specs.
+CI SHALL run `scripts/check_protected_tests.py` always, `--trace` against the non-increasing baseline, and `--guard` on protected or guarded-config edits. The guard SHALL require matching co-modified specs or the `approved-protected-test-edit` label, also for untagged/deleted files, added baseline IDs, and lowered/removed floors.
 
 #### Scenario: [Contract] Unapproved protected-layer edit fails the CI guard
 

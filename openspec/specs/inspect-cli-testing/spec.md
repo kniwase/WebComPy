@@ -23,48 +23,52 @@ Verification specification for `inspect-cli`, including the absorbed `pyexec` ca
 - **Traces**: `REQ-INSPECT-002`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; running server stopped JSON and PID removal, missing PID error JSON exit, custom timeout wait bound, stale PID stopped-false exit
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: success prints stopped-true JSON and removes the PID file; a missing PID file prints error-only JSON and exits `1`; `--timeout 30` sets the wait bound to `30` with no elapsed-time assertion; a stale PID file prints stopped-false JSON, is removed, and exits `1`.
+- **Pass-Criteria**: SHALL hold: success prints stopped-true JSON and removes the PID file; a missing PID file prints error-only JSON and exits `1`; `--timeout 30` sets the wait bound to `30` with no elapsed-time assertion.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** `stop` runs against a running server, a port with no PID file, a running server with `--timeout 30`, and a stale PID file
 - **THEN** outputs SHALL equal `{"stopped": true, "port": 8080}`, `{"error": "No server found on port 9999"}` with exit `1`, wait bound `30`, and `{"stopped": false, "port": 8080, "error": "No server found on port 8080"}` with exit `1` respectively
+- **AND** A stale PID file prints stopped-false JSON, is removed, and exits `1`.
 
 ### Requirement: Screenshot capture verification [TEST-INSPECT-003]
 
 - **Traces**: `REQ-INSPECT-003`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; full-page PNG output, selector-scoped PNG output, wait-for visibility capture gate, missing selector JSON error exit
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `--full-page --output page.png` creates a PNG file for the full page; `--selector "#my-widget" --output widget.png` creates a PNG containing only that element; `--wait-for "#webcompy-app"` captures only after that selector is visible; a missing selector prints a JSON error and exits `1`.
+- **Pass-Criteria**: SHALL hold: `--full-page --output page.png` creates a PNG file for the full page; `--selector "#my-widget" --output widget.png` creates a PNG containing only that element; `--wait-for "#webcompy-app"` captures only after that selector is visible.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** screenshots run with `--full-page`, with `--selector`, with `--wait-for`, and with a missing selector against a fixed page
 - **THEN** output files SHALL contain the exact expected PNG regions and the missing-selector case SHALL exit `1` with a JSON error
+- **AND** A missing selector prints a JSON error and exits `1`.
 
 ### Requirement: Console collection verification [TEST-INSPECT-004]
 
 - **Traces**: `REQ-INSPECT-004`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; level-filtered message order and field equality, wait-for initialization message inclusion, wait duration collection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `--level warning`, the `messages` array equals exactly the fixed page `error` and `warning` entries in emission order, each with equal `type`, `text`, and `location`; with `--wait-for`, initialization messages emitted before visibility are included and collection runs for the `--wait` duration value.
+- **Pass-Criteria**: SHALL hold: with `--level warning`, the `messages` array equals exactly the fixed page `error` and `warning` entries in emission order, each with equal `type`, `text`, and `location`.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** `console` runs with `--level warning` and separately with `--wait-for "#webcompy-app"` against a fixed page emitting known messages
 - **THEN** the `messages` array SHALL equal the exact expected entries stated above
+- **AND** With `--wait-for`, initialization messages emitted before visibility are included and collection runs for the `--wait` duration value.
 
 ### Requirement: DOM query verification [TEST-INSPECT-005]
 
 - **Traces**: `REQ-INSPECT-005`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; text query result equality, visibility query result equality, multi-element document order, count matched and zero-match boundaries, unknown property JSON error exit
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: text query for `h1` returns `{"results": ["Hello World"]}`; `visible` query returns `{"results": [true]}`; text query for `li` with three items returns the three exact strings in document order; `count` returns `[N]` for `N >= 1` matches and `[]` for `0` matches in `v0.0.20`; an unknown property on a matched element prints a JSON error and exits `1`.
+- **Pass-Criteria**: SHALL hold: text query for `h1` returns `{"results": ["Hello World"]}`; `visible` query returns `{"results": [true]}`; text query for `li` with three items returns the three exact strings in document order.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** `query` runs for text, visibility, multiple elements, matched/unmatched count, and an unknown property against a fixed page
 - **THEN** `results` values and the unknown-property exit code SHALL equal the exact values stated above
+- **AND** `count` returns `[N]` for `N >= 1` matches and `[]` for `0` matches in `v0.0.20`; an unknown property on a matched element prints a JSON error and exits `1`.
 
 ### Requirement: Click and wait verification [TEST-INSPECT-006]
 
@@ -95,12 +99,13 @@ Verification specification for `inspect-cli`, including the absorbed `pyexec` ca
 - **Traces**: `REQ-INSPECT-008`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; holding exact visible substring attribute expectations pass, failing exact expectation actual and exit, console no-error pass condition
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: holding exact, `visible`, substring, and attribute expectations pass in order with `failed` equal to `[]` and exit `0`; a failing exact expectation records the exact `actual` text and exits `1`; `console:no-error` passes exactly when zero `error` messages were collected.
+- **Pass-Criteria**: SHALL hold: holding exact, `visible`, substring, and attribute expectations pass in order with `failed` equal to `[]` and exit `0`; a failing exact expectation records the exact `actual` text and exits `1`.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** `verify` runs with holding exact, visible, substring, and attribute expectations, with a failing exact expectation, and with `console:no-error` against fixed pages
 - **THEN** `passed` SHALL list each holding expectation, the failing case SHALL produce `{"expect": "h1=Goodbye", "actual": "Hello World"}` with exit `1`, and exit `0` SHALL occur only when `failed` is empty
+- **AND** `console:no-error` passes exactly when zero `error` messages were collected.
 
 ### Requirement: Independent browser session verification [TEST-INSPECT-009]
 
@@ -131,21 +136,23 @@ Verification specification for `inspect-cli`, including the absorbed `pyexec` ca
 - **Traces**: `REQ-INSPECT-011`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; auto free port JSON source app, explicit port JSON, dev and runtime-serving flag forwarding, omitted config discovery, SSG source and directory serving
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: omitted `--port` prints a free port, subprocess `pid`, and `"source": "app"`; `--port 8080` prints port `8080`; `--dev` and `--runtime-serving local` are forwarded exactly; omitted `--config` discovers config by `webcompy start` rules; `--source=ssg --dist SITE_DIR` prints `"source": "ssg"` and serves that directory.
+- **Pass-Criteria**: SHALL hold: omitted `--port` prints a free port, subprocess `pid`, and `"source": "app"`; `--port 8080` prints port `8080`; `--dev` and `--runtime-serving local` are forwarded exactly.
 
 #### Scenario: Traced requirement 011 holds
 
 - **WHEN** `serve` runs with auto port, explicit port, `--dev`, `--runtime-serving local`, omitted config, and `--source=ssg --dist SITE_DIR`
 - **THEN** printed JSON SHALL include the exact port and `source` values stated above, forwarded arguments SHALL equal the supplied flags, and SSG content SHALL equal the `SITE_DIR` content
+- **AND** Omitted `--config` discovers config by `webcompy start` rules; `--source=ssg --dist SITE_DIR` prints `"source": "ssg"` and serves that directory.
 
 ### Requirement: Pyexec harness evaluation verification [TEST-INSPECT-012]
 
 - **Traces**: `REQ-INSPECT-012`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; single-shot stdout and result_repr equality, file mode six-key schema and exception traceback, REPL state persistence and timeout exit, wait-for pre-evaluation gate, production server zero-request isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: single-shot results equal the exact `stdout` and `result_repr` values in the scenario; `--file` returns the same six JSON keys; division by zero returns the exact `exc_type` with non-null `traceback`; REPL state persists across inputs; `--wait-for` waits before evaluation; `--repl-timeout` default `300` exits `124` on idle timeout and `130` on `SIGINT`; production-server request count equals `0`.
+- **Pass-Criteria**: SHALL hold: single-shot results equal the exact `stdout` and `result_repr` values in the scenario; `--file` returns the same six JSON keys.
 
 #### Scenario: Traced requirement 012 holds
 
 - **WHEN** `pyexec` runs `"print(2+2)"` and `"2+2"`, via `--file`, with `"1/0"`, with `--wait-for`, and in `--repl` (including `--repl-timeout`) while a production server is running
 - **THEN** `stdout`, `result_repr`, six-key schema, `exc_type`, timeout exit `124`, and production-server request count `0` SHALL hold with exact equality
+- **AND** Division by zero returns the exact `exc_type` with non-null `traceback`; REPL state persists across inputs; `--wait-for` waits before evaluation; `--repl-timeout` default `300` exits `124` on idle timeout and `130` on `SIGINT`; production-server request count equals `0`.

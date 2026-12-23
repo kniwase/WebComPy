@@ -71,7 +71,7 @@ Verification specification for `di-injection`: each requirement traces exactly o
 - **Traces**: `REQ-DI-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; signal reference identity, plain value local reassignment isolation, provider variable reassignment isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: an injected signal object is the identical provided object, an injected plain value equals the provided value after local reassignment of the first reference, and reassigning the provider variable leaves earlier injections holding the original object.
+- **Pass-Criteria**: SHALL hold exactly: an injected signal object is the identical provided object, an injected plain value equals the provided value after local reassignment of the first reference, and reassigning the provider variable leaves earlier injections holding the original object.
 
 #### Scenario: Traced requirement 006 holds
 
@@ -83,24 +83,26 @@ Verification specification for `di-injection`: each requirement traces exactly o
 - **Traces**: `REQ-DI-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; worker-lifetime/parent provider resolution, per-call AsyncExitStack cleanup on return/error/cancellation, concurrent per-call isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a handler resolves worker-lifetime and parent providers plus an active `contextlib.AsyncExitStack`, stack callbacks run before per-call disposal on return, error, and cancellation, and two concurrent calls resolve distinct per-call values that do not persist on `server.di_scope`.
+- **Pass-Criteria**: SHALL hold: a handler resolves worker-lifetime and parent providers plus an active `contextlib.AsyncExitStack`, stack callbacks run before per-call disposal on return, error, and cancellation.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** fake worker procedures run concurrently, return, raise, and are cancelled against one worker server
 - **THEN** every stated pass criterion SHALL hold with exact values, callback counts, and ordering
+- **AND** Two concurrent calls resolve distinct per-call values that do not persist on `server.di_scope`.
 
 ### Requirement: server per-call scope verification [TEST-DI-008]
 
 - **Traces**: `REQ-DI-008`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; shared server_scope service with concurrent per-call isolation, AsyncExitStack callback execution across return/error/cancellation, zero retained disposed children
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: two concurrent server calls resolve the shared `server_scope` service and distinct per-call values, both registered `AsyncExitStack` callbacks run, and `server_scope` retains zero disposed child scopes after completion, error, or cancellation.
+- **Pass-Criteria**: SHALL hold: two concurrent server calls resolve the shared `server_scope` service and distinct per-call values, both registered `AsyncExitStack` callbacks run.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** fake server procedures run concurrently against one `server_scope` through return, error, and cancellation paths
 - **THEN** every stated pass criterion SHALL hold with exact values, callback counts, and a retained-child count of zero
+- **AND** `server_scope` retains zero disposed child scopes after completion, error, or cancellation.
 
 ### Requirement: scope hierarchy and context manager verification [TEST-DI-009]
 
@@ -119,33 +121,36 @@ Verification specification for `di-injection`: each requirement traces exactly o
 - **Traces**: `REQ-DI-010`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; initial constructor providers, lazy single child scope on provide(), zero-provide parent fallback, re-provide replacement, single-call cached factory
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: construction registers initial providers, a component's two `provide()` calls resolve for its descendants and not from the parent scope, a component with no `provide()` resolves the parent value, re-providing replaces the earlier value, and a callable provider is invoked exactly once across two injections.
+- **Pass-Criteria**: SHALL hold: construction registers initial providers, a component's two `provide()` calls resolve for its descendants and not from the parent scope, a component with no `provide()` resolves the parent value, re-providing replaces the earlier value.
 
 #### Scenario: Traced requirement 010 holds
 
 - **WHEN** scopes are constructed with initial providers and component setups run with zero, one, repeated, and callable providers
 - **THEN** every stated pass criterion SHALL hold with exact values, provider visibility, and factory call count of one
+- **AND** A callable provider is invoked exactly once across two injections.
 
 ### Requirement: dispose lifecycle verification [TEST-DI-011]
 
 - **Traces**: `REQ-DI-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; idempotent double dispose, disposed-scope skip to parent/default, disposed provide/child RuntimeError, unclosed provided connection, zero retained children
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: disposing a scope twice succeeds, descendant resolution skips the disposed scope to its parent or default, `provide()` and child creation on the disposed scope raise `RuntimeError`, a provided connection object stays unclosed, and a parent retains zero disposed children after repeated create-and-dispose cycles.
+- **Pass-Criteria**: SHALL hold: disposing a scope twice succeeds, descendant resolution skips the disposed scope to its parent or default, `provide()` and child creation on the disposed scope raise `RuntimeError`, a provided connection object stays unclosed.
 
 #### Scenario: Traced requirement 011 holds
 
 - **WHEN** a scope tree is disposed twice, resolution and registration are attempted on the disposed scope, and a parent cycles child scopes repeatedly
 - **THEN** every stated pass criterion SHALL hold with exact exception types, resolution values, close-call count of zero, and retained-child count of zero
+- **AND** A parent retains zero disposed children after repeated create-and-dispose cycles.
 
 ### Requirement: scope isolation verification [TEST-DI-012]
 
 - **Traces**: `REQ-DI-012`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; app.di_scope active-context AttributeError boundary, partial/out-of-order context disposal isolation, per-context middleware registry isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `app.di_scope` raises `AttributeError` with no active render context and resolves root providers inside one, disposing one context ends resolution through its tree while a foreign live scope stays resolvable, and a middleware registered in one concurrent SSR context is absent from the other context's chain.
+- **Pass-Criteria**: SHALL hold: `app.di_scope` raises `AttributeError` with no active render context and resolves root providers inside one, disposing one context ends resolution through its tree while a foreign live scope stays resolvable.
 
 #### Scenario: Traced requirement 012 holds
 
 - **WHEN** `app.di_scope` is read inside and outside a context, one of two live contexts is disposed, and middleware is registered during one of two concurrent SSR renders
 - **THEN** every stated pass criterion SHALL hold with exact exception type, resolved values, and chain contents
+- **AND** A middleware registered in one concurrent SSR context is absent from the other context's chain.

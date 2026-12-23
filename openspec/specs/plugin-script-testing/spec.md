@@ -20,21 +20,23 @@ Verification specification for `plugin-script`: each requirement traces exactly 
 - **Traces**: `REQ-PLGSCR-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; unconditional head external script, unconditional body inline script, zero wrapper emission
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: generated HTML contains `<script type="text/javascript" src="https://example.com/lib.js"></script>` inside `<head>` for `in_head=True` and `<script type="text/javascript">console.log('hello')</script>` at the end of `<body>` for an inline descriptor, with no wrapper marker `(function(){` for either case.
+- **Pass-Criteria**: SHALL hold: generated HTML contains `<script type="text/javascript" src="https://example.com/lib.js"></script>` inside `<head>` for `in_head=True`.
 
 #### Scenario: Traced requirement 002 holds
 - **WHEN** HTML is generated from an unconditional head descriptor and an unconditional inline descriptor
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** `<script type="text/javascript">console.log('hello')</script>` at the end of `<body>` for an inline descriptor, with no wrapper marker `(function(){` for either case.
 
 ### Requirement: conditional wrapper verification [TEST-PLGSCR-003]
 - **Traces**: `REQ-PLGSCR-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; verbatim condition wrapper, src+script onload vs inline-only gate, head/pre-paint vs body target, multi-script independent wrappers
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: HTML contains the condition verbatim in a `(function(){` wrapper; `src` with `script` sets `onload`; inline-only has no `createElement` or `onload`; head and pre-paint wrappers use `document.head.appendChild`, the body case uses `document.body.appendChild`; two descriptors yield two wrappers.
+- **Pass-Criteria**: SHALL hold: HTML contains the condition verbatim in a `(function(){` wrapper; `src` with `script` sets `onload`; inline-only has no `createElement` or `onload`.
 
 #### Scenario: Traced requirement 003 holds
 - **WHEN** HTML is generated from conditional external, conditional inline-only, head, pre-paint, body, and paired descriptors
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** Head and pre-paint wrappers use `document.head.appendChild`, the body case uses `document.body.appendChild`; two descriptors yield two wrappers.
 
 ### Requirement: public import verification [TEST-PLGSCR-004]
 - **Traces**: `REQ-PLGSCR-004`

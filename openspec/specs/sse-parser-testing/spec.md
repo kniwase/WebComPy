@@ -11,12 +11,13 @@ Verification specification for `sse-parser`: each requirement traces exactly one
 - **Traces**: `REQ-SSEPARSE-001`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; split-chunk and CRLF framing, multiline data join, named event and id persistence, NUL id ignore and leading-space strip, comment no-data and trailing partial suppression
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: split-chunk, multiline, named, id-persistence, NUL-id ignore, leading-space strip, comment, no-data blank line, trailing-partial, and CRLF inputs yield `[("message", "hello", "")]`, `[("message", "a\nb", "")]`, `[("status", "ok", "7")]`, `last_event_id` `["7", "7"]`, one event with `data == "x"`, `[]`, and `[("message", "hi", "")]`.
+- **Pass-Criteria**: SHALL hold: split-chunk, multiline, named, id-persistence, NUL-id ignore, leading-space strip, comment, no-data blank line, trailing-partial.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** `"data: he"` + `"llo\n"` + `"\n"`, `"data: a\ndata: b\n\n"`, `"event: status\nid: 7\ndata: ok\n\n"`, `"id: 7\ndata: a\n\ndata: b\n\n"`, `": keepalive\ndata: x\n\n"`, `"data: partial"`, and `"data: hi\r\n\r\n"` (plus NUL-id and no-data blank lines) are fed to the parser
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** CRLF inputs yield `[("message", "hello", "")]`, `[("message", "a\nb", "")]`, `[("status", "ok", "7")]`, `last_event_id` `["7", "7"]`, one event with `data == "x"`, `[]`, and `[("message", "hi", "")]`.
 
 ### Requirement: SSE formatter verification [TEST-SSEPARSE-002]
 

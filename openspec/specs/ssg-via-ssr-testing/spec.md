@@ -35,12 +35,13 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 - **Traces**: `REQ-SSG-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; history-mode scoped await rendering, hash-mode cached response without credentials, hash-mode dynamic render on forwarded Cookie or Authorization
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a history-mode request renders through the awaiting handler inside a DI scope with the path set; a hash-mode request with cached HTML and no `Cookie`/`Authorization` headers returns the cached HTML without per-request rendering, while forwarded `Cookie`/`Authorization` headers trigger dynamic async rendering.
+- **Pass-Criteria**: SHALL hold: a history-mode request renders through the awaiting handler inside a DI scope with the path set.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** history-mode and hash-mode requests (with and without `Cookie`/`Authorization` headers) are dispatched through the ASGI app
 - **THEN** the history response HTML, cached hash HTML, and dynamic forwarded-header response SHALL equal the expected strings exactly
+- **AND** A hash-mode request with cached HTML and no `Cookie`/`Authorization` headers returns the cached HTML without per-request rendering, while forwarded `Cookie`/`Authorization` headers trigger dynamic async rendering.
 
 ### Requirement: per-route render-context disposal verification [TEST-SSG-004]
 
@@ -59,12 +60,13 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 - **Traces**: `REQ-SSG-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; live creation single artifact resolution, prebuilt zero resolution with manifest metadata, SSG reads serving artifacts without direct resolution, resolved artifact field completeness
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: live app creation resolves artifacts exactly once, prebuilt creation resolves zero times and loads manifest metadata, SSG reads artifacts from the serving object without resolving directly, and resolved artifacts carry every field named in `REQ-SSG-005`.
+- **Pass-Criteria**: SHALL hold: live app creation resolves artifacts exactly once, prebuilt creation resolves zero times and loads manifest metadata, SSG reads artifacts from the serving object without resolving directly.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** live, prebuilt, and SSG creation paths run against fixture configs with resolution-call recording
 - **THEN** resolution call counts SHALL be exactly one, zero, and zero respectively, and artifact field values SHALL equal the fixture-resolved values
+- **AND** Resolved artifacts carry every field named in `REQ-SSG-005`.
 
 ### Requirement: ASGI app mode parameter verification [TEST-SSG-006]
 
@@ -83,19 +85,20 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 - **Traces**: `REQ-SSG-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; synchronous creation exposed fields, hash pre-render cache population and error propagation, run_server prod and dev factory invocation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: creation returns synchronously without awaiting rendering, exposing ASGI app, HTML generator, hash cache, and artifacts; hash pre-rendering populates the cache and propagates raising errors before server start; `run_server()` calls `create_asgi_app()` in prod mode and passes `factory=True, reload=True` to `uvicorn.run()` in importable dev mode.
+- **Pass-Criteria**: SHALL hold: creation returns synchronously without awaiting rendering, exposing ASGI app, HTML generator, hash cache, and artifacts; hash pre-rendering populates the cache and propagates raising errors before server start.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** hash/history apps are created synchronously, hash pre-rendering runs (including a raising case), and `run_server` runs in prod and dev modes with a recording server runner
 - **THEN** exposed fields, cache contents, factory-mode dev invocation, and aborted server start SHALL match expectations exactly
+- **AND** `run_server()` calls `create_asgi_app()` in prod mode and passes `factory=True, reload=True` to `uvicorn.run()` in importable dev mode.
 
 ### Requirement: async static generation entry-point verification [TEST-SSG-008]
 
 - **Traces**: `REQ-SSG-008`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; CLI asyncio.run invocation, async await invocation, sync asyncio.run invocation, byte-identical distribution output across entry points
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the generation function is a coroutine function, the CLI path runs it through `asyncio.run()`, awaiting it in async code completes generation, and `asyncio.run()` from sync code completes generation with the same output files.
+- **Pass-Criteria**: SHALL hold exactly: the generation function is a coroutine function, the CLI path runs it through `asyncio.run()`, awaiting it in async code completes generation, and `asyncio.run()` from sync code completes generation with the same output files.
 
 #### Scenario: Traced requirement 008 holds
 
@@ -191,7 +194,7 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 - **Traces**: `REQ-SSG-016`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; single-file scoped CSS generation succeeds, scoped markup placement after inline index stylesheet, no external stylesheet link for scoped CSS
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: single-file generation of an app with scoped CSS completes without assertion error, and the scoped style markup occurs immediately after the inline index stylesheet element with no external stylesheet link for it.
+- **Pass-Criteria**: SHALL hold exactly: single-file generation of an app with scoped CSS completes without assertion error, and the scoped style markup occurs immediately after the inline index stylesheet element with no external stylesheet link for it.
 
 #### Scenario: Traced requirement 016 holds
 

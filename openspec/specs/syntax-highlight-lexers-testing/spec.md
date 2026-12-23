@@ -10,7 +10,7 @@ Verification specification for `syntax-highlight-lexers`: each requirement trace
 - **Traces**: `REQ-LEXER-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; built-in name alias extension lookup equality, repeated import single registration, builtin source label
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: names equal `["bash", "python", "toml"]` once each with `source` `"builtin"`; `get_lexer` identity is equal across name, alias, and extension for each built-in (`py`/`python3`/`.py`/`.pyw`, `sh`/`shell`/`zsh`/`.sh`/`.bash`/`.zsh`, `.toml`); re-registration changes no identity.
+- **Pass-Criteria**: SHALL hold: names equal `["bash", "python", "toml"]` once each with `source` `"builtin"`; `get_lexer` identity is equal across name, alias, and extension for each built-in (`py`/`python3`/`.py`/`.pyw`, `sh`/`shell`/`zsh`/`.sh`/`.bash`/`.zsh`, `.toml`); re-registration changes no identity.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** the registry is populated by importing `webcompy.ui.code_block` twice and every listed lookup name is resolved
@@ -30,17 +30,18 @@ Verification specification for `syntax-highlight-lexers`: each requirement trace
 - **Traces**: `REQ-LEXER-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; LexerInfo field set and frozen assignment, per-built-in alias and extension records, name-sorted listing order
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: fields are `name`, `aliases`, `file_extensions`, `source`; field assignment raises `FrozenInstanceError`; records equal bash `("sh", "shell", "zsh")`/`(".sh", ".bash", ".zsh")`, python `("py", "python3")`/`(".py", ".pyw")`, toml `()`/`(".toml",)`, all `"builtin"`, in name order.
+- **Pass-Criteria**: SHALL hold: fields are `name`, `aliases`, `file_extensions`, `source`; field assignment raises `FrozenInstanceError`.
 
 #### Scenario: Traced requirement 003 holds
 - **WHEN** `list_lexers()` records are compared field by field and one record field assignment is attempted
 - **THEN** every stated pass criterion SHALL hold with exact record equality
+- **AND** Records equal bash `("sh", "shell", "zsh")`/`(".sh", ".bash", ".zsh")`, python `("py", "python3")`/`(".py", ".pyw")`, toml `()`/`(".toml",)`, all `"builtin"`, in name order.
 
 ### Requirement: lexer registration override verification [TEST-LEXER-004]
 - **Traces**: `REQ-LEXER-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; duplicate registration ValueError, override replacement identity, explicit source label retention, non-lexer and positional source TypeError
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: duplicate without `override` raises `ValueError`; with `override=True`, `get_lexer("python")` is the replacement and `source` is `"custom"` or the explicit label verbatim; non-`Lexer` and positional-`source` calls raise `TypeError`.
+- **Pass-Criteria**: SHALL hold exactly: duplicate without `override` raises `ValueError`; with `override=True`, `get_lexer("python")` is the replacement and `source` is `"custom"` or the explicit label verbatim; non-`Lexer` and positional-`source` calls raise `TypeError`.
 
 #### Scenario: Traced requirement 004 holds
 - **WHEN** duplicate, override, explicit-source, non-lexer, and positional-source registrations are each attempted
@@ -80,17 +81,18 @@ Verification specification for `syntax-highlight-lexers`: each requirement trace
 - **Traces**: `REQ-LEXER-008`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; def class async-def name classification, builtin shadowing precedence, trailing newline token boundary, base-class identifier classification
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `FUNCTION` values are `["foo"]`, `["Counter", "__init__"]`, `["ChatMessage"]`, `["type"]` for the def, counter, chat, and shadowing samples, with zero `BUILTIN` `"type"`; no token follows the final newline in the event sample; `"Foo"` is `FUNCTION` and `"Bar"` is `IDENTIFIER` in the bases sample.
+- **Pass-Criteria**: SHALL hold: `FUNCTION` values are `["foo"]`, `["Counter", "__init__"]`, `["ChatMessage"]`, `["type"]` for the def, counter, chat, and shadowing samples, with zero `BUILTIN` `"type"`; no token follows the final newline in the event sample.
 
 #### Scenario: Traced requirement 008 holds
 - **WHEN** each python sample is tokenized and `FUNCTION` tokens are listed in order
 - **THEN** every stated pass criterion SHALL hold with exact token type and value equality
+- **AND** `"Foo"` is `FUNCTION` and `"Bar"` is `IDENTIFIER` in the bases sample.
 
 ### Requirement: python operator classification verification [TEST-LEXER-009]
 - **Traces**: `REQ-LEXER-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; punctuation classification set, operator classification set, sample round-trip equality
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: for the def sample, tokens 0 and 2 are `KEYWORD` `"def"` and `FUNCTION` `"foo"`, and `"("`, `")"`, `":"` are `PUNCTUATION`; for the index sample, `"="`, `"+"`, `"."` are `OPERATOR`, `"["`, `"]"`, `"("`, `")"`, `","` are `PUNCTUATION`, and joined values equal the input.
+- **Pass-Criteria**: SHALL hold exactly: for the def sample, tokens 0 and 2 are `KEYWORD` `"def"` and `FUNCTION` `"foo"`, and `"("`, `")"`, `":"` are `PUNCTUATION`; for the index sample, `"="`, `"+"`, `"."` are `OPERATOR`, `"["`, `"]"`, `"("`, `")"`, `","` are `PUNCTUATION`, and joined values equal the input.
 
 #### Scenario: Traced requirement 009 holds
 - **WHEN** both python samples are tokenized and each listed token type is compared exactly
@@ -110,11 +112,12 @@ Verification specification for `syntax-highlight-lexers`: each requirement trace
 - **Traces**: `REQ-LEXER-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; assignment and loop identifier contexts, match and case statement keyword contexts, literal pattern keyword contexts, builtin type and throwaway underscore classification
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: every `"match"` token is `IDENTIFIER` in the assignment, statement-end, and `for`-loop samples; `"match"` and each `"case"` are `KEYWORD` in the match-statement and literal-pattern samples; `"type"` is `BUILTIN` in the call sample and `"_"` is `IDENTIFIER` in the loop sample.
+- **Pass-Criteria**: SHALL hold: every `"match"` token is `IDENTIFIER` in the assignment, statement-end, and `for`-loop samples; `"match"` and each `"case"` are `KEYWORD` in the match-statement and literal-pattern samples.
 
 #### Scenario: Traced requirement 011 holds
 - **WHEN** each python soft-keyword sample is tokenized and the named tokens are compared exactly
 - **THEN** every stated pass criterion SHALL hold with exact token type equality
+- **AND** `"type"` is `BUILTIN` in the call sample and `"_"` is `IDENTIFIER` in the loop sample.
 
 ### Requirement: python decorator position verification [TEST-LEXER-012]
 - **Traces**: `REQ-LEXER-012`
@@ -130,7 +133,7 @@ Verification specification for `syntax-highlight-lexers`: each requirement trace
 - **Traces**: `REQ-LEXER-013`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; date token with separate trailing comment, full datetime single string token, literal boundary non-extension
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the date sample yields `Token(TokenType.STRING, "2024-01-01")` and a separate `Token(TokenType.COMMENT, "# release date")` with joined values equal to the input; the datetime sample yields exactly one `STRING` token with value `"2024-01-01T10:20:30Z"`.
+- **Pass-Criteria**: SHALL hold exactly: the date sample yields `Token(TokenType.STRING, "2024-01-01")` and a separate `Token(TokenType.COMMENT, "# release date")` with joined values equal to the input; the datetime sample yields exactly one `STRING` token with value `"2024-01-01T10:20:30Z"`.
 
 #### Scenario: Traced requirement 013 holds
 - **WHEN** both toml samples are tokenized and date and comment tokens are compared exactly

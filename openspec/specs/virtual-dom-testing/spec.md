@@ -23,7 +23,7 @@ Verification specification for `virtual-dom`: each requirement traces exactly on
 - **Traces**: `REQ-VDOM-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; `appendChild`/`insertBefore`/`replaceChild`/`removeChild`/`remove`, reparenting detach from prior parent, missing reference/target `ValueError`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: append, insert-before, replace, remove-child, and remove produce the stated `childNodes` order and `parentNode` links; reparenting detaches from the prior parent; a missing reference or target child raises `ValueError`.
+- **Pass-Criteria**: SHALL hold exactly: append, insert-before, replace, remove-child, and remove produce the stated `childNodes` order and `parentNode` links; reparenting detaches from the prior parent; a missing reference or target child raises `ValueError`.
 
 #### Scenario: Traced requirement 002 holds
 
@@ -47,36 +47,39 @@ Verification specification for `virtual-dom`: each requirement traces exactly on
 - **Traces**: `REQ-VDOM-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; default event flags/phase/targets, explicit `bubbles`/`cancelable`, `preventDefault` on cancelable vs non-cancelable, `stopPropagation`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: default `bubbles` and `cancelable` are `False`, `defaultPrevented` is `False`, `eventPhase` is `0`, and `target` and `currentTarget` are `None`; explicit flags are retained; `preventDefault()` sets `defaultPrevented` only when cancelable; `stopPropagation()` during dispatch stops ancestor traversal.
+- **Pass-Criteria**: SHALL hold: default `bubbles` and `cancelable` are `False`, `defaultPrevented` is `False`, `eventPhase` is `0`, and `target` and `currentTarget` are `None`; explicit flags are retained; `preventDefault()` sets `defaultPrevented` only when cancelable.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** events are constructed with default and explicit flags and `preventDefault()` and `stopPropagation()` are exercised
 - **THEN** every stated pass criterion SHALL hold with exact flag, phase, and target values
+- **AND** `stopPropagation()` during dispatch stops ancestor traversal.
 
 ### Requirement: event dispatch verification [TEST-VDOM-005]
 
 - **Traces**: `REQ-VDOM-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; non-bubbling target phase `2`, bubbling ancestor phase `3`, `stopPropagation` halt, `preventDefault` return boolean, post-dispatch reset
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: non-bubbling dispatch runs at-target handlers (`eventPhase == 2`, `target` and `currentTarget` set); bubbling runs ancestors in order (`eventPhase == 3`); `stopPropagation()` skips remaining ancestors; return is `not defaultPrevented`; after return `eventPhase == 0` and `currentTarget` is `None`.
+- **Pass-Criteria**: SHALL hold: non-bubbling dispatch runs at-target handlers (`eventPhase == 2`, `target` and `currentTarget` set); bubbling runs ancestors in order (`eventPhase == 3`); `stopPropagation()` skips remaining ancestors; return is `not defaultPrevented`.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** non-bubbling, bubbling, stopped, and prevented events are dispatched on a three-level tree
 - **THEN** every stated pass criterion SHALL hold with exact handler order, phases, and return values
+- **AND** After return `eventPhase == 0` and `currentTarget` is `None`.
 
 ### Requirement: HTML serialization verification [TEST-VDOM-006]
 
 - **Traces**: `REQ-VDOM-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; nested elements and attributes, void `<br>` tag, escaped text vs raw `script`/`style`, `None` boolean attribute, `innerHTML` override
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a nested tree serializes to `<div><h1>Hello</h1></div>`; attributes appear in the opening tag; `<br>` serializes as `<br>`; text under `div` is HTML-escaped; text under `script` or `style` is emitted unescaped; a `None` attribute value emits the bare name; set `innerHTML` replaces children in output.
+- **Pass-Criteria**: SHALL hold: a nested tree serializes to `<div><h1>Hello</h1></div>`; attributes appear in the opening tag; `<br>` serializes as `<br>`; text under `div` is HTML-escaped; text under `script` or `style` is emitted unescaped.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** trees covering nesting, attributes, void elements, escaping, raw-text elements, boolean attributes, and `innerHTML` are serialized
 - **THEN** every stated pass criterion SHALL hold with exact output strings
+- **AND** A `None` attribute value emits the bare name; set `innerHTML` replaces children in output.
 
 ### Requirement: plain handler storage verification [TEST-VDOM-007]
 
@@ -107,7 +110,7 @@ Verification specification for `virtual-dom`: each requirement traces exactly on
 - **Traces**: `REQ-VDOM-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; `create_comment` `#comment`/`nodeType == 8`/data, append/insert positioning, `removeChild`/`remove` removal
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `create_comment("webcompy-teleport-anchor")` returns `nodeName == "#comment"`, `nodeType == 8`, and `textContent == "webcompy-teleport-anchor"`; the node appears in `childNodes` after append and insert and is removed by `removeChild` and `remove`.
+- **Pass-Criteria**: SHALL hold exactly: `create_comment("webcompy-teleport-anchor")` returns `nodeName == "#comment"`, `nodeType == 8`, and `textContent == "webcompy-teleport-anchor"`; the node appears in `childNodes` after append and insert and is removed by `removeChild` and `remove`.
 
 #### Scenario: Traced requirement 009 holds
 
@@ -143,21 +146,23 @@ Verification specification for `virtual-dom`: each requirement traces exactly on
 - **Traces**: `REQ-VDOM-012`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; ID/descendant/child combinators, unsupported syntax `ValueError`, tag/class case sensitivity, unattached/`get_element_by_id` `None`, comment boundary skip
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: ID, descendant, and child selectors return the first depth-first match, tree unchanged; unsupported syntax raises `ValueError` even unattached; class is case-sensitive, type is ASCII case-insensitive; unattached returns `None`; comments never match or block siblings; `get_element_by_id` returns `None`.
+- **Pass-Criteria**: SHALL hold: ID, descendant, and child selectors return the first depth-first match, tree unchanged; unsupported syntax raises `ValueError` even unattached; class is case-sensitive, type is ASCII case-insensitive.
 
 #### Scenario: Traced requirement 012 holds
 
 - **WHEN** selectors for ID, descendant, child, unsupported, case, unattached, and comment cases run on attached and unattached documents
 - **THEN** every stated pass criterion SHALL hold with exact node identity, `None` results, and exception type
+- **AND** Unattached returns `None`; comments never match or block siblings; `get_element_by_id` returns `None`.
 
 ### Requirement: lazy static markup verification [TEST-VDOM-013]
 
 - **Traces**: `REQ-VDOM-013`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; lazy serialization with zero child nodes and `innerHTML == None`, first access one-time materialization preserving subclass, repeated access reuse
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: serialization emits root attributes and exact inner markup, `innerHTML` stays `None`, and zero child nodes are constructed; first child, text, query, or mutation access materializes same-class children once with attributes, text, decoded entities, and parent links; repeated access reuses identical children.
+- **Pass-Criteria**: SHALL hold: serialization emits root attributes and exact inner markup, `innerHTML` stays `None`, and zero child nodes are constructed.
 
 #### Scenario: Traced requirement 013 holds
 
 - **WHEN** a static-subtree node is serialized, accessed, and mutated on plain and subclass instances
 - **THEN** every stated pass criterion SHALL hold with exact output, construction counts, child identity, and node classes
+- **AND** First child, text, query, or mutation access materializes same-class children once with attributes, text, decoded entities, and parent links; repeated access reuses identical children.

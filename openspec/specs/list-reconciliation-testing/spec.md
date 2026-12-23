@@ -10,7 +10,7 @@ Verification specification for `list-reconciliation`: each requirement traces ex
 - **Traces**: `REQ-LIST-001`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `end-user`; keyed list append, keyed list middle removal, dict entry addition, dict entry deletion
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: after append, the first three nodes SHALL be identical (`is`) to pre-mutation nodes and the fourth SHALL be new; after middle removal, survivors SHALL be identical and the removed node absent from the parent; dict addition and deletion SHALL hold the same identity and absence results.
+- **Pass-Criteria**: SHALL hold exactly: after append, the first three nodes SHALL be identical (`is`) to pre-mutation nodes and the fourth SHALL be new; after middle removal, survivors SHALL be identical and the removed node absent from the parent; dict addition and deletion SHALL hold the same identity and absence results.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** a keyed list repeat and a dict repeat are each mutated by one addition and one removal
@@ -61,7 +61,7 @@ Verification specification for `list-reconciliation`: each requirement traces ex
 - **Traces**: `REQ-LIST-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; two-arg `(value, key)` dict template, one-arg `(value)` runtime `TypeError`, `key` argument with dict raising `ValueError`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: dict repeat with a two-argument `(value, key)` template SHALL pass `(value, key)` sequences; dict repeat with a one-argument `(value)` template SHALL raise `TypeError` at runtime; passing `key` with a dict sequence SHALL raise `ValueError` naming `key`.
+- **Pass-Criteria**: SHALL hold exactly: dict repeat with a two-argument `(value, key)` template SHALL pass `(value, key)` sequences; dict repeat with a one-argument `(value)` template SHALL raise `TypeError` at runtime; passing `key` with a dict sequence SHALL raise `ValueError` naming `key`.
 
 #### Scenario: Traced requirement 006 holds
 - **WHEN** dict repeats run with a value-key template, with a one-arg template, and with `key` supplied on a dict
@@ -81,8 +81,9 @@ Verification specification for `list-reconciliation`: each requirement traces ex
 - **Traces**: `REQ-LIST-008`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; `set`/`delete`/`pop` `DictMutation` fields, `clear` with `None` key/value, `on_after_updating` full-dict callback
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: set records `op` `set` with the exact key and value, delete records `op` `delete` with the removed value, `pop` records `op` `pop` with the returned value, and `clear` records `op` `clear` with key `None` and value `None`; an `on_after_updating` callback SHALL receive exactly the full dict value and SHALL NOT receive a `DictMutation`.
+- **Pass-Criteria**: SHALL hold: set records `op` `set` with the exact key and value, delete records `op` `delete` with the removed value, `pop` records `op` `pop` with the returned value, and `clear` records `op` `clear` with key `None` and value `None`.
 
 #### Scenario: Traced requirement 008 holds
 - **WHEN** set, delete, pop, and clear operations run on a `ReactiveDict` with a registered `on_after_updating` callback
 - **THEN** every recorded field SHALL equal its exact expected value and the callback argument SHALL equal the full dict value
+- **AND** An `on_after_updating` callback SHALL receive exactly the full dict value and SHALL NOT receive a `DictMutation`.

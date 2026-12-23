@@ -35,12 +35,13 @@ Verification specification for `transfer-codec`: each requirement traces exactly
 - **Traces**: `REQ-CODEC-003`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; temporal types round-trip, collection types preserve kind, enum and nested dataclass reconstruction, bytes base64 and scalar types round-trip, path and UUID round-trip
-- **Pass-Criteria**: `decode(encode(v))` SHALL equal `v` exactly for a tz-aware `datetime`, `date`, `time`, `set`, `frozenset`, enum member, nested dataclass (inner field reconstructed as its dataclass type, not a dict), `b"hello"`, `Decimal("3.14159")`, `tuple` (decoded type SHALL be `tuple`), `Path`, and `UUID`; the encoded `bytes` payload SHALL equal `"aGVsbG8="`.
+- **Pass-Criteria**: `decode(encode(v))` SHALL equal `v` exactly for a tz-aware `datetime`, `date`, `time`, `set`, `frozenset`, enum member, nested dataclass (inner field reconstructed as its dataclass type, not a dict), `b"hello"`.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** each built-in type value is encoded then decoded
 - **THEN** every stated pass criterion SHALL hold with exact value and type equality
+- **AND** `Decimal("3.14159")`, `tuple` (decoded type SHALL be `tuple`), `Path`, and `UUID`; the encoded `bytes` payload SHALL equal `"aGVsbG8="`.
 
 ### Requirement: custom handler registry verification [TEST-CODEC-004]
 
@@ -71,9 +72,10 @@ Verification specification for `transfer-codec`: each requirement traces exactly
 - **Traces**: `REQ-CODEC-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; plain JSON object unchanged without tags, JSON-native scalar and list passthrough, untagged async_results structure passthrough
-- **Pass-Criteria**: `encode({"key": "value", "count": 42})` SHALL equal the input dict with no type-tag keys added; every JSON-native scalar, `list`, and untagged `dict` SHALL pass through `encode` and `decode` with exact value equality; `decode` of an untagged `async_results` structure SHALL equal the input structure with no reconstruction.
+- **Pass-Criteria**: `encode({"key": "value", "count": 42})` SHALL equal the input dict with no type-tag keys added; every JSON-native scalar, `list`, and untagged `dict` SHALL pass through `encode` and `decode` with exact value equality.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** plain JSON-native values and an untagged payload structure are encoded and decoded
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** `decode` of an untagged `async_results` structure SHALL equal the input structure with no reconstruction.

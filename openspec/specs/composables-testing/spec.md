@@ -160,7 +160,7 @@ Verification specification for `composables`: each requirement traces exactly on
 - **Traces**: `REQ-COMPOSABLE-017`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; server execution and explicit/auto transfer, hydration factory-skip, outside-setup warning, non-callable `TypeError`, required-arg factory warning
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the server factory runs and transfers, hydration with a payload entry skips the factory, outside-setup calls warn and run, non-callable input raises `TypeError`, and required-argument factories warn at most.
+- **Pass-Criteria**: SHALL hold exactly: the server factory runs and transfers, hydration with a payload entry skips the factory, outside-setup calls warn and run, non-callable input raises `TypeError`, and required-argument factories warn at most.
 
 #### Scenario: Traced requirement 017 holds
 - **WHEN** `use_state` runs on the server path, the hydration path, outside setup, and with invalid factories
@@ -240,7 +240,7 @@ Verification specification for `composables`: each requirement traces exactly on
 - **Traces**: `REQ-COMPOSABLE-025`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; remote write without re-broadcast, removal/`clear` default reset, invalid JSON warning/reset, unregistered key ignore, server/scopeless no-listener
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a remote write updates the signal without write-back, removal and clear reset to the re-resolved default, corrupted payloads warn and reset, unregistered keys are ignored, and server or scopeless calls register no listener.
+- **Pass-Criteria**: SHALL hold exactly: a remote write updates the signal without write-back, removal and clear reset to the re-resolved default, corrupted payloads warn and reset, unregistered keys are ignored, and server or scopeless calls register no listener.
 
 #### Scenario: Traced requirement 025 holds
 - **WHEN** two real tabs share one origin and write, remove, clear, and corrupt keys, plus server and scopeless control cases

@@ -11,12 +11,13 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `@define_component("my-widget")` context surface, wrapper element rendering, standalone `@on_after_rendering` vs context method parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a `@define_component("my-widget")` setup receives a context exposing props, slots, lifecycle registration, and head helpers, and a use renders one `my-widget` wrapper containing the returned tree; a standalone `@on_after_rendering` fires equivalently to `context.on_after_rendering`.
+- **Pass-Criteria**: SHALL hold: a `@define_component("my-widget")` setup receives a context exposing props, slots, lifecycle registration, and head helpers, and a use renders one `my-widget` wrapper containing the returned tree.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** a `my-widget` component is defined, rendered, and registers an after-rendering hook via standalone decorator and via context in two instances
 - **THEN** every stated pass criterion SHALL hold with exact wrapper tag, tree contents, and hook call counts
+- **AND** A standalone `@on_after_rendering` fires equivalently to `context.on_after_rendering`.
 
 ### Requirement: props delivery verification [TEST-COMP-002]
 
@@ -47,7 +48,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; cid-scoped CSS selector generation, root `webcompy-cid-{cid}` attribute, MD5 name digest uniqueness across components
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `scoped_style = {".btn": {"color": "red"}}` generates `.btn[webcompy-cid-{cid}] { color: red; }`, the root carries `webcompy-cid-{cid}`, the cid equals the MD5 hex digest of the component name, and two differently named components carry different cids.
+- **Pass-Criteria**: SHALL hold exactly: `scoped_style = {".btn": {"color": "red"}}` generates `.btn[webcompy-cid-{cid}] { color: red; }`, the root carries `webcompy-cid-{cid}`, the cid equals the MD5 hex digest of the component name, and two differently named components carry different cids.
 
 #### Scenario: Traced requirement 004 holds
 
@@ -95,12 +96,13 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-008`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; live client initial head injection, SSR pre-existing style deduplication, deferred component style injection on next render
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: in a live client without SSR styles, the head gains exactly one `webcompy-scoped-styles` element containing `*[hidden]{display: none;}` and one `style[data-webcompy-cid]` per styled component; pre-existing SSR elements are not duplicated; a later-registered styled component is injected on the next render.
+- **Pass-Criteria**: SHALL hold: in a live client without SSR styles, the head gains exactly one `webcompy-scoped-styles` element containing `*[hidden]{display: none;}` and one `style[data-webcompy-cid]` per styled component; pre-existing SSR elements are not duplicated.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** an app renders in a real browser first without SSR styles, then hydrating SSR styles, then with a newly registered styled component
 - **THEN** every stated pass criterion SHALL hold with exact head element counts and identifiers
+- **AND** A later-registered styled component is injected on the next render.
 
 ### Requirement: scoped_styles mapping verification [TEST-COMP-009]
 
@@ -119,7 +121,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-010`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `on_before_rendering`/`on_after_rendering`/`on_before_destroy` context vs decorator parity, single destroy firing on repeated removal
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: context and standalone `on_before_rendering`, `on_after_rendering`, and `on_before_destroy` hooks each fire once at their respective points, and destroy hooks fire exactly once on removal with no refiring on a second removal attempt.
+- **Pass-Criteria**: SHALL hold exactly: context and standalone `on_before_rendering`, `on_after_rendering`, and `on_before_destroy` hooks each fire once at their respective points, and destroy hooks fire exactly once on removal with no refiring on a second removal attempt.
 
 #### Scenario: Traced requirement 010 holds
 
@@ -191,7 +193,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-016`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; old-component effect/DI/head disposal on root adoption, adopted DOM node preservation with attributes intact
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: when patching adopts the old root node into a new component, the old component's destroy cleanup runs once disposing its effect scope and child DI scope and clearing its head entries, and the adopted node remains in the document with its attributes intact.
+- **Pass-Criteria**: SHALL hold exactly: when patching adopts the old root node into a new component, the old component's destroy cleanup runs once disposing its effect scope and child DI scope and clearing its head entries, and the adopted node remains in the document with its attributes intact.
 
 #### Scenario: Traced requirement 016 holds
 
@@ -203,7 +205,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-017`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; failed async setup single cleanup and non-retry removal, successful async setup framework-before-user cleanup ordering
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: an async setup registering a `use_window_event` cleanup then raising runs that cleanup exactly once on destruction, the component is removed without re-running setup, and on success framework cleanup precedes the async-body user destroy hook.
+- **Pass-Criteria**: SHALL hold exactly: an async setup registering a `use_window_event` cleanup then raising runs that cleanup exactly once on destruction, the component is removed without re-running setup, and on success framework cleanup precedes the async-body user destroy hook.
 
 #### Scenario: Traced requirement 017 holds
 
@@ -215,19 +217,20 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-018`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; duplicate component name error, duplicate custom-element tag error, two-app disjoint registries, single-app deferred import registration
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: duplicate component name and duplicate custom-element name within one app each raise `WebComPyComponentException`, two apps hold disjoint registries, and an import-time component deferred without a scope registers only into the first activated app.
+- **Pass-Criteria**: SHALL hold: duplicate component name and duplicate custom-element name within one app each raise `WebComPyComponentException`, two apps hold disjoint registries.
 
 #### Scenario: Traced requirement 018 holds
 
 - **WHEN** duplicates are defined in one app, two apps hold different sets, and an import-time component is activated in a first then a second app
 - **THEN** every stated pass criterion SHALL hold with exact exception types, registry key sets, and first-app-only membership
+- **AND** An import-time component deferred without a scope registers only into the first activated app.
 
 ### Requirement: layer wrapping verification [TEST-COMP-019]
 
 - **Traces**: `REQ-COMP-019`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; SSR `@layer webcompy-scope` wrapping, browser runtime injection parity, `components` before `webcompy-scope` layer order
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: SSR and runtime-injected `style[data-webcompy-cid]` elements each contain the rules wrapped once in `@layer webcompy-scope { ... }` with identical CSS text, and the framework layer order declares `components` before `webcompy-scope`.
+- **Pass-Criteria**: SHALL hold exactly: SSR and runtime-injected `style[data-webcompy-cid]` elements each contain the rules wrapped once in `@layer webcompy-scope { ... }` with identical CSS text, and the framework layer order declares `components` before `webcompy-scope`.
 
 #### Scenario: Traced requirement 019 holds
 
@@ -239,7 +242,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-020`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; inside-setup `use_reactive_scoped_style` registration and head emission, outside-setup `WebComPyException` naming `reactive_scoped_style`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `context.use_reactive_scoped_style(reactive_scoped_style(...))` inside setup registers the style for head emission on the next render, and calling it outside setup raises `WebComPyException` mentioning `reactive_scoped_style`.
+- **Pass-Criteria**: SHALL hold exactly: `context.use_reactive_scoped_style(reactive_scoped_style(...))` inside setup registers the style for head emission on the next render, and calling it outside setup raises `WebComPyException` mentioning `reactive_scoped_style`.
 
 #### Scenario: Traced requirement 020 holds
 
@@ -263,12 +266,13 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-022`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; payload-present factory-skip restoration, payload-absent factory execution and registration, direct signal transfer exclusion
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with a transferred payload value the composable factory call count is zero and the restored value is readable before first render, without a payload value the factory runs once and registers for transfer, and a directly created signal is absent from transfer and restoration.
+- **Pass-Criteria**: SHALL hold: with a transferred payload value the composable factory call count is zero and the restored value is readable before first render, without a payload value the factory runs once and registers for transfer.
 
 #### Scenario: Traced requirement 022 holds
 
 - **WHEN** components hydrate with and without payload values and a third creates a direct signal
 - **THEN** every stated pass criterion SHALL hold with exact factory call counts, restored values, and transfer membership
+- **AND** A directly created signal is absent from transfer and restoration.
 
 ### Requirement: depth-aware selector scoping verification [TEST-COMP-023]
 
@@ -323,7 +327,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-027`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; descendant exception capture, `False` return stopping boundary engagement, outside-setup `LookupError`, post-destroy non-invocation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a setup-registered `on_error_captured` hook receives the descendant exception, returning `False` prevents boundary engagement, registration outside setup raises `LookupError`, and after destroy the hook is invoked zero further times.
+- **Pass-Criteria**: SHALL hold exactly: a setup-registered `on_error_captured` hook receives the descendant exception, returning `False` prevents boundary engagement, registration outside setup raises `LookupError`, and after destroy the hook is invoked zero further times.
 
 #### Scenario: Traced requirement 027 holds
 
@@ -335,24 +339,26 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-028`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; derived multi-word/acronym names, hyphenless/reserved rejection, decoupled explicit positional/keyword tags, invalid explicit tag rejection, bare/re-decoration errors
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `UserCard` derives `user-card`, `HTTPRequest` derives `http-request`, `App` and `FontFace` raise `WebComPyComponentException`, explicit `user-card` succeeds decoupled from `Card` by position and keyword, invalid explicit tags raise and do not register, bare use fails toward the called factory, and re-decoration raises.
+- **Pass-Criteria**: SHALL hold: `UserCard` derives `user-card`, `HTTPRequest` derives `http-request`, `App` and `FontFace` raise `WebComPyComponentException`, explicit `user-card` succeeds decoupled from `Card` by position.
 
 #### Scenario: Traced requirement 028 holds
 
 - **WHEN** definitions are attempted for derived, acronym, hyphenless, reserved, explicit, keyword, invalid, bare, and repeated decoration cases
 - **THEN** every stated pass criterion SHALL hold with exact retained tag names and exact exception types per case
+- **AND** Keyword, invalid explicit tags raise and do not register, bare use fails toward the called factory, and re-decoration raises.
 
 ### Requirement: display keyword verification [TEST-COMP-029]
 
 - **Traces**: `REQ-COMP-029`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; valid `display="block"` first-rule SSR/runtime parity, invalid `display` error listing valid values, author `:host` override
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `display="block"` emits `user-card[webcompy-cid-{cid}] { display: block; }` as the first scoped rule identically in SSR and runtime output, `display="bolck"` raises `WebComPyComponentException` listing all valid values, and an author `:host` flex rule emitted later computes to `display: flex`.
+- **Pass-Criteria**: SHALL hold: `display="block"` emits `user-card[webcompy-cid-{cid}] { display: block.
 
 #### Scenario: Traced requirement 029 holds
 
 - **WHEN** components are defined with a valid display, an invalid display, and a valid display plus author `:host` style
 - **THEN** every stated pass criterion SHALL hold with exact CSS text, exception content, and computed display value
+- **AND** }` as the first scoped rule identically in SSR and runtime output, `display="bolck"` raises `WebComPyComponentException` listing all valid values, and an author `:host` flex rule emitted later computes to `display: flex`.
 
 ### Requirement: multiple roots verification [TEST-COMP-030]
 
@@ -371,7 +377,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-031`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `api`; sync/async `context.on_mounted`/`on_unmounted` single firing on connect/disconnect, existing lifecycle hook trigger/order preservation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: in a real browser, `context.on_mounted` and `context.on_unmounted` callbacks fire once each at custom-element connection and disconnection, sync and async forms both fire, and existing lifecycle hooks retain their triggers and ordering.
+- **Pass-Criteria**: SHALL hold exactly: in a real browser, `context.on_mounted` and `context.on_unmounted` callbacks fire once each at custom-element connection and disconnection, sync and async forms both fire, and existing lifecycle hooks retain their triggers and ordering.
 
 #### Scenario: Traced requirement 031 holds
 
@@ -395,7 +401,7 @@ Verification specification for `components`: each requirement traces exactly one
 - **Traces**: `REQ-COMP-033`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `:host` wrapper selector, `:host(.compact)` compound selector, static vs reactive scoped-style path parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `{":host": {"display": "block"}}` generates a cid-scoped rule targeting the wrapper tag, and `{":host(.compact)": {"padding": "0"}}` generates a cid-scoped rule targeting the named element with the `.compact` class, identically via static and reactive paths.
+- **Pass-Criteria**: SHALL hold exactly: `{":host": {"display": "block"}}` generates a cid-scoped rule targeting the wrapper tag, and `{":host(.compact)": {"padding": "0"}}` generates a cid-scoped rule targeting the named element with the `.compact` class, identically via static and reactive paths.
 
 #### Scenario: Traced requirement 033 holds
 

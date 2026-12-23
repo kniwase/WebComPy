@@ -23,36 +23,39 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 - **Traces**: `REQ-ASCHED-002`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; render vs plain task registration, render-only drain skipping plain tasks, recursive render task drain, contained task exceptions
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: in the browser harness the port registers tasks with render flags, `await_pending(only_render=True)` completes render tasks including recursively scheduled ones while leaving plain tasks registered for a later full drain, and task exceptions do not propagate.
+- **Pass-Criteria**: SHALL hold: in the browser harness the port registers tasks with render flags, `await_pending(only_render=True)` completes render tasks including recursively scheduled ones while leaving plain tasks registered for a later full drain.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** plain, render, and recursively scheduled render tasks run on the browser port and a failing task is scheduled
 - **THEN** completion flags, registry contents, and the absence of propagated exceptions SHALL match expectations exactly
+- **AND** Task exceptions do not propagate.
 
 ### Requirement: Server register-and-drain verification [TEST-ASCHED-003]
 
 - **Traces**: `REQ-ASCHED-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; server task registration ignoring render flag, full drain including drain-scheduled tasks, contained exceptions and empty post-drain registry
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `schedule` returns the registered task for both flag values, `await_pending(only_render=True)` still drains plain tasks, tasks scheduled during the drain complete before return, and no task remains registered with no exception propagated.
+- **Pass-Criteria**: SHALL hold: `schedule` returns the registered task for both flag values, `await_pending(only_render=True)` still drains plain tasks, tasks scheduled during the drain complete before return.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** plain, render, failing, and drain-scheduled tasks run on the server port through `await_pending(only_render=True)`
 - **THEN** every task SHALL be done, the registry SHALL be empty, and no exception SHALL escape the call
+- **AND** No task remains registered with no exception propagated.
 
 ### Requirement: aio_run delegation verification [TEST-ASCHED-004]
 
 - **Traces**: `REQ-ASCHED-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; active DI-scope scheduler delegation, no-scope fallback warning and server sync run, worker-mode task retention with zero warnings
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with a DI scope active the coroutine runs through the injected scheduler, outside a scope the fallback schedules directly with exactly one missing-context warning (and runs synchronously when no loop runs on the server), and the worker-mode runner schedules directly with the task retained and no missing-context warning.
+- **Pass-Criteria**: SHALL hold: with a DI scope active the coroutine runs through the injected scheduler, outside a scope the fallback schedules directly with exactly one missing-context warning (and runs synchronously when no loop runs on the server).
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** `aio_run` runs inside a server DI scope, outside any scope with and without a running loop, and through the worker-mode runner
 - **THEN** scheduling path, warning count, retained-task state, and completion values SHALL match expectations exactly
+- **AND** The worker-mode runner schedules directly with the task retained and no missing-context warning.
 
 ### Requirement: Port-tracked scheduling verification [TEST-ASCHED-005]
 
@@ -71,9 +74,10 @@ Verification specification for `async-scheduler`: each requirement traces exactl
 - **Traces**: `REQ-ASCHED-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; deferred collection without execution, render-only vs full recursive drain, settled placeholder callbacks/exceptions, executed placeholder cancel() False
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: scheduling collects without executing, `await_pending(only_render=True)` executes only render coroutines, `drain()` executes all including recursively scheduled ones, executed placeholders are done with callbacks invoked and exceptions recorded, and cancelling an executed placeholder returns `False`.
+- **Pass-Criteria**: SHALL hold: scheduling collects without executing, `await_pending(only_render=True)` executes only render coroutines, `drain()` executes all including recursively scheduled ones, executed placeholders are done with callbacks invoked.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** plain, render, failing, recursive, and cancelled coroutines are scheduled on the fake port and drained in sequence
 - **THEN** execution order, placeholder states, callback records, `exception()` values, and cancel results SHALL match expectations exactly
+- **AND** Exceptions recorded, and cancelling an executed placeholder returns `False`.

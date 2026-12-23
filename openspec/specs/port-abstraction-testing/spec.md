@@ -23,24 +23,26 @@ Verification specification for `port-abstraction`: each requirement traces exact
 - **Traces**: `REQ-PORT-002`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; browser-main native DOM element/text nodes, FFI create_proxy invocation, location value read, history teardown popstate/proxy cleanup
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: in `"browser-main"`, element and text creation return native nodes, FFI `create_proxy` is invoked, history `value` reads the normalized location, and teardown/finalization of `BrowserHistoryPort` removes the `popstate` listener and destroys its proxy.
+- **Pass-Criteria**: SHALL hold: in `"browser-main"`, element and text creation return native nodes, FFI `create_proxy` is invoked, history `value` reads the normalized location.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** the browser DOM, FFI, and history ports run in `"browser-main"` and the history port is then finalized or torn down
 - **THEN** every stated pass criterion SHALL hold with exact node kinds, call records, path value, and listener removal
+- **AND** Teardown/finalization of `BrowserHistoryPort` removes the `popstate` listener and destroys its proxy.
 
 ### Requirement: server port equivalence verification [TEST-PORT-003]
 
 - **Traces**: `REQ-PORT-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; virtual HTML escaping and void tags, attached vs unattached/pseudo-class selector ValueError, httpx fetch, history initial_path, sync server macro task
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: virtual elements serialize with escaped text and unclosed void elements, selectors resolve or return `None` or raise `ValueError` for `div:hover`, fetch uses `httpx`, history stores `initial_path`, and server host macro tasks run synchronously.
+- **Pass-Criteria**: SHALL hold: virtual elements serialize with escaped text and unclosed void elements, selectors resolve or return `None` or raise `ValueError` for `div:hover`, fetch uses `httpx`, history stores `initial_path`.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** server DOM, fetch, and history ports are exercised with attached and unattached documents
 - **THEN** every stated pass criterion SHALL hold with exact values, exception type, and callback-before-return ordering
+- **AND** Server host macro tasks run synchronously.
 
 ### Requirement: server cookie emission verification [TEST-PORT-004]
 
@@ -323,7 +325,7 @@ Verification specification for `port-abstraction`: each requirement traces exact
 - **Traces**: `REQ-PORT-027`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; hook-less custom port fallback, single-text direct creation vs bounded template clone cache, server-mode ServerDOMPort resolution
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a hook-less custom port falls back to standard creation, one browser instance parses one template and clones it for the second rendering, single-text elements skip template parsing, and the server environment resolves `ServerDOMPort`.
+- **Pass-Criteria**: SHALL hold exactly: a hook-less custom port falls back to standard creation, one browser instance parses one template and clones it for the second rendering, single-text elements skip template parsing, and the server environment resolves `ServerDOMPort`.
 
 #### Scenario: Traced requirement 027 holds
 
@@ -455,21 +457,23 @@ Verification specification for `port-abstraction`: each requirement traces exact
 - **Traces**: `REQ-PORT-038`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; browser-main vs non-browser guard, server enabled=False no-op, async resolve_computed_style delegation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `TransitionPort` and `TRANSITION_PORT_KEY` import from `webcompy.ports`; `BrowserTransitionPort()` raises `WebComPyException` outside `"browser-main"`; `ServerTransitionPort.enabled` is `False` with empty `get_property_value` and `resolve_computed_style` delegation matching `get_computed_style`.
+- **Pass-Criteria**: SHALL hold: `TransitionPort` and `TRANSITION_PORT_KEY` import from `webcompy.ports`; `BrowserTransitionPort()` raises `WebComPyException` outside `"browser-main"`.
 
 #### Scenario: Traced requirement 038 holds
 
 - **WHEN** `TransitionPort` exports, browser environment guard, and `ServerTransitionPort` methods are exercised
 - **THEN** every stated pass criterion SHALL hold with exact equality
+- **AND** `ServerTransitionPort.enabled` is `False` with empty `get_property_value` and `resolve_computed_style` delegation matching `get_computed_style`.
 
 ### Requirement: MediaQueryPort verification [TEST-PORT-039]
 
 - **Traces**: `REQ-PORT-039`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; browser-main vs non-browser guard, server False defaults, dark/reduced-motion matchMedia reads
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `MediaQueryPort` and `MEDIA_QUERY_PORT_KEY` import from `webcompy.ports`; `BrowserMediaQueryPort()` raises `WebComPyException` outside `"browser-main"`, and queries `(prefers-color-scheme: dark)` / `(prefers-reduced-motion: reduce)` against `window.matchMedia`; `ServerMediaQueryPort.prefers_dark()` and `prefers_reduced_motion()` both return `False`.
+- **Pass-Criteria**: SHALL hold: `MediaQueryPort` and `MEDIA_QUERY_PORT_KEY` import from `webcompy.ports`; `BrowserMediaQueryPort()` raises `WebComPyException` outside `"browser-main"`, and queries `(prefers-color-scheme: dark)` / `(prefers-reduced-motion: reduce)` against `window.matchMedia`.
 
 #### Scenario: Traced requirement 039 holds
 
 - **WHEN** `MediaQueryPort` exports, browser environment guard, and `ServerMediaQueryPort` queries are exercised
 - **THEN** every stated pass criterion SHALL hold with exact equality
+- **AND** `ServerMediaQueryPort.prefers_dark()` and `prefers_reduced_motion()` both return `False`.

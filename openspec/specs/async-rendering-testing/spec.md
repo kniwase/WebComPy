@@ -11,12 +11,13 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **Traces**: `REQ-ASYNCR-001`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; browser-main non-blocking schedule, SSG awaited HTML parity, sync-only DOM parity, hydrated adopted child single-schedule + logged failure
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: browser-main startup schedules the root render without blocking, SSG output equals the synchronous-pipeline output node for node, a hooked inline chain is absent for an adopted dynamic child, and its scheduled failure is logged exactly once with no un-awaited warning.
+- **Pass-Criteria**: SHALL hold: browser-main startup schedules the root render without blocking, SSG output equals the synchronous-pipeline output node for node, a hooked inline chain is absent for an adopted dynamic child.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** the app starts in browser-main, SSG generates the same tree, a sync-only tree is awaited, and hydration adopts a child of a dynamic container whose scheduled render fails
 - **THEN** scheduling state, HTML equality, DOM equality, scheduled-render count `1`, and error-log records SHALL match expectations exactly
+- **AND** Its scheduled failure is logged exactly once with no un-awaited warning.
 
 ### Requirement: Sync-only leaf default render verification [TEST-ASYNCR-002]
 
@@ -119,24 +120,26 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **Traces**: `REQ-ASYNCR-010`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; CPython synchronous completion, construction-time async dispatch, render-time sync wrapper, duplicate-registration guard
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: on CPython a list-signal change refreshes the DOM before the setter returns, construction-time registration dispatches the async refresh after sync dependents with deferred hooks scheduled, render-time registration without pending async setup uses the sync wrapper, and total registrations per element equal `1`.
+- **Pass-Criteria**: SHALL hold: on CPython a list-signal change refreshes the DOM before the setter returns, construction-time registration dispatches the async refresh after sync dependents with deferred hooks scheduled.
 
 #### Scenario: Traced requirement 010 holds
 
 - **WHEN** repeat and switch signals change on CPython with construction-time and render-time registrations exercised in sequence
 - **THEN** DOM state at setter return, dispatch order records, deferred-hook records, and registration counts SHALL match expectations exactly
+- **AND** Render-time registration without pending async setup uses the sync wrapper, and total registrations per element equal `1`.
 
 ### Requirement: Inline sync callback dispatch verification [TEST-ASYNCR-011]
 
 - **Traces**: `REQ-ASYNCR-011`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; sync inline text update, async dispatcher delegation, direct subscription without wrappers, same-wave cascade
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a sync text callback updates the DOM before the setter returns, an async callback is delegated to the async dispatcher and completes before return on CPython, registration uses the subscription directly with zero wrapper conversions, and a cascading signal change propagates in the same wave.
+- **Pass-Criteria**: SHALL hold: a sync text callback updates the DOM before the setter returns, an async callback is delegated to the async dispatcher and completes before return on CPython, registration uses the subscription directly with zero wrapper conversions.
 
 #### Scenario: Traced requirement 011 holds
 
 - **WHEN** sync, async, and cascading signal callbacks are registered and their signals are set on CPython
 - **THEN** DOM values at return, completion flags, wrapper counts, and propagation order SHALL match expectations exactly
+- **AND** A cascading signal change propagates in the same wave.
 
 ### Requirement: Hydration adoption guard verification [TEST-ASYNCR-012]
 
@@ -203,12 +206,13 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **Traces**: `REQ-ASYNCR-018`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; browser-main non-blocking schedule, CPython pre-return completion, server-Pyodide drain before serialization, sync-wrapper direct call, Python 3.14+ loop shutdown
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: browser-main schedules the hook without blocking while sync dependents finish first; CPython completes it before return with HTML reflecting mutations; server Pyodide drains scheduled work before serialization; the sync wrapper dispatches directly; Python 3.14+ shutdown raises zero timeout errors.
+- **Pass-Criteria**: SHALL hold: browser-main schedules the hook without blocking while sync dependents finish first; CPython completes it before return with HTML reflecting mutations; server Pyodide drains scheduled work before serialization.
 
 #### Scenario: Traced requirement 018 holds
 
 - **WHEN** an async signal hook and a sync-wrapper refresh fire in browser-main, on CPython SSG, and during server-side Pyodide SSR, followed by nested-callback loop shutdown on Python 3.14+
 - **THEN** completion timing flags, generated HTML, drain completion order, DOM state at return, and shutdown error count `0` SHALL match expectations exactly
+- **AND** The sync wrapper dispatches directly; Python 3.14+ shutdown raises zero timeout errors.
 
 ### Requirement: Collection after drain verification [TEST-ASYNCR-019]
 
@@ -227,12 +231,13 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **Traces**: `REQ-ASYNCR-020`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; recursive render-marked drain, non-blocking plain task, completed-task skip, non-propagating failure, empty-queue return
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a render-only drain in the browser harness returns only after render-marked tasks including drain-scheduled ones finish, a long plain task does not block it, completed tasks are not awaited again, task failures do not propagate, and an empty drain returns immediately.
+- **Pass-Criteria**: SHALL hold: a render-only drain in the browser harness returns only after render-marked tasks including drain-scheduled ones finish, a long plain task does not block it, completed tasks are not awaited again, task failures do not propagate.
 
 #### Scenario: Traced requirement 020 holds
 
 - **WHEN** hydration render tasks, a recursive render task, a failing render task, and a long plain task are pending in the browser harness and render-only plus empty drains run
 - **THEN** completion flags at return, propagated-exception count `0`, routed DOM content, and empty-drain result SHALL match expectations exactly
+- **AND** An empty drain returns immediately.
 
 ### Requirement: Loading reveal after hydration drain verification [TEST-ASYNCR-021]
 
@@ -251,9 +256,10 @@ Verification specification for `async-rendering`: each requirement traces exactl
 - **Traces**: `REQ-ASYNCR-022`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; clean empty report, single aggregated mismatch warning without DOM banner, closed-window no-op, pre-hydration/server empty report
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: clean hydration logs zero warnings with an empty `hydration_report`, mismatching hydration logs exactly one console warning with counts by all present kinds and components and zero error banners, post-window records are no-ops, and the report is empty before hydration and on the server.
+- **Pass-Criteria**: SHALL hold: clean hydration logs zero warnings with an empty `hydration_report`, mismatching hydration logs exactly one console warning with counts by all present kinds and components and zero error banners, post-window records are no-ops.
 
 #### Scenario: Traced requirement 022 holds
 
 - **WHEN** browser hydration runs clean and mismatching cases, a mismatch is recorded after the window closes, and the report is read before hydration and on the server
 - **THEN** warning count and text, banner count `0`, report records with kind/expected/actual/component id, and empty-report states SHALL match expectations exactly
+- **AND** The report is empty before hydration and on the server.

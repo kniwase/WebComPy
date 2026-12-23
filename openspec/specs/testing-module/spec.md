@@ -10,14 +10,7 @@ WebComPy provides a standalone `webcompy_testing` package with reusable test uti
 
 - **Boundary**: `api`
 
-`FakeDOMNode` (from `webcompy_testing`) SHALL subclass `VirtualDOMNode`, inheriting `DOMNode` tree, attribute, event, and property operations, and adding `textContent_write_count`, `setAttribute_count`, `__webcompy_prerendered_node__ = False`, and a `__setattr__` attribute-proxying guard.
-
-| Member | Kind | Contract |
-|---|---|---|
-| `appendChild`, `removeChild`, `insertBefore`, `replaceChild`, `remove` | tree ops | inherited from `VirtualDOMNode` |
-| `setAttribute`, `getAttribute`, `removeAttribute`, `hasAttribute`, `getAttributeNames` | attr ops | increments `setAttribute_count` |
-| `addEventListener`, `removeEventListener`, `dispatchEvent(VirtualDOMEvent)` | event ops | inherited propagation |
-| `textContent_write_count`, `setAttribute_count`, `__webcompy_prerendered_node__` | state | mutation counters; `False` |
+`FakeDOMNode` (from `webcompy_testing`) SHALL subclass `VirtualDOMNode`, inheriting `DOMNode` tree, event, and property operations and attribute methods (`setAttribute`, `getAttribute`, `removeAttribute`, `hasAttribute`, `getAttributeNames`) while incrementing `setAttribute_count`; it SHALL add `textContent_write_count`, `__webcompy_prerendered_node__ = False`, and a `__setattr__` attribute-proxying guard.
 
 #### Scenario: [API] Fake node defaults
 
@@ -198,15 +191,7 @@ WebComPy provides a standalone `webcompy_testing` package with reusable test uti
 
 - **Boundary**: `api`
 
-`TestRenderer.render(component)` SHALL render in a browser-style scope with `FakeBrowserDOMPort` (and `FakeBrowserHostPort`), mount into fake `<body>` (`body_node`), and return a `TestRendererResult`. Dispatched `VirtualDOMEvent` updates SHALL mutate the tree directly; `close()` SHALL dispose the scope.
-
-| `TestRendererResult` member | Kind | Contract |
-|---|---|---|
-| `query_selector`, `query_selector_all` | query | tag/selector queries from root |
-| `find_by_text`, `find_by_attribute` | query | exact text and attr match |
-| `to_html(*, pretty=False)` | serialize | HTML string (`format_html` if pretty) |
-| `assert_element_count`, `assert_has_class` | assert | raises `AssertionError` on mismatch |
-| `body_node`, `close()` | lifecycle | fake body node; disposes DI scope |
+`TestRenderer.render(component)` SHALL render in a browser-style scope with `FakeBrowserDOMPort`/`FakeBrowserHostPort`, mount into fake `<body>`, and return a `TestRendererResult` with `query_selector`, `query_selector_all`, `find_by_text`, `find_by_attribute`, `to_html(*, pretty=False)`, `assert_element_count`, `assert_has_class`, `body_node`, and `close()`. Dispatched `VirtualDOMEvent` updates SHALL mutate the tree directly; `close()` SHALL dispose the DI scope.
 
 #### Scenario: [API] Rendering and querying a simple component
 
@@ -385,14 +370,7 @@ Spawning `"__webcompy_executor__"` without a `register()` override SHALL auto-re
 
 - **Boundary**: `contract`
 
-`webcompy_testing` SHALL export `FakeBlobUrlPort`, `FakeFilePort`, `FakeDownloadPort`, `DownloadRecord`, and `FakeDOMNode.click()`. `TestRenderer.render()` SHALL provision all three ports by default on `TestRendererResult` (`blob_url_port`, `file_port`, `download_port`).
-
-| Fake / method | Tracked state & behavior |
-|---|---|
-| `FakeBlobUrlPort` | `blob:fake://<n>` URLs, `active_urls`, `revoked_urls`, `blobs` |
-| `FakeFilePort` | `create_drop_event`, `stage_files`, `extracted_events` |
-| `FakeDownloadPort` | `downloads: list[DownloadRecord]`, UTF-8 encodes `str` |
-| `FakeDOMNode.click()` | increments `click_count`, dispatches bubbling cancelable click |
+`webcompy_testing` SHALL export `FakeBlobUrlPort`, `FakeFilePort`, `FakeDownloadPort`, `DownloadRecord`, and `FakeDOMNode.click()`. `TestRenderer.render()` SHALL provision all three ports on `TestRendererResult` (`blob_url_port`, `file_port`, `download_port`). Blob URLs, staged files, extracted events, download records with UTF-8 string encoding, and bubbling cancelable click dispatch with `click_count` SHALL behave as fake counterparts.
 
 #### Scenario: [Contract] Renderer provisions file fakes and click dispatches
 

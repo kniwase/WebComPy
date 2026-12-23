@@ -71,7 +71,7 @@ Verification specification for the template engine: each requirement traces exac
 - **Traces**: `REQ-TMPL-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; reactive `Signal` text, static string/dotted path, direct `Element`/`Component` child, `None` omission, missing variable `KeyError`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: produced children equal the stated node kinds for signal, string, element, component, dotted, and None values, and a missing name raises KeyError listing available names. Rendered HTML and element trees SHALL equal the expected values exactly.
+- **Pass-Criteria**: SHALL hold exactly: produced children equal the stated node kinds for signal, string, element, component, dotted, and None values, and a missing name raises KeyError listing available names. Rendered HTML and element trees SHALL equal the expected values exactly.
 
 #### Scenario: Traced requirement 006 holds
 
@@ -395,7 +395,7 @@ Verification specification for the template engine: each requirement traces exac
 - **Traces**: `REQ-TMPL-033`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; ATX/setext headings, paragraphs/breaks, fenced/indented code, nested lists/blockquotes/HTML blocks/link defs, GFM tables/tasks
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: block HTML equals the stated CommonMark and GFM output for headings, paragraphs, code, lists, containers, breaks, HTML blocks, references, tables, and task items. Rendered HTML and element trees SHALL equal the expected values exactly.
+- **Pass-Criteria**: SHALL hold exactly: block HTML equals the stated CommonMark and GFM output for headings, paragraphs, code, lists, containers, breaks, HTML blocks, references, tables, and task items. Rendered HTML and element trees SHALL equal the expected values exactly.
 
 #### Scenario: Traced requirement 033 holds
 

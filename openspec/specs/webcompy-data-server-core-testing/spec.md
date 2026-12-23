@@ -83,12 +83,13 @@ Verification specification for `webcompy-data-server-core`: each requirement tra
 - **Traces**: `REQ-DATASRV-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; `"singleton"` vs `"request"`, `"request"` + `cache_scope="global"` rejection, `bind_query`/`bind_mutation`/`bind_streaming_query`, `inject_connection()`, `healthcheck()`, `close()`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `"request"` scope with `cache_scope="global"` raises `ConnectionConfigError`, all three contract bindings register via `get_registry_bindings()`, and `healthcheck()`/`close()` delegate to the underlying connection.
+- **Pass-Criteria**: SHALL hold: `"request"` scope with `cache_scope="global"` raises `ConnectionConfigError`, all three contract bindings register via `get_registry_bindings()`.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** `BaseConnection` runs with valid singleton/request scopes, invalid global cache, and declarative bindings
 - **THEN** `ConnectionConfigError`, registered procedures, and lifecycle hooks SHALL hold with exact equality
+- **AND** `healthcheck()`/`close()` delegate to the underlying connection.
 
 ### Requirement: build_dataset_ticket verification [TEST-DATASRV-008]
 

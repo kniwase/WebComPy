@@ -11,7 +11,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 - **Traces**: `REQ-I18N-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `use_i18n` triple return, missing manager `LookupError`, non-manager `TypeError`, manager-owned locale state
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_i18n()` returns the locale signal, a callable `t`, and a controller bound to the provided manager; with no manager it raises `LookupError` naming `I18nManager`; with a non-manager value it raises `TypeError`; locale state is held by the provided manager instance.
+- **Pass-Criteria**: SHALL hold exactly: `use_i18n()` returns the locale signal, a callable `t`, and a controller bound to the provided manager; with no manager it raises `LookupError` naming `I18nManager`; with a non-manager value it raises `TypeError`; locale state is held by the provided manager instance.
 
 #### Scenario: Traced requirement 001 holds
 
@@ -23,7 +23,7 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 - **Traces**: `REQ-I18N-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; call-time locale resolution, template locale-signal tracking, `en` to `ja` automatic re-render
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `t` resolves against the current locale signal value at call time, template interpolations using `t` track the locale signal, and switching locale from `en` to `ja` re-renders `{{ t("nav.home") }}` as the Japanese message with no subscription call and no manual refresh.
+- **Pass-Criteria**: SHALL hold exactly: `t` resolves against the current locale signal value at call time, template interpolations using `t` track the locale signal, and switching locale from `en` to `ja` re-renders `{{ t("nav.home") }}` as the Japanese message with no subscription call and no manual refresh.
 
 #### Scenario: Traced requirement 002 holds
 
@@ -47,19 +47,20 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 - **Traces**: `REQ-I18N-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; dictionary plural category selection, interpolated count values, pipe shorthand `one` and non-`one` parts, other-only locale fallback
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: dictionary plurals select the CLDR category for `count` with `count` interpolated (`count=1` gives "1 item", `count=3` gives "3 items" in `en`), and a pipe-separated string selects its first part for category `one` and its second part otherwise, including at an other-only locale.
+- **Pass-Criteria**: SHALL hold: dictionary plurals select the CLDR category for `count` with `count` interpolated (`count=1` gives "1 item", `count=3` gives "3 items" in `en`).
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** English dictionary plurals run at `count=1` and `count=3`, and pipe strings run at an other-only locale and in `en`
 - **THEN** selected parts and interpolated counts SHALL match expectations exactly
+- **AND** A pipe-separated string selects its first part for category `one` and its second part otherwise, including at an other-only locale.
 
 ### Requirement: plural rule source verification [TEST-I18N-005]
 
 - **Traces**: `REQ-I18N-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; unregistered locale `one`/`other` fallback warning, opt-in Babel adapter registration, Russian `few`/`many` boundary selection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a locale absent from the built-in table uses `one`/`other` rules and emits a warning; the Babel adapter registers full CLDR rules only when called, and after registration category selection follows full CLDR rules at Russian `few`/`many` boundary values.
+- **Pass-Criteria**: SHALL hold: a locale absent from the built-in table uses `one`/`other` rules and emits a warning; the Babel adapter registers full CLDR rules only when called, and after registration category selection follows full CLDR rules at Russian `few`/`many` boundary values.
 
 #### Scenario: Traced requirement 005 holds
 
@@ -83,9 +84,10 @@ Verification specification for `i18n`: each requirement traces exactly one `REQ-
 - **Traces**: `REQ-I18N-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; browser cookie read and write, SSR request cookie resolution, default fallback without cookie, `Accept-Language` exclusion, equal-specificity sorted candidate selection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the browser reads the locale cookie through the cookie port else the default and writes the cookie on switch, SSR resolves from the request Cookie header else the default, `Accept-Language` is ignored, normalization is identical on both sides, and equal-specificity language matches pick the first candidate in sorted order.
+- **Pass-Criteria**: SHALL hold: the browser reads the locale cookie through the cookie port else the default.
 
 #### Scenario: Traced requirement 007 holds
 
 - **WHEN** SSR and browser sides run with cookie `ja`, with no cookie, with an unsupported cookie value, and with value `en-CA` against supported `en-GB` and `en-US`, against fake cookie ports
 - **THEN** both sides SHALL resolve to `ja`, to the default, to the default, and to `en-GB` respectively
+- **AND** Writes the cookie on switch, SSR resolves from the request Cookie header else the default, `Accept-Language` is ignored, normalization is identical on both sides, and equal-specificity language matches pick the first candidate in sorted order.

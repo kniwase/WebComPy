@@ -23,12 +23,13 @@ Verification specification for `port-provisioning`: each requirement traces exac
 - **Traces**: `REQ-PORTPROV-002`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; core port keys importable without server package, shared key resolution across browser and server contexts, no replacement keys
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: every port injection key imports from the public ports package without the server package installed; browser and server contexts resolve ports under identical core keys; no replacement key is defined by the server or testing package for the same port.
+- **Pass-Criteria**: SHALL hold: every port injection key imports from the public ports package without the server package installed; browser and server contexts resolve ports under identical core keys.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** the public port keys are imported with the server package unavailable and one key is injected in browser and server contexts
 - **THEN** every import SHALL succeed and both injections SHALL resolve under the same core key
+- **AND** No replacement key is defined by the server or testing package for the same port.
 
 ### Requirement: core ABCs and browser implementations verification [TEST-PORTPROV-003]
 
@@ -71,12 +72,13 @@ Verification specification for `port-provisioning`: each requirement traces exac
 - **Traces**: `REQ-PORTPROV-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; ASYNC_SCHEDULER_PORT_KEY core import without server package, server vs browser vs fake scheduler port resolution
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `ASYNC_SCHEDULER_PORT_KEY` imports from the public ports package without the server package; a server context without a test override resolves the server scheduler port, a browser context resolves the browser scheduler port, and a testing render resolves the fake scheduler port.
+- **Pass-Criteria**: SHALL hold: `ASYNC_SCHEDULER_PORT_KEY` imports from the public ports package without the server package.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** the key is imported with the server package unavailable and injected in server, browser, and testing contexts
 - **THEN** the resolved types SHALL equal the server, browser, and fake scheduler ports respectively
+- **AND** A server context without a test override resolves the server scheduler port, a browser context resolves the browser scheduler port, and a testing render resolves the fake scheduler port.
 
 ### Requirement: CUSTOM_ELEMENT_PORT_KEY core definition verification [TEST-PORTPROV-007]
 
@@ -155,12 +157,13 @@ Verification specification for `port-provisioning`: each requirement traces exac
 - **Traces**: `REQ-PORTPROV-013`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; unconstructed unused optional ports at browser context creation, single cached lazy instantiation, plugin override skipping factory
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: creating a browser context that uses no optional port and has no hydration fetch data imports and instantiates none of those optional implementations; repeated injection constructs once and returns the identical instance; a plugin replacement is returned without invoking the replaced factory.
+- **Pass-Criteria**: SHALL hold: creating a browser context that uses no optional port and has no hydration fetch data imports and instantiates none of those optional implementations; repeated injection constructs once and returns the identical instance.
 
 #### Scenario: Traced requirement 013 holds
 
 - **WHEN** such a browser context is created, a lazy key is injected repeatedly, and a plugin replaces another lazy key
 - **THEN** no unused optional implementation SHALL have been constructed at creation, every repeated injection SHALL return the identical instance, and the plugin port SHALL be returned with zero factory invocations
+- **AND** A plugin replacement is returned without invoking the replaced factory.
 
 ### Requirement: lazy app.workers verification [TEST-PORTPROV-014]
 
@@ -191,19 +194,20 @@ Verification specification for `port-provisioning`: each requirement traces exac
 - **Traces**: `REQ-PORTPROV-016`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; worker scheduling via live-client scheduler vs running-loop tracked task vs no-loop None return, zero missing-context warnings
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: scheduling in a Web Worker with a live-client scheduler delivers the coroutine to that scheduler; with no scheduler and a running loop the created task is tracked until completion; with no scheduler and no running loop the result is `None`; no missing-context warning is emitted in any case.
+- **Pass-Criteria**: SHALL hold: scheduling in a Web Worker with a live-client scheduler delivers the coroutine to that scheduler; with no scheduler and a running loop the created task is tracked until completion; with no scheduler and no running loop the result is `None`.
 
 #### Scenario: Traced requirement 016 holds
 
 - **WHEN** a coroutine is scheduled in a worker under each of the three availability cases
 - **THEN** the scheduler SHALL receive it in the first case, a tracked task SHALL exist in the second case, the result SHALL equal `None` in the third case, and zero missing-context warnings SHALL be recorded
+- **AND** No missing-context warning is emitted in any case.
 
 ### Requirement: STORAGE_PORT_KEY provisioning verification [TEST-PORTPROV-017]
 
 - **Traces**: `REQ-PORTPROV-017`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; STORAGE_PORT_KEY core definition, browser vs server (zero browser imports) vs testing fake storage port resolution
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `STORAGE_PORT_KEY` is defined in core; injection in browser, server, and testing contexts with no parent testing provider resolves the browser, server, and fake storage ports respectively; the server resolution imports no browser port implementation.
+- **Pass-Criteria**: SHALL hold exactly: `STORAGE_PORT_KEY` is defined in core; injection in browser, server, and testing contexts with no parent testing provider resolves the browser, server, and fake storage ports respectively; the server resolution imports no browser port implementation.
 
 #### Scenario: Traced requirement 017 holds
 
@@ -215,21 +219,23 @@ Verification specification for `port-provisioning`: each requirement traces exac
 - **Traces**: `REQ-PORTPROV-018`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; core blob/file/download keys, unconstructed startup, single cached lazy browser instantiation, testing fake fallback
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the three keys are defined in core; creating a browser context without injecting any of them instantiates none; later injection in that context instantiates and caches each port once; testing renders with no parent provider provide fake implementations for all three keys.
+- **Pass-Criteria**: SHALL hold: the three keys are defined in core; creating a browser context without injecting any of them instantiates none; later injection in that context instantiates and caches each port once.
 
 #### Scenario: Traced requirement 018 holds
 
 - **WHEN** a browser context is created without injecting the three keys, each key is then injected repeatedly, and a testing render injects all three keys
 - **THEN** creation SHALL construct zero of the three implementations, each browser injection SHALL return one cached instance, and the testing resolutions SHALL equal the three fake types
+- **AND** Testing renders with no parent provider provide fake implementations for all three keys.
 
 ### Requirement: IndexedDB lazy provisioning verification [TEST-PORTPROV-019]
 
 - **Traces**: `REQ-PORTPROV-019`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; INDEXED_DB_PORT_KEY core definition, lazy browser/worker vs server resolution, unused-skip vs materialized single close() on disposal
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `INDEXED_DB_PORT_KEY` is defined in core; browser contexts and worker servers lazily resolve the browser IndexedDB port and server contexts lazily resolve the server IndexedDB port; disposal or closing instantiates nothing when unused and invokes `close` exactly once when materialized.
+- **Pass-Criteria**: SHALL hold: `INDEXED_DB_PORT_KEY` is defined in core; browser contexts and worker servers lazily resolve the browser IndexedDB port and server contexts lazily resolve the server IndexedDB port.
 
 #### Scenario: Traced requirement 019 holds
 
 - **WHEN** a browser context is disposed unused, a second context and a worker server each inject the key and are then disposed or closed
 - **THEN** the unused port SHALL have zero constructions and each materialized port SHALL record exactly one `close` invocation
+- **AND** Disposal or closing instantiates nothing when unused and invokes `close` exactly once when materialized.

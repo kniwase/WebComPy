@@ -35,36 +35,39 @@ Verification specification for `suspense`: each requirement traces exactly one `
 - **Traces**: `REQ-SUSPENSE-003`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; SSR resolved children + transfer data, SSR timeout fallback + warning + probe disposal, isolated child `provide()` scope
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: resolved setups yield HTML with children, no fallback, and transfer-available data; on fake-scheduler timeout completion with setup pending, output is the fallback, one warning is logged, and the probe is destroyed; a child `provide()` leaves the sibling at its default, pre-boundary scope restored.
+- **Pass-Criteria**: SHALL hold: resolved setups yield HTML with children, no fallback, and transfer-available data; on fake-scheduler timeout completion with setup pending, output is the fallback, one warning is logged, and the probe is destroyed.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** server rendering runs with resolved setups, with setup pending at fake-scheduler timeout completion, and with a providing child followed by a sibling requesting the key with a default
 - **THEN** HTML content, fallback presence, warning count, probe destruction, sibling value, and restored scope SHALL match expectations exactly
+- **AND** A child `provide()` leaves the sibling at its default, pre-boundary scope restored.
 
 ### Requirement: Browser fallback-then-swap verification [TEST-SUSPENSE-004]
 
 - **Traces**: `REQ-SUSPENSE-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; unresolved browser fallback + deferred task, sync direct render without fallback, post-drain swap + scope restoration
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with unresolved setup the fallback is in the DOM and one deferred resolution is registered with the fake scheduler; with no unresolved setup the children render with no fallback; draining the fake scheduler on completion replaces the fallback with the resolved children and restores the pre-boundary scope.
+- **Pass-Criteria**: SHALL hold: with unresolved setup the fallback is in the DOM and one deferred resolution is registered with the fake scheduler; with no unresolved setup the children render with no fallback.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** live-client rendering runs with unresolved setup and with synchronous children, and the fake scheduler is drained for the pending case
 - **THEN** DOM content, scheduler registrations, the swap result, and the restored scope SHALL match expectations exactly
+- **AND** Draining the fake scheduler on completion replaces the fallback with the resolved children and restores the pre-boundary scope.
 
 ### Requirement: Error fallback verification [TEST-SUSPENSE-005]
 
 - **Traces**: `REQ-SUSPENSE-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; `error_fallback` server inline + browser swap, missing `error_fallback` server propagation + sibling abort, browser deferred error routing
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `error_fallback`, its content replaces the fallback (server inline; browser DOM swap), pending state is cleared, and no resolution task remains; without it, server propagation stops siblings, and browser deferred resolution routes the exception to error handling with a log.
+- **Pass-Criteria**: SHALL hold: with `error_fallback`, its content replaces the fallback (server inline; browser DOM swap), pending state is cleared, and no resolution task remains.
 
 #### Scenario: Traced requirement 005 holds
 
 - **WHEN** async setup raises with and without `error_fallback`, in server rendering and in live-client deferred resolution, with a following sibling in the server case
 - **THEN** rendered error content, task-registry emptiness, propagated exception identity, sibling absence, and error-routing records SHALL match expectations exactly
+- **AND** Without it, server propagation stops siblings, and browser deferred resolution routes the exception to error handling with a log.
 
 ### Requirement: Sequential siblings verification [TEST-SUSPENSE-006]
 
@@ -83,7 +86,7 @@ Verification specification for `suspense`: each requirement traces exactly one `
 - **Traces**: `REQ-SUSPENSE-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; `webcompy.di` key import, key `True` boundary-owned resolution, key absent/`False` child self-resolution
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the key imports from `webcompy.di`; with the key `True` the child records no self-await and the boundary resolves its setup; with the key absent or `False` the child awaits its setup directly, the resolved template renders, and pending state is cleared.
+- **Pass-Criteria**: SHALL hold exactly: the key imports from `webcompy.di`; with the key `True` the child records no self-await and the boundary resolves its setup; with the key absent or `False` the child awaits its setup directly, the resolved template renders, and pending state is cleared.
 
 #### Scenario: Traced requirement 007 holds
 
@@ -95,21 +98,23 @@ Verification specification for `suspense`: each requirement traces exactly one `
 - **Traces**: `REQ-SUSPENSE-008`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `webcompy.elements` exports, default `error_fallback`/`timeout`, explicit optional overrides, direct class construction
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `suspense` and `Suspense` both import from `webcompy.elements`; `suspense(fallback=..., children=...)` returns a `Suspense` with `error_fallback` `None` and `timeout` `10.0` by signature default, explicit values are retained, and direct `Suspense(` construction succeeds.
+- **Pass-Criteria**: SHALL hold: `suspense` and `Suspense` both import from `webcompy.elements`.
 
 #### Scenario: Traced requirement 008 holds
 
 - **WHEN** both names are imported, `suspense()` is called with default and explicit optional values, and `Suspense` is constructed directly
 - **THEN** return types, signature defaults, and retained values SHALL match expectations exactly
+- **AND** `suspense(fallback=..., children=...)` returns a `Suspense` with `error_fallback` `None` and `timeout` `10.0` by signature default, explicit values are retained, and direct `Suspense(` construction succeeds.
 
 ### Requirement: Hydration resolved-data verification [TEST-SUSPENSE-009]
 
 - **Traces**: `REQ-SUSPENSE-009`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `contract`; all-resolved SSR node retention, bare-id/missing-entry fallback + probe reuse, probe `provide()` scope restoration, cancelled/timed-out probe disposal, provisional fallback transfer IDs
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: all-resolved keeps SSR nodes, no fallback, one hydration render; bare-match-only or missing entries hydrate fallback with render-scoped probe-reusing resolution; probe `provide()` restores pre-probe scope; cancelled/timed-out cases destroy probe once, fallback kept; fallbacks provisional, ordinals unchanged.
+- **Pass-Criteria**: SHALL hold: all-resolved keeps SSR nodes, no fallback, one hydration render; bare-match-only or missing entries hydrate fallback with render-scoped probe-reusing resolution.
 
 #### Scenario: Traced requirement 009 holds
 
 - **WHEN** hydration runs in the browser harness with all-resolved, bare-match-only, and missing-entry payloads, and deferred resolution is cancelled, timed out via fake-scheduler completion, and completed, across hydration, browser, and server fallbacks
 - **THEN** node identity, fallback presence, scheduled-task count and scope, probe-child identity, scope restoration, destruction records, and ordinal values SHALL match expectations exactly
+- **AND** Probe `provide()` restores pre-probe scope; cancelled/timed-out cases destroy probe once, fallback kept; fallbacks provisional, ordinals unchanged.

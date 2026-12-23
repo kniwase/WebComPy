@@ -59,7 +59,7 @@ Verification specification for `project-local-cache`: each requirement traces ex
 - **Traces**: `REQ-CACHE-005`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; seeded runtime and wheel dist byte copies, zero download count, only dist new top-level entry
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with seeded cache bytes and download count `0`, `<tmp>/dist/_webcompy-assets/314.0.3/pyodide/pyodide.mjs` and `<tmp>/dist/_webcompy-assets/packages/<file_name>` exist with bytes equal to the seeded bytes, and the only new top-level entry in `<tmp>` is `dist`.
+- **Pass-Criteria**: SHALL hold exactly: with seeded cache bytes and download count `0`, `<tmp>/dist/_webcompy-assets/314.0.3/pyodide/pyodide.mjs` and `<tmp>/dist/_webcompy-assets/packages/<file_name>` exist with bytes equal to the seeded bytes, and the only new top-level entry in `<tmp>` is `dist`.
 
 #### Scenario: Traced requirement 005 holds
 
@@ -71,9 +71,10 @@ Verification specification for `project-local-cache`: each requirement traces ex
 - **Traces**: `REQ-CACHE-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; seeded global cache unchanged with five local downloads, absent global directory stays absent with five local downloads
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with `HOME` set to `<tmp>/home` containing one seeded file under `.cache/webcompy/`, a local-serving run gives download count `5`, leaves that seeded file set unchanged, and writes the five runtime files under `<tmp>/myapp/.webcompy_modules/runtime-assets/314.0.3/pyodide/`; with no seeded directory it remains absent.
+- **Pass-Criteria**: SHALL hold: with `HOME` set to `<tmp>/home` containing one seeded file under `.cache/webcompy/`, a local-serving run gives download count `5`, leaves that seeded file set unchanged.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** a local-serving run executes with a seeded global cache and again with no global cache directory
 - **THEN** the download counts SHALL be `5` and `5`, the seeded set SHALL be unchanged or absent, and the five project-local paths SHALL exist
+- **AND** Writes the five runtime files under `<tmp>/myapp/.webcompy_modules/runtime-assets/314.0.3/pyodide/`; with no seeded directory it remains absent.

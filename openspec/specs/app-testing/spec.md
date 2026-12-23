@@ -11,12 +11,13 @@ Verification specification for application bootstrapping: each requirement trace
 - **Traces**: `REQ-APP-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; routerless vs routed app, configured plugin init, browser app-ready before first render vs SSG skip, deferred head calls
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the root renders in the mount element with and without a router, `app.router` equals the configured router or `None`, configured plugins initialize at construction, app-ready hooks run before first browser render and never during SSG, and context-free head calls apply on context creation.
+- **Pass-Criteria**: SHALL hold: the root renders in the mount element with and without a router, `app.router` equals the configured router or `None`, configured plugins initialize at construction, app-ready hooks run before first browser render and never during SSG.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** apps with no router, with a router, and with a configured plugin are created and run
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+- **AND** Context-free head calls apply on context creation.
 
 ### Requirement: Pre-rendered hydration verification [TEST-APP-002]
 

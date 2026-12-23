@@ -11,12 +11,13 @@ Verification specification for `rpc-streaming`: each requirement traces exactly 
 - **Traces**: `REQ-RPCSTR-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; async and sync generator registration, unsubscripted and non-iterable annotation rejection, mismatched generator kind and element type rejection, non-generator and duplicate-name rejection
-- **Pass-Criteria**: Binding outcomes SHALL match exactly: async and sync generator functions with subscripted iterable annotations register with the element schema, while bare, mismatched-kind, non-generator, non-iterable, element-mismatched, and duplicate-name bindings are rejected.
+- **Pass-Criteria**: Binding outcomes SHALL match exactly: async.
 
 #### Scenario: Traced requirement 001 holds
 
 - **WHEN** valid async/sync generator bindings and each invalid binding form are registered against `StreamingProcedure` contracts in-process
 - **THEN** registered streaming flags, result schemas, and rejection outcomes SHALL match expectations exactly
+- **AND** Sync generator functions with subscripted iterable annotations register with the element schema, while bare, mismatched-kind, non-generator, non-iterable, element-mismatched, and duplicate-name bindings are rejected.
 
 ### Requirement: RpcStream iteration and lifecycle verification [TEST-RPCSTR-002]
 
@@ -71,9 +72,10 @@ Verification specification for `rpc-streaming`: each requirement traces exactly 
 - **Traces**: `REQ-RPCSTR-006`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `contract`; split and coalesced frame reassembly to CLOSED, zero or oversized prefix RpcError FAILED, truncated stream and trailing bytes RpcError FAILED, error frame RpcError and byte-stream close
-- **Pass-Criteria**: Length-prefixed frames SHALL reassemble across single-byte and coalesced fake byte chunks in order to `CLOSED`; zero or over-limit prefixes, truncated streams, and trailing bytes after `done` SHALL raise `RpcError` in `FAILED` and close the byte stream; `error` frames SHALL raise `RpcError`.
+- **Pass-Criteria**: Length-prefixed frames SHALL reassemble across single-byte and coalesced fake byte chunks in order to `CLOSED`.
 
 #### Scenario: Traced requirement 006 holds
 
 - **WHEN** fake byte streams deliver split/coalesced valid frames, an oversized prefix, a mid-frame close, trailing bytes after `done`, and an `error` frame in separate cases
 - **THEN** yielded items, order, raised errors, states, and byte-stream close records SHALL match expectations exactly
+- **AND** Zero or over-limit prefixes, truncated streams, and trailing bytes after `done` SHALL raise `RpcError` in `FAILED` and close the byte stream; `error` frames SHALL raise `RpcError`.

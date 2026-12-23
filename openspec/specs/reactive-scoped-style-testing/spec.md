@@ -107,7 +107,7 @@ Verification specification for `reactive-scoped-style`: each requirement traces 
 - **Traces**: `REQ-SCOPEDCSS-009`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; `a~b` combinator parity, leading `> .child` parity, `:nth-child(2n+1)` parenthesis parity, named `:host` + `.button` parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: identical dicts through static and reactive paths produce byte-identical scoped selectors for `a~b`, leading `> .child`, and `:nth-child(2n+1)`; a named static `:host` rule targets the wrapper while `.button` keeps its cid descendant selector.
+- **Pass-Criteria**: SHALL hold exactly: identical dicts through static and reactive paths produce byte-identical scoped selectors for `a~b`, leading `> .child`, and `:nth-child(2n+1)`; a named static `:host` rule targets the wrapper while `.button` keeps its cid descendant selector.
 
 #### Scenario: Traced requirement 009 holds
 
@@ -143,12 +143,13 @@ Verification specification for `reactive-scoped-style`: each requirement traces 
 - **Traces**: `REQ-SCOPEDCSS-012`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; styled vs unstyled element count, hydration + repeat-pass idempotency, lazy component next-pass injection, `*[hidden]` utility rule isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each styled component has exactly one `style[data-webcompy-cid="{cid}"]` element after hydration and repeated passes, an unstyled component has none, a lazily resolved component gains its element on the next pass, and `style#webcompy-scoped-styles` holds only `*[hidden]{display: none;}`.
+- **Pass-Criteria**: SHALL hold: each styled component has exactly one `style[data-webcompy-cid="{cid}"]` element after hydration and repeated passes, an unstyled component has none, a lazily resolved component gains its element on the next pass.
 
 #### Scenario: Traced requirement 012 holds
 
 - **WHEN** styled and unstyled components render, repeated passes run, and a lazy component resolves
 - **THEN** element counts per component SHALL be exactly one or zero as stated, with no duplicates
+- **AND** `style#webcompy-scoped-styles` holds only `*[hidden]{display: none;}`.
 
 ### Requirement: prerender registration coverage verification [TEST-SCOPEDCSS-013]
 

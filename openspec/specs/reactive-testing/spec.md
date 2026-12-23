@@ -23,24 +23,26 @@ Verification specification for the reactive signal graph: each requirement trace
 - **Traces**: `REQ-REACT-002`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; lazy unread change deferral, single recomputation on read, unchanged result version and downstream stability, conditional branch dependency switching, constant computed construction-only execution
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: unread changes execute the factory zero times, the next read executes it exactly once with the updated result, an unchanged result leaves version and downstream callbacks unchanged, conditional branches switch dependencies exactly, and a dependency-free computed returns its constant with one construction-time execution.
+- **Pass-Criteria**: SHALL hold: unread changes execute the factory zero times, the next read executes it exactly once with the updated result, an unchanged result leaves version.
 
 #### Scenario: Traced requirement 002 holds
 
 - **WHEN** dependencies change repeatedly unread, a result stays unchanged, a flag branch switches, and a constant computed is read repeatedly
 - **THEN** factory execution counts, versions, callback sequences, and returned values SHALL match those exact expectations
+- **AND** Downstream callbacks unchanged, conditional branches switch dependencies exactly, and a dependency-free computed returns its constant with one construction-time execution.
 
 ### Requirement: use_computed creation verification [TEST-REACT-003]
 
 - **Traces**: `REQ-REACT-003`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; `use_computed` eager factory execution, top-level and signal-module import surface, annotation usability, non-callable `TypeError`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `use_computed` returns a `Computed` with the factory executed once at construction, the name imports from `webcompy` and `webcompy.signal`, `computed` is absent from both modules, `Computed` imports from `webcompy.signal` for annotation, and a non-callable factory raises `TypeError`.
+- **Pass-Criteria**: SHALL hold: `use_computed` returns a `Computed` with the factory executed once at construction, the name imports from `webcompy` and `webcompy.signal`, `computed` is absent from both modules, `Computed` imports from `webcompy.signal` for annotation.
 
 #### Scenario: Traced requirement 003 holds
 
 - **WHEN** `use_computed` creates a value, both modules are inspected for `computed`, and `use_computed(42)` is called
 - **THEN** the factory count SHALL be `1`, the annotation SHALL resolve, and the non-callable call SHALL raise `TypeError`
+- **AND** A non-callable factory raises `TypeError`.
 
 ### Requirement: Internal Signal and Computed construction verification [TEST-REACT-004]
 
@@ -143,24 +145,26 @@ Verification specification for the reactive signal graph: each requirement trace
 - **Traces**: `REQ-REACT-014`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; diamond cleaned-then-remarked propagation, later root mutation propagation, single-producer computed parity
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a downstream consumer of a diamond middle node receives the updated value on the mutation after the cleaned-then-remarked sweep and on every later root mutation, with the callback sequence equal to the exact list of updated values, and a single-producer computed propagates identically.
+- **Pass-Criteria**: SHALL hold: a downstream consumer of a diamond middle node receives the updated value on the mutation after the cleaned-then-remarked sweep and on every later root mutation, with the callback sequence equal to the exact list of updated values.
 
 #### Scenario: Traced requirement 014 holds
 
 - **WHEN** the diamond root mutates across two sweeps with the middle node cleaned and re-marked in the first, and a single-producer computed mutates in parallel
 - **THEN** downstream callback sequences SHALL equal the exact updated values for both mutations in each topology
+- **AND** A single-producer computed propagates identically.
 
 ### Requirement: Notification sweep epoch discipline verification [TEST-REACT-015]
 
 - **Traces**: `REQ-REACT-015`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `contract`; nested diamond once-per-mutation callback, zero factory executions during sweep, mid-sweep-cleaned consumer dispatch, mid-sweep registration boundary
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a nested diamond callback fires exactly once per mutation with exact values, factory counts stay at zero during each sweep, a consumer of a mid-sweep-cleaned node fires exactly once, and a mid-sweep-registered consumer fires zero times for the in-flight mutation and once for the next.
+- **Pass-Criteria**: SHALL hold: a nested diamond callback fires exactly once per mutation with exact values, factory counts stay at zero during each sweep, a consumer of a mid-sweep-cleaned node fires exactly once.
 
 #### Scenario: Traced requirement 015 holds
 
 - **WHEN** the nested diamond mutates twice unread, a leaf consumer depends on the cleaned node, and a consumer registers mid-sweep
 - **THEN** callback sequences, factory counts, and per-mutation firing counts SHALL equal the exact expectations
+- **AND** A mid-sweep-registered consumer fires zero times for the in-flight mutation and once for the next.
 
 ### Requirement: Per-consumer Computed dispatch verification [TEST-REACT-016]
 
@@ -191,7 +195,7 @@ Verification specification for the reactive signal graph: each requirement trace
 - **Traces**: `REQ-REACT-018`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; stale `Computed` registration baseline, equal result suppression, differing result single delivery on return to prior value
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: registration on a stale `Computed` fires zero times, a later result equal to the registration-time value fires zero times, and a result differing from that baseline (including return to the pre-stale value) fires exactly once with the exact value.
+- **Pass-Criteria**: SHALL hold exactly: registration on a stale `Computed` fires zero times, a later result equal to the registration-time value fires zero times, and a result differing from that baseline (including return to the pre-stale value) fires exactly once with the exact value.
 
 #### Scenario: Traced requirement 018 holds
 
@@ -203,9 +207,10 @@ Verification specification for the reactive signal graph: each requirement trace
 - **Traces**: `REQ-REACT-019`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `api`; failing subscriber sibling isolation, setter exception suppression and error reporting, producer value consistency, later mutation recovery
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: with a raising first subscriber the remaining subscribers each receive `[new_value]` once, the setter returns normally, the producer value equals the new value, the error is reported exactly once, and a later mutation notifies non-failing consumers exactly once again.
+- **Pass-Criteria**: SHALL hold: with a raising first subscriber the remaining subscribers each receive `[new_value]` once, the setter returns normally, the producer value equals the new value, the error is reported exactly once.
 
 #### Scenario: Traced requirement 019 holds
 
 - **WHEN** three subscribers are notified with the first raising, then the producer mutates again
 - **THEN** sibling sequences, producer value, report count, and second-mutation sequences SHALL equal the exact expectations
+- **AND** A later mutation notifies non-failing consumers exactly once again.
