@@ -17,7 +17,6 @@ jobs:
       has-workflow-changes: ${{ steps.check.outputs.has-workflow-changes }}
       has-runtime-changes: ${{ steps.check.outputs.has-runtime-changes }}
       has-protected-test-changes: ${{ steps.check.outputs.has-protected-test-changes }}
-      has-testing-spec-changes: ${{ steps.check.outputs.has-testing-spec-changes }}
       is-release-pr: ${{ steps.check.outputs.is-release-pr }}
     steps:
       - uses: actions/checkout@v5
@@ -44,8 +43,6 @@ jobs:
           echo "has-runtime-changes=$([ -n "$RUNTIME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           PROTECTED_TEST=$(echo "$CHANGED" | grep -E '^(tests/acceptance/|tests/invariants/|runtime/tests/)' || true)
           echo "has-protected-test-changes=$([ -n "$PROTECTED_TEST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          TESTING_SPEC=$(echo "$CHANGED" | grep -E '^openspec/specs/[^/]*-(testing|invariants)/' || true)
-          echo "has-testing-spec-changes=$([ -n "$TESTING_SPEC" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           HEAD_VER=$(python3 -c 'import tomllib;print(tomllib.load(open("packages/webcompy/pyproject.toml","rb"))["project"]["version"])')
           BASE_VER=$(git show "${BASE_SHA}:packages/webcompy/pyproject.toml" 2>/dev/null | python3 -c 'import sys,tomllib;d=sys.stdin.buffer.read();print(tomllib.loads(d.decode())["project"]["version"] if d else "")' || true)
           IS_RELEASE=false

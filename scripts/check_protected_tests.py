@@ -85,7 +85,6 @@ TRACE_BASELINE_REL = Path("tests/.trace-baseline.json")
 
 TEST_ID_RE = re.compile(r"^TEST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 INV_ID_RE = re.compile(r"^INV-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
-SPEC_ID_IN_TEXT_RE = re.compile(r"(?:TEST|INV)-[A-Za-z0-9-]+")
 TEST_ID_IN_TEXT_RE = re.compile(r"TEST-[A-Za-z0-9-]+")
 TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b")
 TS_FORBIDDEN_RES = (
