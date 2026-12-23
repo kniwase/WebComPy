@@ -37,3 +37,16 @@ def test_write_console_log_uses_sanitized_filename(tmp_path, monkeypatch) -> Non
         assert len(written) == 1
         assert not _ARTIFACT_FORBIDDEN_CHARS.intersection(written[0].name)
         assert written[0].name == f"console-{sanitize_console_log_name(node_name)}.log"
+
+
+def test_e2e_guard_message_mentions_script_and_env_var(monkeypatch) -> None:
+    import pytest
+
+    from e2e.conftest import pytest_configure
+
+    monkeypatch.delenv("WEBCOMPY_RUN_E2E", raising=False)
+    with pytest.raises(pytest.UsageError) as exc_info:
+        pytest_configure(SimpleNamespace())  # type: ignore[arg-type]
+    message = str(exc_info.value)
+    assert "scripts/run-e2e-tests.sh" in message
+    assert "WEBCOMPY_RUN_E2E=1" in message
