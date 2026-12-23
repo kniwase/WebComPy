@@ -78,6 +78,7 @@ TEST_ID_IN_TEXT_RE = re.compile(r"TEST-[A-Za-z0-9-]+")
 TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b")
 TS_FORBIDDEN_RES = (
     (re.compile(r"\.(?:skip|todo)\s*\("), "skipped/todo test case"),
+    (re.compile(r"\.(?:only)\s*\("), "focused (.only) test case"),
     (re.compile(r"@ts-ignore\b"), "@ts-ignore directive"),
     (re.compile(r"@ts-expect-error\b"), "@ts-expect-error directive"),
 )
@@ -166,7 +167,9 @@ def _is_pytest_skip_dotted(dotted: str, aliases: set[str]) -> bool:
     tail = parts[1:]
     if tail in (["skip"], ["xfail"]):
         return True
-    return len(tail) == 3 and tail[0] == "mark" and tail[1] in {"skip", "skipif", "xfail"}
+    if len(tail) == 2 and tail[0] == "mark" and tail[1] in {"skip", "skipif", "xfail"}:
+        return True
+    return parts[0] == "mark" and len(tail) == 1 and tail[0] in {"skip", "skipif", "xfail"}
 
 
 def _check_python_file(path: Path, display: str) -> list[str]:
@@ -220,11 +223,11 @@ def _check_python_file(path: Path, display: str) -> list[str]:
             parts = dotted.split(".")
             is_direct_skip = dotted in {"skip", "xfail"} and dotted in pytest_aliases
             is_module_skip = len(parts) == 2 and parts[0] in pytest_aliases and parts[1] in {"skip", "xfail"}
-            if is_direct_skip or is_module_skip:
+            if is_direct_skip or is_module_skip or _is_pytest_skip_dotted(dotted, pytest_aliases):
                 findings.append(f"{display}:{node.lineno}: forbidden '{dotted}' call")
 
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             for decorator in node.decorator_list:
                 target = decorator.func if isinstance(decorator, ast.Call) else decorator
                 dotted = _dotted(target)
@@ -250,7 +253,7 @@ def run_anti_tamper(root: Path) -> int:
         findings.extend(_check_python_file(path, str(path.relative_to(root))))
     ts_dir = root / TS_PROTECTED_DIR
     if ts_dir.is_dir():
-        for path in sorted(ts_dir.glob("*.ts")):
+        for path in sorted(ts_dir.rglob("*.ts")):
             findings.extend(_check_ts_file(path, str(path.relative_to(root))))
 
     for finding in findings:
@@ -292,9 +295,11 @@ def _module_pytestmark_spec(tree: ast.Module, aliases: set[str]) -> str | None:
         if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "pytestmark" for target in node.targets
         ):
-            marker = _spec_marker_id(node.value, aliases)
-            if marker is not None:
-                return marker
+            values = node.value.elts if isinstance(node.value, (ast.List, ast.Tuple)) else [node.value]
+            for value in values:
+                marker = _spec_marker_id(value, aliases)
+                if marker is not None:
+                    return marker
     return None
 
 
@@ -425,7 +430,7 @@ def run_trace(root: Path) -> int:
     ts_untagged = 0
     ts_dir = root / TS_PROTECTED_DIR
     if ts_dir.is_dir():
-        for path in sorted(ts_dir.glob("*.ts")):
+        for path in sorted(ts_dir.rglob("*.ts")):
             display = str(path.relative_to(root))
             file_failures, file_ids, file_tagged, file_untagged = _scan_ts_markers(path, display)
             failures.extend(file_failures)

@@ -282,7 +282,7 @@ class TestDocsRootInlineSkipLinkAndHeaders:
                         "wheel_filename='docs_app-0+sha.12345678-py3-none-any.whl')",
                         "m = re.search(r'\\.skip-link\\[webcompy-cid-([^\\]]+)\\]', html_str)",
                         "print(json.dumps({'cid': m.group(1) if m else None, "
-                        "'has_cid_attr': bool(m) and f'webcompy-cid-{m.group(1)}' in html_str}))",
+                        "'has_cid_attr': bool(m) and f'webcompy-cid-{m.group(1)}=' in html_str}))",
                     ]
                 ),
             ],

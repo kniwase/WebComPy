@@ -109,6 +109,7 @@ jobs:
           python3 scripts/verify_built_distributions.py --version "${{ steps.version-check.outputs.version }}" --dist-dir dist
 
   openspec:
+    needs: [detect-scope]
     if: github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
@@ -127,9 +128,10 @@ jobs:
       - name: Validate protected tests anti-tampering
         run: python3 scripts/check_protected_tests.py
       - name: Validate TEST-id traceability
+        if: github.event_name != 'pull_request' || needs.detect-scope.outputs.has-protected-test-changes == 'true' || needs.detect-scope.outputs.has-testing-spec-changes == 'true'
         run: python3 scripts/check_protected_tests.py --trace
       - name: Protected-test edit approval guard
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.detect-scope.outputs.has-protected-test-changes == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PROTECTION_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
