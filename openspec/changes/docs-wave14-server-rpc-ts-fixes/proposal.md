@@ -24,7 +24,7 @@ Holistic verification of the Server, Hydration, RPC, Realtime, Workers, TypeScri
 ## What Changes
 
 - Refresh `## Purpose` directly in `payload-compression`, `transfer-codec`, and `signal-value-transfer`, and update `payload-compression` in `openspec/SPEC_INDEX.md`.
-- Author delta specs for `testing-module`, `ts-runtime`, `typed-response`, `server-fetch-asgi`, `asgi-embed`, `ssg-via-ssr`, `hydration-data-transfer`, `signal-value-transfer`, `json-rpc`, `rpc-contracts`, `rpc-streaming`, `websocket-composable`, `sse-parser`, `web-workers` (plus `REQ-WORKER-019`, `REQ-TESTMOD-024`, and paired `-testing` deltas).
+- Author delta specs for `testing-module`, `ts-runtime`, `typed-response`, `server-fetch-asgi`, `ssg-via-ssr`, `hydration-data-transfer`, `signal-value-transfer`, `json-rpc`, `rpc-contracts`, `rpc-streaming`, `websocket-composable`, `sse-parser`, `web-workers` (plus `REQ-WORKER-019`, `REQ-TESTMOD-024`, and paired `-testing` deltas; `asgi-embed` already matched `v0.0.20`).
 
 ## Known Issues Addressed
 

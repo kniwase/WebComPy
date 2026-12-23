@@ -11,7 +11,7 @@
 #### Scenario: [Contract] Building runtime assets produces three standalone bundles and manifest
 
 - **WHEN** `npm -w runtime run build` is executed
-- **THEN** exactly three standalone bundles (`pre-paint.<hash8>.js`, `main.<hash8>.js`, `worker-entry.<hash8>.js`) SHALL be emitted with `manifest.json` mapping `"pre-paint.js"`, `"main.js"`, and `"worker-entry.js"` to those hashed names, zero extra chunks, and zero source maps
+- **THEN** exactly three standalone bundles (`pre-paint.js`, `main.js`, `worker-entry.js`) SHALL be emitted with `manifest.json` mapping `"pre-paint.js"`, `"main.js"`, and `"worker-entry.js"` to `<name>.<hash8>.js` serving names, zero extra chunks, and zero source maps
 
 ### Requirement: Parallel asset loader abstraction for archives and VFS files [REQ-TSRT-003]
 

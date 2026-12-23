@@ -200,7 +200,7 @@
 |---|---|---|
 | `query_selector`, `query_selector_all` | query | tag/selector queries from root |
 | `find_by_text`, `find_by_attribute` | query | exact text and attr match |
-| `to_html(pretty=False)` | serialize | HTML string (`format_html` if pretty) |
+| `to_html(*, pretty=False)` | serialize | HTML string (`format_html` if pretty) |
 | `assert_element_count`, `assert_has_class` | assert | raises `AssertionError` on mismatch |
 | `body_node`, `close()` | lifecycle | fake body node; disposes DI scope |
 

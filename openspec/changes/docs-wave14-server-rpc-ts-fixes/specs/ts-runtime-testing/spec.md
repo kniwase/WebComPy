@@ -6,7 +6,7 @@
 - **Traces**: `REQ-TSRT-001`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: contract
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: running `npm -w runtime run build` emits `pre-paint.<hash8>.js`, `main.<hash8>.js`, and `worker-entry.<hash8>.js` with `manifest.json` mapping `"pre-paint.js"`, `"main.js"`, and `"worker-entry.js"` to those hashed names, zero extra chunk files, zero source-map files, and `npm -w runtime run test` passes.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: running `npm -w runtime run build` emits `pre-paint.js`, `main.js`, and `worker-entry.js` with `manifest.json` mapping `"pre-paint.js"`, `"main.js"`, and `"worker-entry.js"` to `<name>.<hash8>.js` serving names, zero extra chunk files, zero source-map files, and `npm -w runtime run test` passes.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** the runtime workspace build command runs and its output bundle set and manifest are inspected

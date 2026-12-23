@@ -90,7 +90,7 @@ With `inherit_config=False`, `BrowserWorkerPort` SHALL build an isolated `pyodid
 
 - **Boundary**: `api`
 
-`webcompy.worker` SHALL export `WorkerFuture` (`await`, `result(timeout=None)`, `exception(timeout=None)`, `cancel(force=False)`, `done()`, `cancelled()`, `running()`, `add_done_callback`), `as_completed(futures, *, timeout=None)`, and `WorkerPoolExecutor` methods `submit()`, `map(fn, *iterables, timeout=None, ordered=True, max_in_flight=None)`, `warm_up()`, and `shutdown(wait=True, cancel_futures=False)`.
+`webcompy.worker` SHALL export `WorkerFuture` (`await`, `result(timeout=None)`, `exception(timeout=None)`, `cancel(force=False)`, `done()`, `cancelled()`, `running()`, `add_done_callback`), `as_completed(fs, *, timeout=None)`, and `WorkerPoolExecutor` methods `submit()`, `map(fn, *iterables, timeout=None, ordered=True, max_in_flight=None)`, `warm_up(count=None)`, and `shutdown(*, wait=True, cancel_futures=False)`.
 
 #### Scenario: [API] WorkerFuture inspection, timeout, and as_completed iteration
 
