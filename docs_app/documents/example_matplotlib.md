@@ -1,11 +1,11 @@
 ---
 title: Matplotlib
-description: Running WASM scientific libraries (NumPy and Matplotlib) inside an isolated PyScript iframe and rendering reactive base64 charts.
+description: Running WASM scientific libraries (NumPy and Matplotlib) inside an isolated Pyodide iframe and rendering reactive base64 charts.
 ---
 
 # Matplotlib
 
-This example runs NumPy and Matplotlib directly inside the browser via PyScript WebAssembly wheels (`APP_PACKAGES.matplotlib_sample = ["numpy", "matplotlib"]`), recomputing a Fourier square wave and updating an inline PNG chart as you move the slider or press `+` and `-`.
+This example runs NumPy and Matplotlib directly inside the browser via Pyodide WebAssembly wheels (`APP_PACKAGES.matplotlib_sample = ["numpy", "matplotlib"]`), recomputing a Fourier square wave and updating an inline PNG chart as you move the slider or press `+` and `-`.
 
 Use isolated package manifests and WASM wheels whenever a specific page needs heavy scientific libraries without forcing every route in your application to download them up front.
 

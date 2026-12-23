@@ -351,7 +351,7 @@ moved = await move_marker(client, MoveParams(target=Point(x=2.0, y=5.0)))
 
 ## Pitfalls
 
-- **Importing server-only dependencies inside the contract module**: Your client wheel also executes the contracts module in PyScript. Keep database drivers, ORM models, and filesystem secrets strictly in server handler modules imported only on CPython.
+- **Importing server-only dependencies inside the contract module**: Your client wheel also executes the contracts module in Pyodide. Keep database drivers, ORM models, and filesystem secrets strictly in server handler modules imported only on CPython.
 - **Forgetting `await` on `Procedure` calls**: `get_user(client, params)` returns a lazy `RpcCall`, not the result. Passing it directly into a reactive expression or `if` condition raises `TypeError` until awaited.
 - **Mixing transports inside one `batch(...)` or `notify(...)`**: All calls passed to a single `batch(...)` or `notify(...)` must share the same `RpcHttpClient` or `RpcWsClient` instance; mixing transports raises `RpcError`.
 - **Non-dataclass `params_type`**: `Procedure`, `StreamingProcedure`, and `Subscription` all require `params_type` to be a `@dataclass` class (use an empty dataclass such as `EmptyParams` when a method needs no fields).
@@ -363,7 +363,7 @@ moved = await move_marker(client, MoveParams(target=Point(x=2.0, y=5.0)))
 - Inspect HTTP transport internals, custom endpoint paths, Starlette mounting, and the manual transport appendix in [RPC](/documents/advanced/rpc).
 - Stream finite request-scoped generator outputs in [RPC Streaming](/documents/advanced/rpc-streaming).
 - Run cursor-replayed pub/sub feeds and multiplexed calls over one socket in [RPC over WebSocket](/documents/advanced/rpc-websocket).
-- Call the same `Procedure` and `StreamingProcedure` contracts in a background PyScript worker with `use_worker()` in [Web Workers](/documents/advanced/web-workers).
+- Call the same `Procedure` and `StreamingProcedure` contracts in a background Pyodide worker with `use_worker()` in [Web Workers](/documents/advanced/web-workers).
 - Layer typed SWR caching, `DataSource` DI, and `IndexedDBCachePersistence` on top of RPC in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), and bind server databases with `DataServerPlugin` in [Database Connections](/documents/server/database-connections).
 - Review plain REST fetching and mock middleware in [HTTP & Async](/documents/basic/http-and-async) and [Step 5: Remote Data](/documents/guides/todo-remote-data).
 - Full API: [Server, CLI, RPC & Ports API](/documents/api/server-and-cli).

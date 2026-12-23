@@ -5,7 +5,7 @@ description: Live cross-tab and cross-window state synchronization using use_loc
 
 # Storage Sync
 
-This example demonstrates `use_local_storage(..., sync_tabs=True)` keeping state synchronized live across independent browser execution contexts sharing an origin. Two separate PyScript demo iframes (`Window A` and `Window B`) render above — any theme switch, note update, or counter increment in one immediately updates the other, or you can open a second browser tab via **Open demo in new tab** and test across real tabs.
+This example demonstrates `use_local_storage(..., sync_tabs=True)` keeping state synchronized live across independent browser execution contexts sharing an origin. Two separate Pyodide demo iframes (`Window A` and `Window B`) render above — any theme switch, note update, or counter increment in one immediately updates the other, or you can open a second browser tab via **Open demo in new tab** and test across real tabs.
 
 > **Mobile note**: On narrow viewports (`<= 768px`), Window A and Window B stack vertically to keep controls legible. Use **Open demo in new tab** above or resize wider to observe both panes side by side without scrolling.
 

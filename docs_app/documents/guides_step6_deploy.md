@@ -38,7 +38,7 @@ From your project root, run:
 uv run python -m webcompy generate
 ```
 
-WebComPy pre-renders every configured route to HTML files inside `dist/`, bundles your Python application package wheel, copies files from `static/`, and prepares PyScript runtime assets for static hosting.
+WebComPy pre-renders every configured route to HTML files inside `dist/`, bundles your Python application package wheel, copies files from `static/`, and prepares Pyodide runtime assets for static hosting.
 
 | Deployment mode | Command / output | When to use |
 |---|---|---|

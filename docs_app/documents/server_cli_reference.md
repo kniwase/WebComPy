@@ -34,7 +34,7 @@ Starts the uvicorn ASGI server for your application (`run_server`). By default i
 | `--serve-all-deps` | flag | Bundle all pure-Python dependencies into the app wheel (default) |
 | `--no-serve-all-deps` | flag | Load CDN-available pure-Python dependencies from Pyodide CDN |
 | `--wasm-serving` | `cdn` or `local` | Override where WASM wheels load from |
-| `--runtime-serving` | `cdn` or `local` | Override where PyScript and Pyodide runtime files load from |
+| `--runtime-serving` | `cdn` or `local` | Override where Pyodide runtime files load from |
 | `--standalone` | flag | Enable standalone local asset serving (`serve_all_deps=True` plus local defaults) |
 | `--no-standalone` | flag | Disable standalone mode (CDN defaults) |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
@@ -57,7 +57,7 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 | `--serve-all-deps` | flag | Bundle all pure-Python dependencies into the app wheel (default) |
 | `--no-serve-all-deps` | flag | Load CDN-available pure-Python dependencies from Pyodide CDN |
 | `--wasm-serving` | `cdn` or `local` | Override where WASM wheels load from |
-| `--runtime-serving` | `cdn` or `local` | Override where PyScript and Pyodide runtime files load from |
+| `--runtime-serving` | `cdn` or `local` | Override where Pyodide runtime files load from |
 | `--standalone` | flag | Enable standalone local asset serving |
 | `--no-standalone` | flag | Disable standalone mode |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
@@ -68,7 +68,7 @@ Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `_
 
 ### `prebuild`
 
-Materializes wheels, PyScript runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, Web Worker bootstrap scripts (`public/_webcompy-worker/`, listed in `worker_scripts`), per-worker dependency archives (listed in `worker_dep_archives`), and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
+Materializes wheels, Pyodide runtime assets (when standalone), package resources, static routes, `prerender`-selected HTML files, PWA assets, Web Worker bootstrap scripts (`public/_webcompy-worker/`, listed in `worker_scripts`), per-worker dependency archives (listed in `worker_dep_archives`), and `prebuild.json` into a deployable artifact directory via atomic staging (never touching existing artifacts if the build fails).
 
 | Option | Default | Description |
 |---|---|---|
@@ -77,10 +77,10 @@ Materializes wheels, PyScript runtime assets (when standalone), package resource
 | `--emit-python` | `None` | Write a standalone Python module defining `PREBUILD: PrebuildManifest` for zero-filesystem runtimes (such as Cloudflare Workers Python) |
 | `--embed-resources` / `--no-embed-resources` | `--embed-resources` | Include or omit allow-listed resource bytes inside the emitted Python manifest module |
 | `--config` | Auto-detected | Path or dotted module of `WebComPyBuildConfig` |
-| `--standalone` / `--no-standalone` | From config | Bundle PyScript/Pyodide runtime files locally |
+| `--standalone` / `--no-standalone` | From config | Bundle Pyodide runtime files locally |
 | `--serve-all-deps` / `--no-serve-all-deps` | From config | Include/exclude `pyproject.toml` dependencies as wheels |
 | `--wasm-serving` | From config | Override where WASM wheels load from (`"cdn"` or `"local"`) |
-| `--runtime-serving` | From config | Override where PyScript and Pyodide runtime files load from (`"cdn"` or `"local"`) |
+| `--runtime-serving` | From config | Override where Pyodide runtime files load from (`"cdn"` or `"local"`) |
 | `--wheel-mode` | From config (`"bundled"`) | Package core framework together with app (`"bundled"`) or separately (`"split"`) |
 
 ### `lock`
@@ -119,7 +119,7 @@ Constraints enforced by `inspect serve`:
 
 ### DOM, console, and interaction checks
 
-All browser-backed `inspect` actions support `--wait-for <selector>` (30s timeout) to wait until PyScript hydrates or an async route renders before executing the check.
+All browser-backed `inspect` actions support `--wait-for <selector>` (30s timeout) to wait until Pyodide hydrates or an async route renders before executing the check.
 
 | Subcommand | Positional args | Options | Output / contract |
 |---|---|---|---|
@@ -138,7 +138,7 @@ Supported `--expect` expressions for `inspect verify`:
 
 ### In-browser Python evaluation: `pyexec`
 
-`python -m webcompy inspect pyexec` launches a self-contained browser test harness session (serving `/testharness`), waits for the PyScript interpreter sentinel (`html[data-webcompy-test-ready='1']`, 120s startup timeout), and evaluates Python code inside the real PyScript runtime, printing JSON with `stdout`, `stderr`, `result_repr`, `console_error_delta`, `exc_type`, and `traceback`.
+`python -m webcompy inspect pyexec` launches a self-contained browser test harness session (serving `/testharness`), waits for the Pyodide interpreter sentinel (`html[data-webcompy-test-ready='1']`, 120s startup timeout), and evaluates Python code inside the real Pyodide runtime, printing JSON with `stdout`, `stderr`, `result_repr`, `console_error_delta`, `exc_type`, and `traceback`.
 
 | Positional / flag | Type | Description |
 |---|---|---|
@@ -199,7 +199,7 @@ uv run python -m webcompy lock --export --config my_app.webcompy_config
 
 ### Headless browser inspection workflow with `inspect`
 
-Start an ephemeral app server, wait for hydration, verify assertions and console cleanliness, run a quick PyScript check, and stop the server cleanly:
+Start an ephemeral app server, wait for hydration, verify assertions and console cleanliness, run a quick Pyodide check, and stop the server cleanly:
 
 ```bash
 uv run python -m webcompy inspect serve --source app --config my_app.webcompy_config --port 0

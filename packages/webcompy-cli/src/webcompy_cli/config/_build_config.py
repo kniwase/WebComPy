@@ -85,7 +85,7 @@ class WebComPyBuildConfig:
             into the app wheel.
         wasm_serving: How WASM packages are served, or ``None`` to
             resolve from ``standalone``.
-        runtime_serving: How the PyScript/Pyodide runtime is served, or
+        runtime_serving: How the Pyodide runtime is served, or
             ``None`` to resolve from ``standalone``.
         standalone: Whether to serve all assets locally.
         single_file: Whether ``webcompy generate`` emits a self-contained
@@ -129,7 +129,7 @@ class WebComPyBuildConfig:
         serve_all_deps: Whether to bundle all pure-Python dependencies
             into the app wheel.
         wasm_serving: How WASM packages are served.
-        runtime_serving: How the PyScript/Pyodide runtime is served.
+        runtime_serving: How the Pyodide runtime is served.
         standalone: Whether to serve all assets locally.
         single_file: Whether ``webcompy generate`` emits a self-contained
             single ``index.html`` with inline assets.

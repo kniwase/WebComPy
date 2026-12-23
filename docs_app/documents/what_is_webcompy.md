@@ -5,18 +5,18 @@ description: Framework positioning, the dual-environment model, core promises, a
 
 # What is WebComPy
 
-WebComPy is a Python frontend framework. You write your UI in Python — components, routing, and state — and the same codebase runs in two places: in the browser via PyScript, and on the server via standard Python for pre-rendering.
+WebComPy is a Python frontend framework. You write your UI in Python — components, routing, and state — and the same codebase runs in two places: in the browser via Pyodide, and on the server via standard Python for pre-rendering.
 
 ## The dual-environment model
 
 Every WebComPy app lives in two runtimes:
 
-- **Browser (PyScript/Emscripten)**: reactive components render into the DOM, handle events, and update the page. This is where your app is interactive.
+- **Browser (Pyodide/Emscripten)**: reactive components render into the DOM, handle events, and update the page. This is where your app is interactive.
 - **Server (standard Python)**: the same components render to HTML for server-side rendering (SSR) and static site generation (SSG), so first loads are fast and crawlable.
 
 ```text
 Python components
-     |-- browser --> interactive DOM (PyScript)
+     |-- browser --> interactive DOM (Pyodide)
      |-- server  --> pre-rendered HTML (SSR / SSG)
 ```
 

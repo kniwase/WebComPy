@@ -23,7 +23,7 @@ uv run python -m webcompy init
 
 ## Browser dependencies
 
-Browser dependencies are third-party packages loaded by PyScript in the browser (for example `numpy` or `matplotlib` for demos). Declare them as an optional dependency group named `browser` in `pyproject.toml` so the CLI can resolve and lock them for the PyScript runtime:
+Browser dependencies are third-party packages loaded by Pyodide in the browser (for example `numpy` or `matplotlib` for demos). Declare them as an optional dependency group named `browser` in `pyproject.toml` so the CLI can resolve and lock them for the Pyodide runtime:
 
 ```toml
 [project.optional-dependencies]

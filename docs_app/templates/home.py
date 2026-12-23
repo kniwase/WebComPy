@@ -21,7 +21,7 @@ def HomeContent(_: ComponentContext[None]):
             html.P(
                 {"class": "hero-subtitle"},
                 "Python-native reactive components with routing and SSR/SSG — "
-                "all in Python, running in the browser via PyScript.",
+                "all in Python, running in the browser via Pyodide.",
             ),
             html.DIV(
                 {"class": "hero-actions"},
@@ -67,10 +67,10 @@ def HomeContent(_: ComponentContext[None]):
                 },
             ),
             DocsCard(
-                {"title": "PyScript runtime"},
+                {"title": "Pyodide runtime"},
                 slots={
                     "default": lambda: (
-                        "Your Python runs in the browser via PyScript — reuse the ecosystem you know, including numpy and friends."
+                        "Your Python runs in the browser via Pyodide — reuse the ecosystem you know, including numpy and friends."
                     )
                 },
             ),

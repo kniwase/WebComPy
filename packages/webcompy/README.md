@@ -1,6 +1,6 @@
 # webcompy
 
-Core Python frontend framework for [PyScript](https://pyscript.net/) and browser/server dual-environment applications.
+Core Python frontend framework for [Pyodide](https://pyodide.org/) and browser/server dual-environment applications.
 
 `webcompy` brings a reactive component model, declarative HTML elements, HTML/Markdown templates, client-side routing, dependency injection, typed HTTP/SSE/WebSocket/JSON-RPC clients, forms, i18n, and a first-party UI toolkit directly to Python.
 

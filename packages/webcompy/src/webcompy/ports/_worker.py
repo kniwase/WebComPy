@@ -22,7 +22,7 @@ class PeerChannelRequest:
             allocate an isolated dedicated target instance (``False``).
         script: Optional explicit target worker script URL.
         entrypoint: Optional dotted entrypoint specification for the target.
-        config: Optional PyScript worker configuration mapping.
+        config: Optional Pyodide worker configuration mapping.
         inherit_config: Whether inherited host/metadata configuration applies
             when spawning the target worker.
 
@@ -49,7 +49,7 @@ class WorkerDescriptor(Protocol):
         name: Logical unique name identifying the worker.
         script: Worker entry script URL or path, if configured.
         entrypoint: Dotted import specification of the worker handler module.
-        config: Optional PyScript worker configuration mapping.
+        config: Optional Pyodide worker configuration mapping.
 
     """
 
@@ -70,7 +70,7 @@ class WorkerDescriptor(Protocol):
 
     @property
     def config(self) -> Mapping[str, Any] | None:
-        """Return the optional PyScript configuration mapping."""
+        """Return the optional Pyodide configuration mapping."""
         ...
 
 

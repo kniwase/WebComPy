@@ -5,7 +5,7 @@ description: Live browser showcase executing SqliteWorkerConnection with Indexed
 
 # Local SQLite & Parallel Analytics
 
-This live showcase runs a full relational SQLite 3 database inside a background PyScript Web Worker (`SqliteWorkerConnection`), persists snapshots to `IndexedDBPort`, synchronizes simulated server batches via `TableSyncSpec`, dispatches parallel aggregations across `WorkerPoolExecutor` via `inject_worker_peer()`, and exports/imports `.db` binary files — entirely inside the browser on static hosting with zero backend database server.
+This live showcase runs a full relational SQLite 3 database inside a background Pyodide Web Worker (`SqliteWorkerConnection`), persists snapshots to `IndexedDBPort`, synchronizes simulated server batches via `TableSyncSpec`, dispatches parallel aggregations across `WorkerPoolExecutor` via `inject_worker_peer()`, and exports/imports `.db` binary files — entirely inside the browser on static hosting with zero backend database server.
 
 ## What this demonstrates
 
@@ -197,7 +197,7 @@ if IS_WORKER:
 
 ## Production CLI & `WorkerBuildConfig` wiring
 
-In a CLI-built application, replace `script=` with `entrypoint=` and let `webcompy start` / `webcompy generate` emit the worker bootstrap automatically (since `sqlite3` is already bundled in PyScript's `python_stdlib.zip`, no extra worker packages are needed; add `WorkerBuildConfig` only if your worker also uses third-party analytical libraries):
+In a CLI-built application, replace `script=` with `entrypoint=` and let `webcompy start` / `webcompy generate` emit the worker bootstrap automatically (since `sqlite3` is already bundled in Pyodide's `python_stdlib.zip`, no extra worker packages are needed; add `WorkerBuildConfig` only if your worker also uses third-party analytical libraries):
 
 ```python
 # my_app/contracts.py

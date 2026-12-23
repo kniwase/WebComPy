@@ -35,7 +35,7 @@ def _add_shared_build_args(parser: ArgumentParser) -> None:
         "--runtime-serving",
         choices=["cdn", "local"],
         default=None,
-        help="PyScript/Pyodide runtime serving mode: 'cdn' (default) or 'local'",
+        help="Pyodide runtime serving mode: 'cdn' (default) or 'local'",
     )
     standalone_flags = parser.add_mutually_exclusive_group()
     standalone_flags.add_argument(

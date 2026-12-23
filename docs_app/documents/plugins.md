@@ -127,7 +127,7 @@ PluginScript(
 )
 ```
 
-Setting `pre_paint=True` schedules the script after dynamic `<style>` elements and ahead of `<link>` elements in `<head>` without waiting for body scripts or PyScript initialization. For persisted CSS tokens, custom themes, or variant switching without authoring JavaScript, prefer declarative `pre_paint_vars()` / `PrePaintStyle` in [Styling Deep Dive](/documents/advanced/styling-deep-dive).
+Setting `pre_paint=True` schedules the script after dynamic `<style>` elements and ahead of `<link>` elements in `<head>` without waiting for body scripts or Pyodide initialization. For persisted CSS tokens, custom themes, or variant switching without authoring JavaScript, prefer declarative `pre_paint_vars()` / `PrePaintStyle` in [Styling Deep Dive](/documents/advanced/styling-deep-dive).
 
 ### 3. Provide fresh per-request values in `on_render_context_init()`
 

@@ -570,12 +570,12 @@ Key: `webcompy.elements.generators:repeat` · Exports: `from webcompy.elements i
 
 Create an element repeating `template` for each item of a reactive sequence.
 
-The sequence may be a `ReactiveList` or `ReactiveDict` signal. For keyed updates, the template receives the key as its second argument and `key` derives keys for list items; keyed reconciliation reuses DOM nodes across updates instead of rebuilding them.
+The sequence may be a `ReactiveList` or `ReactiveDict` signal. Dict sequences and keyed lists (with `key`) pass `(value, key)` to `template` and reconcile by key; unkeyed lists pass `(value)` and rebuild fully on change.
 
 **Args:**
 
 - `sequence`: Reactive list or dict signal providing the items.
-- `template`: Callable building children for one item, optionally receiving the key as a second argument.
+- `template`: Callable building children for one item: `(value, key)` for dicts and keyed lists, or `(value)` for unkeyed lists.
 - `key`: Callable deriving a stable key from a list item; disallowed for dict sequences, which are keyed by definition.
 
 **Returns:** A `RepeatElement` that re-renders as the sequence changes.
@@ -596,12 +596,12 @@ Key: `webcompy.elements.types._repeat:RepeatElement` · Exports: `from webcompy.
 
 Element rendering one child per item of a reactive sequence.
 
-A `ReactiveList` or `ReactiveDict` signal drives the children. When keys are available (dict items, or list items through `key`), updates reconcile by key and reuse DOM nodes instead of rebuilding them.
+A `ReactiveList` or `ReactiveDict` signal drives the children. Dict sequences and keyed lists (with `key`) pass `(value, key)` to `template` and reconcile by key; unkeyed lists pass `(value)` and rebuild fully on change.
 
 **Args:**
 
 - `sequence`: Reactive list or dict signal providing the items.
-- `template`: Callable building children for one item, optionally receiving the key as a second argument.
+- `template`: Callable building children for one item: `(value, key)` for dicts and keyed lists, or `(value)` for unkeyed lists.
 - `key`: Callable deriving a stable key from a list item; disallowed for dict sequences.
 
 **Raises:**

@@ -213,8 +213,8 @@ class SqliteWorkerConnection:
     releasing the lock, and supports ``"immediate"`` and ``"debounced"``
     persistence with an explicit ``flush()`` barrier.
 
-    ``sqlite3`` is imported lazily inside the worker. Current PyScript/Pyodide
-    releases (such as PyScript ``2026.7.3`` / Pyodide ``314.0.3``) already
+    ``sqlite3`` is imported lazily inside the worker. Current Pyodide
+    releases (such as Pyodide ``314.0.3``) already
     bundle ``sqlite3`` in ``python_stdlib.zip``, so browser workers run with
     zero extra packages. On older unvendored Pyodide runtimes, pass
     ``WebWorker(..., config={"packages": ["sqlite3"]})`` or inherit a runtime

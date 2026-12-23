@@ -1,6 +1,6 @@
 # webcompy-testing
 
-Headless component testing, fake browser/network ports, ASGI test client helpers, and in-browser PyScript test runner utilities for [WebComPy](https://github.com/kniwase/WebComPy).
+Headless component testing, fake browser/network ports, ASGI test client helpers, and in-browser Pyodide test runner utilities for [WebComPy](https://github.com/kniwase/WebComPy).
 
 Key utilities exported from `webcompy_testing`:
 

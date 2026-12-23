@@ -25,7 +25,7 @@ class WebWorker:
         name: Logical non-empty unique identifier for this worker.
         script: Worker entry script URL or path loaded in browser runtimes.
         entrypoint: Dotted import specification of the worker handler module.
-        config: Optional PyScript configuration mapping passed to ``PyWorker``.
+        config: Optional Pyodide worker configuration mapping.
         inherit_config: Whether to merge inherited base runtime configuration
             and page worker config metadata underneath ``config`` (``True``),
             or replace inherited configuration completely (``False``).
@@ -34,7 +34,7 @@ class WebWorker:
         name: Logical unique identifier of the worker.
         script: Configured worker script URL or ``None``.
         entrypoint: Dotted import specification of the worker handler module.
-        config: Optional PyScript worker configuration mapping or ``None``.
+        config: Optional Pyodide worker configuration mapping or ``None``.
         inherit_config: Whether inherited runtime and metadata configuration is
             merged underneath ``config``.
         rpc: Dedicated :class:`ProcedureRegistry` holding bound contracts.
@@ -82,7 +82,7 @@ class WebWorker:
 
     @property
     def config(self) -> Mapping[str, Any] | None:
-        """Return a copy of the optional PyScript configuration mapping, or ``None``."""
+        """Return a copy of the optional Pyodide configuration mapping, or ``None``."""
         return dict(self._config) if self._config is not None else None
 
     @property

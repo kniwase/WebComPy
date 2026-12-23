@@ -945,7 +945,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/examples/matplotlib": {
         "description": "Running WASM scientific libraries (NumPy and Matplotlib) "
-        "inside an isolated PyScript iframe and rendering reactive "
+        "inside an isolated Pyodide iframe and rendering reactive "
         "base64 charts.",
         "headings": (
             "What this demonstrates",

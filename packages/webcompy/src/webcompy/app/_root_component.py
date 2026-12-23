@@ -40,7 +40,7 @@ def _resolve_active_render_context(app: WebComPyApp | None) -> Any:
     """Resolve the current render context across ContextVar loss.
 
     ``_active_app_context`` is a ``ContextVar`` that is not reliably propagated
-    when PyScript invokes Python callbacks from JavaScript event handlers. In
+    when Pyodide invokes Python callbacks from JavaScript event handlers. In
     that case the per-app ``_render_context_cv`` and finally the module-level
     ``_app_instance`` fallback are consulted so hydrate/drain/close operations
     target the owning context even when the ``ContextVar`` is unset.
