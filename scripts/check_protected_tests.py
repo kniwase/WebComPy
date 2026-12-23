@@ -48,7 +48,12 @@ spec markers whose owning capability family matches a co-modified capability
 spec under ``openspec/specs/<cap>/spec.md`` or
 ``openspec/changes/<id>/specs/<cap>/spec.md``, or the
 ``approved-protected-test-edit`` label is present. Deleted or untagged
-protected files require the label.
+protected files require the label. Changes to ``tests/.trace-baseline.json``
+and ``scripts/mutation_floors.json`` are compared with the pull request base
+commit from the ``BASE_SHA`` environment variable: added uncovered ids or
+lowered or removed mutation floors require the label, while tightening or
+raising floors passes. When ``BASE_SHA`` is unset locally, that comparison is
+skipped.
 """
 
 from __future__ import annotations
@@ -58,10 +63,12 @@ import ast
 import json
 import os
 import re
+import subprocess
 import sys
 import tokenize
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -81,7 +88,10 @@ ACCEPTANCE_PREFIX = "tests/acceptance/"
 TS_PROTECTED_DIR = "runtime/tests"
 PROTECTED_PREFIXES = ("tests/acceptance/", "tests/invariants/", "runtime/tests/")
 APPROVAL_LABEL = "approved-protected-test-edit"
-TRACE_BASELINE_REL = Path("tests/.trace-baseline.json")
+TRACE_BASELINE_PATH = "tests/.trace-baseline.json"
+MUTATION_FLOORS_PATH = "scripts/mutation_floors.json"
+TRACE_BASELINE_REL = Path(TRACE_BASELINE_PATH)
+GUARDED_CONFIG_PATHS = frozenset({TRACE_BASELINE_PATH, MUTATION_FLOORS_PATH})
 
 TEST_ID_RE = re.compile(r"^TEST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 INV_ID_RE = re.compile(r"^INV-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
@@ -331,15 +341,21 @@ def _trace_baseline_path(root: Path) -> Path:
     return root / TRACE_BASELINE_REL
 
 
+def _parse_trace_baseline_text(text: str, source: str) -> set[str]:
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError(f"Invalid trace baseline format in {source}")
+    uncovered = data.get("uncovered", [])
+    if not isinstance(uncovered, list) or not all(isinstance(item, str) for item in uncovered):
+        raise ValueError(f"Invalid trace baseline format in {source}")
+    return set(uncovered)
+
+
 def _load_trace_baseline(root: Path) -> set[str]:
     path = _trace_baseline_path(root)
     if not path.is_file():
         return set()
-    data = json.loads(path.read_text(encoding="utf-8"))
-    uncovered = data.get("uncovered", [])
-    if not isinstance(uncovered, list) or not all(isinstance(item, str) for item in uncovered):
-        raise ValueError(f"Invalid trace baseline format in {path}")
-    return set(uncovered)
+    return _parse_trace_baseline_text(path.read_text(encoding="utf-8"), str(path))
 
 
 def _write_trace_baseline(root: Path, uncovered: set[str]) -> Path:
@@ -604,10 +620,145 @@ def _file_marker_ids(root: Path, relative: str) -> set[str]:
     return set()
 
 
+def _revision_exists(root: Path, revision: str) -> bool:
+    result = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def _read_base_file(root: Path, base_sha: str, relative: str) -> str | None:
+    result = subprocess.run(
+        ["git", "-C", str(root), "show", f"{base_sha}:{relative}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def _trace_baseline_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
+    try:
+        current = _parse_trace_baseline_text(current_text, relative)
+    except ValueError as exc:
+        return [f"guard: trace baseline is unreadable in {relative}: {exc}"]
+    base: set[str] = set()
+    if base_text is not None:
+        try:
+            base = _parse_trace_baseline_text(base_text, f"{relative} at base revision")
+        except ValueError as exc:
+            return [f"guard: base trace baseline is unreadable for {relative}: {exc}"]
+    added = sorted(current - base)
+    if not added:
+        return []
+    sample = ", ".join(added[:5])
+    suffix = ", ..." if len(added) > 5 else ""
+    return [
+        f"guard: {relative} adds {len(added)} uncovered id(s) ({sample}{suffix}); requires '{APPROVAL_LABEL}' label"
+    ]
+
+
+def _mutation_floor_map(data: Any) -> dict[str, float]:
+    if not isinstance(data, dict):
+        raise ValueError("mutation floor root must be a JSON object")
+    floors: dict[str, float] = {}
+    mutmut = data.get("mutmut")
+    if mutmut is not None:
+        if not isinstance(mutmut, dict):
+            raise ValueError("mutmut section must be a JSON object")
+        targets = mutmut.get("targets", [])
+        if not isinstance(targets, list):
+            raise ValueError("mutmut targets must be a list")
+        for target in targets:
+            if not isinstance(target, dict):
+                raise ValueError("mutmut target must be a JSON object")
+            name = str(target["name"])
+            detected = int(target["detected"])
+            total = int(target["total"])
+            floors[f"mutmut target '{name}'"] = detected / total * 100.0 if total > 0 else 0.0
+    stryker = data.get("stryker")
+    if stryker is not None:
+        if not isinstance(stryker, dict):
+            raise ValueError("stryker section must be a JSON object")
+        overall = stryker.get("overall")
+        if overall is not None:
+            if not isinstance(overall, dict):
+                raise ValueError("stryker overall must be a JSON object")
+            detected = int(overall["detected"])
+            survived = int(overall["survived"])
+            no_coverage = int(overall["no_coverage"])
+            total_mutants = detected + survived + no_coverage
+            covered_mutants = detected + survived
+            floors["stryker overall total"] = detected / total_mutants * 100.0 if total_mutants else 0.0
+            floors["stryker overall covered"] = detected / covered_mutants * 100.0 if covered_mutants else 0.0
+        files = stryker.get("files", {})
+        if not isinstance(files, dict):
+            raise ValueError("stryker files must be a JSON object")
+        for file_name, values in files.items():
+            if not isinstance(values, dict):
+                raise ValueError("stryker file entry must be a JSON object")
+            floors[f"stryker file '{file_name}' total"] = float(values["total_percent"])
+            floors[f"stryker file '{file_name}' covered"] = float(values["covered_percent"])
+    return floors
+
+
+def _mutation_floor_regressions(base_text: str | None, current_text: str, relative: str) -> list[str]:
+    try:
+        current = _mutation_floor_map(json.loads(current_text))
+    except (ValueError, KeyError, TypeError) as exc:
+        return [f"guard: mutation floors are unreadable in {relative}: {exc}"]
+    if base_text is None:
+        return []
+    try:
+        base = _mutation_floor_map(json.loads(base_text))
+    except (ValueError, KeyError, TypeError) as exc:
+        return [f"guard: base mutation floors are unreadable for {relative}: {exc}"]
+    failures: list[str] = []
+    for metric, base_value in base.items():
+        if metric not in current:
+            failures.append(f"guard: {relative} removes recorded floor for {metric}; requires '{APPROVAL_LABEL}' label")
+            continue
+        current_value = current[metric]
+        if current_value + 1e-9 < base_value:
+            failures.append(
+                f"guard: {relative} lowers recorded floor for {metric} from "
+                f"{base_value:.2f}% to {current_value:.2f}%; requires '{APPROVAL_LABEL}' label"
+            )
+    return failures
+
+
+def _check_guarded_configs(root: Path, base_sha: str, changed_configs: list[str]) -> list[str]:
+    if not _revision_exists(root, base_sha):
+        return [f"guard: BASE_SHA '{base_sha}' is not a valid git commit"]
+    failures: list[str] = []
+    for relative in changed_configs:
+        path = root / relative
+        if not path.is_file():
+            failures.append(f"guard: deleted or missing guarded config requires approval label: {relative}")
+            continue
+        try:
+            current_text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            failures.append(f"guard: guarded config unreadable in {relative}: {exc}")
+            continue
+        base_text = _read_base_file(root, base_sha, relative)
+        if relative == TRACE_BASELINE_PATH:
+            failures.extend(_trace_baseline_regressions(base_text, current_text, relative))
+        elif relative == MUTATION_FLOORS_PATH:
+            failures.extend(_mutation_floor_regressions(base_text, current_text, relative))
+    return failures
+
+
 def run_guard(root: Path = REPO_ROOT) -> int:
     changed = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
     protected = [path for path in changed if path.startswith(PROTECTED_PREFIXES)]
-    if not protected:
+    guarded_configs = [path for path in changed if path in GUARDED_CONFIG_PATHS]
+    if not protected and not guarded_configs:
         print("OK: no protected-layer changes")
         return 0
     labels = {label.strip() for label in os.environ.get("PROTECTION_LABELS", "").split(",") if label.strip()}
@@ -640,16 +791,27 @@ def run_guard(root: Path = REPO_ROOT) -> int:
                 f"co-modified spec families {sorted(changed_families)}: {relative}"
             )
 
+    if guarded_configs:
+        base_sha = os.environ.get("BASE_SHA", "").strip()
+        if not base_sha:
+            print("guard: BASE_SHA is unset; skipping baseline and mutation floor regression comparison")
+        else:
+            failures.extend(_check_guarded_configs(root, base_sha, guarded_configs))
+
     if failures:
         for failure in failures:
             print(failure, file=sys.stderr)
         print(
-            "guard: protected-layer edits require a co-modified matching capability spec under "
-            f"openspec/specs/<cap>/ or openspec/changes/<id>/specs/<cap>/, or the '{APPROVAL_LABEL}' PR label",
+            "guard: protected-layer, trace-baseline, or mutation-floor edits require a co-modified matching "
+            "capability spec under openspec/specs/<cap>/ or openspec/changes/<id>/specs/<cap>/, or the "
+            f"'{APPROVAL_LABEL}' PR label",
             file=sys.stderr,
         )
         return 1
-    print(f"OK: protected changes match co-modified spec capabilities {sorted(changed_families)}")
+    if protected:
+        print(f"OK: protected changes match co-modified spec capabilities {sorted(changed_families)}")
+    if guarded_configs:
+        print("OK: guarded baseline and mutation floor changes do not weaken recorded gates")
     return 0
 
 

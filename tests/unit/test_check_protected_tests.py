@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -280,9 +281,19 @@ def _guard_tree(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _guard(monkeypatch: pytest.MonkeyPatch, stdin: str, labels: str = "", root: Path | None = None) -> int:
+def _guard(
+    monkeypatch: pytest.MonkeyPatch,
+    stdin: str,
+    labels: str = "",
+    root: Path | None = None,
+    base_sha: str | None = None,
+) -> int:
     monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
     monkeypatch.setenv("PROTECTION_LABELS", labels)
+    if base_sha is None:
+        monkeypatch.delenv("BASE_SHA", raising=False)
+    else:
+        monkeypatch.setenv("BASE_SHA", base_sha)
     return checker.run_guard(root) if root is not None else checker.run_guard()
 
 
@@ -329,3 +340,204 @@ def test_guard_label_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 def test_guard_unrelated_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     root = _guard_tree(tmp_path)
     assert _guard(monkeypatch, "docs_app/pages/home.py\n", root=root) == 0
+
+
+TRACE_BASELINE = "tests/.trace-baseline.json"
+MUTATION_FLOORS = "scripts/mutation_floors.json"
+
+
+def _floors_payload(
+    *,
+    detected: int = 50,
+    total: int = 100,
+    overall_detected: int = 80,
+    overall_survived: int = 20,
+    overall_no_coverage: int = 0,
+    file_total: float = 75.0,
+    file_covered: float = 80.0,
+) -> dict[str, object]:
+    return {
+        "mutmut": {
+            "targets": [
+                {
+                    "name": "webcompy.signal",
+                    "prefixes": ["webcompy.signal"],
+                    "detected": detected,
+                    "total": total,
+                }
+            ]
+        },
+        "stryker": {
+            "overall": {
+                "detected": overall_detected,
+                "survived": overall_survived,
+                "no_coverage": overall_no_coverage,
+            },
+            "files": {
+                "core/a.ts": {"total_percent": file_total, "covered_percent": file_covered},
+            },
+        },
+    }
+
+
+def _patch_base(
+    monkeypatch: pytest.MonkeyPatch,
+    base_files: dict[str, str | None],
+    *,
+    valid_revision: bool = True,
+) -> None:
+    monkeypatch.setattr(checker, "_revision_exists", lambda _root, _revision: valid_revision)
+    monkeypatch.setattr(
+        checker,
+        "_read_base_file",
+        lambda _root, _base_sha, relative: base_files.get(relative),
+    )
+
+
+def _write_trace_baseline(root: Path, uncovered: list[str]) -> None:
+    _write(root, TRACE_BASELINE, json.dumps({"uncovered": uncovered}, indent=2) + "\n")
+
+
+def test_guard_blocks_trace_baseline_additions_without_label(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {TRACE_BASELINE: json.dumps({"uncovered": ["TEST-FOO-002"]})})
+    _write_trace_baseline(root, ["TEST-FOO-002", "TEST-FOO-003"])
+    changed = f"{TRACE_BASELINE}\n"
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert _guard(monkeypatch, changed + "openspec/specs/foo/spec.md\n", base_sha="abc123", root=root) == 1
+    assert (
+        _guard(
+            monkeypatch,
+            changed,
+            labels="approved-protected-test-edit",
+            base_sha="abc123",
+            root=root,
+        )
+        == 0
+    )
+
+
+def test_guard_allows_trace_baseline_tightening(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(
+        monkeypatch,
+        {TRACE_BASELINE: json.dumps({"uncovered": ["TEST-FOO-002", "TEST-FOO-003"]})},
+    )
+    _write_trace_baseline(root, ["TEST-FOO-002"])
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", base_sha="abc123", root=root) == 0
+
+
+def test_guard_treats_new_trace_baseline_as_additions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {})
+    _write_trace_baseline(root, [])
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", base_sha="abc123", root=root) == 0
+    _write_trace_baseline(root, ["TEST-FOO-002"])
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", base_sha="abc123", root=root) == 1
+
+
+def test_guard_blocks_mutmut_floor_regressions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    base_payload = _floors_payload()
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(base_payload)})
+    changed = f"{MUTATION_FLOORS}\n"
+
+    _write(root, MUTATION_FLOORS, json.dumps(_floors_payload(detected=49)))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+    assert (
+        _guard(
+            monkeypatch,
+            changed,
+            labels="approved-protected-test-edit",
+            base_sha="abc123",
+            root=root,
+        )
+        == 0
+    )
+
+    removed = _floors_payload()
+    mutmut_section = removed["mutmut"]
+    assert isinstance(mutmut_section, dict)
+    mutmut_section["targets"] = []
+    _write(root, MUTATION_FLOORS, json.dumps(removed))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+
+
+def test_guard_blocks_stryker_floor_regressions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(_floors_payload())})
+    changed = f"{MUTATION_FLOORS}\n"
+
+    _write(
+        root,
+        MUTATION_FLOORS,
+        json.dumps(_floors_payload(overall_detected=79, overall_survived=20, overall_no_coverage=1)),
+    )
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+
+    _write(root, MUTATION_FLOORS, json.dumps(_floors_payload(file_total=74.99)))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+
+    _write(root, MUTATION_FLOORS, json.dumps(_floors_payload(file_covered=79.99)))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+
+    removed = _floors_payload()
+    stryker_section = removed["stryker"]
+    assert isinstance(stryker_section, dict)
+    stryker_section["files"] = {}
+    _write(root, MUTATION_FLOORS, json.dumps(removed))
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 1
+
+
+def test_guard_allows_raised_or_added_mutation_floors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {MUTATION_FLOORS: json.dumps(_floors_payload())})
+
+    raised = _floors_payload(
+        detected=60,
+        overall_detected=90,
+        overall_survived=10,
+        file_total=80.0,
+        file_covered=90.0,
+    )
+    stryker_section = raised["stryker"]
+    assert isinstance(stryker_section, dict)
+    files = stryker_section["files"]
+    assert isinstance(files, dict)
+    files["core/b.ts"] = {"total_percent": 50.0, "covered_percent": 60.0}
+    _write(root, MUTATION_FLOORS, json.dumps(raised))
+    assert _guard(monkeypatch, f"{MUTATION_FLOORS}\n", base_sha="abc123", root=root) == 0
+
+
+def test_guard_rejects_malformed_guarded_configs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {TRACE_BASELINE: "{not valid json", MUTATION_FLOORS: json.dumps(_floors_payload())})
+    _write(root, TRACE_BASELINE, json.dumps({"uncovered": []}))
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", base_sha="abc123", root=root) == 1
+
+    _write(root, TRACE_BASELINE, json.dumps({"uncovered": []}))
+    _write(root, MUTATION_FLOORS, json.dumps({"mutmut": {"targets": "bad"}}))
+    assert _guard(monkeypatch, f"{MUTATION_FLOORS}\n", base_sha="abc123", root=root) == 1
+
+
+def test_guard_deleted_guarded_config_requires_label(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {TRACE_BASELINE: json.dumps({"uncovered": []})})
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", base_sha="abc123", root=root) == 1
+
+
+def test_guard_rejects_invalid_base_sha(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = _guard_tree(tmp_path)
+    _patch_base(monkeypatch, {}, valid_revision=False)
+    _write_trace_baseline(root, [])
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", base_sha="bad-sha", root=root) == 1
+
+
+def test_guard_skips_baseline_comparison_without_base_sha(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _guard_tree(tmp_path)
+    _write_trace_baseline(root, ["TEST-FOO-002"])
+    assert _guard(monkeypatch, f"{TRACE_BASELINE}\n", root=root) == 0
+    captured = capsys.readouterr()
+    assert "BASE_SHA is unset" in captured.out

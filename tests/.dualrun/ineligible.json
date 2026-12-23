@@ -64,7 +64,7 @@
   "tests/unit/test_build_runtime_local.py": "module-scope side-effecting call at line 10",
   "tests/unit/test_build_standalone.py": "module-scope side-effecting call at line 10",
   "tests/unit/test_build_wheels.py": "top-level import from 'webcompy_cli._lockfile' at line 8",
-  "tests/unit/test_check_protected_tests.py": "module-scope side-effecting call at line 12",
+  "tests/unit/test_check_protected_tests.py": "module-scope side-effecting call at line 13",
   "tests/unit/test_cli_resource_endpoint.py": "top-level import from 'webcompy_cli._build' at line 9",
   "tests/unit/test_cli_static_routes.py": "top-level import from 'webcompy_cli._build' at line 17",
   "tests/unit/test_code_block_component.py": "top-level import of 'webcompy_testing._ports.FakeBrowserDOMPort' at line 27",
