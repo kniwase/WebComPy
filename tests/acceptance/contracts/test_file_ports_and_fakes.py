@@ -87,7 +87,7 @@ def test_fake_file_port_extracts_from_drop_input_and_staged_queue() -> None:
     assert len(port.extracted_events) == 4
 
 
-@pytest.mark.spec("TEST-FILEIO-003")
+@pytest.mark.spec("TEST-FILEIO-005")
 def test_fake_download_port_records_bytes_and_utf8_text() -> None:
     port = FakeDownloadPort()
     port.trigger_download(b"\x89PNG", "chart.png", "image/png")

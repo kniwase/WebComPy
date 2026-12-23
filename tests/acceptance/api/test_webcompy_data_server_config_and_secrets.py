@@ -79,7 +79,7 @@ class TestSecretValueAndRedaction:
         assert not is_secret_field("partition_key")
         assert not is_secret_field("timeout_seconds")
 
-    @pytest.mark.spec("TEST-DATASRV-002")
+    @pytest.mark.spec("TEST-DATASRV-006")
     def test_load_secret_file_posix_permissions_and_newlines(self, tmp_path: Path) -> None:
         if os.name != "posix":
             pytest.fail("POSIX permissions check only")

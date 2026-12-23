@@ -81,7 +81,7 @@ def test_use_blob_url_and_helpers_ssr_noop() -> None:
         ctx.dispose()
 
 
-@pytest.mark.spec("TEST-FILEIO-003")
+@pytest.mark.spec("TEST-FILEIO-004")
 def test_matches_accept_cases() -> None:
     csv_upper = LocalFile.from_text("DATA.CSV", "a,b", mime_type="")
     png = LocalFile.from_bytes("chart.png", b"\x89PNG", mime_type="image/png")

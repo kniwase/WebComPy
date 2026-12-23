@@ -50,32 +50,32 @@ def _extract_manifest(html_str: str) -> dict[str, Any]:
 
 
 class TestSingleFileConfigValidation:
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_default_single_file_is_false(self) -> None:
         cfg = WebComPyBuildConfig(app_module=_make_module())
         assert cfg.single_file is False
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_non_bool_single_file_rejected(self) -> None:
         with pytest.raises(WebComPyException, match="single_file"):
             cast("Any", WebComPyBuildConfig)(app_module=_make_module(), single_file="yes")
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_rejects_standalone_true(self) -> None:
         with pytest.raises(WebComPyException, match="standalone=True"):
             WebComPyBuildConfig(app_module=_make_module(), single_file=True, standalone=True)
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_rejects_local_wasm_serving(self) -> None:
         with pytest.raises(WebComPyException, match="wasm_serving='local'"):
             WebComPyBuildConfig(app_module=_make_module(), single_file=True, wasm_serving="local")
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_rejects_local_runtime_serving(self) -> None:
         with pytest.raises(WebComPyException, match="runtime_serving='local'"):
             WebComPyBuildConfig(app_module=_make_module(), single_file=True, runtime_serving="local")
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_rejects_pwa_enabled(self) -> None:
         with pytest.raises(WebComPyException, match=r"pwa\.enabled=True"):
             WebComPyBuildConfig(
@@ -84,21 +84,21 @@ class TestSingleFileConfigValidation:
                 pwa=PWAConfig(enabled=True),
             )
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_rejects_configured_history_router(self) -> None:
         router = Router({"path": "/", "component": SimpleRoot}, mode="history")
         app = WebComPyApp(root_component=SimpleRoot, router=router)
         with pytest.raises(WebComPyException, match="router_mode='history'"):
             WebComPyBuildConfig(app_module=_make_module(app), single_file=True)
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_accepts_routerless_app(self) -> None:
         app = WebComPyApp(root_component=SimpleRoot, router=None)
         assert app.router_mode == "history"
         cfg = WebComPyBuildConfig(app_module=_make_module(app), single_file=True)
         assert cfg.single_file is True
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_accepts_hash_router_app(self) -> None:
         router = Router({"path": "/", "component": SimpleRoot}, mode="hash")
         app = WebComPyApp(root_component=SimpleRoot, router=router)
@@ -128,7 +128,7 @@ class TestSingleFileConfigValidation:
         assert "webcompy generate" in err
         assert (out_dir / "public" / "_webcompy-runtime").is_dir()
 
-    @pytest.mark.spec("TEST-SINGLEHTML-001")
+    @pytest.mark.spec("TEST-SINGLEHTML-005")
     def test_create_asgi_app_rejects_invalid_single_file_combinations(self, tmp_path: Path) -> None:
         router = Router({"path": "/", "component": SimpleRoot}, mode="hash")
         app = WebComPyApp(root_component=SimpleRoot, router=router)
@@ -344,7 +344,7 @@ class TestSingleFileHtmlEmissionAndEscaping:
 
 
 class TestStorageUnavailableFallback:
-    @pytest.mark.spec("TEST-SINGLEHTML-002")
+    @pytest.mark.spec("TEST-SINGLEHTML-006")
     def test_fake_storage_port_storage_unavailable(self) -> None:
         port = FakeStoragePort(
             local_initial={"k": '"stored"'},
