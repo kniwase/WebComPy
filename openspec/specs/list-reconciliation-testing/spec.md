@@ -6,6 +6,7 @@ Verification specification for `list-reconciliation`: each requirement traces ex
 
 ## Requirements
 
+
 ### Requirement: keyed reconciliation reuse verification [TEST-LIST-001]
 - **Traces**: `REQ-LIST-001`
 - **Tier**: `tier-3`
@@ -60,12 +61,13 @@ Verification specification for `list-reconciliation`: each requirement traces ex
 
 - **Traces**: `REQ-LIST-006`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; two-arg `(value, key)` dict template, one-arg `(value)` runtime `TypeError`, `key` argument with dict raising `ValueError`
-- **Pass-Criteria**: SHALL hold exactly: dict repeat with a two-argument `(value, key)` template SHALL pass `(value, key)` sequences; dict repeat with a one-argument `(value)` template SHALL raise `TypeError` at runtime; passing `key` with a dict sequence SHALL raise `ValueError` naming `key`.
+- **Boundary-Classes**: `api`; two-arg dict template, missing one-arg dict overload, runtime `TypeError`, `key` arg `ValueError`
+- **Pass-Criteria**: SHALL hold: dict repeat exposes only `(value, key)`; dynamic 1-arg raises `TypeError`; dict `key` raises `ValueError` naming `key`.
 
 #### Scenario: Traced requirement 006 holds
-- **WHEN** dict repeats run with a value-key template, with a one-arg template, and with `key` supplied on a dict
-- **THEN** `(value, key)` invocation, `TypeError` on 1-arg runtime execution, and `ValueError` naming `key` SHALL hold with exact equality
+
+- **WHEN** dict repeats are type-checked and run with 2-arg, 1-arg, and `key` arguments
+- **THEN** every stated pass criterion SHALL hold with exact equality
 
 ### Requirement: dict ordering verification [TEST-LIST-007]
 - **Traces**: `REQ-LIST-007`

@@ -12,6 +12,7 @@ The system does not use virtual DOM diffing. Instead, it takes a direct approach
 
 ## Requirements
 
+
 ### Requirement: Rendering shall use a single unified code path in both environments [REQ-ELEM-001]
 
 - **Boundary**: `contract`
@@ -124,7 +125,7 @@ A reactive value used as an element attribute or text content SHALL update its D
 
 - **Boundary**: `api`
 
-`repeat` SHALL provide five static `@overload` signatures (dict value-only, dict value+key, list unkeyed single-arg, list index, list custom-key). At `v0.0.20` runtime, unkeyed lists invoke 1-arg `(value)` templates (rebuilding fully) while keyed lists and dicts invoke 2-arg `(value, key)` templates (reusing persisting keys), raising `TypeError` on mismatched runtime arity.
+`repeat` SHALL provide three static `@overload` signatures matching runtime arity: dict value+key, unkeyed list single-arg, and custom-key list value+key. Unkeyed lists invoke 1-arg `(value)` templates (rebuilding fully); keyed lists and dicts invoke 2-arg `(value, key)` templates (reusing persisting keys), raising `TypeError` on mismatched runtime arity.
 
 #### Scenario: [API] Rendering a list of items with a key function
 
@@ -139,8 +140,8 @@ A reactive value used as an element attribute or text content SHALL update its D
 
 #### Scenario: [API] Rendering a ReactiveDict with a value-only template
 
-- **WHEN** `repeat` renders a dict with a 1-arg value-only lambda in `v0.0.20`
-- **THEN** runtime invocation SHALL pass `(value, key)` and raise `TypeError` (static overload divergence from runtime)
+- **WHEN** a caller checks a 1-arg value-only lambda with `repeat` on a dict or executes it dynamically
+- **THEN** static type checking SHALL reject the 1-arg dict overload and runtime invocation SHALL pass `(value, key)` and raise `TypeError`
 
 #### Scenario: [API] Rendering a ReactiveDict with a value-key template
 

@@ -6,6 +6,7 @@ Verification specification for render contexts: each requirement traces exactly 
 
 ## Requirements
 
+
 ### Requirement: Per-request isolation verification [TEST-CTX-001]
 
 - **Traces**: `REQ-CTX-001`
@@ -70,13 +71,13 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; render_app_html context create-and-dispose finally cleanup, removed scope-helper ImportError, create_test_app override filtering
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: test helpers create and dispose a fresh context per render in `finally`; removed scope helpers are not importable; `create_test_app` filters overrides and configures server rendering.
+- **Boundary-Classes**: `api`; render_app_html finally cleanup, removed helpers and `webcompy.testing` `ImportError`, override filtering
+- **Pass-Criteria**: SHALL hold: helpers dispose contexts in `finally`; removed helpers and `webcompy.testing` raise `ImportError`; overrides filter to declared fields.
 
 #### Scenario: Traced requirement 006 holds
 
-- **WHEN** `render_app_html` renders, generation fails, and removed helpers are imported
-- **THEN** disposal SHALL occur in both cases and the removed imports SHALL fail
+- **WHEN** `render_app_html` renders, generation fails, and removed helpers plus `webcompy.testing` are imported
+- **THEN** disposal SHALL occur in both cases and the removed imports SHALL fail with `ImportError`
 
 ### Requirement: Signal async isolation verification [TEST-CTX-007]
 

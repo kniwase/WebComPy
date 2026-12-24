@@ -6,6 +6,7 @@ The inspect CLI provides programmatic access to a running WebComPy application f
 
 ## Requirements
 
+
 ### Requirement: The inspect serve command shall manage PID files for server lifecycle [REQ-INSPECT-001]
 
 - **Boundary**: `contract`
@@ -94,11 +95,11 @@ The inspect CLI provides programmatic access to a running WebComPy application f
 - **THEN** the collection duration SHALL start after `#webcompy-app` is visible
 - **AND** messages from initialization SHALL be included in the output
 
-### Requirement: The inspect query command shall retrieve DOM element properties [REQ-INSPECT-005]
+### Requirement: The inspect query command shall validate properties and retrieve DOM element properties [REQ-INSPECT-005]
 
 - **Boundary**: `api`
 
-`query <url> <selector>` SHALL return `{"results": [...]}` for `--property` values `text` (default), `html`, `attr:NAME`, `visible`, or `count`. When at least one element matches, `count` yields `[len(elements)]`; when zero elements match in `v0.0.20`, `results` is `[]`; an unknown property on a matched element SHALL print a JSON error and exit `1`.
+`query <url> <selector>` SHALL return `{"results": [...]}` for `--property` values `text` (default), `html`, `attr:NAME` (non-empty `NAME`), `visible`, or `count`. The command SHALL validate `--property` before iterating elements, exiting `1` with a JSON error for unknown values even on zero matches. `count` SHALL return `[len(elements)]`, including `[0]` when zero elements match.
 
 #### Scenario: [API] Querying element text
 
@@ -115,10 +116,15 @@ The inspect CLI provides programmatic access to a running WebComPy application f
 - **WHEN** a developer runs `webcompy inspect query http://localhost:8080/ "li" --property text` and three `<li>` elements exist
 - **THEN** JSON output SHALL include `{"results": ["Item 1", "Item 2", "Item 3"]}`
 
-#### Scenario: [API] Zero-match count query returns empty results list in v0.0.20
+#### Scenario: [API] Zero-match count query returns zero
 
 - **WHEN** `webcompy inspect query http://localhost:8080/ ".nonexistent" --property count` runs with zero matched elements
-- **THEN** JSON output SHALL equal `{"results": []}`
+- **THEN** JSON output SHALL equal `{"results": [0]}`
+
+#### Scenario: [API] Unknown property fails even with zero matches
+
+- **WHEN** `webcompy inspect query http://localhost:8080/ ".nonexistent" --property bogus` or `--property attr:` runs with zero matched elements
+- **THEN** the command SHALL emit a JSON error and exit `1`
 
 ### Requirement: The inspect click command shall click an element and optionally wait for state changes [REQ-INSPECT-006]
 

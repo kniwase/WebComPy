@@ -6,6 +6,7 @@ Verification specification for `inspect-cli`, including the absorbed `pyexec` ca
 
 ## Requirements
 
+
 ### Requirement: PID file lifecycle verification [TEST-INSPECT-001]
 
 - **Traces**: `REQ-INSPECT-001`
@@ -61,14 +62,13 @@ Verification specification for `inspect-cli`, including the absorbed `pyexec` ca
 
 - **Traces**: `REQ-INSPECT-005`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `api`; text query result equality, visibility query result equality, multi-element document order, count matched and zero-match boundaries, unknown property JSON error exit
-- **Pass-Criteria**: SHALL hold: text query for `h1` returns `{"results": ["Hello World"]}`; `visible` query returns `{"results": [true]}`; text query for `li` with three items returns the three exact strings in document order.
+- **Boundary-Classes**: `api`; text, visibility, multi-element order, count `N >= 0` including `[0]`, invalid property / empty `attr:` exit `1`
+- **Pass-Criteria**: SHALL hold: `text`, `visible`, and ordered multi-element outputs match; `count` returns `[N]` for `N >= 0`; invalid properties exit `1`.
 
 #### Scenario: Traced requirement 005 holds
 
-- **WHEN** `query` runs for text, visibility, multiple elements, matched/unmatched count, and an unknown property against a fixed page
-- **THEN** `results` values and the unknown-property exit code SHALL equal the exact values stated above
-- **AND** `count` returns `[N]` for `N >= 1` matches and `[]` for `0` matches in `v0.0.20`; an unknown property on a matched element prints a JSON error and exits `1`.
+- **WHEN** `query` runs for text, visibility, multiple elements, matched/unmatched count, empty `attr:`, and an unknown property
+- **THEN** `results` values and exit code `1` on invalid properties SHALL equal the exact values stated above
 
 ### Requirement: Click and wait verification [TEST-INSPECT-006]
 

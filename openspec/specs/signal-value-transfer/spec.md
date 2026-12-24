@@ -8,11 +8,12 @@ Hydration data transfer includes source `Signal`, `ReactiveList`, and `ReactiveD
 
 ## Requirements
 
+
 ### Requirement: Signal values shall be collected during SSR [REQ-SIGXFER-001]
 
 - **Boundary**: `contract`
 
-After the rendered tree completes on the server, collection SHALL place each transfer-registered `Signal`, `ReactiveList`, and `ReactiveDict` value in the hydration payload under that component instance's transfer id and signal key. Computed values SHALL NOT be collected. Serialization uses `transfer-codec` rules; non-encodable values (and `None` in `v0.0.20`) are dropped with a warning.
+After the rendered tree completes on the server, collection SHALL place each transfer-registered `Signal`, `ReactiveList`, and `ReactiveDict` value (including `None`) in the hydration payload under that component instance's transfer id and signal key. Computed values SHALL NOT be collected. Serialization uses `transfer-codec` rules; only unencodable values failing the codec are dropped with a warning.
 
 #### Scenario: [Contract] Collecting a Signal value created via use_state()
 
@@ -23,6 +24,11 @@ After the rendered tree completes on the server, collection SHALL place each tra
 
 - **WHEN** a component setup called `count = use_state("count", lambda: 5)`
 - **THEN** the payload `signals` section SHALL contain `{transfer_id: {"count": 5}}`
+
+#### Scenario: [Contract] Collecting a Signal holding None
+
+- **WHEN** a component setup called `selected = use_state("selected", lambda: None)`
+- **THEN** the serialized payload `signals` section SHALL retain `{transfer_id: {"selected": None}}` with no encoding-failure warning
 
 #### Scenario: [Contract] Collecting a ReactiveList value created via use_reactive_list()
 
@@ -41,7 +47,7 @@ After the rendered tree completes on the server, collection SHALL place each tra
 
 #### Scenario: [Contract] Non-serializable Signal value is dropped with a warning
 
-- **WHEN** a Signal holds a value that serialization drops (such as a file handle or `None` in `v0.0.20`) and payload serialization processes it
+- **WHEN** a Signal holds a value that fails codec encoding (such as a file handle) and payload serialization processes it
 - **THEN** the Signal SHALL be excluded from the serialized payload
 - **AND** a warning SHALL be logged
 

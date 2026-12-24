@@ -6,6 +6,7 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 ## Requirements
 
+
 ### Requirement: Async render pipeline verification [TEST-ASYNCR-001]
 
 - **Traces**: `REQ-ASYNCR-001`
@@ -181,13 +182,13 @@ Verification specification for `async-rendering`: each requirement traces exactl
 
 - **Traces**: `REQ-ASYNCR-015`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`; absent cached node no-op, null/falsy parent no-op, truthy parent target-index placement
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: absent cached node is a no-op; a null or falsy parent is a no-op with the node unmoved; a truthy present parent receives the node at the exact target index.
+- **Boundary-Classes**: `contract`; absent node no-op, null/typeless falsy parent no-op, falsy live parent, truthy parent
+- **Pass-Criteria**: SHALL hold: absent node and typeless falsy/`None` parent are no-ops; falsy live and truthy parents place the node at target index.
 
 #### Scenario: Traced requirement 015 holds
 
-- **WHEN** repositioning runs in the browser harness against a falsy parent wrapper, an absent node, and an absent parent
-- **THEN** final child order, index values, and error count `0` SHALL match expectations exactly
+- **WHEN** repositioning runs with an absent node, a null-like parent, a falsy live parent carrying a node type, and a truthy parent
+- **THEN** every stated no-op and target-index placement criterion SHALL hold exactly
 
 ### Requirement: Reconcile orphan removal verification [TEST-ASYNCR-016]
 

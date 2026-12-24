@@ -6,6 +6,7 @@ List and dict rendering are among the most common UI patterns, and when a reacti
 
 ## Requirements
 
+
 ### Requirement: Key-based reconciliation shall reuse existing DOM elements for list items or dict entries with matching keys [REQ-LIST-001]
 
 - **Boundary**: `end-user`
@@ -101,7 +102,7 @@ The `key` parameter of `repeat()` SHALL be a `Callable[[item], str | int]`; when
 
 - **Boundary**: `api`
 
-`repeat()` SHALL accept a `ReactiveDict[K, V]` (`K` in `str | int`) with a two-argument `(V, K)` template keyed by dict key; passing `key` with a dict sequence SHALL raise `ValueError`. Although static `@overload` annotations include a 1-arg dict form, runtime execution passes `(value, key)` and raises `TypeError` on 1-arg dict callbacks.
+`repeat()` SHALL expose only a two-argument `(V, K)` static `@overload` for `ReactiveDict[K, V]` (`K` in `str | int`), keyed by dict key. Passing `key` with a dict sequence SHALL raise `ValueError`. Runtime execution passes `(value, key)` and raises `TypeError` for dynamic 1-arg callbacks.
 
 #### Scenario: [API] Rendering a ReactiveDict with a two-argument template
 
@@ -110,8 +111,8 @@ The `key` parameter of `repeat()` SHALL be a `Callable[[item], str | int]`; when
 
 #### Scenario: [API] Single-argument template with ReactiveDict raises TypeError at runtime
 
-- **WHEN** a developer executes `repeat(my_dict, lambda value: html.LI({}, value))` and the dict renders
-- **THEN** `TypeError` SHALL be raised because runtime invokes the template with `(value, key)`
+- **WHEN** a developer passes `lambda value: html.LI({}, value)` to `repeat(my_dict, ...)`
+- **THEN** static type checking SHALL reject the call and dynamic runtime execution SHALL raise `TypeError`
 
 #### Scenario: [API] Passing key with a dict sequence is rejected
 

@@ -6,6 +6,7 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 ## Requirements
 
+
 ### Requirement: pure_python_packages shall contain all pure-Python packages with CDN metadata verification [TEST-LOCK-001]
 
 - **Traces**: `REQ-LOCK-001`
@@ -109,13 +110,13 @@ Verification specification for `lockfile`: each requirement traces exactly one `
 
 - **Traces**: `REQ-LOCK-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; first export recorded lockfile sync config line, second export recorded path reuse
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: after a first `--export` with discovery, `webcompy_config.py` in the fixture contains the line `lockfile_sync_config = LockfileSyncConfig(requirements_path='<relative path>')`, and a second export uses that recorded path while the fixture discovery marker stays unchanged.
+- **Boundary-Classes**: `api`; recorded line, merge when unset, explicit precedence, invalid-type error, second-export reuse
+- **Pass-Criteria**: SHALL hold: export records `lockfile_sync_config`; discovery merges unset, keeps explicit, rejects invalid types, and reuses the path.
 
 #### Scenario: Traced requirement 009 holds
 
-- **WHEN** `--export` runs twice on the temporary fixture with `requirements_path` initially unset
-- **THEN** the config file SHALL contain the exact recorded line and both exports SHALL write the same `requirements.txt` path
+- **WHEN** `--export` records a path and config discovery loads unset, explicit, and invalid module-level `lockfile_sync_config` values
+- **THEN** the recorded line, merged `requirements_path`, explicit precedence, error, and second-export reuse SHALL hold exactly
 
 ### Requirement: The lock file shall record the WASM serving mode and local asset metadata verification [TEST-LOCK-010]
 

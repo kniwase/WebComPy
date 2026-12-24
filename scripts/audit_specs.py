@@ -122,8 +122,7 @@ BENIGN_PRIVATE_TOKENS = {
 # Specs that intentionally mention legacy runtime for compatibility/fallback
 LEGACY_EXEMPT_CAPS = {"ts-runtime", "ts-runtime-testing"}
 
-# Specific requirement IDs whose verified v0.0.20 code behavior literally emits/renders legacy strings
-LEGACY_REQ_ALLOWLIST = {"REQ-BDUALRUN-002", "REQ-DOCSSITE-045"}
+LEGACY_REQ_ALLOWLIST: set[str] = set()
 
 RETIRED_CAPS = (
     "api-docstrings",
