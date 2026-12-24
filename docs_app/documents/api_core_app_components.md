@@ -969,6 +969,13 @@ class Component(ElementBase):
         props: Any,
         slots: dict[str, Callable[[], ElementChildren]],
         generator: ComponentGenerator[Any] | None = None,
+        *,
+        _defer_setup: bool = False,
+        _key: str | int | None = None,
+        _has_explicit_slots: bool = False,
+        _dsl_spec: Any = None,
+        _captured_di_scope: DIScope | None = None,
+        _captured_app_context: Any = None,
     ) -> None
 ```
 

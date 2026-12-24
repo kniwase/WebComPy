@@ -15,6 +15,14 @@ tests/acceptance/contracts/test_server_resource_port.py
 tests/acceptance/contracts/test_signal_graph_semantics.py
 tests/acceptance/contracts/test_signal_value_transfer.py
 tests/acceptance/contracts/test_ssg_render_isolation.py
+tests/acceptance/html_dsl/test_catalog.py
+tests/acceptance/html_dsl/test_component_invocation.py
+tests/acceptance/html_dsl/test_component_slots.py
+tests/acceptance/html_dsl/test_construction.py
+tests/acceptance/html_dsl/test_directives.py
+tests/acceptance/html_dsl/test_rich_bindings.py
+tests/acceptance/html_dsl/test_type_stubs.py
+tests/invariants/test_html_dsl_clone_ownership.py
 tests/unit/test_aio_run_delegation.py
 tests/unit/test_async_component_context.py
 tests/unit/test_async_result.py
@@ -49,6 +57,7 @@ tests/unit/test_framework_css_access.py
 tests/unit/test_frontmatter.py
 tests/unit/test_graph.py
 tests/unit/test_hooks.py
+tests/unit/test_html_dsl.py
 tests/unit/test_hydration_payload_lifecycle.py
 tests/unit/test_i18n.py
 tests/unit/test_indexed_db_browser_private.py
