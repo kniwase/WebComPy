@@ -153,11 +153,18 @@ class TestRouterLinkActiveRegression:
             assert link._callback_nodes == []
 
     def test_no_active_class_signal_to_has_only_to_subscription(self):
+        from webcompy.ports._keys import FFI_PORT_KEY
+        from webcompy_testing import FakeBrowserFFIPort, FakeDOMNode
+
         router = _make_router()
         to = Signal("/docs")
-        with DIScope({_ROUTER_KEY: router}):
+        with DIScope({_ROUTER_KEY: router, FFI_PORT_KEY: FakeBrowserFFIPort()}):
             link = TypedRouterLink(to=to, text=["Docs"])
-            assert len(link._callback_nodes) == 1
+            assert link._callback_nodes == []
+            link._bind_node_interactions(FakeDOMNode("a"))
+            assert len(link._callback_nodes) == 2
+            assert link._class_attr is None
+            assert link._aria_current_attr is None
 
 
 class TestRouterLinkActiveClassMerging:
