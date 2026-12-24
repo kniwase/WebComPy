@@ -83,6 +83,22 @@ class ElementBase(ElementWithChildren):
     _event_handlers_added: dict[str, Any]
     _bind_property_attrs: set[str]
     _bind_property_callbacks: list[tuple[SignalBase, str]]
+    _deferred_computed_attrs: dict[str, Callable[[], Any]]
+
+    def _ensure_reactive_attrs(self) -> None:
+        deferred = getattr(self, "_deferred_computed_attrs", None)
+        if not deferred:
+            return
+        pending = list(deferred.items())
+        deferred.clear()
+        for name, factory in pending:
+            computed = factory()
+            self._attrs[name] = computed
+            _claim_owned_computed(self, f"__attr_{name}", computed)
+
+    def _get_processed_attrs(self):
+        self._ensure_reactive_attrs()
+        return super()._get_processed_attrs()
 
     def _adopt_node(self, node: DOMNode) -> None:
         self._node_cache = node
@@ -178,6 +194,7 @@ class ElementBase(ElementWithChildren):
         return inject(DOM_PORT_KEY).create_element(self._tag_name)
 
     def _bind_node_interactions(self, node: DOMNode) -> None:
+        self._ensure_reactive_attrs()
         for name, value in self._attrs.items():
             if isinstance(value, SignalBase):
                 self._add_callback_node(value.on_after_updating(self._generate_attr_updater(name)))
@@ -301,6 +318,7 @@ class Element(ElementBase):
         *,
         preserve_children: bool = False,
         _dsl_config: _DslElementConfig | None = None,
+        _deferred_computed_attrs: dict[str, Callable[[], Any]] | None = None,
     ) -> None:
         self._tag_name = cast("HtmlTags", tag_name.lower())
         attrs = attrs if attrs else dict()
@@ -308,6 +326,9 @@ class Element(ElementBase):
         children = list(children) if children else list()
         self._bind_property_attrs: set[str] = set()
         self._bind_property_callbacks: list[tuple[SignalBase, str]] = []
+        self._deferred_computed_attrs: dict[str, Callable[[], Any]] = (
+            dict(_deferred_computed_attrs) if _deferred_computed_attrs else {}
+        )
         self._dsl_config: _DslElementConfig | None = _dsl_config
         if ":bind" in attrs:
             self._bind_property_attrs, self._bind_property_callbacks = expand_bind_attr(

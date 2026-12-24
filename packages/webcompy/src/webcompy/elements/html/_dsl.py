@@ -104,6 +104,144 @@ def _normalize_attr_name(name: str) -> str:
     return stripped.replace("_", "-")
 
 
+def _append_tokens(value: str, seen: dict[str, None]) -> None:
+    for token in value.split():
+        seen[token] = None
+
+
+def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
+    from webcompy.signal._computed import _OwnedComputed
+
+    if raw_cls is None or raw_cls is False:
+        return None, None
+    if isinstance(raw_cls, (str, SignalBase)):
+        return raw_cls, None
+    if isinstance(raw_cls, (list, tuple)):
+        items = tuple(raw_cls)
+        has_signal = False
+        for item in items:
+            if item is None or item is False:
+                continue
+            if isinstance(item, SignalBase):
+                has_signal = True
+            elif not isinstance(item, str):
+                raise TypeError(
+                    f"cls sequence items must be str, SignalBase, None, or False (got {type(item).__name__})"
+                )
+        if not has_signal:
+            seen: dict[str, None] = {}
+            for item in items:
+                if isinstance(item, str):
+                    _append_tokens(item, seen)
+            return (" ".join(seen), None) if seen else (None, None)
+
+        def _make_list_computed() -> Any:
+            def _eval() -> str | bool:
+                tokens: dict[str, None] = {}
+                for entry in items:
+                    val = entry.value if isinstance(entry, SignalBase) else entry
+                    if val is None or val is False:
+                        continue
+                    if val is True or not isinstance(val, str):
+                        raise TypeError(
+                            f"Reactive cls sequence item must resolve to str, None, or False (got {type(val).__name__})"
+                        )
+                    _append_tokens(val, tokens)
+                return " ".join(tokens) if tokens else False
+
+            return _OwnedComputed(_eval)
+
+        return None, _make_list_computed
+    if isinstance(raw_cls, dict):
+        entries = tuple(raw_cls.items())
+        has_signal = False
+        for key, pred in entries:
+            if not isinstance(key, str):
+                raise TypeError(f"cls dict keys must be str (got {type(key).__name__})")
+            if isinstance(pred, SignalBase):
+                has_signal = True
+            elif not isinstance(pred, bool):
+                raise TypeError(f"cls dict values must be bool or SignalBase[bool] (got {type(pred).__name__})")
+        if not has_signal:
+            seen = {}
+            for key, pred in entries:
+                if pred:
+                    _append_tokens(key, seen)
+            return (" ".join(seen), None) if seen else (None, None)
+
+        def _make_dict_computed() -> Any:
+            def _eval() -> str | bool:
+                tokens: dict[str, None] = {}
+                for key, pred in entries:
+                    active = pred.value if isinstance(pred, SignalBase) else pred
+                    if active:
+                        _append_tokens(key, tokens)
+                return " ".join(tokens) if tokens else False
+
+            return _OwnedComputed(_eval)
+
+        return None, _make_dict_computed
+    raise TypeError(f"Unsupported cls value type: {type(raw_cls).__name__}")
+
+
+def _normalize_css_prop(name: str) -> str:
+    if name.startswith("--"):
+        return name
+    return name.replace("_", "-")
+
+
+def _compile_style_value(raw_style: Any) -> tuple[Any, Callable[[], Any] | None]:
+    from webcompy.signal._computed import _OwnedComputed
+
+    if raw_style is None or raw_style is False:
+        return None, None
+    if isinstance(raw_style, (str, SignalBase)):
+        return raw_style, None
+    if isinstance(raw_style, dict):
+        entries: list[tuple[str, Any]] = []
+        has_signal = False
+        for raw_key, raw_val in raw_style.items():
+            if not isinstance(raw_key, str):
+                raise TypeError(f"style dict keys must be str (got {type(raw_key).__name__})")
+            prop = _normalize_css_prop(raw_key)
+            if isinstance(raw_val, SignalBase):
+                has_signal = True
+            elif raw_val is True:
+                raise TypeError(f"style property '{prop}' cannot be boolean True")
+            elif raw_val is None or raw_val is False or raw_val == "":
+                pass
+            elif not isinstance(raw_val, (str, int, float)):
+                raise TypeError(
+                    f"style property '{prop}' must be str, int, float, None, False, or SignalBase (got {type(raw_val).__name__})"
+                )
+            entries.append((prop, raw_val))
+        frozen = tuple(entries)
+        if not has_signal:
+            parts = [f"{prop}: {val};" for prop, val in frozen if val is not None and val is not False and val != ""]
+            return (" ".join(parts), None) if parts else (None, None)
+
+        def _make_style_computed() -> Any:
+            def _eval() -> str | bool:
+                parts: list[str] = []
+                for prop, raw_val in frozen:
+                    val = raw_val.value if isinstance(raw_val, SignalBase) else raw_val
+                    if val is True:
+                        raise TypeError(f"style property '{prop}' cannot be boolean True")
+                    if val is None or val is False or val == "":
+                        continue
+                    if not isinstance(val, (str, int, float)):
+                        raise TypeError(
+                            f"style property '{prop}' must resolve to str, int, float, None, or False (got {type(val).__name__})"
+                        )
+                    parts.append(f"{prop}: {val};")
+                return " ".join(parts) if parts else False
+
+            return _OwnedComputed(_eval)
+
+        return None, _make_style_computed
+    raise TypeError(f"Unsupported style value type: {type(raw_style).__name__}")
+
+
 def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) -> _DslElementConfig:
     if "cls" in kwargs and "class_" in kwargs:
         raise TypeError("Cannot pass both 'cls' and 'class_' in the same element call")
@@ -111,6 +249,10 @@ def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) 
     attrs: dict[str, Any] = {}
     raw_attrs: Any = None
     has_raw_attrs = False
+    raw_cls: Any = None
+    has_cls = False
+    raw_style: Any = None
+    has_style = False
 
     for name, value in kwargs.items():
         if name == "attrs":
@@ -118,8 +260,16 @@ def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) 
             has_raw_attrs = True
             continue
         effective = _normalize_attr_name(name)
-        if effective in attrs:
+        if effective in attrs or (effective == "class" and has_cls) or (effective == "style" and has_style):
             raise TypeError(f"Duplicate effective HTML attribute '{effective}'")
+        if effective == "class":
+            raw_cls = value
+            has_cls = True
+            continue
+        if effective == "style":
+            raw_style = value
+            has_style = True
+            continue
         attrs[effective] = value
 
     if has_raw_attrs and raw_attrs is not None:
@@ -128,7 +278,7 @@ def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) 
         for raw_key, raw_value in raw_attrs.items():
             if not isinstance(raw_key, str):
                 raise TypeError(f"attrs keys must be str, got {type(raw_key).__name__}")
-            if raw_key in attrs:
+            if raw_key in attrs or (raw_key == "class" and has_cls) or (raw_key == "style" and has_style):
                 raise TypeError(f"Duplicate effective HTML attribute '{raw_key}'")
             attrs[raw_key] = raw_value
 
@@ -136,6 +286,10 @@ def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) 
         tag_name=tag_name,
         is_void=is_void,
         attrs=attrs,
+        raw_cls=raw_cls,
+        has_cls=has_cls,
+        raw_style=raw_style,
+        has_style=has_style,
     )
 
 
@@ -146,6 +300,23 @@ def _build_element_from_config(
     has_children: bool,
 ) -> Element:
     from webcompy.elements.types._element import Element
+
+    attrs = dict(config.attrs)
+    deferred_computed_attrs: dict[str, Callable[[], Any]] = {}
+
+    if config.has_cls:
+        static_cls, cls_factory = _compile_cls_value(config.raw_cls)
+        if cls_factory is not None:
+            deferred_computed_attrs["class"] = cls_factory
+        elif static_cls is not None:
+            attrs["class"] = static_cls
+
+    if config.has_style:
+        static_style, style_factory = _compile_style_value(config.raw_style)
+        if style_factory is not None:
+            deferred_computed_attrs["style"] = style_factory
+        elif static_style is not None:
+            attrs["style"] = static_style
 
     derived = _DslElementConfig(
         tag_name=config.tag_name,
@@ -165,12 +336,13 @@ def _build_element_from_config(
     )
     return Element(
         cast("HtmlTags", config.tag_name),
-        dict(config.attrs),
+        attrs,
         dict(config.events),
         config.ref,
         children,
         preserve_children=config.preserve_children,
         _dsl_config=derived,
+        _deferred_computed_attrs=deferred_computed_attrs,
     )
 
 
