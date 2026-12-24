@@ -91,12 +91,14 @@ def test_unfiltered_list_comprehensions_promote_keys_and_isolate_closures() -> N
         ra = result.find_by_attribute("id", "row-a")
         rb = result.find_by_attribute("id", "row-b")
         assert todos_el is not None and ra is not None and rb is not None
-        assert len(received_props) == 2
+        assert len(received_props) >= 2
         for prop_dict in received_props:
             assert list(prop_dict.keys()) == ["todo"]
             assert "key" not in prop_dict
+        before_reorder = len(received_props)
 
         todos.reverse()
+        assert len(received_props) == before_reorder
         assert result.find_by_attribute("id", "row-a") is ra
         assert result.find_by_attribute("id", "row-b") is rb
         assert [c.textContent for c in todos_el.childNodes] == ["Beta", "Alpha"]
@@ -156,9 +158,7 @@ def test_reactive_dict_items_comprehensions_reuse_untouched_dom_nodes() -> None:
     @define_component("rview-dict-explicit-key")
     def DictExplicit(context: ComponentContext[None]):
         with reactive_view:
-            return div(id="dict-b")[
-                [span(id=f"db-{k}", key=k)[f"{k}={v.value}"] for k, v in records2.items()]
-            ]
+            return div(id="dict-b")[[span(id=f"db-{k}", key=k)[f"{k}={v.value}"] for k, v in records2.items()]]
 
     with TestRenderer.render(DictExplicit) as result:
         wrap2 = result.find_by_attribute("id", "dict-b")

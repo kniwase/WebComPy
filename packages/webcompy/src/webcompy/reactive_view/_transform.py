@@ -59,6 +59,8 @@ def _get_runtime_helpers() -> dict[str, Any]:
         "_wc_norm": _runtime._wc_norm,
         "_wc_slot": _runtime._wc_slot,
         "_wc_switch": _runtime._wc_switch,
+        "_wc_repeat_list": _runtime._wc_repeat_list,
+        "_wc_repeat_dict": _runtime._wc_repeat_dict,
     }
 
 
@@ -618,8 +620,77 @@ def _transform_view_expr(expr: ast.expr) -> ast.expr:
         default_fn = _make_lambda(_transform_view_expr(expr.orelse), expr.orelse)
         return _make_call("_wc_switch", [cases, default_fn], expr)
     if isinstance(expr, ast.ListComp):
-        return expr
+        return _transform_listcomp(expr)
     return _wrap_probe_expr(expr)
+
+
+def _extract_root_key(elt: ast.expr) -> tuple[ast.expr, ast.expr | None]:
+    copied = copy.deepcopy(elt)
+    target_call: ast.Call | None = None
+    if isinstance(copied, ast.Call):
+        target_call = copied
+    elif isinstance(copied, ast.Subscript) and isinstance(copied.value, ast.Call):
+        target_call = copied.value
+    if target_call is None:
+        return copied, None
+    key_expr: ast.expr | None = None
+    remaining_kws: list[ast.keyword] = []
+    for kw in target_call.keywords:
+        if kw.arg == "key" and key_expr is None:
+            key_expr = kw.value
+        else:
+            remaining_kws.append(kw)
+    if key_expr is None:
+        return copied, None
+    target_call.keywords = remaining_kws
+    return copied, key_expr
+
+
+def _is_dict_items_call(expr: ast.expr) -> ast.expr | None:
+    if (
+        isinstance(expr, ast.Call)
+        and isinstance(expr.func, ast.Attribute)
+        and expr.func.attr == "items"
+        and not expr.args
+        and not expr.keywords
+    ):
+        return expr.func.value
+    return None
+
+
+def _transform_listcomp(comp: ast.ListComp) -> ast.expr:
+    body_no_key, key_expr = _extract_root_key(comp.elt)
+    transformed_body = _transform_view_expr(body_no_key)
+    if len(comp.generators) == 1 and not comp.generators[0].ifs:
+        gen = comp.generators[0]
+        if (
+            isinstance(gen.target, (ast.Tuple, ast.List))
+            and len(gen.target.elts) == 2
+            and isinstance(gen.target.elts[0], ast.Name)
+            and isinstance(gen.target.elts[1], ast.Name)
+        ):
+            mapping = _is_dict_items_call(gen.iter)
+            k_name = gen.target.elts[0].id
+            v_name = gen.target.elts[1].id
+            if mapping is not None and (key_expr is None or (isinstance(key_expr, ast.Name) and key_expr.id == k_name)):
+                return _make_call(
+                    "_wc_repeat_dict",
+                    [_make_lambda(mapping, mapping), _make_lambda(transformed_body, comp, [k_name, v_name])],
+                    comp,
+                )
+        if isinstance(gen.target, ast.Name):
+            item_name = gen.target.id
+            key_fn_ast: ast.expr = (
+                _make_lambda(key_expr, key_expr, [item_name])
+                if key_expr is not None
+                else _loc(ast.Constant(value=None), comp)
+            )
+            return _make_call(
+                "_wc_repeat_list",
+                [_make_lambda(gen.iter, gen.iter), _make_lambda(transformed_body, comp, [item_name]), key_fn_ast],
+                comp,
+            )
+    return comp
 
 
 def _transform_assign_rhs(expr: ast.expr) -> ast.expr:

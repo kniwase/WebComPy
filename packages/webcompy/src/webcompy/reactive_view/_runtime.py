@@ -12,6 +12,7 @@ from webcompy.elements.typealias._html_tag_names import HtmlTags
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._fragment import FragmentElement
+from webcompy.elements.types._repeat import RepeatElement
 from webcompy.elements.types._switch import SwitchElement
 from webcompy.elements.types._text import NewLine, TextElement
 from webcompy.reactive_view._slot import ReactiveViewSlot
@@ -292,3 +293,44 @@ def _wc_switch(
         return SwitchElement(probe, norm_default)
 
     return norm_default()
+
+
+def _wc_repeat_list(
+    seq_thunk: Callable[[], Any],
+    body_fn: Callable[[Any], Any],
+    key_fn: Callable[[Any], Any] | None,
+) -> Any:
+    probe = _SeededOwnedComputed(lambda: [])
+    prev_consumer = consumer_before_computation(probe)
+    raw: Any = None
+    try:
+        raw = seq_thunk()
+        is_direct_signal = probe.producers is None and isinstance(raw, SignalBase)
+    finally:
+        consumer_after_computation(probe, prev_consumer)
+
+    consumer_destroy(probe)
+    if is_direct_signal and isinstance(raw.value, list):
+        if key_fn is not None:
+            return RepeatElement(raw, lambda item, _k: _wc_norm(body_fn(item)), key=key_fn)
+        return RepeatElement(raw, lambda item: _wc_norm(body_fn(item)))
+    raise NotImplementedError("Computed and static list comprehensions are not implemented yet.")
+
+
+def _wc_repeat_dict(
+    mapping_thunk: Callable[[], Any],
+    body_fn: Callable[[Any, Any], Any],
+) -> Any:
+    probe = _SeededOwnedComputed(lambda: [])
+    prev_consumer = consumer_before_computation(probe)
+    raw: Any = None
+    try:
+        raw = mapping_thunk()
+        is_direct_signal = probe.producers is None and isinstance(raw, SignalBase)
+    finally:
+        consumer_after_computation(probe, prev_consumer)
+
+    consumer_destroy(probe)
+    if is_direct_signal and isinstance(raw.value, dict):
+        return RepeatElement(raw, lambda v, k: _wc_norm(body_fn(k, v)))
+    raise NotImplementedError("Computed and static dict comprehensions are not implemented yet.")
