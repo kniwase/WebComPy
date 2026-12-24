@@ -101,3 +101,107 @@ def test_transform_exec_function_raises_missing_source() -> None:
     exec("def no_src(ctx):\n    with reactive_view:\n        return div['x']\n", ns)
     with pytest.raises(WebComPyComponentException, match=r"no_src.*\.py"):
         maybe_transform_component_def(ns["no_src"])
+
+
+def test_seeded_computed_distinguishes_int_and_bool_and_cleans_up_on_exception() -> None:
+    from webcompy.reactive_view._runtime import (
+        _probe_eval,
+        _wc_call,
+        _wc_repeat_dict,
+        _wc_repeat_list,
+        _wc_sub,
+        _wc_switch,
+    )
+    from webcompy.signal import Signal
+    from webcompy.signal._graph import consumer_destroy
+
+    def _active_edges(target_sig: Signal[object]) -> int:
+        count = 0
+        edge = target_sig.consumers
+        while edge is not None:
+            if edge.active:
+                count += 1
+            edge = edge.next_consumer
+        return count
+
+    mode = Signal("zero")
+
+    def _to_attr(m: str) -> int | bool:
+        if m == "zero":
+            return 0
+        if m == "false":
+            return False
+        if m == "one":
+            return 1
+        return True
+
+    val, node = _probe_eval(lambda: _to_attr(mode.value))
+    assert node is not None
+    assert val == 0
+    assert type(val) is int
+    v0 = node.version
+
+    mode.value = "false"
+    assert node.value is False
+    assert type(node.value) is bool
+    assert node.version == v0 + 1
+
+    mode.value = "one"
+    assert node.value == 1
+    assert type(node.value) is int
+    assert node.version == v0 + 2
+
+    mode.value = "true"
+    assert node.value is True
+    assert type(node.value) is bool
+    assert node.version == v0 + 3
+
+    consumer_destroy(node)
+    assert _active_edges(mode) == 0
+
+    sig = Signal(1)
+    calls = [0]
+
+    def _flaky() -> int:
+        _ = sig.value
+        calls[0] += 1
+        if calls[0] > 1:
+            raise RuntimeError("boom")
+        return 1
+
+    _, flaky_node = _probe_eval(_flaky)
+    assert flaky_node is not None
+    assert _active_edges(sig) == 1
+    with pytest.raises(RuntimeError, match="boom"):
+        flaky_node._clone()
+    assert _active_edges(sig) == 1
+    consumer_destroy(flaky_node)
+    assert _active_edges(sig) == 0
+
+    def _boom() -> int:
+        _ = sig.value
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _probe_eval(_boom)
+    assert _active_edges(sig) == 0
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _wc_call(lambda: _boom, lambda: (), lambda: {}, lambda: {})
+    assert _active_edges(sig) == 0
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _wc_sub(lambda: (_boom(), {})[1], lambda: "k", lambda: "k")
+    assert _active_edges(sig) == 0
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _wc_switch([(lambda: _boom(), lambda: None)], lambda: None)
+    assert _active_edges(sig) == 0
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _wc_repeat_list(lambda: _boom(), lambda x: x, None)
+    assert _active_edges(sig) == 0
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _wc_repeat_dict(lambda: _boom(), lambda k, v: v)
+    assert _active_edges(sig) == 0

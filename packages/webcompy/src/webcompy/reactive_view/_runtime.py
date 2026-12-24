@@ -42,10 +42,16 @@ class _SeededOwnedComputed(_OwnedComputed[Any]):
     def _clone(self) -> _SeededOwnedComputed:
         node = _SeededOwnedComputed(self._calc)
         prev_consumer = consumer_before_computation(node)
+        failed = False
         try:
             node._value = self._calc()
+        except BaseException:
+            failed = True
+            raise
         finally:
             consumer_after_computation(node, prev_consumer)
+            if failed:
+                consumer_destroy(node)
         node.last_clean_epoch = 0
         node._mark_producer_versions()
         return node
@@ -59,7 +65,8 @@ class _SeededOwnedComputed(_OwnedComputed[Any]):
             consumer_after_computation(self, prev_consumer)
         self._mark_producer_versions()
         if (
-            old_value is not _SENTINEL and not (new_value is old_value or new_value == old_value)
+            old_value is not _SENTINEL
+            and not (new_value is old_value or (type(new_value) is type(old_value) and new_value == old_value))
         ) or old_value is _SENTINEL:
             self.version += 1
         self._value = new_value
@@ -68,10 +75,16 @@ class _SeededOwnedComputed(_OwnedComputed[Any]):
 def _probe_eval(thunk: Callable[[], Any]) -> tuple[Any, _SeededOwnedComputed | None]:
     node = _SeededOwnedComputed(thunk)
     prev_consumer = consumer_before_computation(node)
+    failed = False
     try:
         value = thunk()
+    except BaseException:
+        failed = True
+        raise
     finally:
         consumer_after_computation(node, prev_consumer)
+        if failed:
+            consumer_destroy(node)
     if node.producers is None:
         consumer_destroy(node)
         return value, None
@@ -106,6 +119,7 @@ def _wc_call(
 ) -> Any:
     node = _SeededOwnedComputed(lambda: callee_fn()(*pos_fn(), **raw_kw_fn()))
     prev_consumer = consumer_before_computation(node)
+    failed = False
     kind = 0
     callee: Any = None
     result: Any = None
@@ -121,8 +135,13 @@ def _wc_call(
             kind = 2
         else:
             result = callee(*pos_fn(), **raw_kw_fn())
+    except BaseException:
+        failed = True
+        raise
     finally:
         consumer_after_computation(node, prev_consumer)
+        if failed:
+            consumer_destroy(node)
 
     if kind == 1:
         consumer_destroy(node)
@@ -161,6 +180,7 @@ def _wc_sub(
 ) -> Any:
     node = _SeededOwnedComputed(lambda: target_thunk()[raw_slice_thunk()])
     prev_consumer = consumer_before_computation(node)
+    failed = False
     try:
         target = target_thunk()
         if _is_dsl_subscript_target(target):
@@ -170,8 +190,13 @@ def _wc_sub(
             is_dsl = False
             key = raw_slice_thunk()
             result = target[key]
+    except BaseException:
+        failed = True
+        raise
     finally:
         consumer_after_computation(node, prev_consumer)
+        if failed:
+            consumer_destroy(node)
 
     if is_dsl:
         consumer_destroy(node)
@@ -265,6 +290,7 @@ def _wc_switch(
 
         probe = _SeededOwnedComputed(_eval_remaining)
         prev_consumer = consumer_before_computation(probe)
+        failed = False
         v0 = False
         is_reactive = False
         initial: list[tuple[bool, Callable[[], Any]]] = []
@@ -279,8 +305,13 @@ def _wc_switch(
                         initial.append((matched, g_fn))
                         if matched:
                             break
+        except BaseException:
+            failed = True
+            raise
         finally:
             consumer_after_computation(probe, prev_consumer)
+            if failed:
+                consumer_destroy(probe)
 
         if not is_reactive:
             consumer_destroy(probe)
@@ -306,6 +337,7 @@ def _wc_repeat_list(
 
     probe = _SeededOwnedComputed(_eval_list)
     prev_consumer = consumer_before_computation(probe)
+    failed = False
     raw: Any = None
     is_direct_signal = False
     materialized: list[Any] = []
@@ -314,8 +346,13 @@ def _wc_repeat_list(
         is_direct_signal = probe.producers is None and isinstance(raw, SignalBase)
         if not is_direct_signal:
             materialized = list(raw.value) if isinstance(raw, SignalBase) else list(raw)
+    except BaseException:
+        failed = True
+        raise
     finally:
         consumer_after_computation(probe, prev_consumer)
+        if failed:
+            consumer_destroy(probe)
 
     if is_direct_signal:
         consumer_destroy(probe)
@@ -353,6 +390,7 @@ def _wc_repeat_dict(
 
     probe = _SeededOwnedComputed(_eval_items)
     prev_consumer = consumer_before_computation(probe)
+    failed = False
     raw: Any = None
     is_direct_signal = False
     materialized: list[tuple[Any, Any]] = []
@@ -362,8 +400,13 @@ def _wc_repeat_dict(
         if not is_direct_signal:
             target = raw.value if isinstance(raw, SignalBase) else raw
             materialized = list(target.items())
+    except BaseException:
+        failed = True
+        raise
     finally:
         consumer_after_computation(probe, prev_consumer)
+        if failed:
+            consumer_destroy(probe)
 
     if is_direct_signal and isinstance(raw.value, dict):
         consumer_destroy(probe)
