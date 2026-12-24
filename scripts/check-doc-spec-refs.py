@@ -42,7 +42,6 @@ DOC_FILES = [
 ]
 
 RETIRED_API_NAMES = [
-    "webcompy.reactive",
     "ReactiveBase",
     "ReactiveNode",
     "ReactiveEdge",
@@ -66,6 +65,7 @@ RETIRED_API_NAMES = [
 ]
 
 RETIRED_PATTERNS = [
+    r"\bwebcompy\.reactive\b",
     r"\bapp\.rpc\.register\b",
     r"\bapp\.rpc\.procedure\b",
     r"\brpc\.call\b",

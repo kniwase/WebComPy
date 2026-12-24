@@ -98,6 +98,7 @@ the per-area reference.
 - **Data Contracts, Root `shared=True` Worker Pinning, Read-Only SQLite Guard, & Leaf-Worker DAG** — `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md`
 - **Data Server Pure Glue, 3-Tier Config, `SecretValue`/Error Sanitization, Fail-Closed User Cache, PEP 249 Off-Loop Passthrough, & Browser-Bundle Exclusion** — `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `dependency-resolver/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`
 - **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `ts-runtime/spec.md`, `ssg-via-ssr/spec.md`
+- **Reactive View Fast Path, Caching, Closure Reconstruction & Probe Ownership** — `reactive-view/spec.md`, `reactive-view-invariants/spec.md`
 
 ## File → Spec Mapping
 
@@ -130,6 +131,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `head-vdom/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/html/` | `html-dsl/spec.md`, `elements/spec.md` |
 | `webcompy/html/` | `html-dsl/spec.md`, `elements/spec.md` |
+| `webcompy/reactive_view/` | `reactive-view/spec.md`, `reactive-view-invariants/spec.md`, `elements/spec.md`, `reactive/spec.md` |
 | `webcompy/elements/types/_refference.py` | `elements/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/types/_static.py` | `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/_bind.py` | `elements/spec.md` |
@@ -247,6 +249,9 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `elements-testing` | Verification specification tracing every requirement in `elements` to deterministic tier-1/tier-2 pass criteria |
 | `html-dsl` | Expression-based Python HTML DSL (`webcompy.html` and lowercase `webcompy.elements.html` factories), immutable call-and-subscript construction, void factories, rich reactive `cls`/`style`, directive keywords, child flattening, `slot()` helper, eager re-derivation, and static `.pyi` stubs |
 | `html-dsl-testing` | Verification specification tracing every requirement in `html-dsl` to deterministic tier-1/tier-2 pass criteria |
+| `reactive-view` | Opt-in block-scoped AST desugaring (`with reactive_view:`, `with reactive_view() as h:`, `@reactive_view`) compiling Python conditionals, comprehensions, and expressions into `SwitchElement`, `RepeatElement`, and owned `Computed` nodes |
+| `reactive-view-testing` | Verification specification tracing every requirement in `reactive-view` to deterministic tier-1/tier-2/tier-3 pass criteria |
+| `reactive-view-invariants` | Permanent zero-parse fast path, per-code-object cache with line tables, closure-cell reconstruction without globals writes, zero-dependency probe disposal, and single-owner computed invariants |
 | `list-reconciliation` | Key-based reconciliation for efficient DOM reuse |
 | `list-reconciliation-testing` | Verification specification tracing every requirement in `list-reconciliation` to deterministic tier-3 pass criteria |
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
@@ -433,7 +438,7 @@ Authoritative registry of `<DOMAIN>` prefixes used in `[REQ|TEST|INV-<DOMAIN>-<N
 | :--- | :--- | :--- |
 | W1 | Invariants, Test Harness & Docs/Demo | `ARCH`, `PKGTOP`, `CSSARCH`, `DOCSTR`, `RELEASE`, `DOCREF`, `TESTPATH`, `TESTMOD`, `E2ETEST`, `BHARNESS`, `BDUALRUN`, `BPROBES`, `DOCSSITE`, `DOCSAPI`, `DOCSLLMS`, `DOCSE2E`, `DEMOISO` |
 | W2 | Core, Ports & TS Runtime | `APP`, `CONFIG`, `PROJCFG`, `LIFECYCLE`, `CTX`, `DI`, `PORT`, `PORTPROV`, `RESPORT`, `BAPI`, `ERR`, `PLUGIN`, `PLGSCR`, `ASYNC`, `ASCHED`, `WORKER`, `TSRT` |
-| W3 | DOM & Rendering | `ELEM`, `HTMLDSL`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS` |
+| W3 | DOM & Rendering | `ELEM`, `HTMLDSL`, `RVIEW`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS` |
 | W4 | State & Router | `REACT`, `ROSIG`, `EFFECT`, `SIGSTR`, `SIGXFER`, `ROUTER`, `RHOOKS`, `SCROLL`, `I18N`, `FORMS`, `THEME`, `TOKENS` |
 | W5 | Server, RPC & Data | `SSG`, `HYDRATE`, `CODEC`, `COMPRESS`, `ASGI`, `SFETCH`, `FETCHMW`, `JRPC`, `RPCCON`, `RPCMW`, `RPCSTR`, `RPCWS`, `SSE`, `SSEPARSE`, `WS`, `TAPI`, `TREAL`, `TRESP`, `DATA`, `DATACTR`, `DATASYNC`, `DATASRV`, `IDB`, `FILEIO` |
 | W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER` |

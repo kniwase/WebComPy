@@ -22,7 +22,15 @@ tests/acceptance/html_dsl/test_construction.py
 tests/acceptance/html_dsl/test_directives.py
 tests/acceptance/html_dsl/test_rich_bindings.py
 tests/acceptance/html_dsl/test_type_stubs.py
+tests/acceptance/reactive_view/test_comprehensions_computed.py
+tests/acceptance/reactive_view/test_comprehensions_direct.py
+tests/acceptance/reactive_view/test_conditionals_and_handles.py
+tests/acceptance/reactive_view/test_expressions.py
+tests/acceptance/reactive_view/test_grammar_and_completeness.py
+tests/acceptance/reactive_view/test_hydration_parity.py
 tests/invariants/test_html_dsl_clone_ownership.py
+tests/invariants/test_reactive_view_invariants.py
+tests/invariants/test_reactive_view_ownership.py
 tests/unit/test_aio_run_delegation.py
 tests/unit/test_async_component_context.py
 tests/unit/test_async_result.py
@@ -72,6 +80,8 @@ tests/unit/test_markdown_transforms.py
 tests/unit/test_plugin_script.py
 tests/unit/test_reactive_app_style.py
 tests/unit/test_reactive_scoped_style.py
+tests/unit/test_reactive_view_grammar.py
+tests/unit/test_reactive_view_loader.py
 tests/unit/test_render_context_cookie_header.py
 tests/unit/test_render_context_resource_port.py
 tests/unit/test_rerender_lifecycle_error_routing.py

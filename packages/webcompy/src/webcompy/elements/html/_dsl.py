@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._refference import DomNodeRef
     from webcompy.elements.types._text import NewLine
+    from webcompy.signal._computed import _OwnedComputed
 
 NodeGenerator = Callable[[], ElementChildren]
 
@@ -110,6 +111,19 @@ def _append_tokens(value: str, seen: dict[str, None]) -> None:
         seen[token] = None
 
 
+def _resolve_owned_computed(value: Any, inner_owned: list[_OwnedComputed[Any]]) -> Any:
+    from webcompy.signal._computed import _OwnedComputed
+
+    if isinstance(value, _OwnedComputed):
+        owned: Any = value
+        clone_fn = getattr(owned, "_clone", None)
+        if owned._claimed and callable(clone_fn):
+            owned = clone_fn()
+        inner_owned.append(owned)
+        return owned
+    return value
+
+
 def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
     from webcompy.signal._computed import _OwnedComputed
 
@@ -137,9 +151,12 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
             return (" ".join(seen), None) if seen else (None, None)
 
         def _make_list_computed() -> Any:
+            inner_owned: list[_OwnedComputed[Any]] = []
+            frozen_items = tuple(_resolve_owned_computed(item, inner_owned) for item in items)
+
             def _eval() -> str | bool:
                 tokens: dict[str, None] = {}
-                for entry in items:
+                for entry in frozen_items:
                     val = entry.value if isinstance(entry, SignalBase) else entry
                     if val is None or val is False:
                         continue
@@ -150,7 +167,10 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
                     _append_tokens(val, tokens)
                 return " ".join(tokens) if tokens else False
 
-            return _OwnedComputed(_eval)
+            outer: Any = _OwnedComputed(_eval)
+            if inner_owned:
+                outer._inner_owned = tuple(inner_owned)
+            return outer
 
         return None, _make_list_computed
     if isinstance(raw_cls, dict):
@@ -171,9 +191,12 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
             return (" ".join(seen), None) if seen else (None, None)
 
         def _make_dict_computed() -> Any:
+            inner_owned: list[_OwnedComputed[Any]] = []
+            frozen_entries = tuple((key, _resolve_owned_computed(pred, inner_owned)) for key, pred in entries)
+
             def _eval() -> str | bool:
                 tokens: dict[str, None] = {}
-                for key, pred in entries:
+                for key, pred in frozen_entries:
                     active = pred.value if isinstance(pred, SignalBase) else pred
                     if not isinstance(active, bool):
                         raise TypeError(f"Reactive cls dict values must resolve to bool (got {type(active).__name__})")
@@ -181,7 +204,10 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
                         _append_tokens(key, tokens)
                 return " ".join(tokens) if tokens else False
 
-            return _OwnedComputed(_eval)
+            outer: Any = _OwnedComputed(_eval)
+            if inner_owned:
+                outer._inner_owned = tuple(inner_owned)
+            return outer
 
         return None, _make_dict_computed
     raise TypeError(f"Unsupported cls value type: {type(raw_cls).__name__}")
@@ -224,9 +250,12 @@ def _compile_style_value(raw_style: Any) -> tuple[Any, Callable[[], Any] | None]
             return (" ".join(parts), None) if parts else (None, None)
 
         def _make_style_computed() -> Any:
+            inner_owned: list[_OwnedComputed[Any]] = []
+            resolved_frozen = tuple((prop, _resolve_owned_computed(raw_val, inner_owned)) for prop, raw_val in frozen)
+
             def _eval() -> str | bool:
                 parts: list[str] = []
-                for prop, raw_val in frozen:
+                for prop, raw_val in resolved_frozen:
                     val = raw_val.value if isinstance(raw_val, SignalBase) else raw_val
                     if val is True:
                         raise TypeError(f"style property '{prop}' cannot be boolean True")
@@ -239,7 +268,10 @@ def _compile_style_value(raw_style: Any) -> tuple[Any, Callable[[], Any] | None]
                     parts.append(f"{prop}: {val};")
                 return " ".join(parts) if parts else False
 
-            return _OwnedComputed(_eval)
+            outer: Any = _OwnedComputed(_eval)
+            if inner_owned:
+                outer._inner_owned = tuple(inner_owned)
+            return outer
 
         return None, _make_style_computed
     raise TypeError(f"Unsupported style value type: {type(raw_style).__name__}")

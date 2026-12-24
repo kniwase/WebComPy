@@ -123,18 +123,19 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_core_elements_routing.md",
         slug="elements-and-routing",
         title="Elements, Routing & DI API",
-        description="API reference for webcompy.elements, webcompy.router, and webcompy.di.",
+        description="API reference for webcompy.elements, webcompy.reactive_view, webcompy.router, and webcompy.di.",
         clusters=(
             ApiClusterRule(
                 "Elements, Control Flow & Head",
                 ("webcompy.elements",),
                 exclude_prefixes=("webcompy.elements.html.html_tags",),
             ),
+            ApiClusterRule("Reactive View", ("webcompy.reactive_view",)),
             ApiClusterRule("Router & Navigation", ("webcompy.router",)),
             ApiClusterRule("Dependency Injection", ("webcompy.di",)),
             ApiClusterRule("HTML Tag Factories", ("webcompy.elements.html.html_tags",), compact_table=True),
         ),
-        default_intro="Reference for element construction, control-flow primitives, document head helpers, client-side routing, dependency injection, and HTML tag factories.",
+        default_intro="Reference for element construction, reactive_view blocks, control-flow primitives, document head helpers, client-side routing, dependency injection, and HTML tag factories.",
         default_see_also="- Concept guides: [Elements & Events](/documents/basic/elements-and-events), [Routing](/documents/basic/routing), and [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).",
     ),
     ApiPageSpec(
