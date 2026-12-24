@@ -331,6 +331,14 @@ class ElementWithChildren(ElementAbstract):
     ):
         if child is None:
             return None
+        from webcompy.elements.html._dsl import SlotEntry
+
+        if isinstance(child, SlotEntry):
+            from webcompy.components._libs import WebComPyComponentException
+
+            raise WebComPyComponentException(
+                f"slot({child.name!r}) can only be used directly inside a component subscript '[...]'"
+            )
         elif isinstance(child, (str, SignalBase)):
             element = TextElement(child)
         else:

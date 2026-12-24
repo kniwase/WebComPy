@@ -58,6 +58,7 @@ class _DslElementConfig:
     key: str | int | None = None
     has_children: bool = False
     ref_consumed: bool = False
+    raw_children: tuple[Any, ...] = ()
 
 
 def _append_flattened(item: Any, out: list[Any], *, allow_slot_entry: bool) -> None:
@@ -379,6 +380,7 @@ def _build_element_from_config(
         preserve_children=config.preserve_children,
         key=config.key,
         has_children=has_children,
+        raw_children=tuple(children),
     )
     return Element(
         cast("HtmlTags", config.tag_name),
@@ -504,8 +506,65 @@ def _to_element_abstract(item: Any) -> Any:
     return item
 
 
-def _build_eager_slot_generator(slot_name: str, items: list[Any]) -> NodeGenerator:
+def _rederive_node(node: Any, slot_name: str) -> Any:
+    from webcompy.components._component import Component
     from webcompy.components._libs import WebComPyComponentException
+    from webcompy.elements.types._element import Element
+    from webcompy.elements.types._text import NewLine
+
+    if node is None or isinstance(node, (str, SignalBase)):
+        return node
+    if isinstance(node, NewLine):
+        return NewLine()
+    if isinstance(node, Element):
+        config = getattr(node, "_dsl_config", None)
+        if config is None:
+            raise WebComPyComponentException(
+                f"Eager slot '{slot_name}' contains a non-re-derivable Element (<{node._tag_name}>) "
+                f"and cannot be rendered more than once; use lazy slot({slot_name!r}, lambda: ...) instead."
+            )
+        rederived_children = [_rederive_node(child, slot_name) for child in config.raw_children]
+        return _build_element_from_config(config, rederived_children, has_children=config.has_children)
+    if isinstance(node, Component):
+        spec = getattr(node, "_dsl_spec", None)
+        if spec is None:
+            raise WebComPyComponentException(
+                f"Eager slot '{slot_name}' contains a non-re-derivable Component "
+                f"and cannot be rendered more than once; use lazy slot({slot_name!r}, lambda: ...) instead."
+            )
+        named_eager = {k: [_rederive_node(item, k) for item in v] for k, v in spec["named_eager"].items()}
+        named_lazy = dict(spec["named_lazy"])
+        default_items = [_rederive_node(item, "default") for item in spec["default_items"]]
+        merged_slots: dict[str, NodeGenerator] = dict(named_lazy)
+        for name, items in named_eager.items():
+            merged_slots[name] = _build_eager_slot_generator(name, items)
+        if default_items:
+            merged_slots["default"] = _build_eager_slot_generator("default", default_items)
+        new_spec = {
+            **spec,
+            "named_eager": named_eager,
+            "named_lazy": named_lazy,
+            "default_items": default_items,
+        }
+        return Component(
+            spec["component_def"],
+            spec["props"],
+            merged_slots,
+            generator=spec["generator"],
+            _defer_setup=True,
+            _key=spec["key"],
+            _has_explicit_slots=bool(named_eager or named_lazy or default_items),
+            _dsl_spec=new_spec,
+            _captured_di_scope=spec.get("captured_di_scope"),
+            _captured_app_context=spec.get("captured_app_context"),
+        )
+    raise WebComPyComponentException(
+        f"Eager slot '{slot_name}' contains a non-re-derivable node ({type(node).__name__}) "
+        f"and cannot be rendered more than once; use lazy slot({slot_name!r}, lambda: ...) instead."
+    )
+
+
+def _build_eager_slot_generator(slot_name: str, items: list[Any]) -> NodeGenerator:
     from webcompy.elements.types._fragment import FragmentElement
 
     request_count = 0
@@ -513,15 +572,12 @@ def _build_eager_slot_generator(slot_name: str, items: list[Any]) -> NodeGenerat
     def _gen() -> ElementChildren:
         nonlocal request_count
         request_count += 1
-        if request_count == 1:
-            if not items:
-                return None
-            if len(items) == 1:
-                return items[0]
-            return FragmentElement([_to_element_abstract(item) for item in items])
-        raise WebComPyComponentException(
-            f"Eager slot '{slot_name}' re-derivation is not yet implemented; use slot({slot_name!r}, lambda: ...)"
-        )
+        current_items = items if request_count == 1 else [_rederive_node(item, slot_name) for item in items]
+        if not current_items:
+            return None
+        if len(current_items) == 1:
+            return current_items[0]
+        return FragmentElement([_to_element_abstract(item) for item in current_items])
 
     return _gen
 

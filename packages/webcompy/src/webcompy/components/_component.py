@@ -130,7 +130,13 @@ def _normalize_component_template(template: ComponentTemplateResult | None) -> l
         normalized = list(template)
     else:
         normalized = [template]
+    from webcompy.elements.html._dsl import SlotEntry
+
     for child in normalized:
+        if isinstance(child, SlotEntry):
+            raise WebComPyComponentException(
+                f"slot({child.name!r}) can only be used directly inside a component subscript '[...]'"
+            )
         if not isinstance(child, (ElementAbstract, SignalBase, str, type(None))):
             raise WebComPyComponentException(
                 "Component children must be elements, text, or signals; "
