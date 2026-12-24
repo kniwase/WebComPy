@@ -7,7 +7,7 @@ description: Build a complete six-step ToDo application with WebComPy, covering 
 
 This tutorial builds one **ToDo application** from scratch across six sequential steps. By the end, you will have a working single-page app with reactive filtering, reusable components, hash-routed views, validated forms, async HTTP loading, error recovery, and a static production bundle.
 
-Each step runs a live interactive PyScript demo and shows its full standalone `app.py` source at the bottom of the page, so you can read and test every milestone independently.
+Each step runs a live interactive Pyodide demo and shows its full standalone `app.py` source at the bottom of the page, so you can read and test every milestone independently.
 
 ## Prerequisites
 

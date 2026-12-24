@@ -30,14 +30,15 @@ V = TypeVar("V")
 class RepeatElement(DynamicElement):
     """Element rendering one child per item of a reactive sequence.
 
-    A ``ReactiveList`` or ``ReactiveDict`` signal drives the children. When
-    keys are available (dict items, or list items through ``key``), updates
-    reconcile by key and reuse DOM nodes instead of rebuilding them.
+    A ``ReactiveList`` or ``ReactiveDict`` signal drives the children. Dict
+    sequences and keyed lists (with ``key``) pass ``(value, key)`` to
+    ``template`` and reconcile by key; unkeyed lists pass ``(value)`` and
+    rebuild fully on change.
 
     Args:
         sequence: Reactive list or dict signal providing the items.
-        template: Callable building children for one item, optionally
-            receiving the key as a second argument.
+        template: Callable building children for one item: ``(value, key)``
+            for dicts and keyed lists, or ``(value)`` for unkeyed lists.
         key: Callable deriving a stable key from a list item; disallowed
             for dict sequences.
 
@@ -54,13 +55,6 @@ class RepeatElement(DynamicElement):
     def __init__(
         self,
         sequence: SignalBase[dict[K, V]],
-        template: Callable[[V], ElementChildren],
-    ) -> None: ...
-
-    @overload
-    def __init__(
-        self,
-        sequence: SignalBase[dict[K, V]],
         template: Callable[[V, K], ElementChildren],
     ) -> None: ...
 
@@ -69,13 +63,6 @@ class RepeatElement(DynamicElement):
         self,
         sequence: SignalBase[list[V]],
         template: Callable[[V], ElementChildren],
-    ) -> None: ...
-
-    @overload
-    def __init__(
-        self,
-        sequence: SignalBase[list[V]],
-        template: Callable[[V, int], ElementChildren],
     ) -> None: ...
 
     @overload

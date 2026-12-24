@@ -152,7 +152,7 @@ Each `app.append_style(...)` call emits `<style data-webcompy-dynamic="{idx}">` 
 
 ## Persisted zero-FOIT styles: `pre_paint_vars`, `PrePaintStyle`, `use_pre_paint_style`
 
-When theme or UI customization (accent colors, density, contrast mode) is persisted in browser storage, applying it only after PyScript boots causes a visible flash of the default styles on static/SSG pages. `pre_paint_vars()` and `PrePaintStyle` resolve a persisted variant **synchronously in `<head>` before First Paint** without requiring user-authored JavaScript:
+When theme or UI customization (accent colors, density, contrast mode) is persisted in browser storage, applying it only after Pyodide boots causes a visible flash of the default styles on static/SSG pages. `pre_paint_vars()` and `PrePaintStyle` resolve a persisted variant **synchronously in `<head>` before First Paint** without requiring user-authored JavaScript:
 
 ```python
 from webcompy.app import WebComPyApp, pre_paint_vars, use_pre_paint_style

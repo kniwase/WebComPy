@@ -62,7 +62,7 @@ def _is_hydration_payload_open() -> bool:
     to the per-app ``_render_context_cv`` and then the module-level
     ``_app_instance`` fallback, so the window closes and the check remains
     consistent even when the render task does not carry ``ContextVar``
-    propagation (e.g., a PyScript JavaScript-originated callback). When no
+    propagation (e.g., a Pyodide JavaScript-originated callback). When no
     channel yields a context (e.g., unit tests) the function returns
     ``True`` — the default open state.
     """

@@ -170,7 +170,7 @@ asgi_app = create_prebuilt_asgi_app(
 In this configuration:
 
 - `PREBUILD` embeds the manifest metadata (including `PrebuildStaticRouteMeta` declarations for materialized static routes) and allow-listed text/binary resources (`InMemoryServerResourcePort`, controlled by `--embed-resources` / `--no-embed-resources`), avoiding all filesystem reads.
-- `serve_assets=False` skips mounting PyScript wheels, static files, materialized static route files, and pre-rendered HTML routes in Python so static/edge asset routing handles them before invoking the Worker.
+- `serve_assets=False` skips mounting Pyodide wheels, static files, materialized static route files, and pre-rendered HTML routes in Python so static/edge asset routing handles them before invoking the Worker.
 - Same-origin SSR requests targeting configured `mounts` (or a passed `root_app`) dispatch cleanly in-process via ASGI transport, while external URLs resolve through `httpx.AsyncClient` without touching POSIX threads or `nest_asyncio2` under `IS_EMSCRIPTEN`.
 
 ## Next steps

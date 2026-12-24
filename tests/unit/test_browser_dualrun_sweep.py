@@ -41,7 +41,7 @@ def test_diff_outcomes_buckets_pass_fail_pairs():
     assert buckets == {
         "both-pass": ["a"],
         "CPython-only-fail": ["d"],
-        "PyScript-only-fail": ["b"],
+        "Browser-only-fail": ["b"],
         "both-fail": ["c"],
     }
 
@@ -59,9 +59,9 @@ def test_diff_outcomes_excludes_skipped_from_buckets():
 def test_write_dualrun_artifact_shape(tmp_path):
     result = DualRunSweepResult(
         eligible_count=2,
-        buckets={"both-pass": ["a"], "PyScript-only-fail": []},
+        buckets={"both-pass": ["a"], "Browser-only-fail": []},
         cpython_map={"a": "passed"},
-        pyscript_map={"a": "passed"},
+        browser_map={"a": "passed"},
         duration_ms=12.3456,
     )
 
@@ -72,7 +72,7 @@ def test_write_dualrun_artifact_shape(tmp_path):
     assert data["eligible_count"] == 2
     assert data["buckets"]["both-pass"] == ["a"]
     assert data["cpython_map"] == {"a": "passed"}
-    assert data["pyscript_map"] == {"a": "passed"}
+    assert data["browser_map"] == {"a": "passed"}
     assert isinstance(data["duration_ms"], float)
 
 
@@ -210,5 +210,5 @@ def test_run_dualrun_sweep_records_browser_divergence(tmp_path, monkeypatch):
         artifacts_dir=tmp_path / "artifacts",
     )
 
-    assert result.buckets["PyScript-only-fail"] == ["tests/test_ok.py::test_one"]
+    assert result.buckets["Browser-only-fail"] == ["tests/test_ok.py::test_one"]
     assert result.cpython_map["tests/test_ok.py::test_one"] == "passed"

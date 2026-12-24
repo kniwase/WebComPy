@@ -247,18 +247,18 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         return
     terminalreporter.write_line(f"eligible modules: {result.eligible_count}")
     terminalreporter.write_line(f"sweep duration: {result.duration_ms:.0f} ms")
-    for bucket in ("both-pass", "CPython-only-fail", "PyScript-only-fail", "both-fail"):
+    for bucket in ("both-pass", "CPython-only-fail", "Browser-only-fail", "both-fail"):
         ids = result.buckets.get(bucket, [])
         terminalreporter.write_line(f"{bucket}: {len(ids)}")
     divergent = (
         len(result.buckets.get("CPython-only-fail", []))
-        + len(result.buckets.get("PyScript-only-fail", []))
+        + len(result.buckets.get("Browser-only-fail", []))
         + len(result.buckets.get("both-fail", []))
     )
     if divergent:
         terminalreporter.write_line("")
         terminalreporter.write_line("diverging test ids (informational):")
-        for bucket in ("PyScript-only-fail", "CPython-only-fail", "both-fail"):
+        for bucket in ("Browser-only-fail", "CPython-only-fail", "both-fail"):
             for test_id in result.buckets.get(bucket, []):
                 terminalreporter.write_line(f"  [{bucket}] {test_id}")
         terminalreporter.write_line("artifact: artifacts/browser-dualrun.json")

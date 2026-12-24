@@ -6,6 +6,7 @@ Verification specification for element requirements: each requirement traces exa
 
 ## Requirements
 
+
 ### Requirement: Unified render path verification [TEST-ELEM-001]
 
 - **Traces**: `REQ-ELEM-001`
@@ -65,11 +66,11 @@ Verification specification for element requirements: each requirement traces exa
 
 - **Traces**: `REQ-ELEM-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; keyed list reuse, unkeyed list full rebuild, 1-arg `ReactiveDict` runtime `TypeError`, 2-arg `ReactiveDict` keyed reuse
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: keyed forms reuse persisting nodes; unkeyed form rebuilds all items.
+- **Boundary-Classes**: `api`; three static overloads matching runtime arity, keyed list reuse, unkeyed list full rebuild, 1-arg `ReactiveDict` static rejection and runtime `TypeError`, 2-arg `ReactiveDict` keyed reuse
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: only three overloads exist matching runtime arity; keyed forms reuse persisting nodes; unkeyed form rebuilds all items.
 
 #### Scenario: Traced requirement 006 holds
-- **WHEN** the api behavior for repeat overloads is exercised through the public API
+- **WHEN** the api behavior for repeat overloads is exercised through static type checking and the public API
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: Cumulative offsets verification [TEST-ELEM-007]

@@ -80,3 +80,70 @@ def test_cmd_pyexec_checks_playwright_before_session(monkeypatch):
         cmd_pyexec(_parse(["1+1"]))
 
     assert exc_info.value.code == 1
+
+
+def test_cmd_query_count_and_property_validation(monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+
+    import webcompy_cli._inspect as inspect_module
+
+    class _FakeElement:
+        def __init__(self, text: str) -> None:
+            self._text = text
+
+        def text_content(self) -> str:
+            return self._text
+
+        def inner_html(self) -> str:
+            return f"<b>{self._text}</b>"
+
+        def get_attribute(self, name: str) -> str | None:
+            return f"{name}-val"
+
+        def is_visible(self) -> bool:
+            return True
+
+    elements: list[_FakeElement] = []
+    closed: list[bool] = []
+    launched: list[bool] = []
+
+    def _fake_launch(_url: str, _wait_for: str | None = None):
+        launched.append(True)
+        return (None, None, SimpleNamespace(query_selector_all=lambda _sel: list(elements)))
+
+    monkeypatch.setattr(inspect_module, "_check_playwright", lambda: None)
+    monkeypatch.setattr(inspect_module, "_launch_browser", _fake_launch)
+    monkeypatch.setattr(inspect_module, "_close_browser", lambda _pw, _b, _p: closed.append(True))
+
+    args = SimpleNamespace(url="http://localhost/", selector=".missing", property="count", wait_for=None)
+    inspect_module.cmd_query(args)
+    assert json.loads(capsys.readouterr().out) == {"results": [0]}
+
+    elements.extend([_FakeElement("a"), _FakeElement("b")])
+    inspect_module.cmd_query(args)
+    assert json.loads(capsys.readouterr().out) == {"results": [2]}
+
+    for prop, expected in (
+        ("text", ["a", "b"]),
+        ("html", ["<b>a</b>", "<b>b</b>"]),
+        ("attr:data-id", ["data-id-val", "data-id-val"]),
+        ("visible", [True, True]),
+    ):
+        inspect_module.cmd_query(
+            SimpleNamespace(url="http://localhost/", selector=".item", property=prop, wait_for=None)
+        )
+        assert json.loads(capsys.readouterr().out) == {"results": expected}
+
+    elements.clear()
+    launches_before = len(launched)
+    for bad_prop in ("bogus", "attr:"):
+        with pytest.raises(SystemExit) as exc_info:
+            inspect_module.cmd_query(
+                SimpleNamespace(url="http://localhost/", selector=".missing", property=bad_prop, wait_for=None)
+            )
+        assert exc_info.value.code == 1
+        err_payload = json.loads(capsys.readouterr().out)
+        assert "Unknown property" in err_payload["error"]
+    assert len(launched) == launches_before
+    assert len(closed) == 6

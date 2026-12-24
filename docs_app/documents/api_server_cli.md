@@ -143,6 +143,8 @@ Key: `webcompy_cli._utils:discover_config` · Exports: `from webcompy_cli import
 
 Discover and return the build configuration.
 
+If `config.lockfile_sync_config` is `None` and the config module defines a top-level `lockfile_sync_config`, a copy of `config` with that value merged is returned.
+
 **Args:**
 
 - `module_path`: Dotted import path of the config module. When `None`, `webcompy_config` is imported.
@@ -151,7 +153,7 @@ Discover and return the build configuration.
 
 **Raises:**
 
-- `WebComPyCliException`: If the module cannot be imported, or the `config` attribute is missing or has the wrong type.
+- `WebComPyCliException`: If the module cannot be imported, the `config` attribute is missing or has the wrong type, or a module-level `lockfile_sync_config` has the wrong type.
 
 ### generate_html
 
@@ -972,7 +974,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `version`: Application version string, or `None` for `"0.0.0"`.
 - `serve_all_deps`: Whether to bundle all pure-Python dependencies into the app wheel.
 - `wasm_serving`: How WASM packages are served, or `None` to resolve from `standalone`.
-- `runtime_serving`: How the PyScript/Pyodide runtime is served, or `None` to resolve from `standalone`.
+- `runtime_serving`: How the Pyodide runtime is served, or `None` to resolve from `standalone`.
 - `standalone`: Whether to serve all assets locally.
 - `single_file`: Whether `webcompy generate` emits a self-contained single `index.html` with inline assets.
 - `wheel_mode`: Wheel bundling mode.
@@ -1001,7 +1003,7 @@ Collects all options controlling dependency resolution, wheel building, resource
 - `version`: Application version string, or `None` for `"0.0.0"`.
 - `serve_all_deps`: Whether to bundle all pure-Python dependencies into the app wheel.
 - `wasm_serving`: How WASM packages are served.
-- `runtime_serving`: How the PyScript/Pyodide runtime is served.
+- `runtime_serving`: How the Pyodide runtime is served.
 - `standalone`: Whether to serve all assets locally.
 - `single_file`: Whether `webcompy generate` emits a self-contained single `index.html` with inline assets.
 - `wheel_mode`: Wheel bundling mode.
@@ -3574,7 +3576,7 @@ Key: `webcompy.ports._dom:DOMPort` · Exports: `from webcompy.ports import DOMPo
 
 DOM element construction and document-query surface.
 
-Implementations create real or virtual DOM nodes: the browser port returns live PyScript element proxies, the server port builds virtual DOM trees.
+Implementations create real or virtual DOM nodes: the browser port returns live Pyodide element proxies, the server port builds virtual DOM trees.
 
 #### Members
 
@@ -4118,7 +4120,7 @@ Key: `webcompy.ports._ffi:FFIPort` · Exports: `from webcompy.ports import FFIPo
 
 FFI bridge between Python callables and JavaScript values.
 
-Implementations wrap the runtime's FFI layer (Pyodide/PyScript FFI in the browser) for proxy creation, destruction, null checks, and ordinary object conversion.
+Implementations wrap the runtime's FFI layer (Pyodide FFI in the browser) for proxy creation, destruction, null checks, and ordinary object conversion.
 
 #### Members
 
@@ -4779,7 +4781,7 @@ Emitted by a worker control bridge when requesting a direct peer channel to anot
 - `shared`: Whether to share a pooled target instance (`True`) or allocate an isolated dedicated target instance (`False`).
 - `script`: Optional explicit target worker script URL.
 - `entrypoint`: Optional dotted entrypoint specification for the target.
-- `config`: Optional PyScript worker configuration mapping.
+- `config`: Optional Pyodide worker configuration mapping.
 - `inherit_config`: Whether inherited host/metadata configuration applies when spawning the target worker.
 
 ### RESOURCE_PORT_KEY
@@ -7150,7 +7152,7 @@ Allows port implementations to spawn workers without importing concrete worker d
 - `name`: Logical unique name identifying the worker.
 - `script`: Worker entry script URL or path, if configured.
 - `entrypoint`: Dotted import specification of the worker handler module.
-- `config`: Optional PyScript worker configuration mapping.
+- `config`: Optional Pyodide worker configuration mapping.
 
 #### Members
 
@@ -7161,7 +7163,7 @@ Allows port implementations to spawn workers without importing concrete worker d
 def config(self) -> Mapping[str, Any] | None
 ```
 
-Return the optional PyScript configuration mapping.
+Return the optional Pyodide configuration mapping.
 
 **`entrypoint`** (property)
 

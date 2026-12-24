@@ -5,7 +5,7 @@ description: Minimal WebComPy application demonstrating @define_component, Compo
 
 # Hello World
 
-This example shows the smallest complete WebComPy application running in an isolated PyScript runtime: a single Light DOM component mounted at `#webcompy-app` with zero JavaScript boilerplate.
+This example shows the smallest complete WebComPy application running in an isolated Pyodide runtime: a single Light DOM component mounted at `#webcompy-app` with zero JavaScript boilerplate.
 
 Use this structure when checking your environment, testing a standalone widget, or starting a minimal single-view app without routing.
 

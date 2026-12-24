@@ -6,7 +6,7 @@ description: API reference for webcompy_testing component rendering, ASGI helper
 # Testing API
 
 <!-- author:start:intro -->
-API reference for `webcompy_testing`: synchronous/async component rendering (`TestRenderer`), ASGI test app helpers, fake port implementations, DI scope utilities, and `webcompy_testing.browser_runner` PyScript test orchestration.
+API reference for `webcompy_testing`: synchronous/async component rendering (`TestRenderer`), ASGI test app helpers, fake port implementations, DI scope utilities, and `webcompy_testing.browser_runner` Pyodide test orchestration.
 <!-- author:end:intro -->
 
 <!-- generated:start -->

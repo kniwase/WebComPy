@@ -5,19 +5,19 @@ description: Test WebComPy components, signals, HTTP clients, and SSR/ASGI apps 
 
 # Testing
 
-The `webcompy-testing` package (`import webcompy_testing`) lets you mount components into an in-memory virtual DOM, trigger signal-driven event handlers, stub network/realtime ports, and render full SSR HTML responses under standard `pytest` — without booting Chromium or PyScript.
+The `webcompy-testing` package (`import webcompy_testing`) lets you mount components into an in-memory virtual DOM, trigger signal-driven event handlers, stub network/realtime ports, and render full SSR HTML responses under standard `pytest` — without booting Chromium or Pyodide.
 
-Use browserless `webcompy_testing` unit tests as your fast default for component logic, state updates, DI wiring, and HTML rendering; reserve PyScript evaluation (`inspect pyexec`) and Playwright E2E checks for browser-specific DOM layout, custom-element connection hooks, and end-to-end navigation.
+Use browserless `webcompy_testing` unit tests as your fast default for component logic, state updates, DI wiring, and HTML rendering; reserve Pyodide evaluation (`inspect pyexec`) and Playwright E2E checks for browser-specific DOM layout, custom-element connection hooks, and end-to-end navigation.
 
 ## Application testing tiers
 
 | Tier | Tools | When to use | Speed |
 |---|---|---|---|
 | **Tier 1: Unit & SSR** | `pytest` + `webcompy_testing` (`TestRenderer`, fake ports, `create_test_asgi_app`) | Component markup, events, signals, DI overrides, typed HTTP handling, SSR output | Milliseconds |
-| **Tier 2: Browser PyScript** | `python -m webcompy inspect pyexec` (or PyScript harness tests) | Verifying behavior specific to Pyodide/Emscripten or JS interop | Seconds |
+| **Tier 2: Browser Pyodide** | `python -m webcompy inspect pyexec` (or Pyodide harness tests) | Verifying behavior specific to Pyodide/Emscripten or JS interop | Seconds |
 | **Tier 3: End-to-end** | Playwright / `python -m webcompy inspect` against `start` or `dist/` | Real browser hydration, navigation, CSS, worker registration, `@on_mounted` DOM hooks | Seconds per suite |
 
-Import utilities directly from `webcompy_testing` (`webcompy.testing` exists only as a legacy compatibility re-export shim and should not be used in new code).
+Import utilities directly from `webcompy_testing`.
 
 ## Rendering components with `TestRenderer`
 
@@ -212,5 +212,5 @@ When the main thread only has a declaration without handlers (for example `WebWo
 - Declare and call background workers that `InProcessWorkerPort` runs in tests in [Web Workers](/documents/advanced/web-workers).
 - Test HTTP status codes and error states alongside typed responses in [HTTP & Async](/documents/basic/http-and-async).
 - Embed or mount full ASGI applications under test in [ASGI Integration](/documents/server/asgi-integration).
-- Run browser assertions and headless PyScript checks with `webcompy inspect` in [CLI Reference](/documents/server/cli-reference).
+- Run browser assertions and headless Pyodide checks with `webcompy inspect` in [CLI Reference](/documents/server/cli-reference).
 - Full API: [Testing API](/documents/api/testing).

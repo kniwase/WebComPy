@@ -120,7 +120,7 @@ Sibling components inside that tab call `inject(ThemeKey)` and react instantaneo
 - **Loop prevention (`applying_remote`)**: Applying an incoming `storage` event runs under an internal guard so updating `sig.value` triggers UI reactivity in the receiving tab **without** writing the key back to `localStorage` or triggering echo broadcasts.
 - **Equality deduplication & concurrency**: Writing back or receiving an equal value (`sig.value == new_value`) performs no downstream notification, matching standard `Signal` semantics. Concurrent updates across multiple tabs follow platform **last-writer-wins** event order without custom merging.
 - **Error resilience**: Corrupted or non-JSON remote payloads log a warning and fall back cleanly to `default` (calling the factory if provided). Unregistering errors or failed per-key callbacks log warnings while keeping dispatch active for other subscribers.
-- **`use_session_storage` isolation & SSR semantics**: `use_session_storage` is per-tab and intentionally does not accept `sync_tabs`. In non-browser environments (SSR, `webcompy generate`, unit tests without PyScript), `use_local_storage(..., sync_tabs=True)` attaches no listeners, reads no browser storage, and renders `Signal(default)` cleanly without transferring storage state in `<script id="__webcompy_data__">`.
+- **`use_session_storage` isolation & SSR semantics**: `use_session_storage` is per-tab and intentionally does not accept `sync_tabs`. In non-browser environments (SSR, `webcompy generate`, unit tests without Pyodide), `use_local_storage(..., sync_tabs=True)` attaches no listeners, reads no browser storage, and renders `Signal(default)` cleanly without transferring storage state in `<script id="__webcompy_data__">`.
 
 ## Pitfalls
 

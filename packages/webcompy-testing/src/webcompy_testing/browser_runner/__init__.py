@@ -1,4 +1,4 @@
-"""Browser-side test runner package executed inside the harness PyScript page."""
+"""Browser-side test runner package executed inside the harness Pyodide page."""
 
 from webcompy_testing.browser_runner._runner import (
     UnknownFixtureError,

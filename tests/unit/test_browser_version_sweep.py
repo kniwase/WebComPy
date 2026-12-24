@@ -51,12 +51,12 @@ def test_build_sweep_diff_includes_dualrun_when_both_present():
     pinned = {
         "outcomes": {},
         "cpython_map": {"t": "passed"},
-        "pyscript_map": {"t": "passed"},
+        "browser_map": {"t": "passed"},
     }
     candidate = {
         "outcomes": {},
         "cpython_map": {"t": "passed"},
-        "pyscript_map": {"t": "failed"},
+        "browser_map": {"t": "failed"},
     }
 
     diff = build_sweep_diff("p", "c", pinned, candidate, pinned_dualrun=pinned, candidate_dualrun=candidate)

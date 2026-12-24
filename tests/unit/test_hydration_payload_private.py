@@ -101,7 +101,7 @@ class TestTransferPayload:
         result = deserialize_payload(raw)
         assert result is None
 
-    def test_payload_with_non_serializable_data_excluded(self):
+    def test_payload_with_non_serializable_data_excluded(self, caplog):
         class NonSerializable:
             pass
 
@@ -112,11 +112,37 @@ class TestTransferPayload:
                     data={"obj": NonSerializable()},
                 ),
             },
+            signals={"cmp-sig": {"bad": NonSerializable()}},
         )
-        serialized = serialize_payload(payload)
+        with caplog.at_level("WARNING"):
+            serialized = serialize_payload(payload)
         result = deserialize_payload(serialized)
         assert result is not None
         assert "cmp-1" not in result.async_results
+        assert "cmp-sig" not in result.signals
+        assert any("async_result cmp-1" in m for m in caplog.messages)
+        assert any("signal cmp-sig.bad" in m for m in caplog.messages)
+
+    def test_none_values_preserved_across_sections_without_warnings(self, caplog):
+        payload = TransferPayload(
+            fetches={"/empty": TransferFetchEntry(status_code=204, headers={}, body=None)},  # type: ignore[arg-type]
+            async_results={
+                "cmp-none": TransferAsyncResultEntry(state="success", data=None),
+            },
+            signals={
+                "cmp-only-none": {"selected": None},
+            },
+        )
+        with caplog.at_level("WARNING"):
+            serialized = serialize_payload(payload)
+        assert [m for m in caplog.messages if "not encodable" in m] == []
+        result = deserialize_payload(serialized)
+        assert result is not None
+        assert result.fetches["/empty"].body is None
+        assert "cmp-none" in result.async_results
+        assert result.async_results["cmp-none"].data is None
+        assert "cmp-only-none" in result.signals
+        assert result.signals["cmp-only-none"] == {"selected": None}
 
     def test_serialized_is_valid_json(self):
         payload = TransferPayload(

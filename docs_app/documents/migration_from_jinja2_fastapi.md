@@ -15,7 +15,7 @@ Moving from Jinja2 + FastAPI to WebComPy changes *where* UI composition happens,
 
 | Concern | Jinja2 + FastAPI | WebComPy |
 |---|---|---|
-| Rendering lifecycle | Request-scoped: server renders HTML string per HTTP request | Dual-environment: same Python components pre-render SSR/SSG HTML on server and hydrate into live PyScript DOM in browser |
+| Rendering lifecycle | Request-scoped: server renders HTML string per HTTP request | Dual-environment: same Python components pre-render SSR/SSG HTML on server and hydrate into live Pyodide DOM in browser |
 | Template composition | `{% extends %}`, `{% block %}`, `{% include %}`, `{% macro %}` | `@define_component()` functions, typed `props`, `slots`, and `RouterView()` |
 | Local state & updates | Stateless strings on server; manual JS/HTMX mutations in browser | Reactive `Signal`, `Computed`, `ReactiveList`, `ReactiveDict`, `use_*` composables |
 | URL routing | FastAPI `@app.get("/...")` returning `TemplateResponse` | Backend keeps `/api/*` routes; frontend owns page routes via `Router` and `RouterLink` |
@@ -103,7 +103,7 @@ host.mount("/app", serving.asgi)
 configure_server_context(frontend_app, root_app=host)
 ```
 
-> **Pair `base_url` with the mount prefix**: `WebComPyAppConfig(base_url="/app/")` MUST match `host.mount("/app", ...)`. If they drift, emitted `<base>` tags, PyScript wheel URLs, `/_webcompy-ui/` stylesheets, and history-mode router links resolve outside the mount prefix. See the complete runnable host-mount snippet and checklist in [Embedding WebComPy in a FastAPI or Starlette host](/documents/server/asgi-integration#embedding-webcompy-in-a-fastapi-or-starlette-host).
+> **Pair `base_url` with the mount prefix**: `WebComPyAppConfig(base_url="/app/")` MUST match `host.mount("/app", ...)`. If they drift, emitted `<base>` tags, Pyodide wheel URLs, `/_webcompy-ui/` stylesheets, and history-mode router links resolve outside the mount prefix. See the complete runnable host-mount snippet and checklist in [Embedding WebComPy in a FastAPI or Starlette host](/documents/server/asgi-integration#embedding-webcompy-in-a-fastapi-or-starlette-host).
 
 ## Live before/after: user-list search
 
@@ -234,7 +234,7 @@ In FastAPI + Jinja2, your route handler prepares a `dict` synchronously and pass
 
 1. During SSR on the server, `configure_server_context(app, root_app=host)` routes internal `HttpClient` requests (such as `/api/users`) **in-process** directly against your FastAPI `host` via ASGI transport — zero loopback TCP overhead.
 2. Resolved `AsyncResult` states, HTTP response caches, and `use_*` signal values are baked into `<script id="__webcompy_data__">` inside the SSR HTML.
-3. When PyScript boots in the browser, initial components hydrate immediately from that baked payload without re-fetching `/api/users` on initial load.
+3. When Pyodide boots in the browser, initial components hydrate immediately from that baked payload without re-fetching `/api/users` on initial load.
 
 Read [HTTP & Async](/documents/basic/http-and-async) for client calls and [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer) for payload gating, factory skip rules, and collision-safe transfer IDs.
 

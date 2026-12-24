@@ -301,7 +301,7 @@ class DOMPort(ABC):
     """DOM element construction and document-query surface.
 
     Implementations create real or virtual DOM nodes: the browser port
-    returns live PyScript element proxies, the server port builds virtual
+    returns live Pyodide element proxies, the server port builds virtual
     DOM trees.
     """
 

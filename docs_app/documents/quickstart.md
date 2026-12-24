@@ -23,7 +23,7 @@ Start the development server with live reload:
 uv run python -m webcompy start --dev
 ```
 
-The server prints the URL of your app (default: `http://localhost:8080`). Open it in a browser to see the template page running in PyScript.
+The server prints the URL of your app (default: `http://localhost:8080`). Open it in a browser to see the template page running in Pyodide.
 
 ## Your first component
 

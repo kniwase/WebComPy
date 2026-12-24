@@ -31,7 +31,7 @@ class ChartResult:
 render_chart = Procedure("chart.render", ChartParams, ChartResult)
 
 # The worker clears the page's local interpreter and lock file so that NumPy and Matplotlib
-# resolve from the default PyScript runtime. It still inherits the app archive from the page.
+# resolve from the default Pyodide runtime. It still inherits the app archive from the page.
 chart_worker = WebWorker(
     "chart",
     script="/_demos/worker_matplotlib/worker.py",

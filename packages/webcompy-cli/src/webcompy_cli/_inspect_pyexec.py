@@ -1,4 +1,4 @@
-"""``webcompy inspect pyexec``: evaluate Python code in a harness PyScript interpreter.
+"""``webcompy inspect pyexec``: evaluate Python code in a harness Pyodide interpreter.
 
 Launches a single browser-harness session (the same boot path as the browser
 test tier), evaluates the given code through the in-page ``evaluate``
@@ -45,9 +45,9 @@ def register_pyexec_parser(subparsers: Any) -> None:
     """
     parser = subparsers.add_parser(
         "pyexec",
-        help="Evaluate Python code inside a real PyScript interpreter",
+        help="Evaluate Python code inside a real Pyodide interpreter",
         description=(
-            "Evaluate Python code inside a real PyScript interpreter served by the "
+            "Evaluate Python code inside a real Pyodide interpreter served by the "
             "local browser test harness and print a structured JSON result."
         ),
     )

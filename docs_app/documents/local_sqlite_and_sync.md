@@ -5,7 +5,7 @@ description: Run a browser-resident Single-Writer SQLite database via SqliteWork
 
 # Local SQLite Worker & Table Sync
 
-`SqliteWorkerConnection` runs a real SQLite 3 database inside a dedicated PyScript `WebWorker` with zero server round trips for local queries, offline-first edits, and client-side analytics. All SQL stays encapsulated inside the worker behind typed `QueryContract` and `MutationContract` endpoints, snapshots persist into `IndexedDBPort` with synchronous `COMMIT`-turn serialization, and `TableSyncSpec` / `use_table_sync()` synchronize server datasets atomically via `replace` or watermark `upsert`.
+`SqliteWorkerConnection` runs a real SQLite 3 database inside a dedicated Pyodide `WebWorker` with zero server round trips for local queries, offline-first edits, and client-side analytics. All SQL stays encapsulated inside the worker behind typed `QueryContract` and `MutationContract` endpoints, snapshots persist into `IndexedDBPort` with synchronous `COMMIT`-turn serialization, and `TableSyncSpec` / `use_table_sync()` synchronize server datasets atomically via `replace` or watermark `upsert`.
 
 ## When to use
 
@@ -128,7 +128,7 @@ provide_data_source(ServerDataSource(name="server", transport="http"), name="ser
 provide_data_source(WorkerDataSource(db_worker, name="local", pin=True), name="local", app=app)
 ```
 
-PyScript's standard library (`python_stdlib.zip` in PyScript `2026.7.3` / Pyodide `314.0.3`) already bundles `sqlite3`, so your SQLite worker needs zero extra PyPI or `micropip` packages and runs cleanly even with `wasm_serving="local"` or `standalone=True`. (On older Pyodide runtimes where `sqlite3` was unvendored from stdlib, pass `config={"packages": ["sqlite3"], "interpreter": None, "lockFileURL": None}` on `WebWorker`.)
+Pyodide's standard library (`python_stdlib.zip` in Pyodide `314.0.3`) already bundles `sqlite3`, so your SQLite worker needs zero extra PyPI or `micropip` packages and runs cleanly even with `wasm_serving="local"` or `standalone=True`. (On older Pyodide runtimes where `sqlite3` was unvendored from stdlib, pass `config={"packages": ["sqlite3"], "interpreter": None, "lockFileURL": None}` on `WebWorker`.)
 
 ## Recipes
 
@@ -273,7 +273,7 @@ await harness.dump_to(".tmp/failed-test.db")
 
 ## Pitfalls
 
-- **Standard-library `sqlite3` inside PyScript**: `SqliteWorkerConnection` imports `sqlite3` lazily inside the worker. PyScript's `python_stdlib.zip` already includes `sqlite3` with zero `micropip` packages required (older unvendored Pyodide releases require `WebWorker(..., config={"packages": ["sqlite3"]})`).
+- **Standard-library `sqlite3` inside Pyodide**: `SqliteWorkerConnection` imports `sqlite3` lazily inside the worker. Pyodide's `python_stdlib.zip` already includes `sqlite3` with zero `micropip` packages required (older unvendored Pyodide releases require `WebWorker(..., config={"packages": ["sqlite3"]})`).
 - **Spawning `WorkerPoolExecutor` inside a `SqliteWorkerConnection` handler**: Triggering `use_worker_executor()` or `WorkerPoolExecutor` inside `bind_query` / `bind_mutation` hits `leaf_worker_guard` and raises `RuntimeError`. Run pool orchestration from the main thread and let pool tasks call `inject_worker_peer(db_worker, shared=True)`.
 - **Using `WorkerPoolExecutor.shutdown()` without root `WorkerDataSource(pin=True)`**: Without a root pinned lease, shutting down an executor pool or hitting `idle_timeout` after P2P calls can drop the shared worker reference count to `0` and terminate the SQLite worker.
 - **Closing `SqliteWorkerConnection` with unpersisted debounced writes**: Calling `db_conn.close()` before `await db_conn.flush()` emits a `RuntimeWarning` and leaves the newest debounced snapshot unpersisted in `IndexedDBPort`.

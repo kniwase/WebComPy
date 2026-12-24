@@ -8,6 +8,7 @@ The render context provides request-scoped state isolation for server-side rende
 
 ## Requirements
 
+
 ### Requirement: RenderContext shall isolate all mutable rendering state per request [REQ-CTX-001]
 
 - **Boundary**: `contract`
@@ -116,7 +117,7 @@ When ownership of new mutable framework state is uncertain between the applicati
 
 - **Boundary**: `api`
 
-SSR tests using `create_test_app` and `render_app_html` from `webcompy_testing` SHALL rely on render-context creation to provision ports without manual scope helpers. Removed scope helpers `create_browser_scope` and `create_server_scope` SHALL NOT be importable; `webcompy.testing` is an empty shim package with no test helpers.
+SSR tests using `create_test_app` and `render_app_html` from `webcompy_testing` SHALL rely on render-context creation to provision ports without manual scope helpers. Removed scope helpers `create_browser_scope` and `create_server_scope` SHALL NOT be importable, and the removed legacy `webcompy.testing` namespace SHALL raise `ImportError`.
 
 #### Scenario: [API] Testing SSR with render-context isolation
 
@@ -131,9 +132,9 @@ SSR tests using `create_test_app` and `render_app_html` from `webcompy_testing` 
 
 #### Scenario: [API] Testing module scope helpers are removed
 
-- **WHEN** importing from `webcompy_testing` or `webcompy.testing`
-- **THEN** `create_browser_scope` and `create_server_scope` SHALL NOT be importable from either package
-- **AND** `create_test_app` SHALL remain importable from `webcompy_testing` (while `webcompy.testing` exports nothing), filtering overrides to declared configuration fields and configuring the app for server rendering
+- **WHEN** importing removed scope helpers from `webcompy_testing` or importing `webcompy.testing`
+- **THEN** `create_browser_scope`, `create_server_scope`, and `webcompy.testing` SHALL raise `ImportError`
+- **AND** `create_test_app` SHALL remain importable from `webcompy_testing`, filtering overrides to declared configuration fields and configuring the app for server rendering
 
 ### Requirement: Signal graph globals shall use ContextVar for async safety [REQ-CTX-007]
 

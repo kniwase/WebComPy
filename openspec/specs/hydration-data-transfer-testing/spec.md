@@ -6,6 +6,7 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 ## Requirements
 
+
 ### Requirement: hydration data key verification [TEST-HYDRATE-001]
 
 - **Traces**: `REQ-HYDRATE-001`
@@ -71,14 +72,13 @@ Verification specification for `hydration-data-transfer`: each requirement trace
 
 - **Traces**: `REQ-HYDRATE-006`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`; datetime type-tag round-trip, dataclass reconstruction, unencodable value drop with warning, plain JSON-native passthrough without tags
-- **Pass-Criteria**: SHALL hold: a `datetime` round-trips through the `datetime` type tag to an equal value, a dataclass instance round-trips to an equal instance, an unencodable value (and `None` async_results/signals in `v0.0.20`) is dropped with a warning.
+- **Boundary-Classes**: `contract`; datetime/dataclass tags, `None` round-trip, unencodable drop, plain JSON passthrough
+- **Pass-Criteria**: SHALL hold: datetime and dataclass round-trip identically; `None` entries survive with zero warnings; unencodable values drop with a warning.
 
 #### Scenario: Traced requirement 006 holds
 
-- **WHEN** payloads holding a datetime, a dataclass instance, an unencodable value, and a plain JSON-native value are serialized and deserialized in-process
-- **THEN** decoded values SHALL equal the originals exactly, the unencodable entry SHALL be absent, and plain JSON SHALL carry no type tags
-- **AND** A non-`None` plain JSON-native value round-trips with no type tags added.
+- **WHEN** payloads with `datetime`, dataclass, `None`, plain JSON, and unencodable objects round-trip
+- **THEN** every stated pass criterion SHALL hold with exact equality and warning counts
 
 ### Requirement: server fetch caching verification [TEST-HYDRATE-007]
 

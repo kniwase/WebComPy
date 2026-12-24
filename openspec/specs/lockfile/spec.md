@@ -6,6 +6,7 @@ The lock file (`webcompy-lock.json`) ensures reproducible builds by recording th
 
 ## Requirements
 
+
 ### Requirement: pure_python_packages shall contain all pure-Python packages with CDN metadata [REQ-LOCK-001]
 
 - **Boundary**: `contract`
@@ -188,7 +189,7 @@ Project-root discovery SHALL walk upward from the app package directory to the f
 
 - **Boundary**: `api`
 
-When auto-discovery finds the project root during `--export` and no `requirements_path` is configured, the relative `requirements_path` SHALL be recorded as `lockfile_sync_config` in `webcompy_config.py`; later runs SHALL use the recorded path without re-discovery.
+When auto-discovery finds the project root during `--export` and no `requirements_path` is configured, the relative `requirements_path` SHALL be recorded as `lockfile_sync_config` in `webcompy_config.py`. Configuration discovery SHALL merge a module-level `lockfile_sync_config` when `config.lockfile_sync_config` is unset, rejecting non-`LockfileSyncConfig` values with an error so later runs use the recorded path without re-discovery.
 
 #### Scenario: [API] Recording discovered path
 
@@ -197,8 +198,18 @@ When auto-discovery finds the project root during `--export` and no `requirement
 
 #### Scenario: [API] Using recorded path on subsequent runs
 
-- **WHEN** `webcompy lock --export` runs again with `requirements_path` already set
-- **THEN** the recorded path SHALL be used without re-running discovery
+- **WHEN** `webcompy lock --export` or config discovery runs again with a module-level `lockfile_sync_config` recorded and `config.lockfile_sync_config` unset
+- **THEN** the discovered config SHALL expose the recorded `requirements_path` and reuse it without re-running discovery
+
+#### Scenario: [API] Explicit config field overrides module-level variable
+
+- **WHEN** both `config.lockfile_sync_config` and a module-level `lockfile_sync_config` are defined
+- **THEN** config discovery SHALL preserve `config.lockfile_sync_config` unchanged
+
+#### Scenario: [API] Invalid module-level lockfile_sync_config fails
+
+- **WHEN** `config.lockfile_sync_config` is unset and module-level `lockfile_sync_config` is not a `LockfileSyncConfig` instance
+- **THEN** config discovery SHALL raise a CLI configuration error
 
 ### Requirement: The lock file shall record the WASM serving mode and local asset metadata [REQ-LOCK-010]
 

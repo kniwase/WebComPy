@@ -102,7 +102,7 @@ async def save_snapshot(snapshot: bytes) -> None:
 WebComPy runs storage through injected ports:
 
 - **`StoragePort` (`STORAGE_PORT_KEY`)**: `ServerStoragePort` falls back to `default` during SSR/SSG, and `FakeStoragePort` (`webcompy_testing`) enables browserless tests.
-- **`IndexedDBPort` (`INDEXED_DB_PORT_KEY`)**: `ServerIndexedDBPort` (`noop=True`) skips I/O during SSR/SSG (`state.ready.value` stays `False`), `BrowserIndexedDBPort` runs natively in main-thread PyScript and Compute Workers, and `FakeIndexedDBPort(..., quota_bytes=...)` (`webcompy_testing`) simulates binary storage and `StorageQuotaError` in unit tests (shared automatically with `InProcessWorkerPort` workers).
+- **`IndexedDBPort` (`INDEXED_DB_PORT_KEY`)**: `ServerIndexedDBPort` (`noop=True`) skips I/O during SSR/SSG (`state.ready.value` stays `False`), `BrowserIndexedDBPort` runs natively in main-thread Pyodide and Compute Workers, and `FakeIndexedDBPort(..., quota_bytes=...)` (`webcompy_testing`) simulates binary storage and `StorageQuotaError` in unit tests (shared automatically with `InProcessWorkerPort` workers).
 
 ## Notes & caveats
 

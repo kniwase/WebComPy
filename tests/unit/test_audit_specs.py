@@ -5,6 +5,10 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
 
 _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "audit_specs.py"
 _spec = importlib.util.spec_from_file_location("audit_specs", _SCRIPT)
@@ -163,7 +167,8 @@ def test_check13_flags_extra_meta_and_repo_or_private_dirs(tmp_path: Path) -> No
     assert codes == {"extra_behavior_metadata", "private_dir_leak", "repo_dir_leak"}
 
 
-def test_check9_allows_narrow_legacy_req_allowlist_only(tmp_path: Path) -> None:
+def test_check9_allows_narrow_legacy_req_allowlist_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert set() == audit_specs.LEGACY_REQ_ALLOWLIST
     dualrun_spec = (
         "# Browser Dualrun Specification\n\n"
         "## Purpose\n\n"
@@ -183,6 +188,13 @@ def test_check9_allows_narrow_legacy_req_allowlist_only(tmp_path: Path) -> None:
         "- **THEN** it SHALL succeed\n"
     )
     specs_root = _write_spec_tree(tmp_path, "browser-dualrun", dualrun_spec, with_testing=False)
+    default_issues, _ = audit_specs.audit_all(str(specs_root), check_legacy=True, extended=True)
+    default_legacy_issues = [i for i in default_issues if i.check == 9]
+    assert len(default_legacy_issues) == 3
+    assert any(i.line <= 15 for i in default_legacy_issues)
+    assert any(i.line > 15 for i in default_legacy_issues)
+
+    monkeypatch.setattr(audit_specs, "LEGACY_REQ_ALLOWLIST", {"REQ-BDUALRUN-002"})
     issues, _ = audit_specs.audit_all(str(specs_root), check_legacy=True, extended=True)
     legacy_issues = [i for i in issues if i.check == 9]
     assert len(legacy_issues) == 1

@@ -13,6 +13,7 @@ The result: components with transferred data skip the `LOADING` phase entirely o
 
 ## Requirements
 
+
 ### Requirement: HYDRATION_DATA_KEY shall be a typed DI key [REQ-HYDRATE-001]
 
 - **Boundary**: `contract`
@@ -143,7 +144,7 @@ The result: components with transferred data skip the `LOADING` phase entirely o
 
 - **Boundary**: `contract`
 
-Serialization SHALL codec-encode async-result data, fetch bodies, and signal values using `transfer-codec` rules, and deserialization SHALL decode them after parsing. Non-`None` plain JSON-native values SHALL pass through untagged; unencodable values—and in `v0.0.20` `None` `async_results` / `signals` values—SHALL be dropped with a warning.
+Serialization SHALL codec-encode async-result data, fetch bodies, and signal values using `transfer-codec` rules, and deserialization SHALL decode them after parsing. Plain JSON-native values including `None` SHALL pass through untagged and round-trip intact; only unencodable values that fail the codec SHALL be dropped with a warning.
 
 #### Scenario: [Contract] AsyncResult data with datetime is transferred correctly
 
@@ -161,7 +162,7 @@ Serialization SHALL codec-encode async-result data, fetch bodies, and signal val
 
 #### Scenario: [Contract] Non-serializable value failing the codec is dropped
 
-- **WHEN** an async result resolves to a value the codec cannot encode (or `None` in `v0.0.20` async_results/signals serialization)
+- **WHEN** an async result resolves to a value the codec cannot encode
 - **AND** the payload is serialized
 - **THEN** the entry SHALL be dropped from the payload
 - **AND** a warning SHALL be logged
@@ -172,6 +173,11 @@ Serialization SHALL codec-encode async-result data, fetch bodies, and signal val
 - **AND** the payload is serialized
 - **THEN** the value SHALL pass through the codec unchanged with no type tags added
 - **AND** the encoded output SHALL be identical to plain `json.dumps` output
+
+#### Scenario: [Contract] None values are preserved across fetches, async_results, and signals
+
+- **WHEN** a fetch body, async result data, or signal value equals `None` and the payload is serialized and deserialized
+- **THEN** every entry SHALL remain present with value `None` and no encoding-failure warning SHALL be logged
 
 ### Requirement: ServerFetchPort shall cache self-site responses [REQ-HYDRATE-007]
 

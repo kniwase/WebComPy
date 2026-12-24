@@ -6,6 +6,7 @@ The documentation section of the docs_app (`/documents`) presents framework docu
 
 ## Requirements
 
+
 ### Requirement: A manifest shall be the single source of truth for the docs structure [REQ-DOCSSITE-001]
 
 - **Boundary**: `api`
@@ -673,7 +674,7 @@ Server & Tooling guides SHALL document Web Worker build artifacts, CLI flags, an
 
 - **Boundary**: `end-user`
 
-Home SHALL consist of a hero with the `Build Frontend in Python` headline, a `PyScript` subtitle (`v0.0.20` `home.py` text), and `Get Started` plus repository links; a feature-cards band; a quick-start teaser with one `uv` command block, one first-component snippet, and an `Installation` link; and the shared site footer. Home SHALL NOT restate detailed installation steps owned by the documents installation page.
+Home SHALL consist of a hero with the `Build Frontend in Python` headline, a `Pyodide` subtitle, and `Get Started` plus repository links; a feature-cards band; a quick-start teaser with one `uv` command block, one first-component snippet, and an `Installation` link; and the shared site footer. Home SHALL NOT restate detailed installation steps owned by the documents installation page.
 
 #### Scenario: [EndUser] Hero headline and links
 

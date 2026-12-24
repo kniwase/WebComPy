@@ -409,27 +409,28 @@ def cmd_query(args: Namespace) -> None:
     property_name: str = args.property
     wait_for: str | None = args.wait_for
 
+    is_valid_attr = property_name.startswith("attr:") and len(property_name) > 5
+    if property_name not in {"text", "html", "visible", "count"} and not is_valid_attr:
+        _write_json_error(f"Unknown property: {property_name}")
+        sys.exit(1)
+
     pw, browser, page = _launch_browser(url, wait_for)
 
     try:
         elements = page.query_selector_all(selector)
-        results: list[Any] = []
-        for el in elements:
-            if property_name == "text":
-                results.append(el.text_content())
-            elif property_name == "html":
-                results.append(el.inner_html())
-            elif property_name.startswith("attr:"):
-                attr_name = property_name[5:]
-                results.append(el.get_attribute(attr_name))
-            elif property_name == "visible":
-                results.append(el.is_visible())
-            elif property_name == "count":
-                results.append(len(elements))
-                break
-            else:
-                _write_json_error(f"Unknown property: {property_name}")
-                sys.exit(1)
+        if property_name == "count":
+            results: list[Any] = [len(elements)]
+        else:
+            results = []
+            for el in elements:
+                if property_name == "text":
+                    results.append(el.text_content())
+                elif property_name == "html":
+                    results.append(el.inner_html())
+                elif property_name.startswith("attr:"):
+                    results.append(el.get_attribute(property_name[5:]))
+                elif property_name == "visible":
+                    results.append(el.is_visible())
 
         _write_json({"results": results})
     finally:

@@ -217,6 +217,27 @@ class TestRecordRequirementsPath:
         content = config_path.read_text(encoding="utf-8")
         assert content == original
 
+    def test_record_requirements_path_round_trips_through_discover_config(self, tmp_path, monkeypatch):
+        from webcompy_cli._utils import discover_config
+
+        app_dir = tmp_path / "project" / "rt_app"
+        app_dir.mkdir(parents=True)
+        (app_dir / "__init__.py").write_text("", encoding="utf-8")
+        (app_dir / "app_mod.py").write_text("app = None\n", encoding="utf-8")
+        (tmp_path / "project" / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+        config_path = app_dir / "webcompy_config.py"
+        config_path.write_text(
+            "from rt_app import app_mod\n"
+            "from webcompy_cli.config._build_config import WebComPyBuildConfig\n\n"
+            "config = WebComPyBuildConfig(app_module=app_mod)\n",
+            encoding="utf-8",
+        )
+        record_requirements_path(app_dir, tmp_path / "project" / "requirements.txt", config_path)
+        monkeypatch.syspath_prepend(str(tmp_path / "project"))
+        discovered = discover_config("rt_app.webcompy_config")
+        assert discovered.lockfile_sync_config is not None
+        assert discovered.lockfile_sync_config.requirements_path == "../requirements.txt"
+
 
 class TestSyncFromRequirementsTxt:
     def test_matching_versions(self, tmp_path):

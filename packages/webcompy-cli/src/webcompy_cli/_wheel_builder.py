@@ -375,7 +375,7 @@ def _write_zip_archive(
 
     Payload entries are sorted lexicographically by archive path and written
     with normalized ``ZipInfo`` metadata (``date_time``, ``create_system``,
-    ``external_attr``) for direct PyScript ``files`` extraction.
+    ``external_attr``) for direct Pyodide archive extraction.
 
     Args:
         zip_path: Destination path for the generated ``.zip`` archive.

@@ -9,7 +9,7 @@ from typing import Any
 class FFIPort(ABC):
     """FFI bridge between Python callables and JavaScript values.
 
-    Implementations wrap the runtime's FFI layer (Pyodide/PyScript FFI in
+    Implementations wrap the runtime's FFI layer (Pyodide FFI in
     the browser) for proxy creation, destruction, null checks, and ordinary
     object conversion.
     """

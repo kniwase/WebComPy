@@ -804,6 +804,9 @@ def test_guard_pyproject_allows_unrelated_widening_and_initial_intro(
             'pytest_add_cli_args_test_selection = ["tests/acceptance/"]',
             'pytest_add_cli_args_test_selection = ["tests/unit/"]',
         ),
+        _base_pyproject() + 'pytest_add_cli_args = ["-k", "smoke"]\n',
+        _base_pyproject() + 'also_copy = ["e2e"]\n',
+        _base_pyproject() + "unknown_future_key = true\n",
         _base_pyproject().replace("mutate_only_covered_lines = false", "mutate_only_covered_lines = true"),
         "[tool.ruff]\nline-length = 120\n",
         "[tool.mutmut\nbroken = [",
@@ -860,14 +863,29 @@ def test_guard_stryker_config_allows_unrelated_and_widening(monkeypatch: pytest.
     _patch_base(monkeypatch, {STRYKER_CONFIG: base_text})
     changed = f"{STRYKER_CONFIG}\n"
 
-    _write(root, STRYKER_CONFIG, base_text.replace('concurrency: "50%"', 'concurrency: "75%"'))
+    _write(root, STRYKER_CONFIG, base_text.replace("// @ts-check", "// @ts-check\n// comment"))
     assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
 
     widened = base_text.replace(
         'mutate: ["src/**/*.ts", "!src/**/*.d.ts"]',
         'mutate: ["src/**/*.ts", "scripts/**/*.ts"]',
+    ).replace(
+        'reporters: ["progress", "clear-text", "json"]',
+        'reporters: ["progress", "clear-text", "json", "html"]',
     )
     _write(root, STRYKER_CONFIG, widened)
+    assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
+
+    _patch_base(
+        monkeypatch,
+        {
+            STRYKER_CONFIG: base_text.replace(
+                'concurrency: "50%",',
+                'ignorePatterns: ["dist/**"],\n  mutator: { excludedMutations: ["StringLiteral"] },\n  ignoreStatic: true,\n  concurrency: "50%",',
+            )
+        },
+    )
+    _write(root, STRYKER_CONFIG, base_text)
     assert _guard(monkeypatch, changed, base_sha="abc123", root=root) == 0
 
 
@@ -886,7 +904,15 @@ def test_guard_stryker_config_allows_unrelated_and_widening(monkeypatch: pytest.
         _base_stryker_config().replace(
             'concurrency: "50%",', 'mutator: { excludedMutations: ["StringLiteral"] },\n  concurrency: "50%",'
         ),
+        _base_stryker_config().replace(
+            'concurrency: "50%",', 'mutator: { plugins: ["custom"] },\n  concurrency: "50%",'
+        ),
         _base_stryker_config().replace('concurrency: "50%",', 'ignoreStatic: true,\n  concurrency: "50%",'),
+        _base_stryker_config().replace('coverageAnalysis: "off"', 'coverageAnalysis: "perTest"'),
+        _base_stryker_config().replace('concurrency: "50%",', 'timeoutMS: 100,\n  concurrency: "50%",'),
+        _base_stryker_config().replace("related: true", "related: false"),
+        _base_stryker_config().replace('concurrency: "50%"', 'concurrency: "75%"'),
+        _base_stryker_config().replace('concurrency: "50%",', 'unknownOption: true,\n  concurrency: "50%",'),
         _base_stryker_config().replace('testRunner: "vitest"', 'testRunner: "command"'),
         _base_stryker_config().replace('configFile: "vitest.config.ts"', 'configFile: "vitest.alt.ts"'),
         _base_stryker_config().replace('fileName: "reports/mutation/mutation.json"', 'fileName: "other.json"'),
