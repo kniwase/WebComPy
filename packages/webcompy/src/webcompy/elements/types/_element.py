@@ -24,6 +24,7 @@ from webcompy.signal._computed import _claim_owned_computed
 from webcompy.signal._graph import consumer_destroy
 
 if TYPE_CHECKING:
+    from webcompy.elements.html._dsl import _DslElementConfig
     from webcompy.elements.types._static import _StaticChildrenSpec
 
 
@@ -299,6 +300,7 @@ class Element(ElementBase):
         children: Iterable[ElementChildren] | None = None,
         *,
         preserve_children: bool = False,
+        _dsl_config: _DslElementConfig | None = None,
     ) -> None:
         self._tag_name = cast("HtmlTags", tag_name.lower())
         attrs = attrs if attrs else dict()
@@ -306,6 +308,7 @@ class Element(ElementBase):
         children = list(children) if children else list()
         self._bind_property_attrs: set[str] = set()
         self._bind_property_callbacks: list[tuple[SignalBase, str]] = []
+        self._dsl_config: _DslElementConfig | None = _dsl_config
         if ":bind" in attrs:
             self._bind_property_attrs, self._bind_property_callbacks = expand_bind_attr(
                 self._tag_name, attrs, events, children
@@ -331,11 +334,36 @@ class Element(ElementBase):
             configuration.
 
         Raises:
-            NotImplementedError: Raised by the initial stub before
-                implementation.
+            WebComPyException: If this element was not created by an
+                ``ElementFactory``, is a void element, or already has children.
 
         """
-        raise NotImplementedError("Element.__getitem__ is not implemented yet")
+        from webcompy.elements.html._dsl import _DslElementConfig, _flatten_children
+        from webcompy.exception import WebComPyException
+
+        config = getattr(self, "_dsl_config", None)
+        if config is None:
+            raise WebComPyException("Subscript children '[...]' are only supported on lowercase DSL elements")
+        if config.is_void:
+            raise WebComPyException(f"Void element '<{self._tag_name}>' cannot have children")
+        if config.has_children or self._children:
+            raise WebComPyException(f"Element '<{self._tag_name}>' already has children")
+        flat = _flatten_children(children)
+        derived = _DslElementConfig(
+            tag_name=config.tag_name,
+            is_void=False,
+            attrs=dict(config.attrs),
+            events=dict(config.events),
+            has_children=True,
+        )
+        return Element(
+            cast("HtmlTags", config.tag_name),
+            dict(config.attrs),
+            dict(config.events),
+            None,
+            flat,
+            _dsl_config=derived,
+        )
 
     def _render_sync(self) -> bool:
         if type(self) is Element and self._static_children is not None:

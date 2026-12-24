@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, cast, overload
 
 from webcompy.elements.typealias._element_property import (
     AttrValue,
@@ -12,6 +12,7 @@ from webcompy.elements.typealias._element_property import (
     EventHandler,
 )
 from webcompy.elements.typealias._html_tag_names import HtmlTags
+from webcompy.signal import SignalBase
 
 if TYPE_CHECKING:
     from webcompy.elements.types._element import Element
@@ -59,6 +60,41 @@ class _DslElementConfig:
     ref_consumed: bool = False
 
 
+def _append_flattened(item: Any, out: list[Any], *, allow_slot_entry: bool) -> None:
+    from webcompy.components._libs import WebComPyComponentException
+    from webcompy.elements.types._abstract import ElementAbstract
+    from webcompy.elements.types._element import Element
+    from webcompy.elements.types._text import NewLine
+
+    if item is None or item is False:
+        return
+    if item is True:
+        raise TypeError("Boolean True is not a valid child node")
+    if isinstance(item, (list, tuple, Generator)):
+        for sub in item:
+            _append_flattened(sub, out, allow_slot_entry=allow_slot_entry)
+        return
+    if isinstance(item, ElementFactory):
+        if item.is_void:
+            out.append(NewLine() if item.tag_name == "br" else Element(cast("HtmlTags", item.tag_name)))
+            return
+        raise TypeError(f"Non-void element factory <{item.tag_name}> must be called or subscripted before use")
+    if isinstance(item, SlotEntry):
+        if allow_slot_entry:
+            out.append(item)
+            return
+        raise WebComPyComponentException(
+            f"slot({item.name!r}) can only be used directly inside a component subscript '[...]'"
+        )
+    if isinstance(item, (int, float)):
+        out.append(str(item))
+        return
+    if isinstance(item, (ElementAbstract, SignalBase, str)):
+        out.append(item)
+        return
+    raise TypeError(f"Unsupported child type: {type(item).__name__}")
+
+
 def _flatten_children(raw: Any, *, allow_slot_entry: bool = False) -> list[Any]:
     """Recursively flatten subscript child inputs and filter falsy sentinels.
 
@@ -71,10 +107,19 @@ def _flatten_children(raw: Any, *, allow_slot_entry: bool = False) -> list[Any]:
         Flattened list of normalized child values.
 
     Raises:
-        NotImplementedError: Raised by the initial stub before implementation.
+        TypeError: If ``True``, a non-void factory, or an unsupported object
+            is encountered.
+        WebComPyComponentException: If a ``SlotEntry`` is encountered when
+            ``allow_slot_entry`` is ``False``.
 
     """
-    raise NotImplementedError("Child flattening is not implemented yet")
+    out: list[Any] = []
+    if isinstance(raw, tuple):
+        for item in raw:
+            _append_flattened(item, out, allow_slot_entry=allow_slot_entry)
+    else:
+        _append_flattened(raw, out, allow_slot_entry=allow_slot_entry)
+    return out
 
 
 class ElementFactory:
@@ -119,11 +164,18 @@ class ElementFactory:
         Returns:
             A new ``Element`` (or ``NewLine`` for bare ``br()``).
 
-        Raises:
-            NotImplementedError: Raised by the initial stub before implementation.
-
         """
-        raise NotImplementedError(f"ElementFactory.__call__ is not implemented for <{self._tag_name}>")
+        from webcompy.elements.types._element import Element
+        from webcompy.elements.types._text import NewLine
+
+        if self._tag_name == "br" and not kwargs:
+            return NewLine()
+        config = _DslElementConfig(
+            tag_name=self._tag_name,
+            is_void=self._is_void,
+            attrs=dict(kwargs),
+        )
+        return Element(cast("HtmlTags", self._tag_name), dict(kwargs), _dsl_config=config)
 
     def __getitem__(self, children: Any) -> Element:
         """Construct an element with the supplied child sequence.
@@ -135,10 +187,21 @@ class ElementFactory:
             A new ``Element`` containing the flattened children.
 
         Raises:
-            NotImplementedError: Raised by the initial stub before implementation.
+            WebComPyException: If this factory represents a void HTML tag.
 
         """
-        raise NotImplementedError(f"ElementFactory.__getitem__ is not implemented for <{self._tag_name}>")
+        from webcompy.elements.types._element import Element
+        from webcompy.exception import WebComPyException
+
+        if self._is_void:
+            raise WebComPyException(f"Void element '<{self._tag_name}>' cannot have children")
+        flat = _flatten_children(children)
+        config = _DslElementConfig(
+            tag_name=self._tag_name,
+            is_void=False,
+            has_children=True,
+        )
+        return Element(cast("HtmlTags", self._tag_name), {}, children=flat, _dsl_config=config)
 
 
 class SlotEntry:
