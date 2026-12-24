@@ -27,38 +27,42 @@ def _load_source(tmp_path: Path, name: str, source: str) -> Any:
 
 
 _DISALLOWED_RETURN_STMTS = [
-    ("for_loop", "for x in [1]:\n            return div[str(x)]", "for"),
-    ("async_for", "async for x in items:\n            return div[str(x)]", "async for"),
-    ("while_loop", "while True:\n            return div['x']", "while"),
-    ("try_stmt", "try:\n            return div['x']\n        except Exception:\n            return div['y']", "try"),
-    ("nested_with", "with open('x'):\n            return div['x']", "with"),
-    ("nested_rview", "with reactive_view:\n            return div['x']", "with"),
-    ("nested_def", "def inner():\n            return 1\n        return div['x']", "def"),
-    ("nested_async_def", "async def inner():\n            return 1\n        return div['x']", "def"),
-    ("nested_class", "class Inner:\n            pass\n        return div['x']", "class"),
-    ("import_stmt", "import os\n        return div['x']", "import"),
-    ("import_from", "from os import path\n        return div['x']", "import"),
-    ("del_stmt", "x = 1\n        del x\n        return div['x']", "del"),
-    ("global_stmt", "global G\n        return div['x']", "global"),
-    ("nonlocal_stmt", "nonlocal N\n        return div['x']", "nonlocal"),
-    ("raise_stmt", "raise ValueError('bad')", "raise"),
-    ("assert_stmt", "assert True\n        return div['x']", "assert"),
-    ("match_stmt", "match 1:\n            case 1:\n                return div['x']", "match"),
-    ("aug_assign", "x = 1\n        x += 1\n        return div[str(x)]", "augmented assignment"),
-    ("attr_assign", "state.value = 1\n        return div['x']", "attribute"),
-    ("subscript_assign", "data[0] = 1\n        return div['x']", "subscript"),
-    ("multi_target", "a = b = 1\n        return div[str(a)]", "assignment"),
-    ("tuple_unpack", "a, b = 1, 2\n        return div[str(a)]", "assignment"),
-    ("bare_expr", "do_side_effect()\n        return div['x']", "expression"),
+    ("for_loop", "for x in [1]:\n            return div[str(x)]", "for", "8"),
+    ("while_loop", "while True:\n            return div['x']", "while", "8"),
+    (
+        "try_stmt",
+        "try:\n            return div['x']\n        except Exception:\n            return div['y']",
+        "try",
+        "8",
+    ),
+    ("nested_with", "with open('x'):\n            return div['x']", "with", "8"),
+    ("nested_rview", "with reactive_view:\n            return div['x']", "with", "8"),
+    ("nested_def", "def inner():\n            return 1\n        return div['x']", "def", "8"),
+    ("nested_async_def", "async def inner():\n            return 1\n        return div['x']", "def", "8"),
+    ("nested_class", "class Inner:\n            pass\n        return div['x']", "class", "8"),
+    ("import_stmt", "import os\n        return div['x']", "import", "8"),
+    ("import_from", "from os import path\n        return div['x']", "import", "8"),
+    ("del_stmt", "x = 1\n        del x\n        return div['x']", "del", "9"),
+    ("global_stmt", "global G\n        return div['x']", "global", "8"),
+    ("raise_stmt", "raise ValueError('bad')", "raise", "8"),
+    ("assert_stmt", "assert True\n        return div['x']", "assert", "8"),
+    ("match_stmt", "match 1:\n            case 1:\n                return div['x']", "match", "8"),
+    ("aug_assign", "x = 1\n        x += 1\n        return div[str(x)]", "augmented assignment", "9"),
+    ("attr_assign", "state.value = 1\n        return div['x']", "attribute", "8"),
+    ("subscript_assign", "data[0] = 1\n        return div['x']", "subscript", "8"),
+    ("multi_target", "a = b = 1\n        return div[str(a)]", "assignment", "8"),
+    ("tuple_unpack", "a, b = 1, 2\n        return div[str(a)]", "assignment", "8"),
+    ("bare_expr", "do_side_effect()\n        return div['x']", "expression", "8"),
 ]
 
 
-@pytest.mark.parametrize(("case_id", "body", "expected_keyword"), _DISALLOWED_RETURN_STMTS)
+@pytest.mark.parametrize(("case_id", "body", "expected_keyword", "expected_line"), _DISALLOWED_RETURN_STMTS)
 def test_disallowed_statements_in_return_mode_raise_with_location(
     tmp_path: Path,
     case_id: str,
     body: str,
     expected_keyword: str,
+    expected_line: str,
 ) -> None:
     src = (
         "from webcompy.components import define_component\n"
@@ -75,23 +79,62 @@ def test_disallowed_statements_in_return_mode_raise_with_location(
         _load_source(tmp_path, mod_name, src)
     msg = str(exc_info.value)
     assert f"{mod_name}.py" in msg
-    assert ":8" in msg or "line 8" in msg.lower()
+    assert f":{expected_line}" in msg
     assert expected_keyword.lower() in msg.lower()
 
 
+def test_disallowed_async_for_and_nonlocal_with_valid_syntax(tmp_path: Path) -> None:
+    async_for_src = (
+        "from webcompy.components import define_component\n"
+        "from webcompy.html import div\n"
+        "from webcompy.reactive_view import reactive_view\n"
+        "\n"
+        "@define_component('bad-async-for')\n"
+        "async def BadAsyncFor(context):\n"
+        "    with reactive_view:\n"
+        "        async for x in items:\n"
+        "            return div[str(x)]\n"
+    )
+    with pytest.raises(WebComPyComponentException) as exc_af:
+        _load_source(tmp_path, "rview_bad_async_for", async_for_src)
+    assert "rview_bad_async_for.py:8" in str(exc_af.value)
+    assert "async for" in str(exc_af.value).lower()
+
+    nonlocal_src = (
+        "from webcompy.components import define_component\n"
+        "from webcompy.html import div\n"
+        "from webcompy.reactive_view import reactive_view\n"
+        "\n"
+        "def make():\n"
+        "    N = 1\n"
+        "    @define_component('bad-nonlocal')\n"
+        "    def BadNonlocal(context):\n"
+        "        with reactive_view:\n"
+        "            nonlocal N\n"
+        "            return div['x']\n"
+        "    return BadNonlocal\n"
+    )
+    mod = _load_source(tmp_path, "rview_bad_nonlocal", nonlocal_src)
+    with pytest.raises(WebComPyComponentException) as exc_nl:
+        mod.make()
+    assert "rview_bad_nonlocal.py:10" in str(exc_nl.value)
+    assert "nonlocal" in str(exc_nl.value).lower()
+
+
 _DISALLOWED_EXPRS = [
-    ("walrus", "return div[str(n := 1)]", ":="),
-    ("await_expr", "return div[await fetch()]", "await"),
-    ("yield_expr", "return div[(yield 1)]", "yield"),
-    ("yield_from", "return div[(yield from [])]", "yield"),
-    ("async_comp", "return div[[x async for x in items]]", "async"),
+    ("walrus", "async def", "return div[str(n := 1)]", ":="),
+    ("await_expr", "async def", "return div[await fetch()]", "await"),
+    ("yield_expr", "def", "return div[(yield 1)]", "yield"),
+    ("yield_from", "def", "return div[(yield from [])]", "yield"),
+    ("async_comp", "async def", "return div[[x async for x in items]]", "async"),
 ]
 
 
-@pytest.mark.parametrize(("case_id", "ret_line", "expected_keyword"), _DISALLOWED_EXPRS)
+@pytest.mark.parametrize(("case_id", "fn_kw", "ret_line", "expected_keyword"), _DISALLOWED_EXPRS)
 def test_disallowed_expressions_outside_lambda_raise_with_location(
     tmp_path: Path,
     case_id: str,
+    fn_kw: str,
     ret_line: str,
     expected_keyword: str,
 ) -> None:
@@ -101,7 +144,7 @@ def test_disallowed_expressions_outside_lambda_raise_with_location(
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "@define_component('bad-expr-comp')\n"
-        "async def BadExpr(context):\n"
+        f"{fn_kw} BadExpr(context):\n"
         "    with reactive_view:\n"
         f"        {ret_line}\n"
     )
@@ -128,10 +171,7 @@ def test_disallowed_handle_mode_constructs_and_completeness(tmp_path: Path) -> N
         ),
         (
             "dup_set",
-            "    with reactive_view() as box:\n"
-            "        box.set(div['a'])\n"
-            "        box.set(div['b'])\n"
-            "    return box\n",
+            "    with reactive_view() as box:\n        box.set(div['a'])\n        box.set(div['b'])\n    return box\n",
             "set",
         ),
         (

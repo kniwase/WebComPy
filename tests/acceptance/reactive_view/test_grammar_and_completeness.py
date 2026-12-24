@@ -80,7 +80,7 @@ def test_handler_lambda_side_effect_is_accepted_and_executes(tmp_path: Path) -> 
     )
     mod = _load_source(tmp_path, "rview_acc_lambda_ok", src)
     with TestRenderer.render(mod.LambdaOk) as result:
-        btn = result.query_selector("#add-btn")
+        btn = result.find_by_attribute("id", "add-btn")
         assert btn is not None
         btn.click()
     assert mod.recorded == ["clicked"]
