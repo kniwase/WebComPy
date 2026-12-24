@@ -8,7 +8,6 @@ import inspect
 import sys
 import traceback
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -18,7 +17,7 @@ from webcompy.html import div
 from webcompy_testing import TestRenderer
 
 
-def _load_temp_module(tmp_path: Path, name: str, source: str) -> ModuleType:
+def _load_temp_module(tmp_path: Path, name: str, source: str) -> Any:
     path = tmp_path / f"{name}.py"
     path.write_text(source, encoding="utf-8")
     spec = importlib.util.spec_from_file_location(name, path)
@@ -123,17 +122,15 @@ def test_repeated_decoration_caches_code_and_preserves_traceback_location(
         second = mod.make_raising("raising-comp-two", "second-boom")
         assert len(parse_calls) == 1
 
-        with pytest.raises(ValueError, match="first-boom") as exc_first:
-            with TestRenderer.render(first):
-                pass
+        with pytest.raises(ValueError, match="first-boom") as exc_first, TestRenderer.render(first):
+            pass
         frames = traceback.extract_tb(exc_first.value.__traceback__)
         matching = [f for f in frames if Path(f.filename) == tmp_path / f"{mod_name}.py" and f.name == "RaisingComp"]
         assert matching, f"Expected frame in {tmp_path / f'{mod_name}.py'}, got {frames}"
         assert matching[0].lineno == 12
 
-        with pytest.raises(ValueError, match="second-boom"):
-            with TestRenderer.render(second):
-                pass
+        with pytest.raises(ValueError, match="second-boom"), TestRenderer.render(second):
+            pass
     finally:
         sys.modules.pop(mod_name, None)
 
@@ -263,9 +260,7 @@ def test_source_lookup_failure_reports_guidance_while_plain_exec_succeeds(
 
     ns_plain: dict[str, Any] = {"define_component": define_component, "div": div}
     exec(
-        "@define_component('exec-plain-ok')\n"
-        "def ExecPlainOk(context):\n"
-        "    return div['fine']\n",
+        "@define_component('exec-plain-ok')\ndef ExecPlainOk(context):\n    return div['fine']\n",
         ns_plain,
     )
     with TestRenderer.render(ns_plain["ExecPlainOk"]) as res:

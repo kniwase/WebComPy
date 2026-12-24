@@ -90,12 +90,8 @@ def test_rebuild_function_preserves_globals_and_original_closure_cells() -> None
     assert rebuilt() == (["a"], 1, 12)
     captured.append("b")
     assert rebuilt() == (["a", "b"], 1, 12)
-    orig_cells = {
-        name: cell for name, cell in zip(target.__code__.co_freevars, target.__closure__ or (), strict=True)
-    }
-    new_cells = {
-        name: cell for name, cell in zip(rebuilt.__code__.co_freevars, rebuilt.__closure__ or (), strict=True)
-    }
+    orig_cells = {name: cell for name, cell in zip(target.__code__.co_freevars, target.__closure__ or (), strict=True)}
+    new_cells = {name: cell for name, cell in zip(rebuilt.__code__.co_freevars, rebuilt.__closure__ or (), strict=True)}
     assert new_cells["captured"] is orig_cells["captured"]
     assert isinstance(new_cells["_wc_dummy"], types.CellType)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Coroutine, Iterable
 from re import compile as re_compile
+from types import CodeType, FunctionType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -714,9 +715,19 @@ def define_component(
                 ) from None
         else:
             resolved = custom_element_name
+        if isinstance(component_def, FunctionType) and _code_references_reactive_view(component_def.__code__):
+            from webcompy.reactive_view._transform import maybe_transform_component_def
+
+            component_def = cast("FuncComponentDef[PropsType]", maybe_transform_component_def(component_def))
         return _create_generator(component_def, resolved, normalized, display)
 
     return _decorator
+
+
+def _code_references_reactive_view(code: CodeType) -> bool:
+    if "reactive_view" in code.co_names or "reactive_view" in code.co_freevars or "reactive_view" in code.co_varnames:
+        return True
+    return any(isinstance(const, CodeType) and _code_references_reactive_view(const) for const in code.co_consts)
 
 
 def _register_deferred_components() -> None:
