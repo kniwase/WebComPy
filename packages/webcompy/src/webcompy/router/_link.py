@@ -30,6 +30,22 @@ PathParamsType = TypeVar("PathParamsType")
 
 
 class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Element):
+    """Anchor element performing client-side navigation through the DI ``Router``.
+
+    Args:
+        to: Destination route path string or reactive path signal.
+        text: Optional list of text strings or reactive signals rendered inside
+            the anchor. Omit when providing children via ``[...]`` subscripting.
+        params: Optional reactive route params mapping.
+        query: Optional reactive query params mapping.
+        path_params: Optional reactive path interpolation params mapping.
+        attrs: Optional extra HTML attributes applied to the ``<a>`` element.
+        active_class: Optional class name or signal applied when the route
+            matches.
+        exact: When ``True``, require an exact path match for active state.
+
+    """
+
     _query: SignalBase[dict[str, str]] | None
     _params: SignalBase[dict[str, Any]] | None
     _path_params: SignalBase[dict[str, str]] | None
@@ -49,6 +65,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         attrs: dict[str, AttrValue] | None = None,
         active_class: str | SignalBase[str] | None = None,
         exact: bool = False,
+        _children_override: list[ElementChildren] | None = None,
+        _from_subscript: bool = False,
     ) -> None:
         try:
             router = inject(_ROUTER_KEY)
@@ -59,18 +77,23 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         self._query = cast("SignalBase[dict[str, str]]", query) if query is not None else None
         self._params = cast("SignalBase[dict[str, Any]]", params) if params is not None else None
         self._path_params = cast("SignalBase[dict[str, str]]", path_params) if path_params is not None else None
-        self._text = text
+        self._has_explicit_text = bool(text)
+        self._has_subscript_children = _from_subscript
+        if _children_override is not None:
+            self._text: list[ElementChildren] = list(_children_override)
+        elif text is not None:
+            self._text = cast("list[ElementChildren]", list(text))
+        else:
+            self._text = []
         self._router = router
         self._active_class = active_class
         self._exact = exact
         self._class_attr = None
         self._aria_current_attr = None
-        if active_class is not None:
-            self._class_attr = Computed(self._compute_class_attr)
-            self._aria_current_attr = Computed(self._compute_aria_current_attr)
+        self._reactive_attrs_initialized = False
         super().__init__(
             "a",
-            attrs=self._generate_attrs(),
+            attrs={},
             events={
                 "click": self._on_click,
                 "mouseenter": self._on_preload_trigger,
@@ -78,10 +101,20 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             },
             children=self._generate_children(),
         )
-        if self._class_attr is not None:
-            self.__set_signal_member__("_class_attr", self._class_attr)
-        if self._aria_current_attr is not None:
-            self.__set_signal_member__("_aria_current_attr", self._aria_current_attr)
+
+    def _ensure_reactive_attrs(self) -> None:
+        if self._reactive_attrs_initialized:
+            return
+        self._reactive_attrs_initialized = True
+        self._attrs = self._generate_attrs()
+
+    def _get_processed_attrs(self):
+        self._ensure_reactive_attrs()
+        return super()._get_processed_attrs()
+
+    def _bind_node_interactions(self, node) -> None:
+        self._ensure_reactive_attrs()
+        super()._bind_node_interactions(node)
         if isinstance(self._to, SignalBase):
             self._add_callback_node(self._to.on_after_updating(self._refresh))
 
@@ -95,11 +128,29 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             A new ``TypedRouterLink`` containing the flattened children.
 
         Raises:
-            NotImplementedError: Raised by the initial stub before
-                implementation.
+            WebComPyRouterException: If non-empty ``text=`` was already
+                supplied or if this link already has subscript children.
 
         """
-        raise NotImplementedError("TypedRouterLink.__getitem__ is not implemented yet")
+        from webcompy.elements.html._dsl import _flatten_children
+
+        if self._has_explicit_text:
+            raise WebComPyRouterException("RouterLink cannot combine non-empty text= with subscript children '[...]'")
+        if self._has_subscript_children:
+            raise WebComPyRouterException("RouterLink already has subscript children")
+        flat = _flatten_children(children)
+        return TypedRouterLink(
+            to=self._to,
+            text=None,
+            params=cast("SignalBase[ParamsType] | None", self._params),
+            query=cast("SignalBase[QueryParamsType] | None", self._query),
+            path_params=cast("SignalBase[PathParamsType] | None", self._path_params),
+            attrs=dict(self._given_attrs) if self._given_attrs else None,
+            active_class=self._active_class,
+            exact=self._exact,
+            _children_override=flat,
+            _from_subscript=True,
+        )
 
     async def _refresh(self, *_: Any):
         self._attrs = self._generate_attrs()
@@ -184,6 +235,11 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
 
     def _generate_attrs(self) -> dict[str, AttrValue]:
         attrs = self._given_attrs if self._given_attrs else {}
+        if self._active_class is not None and self._aria_current_attr is None:
+            self._class_attr = Computed(self._compute_class_attr)
+            self._aria_current_attr = Computed(self._compute_aria_current_attr)
+            self.__set_signal_member__("_class_attr", self._class_attr)
+            self.__set_signal_member__("_aria_current_attr", self._aria_current_attr)
         if self._aria_current_attr is None:
             return {
                 **{k: v for k, v in attrs.items() if not k.startswith("@")},

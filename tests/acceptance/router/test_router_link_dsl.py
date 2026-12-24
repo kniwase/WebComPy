@@ -11,7 +11,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.elements import switch
 from webcompy.exception import WebComPyException
 from webcompy.html import div, span
-from webcompy.router import Router, RouterLink
+from webcompy.router import Router, RouterLink, use_router
 from webcompy.signal import Signal
 from webcompy_server import ServerRenderContext
 from webcompy_testing import FakeHistoryPort, TestRenderer, VirtualDOMEvent
@@ -86,8 +86,11 @@ def test_router_link_discarded_intermediate_leaves_zero_reactive_edges() -> None
     def DummyRoot(context: ComponentContext[None]):
         return div["dummy"]
 
+    active_routers: list[Router] = []
+
     @define_component()
     def SubscriptComp(context: ComponentContext[None]):
+        active_routers.append(use_router())
         return div[
             switch(
                 {
@@ -107,19 +110,21 @@ def test_router_link_discarded_intermediate_leaves_zero_reactive_edges() -> None
     ctx = app.create_render_context("/docs")
     try:
         with ctx.di_scope:
+            active_router = use_router()
             unmounted = RouterLink(to=to_sig, active_class="active")["Docs"]
             assert unmounted is not None
             assert _consumer_count(to_sig) == 0
-            assert _consumer_count(router.current_match) == 0
+            assert _consumer_count(active_router.current_match) == 0
 
         with TestRenderer.render(SubscriptComp, parent_scope=ctx.di_scope) as result:
             assert result.query_selector("a") is not None
-            mounted_to_edges = _consumer_count(to_sig)
-            assert mounted_to_edges > 0
+            mounted_router = active_routers[0]
+            assert _consumer_count(to_sig) > 0
+            assert _consumer_count(mounted_router.current_match) > 0
 
             show.value = False
             assert _consumer_count(to_sig) == 0
-            assert _consumer_count(router.current_match) == 0
+            assert _consumer_count(mounted_router.current_match) == 0
     finally:
         ctx.dispose()
 
