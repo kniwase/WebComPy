@@ -42,7 +42,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         self,
         *,
         to: str | SignalBase[str],
-        text: list[str | SignalBase[Any]],
+        text: list[str | SignalBase[Any]] | None = None,
         params: SignalBase[ParamsType] | None = None,
         query: SignalBase[QueryParamsType] | None = None,
         path_params: SignalBase[PathParamsType] | None = None,
@@ -84,6 +84,22 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             self.__set_signal_member__("_aria_current_attr", self._aria_current_attr)
         if isinstance(self._to, SignalBase):
             self._add_callback_node(self._to.on_after_updating(self._refresh))
+
+    def __getitem__(self, children: Any) -> TypedRouterLink[ParamsType, QueryParamsType, PathParamsType]:
+        """Return a new ``TypedRouterLink`` carrying the supplied subscript children.
+
+        Args:
+            children: Single child or tuple of children passed in ``[...]``.
+
+        Returns:
+            A new ``TypedRouterLink`` containing the flattened children.
+
+        Raises:
+            NotImplementedError: Raised by the initial stub before
+                implementation.
+
+        """
+        raise NotImplementedError("TypedRouterLink.__getitem__ is not implemented yet")
 
     async def _refresh(self, *_: Any):
         self._attrs = self._generate_attrs()
