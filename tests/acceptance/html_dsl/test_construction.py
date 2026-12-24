@@ -152,5 +152,6 @@ def test_conflicting_class_and_duplicate_attrs_raise_type_error() -> None:
         _ = div(cls="a", attrs={"class": "b"})
     with pytest.raises(TypeError):
         _ = div(aria_label="a", attrs={"aria-label": "b"})
+    bad_attrs: Any = "not-a-mapping"
     with pytest.raises(TypeError):
-        _ = div(attrs="not-a-mapping")
+        _ = div(attrs=bad_attrs)

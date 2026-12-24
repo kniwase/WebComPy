@@ -85,11 +85,21 @@ def test_signal_string_class_and_invalid_class_values() -> None:
         cls_sig.value = "beta"
         assert el.getAttribute("class") == "beta"
 
+    bad_cls_list: Any = [True]
     with pytest.raises(TypeError):
-        _ = div(cls=[True])
+        _ = div(cls=bad_cls_list)
     bad_cls: Any = {123: True}
     with pytest.raises(TypeError):
         _ = div(cls=bad_cls)
+
+    bad_bool_sig: Any = Signal("yes")
+
+    @define_component()
+    def BadDictClsComp(context: ComponentContext[None]):
+        return div(id="bad", cls={"active": bad_bool_sig})
+
+    with pytest.raises(TypeError), TestRenderer.render(BadDictClsComp):
+        pass
 
 
 @pytest.mark.spec("TEST-HTMLDSL-006")

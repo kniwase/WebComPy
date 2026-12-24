@@ -166,7 +166,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             "mouseenter": self._on_preload_trigger,
             "focus": self._on_preload_trigger,
         }
-        self._init_children(self._generate_children())
+        if not self._has_subscript_children:
+            self._init_children(self._generate_children())
         await self._render()
 
     def _generate_children(self) -> list[ElementChildren]:

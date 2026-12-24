@@ -255,6 +255,9 @@ class Component(ElementBase):
                 if _captured_app_context is not None
                 else (_active_app_context.get() or _get_app_instance())
             )
+            if isinstance(self._dsl_spec, dict):
+                self._dsl_spec.setdefault("captured_di_scope", self._captured_di_scope)
+                self._dsl_spec.setdefault("captured_app_context", self._captured_app_context)
         else:
             self._captured_di_scope = _captured_di_scope
             self._captured_app_context = _captured_app_context
@@ -446,7 +449,7 @@ class Component(ElementBase):
         )
 
         app_ctx_token = None
-        if _active_app_context.get() is None and app_ctx is not None:
+        if app_ctx is not None and _active_app_context.get() is not app_ctx:
             app_ctx_token = _active_app_context.set(app_ctx)
         try:
             with component_context(self._render_state), self._di_setup_scope():
@@ -533,6 +536,9 @@ class Component(ElementBase):
             for member_name, member_sig in node.__signal_members__.items():
                 self.__set_signal_member__(member_name, member_sig)
             node.__signal_members__.clear()
+        if hasattr(node, "_deferred_computed_attrs") and node._deferred_computed_attrs:
+            self._deferred_computed_attrs = dict(node._deferred_computed_attrs)
+            node._deferred_computed_attrs.clear()
         self._event_handlers = node._event_handlers
         self._ref = node._ref
         self._preserve_children = node._preserve_children

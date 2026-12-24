@@ -100,15 +100,20 @@ def test_invalid_bind_targets_and_directive_types_raise() -> None:
     with pytest.raises(WebComPyException):
         _ = select(bind=Signal("a"), multiple=True)[option(value="a")["A"]]
 
+    bad_handler: Any = 123
+    bad_ref: Any = "not-a-ref"
+    bad_preserve_str: Any = "yes"
+    bad_preserve_int: Any = 1
+    bad_key_list: Any = []
     with pytest.raises(TypeError):
-        _ = button(on_click=123)
+        _ = button(on_click=bad_handler)
     with pytest.raises(TypeError):
-        _ = input_(ref="not-a-ref")
+        _ = input_(ref=bad_ref)
     with pytest.raises(TypeError):
-        _ = div(preserve_children="yes")
+        _ = div(preserve_children=bad_preserve_str)
     with pytest.raises(TypeError):
-        _ = div(preserve_children=1)
+        _ = div(preserve_children=bad_preserve_int)
     with pytest.raises(TypeError):
         _ = div(key=True)
     with pytest.raises(TypeError):
-        _ = div(key=[])
+        _ = div(key=bad_key_list)

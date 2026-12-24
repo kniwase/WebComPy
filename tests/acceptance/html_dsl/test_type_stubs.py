@@ -38,6 +38,9 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
                 "ok_legacy = html.DIV({}, 'ok')",
                 "bad_ref = input_(ref='not-a-ref')",
                 "bad_click = button(on_click=123)",
+                "bad_btn_pointer = button(on_pointerdown=123)",
+                "bad_label_hover = label(on_mouseenter=123)",
+                "bad_option_click = option(on_click=123)",
                 "bad_preserve = div(preserve_children='yes')",
                 "bad_href = a(href=object())",
             ]

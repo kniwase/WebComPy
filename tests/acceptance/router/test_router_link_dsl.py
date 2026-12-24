@@ -155,3 +155,40 @@ def test_router_link_rejects_conflicting_text_and_subscript_children() -> None:
             pass
     finally:
         ctx.dispose()
+
+
+@pytest.mark.spec("TEST-ROUTER-038")
+def test_router_link_reactive_to_preserves_subscript_child_reactive_bindings() -> None:
+    router = _make_router()
+    to_sig = Signal("/docs")
+    flag = Signal(False)
+
+    @define_component()
+    def NavComp(context: ComponentContext[None]):
+        return div[RouterLink(to=to_sig, active_class="active")[span(id="link-label", cls={"hl": flag})["Docs"],]]
+
+    app = WebComPyApp(
+        root_component=NavComp,
+        router=router,
+        config=WebComPyAppConfig(base_url="/"),
+        _render_context_class=ServerRenderContext,
+    )
+    ctx = app.create_render_context("/docs")
+    try:
+        with TestRenderer.render(NavComp, parent_scope=ctx.di_scope) as result:
+            link = result.query_selector("a")
+            label = result.find_by_attribute("id", "link-label")
+            assert link is not None and label is not None
+            assert link.getAttribute("href") == "/docs/"
+            assert label.getAttribute("class") is None
+
+            to_sig.value = "/"
+            assert link.getAttribute("href") == "/"
+
+            flag.value = True
+            label_after = result.find_by_attribute("id", "link-label")
+            assert label_after is not None
+            assert label_after is label
+            assert label_after.getAttribute("class") == "hl"
+    finally:
+        ctx.dispose()

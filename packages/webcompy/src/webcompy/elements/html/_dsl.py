@@ -175,6 +175,8 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
                 tokens: dict[str, None] = {}
                 for key, pred in entries:
                     active = pred.value if isinstance(pred, SignalBase) else pred
+                    if not isinstance(active, bool):
+                        raise TypeError(f"Reactive cls dict values must resolve to bool (got {type(active).__name__})")
                     if active:
                         _append_tokens(key, tokens)
                 return " ".join(tokens) if tokens else False

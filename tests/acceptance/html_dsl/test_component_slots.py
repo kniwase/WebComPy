@@ -9,6 +9,7 @@ import pytest
 
 from webcompy import html
 from webcompy.components import ComponentContext, WebComPyComponentException, define_component
+from webcompy.di import InjectKey, inject, provide
 from webcompy.elements import repeat, switch
 from webcompy.elements.types import FragmentElement
 from webcompy.html import div, h2, p, slot, span
@@ -195,3 +196,46 @@ def test_eager_slot_with_non_rederivable_legacy_element_raises_on_second_request
         assert len(captured_errors) == 1
         assert isinstance(captured_errors[0], WebComPyComponentException)
         assert "slot(" in str(captured_errors[0])
+
+
+@pytest.mark.spec("TEST-HTMLDSL-012")
+def test_eager_slot_unsubscripted_component_preserves_captured_di_scope_on_rederivation() -> None:
+    label_key: InjectKey[str] = InjectKey("eager_slot_label")
+    open_sig = Signal(True)
+    seen_labels: list[str] = []
+
+    @define_component()
+    def DiChip(context: ComponentContext[Any]):
+        val = inject(label_key)
+        seen_labels.append(val)
+        return span(cls="di-chip")[val]
+
+    @define_component()
+    def DiHostReceiver(context: ComponentContext[Any]):
+        provide(label_key, "receiver-wrong")
+        return div[
+            switch(
+                {"case": context.props["open"], "generator": lambda: context.slots("header")},
+                default=lambda: span["closed"],
+            )
+        ]
+
+    chip_gen: Any = DiChip
+    receiver_gen: Any = DiHostReceiver
+
+    @define_component()
+    def OuterProvider(context: ComponentContext[None]):
+        provide(label_key, "caller-scope")
+        return receiver_gen(open=open_sig)[slot("header")[chip_gen(title="A")],]
+
+    with TestRenderer.render(OuterProvider) as result:
+        assert "caller-scope" in result.to_html()
+        assert seen_labels == ["caller-scope"]
+
+        open_sig.value = False
+        assert "closed" in result.to_html()
+
+        open_sig.value = True
+        assert "caller-scope" in result.to_html()
+        assert "receiver-wrong" not in result.to_html()
+        assert seen_labels == ["caller-scope", "caller-scope"]
