@@ -243,21 +243,53 @@ def _compile_style_value(raw_style: Any) -> tuple[Any, Callable[[], Any] | None]
 
 
 def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) -> _DslElementConfig:
+    from webcompy.elements.types._refference import DomNodeRef
+
     if "cls" in kwargs and "class_" in kwargs:
         raise TypeError("Cannot pass both 'cls' and 'class_' in the same element call")
 
     attrs: dict[str, Any] = {}
+    events: dict[str, EventHandler] = {}
     raw_attrs: Any = None
     has_raw_attrs = False
     raw_cls: Any = None
     has_cls = False
     raw_style: Any = None
     has_style = False
+    raw_bind: Any = None
+    has_bind = False
+    ref: DomNodeRef | None = None
+    preserve_children = False
+    key: str | int | None = None
 
     for name, value in kwargs.items():
         if name == "attrs":
             raw_attrs = value
             has_raw_attrs = True
+            continue
+        if name == "bind":
+            raw_bind = value
+            has_bind = True
+            continue
+        if name == "ref":
+            if value is not None and not isinstance(value, DomNodeRef):
+                raise TypeError(f"ref must be a DomNodeRef or None, got {type(value).__name__}")
+            ref = value
+            continue
+        if name == "preserve_children":
+            if not isinstance(value, bool):
+                raise TypeError(f"preserve_children must be bool, got {type(value).__name__}")
+            preserve_children = value
+            continue
+        if name == "key":
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (str, int))):
+                raise TypeError(f"key must be str, int, or None, got {type(value).__name__}")
+            key = value
+            continue
+        if name.startswith("on_") and len(name) > 3:
+            if not callable(value):
+                raise TypeError(f"Event handler '{name}' must be callable, got {type(value).__name__}")
+            events[name[3:]] = value
             continue
         effective = _normalize_attr_name(name)
         if effective in attrs or (effective == "class" and has_cls) or (effective == "style" and has_style):
@@ -278,7 +310,12 @@ def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) 
         for raw_key, raw_value in raw_attrs.items():
             if not isinstance(raw_key, str):
                 raise TypeError(f"attrs keys must be str, got {type(raw_key).__name__}")
-            if raw_key in attrs or (raw_key == "class" and has_cls) or (raw_key == "style" and has_style):
+            if (
+                raw_key in attrs
+                or (raw_key == "class" and has_cls)
+                or (raw_key == "style" and has_style)
+                or (raw_key == ":bind" and has_bind)
+            ):
                 raise TypeError(f"Duplicate effective HTML attribute '{raw_key}'")
             attrs[raw_key] = raw_value
 
@@ -286,10 +323,16 @@ def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) 
         tag_name=tag_name,
         is_void=is_void,
         attrs=attrs,
+        events=events,
         raw_cls=raw_cls,
         has_cls=has_cls,
         raw_style=raw_style,
         has_style=has_style,
+        raw_bind=raw_bind,
+        has_bind=has_bind,
+        ref=ref,
+        preserve_children=preserve_children,
+        key=key,
     )
 
 
@@ -318,6 +361,9 @@ def _build_element_from_config(
         elif static_style is not None:
             attrs["style"] = static_style
 
+    if config.has_bind:
+        attrs[":bind"] = config.raw_bind
+
     derived = _DslElementConfig(
         tag_name=config.tag_name,
         is_void=config.is_void,
@@ -343,6 +389,8 @@ def _build_element_from_config(
         preserve_children=config.preserve_children,
         _dsl_config=derived,
         _deferred_computed_attrs=deferred_computed_attrs,
+        _defer_bind_computed=True,
+        _key=config.key,
     )
 
 

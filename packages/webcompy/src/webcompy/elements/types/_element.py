@@ -319,6 +319,8 @@ class Element(ElementBase):
         preserve_children: bool = False,
         _dsl_config: _DslElementConfig | None = None,
         _deferred_computed_attrs: dict[str, Callable[[], Any]] | None = None,
+        _defer_bind_computed: bool = False,
+        _key: str | int | None = None,
     ) -> None:
         self._tag_name = cast("HtmlTags", tag_name.lower())
         attrs = attrs if attrs else dict()
@@ -330,9 +332,14 @@ class Element(ElementBase):
             dict(_deferred_computed_attrs) if _deferred_computed_attrs else {}
         )
         self._dsl_config: _DslElementConfig | None = _dsl_config
+        self._reconciliation_key: str | int | None = _key
         if ":bind" in attrs:
             self._bind_property_attrs, self._bind_property_callbacks = expand_bind_attr(
-                self._tag_name, attrs, events, children
+                self._tag_name,
+                attrs,
+                events,
+                children,
+                deferred_computed_attrs=self._deferred_computed_attrs if _defer_bind_computed else None,
             )
         self._attrs = attrs
         self._event_handlers = events
@@ -369,6 +376,10 @@ class Element(ElementBase):
             raise WebComPyException(f"Void element '<{self._tag_name}>' cannot have children")
         if config.has_children or self._children:
             raise WebComPyException(f"Element '<{self._tag_name}>' already has children")
+        if config.ref is not None:
+            if config.ref_consumed:
+                raise WebComPyException(f"Element '<{self._tag_name}>' with ref= cannot be subscripted more than once")
+            config.ref_consumed = True
         flat = _flatten_children(children)
         return _build_element_from_config(config, flat, has_children=True)
 

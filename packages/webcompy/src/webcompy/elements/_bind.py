@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import suppress
 from inspect import iscoroutinefunction
 from typing import TYPE_CHECKING, Any, cast
@@ -183,14 +184,18 @@ def _expand_radio_bind(
     attrs: dict[str, AttrValue],
     events: dict[str, EventHandler],
     dirty: Signal[bool] | None = None,
+    deferred_computed_attrs: dict[str, Callable[[], Any]] | None = None,
 ) -> None:
     radio_value = attrs.get("value")
     if radio_value is None or isinstance(radio_value, SignalBase):
         raise WebComPyException("radio :bind requires a static value attribute")
     if "checked" in attrs:
         raise WebComPyException("':bind' conflicts with explicit 'checked' attribute")
-    checked = _OwnedComputed(lambda: signal.value == radio_value)
-    attrs["checked"] = checked
+    if deferred_computed_attrs is not None:
+        deferred_computed_attrs["checked"] = lambda: _OwnedComputed(lambda: signal.value == radio_value)
+    else:
+        checked = _OwnedComputed(lambda: signal.value == radio_value)
+        attrs["checked"] = checked
 
     def write_back(ev: DOMEvent) -> None:
         if (target := ev.target) is not None and target.checked:
@@ -228,6 +233,8 @@ def expand_bind_attr(
     attrs: dict[str, AttrValue],
     events: dict[str, EventHandler],
     children: list[ElementChildren] | None = None,
+    *,
+    deferred_computed_attrs: dict[str, Callable[[], Any]] | None = None,
 ) -> tuple[set[str], list[tuple[SignalBase, str]]]:
     """Pop ':bind' from attrs and expand it into a bound attr + write-back handler.
 
@@ -292,7 +299,7 @@ def expand_bind_attr(
         _register_field_touched(events, field)
         return {"checked"}, []
     if tag_name == "input" and input_type == "radio":
-        _expand_radio_bind(signal, attrs, events, dirty)
+        _expand_radio_bind(signal, attrs, events, dirty, deferred_computed_attrs)
         _register_field_touched(events, field)
         return {"checked"}, []
     raise WebComPyException(f":bind is not supported on <{tag_name}> (supported: {_SUPPORTED_ELEMENTS})")

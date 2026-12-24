@@ -7,12 +7,14 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.di import inject
 from webcompy.elements import DomNodeRef
 from webcompy.exception import WebComPyException
 from webcompy.forms import Field
 from webcompy.html import button, div, input_, option, select, textarea
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.signal import Computed, Signal
-from webcompy_testing import TestRenderer, VirtualDOMEvent
+from webcompy_testing import TestRenderer, VirtualDOMEvent, run_sync
 
 
 @pytest.mark.spec("TEST-HTMLDSL-007")
@@ -55,6 +57,8 @@ def test_event_bind_ref_and_key_keywords_wire_behavior_without_leaking_key() -> 
         assert focused == ["focus"]
 
         btn.dispatchEvent(VirtualDOMEvent("click"))
+        scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
+        run_sync(scheduler.await_pending())
         assert clicked == ["async"]
 
 
