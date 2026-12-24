@@ -168,7 +168,7 @@ def test_check13_flags_extra_meta_and_repo_or_private_dirs(tmp_path: Path) -> No
 
 
 def test_check9_allows_narrow_legacy_req_allowlist_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert audit_specs.LEGACY_REQ_ALLOWLIST == set()
+    assert set() == audit_specs.LEGACY_REQ_ALLOWLIST
     dualrun_spec = (
         "# Browser Dualrun Specification\n\n"
         "## Purpose\n\n"
