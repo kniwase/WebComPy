@@ -1,0 +1,62 @@
+"""Acceptance tests verifying static .pyi type stubs for webcompy.html."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+@pytest.mark.spec("TEST-HTMLDSL-010")
+def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp_path: Path) -> None:
+    fixture = tmp_path / "html_dsl_stub_fixture.py"
+    fixture.write_text(
+        "\n".join(
+            [
+                "from webcompy import html",
+                "from webcompy.elements import DOMEvent, DomNodeRef",
+                "from webcompy.html import a, button, div, form, img, input_, label, option, select, textarea",
+                "from webcompy.signal import Signal",
+                "sig = Signal('hello')",
+                "flag = Signal(False)",
+                "node_ref = DomNodeRef()",
+                "def fn(ev: DOMEvent) -> None:",
+                "    pass",
+                "ok_input = input_(type='email', bind=sig, on_input=fn)",
+                "ok_a = a(href='/docs', target='_blank')['Docs']",
+                "ok_btn = button(type='submit', disabled=flag, on_click=fn)['Go']",
+                "ok_form = form(action='/x', method='post')[ok_input, ok_btn]",
+                "ok_img = img(src='/a.png', alt='logo', width=100)",
+                "ok_label = label(for_='email')['Email']",
+                "ok_select = select(bind=sig)[option(value='a')['A']]",
+                "ok_textarea = textarea(rows=4, bind=sig)",
+                "ok_div = div(cls={'a': flag}, style={'margin_top': 0}, ref=node_ref, key='k', preserve_children=True, attrs={'hx-get': '/x'})[ok_a, ok_img, ok_label, ok_select, ok_textarea, ok_form]",
+                "ok_attr_input = html.input(type='text')",
+                "ok_legacy = html.DIV({}, 'ok')",
+                "bad_ref = input_(ref='not-a-ref')",
+                "bad_click = button(on_click=123)",
+                "bad_preserve = div(preserve_children='yes')",
+                "bad_href = a(href=object())",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "pyright", "--outputjson", str(fixture)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.stdout, proc.stderr
+    data = json.loads(proc.stdout)
+    diags = data.get("generalDiagnostics", [])
+    error_lines = {d["range"]["start"]["line"] + 1 for d in diags if d.get("severity") == "error"}
+    lines = fixture.read_text(encoding="utf-8").splitlines()
+    valid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("ok_")}
+    invalid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("bad_")}
+    assert valid_lines.isdisjoint(error_lines), f"Unexpected errors on valid lines: {diags}"
+    assert invalid_lines.issubset(error_lines), f"Missing expected errors on invalid lines: {diags}"
