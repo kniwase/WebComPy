@@ -438,6 +438,23 @@ class ComponentGenerator(Generic[PropsType]):
             _defer_setup=True,
         )
 
+    def __getitem__(self, children: Any) -> Component:
+        """Return a deferred component with subscript slots projected onto it.
+
+        Args:
+            children: Single child or tuple of children (including ``slot()``
+                entries) passed in ``[...]``.
+
+        Returns:
+            A new not-yet-set-up ``Component`` carrying the projected slots.
+
+        Raises:
+            NotImplementedError: Raised by the initial stub before
+                implementation.
+
+        """
+        raise NotImplementedError("ComponentGenerator.__getitem__ is not implemented yet")
+
     @property
     def scoped_style(self) -> str:
         """Return the rendered component-scoped CSS.
