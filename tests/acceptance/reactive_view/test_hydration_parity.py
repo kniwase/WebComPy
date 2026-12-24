@@ -11,6 +11,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
 from webcompy.html import button, div, h1, input_, li, p, section, span, ul
@@ -66,6 +68,7 @@ def _build_demo_components():
     return ParityRoot, draft, mode, hide_done, items, records
 
 
+@pytest.mark.spec("TEST-RVIEW-001")
 def test_ssr_and_live_updates_match_for_all_reactive_view_features() -> None:
     ParityRoot, draft, mode, hide_done, items, records = _build_demo_components()
     app = WebComPyApp(root_component=ParityRoot)
@@ -178,6 +181,7 @@ config = WebComPyBuildConfig(
     lock_cache.write_text('{"packages": {}}', encoding="utf-8")
 
 
+@pytest.mark.spec("TEST-RVIEW-015")
 def test_ssg_and_single_file_builds_preserve_py_source_and_prerender_reactive_view(tmp_path: Path) -> None:
     import subprocess
     import sys
