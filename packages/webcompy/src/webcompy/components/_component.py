@@ -215,6 +215,23 @@ class Component(ElementBase):
         if self._pending_async_template is None:
             self._init_component(property)
 
+    def __getitem__(self, children: Any) -> Component:
+        """Return a new deferred component with subscript slots attached.
+
+        Args:
+            children: Single child or tuple of children (including ``slot()``
+                entries) passed in ``[...]``.
+
+        Returns:
+            A new not-yet-set-up ``Component`` carrying the projected slots.
+
+        Raises:
+            NotImplementedError: Raised by the initial stub before
+                implementation.
+
+        """
+        raise NotImplementedError("Component.__getitem__ is not implemented yet")
+
     @contextmanager
     def _di_setup_scope(self) -> Iterator[None]:
         from webcompy.di import _pending_di_parent
