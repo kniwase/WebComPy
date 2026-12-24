@@ -1,0 +1,140 @@
+# Spec Delta
+
+## Purpose
+
+Verification specification for `html-dsl`: traces every `REQ-HTMLDSL-*` requirement 1-to-1 to deterministic, environment-independent pass criteria across unit, acceptance, and browser test tiers.
+
+## ADDED Requirements
+
+### Requirement: Dual-surface lowercase factories and aliases verification [TEST-HTMLDSL-001]
+
+- **Traces**: `REQ-HTMLDSL-001`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: full catalog, out-of-catalog names, both import orders of `webcompy.html`, lazy loading, aliases, `__all__`, uppercase re-exports
+- **Pass-Criteria**: Each catalog tag SHALL map to one lowercase and one uppercase factory with equal HTML, `webcompy.html` SHALL stay one module across import orders, and `__all__` SHALL include `del_`/`input_`/`map_`/`object_` while excluding `input`/`map`/`object`.
+
+#### Scenario: Traced requirement 001 holds
+- **WHEN** the lowercase catalog is enumerated against the `HtmlTags` names plus `br`, imported via `from webcompy import html` before and after `import webcompy.html`, and rendered alongside uppercase factories and aliases through server HTML serialization
+- **THEN** catalog parity, module identity, factory identity with `webcompy.elements.html`, and every serialized HTML string SHALL match the expected values with exact equality
+- **AND** no lowercase factory SHALL exist for `base`, `meta`, or `script`, importing `webcompy` alone in a fresh process SHALL NOT load `webcompy.html`, and `__all__` SHALL contain `del_`, `input_`, `map_`, and `object_` while omitting `input`, `map`, and `object` (which remain callable module attributes)
+
+### Requirement: Immutable call-and-subscript construction verification [TEST-HTMLDSL-002]
+
+- **Traces**: `REQ-HTMLDSL-002`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `tag(**attrs)`, `tag[children]`, `tag(**attrs)[children]`, repeated `[...]` on a shared base `Element`, double subscripting, subscripting an uppercase-built `Element`
+- **Pass-Criteria**: Shared base elements SHALL remain unmutated across subscript derivations, and subscripting a populated or uppercase-built element SHALL raise `WebComPyException`.
+
+#### Scenario: Traced requirement 002 holds
+- **WHEN** a base `Element` is subscripted twice with distinct children, a populated `Element` is subscripted again, and `html.DIV({})` is subscripted
+- **THEN** the base element SHALL retain zero children, each derived element SHALL render only its own children, and both invalid subscripts SHALL raise `WebComPyException`
+
+### Requirement: Void element factory and bare placement verification [TEST-HTMLDSL-003]
+
+- **Traces**: `REQ-HTMLDSL-003`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: each of the 11 void factories placed bare, called void factories, subscripted void factories and elements, void set versus serializer void set
+- **Pass-Criteria**: The void factory set SHALL equal the serializer void set intersected with the catalog, bare factories SHALL render void nodes, and any void `[...]` SHALL raise `WebComPyException`.
+
+#### Scenario: Traced requirement 003 holds
+- **WHEN** every void factory is rendered bare inside a parent, `img(src=...)`, `input_(type=...)`, and `param(name=...)` are rendered, void factories and elements are subscripted, and the void factory set is compared against the serializer void set
+- **THEN** valid trees SHALL serialize void tags without closing tags, set equality SHALL hold, and void subscript attempts SHALL raise `WebComPyException`
+
+### Requirement: Keyword attribute normalization and collision verification [TEST-HTMLDSL-004]
+
+- **Traces**: `REQ-HTMLDSL-004`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `cls`, `class_`, `for_`, trailing-underscore keywords, multi-segment `aria_*`/`data_*` keywords, `attrs={...}` passthrough, `cls`+`class_` conflict, keyword+`attrs` collision
+- **Pass-Criteria**: Normalized attribute mappings SHALL match exact HTML attribute names, and any simultaneous `cls`+`class_` or duplicate effective attribute name SHALL raise `TypeError`.
+
+#### Scenario: Traced requirement 004 holds
+- **WHEN** elements are constructed with normalized keywords, `attrs` mappings, and colliding attribute keys
+- **THEN** non-colliding calls SHALL produce exact expected attribute dictionaries and colliding calls SHALL raise `TypeError`
+
+### Requirement: Rich class composition verification [TEST-HTMLDSL-005]
+
+- **Traces**: `REQ-HTMLDSL-005`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: static string, `Signal[str]`, static list with `None`/`False`/`""`/`"   "`, multi-token duplicates (`["card primary", "card"]`), list with `Signal[str]`, static/reactive dict
+- **Pass-Criteria**: Static collections SHALL fold without computed wrappers, whitespace-split duplicates SHALL appear once in first-seen order, and signal-backed `cls` SHALL track every DOM mutation.
+
+#### Scenario: Traced requirement 005 holds
+- **WHEN** static and signal-backed list and dict `cls` definitions are mounted, hydrated, and their backing signals toggle true, false, and to an empty token set
+- **THEN** the rendered `class` attribute SHALL match the de-duplicated space-joined active tokens at every step with zero extra whitespace
+
+### Requirement: Rich inline style dictionary verification [TEST-HTMLDSL-006]
+
+- **Traces**: `REQ-HTMLDSL-006`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: static string, `Signal[str]`, snake_case and `--custom-prop` keys, values `0`, `0.0`, `""`, `None`, `False`, `True`, dict with mutated `Signal` values
+- **Pass-Criteria**: Keys SHALL normalize, `None`/`False`/`""` SHALL be omitted, `0` SHALL serialize, `True` SHALL raise `TypeError`, and signal mutations SHALL update `style` in place.
+
+#### Scenario: Traced requirement 006 holds
+- **WHEN** elements with static and signal-backed `style` dictionaries covering every value class render and mutate
+- **THEN** the DOM `style` attribute SHALL contain exact active declarations, omit `None`, `False`, and `""` properties, keep `0`, and the `True` value SHALL raise `TypeError`
+
+### Requirement: Event and directive keyword bindings verification [TEST-HTMLDSL-007]
+
+- **Traces**: `REQ-HTMLDSL-007`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: sync/async `on_*`, `bind=` valid and invalid, `textarea(bind=...)` with children, `ref=`, `preserve_children=` `bool` and non-`bool`, `key=`, invalid `on_*`/`ref=`
+- **Pass-Criteria**: Valid bindings SHALL behave like dict-based elements with no `key` attribute, invalid `bind=` SHALL raise `WebComPyException`, and other invalid types `TypeError`.
+
+#### Scenario: Traced requirement 007 holds
+- **WHEN** elements using `on_*`, `bind=` with `Signal`/`Field`/computed/mismatched values, `ref=`, `preserve_children=`, `key=`, and invalid argument types are evaluated and mounted
+- **THEN** listeners SHALL fire, two-way bindings SHALL sync, `DomNodeRef` SHALL capture the mounted node, no `key` attribute SHALL serialize, and invalid arguments SHALL raise the specified exception types
+
+### Requirement: Child sequence flattening and sentinel filtering verification [TEST-HTMLDSL-008]
+
+- **Traces**: `REQ-HTMLDSL-008`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: single child, tuple children, deeply nested lists/tuples/generators, `None` and `False` omission, `0`, `0.0`, and `""` preservation, `True` and arbitrary object rejection
+- **Pass-Criteria**: Flattened children SHALL preserve exact document order, `None` and `False` SHALL emit no nodes, `0` and `""` SHALL be preserved, and `True` or non-renderable objects SHALL raise `TypeError`.
+
+#### Scenario: Traced requirement 008 holds
+- **WHEN** nested iterables, falsy sentinels, numeric zero, `True`, and unsupported objects are passed inside `[...]`
+- **THEN** valid inputs SHALL produce exact flattened child nodes and `True` or unsupported objects SHALL raise `TypeError`
+
+### Requirement: Declarative slot helper verification [TEST-HTMLDSL-009]
+
+- **Traces**: `REQ-HTMLDSL-009`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: eager named, lazy named, and lazy default slots, unrendered lazy slot, subscripted lazy entry, non-callable generator, `SlotEntry` on each non-component child path
+- **Pass-Criteria**: Valid slots SHALL project into `context.slots`, unrendered lazy generators SHALL have call count `0`, and invalid usages SHALL raise `WebComPyComponentException`.
+
+#### Scenario: Traced requirement 009 holds
+- **WHEN** eager and lazy `slot()` entries are passed to components, and a `SlotEntry` is placed inside a DSL element, a legacy uppercase element, a component template root, and a dynamic-element generator
+- **THEN** valid slots SHALL render expected content with lazy call count `0` when unused, and every invalid usage SHALL raise `WebComPyComponentException`
+
+### Requirement: Static type annotations verification [TEST-HTMLDSL-010]
+
+- **Traces**: `REQ-HTMLDSL-010`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: typed valid global attributes, tag-specific attributes on `input_`/`a`/`button`/`img`/`select`, typed `EventHandler` callbacks, negative type-check fixtures for wrong `ref` and `on_click` types
+- **Pass-Criteria**: `pyright` SHALL report zero diagnostics on positive typed DSL fixtures and SHALL report expected type errors on negative fixtures.
+
+#### Scenario: Traced requirement 010 holds
+- **WHEN** `pyright` runs against positive and negative static typing fixtures for `webcompy.html`
+- **THEN** positive fixtures SHALL pass with zero errors and negative fixtures SHALL trigger type errors on every invalid call
+
+### Requirement: Derived element re-expansion verification [TEST-HTMLDSL-011]
+
+- **Traces**: `REQ-HTMLDSL-011`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: reactive-class and bound `select` subscripted twice, radio and number `input_` rendered twice, discarded unmounted intermediates (`cls`, `style`, `bind`), repeated `ref=` subscript
+- **Pass-Criteria**: Clones SHALL own distinct computeds, bound signals SHALL keep zero edges from discarded intermediates or after teardown, and a second `ref=` subscript SHALL raise `WebComPyException`.
+
+#### Scenario: Traced requirement 011 holds
+- **WHEN** bound and reactive-class base elements are derived twice or via two-stage `[...]`, mounted, mutated, and torn down
+- **THEN** clone updates SHALL stay independent, discarded unmounted intermediates SHALL leave zero consumer edges, teardown SHALL clear remaining edges, and the repeated `ref=` subscript SHALL raise `WebComPyException`
+
+### Requirement: Eager slot fresh materialization verification [TEST-HTMLDSL-012]
+
+- **Traces**: `REQ-HTMLDSL-012`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: one-child and multi-child eager slots, eager slot with a nested DSL component, open/close/reopen receiver, eager slot with an uppercase-built element
+- **Pass-Criteria**: Shapes SHALL match (child as-is, one `FragmentElement`), later requests SHALL yield new nodes with equal markup, and non-re-derivable content SHALL raise `WebComPyComponentException`.
+
+#### Scenario: Traced requirement 012 holds
+- **WHEN** eager slots of each shape are rendered by a receiver that toggles their region open, closed, and open again
+- **THEN** node identities SHALL differ across requests while markup stays equal, and non-re-derivable content SHALL raise `WebComPyComponentException` on the second request
