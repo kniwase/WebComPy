@@ -28,11 +28,12 @@ class NewLine(ElementAbstract):
             Never returns.
 
         Raises:
-            NotImplementedError: Raised by the initial stub before
-                implementation.
+            WebComPyException: Always raised because ``<br>`` is a void element.
 
         """
-        raise NotImplementedError("NewLine.__getitem__ is not implemented yet")
+        from webcompy.exception import WebComPyException
+
+        raise WebComPyException("Void element '<br>' cannot have children")
 
     def _adopt_node(self, node: DOMNode) -> None:
         self._node_cache = node

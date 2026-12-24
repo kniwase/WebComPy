@@ -338,7 +338,7 @@ class Element(ElementBase):
                 ``ElementFactory``, is a void element, or already has children.
 
         """
-        from webcompy.elements.html._dsl import _DslElementConfig, _flatten_children
+        from webcompy.elements.html._dsl import _build_element_from_config, _flatten_children
         from webcompy.exception import WebComPyException
 
         config = getattr(self, "_dsl_config", None)
@@ -349,21 +349,7 @@ class Element(ElementBase):
         if config.has_children or self._children:
             raise WebComPyException(f"Element '<{self._tag_name}>' already has children")
         flat = _flatten_children(children)
-        derived = _DslElementConfig(
-            tag_name=config.tag_name,
-            is_void=False,
-            attrs=dict(config.attrs),
-            events=dict(config.events),
-            has_children=True,
-        )
-        return Element(
-            cast("HtmlTags", config.tag_name),
-            dict(config.attrs),
-            dict(config.events),
-            None,
-            flat,
-            _dsl_config=derived,
-        )
+        return _build_element_from_config(config, flat, has_children=True)
 
     def _render_sync(self) -> bool:
         if type(self) is Element and self._static_children is not None:

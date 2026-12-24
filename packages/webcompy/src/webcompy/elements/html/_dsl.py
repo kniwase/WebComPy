@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast, overload
 
@@ -95,6 +95,85 @@ def _append_flattened(item: Any, out: list[Any], *, allow_slot_entry: bool) -> N
     raise TypeError(f"Unsupported child type: {type(item).__name__}")
 
 
+def _normalize_attr_name(name: str) -> str:
+    if name in ("cls", "class_"):
+        return "class"
+    if name == "for_":
+        return "for"
+    stripped = name[:-1] if name.endswith("_") else name
+    return stripped.replace("_", "-")
+
+
+def _normalize_dsl_kwargs(tag_name: str, is_void: bool, kwargs: dict[str, Any]) -> _DslElementConfig:
+    if "cls" in kwargs and "class_" in kwargs:
+        raise TypeError("Cannot pass both 'cls' and 'class_' in the same element call")
+
+    attrs: dict[str, Any] = {}
+    raw_attrs: Any = None
+    has_raw_attrs = False
+
+    for name, value in kwargs.items():
+        if name == "attrs":
+            raw_attrs = value
+            has_raw_attrs = True
+            continue
+        effective = _normalize_attr_name(name)
+        if effective in attrs:
+            raise TypeError(f"Duplicate effective HTML attribute '{effective}'")
+        attrs[effective] = value
+
+    if has_raw_attrs and raw_attrs is not None:
+        if not isinstance(raw_attrs, Mapping):
+            raise TypeError(f"attrs must be a mapping, got {type(raw_attrs).__name__}")
+        for raw_key, raw_value in raw_attrs.items():
+            if not isinstance(raw_key, str):
+                raise TypeError(f"attrs keys must be str, got {type(raw_key).__name__}")
+            if raw_key in attrs:
+                raise TypeError(f"Duplicate effective HTML attribute '{raw_key}'")
+            attrs[raw_key] = raw_value
+
+    return _DslElementConfig(
+        tag_name=tag_name,
+        is_void=is_void,
+        attrs=attrs,
+    )
+
+
+def _build_element_from_config(
+    config: _DslElementConfig,
+    children: list[Any],
+    *,
+    has_children: bool,
+) -> Element:
+    from webcompy.elements.types._element import Element
+
+    derived = _DslElementConfig(
+        tag_name=config.tag_name,
+        is_void=config.is_void,
+        attrs=dict(config.attrs),
+        events=dict(config.events),
+        raw_cls=config.raw_cls,
+        has_cls=config.has_cls,
+        raw_style=config.raw_style,
+        has_style=config.has_style,
+        raw_bind=config.raw_bind,
+        has_bind=config.has_bind,
+        ref=config.ref,
+        preserve_children=config.preserve_children,
+        key=config.key,
+        has_children=has_children,
+    )
+    return Element(
+        cast("HtmlTags", config.tag_name),
+        dict(config.attrs),
+        dict(config.events),
+        config.ref,
+        children,
+        preserve_children=config.preserve_children,
+        _dsl_config=derived,
+    )
+
+
 def _flatten_children(raw: Any, *, allow_slot_entry: bool = False) -> list[Any]:
     """Recursively flatten subscript child inputs and filter falsy sentinels.
 
@@ -165,17 +244,12 @@ class ElementFactory:
             A new ``Element`` (or ``NewLine`` for bare ``br()``).
 
         """
-        from webcompy.elements.types._element import Element
         from webcompy.elements.types._text import NewLine
 
         if self._tag_name == "br" and not kwargs:
             return NewLine()
-        config = _DslElementConfig(
-            tag_name=self._tag_name,
-            is_void=self._is_void,
-            attrs=dict(kwargs),
-        )
-        return Element(cast("HtmlTags", self._tag_name), dict(kwargs), _dsl_config=config)
+        config = _normalize_dsl_kwargs(self._tag_name, self._is_void, kwargs)
+        return _build_element_from_config(config, [], has_children=False)
 
     def __getitem__(self, children: Any) -> Element:
         """Construct an element with the supplied child sequence.
@@ -190,7 +264,6 @@ class ElementFactory:
             WebComPyException: If this factory represents a void HTML tag.
 
         """
-        from webcompy.elements.types._element import Element
         from webcompy.exception import WebComPyException
 
         if self._is_void:
@@ -199,9 +272,8 @@ class ElementFactory:
         config = _DslElementConfig(
             tag_name=self._tag_name,
             is_void=False,
-            has_children=True,
         )
-        return Element(cast("HtmlTags", self._tag_name), {}, children=flat, _dsl_config=config)
+        return _build_element_from_config(config, flat, has_children=True)
 
 
 class SlotEntry:
