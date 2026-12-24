@@ -121,12 +121,12 @@ Verification specification for `html-dsl`: traces every `REQ-HTMLDSL-*` requirem
 
 - **Traces**: `REQ-HTMLDSL-011`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: reactive-class base subscripted twice, bound `select` subscripted twice, radio and number `input_` rendered twice, `ref=` base subscripted once and twice
-- **Pass-Criteria**: Each clone SHALL own a distinct derived computed, bound signals SHALL keep zero consumer edges after teardown, and a second `ref=` subscript SHALL raise `WebComPyException`.
+- **Boundary-Classes**: reactive-class and bound `select` subscripted twice, radio and number `input_` rendered twice, discarded unmounted intermediates (`cls`, `style`, `bind`), repeated `ref=` subscript
+- **Pass-Criteria**: Clones SHALL own distinct computeds, bound signals SHALL keep zero edges from discarded intermediates or after teardown, and a second `ref=` subscript SHALL raise `WebComPyException`.
 
 #### Scenario: Traced requirement 011 holds
-- **WHEN** bound and reactive-class base elements are derived twice, mounted together, mutated, and torn down
-- **THEN** clone updates SHALL stay independent, zero consumer edges SHALL remain on the bound signals, and the repeated `ref=` subscript SHALL raise `WebComPyException`
+- **WHEN** bound and reactive-class base elements are derived twice or via two-stage `[...]`, mounted, mutated, and torn down
+- **THEN** clone updates SHALL stay independent, discarded unmounted intermediates SHALL leave zero consumer edges, teardown SHALL clear remaining edges, and the repeated `ref=` subscript SHALL raise `WebComPyException`
 
 ### Requirement: Eager slot fresh materialization verification [TEST-HTMLDSL-012]
 

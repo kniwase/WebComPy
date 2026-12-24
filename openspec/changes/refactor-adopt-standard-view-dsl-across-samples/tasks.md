@@ -7,7 +7,7 @@
 
 ## 2. Interactive Live Demos and `docs_app` Application Migration
 
-- [ ] 2.1 Migrate the `helloworld` and `todo` demos under `docs_app/static/_demos/` (plus `standard.html`) to `webcompy.html`, using `slot()` and `with reactive_view:` where applicable (`REQ-DOCSSITE-051`), and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` pass.
+- [ ] 2.1 Migrate the `helloworld` and `todo` demos under `docs_app/static/_demos/` to `webcompy.html`, using `slot()` and `with reactive_view:` where applicable (`REQ-DOCSSITE-051`), and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` pass.
 - [ ] 2.2 Migrate `todo_tutorial/step1` through `todo_tutorial/step6` under `docs_app/static/_demos/` to `webcompy.html` and `with reactive_view:` where applicable, keeping each step's progressive teaching intent (`REQ-DOCSSITE-051`), and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` pass.
 - [ ] 2.3 Migrate the `routing`, `teleport`, `transition`, and `ui_form_controls` demos to `webcompy.html`, `RouterLink[...]`, `slot()`, and `with reactive_view:` where applicable (`REQ-DOCSSITE-051`), and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` pass.
 - [ ] 2.4 Migrate the `fetch_sample`, `fetch_middleware_mock`, `rpc_middleware_mock`, `i18n_playground`, and `storage_sync` demos to `webcompy.html` and `with reactive_view:` where applicable (`REQ-DOCSSITE-051`), and verify `uv run pyright` and `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` pass.

@@ -160,13 +160,18 @@ The public type stubs for `webcompy.html` and lowercase `webcompy.elements.html`
 
 - **Boundary**: `contract`
 
-Factory-built elements SHALL retain their normalized pre-expansion configuration, and every `element[children]` SHALL build the derived element from it, re-running `bind=` expansion and creating fresh framework-owned computeds for rich `cls` and `style`, so no owned computed, binding state, or attribute container is shared. Subscripting a `ref=` element more than once SHALL raise `WebComPyException`.
+Factory-built elements SHALL retain normalized pre-expansion configuration; each `element[children]` SHALL rebuild from it with fresh `bind=` expansion and fresh owned computeds for rich `cls` and `style`, leaving zero signal consumer edges on the discarded intermediate. Subscripting a `ref=` element more than once SHALL raise `WebComPyException`.
 
 #### Scenario: [Contract] Two clones of a bound or reactive-class base element mount and tear down independently
 
 - **WHEN** `pick = Signal("a")`, `opt = input_(type="radio", value="a", bind=pick)`, `pill = span(cls={"active": flag})`, and `group = select(bind=choice)` are each derived twice via `[...]` (or rendered twice for the void radio), mounted together, and then torn down
 - **THEN** each mounted clone SHALL own its own derived computed and update independently on signal changes
 - **AND** after teardown `pick`, `flag`, and `choice` SHALL retain zero consumer edges from either clone
+
+#### Scenario: [Contract] Discarded unmounted intermediate DSL elements leave zero consumer edges
+
+- **WHEN** two-stage expressions `span(cls={"active": flag})["A"]`, `div(style={"color": color})["B"]`, and `select(bind=choice)[option["x"]]` are evaluated, mounted, and later torn down
+- **THEN** `flag`, `color`, and `choice` SHALL hold zero consumer edges from the discarded unmounted intermediate elements while mounted and zero edges after teardown
 
 #### Scenario: [Contract] Subscripting a ref-carrying base element twice is rejected
 
