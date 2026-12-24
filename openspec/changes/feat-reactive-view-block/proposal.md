@@ -30,7 +30,7 @@ Even with the `tag(**attrs)[children]` expression DSL, WebComPy's run-once compo
 
 - `end-user`: Components authored with `with reactive_view:` update DOM text, attributes, conditional branches, and keyed list/dict items reactively across SSR, SSG, single-file HTML builds, Direct Pyodide hydration, and live browser interactions with zero full-component re-execution.
 - `api`: `reactive_view` (context manager, handle factory, and helper decorator) and `ReactiveViewSlot` (`handle.set(...)`) are added to the public API under `webcompy.reactive_view`; grammar, completeness, and missing-source violations raise `WebComPyComponentException` at definition time.
-- `contract`: `@define_component()` performs zero-cost `co_names` short-circuiting when `reactive_view` is absent, caches transformed code objects per function code object with preserved filenames/line numbers, rebuilds functions through closure cells without mutating module globals, runs construction calls once, and keeps probe-created computeds owned by exactly one element so teardown and 0-dependency probes leave no signal-graph edges.
+- `contract`: `@define_component()` performs zero-cost bytecode name short-circuiting (`co_names`/`co_freevars`/`co_varnames`) when `reactive_view` is absent, caches transformed code objects per function code object with preserved filenames/line numbers, rebuilds functions through closure cells without mutating module globals, runs construction calls once, and keeps probe-created computeds owned by exactly one element so teardown and 0-dependency probes leave no signal-graph edges.
 
 ## Known Issues Addressed
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-Once `feat-html-expression-dsl`, `feat-reactive-view-block`, and `docs-html-dsl-and-reactive-view` establish the new view syntax and core guides, roughly 50 remaining markdown documents, 18 live demo apps, 3 deployment blueprints, the `webcompy init` project template, `docs_app` itself, root READMEs, and `.agents/skills/` still contain `html.DIV({}, ...)` calls. Leaving those untouched would dilute the standard and cause developers and coding agents to copy legacy syntax.
+Once `feat-html-expression-dsl`, `feat-reactive-view-block`, and `docs-html-dsl-and-reactive-view` establish the new view syntax and core guides, the remaining documentation markdown pages (out of 89 total under `docs_app/documents/`), 22 live demo apps (16 standalone plus 6 `todo_tutorial` steps), 3 deployment blueprints, the `webcompy init` project template, `docs_app` itself, root READMEs, and `.agents/skills/` still contain `html.DIV({}, ...)` calls. Leaving those untouched would dilute the standard and cause developers and coding agents to copy legacy syntax.
 
 ## Key Decisions
 

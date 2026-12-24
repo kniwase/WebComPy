@@ -83,12 +83,12 @@ Tag calls SHALL normalize keyword attribute names by mapping `cls` and `class_` 
 
 - **Boundary**: `end-user`
 
-`cls` SHALL accept a `str`, a `SignalBase[str]`, a `list`/`tuple` of `str`, `SignalBase[str]`, `None`, or `False`, or a `dict` mapping tokens to `bool` or `SignalBase[bool]`. Items that are `None`, `False` (by identity), or `""` SHALL be omitted and duplicate tokens SHALL be de-duplicated. Static collections SHALL fold into a string (omitting `"class"` when empty); collections holding a `SignalBase` SHALL update the DOM `class` reactively.
+`cls` SHALL accept `str`, `SignalBase[str]`, `list`/`tuple` of `str`/`SignalBase[str]`/`None`/`False`, or `dict` mapping tokens to `bool`/`SignalBase[bool]`. `None`, `False` (by identity), and blank items SHALL be omitted; strings SHALL split on whitespace and de-duplicate in first-seen order. Static inputs fold once (omitting empty `"class"`); reactive ones update DOM `class`.
 
 #### Scenario: [EndUser] Reactive dictionary and list classes update the DOM on signal changes
 
-- **WHEN** `active = Signal(False)` and `div(cls=["card", None, False, "", "card"])` and `div(cls={"btn": True, "is-active": active})` are rendered, and `active.value` is then set to `True`
-- **THEN** the first element SHALL render `class="card"` with no signal subscription and the second element's DOM `class` attribute SHALL update from `"btn"` to `"btn is-active"`
+- **WHEN** `active = Signal(False)` and `div(cls=["card primary", None, False, "", "   ", "card"])` and `div(cls={"btn": True, "is-active": active})` are rendered, and `active.value` is then set to `True`
+- **THEN** the first element SHALL render `class="card primary"` with no signal subscription and the second element's DOM `class` attribute SHALL update from `"btn"` to `"btn is-active"`
 
 ### Requirement: Rich reactive and static inline style dictionary composition [REQ-HTMLDSL-006]
 

@@ -55,8 +55,8 @@ Verification specification for `html-dsl`: traces every `REQ-HTMLDSL-*` requirem
 
 - **Traces**: `REQ-HTMLDSL-005`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: static string, `Signal[str]`, static list with `None`/`False`/`""`, duplicate tokens, list with `Signal[str]`, static dict, dict with `Signal[bool]`
-- **Pass-Criteria**: Static collections SHALL fold without computed wrappers, duplicates SHALL appear once, and signal-backed `cls` SHALL track every mutation in the mounted DOM.
+- **Boundary-Classes**: static string, `Signal[str]`, static list with `None`/`False`/`""`/`"   "`, multi-token duplicates (`["card primary", "card"]`), list with `Signal[str]`, static/reactive dict
+- **Pass-Criteria**: Static collections SHALL fold without computed wrappers, whitespace-split duplicates SHALL appear once in first-seen order, and signal-backed `cls` SHALL track every DOM mutation.
 
 #### Scenario: Traced requirement 005 holds
 - **WHEN** static and signal-backed list and dict `cls` definitions are mounted, hydrated, and their backing signals toggle true, false, and to an empty token set

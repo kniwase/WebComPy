@@ -11,12 +11,17 @@ Permanent internal mechanisms for `reactive-view` that cannot be pinned purely t
 - **Boundary**: `contract`
 - **Scope**: `components/_generator.py` (`define_component`), `reactive_view/_transform.py` (`maybe_transform_component_def`)
 
-`maybe_transform_component_def` SHALL inspect `component_def.__code__.co_names` (and nested code constants) before calling `inspect.getsource` or `ast.parse`; when `"reactive_view"` is absent, `define_component` SHALL wrap the original callable untouched with zero source-file I/O or AST compilation.
+`maybe_transform_component_def` SHALL check `co_names`, `co_freevars`, and `co_varnames` across `component_def.__code__` and nested code constants before `inspect.getsource` or `ast.parse`; if `"reactive_view"` is absent, `define_component` SHALL keep the callable untouched with zero source I/O or parsing.
 
 #### Scenario: [Contract] Component without reactive_view performs zero inspect.getsource calls
 
 - **WHEN** `@define_component()` decorates a setup function that does not reference `reactive_view`
 - **THEN** neither `inspect.getsource` nor `ast.parse` SHALL be invoked and the original function object SHALL be preserved on `ComponentGenerator._component_def`
+
+#### Scenario: [Contract] Closure-captured reactive_view in co_freevars is still transformed
+
+- **WHEN** a factory function imports `reactive_view` locally and defines a `@define_component()` referencing `with reactive_view:` so `"reactive_view"` appears in `co_freevars` rather than `co_names`
+- **THEN** `maybe_transform_component_def` SHALL NOT skip the component and SHALL transform its `with reactive_view:` block
 
 ### Requirement: Transformed code objects shall preserve source locations and cache by code identity [INV-RVIEW-002]
 
