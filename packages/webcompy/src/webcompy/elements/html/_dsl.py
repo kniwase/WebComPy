@@ -496,6 +496,36 @@ class ElementFactory:
         return _build_element_from_config(config, flat, has_children=True)
 
 
+def _to_element_abstract(item: Any) -> Any:
+    from webcompy.elements.types._text import TextElement
+
+    if isinstance(item, (str, SignalBase)):
+        return TextElement(item)
+    return item
+
+
+def _build_eager_slot_generator(slot_name: str, items: list[Any]) -> NodeGenerator:
+    from webcompy.components._libs import WebComPyComponentException
+    from webcompy.elements.types._fragment import FragmentElement
+
+    request_count = 0
+
+    def _gen() -> ElementChildren:
+        nonlocal request_count
+        request_count += 1
+        if request_count == 1:
+            if not items:
+                return None
+            if len(items) == 1:
+                return items[0]
+            return FragmentElement([_to_element_abstract(item) for item in items])
+        raise WebComPyComponentException(
+            f"Eager slot '{slot_name}' re-derivation is not yet implemented; use slot({slot_name!r}, lambda: ...)"
+        )
+
+    return _gen
+
+
 class SlotEntry:
     """Declarative slot projection entry accepted only inside component subscripts.
 
@@ -509,7 +539,7 @@ class SlotEntry:
     def __init__(self, name: str, generator: NodeGenerator | None = None) -> None:
         self._name = name
         self._generator = generator
-        self._items: list[ElementChildren] | None = None
+        self._items: list[Any] | None = None
 
     @property
     def name(self) -> str:
@@ -541,10 +571,19 @@ class SlotEntry:
             A new eager ``SlotEntry`` carrying the flattened children.
 
         Raises:
-            NotImplementedError: Raised by the initial stub before implementation.
+            WebComPyComponentException: If this entry is lazy or already
+                populated with children.
 
         """
-        raise NotImplementedError("SlotEntry.__getitem__ is not implemented yet")
+        from webcompy.components._libs import WebComPyComponentException
+
+        if self._generator is not None:
+            raise WebComPyComponentException(f"Lazy slot({self._name!r}, generator) cannot be subscripted")
+        if self._items is not None:
+            raise WebComPyComponentException(f"slot({self._name!r}) already has children")
+        entry = SlotEntry(self._name, None)
+        entry._items = _flatten_children(children)
+        return entry
 
 
 @overload
@@ -576,10 +615,25 @@ def slot(name_or_generator: str | NodeGenerator, generator: NodeGenerator | None
         A ``SlotEntry`` to pass inside a component ``[...]`` subscript.
 
     Raises:
-        NotImplementedError: Raised by the initial stub before implementation.
+        WebComPyComponentException: If arguments do not match a valid slot
+            declaration form.
 
     """
-    raise NotImplementedError("slot() is not implemented yet")
+    from webcompy.components._libs import WebComPyComponentException
+
+    if isinstance(name_or_generator, str):
+        if not name_or_generator:
+            raise WebComPyComponentException("Slot name must be a non-empty string")
+        if generator is not None:
+            if not callable(generator):
+                raise WebComPyComponentException("Slot generator must be callable")
+            return SlotEntry(name_or_generator, generator)
+        return SlotEntry(name_or_generator, None)
+    if generator is not None:
+        raise WebComPyComponentException("When passing two arguments to slot(), the first must be a slot name string")
+    if not callable(name_or_generator):
+        raise WebComPyComponentException("slot() requires a slot name string or a callable generator")
+    return SlotEntry("default", name_or_generator)
 
 
 __all__ = [

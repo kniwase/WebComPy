@@ -81,7 +81,9 @@ def test_subscript_slot_projection_default_named_and_lazy() -> None:
         ]
 
     with TestRenderer.render(HostComp) as result:
-        rendered = result.to_html()
+        import re
+
+        rendered = re.sub(r'\s*webcompy-(?:component|cid-[a-f0-9]+)(?:="[^"]*")?', "", result.to_html())
         assert "<strong>Top</strong>" in rendered
         assert "<p>Body</p>" in rendered
         assert "<span>End</span>" in rendered

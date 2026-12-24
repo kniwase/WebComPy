@@ -277,15 +277,84 @@ class Component(ElementBase):
             A new not-yet-set-up ``Component`` carrying the projected slots.
 
         Raises:
-            WebComPyComponentException: If setup has already run on this
-                component instance.
-            NotImplementedError: Raised by the initial stub before
-                implementation.
+            WebComPyComponentException: If setup has already run, if explicit
+                ``slots=`` or subscript slots were already supplied, if a
+                ``slot("name")`` entry has no children, or if duplicate slot
+                names are declared.
 
         """
+        from webcompy.elements.html._dsl import (
+            SlotEntry,
+            _build_eager_slot_generator,
+            _flatten_children,
+        )
+
         if self._setup_done:
             raise WebComPyComponentException("Cannot subscript a component after its setup has already run")
-        raise NotImplementedError("Component.__getitem__ is not implemented yet")
+        if self._has_explicit_slots:
+            raise WebComPyComponentException("Cannot combine subscript slots '[...]' with explicit slots=")
+        pending = self._pending_setup
+        if pending is None:
+            raise WebComPyComponentException("Cannot subscript a component without pending setup")
+        component_def, props, existing_slots = pending
+
+        flat = _flatten_children(children, allow_slot_entry=True)
+        named_eager: dict[str, list[Any]] = {}
+        named_lazy: dict[str, Callable[[], ElementChildren]] = {}
+        default_items: list[Any] = []
+
+        for item in flat:
+            if isinstance(item, SlotEntry):
+                target = item.name
+                if target in named_eager or target in named_lazy or (target == "default" and default_items):
+                    raise WebComPyComponentException(f"Duplicate slot '{target}' on component subscript")
+                if item.is_lazy:
+                    assert item._generator is not None
+                    named_lazy[target] = item._generator
+                else:
+                    if item._items is None:
+                        raise WebComPyComponentException(
+                            f"Named slot({target!r}) must be subscripted with children or given a generator callable"
+                        )
+                    named_eager[target] = list(item._items)
+            else:
+                if "default" in named_eager or "default" in named_lazy:
+                    raise WebComPyComponentException(
+                        "Cannot mix regular default children with explicit slot('default') or slot(generator)"
+                    )
+                default_items.append(item)
+
+        merged_slots: dict[str, Callable[[], ElementChildren]] = dict(existing_slots)
+        for name, gen in named_lazy.items():
+            merged_slots[name] = gen
+        for name, items in named_eager.items():
+            merged_slots[name] = _build_eager_slot_generator(name, items)
+        if default_items:
+            merged_slots["default"] = _build_eager_slot_generator("default", default_items)
+
+        dsl_spec = {
+            "component_def": component_def,
+            "props": props,
+            "generator": self._generator,
+            "key": self._reconciliation_key,
+            "named_eager": named_eager,
+            "named_lazy": named_lazy,
+            "default_items": default_items,
+            "captured_di_scope": self._captured_di_scope,
+            "captured_app_context": self._captured_app_context,
+        }
+        return Component(
+            component_def,
+            props,
+            merged_slots,
+            generator=self._generator,
+            _defer_setup=True,
+            _key=self._reconciliation_key,
+            _has_explicit_slots=True,
+            _dsl_spec=dsl_spec,
+            _captured_di_scope=self._captured_di_scope,
+            _captured_app_context=self._captured_app_context,
+        )
 
     @contextmanager
     def _di_setup_scope(self) -> Iterator[None]:
