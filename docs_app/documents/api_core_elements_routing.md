@@ -900,6 +900,51 @@ The child generator must yield at most one element with a single DOM node. When 
 
 - `WebComPyException`: When the `name` prop is missing or the `duration` prop is not a non-negative finite number.
 
+## Reactive View
+
+### reactive_view
+
+```python
+reactive_view: _ReactiveView = _ReactiveView()
+```
+
+Key: `webcompy.reactive_view._slot:reactive_view` · Exports: `from webcompy.reactive_view import reactive_view`
+
+Stateless singleton for `with reactive_view:`, `with reactive_view() as h:`, and `@reactive_view`.
+
+### ReactiveViewSlot
+
+```python
+class ReactiveViewSlot(FragmentElement):
+    def __init__(self, children: list[ElementAbstract] | None = None) -> None
+```
+
+Key: `webcompy.reactive_view._slot:ReactiveViewSlot` · Exports: `from webcompy.reactive_view import ReactiveViewSlot`
+
+Embeddable slot node returned by `with reactive_view() as handle:`.
+
+**Args:**
+
+- `children`: Optional child elements placed inline inside the parent DOM node.
+
+#### Members
+
+**`set`** (method)
+
+```python
+def set(self, value: Any) -> None
+```
+
+Assign the rendered value for this slot inside a transformed block.
+
+**Args:**
+
+- `value`: Single child value, sequence of children, signal, or `None`.
+
+**Raises:**
+
+- `WebComPyComponentException`: Always raised when executed untransformed.
+
 ## Router & Navigation
 
 ### create_typed_route
