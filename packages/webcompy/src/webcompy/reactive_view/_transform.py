@@ -56,6 +56,9 @@ def _get_runtime_helpers() -> dict[str, Any]:
         "_wc_call_assign": _runtime._wc_call_assign,
         "_wc_sub": _runtime._wc_sub,
         "_wc_sub_assign": _runtime._wc_sub_assign,
+        "_wc_norm": _runtime._wc_norm,
+        "_wc_slot": _runtime._wc_slot,
+        "_wc_switch": _runtime._wc_switch,
     }
 
 
@@ -603,7 +606,18 @@ def _transform_view_expr(expr: ast.expr) -> ast.expr:
         return _loc(ast.List(elts=[_transform_view_expr(e) for e in expr.elts], ctx=ast.Load()), expr)
     if isinstance(expr, ast.Tuple):
         return _loc(ast.Tuple(elts=[_transform_view_expr(e) for e in expr.elts], ctx=ast.Load()), expr)
-    if isinstance(expr, (ast.IfExp, ast.ListComp)):
+    if isinstance(expr, ast.IfExp):
+        pair = _loc(
+            ast.Tuple(
+                elts=[_make_lambda(expr.test, expr.test), _make_lambda(_transform_view_expr(expr.body), expr.body)],
+                ctx=ast.Load(),
+            ),
+            expr,
+        )
+        cases = _loc(ast.List(elts=[pair], ctx=ast.Load()), expr)
+        default_fn = _make_lambda(_transform_view_expr(expr.orelse), expr.orelse)
+        return _make_call("_wc_switch", [cases, default_fn], expr)
+    if isinstance(expr, ast.ListComp):
         return expr
     return _wrap_probe_expr(expr)
 
@@ -620,25 +634,134 @@ def _transform_assign_rhs(expr: ast.expr) -> ast.expr:
     return expr
 
 
-def _transform_stmt_list(stmts: list[ast.stmt]) -> list[ast.stmt]:
-    out: list[ast.stmt] = []
-    for stmt in stmts:
-        if isinstance(stmt, ast.Return):
-            if stmt.value is not None:
-                out.append(_loc(ast.Return(value=_transform_view_expr(stmt.value)), stmt))
-            else:
-                out.append(stmt)
-        elif isinstance(stmt, ast.Assign):
-            out.append(_loc(ast.Assign(targets=list(stmt.targets), value=_transform_assign_rhs(stmt.value)), stmt))
-        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-            out.append(_loc(ast.Assign(targets=[stmt.target], value=_transform_assign_rhs(stmt.value)), stmt))
-        elif isinstance(stmt, ast.If):
-            new_body = _transform_stmt_list(stmt.body)
-            new_else = _transform_stmt_list(stmt.orelse)
-            out.append(_loc(ast.If(test=stmt.test, body=new_body, orelse=new_else), stmt))
-        else:
-            out.append(stmt)
-    return out
+class _BlockTransformer:
+    def __init__(self) -> None:
+        self._counter = 0
+
+    def _fresh_name(self, prefix: str) -> str:
+        name = f"{prefix}_{self._counter}"
+        self._counter += 1
+        return name
+
+    def _make_helper_def(self, name: str, body: list[ast.stmt], src: ast.AST) -> ast.FunctionDef:
+        lineno = getattr(src, "lineno", 1)
+        end_lineno = max(lineno, getattr(src, "end_lineno", None) or lineno)
+        if not body:
+            body = [_loc(ast.Return(value=_loc(ast.Constant(value=None), src)), src)]
+        fn_def = ast.FunctionDef(
+            name=name,
+            args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
+            body=body,
+            decorator_list=[],
+            returns=None,
+            type_comment=None,
+            type_params=[],
+            lineno=lineno,
+            col_offset=getattr(src, "col_offset", 0),
+            end_lineno=end_lineno,
+            end_col_offset=getattr(src, "end_col_offset", 0) or 0,
+        )
+        return fn_def
+
+    def desugar_stmts(
+        self,
+        stmts: list[ast.stmt],
+        continuation: list[ast.stmt],
+        *,
+        mode: str,
+        handle: str | None,
+    ) -> list[ast.stmt]:
+        out: list[ast.stmt] = []
+        for idx, stmt in enumerate(stmts):
+            if isinstance(stmt, ast.Pass):
+                continue
+            if isinstance(stmt, ast.Assign):
+                out.append(_loc(ast.Assign(targets=list(stmt.targets), value=_transform_assign_rhs(stmt.value)), stmt))
+                continue
+            if isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+                out.append(_loc(ast.Assign(targets=[stmt.target], value=_transform_assign_rhs(stmt.value)), stmt))
+                continue
+            if mode == "return" and isinstance(stmt, ast.Return):
+                if stmt.value is None:
+                    out.append(_loc(ast.Return(value=_loc(ast.Constant(value=None), stmt)), stmt))
+                else:
+                    norm_call = _make_call("_wc_norm", [_transform_view_expr(stmt.value)], stmt)
+                    out.append(_loc(ast.Return(value=norm_call), stmt))
+                return out
+            if mode == "handle" and handle is not None and _is_handle_set_stmt(stmt, handle):
+                assert isinstance(stmt, ast.Expr)
+                assert isinstance(stmt.value, ast.Call)
+                norm_call = _make_call("_wc_norm", [_transform_view_expr(stmt.value.args[0])], stmt)
+                out.append(_loc(ast.Return(value=norm_call), stmt))
+                return out
+            if isinstance(stmt, ast.If):
+                remaining = stmts[idx + 1 :] + continuation
+                branches: list[tuple[ast.expr, list[ast.stmt], ast.AST]] = []
+                cur: ast.If = stmt
+                else_body: list[ast.stmt] = []
+                while True:
+                    branches.append((cur.test, cur.body, cur))
+                    if len(cur.orelse) == 1 and isinstance(cur.orelse[0], ast.If):
+                        cur = cur.orelse[0]
+                    else:
+                        else_body = cur.orelse
+                        break
+
+                case_elts: list[ast.expr] = []
+                for cond, br_body, br_src in branches:
+                    br_name = self._fresh_name("_wc_br")
+                    br_stmts = self.desugar_stmts(
+                        copy.deepcopy(br_body),
+                        copy.deepcopy(remaining),
+                        mode=mode,
+                        handle=handle,
+                    )
+                    out.append(self._make_helper_def(br_name, br_stmts, br_src))
+                    case_elts.append(
+                        _loc(
+                            ast.Tuple(
+                                elts=[_make_lambda(cond, cond), _loc(ast.Name(id=br_name, ctx=ast.Load()), br_src)],
+                                ctx=ast.Load(),
+                            ),
+                            br_src,
+                        )
+                    )
+
+                default_name = self._fresh_name("_wc_br")
+                default_stmts = self.desugar_stmts(
+                    copy.deepcopy(else_body),
+                    copy.deepcopy(remaining),
+                    mode=mode,
+                    handle=handle,
+                )
+                out.append(self._make_helper_def(default_name, default_stmts, stmt))
+                cases_list = _loc(ast.List(elts=case_elts, ctx=ast.Load()), stmt)
+                switch_call = _make_call(
+                    "_wc_switch",
+                    [cases_list, _loc(ast.Name(id=default_name, ctx=ast.Load()), stmt)],
+                    stmt,
+                )
+                out.append(_loc(ast.Return(value=switch_call), stmt))
+                return out
+
+        if continuation:
+            out.extend(self.desugar_stmts(continuation, [], mode=mode, handle=handle))
+        return out
+
+    def build_handle_stmts(self, body: list[ast.stmt], handle: str, src: ast.AST) -> list[ast.stmt]:
+        fn_name = self._fresh_name("_wc_slot_fn")
+        fn_body = self.desugar_stmts(body, [], mode="handle", handle=handle)
+        fn_def = self._make_helper_def(fn_name, fn_body, src)
+        call_slot_fn = _make_call(fn_name, [], src)
+        slot_call = _make_call("_wc_slot", [call_slot_fn], src)
+        assign_handle = _loc(
+            ast.Assign(
+                targets=[_loc(ast.Name(id=handle, ctx=ast.Store()), src)],
+                value=slot_call,
+            ),
+            src,
+        )
+        return [fn_def, assign_handle]
 
 
 def _validate_and_unwrap_placeholder(
@@ -650,6 +773,7 @@ def _validate_and_unwrap_placeholder(
     found_block = False
     new_body: list[ast.stmt] = []
     last_idx = len(fn_node.body) - 1
+    transformer = _BlockTransformer()
 
     for idx, stmt in enumerate(fn_node.body):
         if _with_references_reactive_view(stmt):
@@ -684,7 +808,7 @@ def _validate_and_unwrap_placeholder(
                         filename,
                         stmt.lineno,
                     )
-                new_body.extend(_transform_stmt_list(stmt.body))
+                new_body.extend(transformer.desugar_stmts(stmt.body, [], mode="return", handle=None))
             elif _is_reactive_view_call(item.context_expr):
                 if item.optional_vars is None:
                     raise _view_error(
@@ -706,7 +830,7 @@ def _validate_and_unwrap_placeholder(
                         filename,
                         stmt.lineno,
                     )
-                new_body.extend(_transform_stmt_list(stmt.body))
+                new_body.extend(transformer.build_handle_stmts(stmt.body, handle, stmt))
             else:
                 raise _view_error(
                     "Invalid 'reactive_view' context expression; use 'with reactive_view:' or 'with reactive_view() as handle:'.",
@@ -730,7 +854,7 @@ def _validate_and_unwrap_placeholder(
                 filename,
                 fn_node.lineno,
             )
-        fn_node.body = _transform_stmt_list(fn_node.body)
+        fn_node.body = transformer.desugar_stmts(fn_node.body, [], mode="return", handle=None)
         return True
 
     fn_node.body = new_body

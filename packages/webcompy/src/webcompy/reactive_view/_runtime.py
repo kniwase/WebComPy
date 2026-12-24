@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from webcompy.components._component import Component
 from webcompy.components._generator import ComponentGenerator
-from webcompy.elements.html._dsl import ElementFactory, SlotEntry, slot
+from webcompy.elements.html._dsl import ElementFactory, SlotEntry, _flatten_children, slot
+from webcompy.elements.typealias._html_tag_names import HtmlTags
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._element import Element
+from webcompy.elements.types._fragment import FragmentElement
+from webcompy.elements.types._switch import SwitchElement
+from webcompy.elements.types._text import NewLine, TextElement
+from webcompy.reactive_view._slot import ReactiveViewSlot
 from webcompy.signal._base import SignalBase
 from webcompy.signal._computed import _OwnedComputed
 from webcompy.signal._graph import (
@@ -190,3 +195,100 @@ def _wc_sub_assign(
     if _is_dsl_subscript_target(target):
         return target[children_thunk()]
     return target[raw_slice_thunk()]
+
+
+def _to_fragment_children(items: list[Any] | tuple[Any, ...]) -> list[ElementAbstract]:
+    children: list[ElementAbstract] = []
+    for item in _flatten_children(tuple(items), allow_slot_entry=False):
+        if isinstance(item, ElementAbstract):
+            children.append(item)
+        else:
+            children.append(TextElement(item))
+    return children
+
+
+def _wc_norm(value: Any) -> Any:
+    if value is None or value is False:
+        return None
+    if value is True:
+        raise TypeError("Boolean True is not a valid child node")
+    if isinstance(value, (ElementAbstract, SignalBase, str)):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, ElementFactory):
+        if value.is_void:
+            return NewLine() if value.tag_name == "br" else Element(cast("HtmlTags", value.tag_name))
+        raise TypeError(f"Non-void element factory <{value.tag_name}> must be called or subscripted before use")
+    if isinstance(value, (list, tuple)):
+        return FragmentElement(_to_fragment_children(value))
+    raise TypeError(f"Unsupported view result type: {type(value).__name__}")
+
+
+def _make_norm_gen(gen_fn: Callable[[], Any]) -> Callable[[], Any]:
+    def _gen() -> Any:
+        return _wc_norm(gen_fn())
+
+    return _gen
+
+
+def _wc_slot(value: Any) -> ReactiveViewSlot:
+    norm = _wc_norm(value)
+    if norm is None:
+        return ReactiveViewSlot([])
+    if isinstance(norm, ElementAbstract):
+        return ReactiveViewSlot([norm])
+    return ReactiveViewSlot([TextElement(norm)])
+
+
+def _wc_switch(
+    cases: list[tuple[Callable[[], Any], Callable[[], Any]]],
+    default_fn: Callable[[], Any] | None,
+) -> Any:
+    norm_cases = [(cond_fn, _make_norm_gen(gen_fn)) for cond_fn, gen_fn in cases]
+    norm_default: Callable[[], Any] = _make_norm_gen(default_fn) if default_fn is not None else (lambda: None)
+
+    for idx, (cond_fn, norm_gen) in enumerate(norm_cases):
+        remaining = norm_cases[idx:]
+
+        def _eval_remaining(
+            rem: list[tuple[Callable[[], Any], Callable[[], Any]]] = remaining,
+        ) -> list[tuple[bool, Callable[[], Any]]]:
+            out: list[tuple[bool, Callable[[], Any]]] = []
+            for c_fn, g_fn in rem:
+                matched = bool(c_fn())
+                out.append((matched, g_fn))
+                if matched:
+                    break
+            return out
+
+        probe = _SeededOwnedComputed(_eval_remaining)
+        prev_consumer = consumer_before_computation(probe)
+        v0 = False
+        is_reactive = False
+        initial: list[tuple[bool, Callable[[], Any]]] = []
+        try:
+            v0 = bool(cond_fn())
+            if probe.producers is not None:
+                is_reactive = True
+                initial.append((v0, norm_gen))
+                if not v0:
+                    for c_fn, g_fn in remaining[1:]:
+                        matched = bool(c_fn())
+                        initial.append((matched, g_fn))
+                        if matched:
+                            break
+        finally:
+            consumer_after_computation(probe, prev_consumer)
+
+        if not is_reactive:
+            consumer_destroy(probe)
+            if v0:
+                return norm_gen()
+            continue
+
+        probe._value = initial
+        probe._mark_producer_versions()
+        return SwitchElement(probe, norm_default)
+
+    return norm_default()

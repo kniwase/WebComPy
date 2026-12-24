@@ -171,11 +171,11 @@ def test_handle_mode_shapes_siblings_local_vars_and_double_embedding() -> None:
     with TestRenderer.render(SiblingHandles) as result:
         wrap = result.find_by_attribute("id", "wrap")
         assert wrap is not None
-        assert [c.tagName.lower() for c in wrap.childNodes] == ["h1", "p"]
+        assert [c.nodeName.lower() for c in wrap.childNodes] == ["h1", "p"]
         assert wrap.childNodes[1].textContent == "B1"
 
         show_a.value = True
-        assert [c.tagName.lower() for c in wrap.childNodes] == ["h1", "p", "p"]
+        assert [c.nodeName.lower() for c in wrap.childNodes] == ["h1", "p", "p"]
         assert [c.textContent for c in wrap.childNodes] == ["H", "A", "B1"]
 
         flag_b.value = True
