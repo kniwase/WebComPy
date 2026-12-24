@@ -314,6 +314,28 @@ def _raise_disallowed_stmt(stmt: ast.stmt, filename: str) -> None:
     raise _view_error(f"Statement '{type(stmt).__name__}' is not allowed inside reactive_view.", filename, stmt.lineno)
 
 
+def _validate_assign_target(target: ast.expr, filename: str, lineno: int) -> str:
+    if isinstance(target, ast.Attribute):
+        raise _view_error(
+            "Attribute assignment is not allowed inside reactive_view.",
+            filename,
+            lineno,
+        )
+    if isinstance(target, ast.Subscript):
+        raise _view_error(
+            "Subscript assignment is not allowed inside reactive_view.",
+            filename,
+            lineno,
+        )
+    if not isinstance(target, ast.Name):
+        raise _view_error(
+            "Only single-name assignment is allowed inside reactive_view.",
+            filename,
+            lineno,
+        )
+    return target.id
+
+
 def _validate_single_name_assign(
     stmt: ast.Assign | ast.AnnAssign,
     filename: str,
@@ -327,53 +349,16 @@ def _validate_single_name_assign(
                 filename,
                 stmt.lineno,
             )
-        target = stmt.targets[0]
-        if isinstance(target, ast.Attribute):
-            raise _view_error(
-                "Attribute assignment is not allowed inside reactive_view.",
-                filename,
-                stmt.lineno,
-            )
-        if isinstance(target, ast.Subscript):
-            raise _view_error(
-                "Subscript assignment is not allowed inside reactive_view.",
-                filename,
-                stmt.lineno,
-            )
-        if not isinstance(target, ast.Name):
-            raise _view_error(
-                "Only single-name assignment is allowed inside reactive_view.",
-                filename,
-                stmt.lineno,
-            )
-        target_name = target.id
+        target_name = _validate_assign_target(stmt.targets[0], filename, stmt.lineno)
         _validate_expr(stmt.value, filename)
     else:
+        target_name = _validate_assign_target(stmt.target, filename, stmt.lineno)
         if not stmt.simple or stmt.value is None:
             raise _view_error(
                 "Only single-name assignment with a value is allowed inside reactive_view.",
                 filename,
                 stmt.lineno,
             )
-        if isinstance(stmt.target, ast.Attribute):
-            raise _view_error(
-                "Attribute assignment is not allowed inside reactive_view.",
-                filename,
-                stmt.lineno,
-            )
-        if isinstance(stmt.target, ast.Subscript):
-            raise _view_error(
-                "Subscript assignment is not allowed inside reactive_view.",
-                filename,
-                stmt.lineno,
-            )
-        if not isinstance(stmt.target, ast.Name):
-            raise _view_error(
-                "Only single-name assignment is allowed inside reactive_view.",
-                filename,
-                stmt.lineno,
-            )
-        target_name = stmt.target.id
         _validate_expr(stmt.value, filename)
 
     if forbidden_handle is not None and target_name == forbidden_handle:

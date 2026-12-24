@@ -53,6 +53,9 @@ _DISALLOWED_RETURN_STMTS = [
     ("multi_target", "a = b = 1\n        return div[str(a)]", "assignment", "8"),
     ("tuple_unpack", "a, b = 1, 2\n        return div[str(a)]", "assignment", "8"),
     ("bare_expr", "do_side_effect()\n        return div['x']", "expression", "8"),
+    ("ann_attr_assign", "state.value: int = 1\n        return div['x']", "attribute", "8"),
+    ("ann_subscript_assign", "data[0]: int = 1\n        return div['x']", "subscript", "8"),
+    ("ann_no_value", "label: str\n        return div['x']", "assignment", "8"),
 ]
 
 

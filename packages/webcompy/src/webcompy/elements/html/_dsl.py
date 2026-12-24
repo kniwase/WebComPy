@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._refference import DomNodeRef
     from webcompy.elements.types._text import NewLine
+    from webcompy.signal._computed import _OwnedComputed
 
 NodeGenerator = Callable[[], ElementChildren]
 
@@ -110,6 +111,19 @@ def _append_tokens(value: str, seen: dict[str, None]) -> None:
         seen[token] = None
 
 
+def _resolve_owned_computed(value: Any, inner_owned: list[_OwnedComputed[Any]]) -> Any:
+    from webcompy.signal._computed import _OwnedComputed
+
+    if isinstance(value, _OwnedComputed):
+        owned: Any = value
+        clone_fn = getattr(owned, "_clone", None)
+        if owned._claimed and callable(clone_fn):
+            owned = clone_fn()
+        inner_owned.append(owned)
+        return owned
+    return value
+
+
 def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
     from webcompy.signal._computed import _OwnedComputed
 
@@ -138,18 +152,7 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
 
         def _make_list_computed() -> Any:
             inner_owned: list[_OwnedComputed[Any]] = []
-            resolved_items: list[Any] = []
-            for item in items:
-                if isinstance(item, _OwnedComputed):
-                    owned: Any = item
-                    clone_fn = getattr(owned, "_clone", None)
-                    if owned._claimed and callable(clone_fn):
-                        owned = clone_fn()
-                    inner_owned.append(owned)
-                    resolved_items.append(owned)
-                else:
-                    resolved_items.append(item)
-            frozen_items = tuple(resolved_items)
+            frozen_items = tuple(_resolve_owned_computed(item, inner_owned) for item in items)
 
             def _eval() -> str | bool:
                 tokens: dict[str, None] = {}
@@ -189,18 +192,7 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
 
         def _make_dict_computed() -> Any:
             inner_owned: list[_OwnedComputed[Any]] = []
-            resolved_entries: list[tuple[str, Any]] = []
-            for key, pred in entries:
-                if isinstance(pred, _OwnedComputed):
-                    owned_pred: Any = pred
-                    clone_fn = getattr(owned_pred, "_clone", None)
-                    if owned_pred._claimed and callable(clone_fn):
-                        owned_pred = clone_fn()
-                    inner_owned.append(owned_pred)
-                    resolved_entries.append((key, owned_pred))
-                else:
-                    resolved_entries.append((key, pred))
-            frozen_entries = tuple(resolved_entries)
+            frozen_entries = tuple((key, _resolve_owned_computed(pred, inner_owned)) for key, pred in entries)
 
             def _eval() -> str | bool:
                 tokens: dict[str, None] = {}
@@ -259,18 +251,7 @@ def _compile_style_value(raw_style: Any) -> tuple[Any, Callable[[], Any] | None]
 
         def _make_style_computed() -> Any:
             inner_owned: list[_OwnedComputed[Any]] = []
-            resolved_entries: list[tuple[str, Any]] = []
-            for prop, raw_val in frozen:
-                if isinstance(raw_val, _OwnedComputed):
-                    owned_val: Any = raw_val
-                    clone_fn = getattr(owned_val, "_clone", None)
-                    if owned_val._claimed and callable(clone_fn):
-                        owned_val = clone_fn()
-                    inner_owned.append(owned_val)
-                    resolved_entries.append((prop, owned_val))
-                else:
-                    resolved_entries.append((prop, raw_val))
-            resolved_frozen = tuple(resolved_entries)
+            resolved_frozen = tuple((prop, _resolve_owned_computed(raw_val, inner_owned)) for prop, raw_val in frozen)
 
             def _eval() -> str | bool:
                 parts: list[str] = []
