@@ -62,7 +62,10 @@ def _make_recorder(name: str, captured: dict[str, Any]) -> ComponentGenerator[An
 
 def _bind(source: str, ctx: dict[str, Any] | None = None) -> Any:
     roots = parse_template(source)
-    return bind_element(roots[0], ctx or {})
+    el = bind_element(roots[0], ctx or {})
+    if isinstance(el, Component):
+        el._ensure_setup()
+    return el
 
 
 class TestComponentTagResolution:

@@ -18,6 +18,23 @@ class NewLine(ElementAbstract):
     def __init__(self) -> None:
         super().__init__()
 
+    def __getitem__(self, children: Any) -> Any:
+        """Reject child subscripting on the void ``<br>`` element.
+
+        Args:
+            children: Rejected child argument.
+
+        Returns:
+            Never returns.
+
+        Raises:
+            WebComPyException: Always raised because ``<br>`` is a void element.
+
+        """
+        from webcompy.exception import WebComPyException
+
+        raise WebComPyException("Void element '<br>' cannot have children")
+
     def _adopt_node(self, node: DOMNode) -> None:
         self._node_cache = node
         self._mounted = True

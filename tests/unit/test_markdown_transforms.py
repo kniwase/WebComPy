@@ -237,6 +237,8 @@ class TestReplaceCodeBlocks:
         with _markdown_component_di_scope():
             result = render_markdown("Intro.\n\n```python\nprint('hi')\n```")
             replace_code_blocks(result)
+            for n in _find_all(result, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
         components = _find_all(
             result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
         )
@@ -247,6 +249,8 @@ class TestReplaceCodeBlocks:
         with _markdown_component_di_scope():
             result = render_markdown("Intro.\n\n```python\nx = 1\n```")
             replace_code_blocks(result)
+            for n in _find_all(result, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
         components = _find_all(
             result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
         )
@@ -260,6 +264,8 @@ class TestReplaceCodeBlocks:
                 {"name": "X", "other": "Y"},
             )
             replace_code_blocks(result)
+            for n in _find_all(result, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
         components = _find_all(
             result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
         )
@@ -285,6 +291,8 @@ class TestReplaceCodeBlocks:
         with _markdown_component_di_scope():
             plain = render_markdown("Intro.\n\n```python\nx = 1\n```")
             replace_code_blocks(plain)
+            for n in _find_all(plain, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
             plain_comp = _find_all(
                 plain, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
             )[0]
@@ -292,6 +300,8 @@ class TestReplaceCodeBlocks:
 
             copyable = render_markdown("Intro.\n\n```python\nx = 1\n```")
             replace_code_blocks(copyable, copyable=True)
+            for n in _find_all(copyable, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
             copyable_comp = _find_all(
                 copyable, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
             )[0]
@@ -376,6 +386,8 @@ class TestRenderMarkdownOptions:
     def test_code_blocks_option(self) -> None:
         with _markdown_component_di_scope():
             result = render_markdown("Intro.\n\n```python\nx = 1\n```", code_blocks=True)
+            for n in _find_all(result, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
         components = _find_all(
             result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
         )
@@ -414,6 +426,8 @@ class TestRenderMarkdownOptions:
                 code_blocks=True,
                 classes={"pre": "doc-pre"},
             )
+            for n in _find_all(result, lambda x: isinstance(x, Component)):
+                n._ensure_setup()
         assert _heading_elements(result)[0]._attrs.get("id") == "title"
         assert any(
             isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
@@ -638,6 +652,7 @@ class TestMarkdownTransformsStaticSubtreePreservation:
                 wrap_tables=True,
                 collect_toc=True,
             )
+            roots[3]._ensure_setup()
         assert [(h.level, h.text, h.id) for h in toc] == [(1, "Title", "title")]
         paragraph = roots[1]
         assert isinstance(paragraph, Element)

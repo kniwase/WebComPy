@@ -15,6 +15,7 @@ from typing import (
     TypeVar,
     cast,
     get_args,
+    overload,
 )
 
 from webcompy.components._component import Component
@@ -264,6 +265,9 @@ def _render_scoped_style_css(
     return f"@layer webcompy-scope {{ {body} }}"
 
 
+_UNSET: Any = object()
+
+
 class ComponentGenerator(Generic[PropsType]):
     """Component instance factory created by ``define_component``.
 
@@ -424,18 +428,107 @@ class ComponentGenerator(Generic[PropsType]):
         el.textContent = css
         head_el.appendChild(el)
 
+    @overload
+    def __call__(
+        self,
+        /,
+        *,
+        slots: dict[str, NodeGenerator] | None = None,
+        key: str | int | None = None,
+    ) -> Component: ...
+
+    @overload
     def __call__(
         self,
         props: PropsType,
+        /,
         *,
         slots: dict[str, NodeGenerator] | None = None,
-    ):
+        key: str | int | None = None,
+    ) -> Component: ...
+
+    @overload
+    def __call__(
+        self,
+        /,
+        *,
+        slots: dict[str, NodeGenerator] | None = None,
+        key: str | int | None = None,
+        **props: Any,
+    ) -> Component: ...
+
+    def __call__(
+        self,
+        props: Any = _UNSET,
+        /,
+        *,
+        slots: dict[str, NodeGenerator] | None = None,
+        key: str | int | None = None,
+        **kw_props: Any,
+    ) -> Component:
+        """Create a deferred ``Component`` instance.
+
+        Accepts zero arguments (``props=None``), a single positional ``props``
+        object, or keyword props (excluding the reserved ``slots`` and ``key``
+        parameters).
+
+        Args:
+            props: Optional positional props object.
+            slots: Optional mapping of slot names to lazy child generators.
+            key: Optional reconciliation key (``str`` or ``int``).
+            **kw_props: Keyword props assembled into a ``dict``.
+
+        Returns:
+            A deferred ``Component`` whose setup runs on materialization.
+
+        Raises:
+            TypeError: If positional and keyword props are mixed, or if
+                ``key`` is not ``str``, ``int``, or ``None``.
+
+        """
+        if key is not None and (isinstance(key, bool) or not isinstance(key, (str, int))):
+            raise TypeError(f"key must be str, int, or None, got {type(key).__name__}")
+        if props is not _UNSET and kw_props:
+            raise TypeError("Cannot mix positional props with keyword props")
+        if props is _UNSET:
+            resolved_props: Any = dict(kw_props) if kw_props else None
+        else:
+            resolved_props = props
+        has_explicit_slots = bool(slots)
+        dsl_spec: dict[str, Any] | None = None
+        if not has_explicit_slots:
+            dsl_spec = {
+                "component_def": self._component_def,
+                "props": resolved_props,
+                "generator": self,
+                "key": key,
+                "named_eager": {},
+                "named_lazy": {},
+                "default_items": [],
+            }
         return Component(
             self._component_def,
-            props,
+            resolved_props,
             {**slots} if slots else {},
             generator=self,
+            _defer_setup=True,
+            _key=key,
+            _has_explicit_slots=has_explicit_slots,
+            _dsl_spec=dsl_spec,
         )
+
+    def __getitem__(self, children: Any) -> Component:
+        """Return a deferred component with subscript slots projected onto it.
+
+        Args:
+            children: Single child or tuple of children (including ``slot()``
+                entries) passed in ``[...]``.
+
+        Returns:
+            A new not-yet-set-up ``Component`` carrying the projected slots.
+
+        """
+        return self()[children]
 
     @property
     def scoped_style(self) -> str:

@@ -348,6 +348,7 @@ class TestFoundationValidationSpike:
         pending_token = _pending_di_parent.set(scope)
         try:
             cmp = FailingComponent(None)
+            cmp._ensure_setup()
             assert cmp._pending_async_template is not None
 
             parent = Element("div", {}, {}, None, None)
@@ -389,6 +390,7 @@ class TestFoundationValidationSpike:
         pending_token = _pending_di_parent.set(scope)
         try:
             cmp = FailingComponent(None)
+            cmp._ensure_setup()
             assert cmp._pending_async_template is not None
 
             cmp._pending_async_template = _raise_value_error()

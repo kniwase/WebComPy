@@ -969,6 +969,13 @@ class Component(ElementBase):
         props: Any,
         slots: dict[str, Callable[[], ElementChildren]],
         generator: ComponentGenerator[Any] | None = None,
+        *,
+        _defer_setup: bool = False,
+        _key: str | int | None = None,
+        _has_explicit_slots: bool = False,
+        _dsl_spec: Any = None,
+        _captured_di_scope: DIScope | None = None,
+        _captured_app_context: Any = None,
     ) -> None
 ```
 
@@ -986,6 +993,12 @@ Normally obtained by calling a `ComponentGenerator` (the object returned by `def
 - `props`: Props object passed to the setup function.
 - `slots`: Mapping of slot names to child generators.
 - `generator`: The `ComponentGenerator` producing custom element metadata for named components.
+- `_defer_setup`: When `True`, defer running setup until the component is adopted, rendered, hydrated, or mounted.
+- `_key`: Optional reconciliation key associated with this instance.
+- `_has_explicit_slots`: Whether explicit `slots=` or subscript slots were already supplied on this instance.
+- `_dsl_spec`: Retained invocation metadata used to re-derive eager slot content on subsequent requests.
+- `_captured_di_scope`: DI scope captured at invocation time for deferred setup execution.
+- `_captured_app_context`: App render context captured at invocation time for deferred setup execution.
 
 ### component_context
 

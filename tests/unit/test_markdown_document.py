@@ -156,6 +156,8 @@ class TestLoadMarkdownDocumentPipeline:
                 heading_anchors=True,
                 copyable_code_blocks=True,
             )
+            for node in _walk(anchored_doc.content, lambda n: hasattr(n, "_ensure_setup")):
+                node._ensure_setup()
         assert [(h.level, h.text, h.id) for h in anchored_doc.toc] == [
             (1, "Intro", "intro"),
             (2, "Reactive Signals", "reactive-signals"),

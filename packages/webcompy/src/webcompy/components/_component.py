@@ -130,7 +130,13 @@ def _normalize_component_template(template: ComponentTemplateResult | None) -> l
         normalized = list(template)
     else:
         normalized = [template]
+    from webcompy.elements.html._dsl import SlotEntry
+
     for child in normalized:
+        if isinstance(child, SlotEntry):
+            raise WebComPyComponentException(
+                f"slot({child.name!r}) can only be used directly inside a component subscript '[...]'"
+            )
         if not isinstance(child, (ElementAbstract, SignalBase, str, type(None))):
             raise WebComPyComponentException(
                 "Component children must be elements, text, or signals; "
@@ -176,6 +182,17 @@ class Component(ElementBase):
         slots: Mapping of slot names to child generators.
         generator: The ``ComponentGenerator`` producing custom element
             metadata for named components.
+        _defer_setup: When ``True``, defer running setup until the component
+            is adopted, rendered, hydrated, or mounted.
+        _key: Optional reconciliation key associated with this instance.
+        _has_explicit_slots: Whether explicit ``slots=`` or subscript slots
+            were already supplied on this instance.
+        _dsl_spec: Retained invocation metadata used to re-derive eager slot
+            content on subsequent requests.
+        _captured_di_scope: DI scope captured at invocation time for deferred
+            setup execution.
+        _captured_app_context: App render context captured at invocation time
+            for deferred setup execution.
 
     """
 
@@ -185,6 +202,13 @@ class Component(ElementBase):
         props: Any,
         slots: dict[str, Callable[[], ElementChildren]],
         generator: ComponentGenerator[Any] | None = None,
+        *,
+        _defer_setup: bool = False,
+        _key: str | int | None = None,
+        _has_explicit_slots: bool = False,
+        _dsl_spec: Any = None,
+        _captured_di_scope: DIScope | None = None,
+        _captured_app_context: Any = None,
     ) -> None:
         self._instance_id = uuid4()
         self._attrs = {}
@@ -209,11 +233,148 @@ class Component(ElementBase):
         self._mount_delivered: bool = False
         self._flush_scheduled: bool = False
         self._destroyed: bool = False
+        self._setup_done: bool = False
+        self._reconciliation_key: str | int | None = _key
+        self._has_explicit_slots: bool = _has_explicit_slots
+        self._dsl_spec: Any = _dsl_spec
+        self._render_state: Any = None
+        self._pending_setup: tuple[FuncComponentDef, Any, dict[str, Callable[[], ElementChildren]]] | None = (
+            component_def,
+            props,
+            slots,
+        )
         super().__init__()
+        if _defer_setup:
+            self._captured_di_scope: DIScope | None = (
+                _captured_di_scope
+                if _captured_di_scope is not None
+                else (_active_di_scope.get(None) or _get_app_di_scope())
+            )
+            self._captured_app_context: Any = (
+                _captured_app_context
+                if _captured_app_context is not None
+                else (_active_app_context.get() or _get_app_instance())
+            )
+            if isinstance(self._dsl_spec, dict):
+                self._dsl_spec.setdefault("captured_di_scope", self._captured_di_scope)
+                self._dsl_spec.setdefault("captured_app_context", self._captured_app_context)
+        else:
+            self._captured_di_scope = _captured_di_scope
+            self._captured_app_context = _captured_app_context
+            self._ensure_setup()
+
+    def _ensure_setup(self) -> None:
+        if self._setup_done:
+            return
+        pending = self._pending_setup
+        if pending is None:
+            return
+        self._pending_setup = None
+        self._setup_done = True
+        component_def, props, slots = pending
         property = self.__setup(component_def, props, slots)
         self._property = property
         if self._pending_async_template is None:
             self._init_component(property)
+
+    @property
+    def _parent(self) -> Any:
+        return ElementBase._parent.fget(self)  # type: ignore[misc]
+
+    @_parent.setter
+    def _parent(self, parent: Any) -> None:
+        ElementBase._parent.fset(self, parent)  # type: ignore[misc]
+        self._ensure_setup()
+
+    def __getitem__(self, children: Any) -> Component:
+        """Return a new deferred component with subscript slots attached.
+
+        Args:
+            children: Single child or tuple of children (including ``slot()``
+                entries) passed in ``[...]``.
+
+        Returns:
+            A new not-yet-set-up ``Component`` carrying the projected slots.
+
+        Raises:
+            WebComPyComponentException: If setup has already run, if explicit
+                ``slots=`` or subscript slots were already supplied, if a
+                ``slot("name")`` entry has no children, or if duplicate slot
+                names are declared.
+
+        """
+        from webcompy.elements.html._dsl import (
+            SlotEntry,
+            _build_eager_slot_generator,
+            _flatten_children,
+        )
+
+        if self._setup_done:
+            raise WebComPyComponentException("Cannot subscript a component after its setup has already run")
+        if self._has_explicit_slots:
+            raise WebComPyComponentException("Cannot combine subscript slots '[...]' with explicit slots=")
+        pending = self._pending_setup
+        if pending is None:
+            raise WebComPyComponentException("Cannot subscript a component without pending setup")
+        component_def, props, existing_slots = pending
+
+        flat = _flatten_children(children, allow_slot_entry=True)
+        named_eager: dict[str, list[Any]] = {}
+        named_lazy: dict[str, Callable[[], ElementChildren]] = {}
+        default_items: list[Any] = []
+
+        for item in flat:
+            if isinstance(item, SlotEntry):
+                target = item.name
+                if target in named_eager or target in named_lazy or (target == "default" and default_items):
+                    raise WebComPyComponentException(f"Duplicate slot '{target}' on component subscript")
+                if item.is_lazy:
+                    assert item._generator is not None
+                    named_lazy[target] = item._generator
+                else:
+                    if item._items is None:
+                        raise WebComPyComponentException(
+                            f"Named slot({target!r}) must be subscripted with children or given a generator callable"
+                        )
+                    named_eager[target] = list(item._items)
+            else:
+                if "default" in named_eager or "default" in named_lazy:
+                    raise WebComPyComponentException(
+                        "Cannot mix regular default children with explicit slot('default') or slot(generator)"
+                    )
+                default_items.append(item)
+
+        merged_slots: dict[str, Callable[[], ElementChildren]] = dict(existing_slots)
+        for name, gen in named_lazy.items():
+            merged_slots[name] = gen
+        for name, items in named_eager.items():
+            merged_slots[name] = _build_eager_slot_generator(name, items)
+        if default_items:
+            merged_slots["default"] = _build_eager_slot_generator("default", default_items)
+
+        dsl_spec = {
+            "component_def": component_def,
+            "props": props,
+            "generator": self._generator,
+            "key": self._reconciliation_key,
+            "named_eager": named_eager,
+            "named_lazy": named_lazy,
+            "default_items": default_items,
+            "captured_di_scope": self._captured_di_scope,
+            "captured_app_context": self._captured_app_context,
+        }
+        return Component(
+            component_def,
+            props,
+            merged_slots,
+            generator=self._generator,
+            _defer_setup=True,
+            _key=self._reconciliation_key,
+            _has_explicit_slots=True,
+            _dsl_spec=dsl_spec,
+            _captured_di_scope=self._captured_di_scope,
+            _captured_app_context=self._captured_app_context,
+        )
 
     @contextmanager
     def _di_setup_scope(self) -> Iterator[None]:
@@ -251,10 +412,16 @@ class Component(ElementBase):
         from webcompy.signal._effect import create_effect_scope
 
         component_name = component_def.__name__
-        head_props = inject(_HEAD_PROPS_KEY)
+        captured = self._captured_di_scope
+        if captured is not None and captured._disposed:
+            captured = None
+        self._parent_di_scope = captured or _active_di_scope.get(None) or _get_app_di_scope()
+        self._child_di_scope = None
+        with self._di_setup_scope():
+            head_props = inject(_HEAD_PROPS_KEY)
         self._head_props = head_props
         props_for_context = self._prepare_props_for_setup(props)
-        app_ctx = _active_app_context.get() or _get_app_instance()
+        app_ctx = self._captured_app_context or _active_app_context.get() or _get_app_instance()
         next_transfer_id = getattr(app_ctx, "_next_transfer_id", None)
         transfer_id = next_transfer_id(component_name) if next_transfer_id is not None else generate_id(component_name)
         context = Context(
@@ -270,9 +437,6 @@ class Component(ElementBase):
         )
         scope = create_effect_scope()
 
-        self._parent_di_scope = _active_di_scope.get(None) or _get_app_di_scope()
-        self._child_di_scope = None
-
         def _framework_cleanup():
             if self._child_di_scope is not None:
                 self._child_di_scope.dispose()
@@ -284,13 +448,20 @@ class Component(ElementBase):
             framework_cleanup=_framework_cleanup,
         )
 
-        with component_context(self._render_state), self._di_setup_scope():
-            if iscoroutinefunction(component_def):
-                coro = component_def(context)
-                self._pending_async_template = coro
-                template: ComponentTemplateResult | None = None
-            else:
-                template = cast("ComponentTemplateResult", component_def(context))
+        app_ctx_token = None
+        if app_ctx is not None and _active_app_context.get() is not app_ctx:
+            app_ctx_token = _active_app_context.set(app_ctx)
+        try:
+            with component_context(self._render_state), self._di_setup_scope():
+                if iscoroutinefunction(component_def):
+                    coro = component_def(context)
+                    self._pending_async_template = coro
+                    template: ComponentTemplateResult | None = None
+                else:
+                    template = cast("ComponentTemplateResult", component_def(context))
+        finally:
+            if app_ctx_token is not None:
+                _active_app_context.reset(app_ctx_token)
 
         self._async_results = list(context._async_results)
         self._error_captured_hooks = list(context._error_captured_hooks)
@@ -365,6 +536,9 @@ class Component(ElementBase):
             for member_name, member_sig in node.__signal_members__.items():
                 self.__set_signal_member__(member_name, member_sig)
             node.__signal_members__.clear()
+        if hasattr(node, "_deferred_computed_attrs") and node._deferred_computed_attrs:
+            self._deferred_computed_attrs = dict(node._deferred_computed_attrs)
+            node._deferred_computed_attrs.clear()
         self._event_handlers = node._event_handlers
         self._ref = node._ref
         self._preserve_children = node._preserve_children
@@ -437,6 +611,7 @@ class Component(ElementBase):
         self._async_setup_extracted = True
 
     async def _render(self):
+        self._ensure_setup()
         if self._pending_async_template is not None:
             from webcompy.di import inject
             from webcompy.di._keys import SUSPENSE_RESOLVING_KEY
@@ -495,6 +670,10 @@ class Component(ElementBase):
                 route_error_deferred(self, err)
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
+        if not self._setup_done:
+            self._pending_setup = None
+            self._dispose_custom_element_binding()
+            return
         if self._pending_async_template is not None:
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
@@ -528,6 +707,10 @@ class Component(ElementBase):
         self._dispose_custom_element_binding()
 
     def _detach_from_node(self) -> None:
+        if not self._setup_done:
+            self._pending_setup = None
+            self._dispose_custom_element_binding()
+            return
         if self._pending_async_template is not None:
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
@@ -556,6 +739,7 @@ class Component(ElementBase):
         self._dispose_custom_element_binding()
 
     def _get_belonging_component(self):
+        self._ensure_setup()
         return self._property["component_id"]
 
     def _get_belonging_components(self) -> tuple[Component, ...]:
@@ -565,6 +749,7 @@ class Component(ElementBase):
         return self._generator is not None
 
     def _create_node(self) -> DOMNode:
+        self._ensure_setup()
         generator = self._generator
         if generator is not None:
             from webcompy.di import inject
@@ -591,6 +776,7 @@ class Component(ElementBase):
         self._bind_custom_element(node)
 
     def _hydrate_node(self):
+        self._ensure_setup()
         if self._pending_async_template is not None:
             return None
         return super()._hydrate_node()

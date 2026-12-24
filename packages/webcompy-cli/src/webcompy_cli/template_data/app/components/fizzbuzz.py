@@ -107,7 +107,7 @@ def FizzbuzzPage(context: ComponentContext[RouterContext]):
         switch(
             {
                 "case": opened,
-                "generator": lambda: FizzbuzzList(props=count),
+                "generator": lambda: FizzbuzzList(count),
             },
             default=lambda: html.DIV(
                 {},

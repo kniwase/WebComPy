@@ -24,6 +24,7 @@ from webcompy.signal._computed import _claim_owned_computed
 from webcompy.signal._graph import consumer_destroy
 
 if TYPE_CHECKING:
+    from webcompy.elements.html._dsl import _DslElementConfig
     from webcompy.elements.types._static import _StaticChildrenSpec
 
 
@@ -82,6 +83,22 @@ class ElementBase(ElementWithChildren):
     _event_handlers_added: dict[str, Any]
     _bind_property_attrs: set[str]
     _bind_property_callbacks: list[tuple[SignalBase, str]]
+    _deferred_computed_attrs: dict[str, Callable[[], Any]]
+
+    def _ensure_reactive_attrs(self) -> None:
+        deferred = getattr(self, "_deferred_computed_attrs", None)
+        if not deferred:
+            return
+        pending = list(deferred.items())
+        deferred.clear()
+        for name, factory in pending:
+            computed = factory()
+            self._attrs[name] = computed
+            _claim_owned_computed(self, f"__attr_{name}", computed)
+
+    def _get_processed_attrs(self):
+        self._ensure_reactive_attrs()
+        return super()._get_processed_attrs()
 
     def _adopt_node(self, node: DOMNode) -> None:
         self._node_cache = node
@@ -177,6 +194,7 @@ class ElementBase(ElementWithChildren):
         return inject(DOM_PORT_KEY).create_element(self._tag_name)
 
     def _bind_node_interactions(self, node: DOMNode) -> None:
+        self._ensure_reactive_attrs()
         for name, value in self._attrs.items():
             if isinstance(value, SignalBase):
                 self._add_callback_node(value.on_after_updating(self._generate_attr_updater(name)))
@@ -287,6 +305,13 @@ class Element(ElementBase):
         children: Child elements, strings, or reactive values.
         preserve_children: When ``True`` the element's DOM children are
             managed externally and never reconciled by the framework.
+        _dsl_config: Retained pre-expansion configuration used for immutable
+            subscript derivation.
+        _deferred_computed_attrs: Factories creating element-owned reactive
+            attribute computeds on render or mount.
+        _defer_bind_computed: When ``True``, defer radio ``:bind`` computed
+            creation until render or mount.
+        _key: Optional reconciliation key metadata never emitted to the DOM.
 
     """
 
@@ -299,6 +324,10 @@ class Element(ElementBase):
         children: Iterable[ElementChildren] | None = None,
         *,
         preserve_children: bool = False,
+        _dsl_config: _DslElementConfig | None = None,
+        _deferred_computed_attrs: dict[str, Callable[[], Any]] | None = None,
+        _defer_bind_computed: bool = False,
+        _key: str | int | None = None,
     ) -> None:
         self._tag_name = cast("HtmlTags", tag_name.lower())
         attrs = attrs if attrs else dict()
@@ -306,9 +335,18 @@ class Element(ElementBase):
         children = list(children) if children else list()
         self._bind_property_attrs: set[str] = set()
         self._bind_property_callbacks: list[tuple[SignalBase, str]] = []
+        self._deferred_computed_attrs: dict[str, Callable[[], Any]] = (
+            dict(_deferred_computed_attrs) if _deferred_computed_attrs else {}
+        )
+        self._dsl_config: _DslElementConfig | None = _dsl_config
+        self._reconciliation_key: str | int | None = _key
         if ":bind" in attrs:
             self._bind_property_attrs, self._bind_property_callbacks = expand_bind_attr(
-                self._tag_name, attrs, events, children
+                self._tag_name,
+                attrs,
+                events,
+                children,
+                deferred_computed_attrs=self._deferred_computed_attrs if _defer_bind_computed else None,
             )
         self._attrs = attrs
         self._event_handlers = events
@@ -319,6 +357,38 @@ class Element(ElementBase):
         for name, value in self._attrs.items():
             _claim_owned_computed(self, f"__attr_{name}", value)
         self._init_children(children)
+
+    def __getitem__(self, children: Any) -> Element:
+        """Return a new element with the supplied children attached.
+
+        Args:
+            children: Single child or tuple of children passed in ``[...]``.
+
+        Returns:
+            A new ``Element`` derived from this element's retained
+            configuration.
+
+        Raises:
+            WebComPyException: If this element was not created by an
+                ``ElementFactory``, is a void element, or already has children.
+
+        """
+        from webcompy.elements.html._dsl import _build_element_from_config, _flatten_children
+        from webcompy.exception import WebComPyException
+
+        config = getattr(self, "_dsl_config", None)
+        if config is None:
+            raise WebComPyException("Subscript children '[...]' are only supported on lowercase DSL elements")
+        if config.is_void:
+            raise WebComPyException(f"Void element '<{self._tag_name}>' cannot have children")
+        if config.has_children or self._children:
+            raise WebComPyException(f"Element '<{self._tag_name}>' already has children")
+        if config.ref is not None:
+            if config.ref_consumed:
+                raise WebComPyException(f"Element '<{self._tag_name}>' with ref= cannot be subscripted more than once")
+            config.ref_consumed = True
+        flat = _flatten_children(children)
+        return _build_element_from_config(config, flat, has_children=True)
 
     def _render_sync(self) -> bool:
         if type(self) is Element and self._static_children is not None:

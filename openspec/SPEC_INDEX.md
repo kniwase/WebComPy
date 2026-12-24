@@ -128,6 +128,8 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/components/_css_utils.py` | `components/spec.md`, `reactive-scoped-style/spec.md`, `custom-element-components/spec.md` |
 | `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `port-provisioning/spec.md`, `reactive-scoped-style/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
 | `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `head-vdom/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`, `port-abstraction/spec.md` |
+| `webcompy/elements/html/` | `html-dsl/spec.md`, `elements/spec.md` |
+| `webcompy/html/` | `html-dsl/spec.md`, `elements/spec.md` |
 | `webcompy/elements/types/_refference.py` | `elements/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/types/_static.py` | `elements/spec.md`, `template-engine/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/_bind.py` | `elements/spec.md` |
@@ -243,6 +245,8 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `markdown-conformance-testing` | Verification specification tracing every requirement in `markdown-conformance` to deterministic pass criteria |
 | `elements` | DOM element creation, reactive updates, conditional/list rendering, and `DomNodeRef.get_bounding_client_rect()` (`BoundingClientRect`) layout measurement |
 | `elements-testing` | Verification specification tracing every requirement in `elements` to deterministic tier-1/tier-2 pass criteria |
+| `html-dsl` | Expression-based Python HTML DSL (`webcompy.html` and lowercase `webcompy.elements.html` factories), immutable call-and-subscript construction, void factories, rich reactive `cls`/`style`, directive keywords, child flattening, `slot()` helper, eager re-derivation, and static `.pyi` stubs |
+| `html-dsl-testing` | Verification specification tracing every requirement in `html-dsl` to deterministic tier-1/tier-2 pass criteria |
 | `list-reconciliation` | Key-based reconciliation for efficient DOM reuse |
 | `list-reconciliation-testing` | Verification specification tracing every requirement in `list-reconciliation` to deterministic tier-3 pass criteria |
 | `error-handling` | `ErrorBoundary` element, error propagation walk, SSR-tolerant/SSG-fail-fast policy, RouterView implicit boundaries |
@@ -429,7 +433,7 @@ Authoritative registry of `<DOMAIN>` prefixes used in `[REQ|TEST|INV-<DOMAIN>-<N
 | :--- | :--- | :--- |
 | W1 | Invariants, Test Harness & Docs/Demo | `ARCH`, `PKGTOP`, `CSSARCH`, `DOCSTR`, `RELEASE`, `DOCREF`, `TESTPATH`, `TESTMOD`, `E2ETEST`, `BHARNESS`, `BDUALRUN`, `BPROBES`, `DOCSSITE`, `DOCSAPI`, `DOCSLLMS`, `DOCSE2E`, `DEMOISO` |
 | W2 | Core, Ports & TS Runtime | `APP`, `CONFIG`, `PROJCFG`, `LIFECYCLE`, `CTX`, `DI`, `PORT`, `PORTPROV`, `RESPORT`, `BAPI`, `ERR`, `PLUGIN`, `PLGSCR`, `ASYNC`, `ASCHED`, `WORKER`, `TSRT` |
-| W3 | DOM & Rendering | `ELEM`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS` |
+| W3 | DOM & Rendering | `ELEM`, `HTMLDSL`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS` |
 | W4 | State & Router | `REACT`, `ROSIG`, `EFFECT`, `SIGSTR`, `SIGXFER`, `ROUTER`, `RHOOKS`, `SCROLL`, `I18N`, `FORMS`, `THEME`, `TOKENS` |
 | W5 | Server, RPC & Data | `SSG`, `HYDRATE`, `CODEC`, `COMPRESS`, `ASGI`, `SFETCH`, `FETCHMW`, `JRPC`, `RPCCON`, `RPCMW`, `RPCSTR`, `RPCWS`, `SSE`, `SSEPARSE`, `WS`, `TAPI`, `TREAL`, `TRESP`, `DATA`, `DATACTR`, `DATASYNC`, `DATASRV`, `IDB`, `FILEIO` |
 | W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER` |

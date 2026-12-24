@@ -106,5 +106,8 @@ class TestRootComponentHydrationTiming:
             )
 
         comp_init_source = inspect.getsource(Component.__init__)
-        setup_call_idx = comp_init_source.find("self.__setup")
+        ensure_call_idx = comp_init_source.find("self._ensure_setup")
+        assert ensure_call_idx > 0
+        ensure_source = inspect.getsource(Component._ensure_setup)
+        setup_call_idx = ensure_source.find("self.__setup")
         assert setup_call_idx > 0
