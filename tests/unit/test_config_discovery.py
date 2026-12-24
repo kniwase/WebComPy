@@ -62,6 +62,43 @@ class TestDiscoverConfig:
         assert build_config.lockfile_sync_config is None
         assert result.lockfile_sync_config == sync_cfg
 
+    def test_merged_lockfile_sync_config_preserves_standalone_override_semantics(self):
+        from webcompy_cli.config._server_config import LockfileSyncConfig
+
+        sync_cfg = LockfileSyncConfig(requirements_path="../requirements.txt")
+        implicit_cfg = WebComPyBuildConfig(app_module=_FakeModule(), standalone=False)
+        with patch(
+            "webcompy_cli._utils.import_module",
+            return_value=types.SimpleNamespace(config=implicit_cfg, lockfile_sync_config=sync_cfg),
+        ):
+            merged_implicit = discover_config(None)
+        merged_implicit.standalone = True
+        merged_implicit.resolve_standalone()
+        assert merged_implicit.wasm_serving == "local"
+        assert merged_implicit.runtime_serving == "local"
+
+        implicit_standalone = WebComPyBuildConfig(app_module=_FakeModule(), standalone=True)
+        with patch(
+            "webcompy_cli._utils.import_module",
+            return_value=types.SimpleNamespace(config=implicit_standalone, lockfile_sync_config=sync_cfg),
+        ):
+            merged_standalone = discover_config(None)
+        merged_standalone.standalone = False
+        merged_standalone.resolve_standalone()
+        assert merged_standalone.wasm_serving == "cdn"
+        assert merged_standalone.runtime_serving == "cdn"
+
+        explicit_cfg = WebComPyBuildConfig(app_module=_FakeModule(), standalone=False, wasm_serving="local")
+        with patch(
+            "webcompy_cli._utils.import_module",
+            return_value=types.SimpleNamespace(config=explicit_cfg, lockfile_sync_config=sync_cfg),
+        ):
+            merged_explicit = discover_config(None)
+        merged_explicit.standalone = False
+        merged_explicit.resolve_standalone()
+        assert merged_explicit.wasm_serving == "local"
+        assert merged_explicit.runtime_serving == "cdn"
+
     def test_explicit_config_lockfile_sync_config_takes_precedence(self):
         from webcompy_cli.config._server_config import LockfileSyncConfig
 

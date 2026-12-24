@@ -35,7 +35,7 @@ See `proposal.md` for motivation and scope. All changes operate on the existing 
 - **Alternative considered**: Adding `and raw_value is not None` in each loop. The sentinel approach prevents conflating `None` with failure permanently across all current and future payload sections.
 
 ### 5. Module-level `lockfile_sync_config` merge in `discover_config()`
-- **Choice**: When `config.lockfile_sync_config is None`, read `getattr(config_module, "lockfile_sync_config", None)`, validate it is a `LockfileSyncConfig` (raising `WebComPyCliException` otherwise), and return `dataclasses.replace(config, lockfile_sync_config=...)`.
+- **Choice**: When `config.lockfile_sync_config is None`, read `getattr(config_module, "lockfile_sync_config", None)`, validate it is a `LockfileSyncConfig` (raising `WebComPyCliException` otherwise), and return `dataclasses.replace(config, lockfile_sync_config=...)` while passing `None` for any serving field whose `_explicit_*` sentinel is still unset so `--standalone` / `--no-standalone` CLI overrides remain effective.
 - **Alternative considered**: AST-rewriting `webcompy_config.py` inside `record_requirements_path`. Merging on load fixes both newly written and already-appended config files with minimal code and no risk of mangling user formatting.
 
 ### 6. Delete empty legacy shims instead of adding lazy forwarders

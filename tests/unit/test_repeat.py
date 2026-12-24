@@ -112,3 +112,30 @@ class TestRepeatElementDictMode:
         rd = ReactiveDict({"a": 1})
         rep = RepeatElement(rd, lambda v, k: TextElement(str(v)))
         assert rep._key_fn is None
+
+
+class TestRepeatOverloads:
+    def test_repeat_and_init_expose_only_three_runtime_matched_overloads(self):
+        import inspect
+        import typing
+
+        from webcompy.elements.generators import repeat
+
+        expected_shapes = [
+            ("dict[K, V]", "Callable[[V, K], ElementChildren]", False),
+            ("list[V]", "Callable[[V], ElementChildren]", False),
+            ("list[V]", "Callable[[V, K], ElementChildren]", True),
+        ]
+        for target, skip_self in ((repeat, False), (RepeatElement.__init__, True)):
+            overloads = typing.get_overloads(target)
+            assert len(overloads) == 3
+            actual_shapes = []
+            for fn in overloads:
+                params = list(inspect.signature(fn).parameters.values())
+                if skip_self:
+                    params = params[1:]
+                seq_ann = str(params[0].annotation)
+                tmpl_ann = str(params[1].annotation)
+                seq_kind = next(k for k in ("dict[K, V]", "list[V]") if k in seq_ann)
+                actual_shapes.append((seq_kind, tmpl_ann, len(params) == 3))
+            assert actual_shapes == expected_shapes

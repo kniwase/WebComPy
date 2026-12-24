@@ -7,7 +7,7 @@ import pathlib
 from importlib import import_module
 
 from webcompy_cli._exception import WebComPyCliException
-from webcompy_cli.config._build_config import WebComPyBuildConfig
+from webcompy_cli.config._build_config import WebComPyBuildConfig, _Sentinel
 from webcompy_cli.config._server_config import LockfileSyncConfig
 
 
@@ -62,7 +62,14 @@ def discover_config(module_path: str | None = None) -> WebComPyBuildConfig:
                 raise WebComPyCliException(
                     "'lockfile_sync_config' is not a LockfileSyncConfig instance",
                 )
-            return dataclasses.replace(config, lockfile_sync_config=module_sync_config)
+            return dataclasses.replace(
+                config,
+                lockfile_sync_config=module_sync_config,
+                wasm_serving=None if isinstance(config._explicit_wasm_serving, _Sentinel) else config.wasm_serving,
+                runtime_serving=(
+                    None if isinstance(config._explicit_runtime_serving, _Sentinel) else config.runtime_serving
+                ),
+            )
     return config
 
 
