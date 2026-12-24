@@ -407,12 +407,6 @@ def _flatten_children(raw: Any, *, allow_slot_entry: bool = False) -> list[Any]:
     Returns:
         Flattened list of normalized child values.
 
-    Raises:
-        TypeError: If ``True``, a non-void factory, or an unsupported object
-            is encountered.
-        WebComPyComponentException: If a ``SlotEntry`` is encountered when
-            ``allow_slot_entry`` is ``False``.
-
     """
     out: list[Any] = []
     if isinstance(raw, tuple):

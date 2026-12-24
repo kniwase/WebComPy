@@ -43,6 +43,13 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         active_class: Optional class name or signal applied when the route
             matches.
         exact: When ``True``, require an exact path match for active state.
+        _children_override: Pre-flattened child nodes supplied via subscript
+            syntax.
+        _from_subscript: Whether this instance was created via ``[...]``
+            subscripting.
+
+    Raises:
+        WebComPyRouterException: If no ``Router`` instance is provided via DI.
 
     """
 

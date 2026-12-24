@@ -186,6 +186,10 @@ Attribute values may be reactive signals, events bind via `event()` keys, `:ref`
 - `ref`: Reference receiving the created DOM node.
 - `children`: Child elements, strings, or reactive values.
 - `preserve_children`: When `True` the element's DOM children are managed externally and never reconciled by the framework.
+- `_dsl_config`: Retained pre-expansion configuration used for immutable subscript derivation.
+- `_deferred_computed_attrs`: Factories creating element-owned reactive attribute computeds on render or mount.
+- `_defer_bind_computed`: When `True`, defer radio `:bind` computed creation until render or mount.
+- `_key`: Optional reconciliation key metadata never emitted to the DOM.
 
 ### ElementAbstract
 
