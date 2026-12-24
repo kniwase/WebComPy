@@ -7,7 +7,7 @@
 
 ## 2. Grammar Validation and Control-Flow Completeness
 
-- [ ] 2.1 Commit 1 (Red): Add red unit tests for the per-mode allow-list grammar (rejected `for`, attribute/subscript assignment, nested `def`, `:=`, `await`, `yield`; accepted side-effecting lambdas) with source-located messages (`REQ-RVIEW-009`) and for control-flow completeness (fallthrough, missing or duplicate `h.set(...)`, nested blocks, final-statement placement, async setups awaiting before the block) (`REQ-RVIEW-014`); verify `uv run python -m pytest tests/unit/test_reactive_view_grammar.py --tb=short` fails as expected. Commit 2 (Green): Implement the grammar validator and path-completeness analysis run at decoration time; verify `uv run pyright`, `uv run ruff check .`, and the same pytest command pass.
+- [ ] 2.1 Commit 1 (Red): Add red unit tests for the per-mode allow-list grammar (rejected `for`, attribute/subscript assignment, nested `def`, `:=`, `await`, `yield`; accepted side-effecting lambdas) with source-located messages (`REQ-RVIEW-009`) and for control-flow completeness (fallthrough, missing or duplicate `h.set(...)`, handle-identifier reassignment, nested blocks, final-statement placement, async setups awaiting before the block) (`REQ-RVIEW-014`); verify `uv run python -m pytest tests/unit/test_reactive_view_grammar.py --tb=short` fails as expected. Commit 2 (Green): Implement the grammar validator and path-completeness analysis run at decoration time; verify `uv run pyright`, `uv run ruff check .`, and the same pytest command pass.
 
 ## 3. Position Classification, Expression Probes, and Ownership
 

@@ -10,13 +10,13 @@ Verification specification for `html-dsl`: traces every `REQ-HTMLDSL-*` requirem
 
 - **Traces**: `REQ-HTMLDSL-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: full catalog enumeration, out-of-catalog names, both import orders of `webcompy.html`, fresh-process lazy loading, builtin-shadowing aliases, uppercase factories on the same module
-- **Pass-Criteria**: Each catalog tag SHALL map to one lowercase and one uppercase factory rendering equal HTML, and `webcompy.html` SHALL be one module object in both import orders.
+- **Boundary-Classes**: full catalog, out-of-catalog names, both import orders of `webcompy.html`, lazy loading, aliases, `__all__`, uppercase re-exports
+- **Pass-Criteria**: Each catalog tag SHALL map to one lowercase and one uppercase factory with equal HTML, `webcompy.html` SHALL stay one module across import orders, and `__all__` SHALL include `del_`/`input_`/`map_`/`object_` while excluding `input`/`map`/`object`.
 
 #### Scenario: Traced requirement 001 holds
 - **WHEN** the lowercase catalog is enumerated against the `HtmlTags` names plus `br`, imported via `from webcompy import html` before and after `import webcompy.html`, and rendered alongside uppercase factories and aliases through server HTML serialization
 - **THEN** catalog parity, module identity, factory identity with `webcompy.elements.html`, and every serialized HTML string SHALL match the expected values with exact equality
-- **AND** no lowercase factory SHALL exist for `base`, `meta`, or `script`, and importing `webcompy` alone in a fresh process SHALL NOT load `webcompy.html`
+- **AND** no lowercase factory SHALL exist for `base`, `meta`, or `script`, importing `webcompy` alone in a fresh process SHALL NOT load `webcompy.html`, and `__all__` SHALL contain `del_`, `input_`, `map_`, and `object_` while omitting `input`, `map`, and `object` (which remain callable module attributes)
 
 ### Requirement: Immutable call-and-subscript construction verification [TEST-HTMLDSL-002]
 

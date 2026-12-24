@@ -10,7 +10,7 @@ Expression-based Python HTML DSL (`webcompy.html` and lowercase factories on `we
 
 - **Boundary**: `api`
 
-`webcompy.html` SHALL be a lazily loaded `webcompy` submodule, so `from webcompy import html` yields it, exposing one lowercase `ElementFactory` per tag of the existing element catalog (the `HtmlTags` names plus `br`) and re-exporting the uppercase factories. `webcompy.elements.html` SHALL expose the same factory objects. Builtin-shadowing tags SHALL export as `del_`, `input_`, `map_`, `object_`, plus `input`, `map`, `object` attributes.
+`webcompy.html` SHALL be a lazily loaded `webcompy` submodule (returned by `from webcompy import html`) exposing one lowercase `ElementFactory` per catalog tag (`HtmlTags` plus `br`) and re-exporting uppercase factories. `webcompy.elements.html` SHALL expose the same factory objects. `__all__` SHALL list `del_`, `input_`, `map_`, `object_` and omit `input`, `map`, `object`, which remain module attributes.
 
 #### Scenario: [API] Direct import and namespace access construct equivalent elements
 
@@ -26,8 +26,9 @@ Expression-based Python HTML DSL (`webcompy.html` and lowercase factories on `we
 
 #### Scenario: [API] Collision-safe tag aliases resolve to standard HTML tag names
 
-- **WHEN** a caller invokes `del_["old"]`, `input_(type="text")`, `map_(name="nav")`, `object_(data="x")`, or `html.input(type="text")`
+- **WHEN** a caller invokes `del_["old"]`, `input_(type="text")`, `map_(name="nav")`, `object_(data="x")`, or `html.input(type="text")` and inspects `webcompy.html.__all__`
 - **THEN** the resulting elements SHALL carry lowercase HTML tag names `"del"`, `"input"`, `"map"`, `"object"`, and `"input"` respectively
+- **AND** `webcompy.html.__all__` SHALL include `del_`, `input_`, `map_`, and `object_` and SHALL exclude `input`, `map`, and `object`
 
 ### Requirement: Immutable two-stage call-and-subscript element construction [REQ-HTMLDSL-002]
 

@@ -153,7 +153,7 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 
 - **Traces**: `REQ-RVIEW-014`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: return-mode fallthrough, statements after `return`, block not final in its function, handle path missing or repeating `set`, nested blocks, early return plus trailing return, async setup
+- **Boundary-Classes**: return fallthrough, post-`return` statements, non-final block, missing/duplicate `set`, assigning to handle `h`, nested blocks, early return, async setup
 - **Pass-Criteria**: Each violation SHALL raise `WebComPyComponentException` at decoration time with zero renders, and valid early-return and async forms SHALL decorate and render.
 
 #### Scenario: Traced requirement 014 holds

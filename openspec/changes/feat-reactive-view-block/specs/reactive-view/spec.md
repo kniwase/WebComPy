@@ -188,11 +188,11 @@ When the iterable of a comprehension inside `with reactive_view:` is not a `Sign
 
 - **Boundary**: `api`
 
-A return-mode block SHALL be the final statement of its function and every control-flow path in it SHALL end in exactly one `return`; in handle mode every path SHALL call `h.set(...)` exactly once. Violations and nested `reactive_view` blocks SHALL raise `WebComPyComponentException` at decoration time. Blocks MAY follow awaited statements in async setup functions.
+A return-mode block SHALL be the final statement of its function and every control-flow path in it SHALL end in exactly one `return`; in handle mode every path SHALL call `h.set(...)` exactly once and no statement SHALL assign to `h`. Violations and nested `reactive_view` blocks SHALL raise `WebComPyComponentException` at decoration time. Blocks MAY follow awaited statements in async setup functions.
 
-#### Scenario: [API] Fallthrough, missing set, and duplicate set fail at decoration time
+#### Scenario: [API] Fallthrough, missing set, duplicate set, and handle reassignment fail at decoration time
 
-- **WHEN** components define a return-mode `if` branch that falls through without `return`, a handle-mode branch omitting `banner.set(...)`, and a handle-mode branch calling `banner.set(...)` twice
+- **WHEN** components define a return-mode `if` branch that falls through without `return`, a handle-mode branch omitting `banner.set(...)`, a handle-mode branch calling `banner.set(...)` twice, and a handle-mode block containing `banner = ...`
 - **THEN** decoration of each component SHALL raise `WebComPyComponentException` naming the offending line, before any render or switch refresh occurs
 
 #### Scenario: [API] Early return followed by a trailing return is accepted

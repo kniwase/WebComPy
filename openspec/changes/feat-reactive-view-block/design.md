@@ -36,13 +36,13 @@ Inside a block only a small statement grammar is allowed, so the transform never
 | Mode | Allowed statements | Path rule (checked at decoration time) |
 | --- | --- | --- |
 | Return (`with reactive_view:`) | `if` / `elif` / `else`, `return expr`, single-name assignment, `pass` | The block is the last statement of the function; every path ends in exactly one `return` (an `if` without `else` followed by a trailing `return` is the usual early-return form) |
-| Handle (`with reactive_view() as h:`) | `if` / `elif` / `else`, `h.set(expr)` as a statement, single-name assignment, `pass` | Every path calls `h.set(...)` exactly once |
+| Handle (`with reactive_view() as h:`) | `if` / `elif` / `else`, `h.set(expr)` as a statement, single-name assignment (excluding `h`), `pass` | Every path calls `h.set(...)` exactly once; assigning to `h` is rejected |
 
 - Expressions outside lambda bodies may not use `:=`, `await`, or `yield`; nested `def` / `class`, loops, `try`, `with`, `del`, `global`, `nonlocal`, imports, augmented and attribute/subscript assignments, and nested `reactive_view` blocks are rejected.
 - Lambda bodies are neither validated nor transformed: they are where event handlers legitimately call side-effecting functions.
 - Because missing and duplicate `set` calls (and return-mode fallthrough) are detected statically, no such error can surface later during a switch refresh or through error-boundary routing.
 - Blocks may appear in `async def` setup functions after awaited statements; the block itself cannot await.
-- Single-name assignments inside a branch become locals of that branch's synthesized thunk.
+- Single-name assignments inside a branch become locals of that branch's synthesized thunk. Inside `with reactive_view() as h:`, assigning to the handle identifier `h` itself (`h = ...`) is rejected at decoration time with `WebComPyComponentException` so locals cannot shadow `h` while syntactic `h.set(expr)` rewriting still targets the slot.
 
 ### 4. Position Classification and Runtime Dependency Probes
 
