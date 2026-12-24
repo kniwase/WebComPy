@@ -503,6 +503,7 @@ class TestObservedAttributeProps:
         try:
             with ctx.di_scope:
                 instance = E2eCard({"label": "hello"})
+                instance._ensure_setup()
             assert instance._observed_props is not None
             assert instance._observed_props.value["label"] == "hello"
             assert instance._observed_props.value["theme_color"] is None
@@ -562,6 +563,7 @@ class TestObservedAttributeProps:
         try:
             with ctx.di_scope:
                 instance = E2eCard(caller_props)
+                instance._ensure_setup()
             assert instance._observed_props is not None
             assert instance._observed_props is not caller_props
             assert instance._observed_props.value["label"] == "hello"
@@ -585,7 +587,7 @@ class TestObservedAttributeProps:
         ctx = app.create_render_context("/")
         try:
             with ctx.di_scope, pytest.raises(WebComPyComponentException, match="mapping props"):
-                E2eCard("not-a-mapping")
+                E2eCard("not-a-mapping")._ensure_setup()
         finally:
             ctx.dispose()
 
@@ -894,6 +896,7 @@ class TestComponentBindingLifecycle:
             assert node is not None
             port.connected = True
             pending = MyCard(None)
+            pending._ensure_setup()
             assert pending._pending_async_template is not None
             pending._adopt_node(node)
             pending._flush_connection_state()
@@ -920,6 +923,7 @@ class TestComponentBindingLifecycle:
             port = result._scope.inject(CUSTOM_ELEMENT_PORT_KEY)
             assert port is not None
             pending = MyCard(None)
+            pending._ensure_setup()
             assert pending._pending_async_template is not None
             parent_node = result._instance._parent._node
             prerendered = FakeDOMNode("my-card")

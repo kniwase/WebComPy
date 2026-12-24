@@ -249,6 +249,8 @@ class TestRenderMarkdownComponentTags:
         with _markdown_component_di_scope():
             ComponentGenerator("UserCard", setup, custom_element_name="user-card")
             result = render_markdown('<user-card title="Hello" />', {})
+            if isinstance(result, Component):
+                result._ensure_setup()
         assert captured["title"] == "Hello"
         assert isinstance(result, ElementAbstract)
         assert result._tag_name == "user-card"
@@ -267,6 +269,10 @@ class TestRenderMarkdownComponentTags:
                 "Hello\n\n<my-badge label='World' />\n",
                 {},
             )
+            if isinstance(result, FragmentElement):
+                for child in result._pending_children:
+                    if isinstance(child, Component):
+                        child._ensure_setup()
         assert captured["label"] == "World"
         assert isinstance(result, FragmentElement)
         assert len(result._pending_children) == 2
@@ -348,6 +354,7 @@ class TestComponentRootIntegration:
         with _markdown_component_di_scope():
             FragmentRoot._try_register()
             comp = FragmentRoot({})
+            comp._ensure_setup()
         assert isinstance(comp, Component)
         assert comp._tag_name == "fragment-root"
         assert len(comp._children) == 1
@@ -364,6 +371,7 @@ class TestComponentRootIntegration:
         with _markdown_component_di_scope():
             ArticlePage._try_register()
             comp = ArticlePage({})
+            comp._ensure_setup()
         assert isinstance(comp, Component)
         assert comp._tag_name == "article-page"
         assert len(comp._children) == 1

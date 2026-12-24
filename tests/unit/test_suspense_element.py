@@ -389,6 +389,7 @@ class TestSuspenseHydrationOrdinals:
             assert app_ctx._transfer_ordinal_counters["SuspenseOrdinalChild"] == 1
 
             later = SuspenseOrdinalChild(None)
+            later._ensure_setup()
             assert later._property["transfer_id"] == f"{name_id}#1"
 
             await inject(ASYNC_SCHEDULER_PORT_KEY).drain()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from typing import Any
@@ -105,7 +106,7 @@ def test_deferred_async_component_and_ssr_transfer_id_determinism() -> None:
         re.DOTALL,
     )
     assert match is not None
-    payload = json.loads(match.group(1))
+    payload = json.loads(html.unescape(match.group(1)))
     assert payload["signals"]
     transfer_keys = list(payload["signals"].keys())
     assert any("#0" in key for key in transfer_keys)

@@ -185,6 +185,13 @@ class Component(ElementBase):
         props: Any,
         slots: dict[str, Callable[[], ElementChildren]],
         generator: ComponentGenerator[Any] | None = None,
+        *,
+        _defer_setup: bool = False,
+        _key: str | int | None = None,
+        _has_explicit_slots: bool = False,
+        _dsl_spec: Any = None,
+        _captured_di_scope: DIScope | None = None,
+        _captured_app_context: Any = None,
     ) -> None:
         self._instance_id = uuid4()
         self._attrs = {}
@@ -209,11 +216,55 @@ class Component(ElementBase):
         self._mount_delivered: bool = False
         self._flush_scheduled: bool = False
         self._destroyed: bool = False
+        self._setup_done: bool = False
+        self._reconciliation_key: str | int | None = _key
+        self._has_explicit_slots: bool = _has_explicit_slots
+        self._dsl_spec: Any = _dsl_spec
+        self._render_state: Any = None
+        self._pending_setup: tuple[FuncComponentDef, Any, dict[str, Callable[[], ElementChildren]]] | None = (
+            component_def,
+            props,
+            slots,
+        )
         super().__init__()
+        if _defer_setup:
+            self._captured_di_scope: DIScope | None = (
+                _captured_di_scope
+                if _captured_di_scope is not None
+                else (_active_di_scope.get(None) or _get_app_di_scope())
+            )
+            self._captured_app_context: Any = (
+                _captured_app_context
+                if _captured_app_context is not None
+                else (_active_app_context.get() or _get_app_instance())
+            )
+        else:
+            self._captured_di_scope = _captured_di_scope
+            self._captured_app_context = _captured_app_context
+            self._ensure_setup()
+
+    def _ensure_setup(self) -> None:
+        if self._setup_done:
+            return
+        pending = self._pending_setup
+        if pending is None:
+            return
+        self._pending_setup = None
+        self._setup_done = True
+        component_def, props, slots = pending
         property = self.__setup(component_def, props, slots)
         self._property = property
         if self._pending_async_template is None:
             self._init_component(property)
+
+    @property
+    def _parent(self) -> Any:
+        return ElementBase._parent.fget(self)  # type: ignore[misc]
+
+    @_parent.setter
+    def _parent(self, parent: Any) -> None:
+        ElementBase._parent.fset(self, parent)  # type: ignore[misc]
+        self._ensure_setup()
 
     def __getitem__(self, children: Any) -> Component:
         """Return a new deferred component with subscript slots attached.
@@ -226,10 +277,14 @@ class Component(ElementBase):
             A new not-yet-set-up ``Component`` carrying the projected slots.
 
         Raises:
+            WebComPyComponentException: If setup has already run on this
+                component instance.
             NotImplementedError: Raised by the initial stub before
                 implementation.
 
         """
+        if self._setup_done:
+            raise WebComPyComponentException("Cannot subscript a component after its setup has already run")
         raise NotImplementedError("Component.__getitem__ is not implemented yet")
 
     @contextmanager
@@ -268,10 +323,16 @@ class Component(ElementBase):
         from webcompy.signal._effect import create_effect_scope
 
         component_name = component_def.__name__
-        head_props = inject(_HEAD_PROPS_KEY)
+        captured = self._captured_di_scope
+        if captured is not None and captured._disposed:
+            captured = None
+        self._parent_di_scope = captured or _active_di_scope.get(None) or _get_app_di_scope()
+        self._child_di_scope = None
+        with self._di_setup_scope():
+            head_props = inject(_HEAD_PROPS_KEY)
         self._head_props = head_props
         props_for_context = self._prepare_props_for_setup(props)
-        app_ctx = _active_app_context.get() or _get_app_instance()
+        app_ctx = self._captured_app_context or _active_app_context.get() or _get_app_instance()
         next_transfer_id = getattr(app_ctx, "_next_transfer_id", None)
         transfer_id = next_transfer_id(component_name) if next_transfer_id is not None else generate_id(component_name)
         context = Context(
@@ -287,9 +348,6 @@ class Component(ElementBase):
         )
         scope = create_effect_scope()
 
-        self._parent_di_scope = _active_di_scope.get(None) or _get_app_di_scope()
-        self._child_di_scope = None
-
         def _framework_cleanup():
             if self._child_di_scope is not None:
                 self._child_di_scope.dispose()
@@ -301,13 +359,20 @@ class Component(ElementBase):
             framework_cleanup=_framework_cleanup,
         )
 
-        with component_context(self._render_state), self._di_setup_scope():
-            if iscoroutinefunction(component_def):
-                coro = component_def(context)
-                self._pending_async_template = coro
-                template: ComponentTemplateResult | None = None
-            else:
-                template = cast("ComponentTemplateResult", component_def(context))
+        app_ctx_token = None
+        if _active_app_context.get() is None and app_ctx is not None:
+            app_ctx_token = _active_app_context.set(app_ctx)
+        try:
+            with component_context(self._render_state), self._di_setup_scope():
+                if iscoroutinefunction(component_def):
+                    coro = component_def(context)
+                    self._pending_async_template = coro
+                    template: ComponentTemplateResult | None = None
+                else:
+                    template = cast("ComponentTemplateResult", component_def(context))
+        finally:
+            if app_ctx_token is not None:
+                _active_app_context.reset(app_ctx_token)
 
         self._async_results = list(context._async_results)
         self._error_captured_hooks = list(context._error_captured_hooks)
@@ -454,6 +519,7 @@ class Component(ElementBase):
         self._async_setup_extracted = True
 
     async def _render(self):
+        self._ensure_setup()
         if self._pending_async_template is not None:
             from webcompy.di import inject
             from webcompy.di._keys import SUSPENSE_RESOLVING_KEY
@@ -512,6 +578,10 @@ class Component(ElementBase):
                 route_error_deferred(self, err)
 
     def _remove_element(self, recursive: bool = True, remove_node: bool = True):
+        if not self._setup_done:
+            self._pending_setup = None
+            self._dispose_custom_element_binding()
+            return
         if self._pending_async_template is not None:
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
@@ -545,6 +615,10 @@ class Component(ElementBase):
         self._dispose_custom_element_binding()
 
     def _detach_from_node(self) -> None:
+        if not self._setup_done:
+            self._pending_setup = None
+            self._dispose_custom_element_binding()
+            return
         if self._pending_async_template is not None:
             self._cleanup_pending_async()
             self._dispose_custom_element_binding()
@@ -573,6 +647,7 @@ class Component(ElementBase):
         self._dispose_custom_element_binding()
 
     def _get_belonging_component(self):
+        self._ensure_setup()
         return self._property["component_id"]
 
     def _get_belonging_components(self) -> tuple[Component, ...]:
@@ -582,6 +657,7 @@ class Component(ElementBase):
         return self._generator is not None
 
     def _create_node(self) -> DOMNode:
+        self._ensure_setup()
         generator = self._generator
         if generator is not None:
             from webcompy.di import inject
@@ -608,6 +684,7 @@ class Component(ElementBase):
         self._bind_custom_element(node)
 
     def _hydrate_node(self):
+        self._ensure_setup()
         if self._pending_async_template is not None:
             return None
         return super()._hydrate_node()

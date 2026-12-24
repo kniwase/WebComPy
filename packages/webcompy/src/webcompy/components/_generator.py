@@ -435,6 +435,7 @@ class ComponentGenerator(Generic[PropsType]):
             props,
             {**slots} if slots else {},
             generator=self,
+            _defer_setup=True,
         )
 
     @property
