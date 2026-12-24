@@ -32,8 +32,8 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 
 - **Traces**: `REQ-RVIEW-003`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: reactive `if`/`elif`/`else`, reactive `if` without `else`, nested `if` blocks, reactive ternary `a if cond else b`, static 0-signal `if` and ternary branches
-- **Pass-Criteria**: Signal-dependent branches SHALL render via `SwitchElement` and transition across all branches (including empty no-`else` state), while 0-signal conditions SHALL evaluate statically with zero switch subscriptions.
+- **Boundary-Classes**: reactive `if`/`elif`/`else`, early-return `if` without `else` followed by `return None`, nested `if` blocks, reactive ternary `a if cond else b`, static 0-signal `if` and ternary branches
+- **Pass-Criteria**: Signal-dependent branches SHALL render via `SwitchElement` and transition across all branches (including empty `None` branch), while 0-signal conditions SHALL evaluate statically with zero switch subscriptions.
 
 #### Scenario: Traced requirement 003 holds
 - **WHEN** reactive and static `if`/`elif`/`else` statements and ternary expressions are rendered and mutated across all branch states

@@ -42,7 +42,7 @@ Opt-in block-scoped AST desugaring (`with reactive_view:` inside `@define_compon
 
 - **Boundary**: `end-user`
 
-Inside `with reactive_view:`, `if` / `elif` / `else` blocks and conditional expressions (`a if cond else b`) SHALL swap rendered DOM branches dynamically via `SwitchElement` whenever evaluating `cond` reads one or more signals (rendering nothing when no branch matches and `else` is omitted). When `cond` reads zero signals, the matching branch SHALL evaluate statically without creating a reactive switch subscription.
+Inside `with reactive_view:`, `if`/`elif`/`else` blocks and ternary expressions (`a if cond else b`) SHALL swap rendered DOM branches via `SwitchElement` when `cond` reads one or more signals, rendering nothing when the active branch yields `None` (including early-return `if` followed by `return None`). Zero-signal conditions SHALL evaluate statically with no switch subscription.
 
 #### Scenario: [EndUser] Multi-branch if/elif/else updates DOM when condition signals change
 
