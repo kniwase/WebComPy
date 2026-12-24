@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
-
 
 def _wrap_dom_parent(dom_root: Any) -> Any:
     return type(
@@ -21,7 +19,6 @@ def _wrap_dom_parent(dom_root: Any) -> Any:
     )()
 
 
-@pytest.mark.asyncio
 async def test_html_dsl_reactive_cls_style_events_bind_and_ref(app, dom_root) -> None:
     from webcompy.components import ComponentContext, define_component
     from webcompy.elements import DomNodeRef
@@ -74,7 +71,6 @@ async def test_html_dsl_reactive_cls_style_events_bind_and_ref(app, dom_root) ->
     assert str(dom_root.querySelector("#dsl-echo").textContent) == "updated"
 
 
-@pytest.mark.asyncio
 async def test_html_dsl_slots_and_deferred_setup_in_browser(app, dom_root) -> None:
     from webcompy.components import ComponentContext, define_component
     from webcompy.elements import switch
