@@ -20,7 +20,7 @@ from webcompy.elements.types._base import ElementWithChildren
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.ports._keys import DOM_PORT_KEY, FFI_PORT_KEY
 from webcompy.signal import SignalBase
-from webcompy.signal._computed import _claim_owned_computed
+from webcompy.signal._computed import _claim_owned_computed, _OwnedComputed
 from webcompy.signal._graph import consumer_destroy
 
 if TYPE_CHECKING:
@@ -86,6 +86,15 @@ class ElementBase(ElementWithChildren):
     _deferred_computed_attrs: dict[str, Callable[[], Any]]
 
     def _ensure_reactive_attrs(self) -> None:
+        if not getattr(self, "_attrs_claimed", True):
+            self._attrs_claimed = True
+            for name, value in list(self._attrs.items()):
+                if isinstance(value, _OwnedComputed):
+                    clone_fn = getattr(value, "_clone", None)
+                    if value._claimed and callable(clone_fn):
+                        value = clone_fn()
+                        self._attrs[name] = value
+                    _claim_owned_computed(self, f"__attr_{name}", value)
         deferred = getattr(self, "_deferred_computed_attrs", None)
         if not deferred:
             return
@@ -95,6 +104,8 @@ class ElementBase(ElementWithChildren):
             computed = factory()
             self._attrs[name] = computed
             _claim_owned_computed(self, f"__attr_{name}", computed)
+            for dep_idx, dep in enumerate(getattr(computed, "_inner_owned", ())):
+                _claim_owned_computed(self, f"__attr_{name}_dep_{dep_idx}", dep)
 
     def _get_processed_attrs(self):
         self._ensure_reactive_attrs()
@@ -354,8 +365,10 @@ class Element(ElementBase):
         self._preserve_children = preserve_children
         self._children = []
         super().__init__()
-        for name, value in self._attrs.items():
-            _claim_owned_computed(self, f"__attr_{name}", value)
+        self._attrs_claimed = _dsl_config is None
+        if self._attrs_claimed:
+            for name, value in self._attrs.items():
+                _claim_owned_computed(self, f"__attr_{name}", value)
         self._init_children(children)
 
     def __getitem__(self, children: Any) -> Element:
@@ -419,6 +432,7 @@ class Element(ElementBase):
         super(Element, inst).__init__()
         inst._static_children = static_children
         inst._static_dom_populated = False
+        inst._attrs_claimed = True
         for name, value in inst._attrs.items():
             _claim_owned_computed(inst, f"__attr_{name}", value)
         return inst

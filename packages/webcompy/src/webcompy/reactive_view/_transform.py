@@ -26,11 +26,12 @@ def _loc(node: _NodeT, src: ast.AST) -> _NodeT:
     ast.copy_location(node, src)
     lineno = getattr(src, "lineno", None)
     if lineno is not None:
+        node_any: Any = node
         end_lineno = getattr(src, "end_lineno", None)
-        node.end_lineno = max(lineno, end_lineno or lineno)
+        node_any.end_lineno = max(lineno, end_lineno or lineno)
         end_col = getattr(src, "end_col_offset", None)
         if end_col is not None:
-            node.end_col_offset = end_col
+            node_any.end_col_offset = end_col
     return node
 
 
@@ -47,7 +48,15 @@ def _code_references_name(code: CodeType, name: str) -> bool:
 
 
 def _get_runtime_helpers() -> dict[str, Any]:
-    return {}
+    from webcompy.reactive_view import _runtime
+
+    return {
+        "_wc_expr": _runtime._wc_expr,
+        "_wc_call": _runtime._wc_call,
+        "_wc_call_assign": _runtime._wc_call_assign,
+        "_wc_sub": _runtime._wc_sub,
+        "_wc_sub_assign": _runtime._wc_sub_assign,
+    }
 
 
 def _load_function_ast(fn: FunctionType) -> ast.FunctionDef | ast.AsyncFunctionDef:
@@ -472,6 +481,166 @@ def _scan_nested_setup_with(stmts: list[ast.stmt], filename: str) -> None:
                 _scan_nested_setup_with([child], filename)
 
 
+_EXEMPT_ELEMENT_KWARGS = frozenset({"bind", "ref", "key", "preserve_children"})
+
+
+def _make_lambda(body: ast.expr, src: ast.AST, params: list[str] | None = None) -> ast.Lambda:
+    args = ast.arguments(
+        posonlyargs=[],
+        args=[_loc(ast.arg(arg=p), src) for p in (params or [])],
+        kwonlyargs=[],
+        kw_defaults=[],
+        defaults=[],
+    )
+    return _loc(ast.Lambda(args=args, body=body), src)
+
+
+def _make_call(func_name: str, args: list[ast.expr], src: ast.AST) -> ast.Call:
+    func = _loc(ast.Name(id=func_name, ctx=ast.Load()), src)
+    return _loc(ast.Call(func=func, args=args, keywords=[]), src)
+
+
+def _is_constant_literal(expr: ast.expr) -> bool:
+    if isinstance(expr, ast.Constant):
+        return True
+    return (
+        isinstance(expr, ast.UnaryOp)
+        and isinstance(expr.op, (ast.UAdd, ast.USub))
+        and isinstance(expr.operand, ast.Constant)
+        and isinstance(expr.operand.value, (int, float))
+    )
+
+
+def _is_exempt_element_kwarg(name: str) -> bool:
+    return name in _EXEMPT_ELEMENT_KWARGS or (name.startswith("on_") and len(name) > 3)
+
+
+def _wrap_probe_expr(expr: ast.expr) -> ast.expr:
+    return _make_call("_wc_expr", [_make_lambda(expr, expr)], expr)
+
+
+def _transform_elem_attr_value(kw_name: str, expr: ast.expr) -> ast.expr:
+    if _is_exempt_element_kwarg(kw_name) or _is_constant_literal(expr) or isinstance(expr, ast.Lambda):
+        return expr
+    if kw_name in ("cls", "class_", "style", "attrs") and isinstance(expr, ast.Dict):
+        new_values: list[ast.expr] = []
+        for key, val in zip(expr.keys, expr.values, strict=True):
+            if key is None or _is_constant_literal(val) or isinstance(val, ast.Lambda):
+                new_values.append(val)
+            else:
+                new_values.append(_wrap_probe_expr(val))
+        return _loc(ast.Dict(keys=list(expr.keys), values=new_values), expr)
+    if kw_name in ("cls", "class_") and isinstance(expr, (ast.List, ast.Tuple)):
+        elts = [
+            item if _is_constant_literal(item) or isinstance(item, ast.Lambda) else _wrap_probe_expr(item)
+            for item in expr.elts
+        ]
+        if isinstance(expr, ast.List):
+            return _loc(ast.List(elts=elts, ctx=ast.Load()), expr)
+        return _loc(ast.Tuple(elts=elts, ctx=ast.Load()), expr)
+    return _wrap_probe_expr(expr)
+
+
+def _build_kwargs_dict_ast(keywords: list[ast.keyword], src: ast.AST, *, classify_elem: bool) -> ast.Dict:
+    keys: list[ast.expr | None] = []
+    values: list[ast.expr] = []
+    for kw in keywords:
+        if kw.arg is None:
+            keys.append(None)
+            values.append(kw.value)
+        else:
+            keys.append(_loc(ast.Constant(value=kw.arg), kw))
+            values.append(_transform_elem_attr_value(kw.arg, kw.value) if classify_elem else kw.value)
+    return _loc(ast.Dict(keys=keys, values=values), src)
+
+
+def _transform_call(call: ast.Call, *, assign_rhs: bool = False) -> ast.expr:
+    callee_fn = _make_lambda(call.func, call.func)
+    pos_tuple = _loc(ast.Tuple(elts=list(call.args), ctx=ast.Load()), call)
+    pos_fn = _make_lambda(pos_tuple, call)
+    elem_kw_fn = _make_lambda(_build_kwargs_dict_ast(call.keywords, call, classify_elem=True), call)
+    raw_kw_fn = _make_lambda(_build_kwargs_dict_ast(call.keywords, call, classify_elem=False), call)
+    helper_name = "_wc_call_assign" if assign_rhs else "_wc_call"
+    return _make_call(helper_name, [callee_fn, pos_fn, elem_kw_fn, raw_kw_fn], call)
+
+
+def _slice_has_ast_slice(slice_expr: ast.expr) -> bool:
+    if isinstance(slice_expr, ast.Slice):
+        return True
+    return isinstance(slice_expr, ast.Tuple) and any(isinstance(e, ast.Slice) for e in slice_expr.elts)
+
+
+def _transform_children_slice(slice_expr: ast.expr) -> ast.expr:
+    if isinstance(slice_expr, ast.Tuple):
+        return _loc(ast.Tuple(elts=[_transform_view_expr(e) for e in slice_expr.elts], ctx=ast.Load()), slice_expr)
+    return _transform_view_expr(slice_expr)
+
+
+def _transform_subscript(sub: ast.Subscript, *, assign_rhs: bool = False) -> ast.expr:
+    if _slice_has_ast_slice(sub.slice):
+        return sub if assign_rhs else _wrap_probe_expr(sub)
+    if isinstance(sub.value, ast.Call):
+        target_expr = _transform_call(sub.value, assign_rhs=True)
+    elif isinstance(sub.value, ast.Subscript):
+        target_expr = _transform_subscript(sub.value, assign_rhs=True)
+    else:
+        target_expr = sub.value
+    target_thunk = _make_lambda(target_expr, sub.value)
+    raw_slice_thunk = _make_lambda(sub.slice, sub.slice)
+    children_thunk = _make_lambda(_transform_children_slice(sub.slice), sub.slice)
+    helper_name = "_wc_sub_assign" if assign_rhs else "_wc_sub"
+    return _make_call(helper_name, [target_thunk, raw_slice_thunk, children_thunk], sub)
+
+
+def _transform_view_expr(expr: ast.expr) -> ast.expr:
+    if _is_constant_literal(expr) or isinstance(expr, ast.Lambda):
+        return expr
+    if isinstance(expr, ast.Call):
+        return _transform_call(expr, assign_rhs=False)
+    if isinstance(expr, ast.Subscript):
+        return _transform_subscript(expr, assign_rhs=False)
+    if isinstance(expr, ast.List):
+        return _loc(ast.List(elts=[_transform_view_expr(e) for e in expr.elts], ctx=ast.Load()), expr)
+    if isinstance(expr, ast.Tuple):
+        return _loc(ast.Tuple(elts=[_transform_view_expr(e) for e in expr.elts], ctx=ast.Load()), expr)
+    if isinstance(expr, (ast.IfExp, ast.ListComp)):
+        return expr
+    return _wrap_probe_expr(expr)
+
+
+def _transform_assign_rhs(expr: ast.expr) -> ast.expr:
+    if isinstance(expr, ast.Call):
+        return _transform_call(expr, assign_rhs=True)
+    if isinstance(expr, ast.Subscript):
+        return _transform_subscript(expr, assign_rhs=True)
+    if isinstance(expr, ast.List):
+        return _loc(ast.List(elts=[_transform_assign_rhs(e) for e in expr.elts], ctx=ast.Load()), expr)
+    if isinstance(expr, ast.Tuple):
+        return _loc(ast.Tuple(elts=[_transform_assign_rhs(e) for e in expr.elts], ctx=ast.Load()), expr)
+    return expr
+
+
+def _transform_stmt_list(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    out: list[ast.stmt] = []
+    for stmt in stmts:
+        if isinstance(stmt, ast.Return):
+            if stmt.value is not None:
+                out.append(_loc(ast.Return(value=_transform_view_expr(stmt.value)), stmt))
+            else:
+                out.append(stmt)
+        elif isinstance(stmt, ast.Assign):
+            out.append(_loc(ast.Assign(targets=list(stmt.targets), value=_transform_assign_rhs(stmt.value)), stmt))
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            out.append(_loc(ast.Assign(targets=[stmt.target], value=_transform_assign_rhs(stmt.value)), stmt))
+        elif isinstance(stmt, ast.If):
+            new_body = _transform_stmt_list(stmt.body)
+            new_else = _transform_stmt_list(stmt.orelse)
+            out.append(_loc(ast.If(test=stmt.test, body=new_body, orelse=new_else), stmt))
+        else:
+            out.append(stmt)
+    return out
+
+
 def _validate_and_unwrap_placeholder(
     fn_node: ast.FunctionDef | ast.AsyncFunctionDef,
     filename: str,
@@ -515,7 +684,7 @@ def _validate_and_unwrap_placeholder(
                         filename,
                         stmt.lineno,
                     )
-                new_body.extend(stmt.body)
+                new_body.extend(_transform_stmt_list(stmt.body))
             elif _is_reactive_view_call(item.context_expr):
                 if item.optional_vars is None:
                     raise _view_error(
@@ -537,7 +706,7 @@ def _validate_and_unwrap_placeholder(
                         filename,
                         stmt.lineno,
                     )
-                new_body.extend(stmt.body)
+                new_body.extend(_transform_stmt_list(stmt.body))
             else:
                 raise _view_error(
                     "Invalid 'reactive_view' context expression; use 'with reactive_view:' or 'with reactive_view() as handle:'.",
@@ -561,6 +730,7 @@ def _validate_and_unwrap_placeholder(
                 filename,
                 fn_node.lineno,
             )
+        fn_node.body = _transform_stmt_list(fn_node.body)
         return True
 
     fn_node.body = new_body
