@@ -61,6 +61,7 @@ def _get_runtime_helpers() -> dict[str, Any]:
         "_wc_switch": _runtime._wc_switch,
         "_wc_repeat_list": _runtime._wc_repeat_list,
         "_wc_repeat_dict": _runtime._wc_repeat_dict,
+        "_wc_repeat_computed": _runtime._wc_repeat_computed,
     }
 
 
@@ -658,6 +659,24 @@ def _is_dict_items_call(expr: ast.expr) -> ast.expr | None:
     return None
 
 
+def _extract_bound_names(generators: list[ast.comprehension]) -> list[str]:
+    names: list[str] = []
+
+    def _visit_target(target: ast.expr) -> None:
+        if isinstance(target, ast.Name):
+            if target.id not in names:
+                names.append(target.id)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for elt in target.elts:
+                _visit_target(elt)
+        elif isinstance(target, ast.Starred):
+            _visit_target(target.value)
+
+    for gen in generators:
+        _visit_target(gen.target)
+    return names
+
+
 def _transform_listcomp(comp: ast.ListComp) -> ast.expr:
     body_no_key, key_expr = _extract_root_key(comp.elt)
     transformed_body = _transform_view_expr(body_no_key)
@@ -675,7 +694,11 @@ def _transform_listcomp(comp: ast.ListComp) -> ast.expr:
             if mapping is not None and (key_expr is None or (isinstance(key_expr, ast.Name) and key_expr.id == k_name)):
                 return _make_call(
                     "_wc_repeat_dict",
-                    [_make_lambda(mapping, mapping), _make_lambda(transformed_body, comp, [k_name, v_name])],
+                    [
+                        _make_lambda(mapping, mapping),
+                        _make_lambda(transformed_body, comp, [k_name, v_name]),
+                        _loc(ast.Constant(value=key_expr is not None), comp),
+                    ],
                     comp,
                 )
         if isinstance(gen.target, ast.Name):
@@ -690,7 +713,19 @@ def _transform_listcomp(comp: ast.ListComp) -> ast.expr:
                 [_make_lambda(gen.iter, gen.iter), _make_lambda(transformed_body, comp, [item_name]), key_fn_ast],
                 comp,
             )
-    return comp
+
+    bound = _extract_bound_names(comp.generators)
+    row_tuple = _loc(
+        ast.Tuple(elts=[_loc(ast.Name(id=n, ctx=ast.Load()), comp) for n in bound], ctx=ast.Load()),
+        comp,
+    )
+    items_comp = _loc(ast.ListComp(elt=row_tuple, generators=list(comp.generators)), comp)
+    items_thunk = _make_lambda(items_comp, comp)
+    body_fn = _make_lambda(transformed_body, comp, bound)
+    key_fn_general: ast.expr = (
+        _make_lambda(key_expr, key_expr, bound) if key_expr is not None else _loc(ast.Constant(value=None), comp)
+    )
+    return _make_call("_wc_repeat_computed", [items_thunk, body_fn, key_fn_general], comp)
 
 
 def _transform_assign_rhs(expr: ast.expr) -> ast.expr:

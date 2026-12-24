@@ -300,37 +300,115 @@ def _wc_repeat_list(
     body_fn: Callable[[Any], Any],
     key_fn: Callable[[Any], Any] | None,
 ) -> Any:
-    probe = _SeededOwnedComputed(lambda: [])
+    def _eval_list() -> list[Any]:
+        raw_val = seq_thunk()
+        return list(raw_val.value) if isinstance(raw_val, SignalBase) else list(raw_val)
+
+    probe = _SeededOwnedComputed(_eval_list)
     prev_consumer = consumer_before_computation(probe)
     raw: Any = None
+    is_direct_signal = False
+    materialized: list[Any] = []
     try:
         raw = seq_thunk()
         is_direct_signal = probe.producers is None and isinstance(raw, SignalBase)
+        if not is_direct_signal:
+            materialized = list(raw.value) if isinstance(raw, SignalBase) else list(raw)
     finally:
         consumer_after_computation(probe, prev_consumer)
 
-    consumer_destroy(probe)
-    if is_direct_signal and isinstance(raw.value, list):
+    if is_direct_signal:
+        consumer_destroy(probe)
+        if isinstance(raw.value, list):
+            if key_fn is not None:
+                return RepeatElement(raw, lambda item, _k: _wc_norm(body_fn(item)), key=key_fn)
+            return RepeatElement(raw, lambda item: _wc_norm(body_fn(item)))
+        rows, sig_probe = _probe_eval(lambda: list(raw.value))
+        if sig_probe is None:
+            return [body_fn(item) for item in rows]
         if key_fn is not None:
-            return RepeatElement(raw, lambda item, _k: _wc_norm(body_fn(item)), key=key_fn)
-        return RepeatElement(raw, lambda item: _wc_norm(body_fn(item)))
-    raise NotImplementedError("Computed and static list comprehensions are not implemented yet.")
+            return RepeatElement(sig_probe, lambda item, _k: _wc_norm(body_fn(item)), key=key_fn)
+        return RepeatElement(sig_probe, lambda item: _wc_norm(body_fn(item)))
+
+    if probe.producers is None:
+        consumer_destroy(probe)
+        return [body_fn(item) for item in materialized]
+
+    probe._value = materialized
+    probe._mark_producer_versions()
+    if key_fn is not None:
+        return RepeatElement(probe, lambda item, _k: _wc_norm(body_fn(item)), key=key_fn)
+    return RepeatElement(probe, lambda item: _wc_norm(body_fn(item)))
 
 
 def _wc_repeat_dict(
     mapping_thunk: Callable[[], Any],
     body_fn: Callable[[Any, Any], Any],
+    key_is_k: bool = False,
 ) -> Any:
-    probe = _SeededOwnedComputed(lambda: [])
+    def _eval_items() -> list[tuple[Any, Any]]:
+        raw_val = mapping_thunk()
+        target = raw_val.value if isinstance(raw_val, SignalBase) else raw_val
+        return list(target.items())
+
+    probe = _SeededOwnedComputed(_eval_items)
     prev_consumer = consumer_before_computation(probe)
     raw: Any = None
+    is_direct_signal = False
+    materialized: list[tuple[Any, Any]] = []
     try:
         raw = mapping_thunk()
         is_direct_signal = probe.producers is None and isinstance(raw, SignalBase)
+        if not is_direct_signal:
+            target = raw.value if isinstance(raw, SignalBase) else raw
+            materialized = list(target.items())
     finally:
         consumer_after_computation(probe, prev_consumer)
 
-    consumer_destroy(probe)
     if is_direct_signal and isinstance(raw.value, dict):
+        consumer_destroy(probe)
         return RepeatElement(raw, lambda v, k: _wc_norm(body_fn(k, v)))
-    raise NotImplementedError("Computed and static dict comprehensions are not implemented yet.")
+
+    if is_direct_signal:
+        consumer_destroy(probe)
+        rows, sig_probe = _probe_eval(lambda: list(raw.value.items()))
+        if sig_probe is None:
+            return [body_fn(k, v) for k, v in rows]
+        if key_is_k:
+            return RepeatElement(
+                sig_probe,
+                lambda pair, _k: _wc_norm(body_fn(pair[0], pair[1])),
+                key=lambda pair: pair[0],
+            )
+        return RepeatElement(sig_probe, lambda pair: _wc_norm(body_fn(pair[0], pair[1])))
+
+    if probe.producers is None:
+        consumer_destroy(probe)
+        return [body_fn(k, v) for k, v in materialized]
+
+    probe._value = materialized
+    probe._mark_producer_versions()
+    if key_is_k:
+        return RepeatElement(
+            probe,
+            lambda pair, _k: _wc_norm(body_fn(pair[0], pair[1])),
+            key=lambda pair: pair[0],
+        )
+    return RepeatElement(probe, lambda pair: _wc_norm(body_fn(pair[0], pair[1])))
+
+
+def _wc_repeat_computed(
+    items_thunk: Callable[[], list[tuple[Any, ...]]],
+    body_fn: Callable[..., Any],
+    key_fn: Callable[..., Any] | None,
+) -> Any:
+    rows, node = _probe_eval(items_thunk)
+    if node is None:
+        return [body_fn(*row) for row in rows]
+    if key_fn is not None:
+        return RepeatElement(
+            node,
+            lambda row, _k: _wc_norm(body_fn(*row)),
+            key=lambda row: key_fn(*row),
+        )
+    return RepeatElement(node, lambda row: _wc_norm(body_fn(*row)))
