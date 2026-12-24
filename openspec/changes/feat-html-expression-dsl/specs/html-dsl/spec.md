@@ -6,17 +6,23 @@ Expression-based Python HTML DSL (`webcompy.html` and lowercase factories on `we
 
 ## ADDED Requirements
 
-### Requirement: Dual-surface lowercase HTML tag factories and collision-safe aliases [REQ-HTMLDSL-001]
+### Requirement: Dual-surface lowercase HTML tag factories over the existing tag catalog [REQ-HTMLDSL-001]
 
 - **Boundary**: `api`
 
-`webcompy.html` and `webcompy.elements.html` SHALL expose lowercase `ElementFactory` instances for all standard HTML tags, and `webcompy` SHALL lazily re-export `html`. Python reserved or builtin-shadowing tags SHALL be exported as `del_`, `input_`, `map_`, and `object_`, while namespace access on `html` SHALL additionally expose `html.input`, `html.map`, and `html.object` alongside legacy uppercase factories.
+`webcompy.html` SHALL be a lazily loaded `webcompy` submodule, so `from webcompy import html` yields it, exposing one lowercase `ElementFactory` per tag of the existing element catalog (the `HtmlTags` names plus `br`) and re-exporting the uppercase factories. `webcompy.elements.html` SHALL expose the same factory objects. Builtin-shadowing tags SHALL export as `del_`, `input_`, `map_`, `object_`, plus `input`, `map`, `object` attributes.
 
 #### Scenario: [API] Direct import and namespace access construct equivalent elements
 
-- **WHEN** a caller constructs `div(id="main")["Hello"]` via `webcompy.html` and `html.div(id="main")["Hello"]` via `webcompy`
+- **WHEN** a caller constructs `div(id="main")["Hello"]` via `from webcompy.html import div` and `html.div(id="main")["Hello"]` via `from webcompy import html`
 - **THEN** both expressions SHALL return `Element` instances with tag `"div"`, attribute `id="main"`, and text child `"Hello"`
-- **AND** legacy uppercase `html.DIV({"id": "main"}, "Hello")` SHALL remain callable and produce the same rendered HTML
+- **AND** `html.DIV({"id": "main"}, "Hello")` on the same module SHALL remain callable and produce the same rendered HTML
+
+#### Scenario: [API] Lowercase and uppercase catalogs stay in one-to-one parity
+
+- **WHEN** the lowercase factories of `webcompy.html` are enumerated and compared against the uppercase factories and the `HtmlTags` names plus `br`
+- **THEN** every catalog tag SHALL have exactly one lowercase factory and one uppercase factory producing the same tag name
+- **AND** no lowercase factory SHALL exist for a tag outside the catalog (for example `base`, `meta`, or `script`)
 
 #### Scenario: [API] Collision-safe tag aliases resolve to standard HTML tag names
 
@@ -27,7 +33,7 @@ Expression-based Python HTML DSL (`webcompy.html` and lowercase factories on `we
 
 - **Boundary**: `api`
 
-Each non-void `ElementFactory` SHALL support `tag(**attrs)`, `tag[children]`, and `tag(**attrs)[children]`, returning an `Element`. Indexing an already constructed `Element` via `element[children]` SHALL return a new `Element` copy with the supplied children without mutating the original `Element` instance, and indexing an element that already has non-empty children SHALL raise `WebComPyException`.
+Each non-void `ElementFactory` SHALL support `tag(**attrs)`, `tag[children]`, and `tag(**attrs)[children]`, returning an `Element`. Indexing a factory-built `Element` via `element[children]` SHALL return a new `Element` with the supplied children without mutating the original. Indexing an element that already has children, or an element not built by an `ElementFactory`, SHALL raise `WebComPyException`.
 
 #### Scenario: [API] Reusing a configured base element across multiple subscripts
 
@@ -35,25 +41,25 @@ Each non-void `ElementFactory` SHALL support `tag(**attrs)`, `tag[children]`, an
 - **THEN** `a` SHALL render `<span class="pill">Alpha</span>` and `b` SHALL render `<span class="pill">Beta</span>`
 - **AND** `pill` SHALL retain zero children
 
-#### Scenario: [API] Double-subscripting an element with existing children is rejected
+#### Scenario: [API] Double-subscripting or subscripting a legacy element is rejected
 
-- **WHEN** a caller evaluates `div["First"]["Second"]`
+- **WHEN** a caller evaluates `div["First"]["Second"]` or `html.DIV({})["Child"]`
 - **THEN** a `WebComPyException` SHALL be raised
 
 ### Requirement: Void HTML element factories and bare child placement [REQ-HTMLDSL-003]
 
 - **Boundary**: `api`
 
-Void HTML tag factories (`area`, `base`, `br`, `col`, `embed`, `hr`, `img`, `input_`, `link`, `meta`, `source`, `track`, `wbr`) SHALL reject `[...]` child subscripting with `WebComPyException`. When an uncalled void `ElementFactory` is placed directly inside another element's `[...]` child sequence, it SHALL materialize as a zero-attribute void element (`NewLine` for `br`, `Element` for all other void tags).
+The void factories SHALL be exactly the catalog tags that the server HTML serializer treats as void: `area`, `br`, `col`, `embed`, `hr`, `img`, `input_`, `param`, `source`, `track`, and `wbr`. They SHALL reject `[...]` with `WebComPyException`. Any uncalled void factory placed directly inside a `[...]` child sequence SHALL materialize as a zero-attribute void element (`NewLine` for `br`, `Element` otherwise).
 
 #### Scenario: [API] Bare void factories inside a child sequence render void tags
 
-- **WHEN** a caller renders `div["Line 1", br, hr, "Line 2"]`
-- **THEN** the rendered markup SHALL contain `Line 1`, `<br>`, `<hr>`, and `Line 2` in document order
+- **WHEN** a caller renders `div["Line 1", br, hr, wbr, "Line 2"]`
+- **THEN** the rendered markup SHALL contain `Line 1`, `<br>`, `<hr>`, `<wbr>`, and `Line 2` in document order
 
 #### Scenario: [API] Subscripting a void element raises an error
 
-- **WHEN** a caller evaluates `img(src="/logo.png")["caption"]` or `br["text"]`
+- **WHEN** a caller evaluates `img(src="/logo.png")["caption"]`, `param["x"]`, or `br["text"]`
 - **THEN** a `WebComPyException` SHALL be raised
 
 ### Requirement: Keyword attribute normalization and escape-hatch collision detection [REQ-HTMLDSL-004]
@@ -76,34 +82,39 @@ Tag calls SHALL normalize keyword attribute names by mapping `cls` and `class_` 
 
 - **Boundary**: `end-user`
 
-`cls` and `class_` SHALL accept a `str`, a `SignalBase[str]`, a `list` or `tuple` of strings, `SignalBase[str]`, `None`, or `False`, or a `dict` mapping class token strings to `bool` or `SignalBase[bool]`. Purely static collections SHALL fold into a static string (omitting `"class"` when empty), and collections referencing any `SignalBase` SHALL bind a reactive class computation that updates the DOM `class` attribute on signal change.
+`cls` SHALL accept a `str`, a `SignalBase[str]`, a `list`/`tuple` of `str`, `SignalBase[str]`, `None`, or `False`, or a `dict` mapping tokens to `bool` or `SignalBase[bool]`. Items that are `None`, `False` (by identity), or `""` SHALL be omitted and duplicate tokens SHALL be de-duplicated. Static collections SHALL fold into a string (omitting `"class"` when empty); collections holding a `SignalBase` SHALL update the DOM `class` reactively.
 
 #### Scenario: [EndUser] Reactive dictionary and list classes update the DOM on signal changes
 
-- **WHEN** `active = Signal(False)` and `div(cls=["card", None, False], attrs={})` and `div(cls={"btn": True, "is-active": active})` are rendered, and `active.value` is then set to `True`
+- **WHEN** `active = Signal(False)` and `div(cls=["card", None, False, "", "card"])` and `div(cls={"btn": True, "is-active": active})` are rendered, and `active.value` is then set to `True`
 - **THEN** the first element SHALL render `class="card"` with no signal subscription and the second element's DOM `class` attribute SHALL update from `"btn"` to `"btn is-active"`
 
 ### Requirement: Rich reactive and static inline style dictionary composition [REQ-HTMLDSL-006]
 
 - **Boundary**: `end-user`
 
-`style` SHALL accept a `str`, a `SignalBase[str]`, or a `dict` mapping CSS property names (converting underscores to hyphens while preserving leading `--` custom property prefixes) to `str`, `int`, `float`, `None`, `False`, or `SignalBase` values. Entries whose current value is `None` or `False` SHALL be omitted; static dicts SHALL serialize once, and dicts containing any `SignalBase` SHALL update the DOM `style` attribute reactively.
+`style` SHALL accept a `str`, a `SignalBase[str]`, or a `dict` mapping CSS property names (underscores become hyphens; leading `--` kept) to `str`, `int`, `float`, `None`, `False`, or `SignalBase` values. Entries whose value is `None`, `False` (by identity), or `""` SHALL be omitted, `0` SHALL serialize, and `True` SHALL raise `TypeError`. Static dicts SHALL serialize once; dicts holding a `SignalBase` SHALL update the DOM `style` reactively.
 
 #### Scenario: [EndUser] Reactive style dictionary updates inline declarations and preserves custom properties
 
-- **WHEN** `color = Signal("red")` and `display_mode = Signal("flex")` are bound via `div(style={"margin_top": "8px", "--accent-fg": color, "display": display_mode})` and `color.value` changes to `"blue"` while `display_mode.value` changes to `None`
-- **THEN** initial rendering SHALL apply `"margin-top: 8px; --accent-fg: red; display: flex;"`, and after updates `"--accent-fg"` SHALL become `"blue"` and `"display"` SHALL be omitted
+- **WHEN** `color = Signal("red")` and `display_mode = Signal("flex")` are bound via `div(style={"margin_top": 0, "--accent-fg": color, "display": display_mode})` and `color.value` changes to `"blue"` while `display_mode.value` changes to `None`
+- **THEN** initial rendering SHALL apply `"margin-top: 0; --accent-fg: red; display: flex;"`, and after updates `"--accent-fg"` SHALL become `"blue"` and `"display"` SHALL be omitted
 
 ### Requirement: Keyword bindings for DOM events, two-way bind, node refs, child preservation, and keys [REQ-HTMLDSL-007]
 
 - **Boundary**: `end-user`
 
-Tag calls SHALL route `on_<event>` callables to DOM event listeners for `<event>`, `bind=` to two-way form binding (`Signal` or form `Field`), `ref=` to `DomNodeRef` capture, `preserve_children=` (`bool`) to hydration child preservation, and `key=` (`str | int`) to reconciliation key metadata without emitting a `"key"` DOM attribute. Passing a non-callable to `on_<event>` or a non-`DomNodeRef` to `ref=` SHALL raise `TypeError`.
+Tag calls SHALL route `on_<event>` callables to DOM listeners, `bind=` to the existing `:bind` contract (including its `WebComPyException` validation), `ref=` to `DomNodeRef` capture, `preserve_children=` to hydration child preservation, and `key=` (`str | int`) to reconciliation metadata never emitted as a DOM attribute. A non-callable `on_<event>`, a non-`DomNodeRef` `ref=`, or a non-`bool` `preserve_children=` SHALL raise `TypeError`.
 
 #### Scenario: [EndUser] Event, bind, ref, and key keywords wire reactive behavior without leaking key attributes
 
 - **WHEN** `val = Signal("a")`, `node_ref = DomNodeRef()`, and `input_(key="k1", ref=node_ref, bind=val, on_focus=handler)` is mounted in the DOM
 - **THEN** `node_ref.element` SHALL reference the mounted `<input>`, `val` SHALL stay two-way bound to the input value, `handler` SHALL fire on `focus`, and no `key` HTML attribute SHALL appear in the DOM
+
+#### Scenario: [EndUser] Invalid bind targets follow the existing bind contract
+
+- **WHEN** a caller evaluates `input_(type="checkbox", bind=Signal("text"))` or `textarea(bind=Signal(""))["explicit child"]`
+- **THEN** a `WebComPyException` SHALL be raised
 
 ### Requirement: Recursive child sequence flattening and falsy sentinel filtering [REQ-HTMLDSL-008]
 
@@ -121,13 +132,17 @@ Subscript child brackets `[...]` SHALL accept a single child or a tuple of child
 
 - **Boundary**: `api`
 
-`slot("name")[children]` SHALL construct an eager named `SlotEntry`, `slot("name", generator)` a lazy named one from a zero-argument callable not invoked at parent setup time, and `slot(generator)` a lazy `"default"` one. Indexing a lazy `SlotEntry`, passing a non-callable `generator`, or placing an unpopulated `SlotEntry` directly inside a plain HTML `Element` SHALL raise `WebComPyComponentException`.
+`slot("name")[children]` SHALL construct an eager named `SlotEntry`, `slot("name", generator)` a lazy named one whose zero-argument callable is not invoked at parent setup, and `slot(generator)` a lazy `"default"` one. Indexing a lazy `SlotEntry` or passing a non-callable `generator` SHALL raise `WebComPyComponentException`, as SHALL a `SlotEntry` reaching any non-component child position (element children, template roots, or dynamic generators).
 
 #### Scenario: [API] Lazy slot callable defers execution until the receiving component renders the slot
 
 - **WHEN** a parent constructs `Modal(open=False)[slot("header")[h2["Title"]], slot(lambda: expensive_child())]` where the modal omits `"default"` while closed
 - **THEN** `expensive_child` SHALL NOT be called during parent construction or closed rendering
-- **AND** placing `slot("header")[h2["Title"]]` inside `div[...]` SHALL raise `WebComPyComponentException`
+
+#### Scenario: [API] Slot entries outside component subscripts are rejected on every child path
+
+- **WHEN** `slot("header")[h2["Title"]]` is placed inside `div[...]`, passed as a child to `html.DIV({}, ...)`, or returned as a component template root
+- **THEN** a `WebComPyComponentException` SHALL be raised
 
 ### Requirement: Static type annotations for global and tag-specific HTML attributes [REQ-HTMLDSL-010]
 
@@ -139,3 +154,32 @@ The public type stubs for `webcompy.html` and lowercase `webcompy.elements.html`
 
 - **WHEN** `pyright` type-checks valid calls (`input_(type="email", bind=sig, on_input=fn)`, `a(href="/docs")["Docs"]`) and invalid calls (`input_(ref="not-a-ref")`, `button(on_click=123)`)
 - **THEN** `pyright` SHALL report zero errors on the valid calls and report type errors on the invalid calls
+
+### Requirement: Derived elements re-expand bindings with fresh framework-owned state [REQ-HTMLDSL-011]
+
+- **Boundary**: `contract`
+
+Factory-built elements SHALL retain their normalized pre-expansion configuration, and every `element[children]` SHALL build the derived element from it, re-running `bind=` expansion and creating fresh framework-owned computeds for rich `cls` and `style`, so no owned computed, binding state, or attribute container is shared. Subscripting a `ref=` element more than once SHALL raise `WebComPyException`.
+
+#### Scenario: [Contract] Two clones of a bound or reactive-class base element mount and tear down independently
+
+- **WHEN** `pick = Signal("a")`, `opt = input_(type="radio", value="a", bind=pick)`, `pill = span(cls={"active": flag})`, and `group = select(bind=choice)` are each derived twice via `[...]` (or rendered twice for the void radio), mounted together, and then torn down
+- **THEN** each mounted clone SHALL own its own derived computed and update independently on signal changes
+- **AND** after teardown `pick`, `flag`, and `choice` SHALL retain zero consumer edges from either clone
+
+#### Scenario: [Contract] Subscripting a ref-carrying base element twice is rejected
+
+- **WHEN** `box = div(ref=node_ref)` is subscripted as `box["A"]` and then as `box["B"]`
+- **THEN** the first subscript SHALL succeed and the second SHALL raise `WebComPyException`
+
+### Requirement: Eager slot content materializes fresh nodes on every slot request [REQ-HTMLDSL-012]
+
+- **Boundary**: `api`
+
+`context.slots(name)` for an eager slot SHALL return its single child as-is or several children wrapped in one `FragmentElement`, and SHALL return fresh nodes on every request after the first, re-deriving factory-built elements and components from retained configuration. When the slot holds a node that cannot be re-derived, any request after the first SHALL raise `WebComPyComponentException` recommending `slot(name, generator)`.
+
+#### Scenario: [API] Eager header slot survives open, close, and reopen cycles
+
+- **WHEN** a `Modal` renders `context.slots("header")` inside a conditional branch, receives `slot("header")[h2["Title"], p["Sub"]]`, and is opened, closed, and reopened
+- **THEN** each opening SHALL mount a new `FragmentElement` containing new `<h2>` and `<p>` nodes with identical markup
+- **AND** an eager slot containing `html.DIV({}, "legacy")` SHALL raise `WebComPyComponentException` on the second opening

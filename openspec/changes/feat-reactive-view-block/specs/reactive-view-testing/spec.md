@@ -10,23 +10,23 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 
 - **Traces**: `REQ-RVIEW-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `@define_component()` with trailing `with reactive_view:`, setup statements before the block, `@reactive_view` standalone helper function, undecorated function executing `with reactive_view:`
-- **Pass-Criteria**: Setup code SHALL run exactly once on mount without AST alteration, decorated blocks SHALL update reactively, and undecorated runtime execution SHALL raise `WebComPyComponentException`.
+- **Boundary-Classes**: `@define_component()` with trailing `with reactive_view:`, setup statements before the block, `@reactive_view` helper with and without an inner block
+- **Pass-Criteria**: Setup code SHALL run exactly once on mount without AST alteration, and transformed blocks and helper bodies SHALL update reactively on signal mutation.
 
 #### Scenario: Traced requirement 001 holds
-- **WHEN** component-scoped, standalone `@reactive_view`-decorated, and undecorated `with reactive_view` functions are invoked
-- **THEN** setup call counts SHALL equal `1`, reactive bindings SHALL update on signal mutation, and the undecorated call SHALL raise `WebComPyComponentException`
+- **WHEN** component-scoped blocks and standalone `@reactive_view` helpers are invoked and their signals mutate
+- **THEN** setup call counts SHALL equal `1` and reactive bindings SHALL update on every signal mutation
 
 ### Requirement: Scoped slot handle partial subview verification [TEST-RVIEW-002]
 
 - **Traces**: `REQ-RVIEW-002`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `with reactive_view() as box:` single-branch and multi-branch `box.set(...)`, embedding `box` alongside static siblings, active branch omitting `box.set(...)`, active branch calling `box.set(...)` twice
-- **Pass-Criteria**: Valid `box.set(...)` branches SHALL swap content in place without replacing outer sibling DOM nodes, and missing or duplicate `box.set(...)` calls SHALL raise `WebComPyComponentException`.
+- **Boundary-Classes**: single-branch and multi-branch handles, `set` with element, `str`, `None`, list, and signal values, handle beside static siblings, handle embedded twice
+- **Pass-Criteria**: Handles SHALL swap content without replacing sibling DOM nodes, render each value shape as specified, and raise `WebComPyComponentException` on a second embedding.
 
 #### Scenario: Traced requirement 002 holds
-- **WHEN** valid and invalid `with reactive_view() as box:` blocks are mounted and their controlling signals change
-- **THEN** valid blocks SHALL preserve outer sibling DOM node identities across swaps and invalid branches SHALL raise `WebComPyComponentException`
+- **WHEN** handles of each value shape are mounted beside static siblings, their controlling signals change, and one handle is embedded twice
+- **THEN** sibling DOM node identities SHALL persist across swaps, each shape SHALL render as specified, and the double embedding SHALL raise `WebComPyComponentException`
 
 ### Requirement: Conditional statement and ternary desugaring verification [TEST-RVIEW-003]
 
@@ -43,12 +43,12 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 
 - **Traces**: `REQ-RVIEW-004`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: keyed (element and component roots) and unkeyed `ReactiveList` comprehensions, plain `list`/`range` comprehensions, per-item `on_click` closures across append/remove/reorder
-- **Pass-Criteria**: Keyed comprehensions SHALL reuse persisted DOM nodes and bind each item's own loop variable in event closures; unkeyed ones SHALL rebuild on list change; plain iterables SHALL expand statically.
+- **Boundary-Classes**: keyed element roots, keyed component roots, unkeyed `ReactiveList` comprehensions, per-item `on_click` closures across append/remove/reorder
+- **Pass-Criteria**: Keyed comprehensions SHALL reuse persisted DOM nodes and bind each item's loop variable in closures, component roots SHALL receive props without `key`, and unkeyed ones SHALL rebuild on change.
 
 #### Scenario: Traced requirement 004 holds
-- **WHEN** keyed, unkeyed, and static list comprehensions render and undergo append, delete, reorder, and click events
-- **THEN** keyed DOM node identities and per-item closure arguments SHALL be preserved, and static iterables SHALL produce plain element lists
+- **WHEN** keyed and unkeyed comprehensions over a `ReactiveList` render and undergo append, delete, reorder, and click events
+- **THEN** keyed DOM node identities and per-item closure arguments SHALL be preserved and component props SHALL exclude `key`
 
 ### Requirement: Filtered and multi-clause list comprehension verification [TEST-RVIEW-005]
 
@@ -66,7 +66,7 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 - **Traces**: `REQ-RVIEW-006`
 - **Tier**: `tier-3`
 - **Boundary-Classes**: `[el for k, v in reactive_dict.items()]` with omitted `key=`, `key=k`, custom `key=`, and an `if` filter across set/delete/clear mutations
-- **Pass-Criteria**: Unfiltered `mapping.items()` comprehensions with omitted or `key=k` SHALL bind the 2-arg `(value, key)` dictionary `RepeatElement` path and preserve DOM nodes of untouched keys, while filtered/re-keyed forms SHALL reconcile via computed lists.
+- **Pass-Criteria**: Unfiltered `.items()` comprehensions with omitted or `key=k` SHALL use the dict `RepeatElement` path preserving untouched keys' DOM nodes; filtered/re-keyed forms SHALL use computed lists.
 
 #### Scenario: Traced requirement 006 holds
 - **WHEN** `ReactiveDict` comprehensions render and undergo key insertion, value signal update, key deletion, and `clear()`
@@ -77,7 +77,7 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 - **Traces**: `REQ-RVIEW-007`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: reactive f-strings, arithmetic/boolean/comparison expressions, signal-reading helper calls, reactive dict `cls`/`style` values, 0-signal helper calls and string expressions
-- **Pass-Criteria**: Expressions reading >= 1 signal SHALL update target DOM text or attributes without remounting enclosing elements, and expressions reading 0 signals SHALL allocate zero persistent `Computed` consumers.
+- **Pass-Criteria**: Expressions reading >= 1 signal SHALL update target DOM text or attributes without remounting enclosing elements, and expressions reading 0 signals SHALL allocate zero persistent computed consumers.
 
 #### Scenario: Traced requirement 007 holds
 - **WHEN** signal-reading and 0-signal expressions in text and attributes render and their signals mutate
@@ -87,20 +87,86 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 
 - **Traces**: `REQ-RVIEW-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: constant literals, `on_click`/`on_input` callables, `bind=signal` and `bind=field`, `ref=dom_node_ref`, `preserve_children=True`, `key=expr`, purely static subtrees inside `with reactive_view:`
-- **Pass-Criteria**: `bind`, `ref`, `on_*`, `preserve_children`, and `key` SHALL receive unwrapped values and operate identically to non-`reactive_view` trees, with zero `Computed` allocations on purely static subtrees.
+- **Boundary-Classes**: literals, `on_*` callables, `bind=` signal and field, `ref=`, `preserve_children=`, `key=`, component props, `slot()` generators, handler lambdas, static subtrees
+- **Pass-Criteria**: Exempt positions SHALL receive the identical objects passed in, lambda bodies SHALL stay untransformed, and static subtrees SHALL allocate zero computed nodes.
 
 #### Scenario: Traced requirement 008 holds
-- **WHEN** interactive inputs and static subtrees inside `with reactive_view:` are inspected and mounted
-- **THEN** two-way binding, `DomNodeRef` capture, and event dispatch SHALL succeed without `Computed` type errors and static subtrees SHALL allocate zero `Computed` nodes
+- **WHEN** interactive inputs, components with signal and f-string props, slot generators, and static subtrees inside `with reactive_view:` are inspected and mounted
+- **THEN** exempt arguments SHALL be identity-equal to the supplied objects, binding and event dispatch SHALL succeed, and static subtrees SHALL allocate zero computed nodes
 
-### Requirement: Compile-time purity validation and diagnostics verification [TEST-RVIEW-009]
+### Requirement: Decoration-time grammar validation and diagnostics verification [TEST-RVIEW-009]
 
 - **Traces**: `REQ-RVIEW-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `for`, `while`, `try`, non-`reactive_view` `with`, `async for`, `async with`, `await`, `yield`, `global`, `nonlocal`, `del`, `+=`, `obj.attr = x`, `d[k] = x` inside `with reactive_view:`
-- **Pass-Criteria**: Every disallowed statement SHALL raise `WebComPyComponentException` at decoration time with message text containing the offending construct, source filename, and exact 1-based line number.
+- **Boundary-Classes**: each disallowed statement kind per mode, `:=`/`await`/`yield` in expressions, nested `def`, allowed single-name assignment and `pass`, side-effecting calls inside handler lambdas
+- **Pass-Criteria**: Every disallowed construct SHALL raise `WebComPyComponentException` at decoration time citing construct, filename, and 1-based line; allowed forms and lambda bodies SHALL pass.
 
 #### Scenario: Traced requirement 009 holds
-- **WHEN** each disallowed imperative statement is decorated with `@define_component()` or `@reactive_view`
-- **THEN** decoration SHALL raise `WebComPyComponentException` citing the construct, filename, and line number
+- **WHEN** blocks containing each disallowed and each allowed construct are decorated with `@define_component()` or `@reactive_view`
+- **THEN** disallowed constructs SHALL raise `WebComPyComponentException` citing the construct, filename, and line number, and allowed constructs SHALL decorate successfully
+
+### Requirement: Canonical import and object protocol verification [TEST-RVIEW-010]
+
+- **Traces**: `REQ-RVIEW-010`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: both import orders, `dir(webcompy)`, fresh-process lazy loading, no re-export on `webcompy.html`, untransformed `with reactive_view:` and `with reactive_view():`
+- **Pass-Criteria**: `webcompy.reactive_view` SHALL be the submodule in every import order, the singleton SHALL be identical across imports, and untransformed entry SHALL raise `WebComPyComponentException`.
+
+#### Scenario: Traced requirement 010 holds
+- **WHEN** fresh processes import the submodule and top-level package in different orders and undecorated functions enter `reactive_view`
+- **THEN** module and singleton identities SHALL match, the submodule SHALL load only on demand, `webcompy.html` SHALL NOT expose `reactive_view`, and untransformed entry SHALL raise `WebComPyComponentException`
+
+### Requirement: Closure, defaults, and globals preservation verification [TEST-RVIEW-011]
+
+- **Traces**: `REQ-RVIEW-011`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: nested definitions capturing a signal and a constant, positional and keyword-only defaults, both decorators, rebound module global, module namespace keys before and after import
+- **Pass-Criteria**: Transformed functions SHALL match untransformed closure values, defaults, annotations, and names, observe rebound globals, and add zero module namespace keys.
+
+#### Scenario: Traced requirement 011 holds
+- **WHEN** nested and module-level components and helpers using `with reactive_view:` are decorated, rendered, and compared with untransformed equivalents
+- **THEN** rendered output, metadata, and module namespace keys SHALL match the expected values exactly with zero `NameError`
+
+### Requirement: Construction and probe evaluation count verification [TEST-RVIEW-012]
+
+- **Traces**: `REQ-RVIEW-012`
+- **Tier**: `tier-2`
+- **Boundary-Classes**: element, component, and `slot()` construction calls, counted pure helper in text and attribute positions, helper returning an `Element` after reading a signal, zero-dependency helper
+- **Pass-Criteria**: Construction calls and zero-dependency helpers SHALL run once, reactive helpers once initially plus once per change, and element-returning helpers SHALL mount once as static children.
+
+#### Scenario: Traced requirement 012 holds
+- **WHEN** instrumented construction calls and helpers render inside `with reactive_view:` and their signals mutate a known number of times
+- **THEN** recorded call counts SHALL equal the expected counts exactly and element-returning helpers SHALL produce no computed child
+
+### Requirement: Reactive-read sequence comprehension verification [TEST-RVIEW-013]
+
+- **Traces**: `REQ-RVIEW-013`
+- **Tier**: `tier-3`
+- **Boundary-Classes**: `for x in items.value`, signal-reading helper sequences, `records.value.items()`, keyed and unkeyed bodies, zero-dependency `range` and plain lists
+- **Pass-Criteria**: Reactive-read sequences SHALL re-render on append, remove, and replace with keyed node reuse when keyed, and zero-dependency sequences SHALL register zero consumers.
+
+#### Scenario: Traced requirement 013 holds
+- **WHEN** comprehensions over each sequence class render and their underlying signals mutate
+- **THEN** rendered DOM children SHALL equal the sequence state after every mutation and zero-dependency sequences SHALL remain static
+
+### Requirement: Control-flow completeness verification [TEST-RVIEW-014]
+
+- **Traces**: `REQ-RVIEW-014`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: return-mode fallthrough, statements after `return`, block not final in its function, handle path missing or repeating `set`, nested blocks, early return plus trailing return, async setup
+- **Pass-Criteria**: Each violation SHALL raise `WebComPyComponentException` at decoration time with zero renders, and valid early-return and async forms SHALL decorate and render.
+
+#### Scenario: Traced requirement 014 holds
+- **WHEN** components covering each completeness violation and each valid form are decorated and the valid ones are rendered and refreshed
+- **THEN** violations SHALL raise `WebComPyComponentException` before rendering and valid forms SHALL render the expected branch after each refresh
+
+### Requirement: Missing source diagnostics verification [TEST-RVIEW-015]
+
+- **Traces**: `REQ-RVIEW-015`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `exec`-defined component, source lookup forced to fail, component without `reactive_view` defined through `exec`
+- **Pass-Criteria**: Functions referencing `reactive_view` without retrievable source SHALL raise `WebComPyComponentException` naming the function, and functions without `reactive_view` SHALL decorate normally.
+
+#### Scenario: Traced requirement 015 holds
+- **WHEN** components with and without `reactive_view` are decorated while their source is unavailable
+- **THEN** only the `reactive_view` component SHALL raise `WebComPyComponentException` mentioning the `.py` source requirement

@@ -15,7 +15,7 @@ The Quickstart, Elements & Events, Components, Routing, and step-by-step tutoria
 
 - **Boundary**: `end-user`
 
-The documentation site SHALL document `with reactive_view:` return blocks, `with reactive_view() as handle:` partial subviews, keyed list and `ReactiveDict` comprehensions, and compile-time purity rules, accompanied by an interactive Direct Pyodide demo exercising reactive conditionals and keyed list comprehensions.
+The documentation site SHALL document `with reactive_view:` return blocks, `with reactive_view() as handle:` partial subviews, keyed list and `ReactiveDict` comprehensions, and decoration-time grammar rules, importing `reactive_view` only from `webcompy.reactive_view`, accompanied by an interactive Direct Pyodide demo exercising reactive conditionals and keyed list comprehensions.
 
 #### Scenario: [EndUser] Interacting with the live reactive_view demo in the documentation site
 

@@ -4,7 +4,7 @@
 
 - **Boundary**: `api`
 
-`llms.txt`, `llms-small.txt`, and `llms-full.txt` SHALL include canonical examples of `webcompy.html` (`tag(**attrs)[children]`), `slot()`, zero-argument/keyword component calls, and `with reactive_view:` blocks (including compile-time purity constraints) while remaining within their enforced character budgets.
+`llms.txt`, `llms-small.txt`, and `llms-full.txt` SHALL include canonical examples of `webcompy.html` (`tag(**attrs)[children]`), `slot()`, zero-argument/keyword component calls, and `with reactive_view:` blocks imported from `webcompy.reactive_view` (including decoration-time grammar rules) while remaining within their enforced character budgets.
 
 #### Scenario: [API] Validating LLM documentation after HTML DSL and reactive_view additions
 

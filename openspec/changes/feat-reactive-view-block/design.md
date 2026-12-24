@@ -6,29 +6,67 @@ In WebComPy, a component setup function runs once per mount to allocate signals,
 
 ## Alternatives Considered
 
-1. **Nested `@reactive_view` function decorator only**: Requires defining an inner `def render(): ... return render()` boilerplate function and manually reconstructing `__closure__` cells when recompiling nested function ASTs.
+1. **Nested `@reactive_view` function decorator only**: Requires defining an inner `def render(): ... return render()` boilerplate function for every component view.
 2. **Whole-component AST transformation**: Risks miscompiling setup side effects, local state mutations inside event handlers, and async setup awaits.
-3. **Scoped `with reactive_view:` inside `@define_component()` (plus `@reactive_view` for standalone helpers)**: Selected. `@define_component()` inspects the function AST only when `"reactive_view"` appears in `fn.__code__.co_names`, transforms solely the AST subtree inside `with reactive_view:` blocks, and compiles the enclosing function in its original module namespace — letting CPython's own compiler bind all local and closure variables naturally with zero cell-surgery hacks.
+3. **Scoped `with reactive_view:` inside `@define_component()` (plus `@reactive_view` for standalone helpers)**: Selected. `@define_component()` inspects the function AST only when `"reactive_view"` appears in `fn.__code__.co_names`, transforms solely the AST subtree inside `with reactive_view:` blocks, and rebuilds the function with its original closure cells, defaults, and globals (see §2).
 
 ## Key Decisions
 
-### 1. Same-Function AST Rewriting and `co_names` Fast Path
+### 1. The `reactive_view` Object and Its Single Import Path
+
+- `reactive_view` lives only in the `webcompy.reactive_view` submodule, which is registered as a lazily loaded top-level submodule. Because PEP 562 submodule resolution and `import webcompy.reactive_view` both bind the package attribute `webcompy.reactive_view` to the module, re-exporting a same-named function from `webcompy` (or from `webcompy.html`) would be shadowed or import-order dependent. The canonical spelling is therefore `from webcompy.reactive_view import reactive_view`.
+- The object is a stateless singleton instance of a small class implementing:
+  - `__enter__` / `__exit__`, so `with reactive_view:` (no parentheses) is syntactically valid. Transformed code never executes these, so `__enter__` always raises `WebComPyComponentException` with guidance to use `@define_component()` or `@reactive_view`.
+  - `__call__()` with no arguments returning a new `ReactiveViewSlot` context manager for `with reactive_view() as h:`. Its `__enter__` raises the same exception when untransformed.
+  - `__call__(fn)` with one callable returning the transformed function, so `@reactive_view` works as a decorator. Typing uses overloads (`() -> ReactiveViewSlot`, `(F) -> F`).
+- The transform recognizes blocks by the bare name `reactive_view` (the same token the `co_names` fast path checks); aliased imports are not recognized and fall through to the runtime `__enter__` error. Holding no runtime state keeps the singleton free of app-scoped state.
+
+### 2. AST Rewriting, Closure-Preserving Reconstruction, and the `co_names` Fast Path
 
 When `@define_component()` (or `@reactive_view`) decorates `fn`:
-1. Fast check: `@define_component()` inspects `fn.__code__.co_names` (and nested code objects) and skips AST parsing entirely when `"reactive_view"` is absent. When present, `@define_component()` transforms only `with reactive_view` blocks inside the setup function. For standalone helper functions outside `@define_component()`, `@reactive_view` transforms `with reactive_view` blocks inside the helper, or transforms the helper's pure return body directly when no inner `with` block is used.
-2. Source retrieval uses `inspect.getsource(fn)`, `textwrap.dedent`, `ast.parse`, and `ast.increment_lineno(..., fn.__code__.co_firstlineno - 1)` so tracebacks, debugger breakpoints, and `WebComPyComponentException` diagnostics point to the exact original file and line number.
-3. Transformed code objects are cached in a `WeakKeyDictionary` keyed by original `CodeType`. Because both CPython and browser Direct Pyodide wheels include `.py` sources, this works identically in dev server, SSR, SSG, single-file HTML builds, and browser tests.
+1. **Fast check**: inspect `fn.__code__.co_names` (and nested code objects) and skip AST work entirely when `"reactive_view"` is absent. If `fn` is a wrapper produced by another decorator, its code lacks the name, so the fast path skips it and any block inside the wrapped function surfaces the runtime `__enter__` error.
+2. **Source retrieval**: `inspect.getsource(fn)`, `textwrap.dedent`, `ast.parse`, and `ast.increment_lineno(..., fn.__code__.co_firstlineno - 1)` so tracebacks, breakpoints, and diagnostics point to the original file and line. If source lookup fails (interactive sessions, `exec`-defined code, `.pyc`-only distributions), decoration raises `WebComPyComponentException` naming the function and the `.py` source requirement instead of a raw `OSError`.
+3. **Reconstruction**: Compiling the rewritten function at module level would turn its free variables into globals, breaking components defined inside factories or test functions. Instead the rewritten `def` is compiled inside a synthetic outer function whose parameters are the original free-variable names plus the `_wc_*` runtime helpers. The inner code object taken from the outer code's constants therefore has the right free variables; the final function is built with `types.FunctionType(code, fn.__globals__, fn.__name__, fn.__defaults__, closure)`, where `closure` maps each name in the new `co_freevars` to the original cell (for captured variables) or to a fresh cell holding the helper. `__kwdefaults__`, `__annotations__`, `__qualname__`, `__module__`, `__doc__`, and `__dict__` are copied. Module globals stay live (the real module dictionary is used, never a snapshot) and no helper name is written into it.
+4. **Caching**: transformed `CodeType` objects are cached in a `WeakKeyDictionary` keyed by the original `CodeType`. Only code is cached; functions are rebuilt per decoration so nested definitions decorated repeatedly get fresh closures while parsing happens once per code object. Because application wheels ship `.py` sources, this works identically in the dev server, SSR, SSG, browser tests, and single-file HTML builds; the single-file case is covered by a verification task.
 
-### 2. Runtime Dependency-Probing Helpers
+### 3. Grammar per Mode and Decoration-Time Completeness
 
-Because Python variables lack static types at AST time, AST desugaring emits calls to internal runtime helpers rather than guessing which expressions read signals:
-- **Expression probe**: Evaluates `thunk()` once inside an isolated reactive tracking scope. If zero `SignalNode` producers were read, the temporary tracking consumer is disposed immediately and the plain static value is returned (preserving static-subtree eligibility and avoiding orphan graph edges). If one or more producers were read, a `Computed(thunk)` is returned.
-- **Conditional probe**: Evaluates branch condition `cond_thunk()` via a probe. If static and truthy, immediately returns `branch_thunk()` (skipping subsequent branches); if static and falsy, proceeds to the next `elif`/`else` without allocating a `SwitchElement`. Once any evaluated condition reads a signal, constructs a `SwitchElement` from that reactive branch onward.
-- **Comprehension probe (aligned with 3-overload `repeat()`)**:
-  - `[body for x in seq]` (single clause, zero `if` filters): inspects `seq` at runtime. If `isinstance(seq, SignalBase)` and its value is a `list`: if `body` carries promoted `key_fn`, calls `RepeatElement(seq, lambda x, _k: body_without_key, key=key_fn)` (2-arg keyed overload); otherwise calls `RepeatElement(seq, lambda x: body)` (1-arg unkeyed overload). If `seq` is not a `SignalBase` and no reactive signal was read while evaluating `seq`, evaluates `[...]` as a plain Python list.
-  - `[body for k, v in mapping.items()]` (single `.items()` call on `mapping`, 2-tuple target, zero `if` filters, and `key` omitted or `key=k`): if `isinstance(mapping, SignalBase)` and its value is a `dict`, calls `RepeatElement(mapping, lambda v, k: body_without_key)` (2-arg dict overload, preserving `DictMutation` reconciliation).
-  - Filtered or multi-clause comprehensions (`[body for x in seq if pred]` or transformed dict comprehensions): probes reactive reads across iteration; when reactive, wraps list evaluation in `Computed(lambda: ...)` and passes it to `RepeatElement` (using `key_fn` when `key=` is present on `body`).
+Inside a block only a small statement grammar is allowed, so the transform never has to guess imperative semantics:
 
-### 3. Scoped Handle (`with reactive_view() as box:`)
+| Mode | Allowed statements | Path rule (checked at decoration time) |
+| --- | --- | --- |
+| Return (`with reactive_view:`) | `if` / `elif` / `else`, `return expr`, single-name assignment, `pass` | The block is the last statement of the function; every path ends in exactly one `return` (an `if` without `else` followed by a trailing `return` is the usual early-return form) |
+| Handle (`with reactive_view() as h:`) | `if` / `elif` / `else`, `h.set(expr)` as a statement, single-name assignment, `pass` | Every path calls `h.set(...)` exactly once |
 
-For partial views inside a component, `with reactive_view() as box:` initializes a `ReactiveViewSlot` before the desugared conditional/expression tree, rewrites `box.set(expr)` branches into return leaves of the synthesized `SwitchElement` / expression thunk, and binds `box` to the resulting `ElementAbstract` node so it can be placed directly inside parent `[...]` child brackets.
+- Expressions outside lambda bodies may not use `:=`, `await`, or `yield`; nested `def` / `class`, loops, `try`, `with`, `del`, `global`, `nonlocal`, imports, augmented and attribute/subscript assignments, and nested `reactive_view` blocks are rejected.
+- Lambda bodies are neither validated nor transformed: they are where event handlers legitimately call side-effecting functions.
+- Because missing and duplicate `set` calls (and return-mode fallthrough) are detected statically, no such error can surface later during a switch refresh or through error-boundary routing.
+- Blocks may appear in `async def` setup functions after awaited statements; the block itself cannot await.
+- Single-name assignments inside a branch become locals of that branch's synthesized thunk.
+
+### 4. Position Classification and Runtime Dependency Probes
+
+Because Python variables lack static types at AST time, the transform classifies AST positions and emits calls to internal runtime helpers that probe actual signal reads:
+
+| Position inside a block | Treatment |
+| --- | --- |
+| Element, component, or `slot()` construction call (`tag(...)`, `tag[...]`, `Comp(...)`, `Comp[...]`, `slot(...)[...]`) | Executed exactly once, never probed; its arguments are classified by this table |
+| Child item in `[...]` that is not a construction call, literal, conditional, or comprehension | Probed as a text/child leaf |
+| Element attribute keyword value, and each value of a literal `cls` / `style` / `attrs` dict or list | Probed |
+| `on_*`, `bind`, `ref`, `key`, `preserve_children` values; component props (positional or keyword); `slot()` generator arguments | Passed raw, never probed |
+| Lambda bodies | Untransformed |
+| `if` / ternary conditions | Conditional probe |
+| Comprehensions | Comprehension probe |
+
+- **Expression probe and evaluation count**: the probe creates a framework-owned computed and performs its first evaluation inside it. If zero producers were read, the computed is destroyed immediately and the plain value is returned (keeping static-subtree eligibility and leaving no edges). Otherwise that first result seeds the computed, so the expression is evaluated exactly once at initial render and once per dependency change afterwards. If a probed child evaluates to an `ElementAbstract` (or a list of them, e.g. a helper returning an element), tracking is discarded and the nodes are used as static children, since a computed element is not a valid child.
+- **Ownership**: every probe computed is the framework-owned computed kind that elements already claim, and is claimed by exactly one owner — the element whose attribute or text it drives, the `SwitchElement` it conditions, or the `RepeatElement` it feeds. Teardown and branch replacement therefore destroy it, and repeated toggles leave no lingering consumer edges.
+- **Conditional probe**: evaluates branch conditions in order. A static truthy condition returns that branch directly; a static falsy one moves on. Once a condition reads a signal, a `SwitchElement` is built from that branch onward, with each condition and branch thunk owned by the switch.
+- **Comprehension probe (aligned with the 3-overload `repeat()`)**:
+  - `[body for x in seq]` with `seq` a list `SignalBase`: `RepeatElement(seq, lambda x, _k: body, key=key_fn)` when `body`'s root call carries `key=`, otherwise `RepeatElement(seq, lambda x: body)`.
+  - `[body for k, v in mapping.items()]` with `mapping` a dict `SignalBase`, no filter, and `key` omitted or `key=k`: the 2-argument dict overload, preserving `DictMutation` reconciliation.
+  - Any other comprehension (filters, multiple clauses, re-keyed dict comprehensions, or an iterable that is not a `SignalBase` such as `items.value`, `get_items()`, or `records.value.items()`): the whole list evaluation is probed. If it reads signals, a framework-owned computed list feeds `RepeatElement`, keyed by the promoted `key=` when present; if it reads none, the list expands statically.
+- **Key promotion**: `key=` on the root element or component call of `body` is removed from the node and becomes the repeat key function. For components, `key` is a reserved invocation keyword, so it never reaches props.
+
+### 5. Scoped Handle (`with reactive_view() as h:`)
+
+`with reactive_view() as h:` creates a `ReactiveViewSlot`. The transform rewrites each `h.set(expr)` leaf into the return value of the synthesized conditional/expression thunk and binds `h` to the resulting embeddable node. `set` accepts anything a single `[...]` child accepts (elements, strings, numbers, signals, `None` rendering nothing); lists and tuples are wrapped in one `FragmentElement`. Like any node, a handle can be adopted only once; embedding it a second time raises `WebComPyComponentException`.

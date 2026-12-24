@@ -13,31 +13,50 @@ WebComPy runs across standard CPython 3.12+ on the server (SSR, SSG, ASGI, unit/
 
 ## Key Decisions
 
-### 1. Immutable `ElementFactory` and `Element.__getitem__`
+### 1. Tag Catalog, Module Identity, and Void Tags
 
-Each lowercase tag factory is an `ElementFactory` instance implementing both `__call__(**kwargs) -> Element` and `__getitem__(children) -> Element`. Calling `div(cls="card")` returns an `Element` with normalized attributes and empty children; indexing that `Element` with `[h1["Title"], p["Body"]]` clones the element configuration with the flattened child tuple rather than mutating `_children` in place. Consequently, shared base elements (for example `badge = span(cls="badge")`) can be indexed multiple times (`badge["New"]`, `badge["Beta"]`) without cross-instance mutation.
+- **Catalog**: The lowercase catalog mirrors the existing element catalog exactly — the `HtmlTags` literal names plus `br` (which today exists only as the uppercase `BR` / `NewLine` factory). No new tags (`base`, `link`, `meta`, `title`, `script`, `style`, `template`, `search`, HTML `<slot>`) are added in this change, so `HtmlTags`, the uppercase factories, and hydration need no updates. A parity test pins one lowercase and one uppercase factory per catalog tag.
+- **Module identity**: `webcompy.html` is a real submodule registered as a lazily loaded top-level submodule, so `from webcompy import html`, `import webcompy.html`, and attribute access on `webcompy` all resolve to the same module object regardless of import order. Because that module is what `from webcompy import html` yields, it also re-exports the uppercase factories, making `html.DIV(...)` and `html.div(...)` available on one namespace. `webcompy.elements.html` gains the same lowercase factory objects (identity-equal).
+- **Void tags**: The void factory set is the catalog intersected with the server HTML serializer's void set: `area`, `br`, `col`, `embed`, `hr`, `img`, `input_`, `param`, `source`, `track`, `wbr`. `base`, `link`, and `meta` are serializer-void but outside the catalog, so they have no factory. A test asserts this equality so the DSL never freezes a third divergent void list. Any uncalled void factory placed in a `[...]` child sequence materializes as a zero-attribute element (`NewLine()` for `br`).
 
-For void HTML elements (`area`, `base`, `br`, `col`, `embed`, `hr`, `img`, `input_`, `link`, `meta`, `source`, `track`, `wbr`), attempting to attach children via `[...]` raises `WebComPyException` immediately. When an `ElementFactory` for a void tag is placed directly inside a parent's `[...]` child sequence without calling `()` (such as `p["Line 1", br, "Line 2"]`), child normalization materializes a zero-attribute element (`NewLine()` for `br`, `Element(tag, ...)` for `hr` / `wbr`).
+### 2. Immutable `ElementFactory`, Retained Configuration, and `Element.__getitem__`
 
-### 2. Attribute Normalization and Rich `cls` / `style` Compilation
+Each lowercase tag factory is an `ElementFactory` instance implementing `__call__(**kwargs) -> Element` and `__getitem__(children) -> Element`. Element construction expands `bind=` in place (popping it, adding listeners, appending textarea children, and creating radio `checked` computeds that the first owning element claims) and creates element-owned computeds for rich `cls` / `style`. Cloning from the expanded state would therefore share claimed computeds and binding state between elements, violating the at-most-one-owner rule for framework-derived values.
+
+To avoid this, factory-built elements retain their normalized **pre-expansion configuration** (normalized keyword attributes, raw `bind=` / `ref=` / `on_*` values, and the raw rich `cls` / `style` inputs). `element[children]` builds the derived element from that configuration through the normal constructor path, with shallow-copied attribute and event containers, so each derived element re-runs `bind=` expansion and creates its own owned computeds. Shared base elements (`badge = span(cls={"active": flag})`) can be indexed repeatedly (`badge["New"]`, `badge["Beta"]`) and every derived element owns and tears down its own derived state.
+
+Special cases:
+- `ref=` cannot meaningfully target several mounted elements, so the second subscript of a `ref=`-carrying element raises `WebComPyException`.
+- `textarea(bind=sig)[...]` conflicts with the binding-generated text child and raises through the existing `:bind` contract.
+- Elements built by uppercase factories retain no configuration; subscripting them raises `WebComPyException`.
+
+### 3. Attribute Normalization and Rich `cls` / `style` Compilation
 
 Keyword parsing partitions arguments in a single pass:
 - Both `cls` and `class_` normalize to `"class"`; passing both in the same call raises `TypeError`, and colliding with `"class"` inside `attrs={...}` also raises `TypeError`.
 - `for_` normalizes to `"for"`; other trailing single underscores are stripped (`async_` -> `"async"`), and remaining underscores convert to hyphens (`aria_expanded` -> `"aria-expanded"`, `data_wc_test` -> `"data-wc-test"`).
 - `attrs={...}` merges literal attribute names verbatim (for example `{"hx-get": "/items", "xml:lang": "ja"}`), raising `TypeError` on duplicate effective attribute names.
-- Rich `cls` values avoid unnecessary reactive wrappers: if a list or dict contains only static strings/booleans, it compiles once at element construction into a space-joined string (or omits `"class"` if empty). Only when at least one list item or dict predicate is a `SignalBase` does the builder create an element-owned `Computed[str]` joining active tokens.
-- Rich `style` dictionaries follow the same static-vs-reactive split: pure static dictionaries serialize once (`"margin-top: 8px; color: red;"`), whereas dictionaries containing any `SignalBase` value create an element-owned `Computed[str]` omitting entries whose current value is `None` or `False`.
+- Rich `cls` values avoid unnecessary reactive wrappers: purely static lists/dicts compile once into a space-joined string (or omit `"class"` if empty). Omission is identity-based (`is None`, `is False`) plus `""`, so no other falsy value is silently dropped; duplicate tokens keep their first occurrence. Only when at least one item or predicate is a `SignalBase` does the builder create an element-owned computed.
+- Rich `style` dictionaries follow the same static-vs-reactive split. Entries whose value `is None`, `is False`, or equals `""` are omitted, numeric `0` serializes (`margin-top: 0`), and `True` raises `TypeError` because it has no CSS meaning.
+- `bind=` validation is not re-specified: it delegates to the existing `:bind` contract, which raises `WebComPyException` for non-writable signals and value-type mismatches. `on_*`, `ref=`, and `preserve_children=` type errors raise `TypeError`.
 
-### 3. Unified Component Props, `slot()`, and `RouterLink[...]`
+### 4. Unified Component Props, Deferred Setup, `slot()`, and `RouterLink[...]`
 
-`ComponentGenerator.__call__` supports three mutually exclusive prop forms:
+**Invocation forms.** `ComponentGenerator.__call__` supports three mutually exclusive prop forms:
 1. `Comp()` -> `props = None`
 2. `Comp(props_obj)` -> `props = props_obj` (preserving existing `dict`, `TypedDict`, `dataclass`, and `RouterContext` callers)
-3. `Comp(key1=val1, key2=val2)` -> `props = {"key1": val1, "key2": val2}` (with `slots=` reserved for legacy slot dictionaries; passing both a positional `props_obj` and extra `**kwargs` raises `TypeError`)
+3. `Comp(key1=val1, key2=val2)` -> `props = {"key1": val1, "key2": val2}`
 
-`ComponentGenerator.__getitem__` (`Comp[...]`) is shorthand for `Comp()[...]`. Indexing a `Component` with `[...]` partitions flattened children into `SlotEntry` items created by `slot(...)` and regular child nodes:
-- Regular child nodes assemble into the `"default"` slot generator `lambda: children_tuple` (or single child).
-- `slot("header")[...]` registers `"header"` with an eager tuple-backed generator; `slot("footer", lambda: ...)` and `slot(lambda: ...)` register lazy `NodeGenerator` callables without evaluating them during parent setup.
-- Duplicate slot names (including providing both regular children and `slot("default", ...)` or combining `slots={...}` with `[...]`) raise `WebComPyComponentException`.
+`slots` and `key` are reserved keywords in every form: `slots=` carries the legacy slot dictionary and `key=` carries reconciliation key metadata, matching the meaning of `key=` on elements. They never become props; a component that needs props named `slots` or `key` uses the positional form. Mixing a positional `props_obj` with keyword props raises `TypeError`. Typing uses overloads — zero-argument, positional `props: PropsType` (statically checked as today), and keyword `**props: Any` (dynamically typed, with `slots` / `key` still typed) — so the new form never weakens checking of existing positional calls.
 
-`RouterLink` makes `text` default to `None` and implements `__getitem__` returning a new `TypedRouterLink` configured with the flattened child list, rejecting calls that supply both non-empty `text=` and `[...]` children.
+**Deferred setup.** Today `Component.__init__` runs setup synchronously, so `PanelCard(title="Summary")[...]` would apply slots after setup already read them. `Comp(...)` therefore returns a `Component` whose setup is deferred until it is materialized: adopted as a child by an element or component, rendered, or mounted as the application root. The call captures the active DI scope and component context, and setup runs exactly once inside that captured context, so `provide()` / `inject()` semantics match calling setup eagerly. `component[...]` is valid only before materialization and returns a new deferred `Component` carrying the merged slots; the superseded instance never runs setup, so no transfer IDs, effect scopes, DI scopes, or lifecycle hooks are allocated for it. Subscripting after setup raises `WebComPyComponentException`. Sibling and nested setup order changes from argument-evaluation order to adoption order, but SSR and hydration share the same rule, so transferred state identifiers remain deterministic. Async components follow the same rule; their coroutine starts at materialization.
+
+**Slot partitioning.** `ComponentGenerator.__getitem__` (`Comp[...]`) is shorthand for `Comp()[...]`. Indexing a deferred `Component` with `[...]` partitions flattened children into `SlotEntry` items created by `slot(...)` and regular child nodes:
+- Regular child nodes form the `"default"` slot (eager).
+- `slot("header")[...]` registers an eager slot; `slot("footer", lambda: ...)` and `slot(lambda: ...)` register lazy `NodeGenerator` callables without evaluating them during parent setup.
+- Duplicate slot names (including both regular children and `slot("default", ...)`, or combining `slots={...}` with `[...]`) raise `WebComPyComponentException`.
+- A `SlotEntry` is accepted only as a component subscript child. Child normalization rejects it with `WebComPyComponentException` on every other path: DSL element subscripts, legacy uppercase element children, component template roots, and dynamic-element generators (`switch`, `repeat`, slot generators).
+
+**Eager slot materialization.** Eager slot children are evaluated once at the call site, yet a receiver may request the same slot repeatedly (for example inside a conditional branch that opens, closes, and reopens). The eager slot generator returns the original nodes on the first request — a single child as-is, several children wrapped in one `FragmentElement` so the result satisfies the `NodeGenerator` contract — and on every later request re-derives fresh nodes by replaying the retained configuration of factory-built elements and DSL-invoked components (recursively), sharing only caller-owned values such as signals and strings. Nodes without retained configuration (uppercase-built elements, arbitrary `ElementAbstract` instances) cannot be re-derived; a second request then raises `WebComPyComponentException` recommending the lazy form `slot(name, lambda: ...)`.
+
+**`RouterLink`.** `RouterLink` makes `text` default to `None` and implements `__getitem__` returning a new `TypedRouterLink` configured with the flattened child list, rejecting calls that supply both non-empty `text=` and `[...]` children.
