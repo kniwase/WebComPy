@@ -16,6 +16,7 @@ from webcompy.elements.generators import (
     switch,
     text,
 )
+from webcompy.elements.html._dsl import ElementFactory, SlotEntry, slot
 from webcompy.elements.types._client_only import ClientOnlyElement
 from webcompy.elements.types._error_boundary import ErrorBoundaryElement
 from webcompy.elements.types._suspense import SuspenseElement
@@ -34,8 +35,10 @@ __all__ = [
     "DOMEvent",
     "DOMNode",
     "DomNodeRef",
+    "ElementFactory",
     "ErrorBoundary",
     "HeadElement",
+    "SlotEntry",
     "Suspense",
     "Teleport",
     "Transition",
@@ -47,6 +50,7 @@ __all__ = [
     "noderef",
     "raw_html",
     "repeat",
+    "slot",
     "suspense",
     "switch",
     "text",

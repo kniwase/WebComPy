@@ -320,6 +320,23 @@ class Element(ElementBase):
             _claim_owned_computed(self, f"__attr_{name}", value)
         self._init_children(children)
 
+    def __getitem__(self, children: Any) -> Element:
+        """Return a new element with the supplied children attached.
+
+        Args:
+            children: Single child or tuple of children passed in ``[...]``.
+
+        Returns:
+            A new ``Element`` derived from this element's retained
+            configuration.
+
+        Raises:
+            NotImplementedError: Raised by the initial stub before
+                implementation.
+
+        """
+        raise NotImplementedError("Element.__getitem__ is not implemented yet")
+
     def _render_sync(self) -> bool:
         if type(self) is Element and self._static_children is not None:
             self._mount_node()

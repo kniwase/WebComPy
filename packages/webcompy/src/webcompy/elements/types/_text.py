@@ -18,6 +18,22 @@ class NewLine(ElementAbstract):
     def __init__(self) -> None:
         super().__init__()
 
+    def __getitem__(self, children: Any) -> Any:
+        """Reject child subscripting on the void ``<br>`` element.
+
+        Args:
+            children: Rejected child argument.
+
+        Returns:
+            Never returns.
+
+        Raises:
+            NotImplementedError: Raised by the initial stub before
+                implementation.
+
+        """
+        raise NotImplementedError("NewLine.__getitem__ is not implemented yet")
+
     def _adopt_node(self, node: DOMNode) -> None:
         self._node_cache = node
         self._mounted = True
