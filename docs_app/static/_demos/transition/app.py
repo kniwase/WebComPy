@@ -1,6 +1,7 @@
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Transition, html
+from webcompy.elements import Transition
+from webcompy.html import button, div, h1, p
 from webcompy.signal import use_state
 
 
@@ -15,24 +16,22 @@ def TransitionDemo(_: ComponentContext[None]):
     def _toggle_slide(_ev):
         slide_visible.value = not slide_visible.value
 
-    return html.DIV(
-        {"class": "transition-demo"},
-        html.H1({}, "Transition Demo"),
-        html.P({}, "Show and hide content; the CSS classes are driven by WebComPy."),
-        html.DIV(
-            {"class": "demo-controls"},
-            html.BUTTON({"id": "toggle-fade", "@click": _toggle_fade}, "Toggle Fade"),
-            html.BUTTON({"id": "toggle-slide", "@click": _toggle_slide}, "Toggle Slide"),
-        ),
+    return div(cls="transition-demo")[
+        h1["Transition Demo"],
+        p["Show and hide content; the CSS classes are driven by WebComPy."],
+        div(cls="demo-controls")[
+            button(id="toggle-fade", on_click=_toggle_fade)["Toggle Fade"],
+            button(id="toggle-slide", on_click=_toggle_slide)["Toggle Slide"],
+        ],
         Transition(
             {"name": "fade"},
-            lambda: html.DIV({"class": "demo-fade-box"}, "Fade content") if fade_visible.value else None,
+            lambda: div(cls="demo-fade-box")["Fade content"] if fade_visible.value else None,
         ),
         Transition(
             {"name": "slide"},
-            lambda: html.DIV({"class": "demo-slide-box"}, "Slide content") if slide_visible.value else None,
+            lambda: div(cls="demo-slide-box")["Slide content"] if slide_visible.value else None,
         ),
-    )
+    ]
 
 
 TransitionDemo.scoped_style = {
