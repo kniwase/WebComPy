@@ -53,6 +53,7 @@ class TestHydrationRetry:
         parent_node.__webcompy_node__ = False
         parent_node.__webcompy_prerendered_node__ = True
         fallback_dom = VirtualDOMNode("div")
+        fallback_dom.__webcompy_node__ = False
         fallback_dom.__webcompy_prerendered_node__ = True
         fallback_dom.setAttribute("data-webcompy-error-fallback", "")
         parent_node.appendChild(fallback_dom)
@@ -86,6 +87,7 @@ class TestHydrationRetry:
         parent_node.__webcompy_node__ = False
         parent_node.__webcompy_prerendered_node__ = True
         fallback_dom = VirtualDOMNode("div")
+        fallback_dom.__webcompy_node__ = False
         fallback_dom.__webcompy_prerendered_node__ = True
         fallback_dom.setAttribute("data-webcompy-error-fallback", "")
         parent_node.appendChild(fallback_dom)
@@ -116,6 +118,7 @@ class TestHydrationRetry:
         parent_node.__webcompy_node__ = False
         parent_node.__webcompy_prerendered_node__ = True
         child_dom = VirtualDOMNode("div")
+        child_dom.__webcompy_node__ = False
         child_dom.__webcompy_prerendered_node__ = True
         parent_node.appendChild(child_dom)
         parent = _DummyParent(parent_node)
