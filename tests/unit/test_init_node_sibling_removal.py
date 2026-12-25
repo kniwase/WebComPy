@@ -157,3 +157,108 @@ class TestPrerenderMismatchStillRecreated:
         assert node is not existing
         assert node.nodeName == "SPAN"
         assert existing.parentNode is None
+
+
+class TestAdoptedPrerenderedNodeNotReAdopted:
+    def _setup_parent(self):
+        parent = _FakeRootElement("div", {}, {}, None, None)
+        parent._node_cache = FakeDOMNode("div")
+        parent._mounted = True
+        return parent
+
+    def _adopted_node(self, tag: str, text_content: str | None = None) -> FakeDOMNode:
+        node = FakeDOMNode(tag, text_content=text_content)
+        node.__webcompy_prerendered_node__ = True
+        node.__webcompy_node__ = True
+        return node
+
+    def test_element_abstract_hydrate_node_skips_already_adopted(self, fake_browser_full):
+        from webcompy.elements.types._abstract import ElementAbstract
+
+        parent = self._setup_parent()
+        existing = self._adopted_node("span")
+        parent._node_cache.appendChild(existing)
+        el = Element("span", {}, {}, None, None)
+        el._parent = parent
+        el._node_idx = 0
+        result = ElementAbstract._hydrate_node(el)
+        assert result is not existing
+        assert existing.parentNode is parent._node_cache
+        assert existing.__webcompy_prerendered_node__ is True
+        assert existing.__webcompy_node__ is True
+
+    def test_element_base_init_node_skips_already_adopted(self, fake_browser_full):
+        parent = self._setup_parent()
+        existing = self._adopted_node("div")
+        existing.setAttribute("class", "keep")
+        parent._node_cache.appendChild(existing)
+        el = Element("div", {"class": "new"}, {}, None, None)
+        el._parent = parent
+        el._node_idx = 0
+        node = el._init_node()
+        assert node is not existing
+        assert existing.parentNode is parent._node_cache
+        assert existing.getAttribute("class") == "keep"
+        assert existing.__webcompy_prerendered_node__ is True
+        assert existing.__webcompy_node__ is True
+
+    def test_newline_init_node_skips_already_adopted(self, fake_browser_full):
+        from webcompy.elements.types._text import NewLine
+
+        parent = self._setup_parent()
+        existing = self._adopted_node("br")
+        parent._node_cache.appendChild(existing)
+        el = NewLine()
+        el._parent = parent
+        el._node_idx = 0
+        node = el._init_node()
+        assert node is not existing
+        assert existing.parentNode is parent._node_cache
+        assert existing.__webcompy_prerendered_node__ is True
+        assert existing.__webcompy_node__ is True
+
+    def test_text_element_init_node_skips_already_adopted(self, fake_browser_full):
+        parent = self._setup_parent()
+        existing = self._adopted_node("#text", text_content="keep")
+        parent._node_cache.appendChild(existing)
+        el = TextElement("new")
+        el._parent = parent
+        el._node_idx = 0
+        node = el._init_node()
+        assert node is not existing
+        assert existing.parentNode is parent._node_cache
+        assert existing.textContent == "keep"
+        assert existing.__webcompy_prerendered_node__ is True
+        assert existing.__webcompy_node__ is True
+
+    def test_raw_html_element_init_node_skips_already_adopted(self, fake_browser_full):
+        parent = self._setup_parent()
+        existing = self._adopted_node("span")
+        existing.innerHTML = "<b>keep</b>"
+        parent._node_cache.appendChild(existing)
+        el = RawHTMLElement("<b>new</b>", wrapper="span")
+        el._parent = parent
+        el._node_idx = 0
+        node = el._init_node()
+        assert node is not existing
+        assert existing.parentNode is parent._node_cache
+        assert existing.innerHTML == "<b>keep</b>"
+        assert existing.__webcompy_prerendered_node__ is True
+        assert existing.__webcompy_node__ is True
+
+    @pytest.mark.asyncio
+    async def test_teleport_hydrate_node_skips_already_adopted(self, fake_browser_full, eager_scheduler):
+        from webcompy.elements.types._teleport import TeleportElement
+
+        parent = self._setup_parent()
+        existing = self._adopted_node("#comment", text_content=TeleportElement._ANCHOR_DATA)
+        parent._node_cache.appendChild(existing)
+        el = TeleportElement({"to": "body"})
+        el._parent = parent
+        el._node_idx = 0
+        el._hydrate_node()
+        await eager_scheduler.await_pending()
+        assert el._node_cache is not existing
+        assert existing.parentNode is parent._node_cache
+        assert existing.__webcompy_prerendered_node__ is True
+        assert existing.__webcompy_node__ is True

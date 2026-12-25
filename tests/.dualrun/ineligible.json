@@ -15,6 +15,7 @@
   "tests/acceptance/contracts/test_file_ports_and_fakes.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 17",
   "tests/acceptance/contracts/test_files_api.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 29",
   "tests/acceptance/contracts/test_html_generation.py": "module-scope side-effecting call at line 10",
+  "tests/acceptance/contracts/test_hydration_adoption_guard.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 26",
   "tests/acceptance/contracts/test_hydration_payload.py": "module-scope side-effecting call at line 45",
   "tests/acceptance/contracts/test_indexed_db_port.py": "top-level import of 'webcompy_testing.FakeIndexedDBPort' at line 16",
   "tests/acceptance/contracts/test_multipart.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 10",
