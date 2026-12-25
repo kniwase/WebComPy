@@ -1,0 +1,25 @@
+# Tasks
+
+## 1. Guard Hydration Node Adoption Against Already-Adopted Nodes (`REQ-ELEM-047` / `TEST-ELEM-047`)
+
+- [x] 1.1 Commit 1 (Red): Add `@pytest.mark.spec("TEST-ELEM-047")` acceptance tests in `tests/acceptance/contracts/test_hydration_adoption_guard.py` covering (a) an empty-to-nonempty sibling `SwitchElement` next to an adopted prerendered sibling element and (b) `Element`, `TextElement`, `NewLine`, `RawHTMLElement`, and `TeleportElement` initialization/hydration at an index holding an already-adopted prerendered node (verifying preserved `__webcompy_prerendered_node__` marker); sync `tests/.dualrun/eligible.txt` and `tests/.dualrun/ineligible.json`; verify `uv run pyright` and `python3 scripts/check_protected_tests.py` pass and `uv run python -m pytest tests/acceptance/contracts/test_hydration_adoption_guard.py --tb=short` fails on baseline.
+- [x] 1.2 Commit 2 (Green): Add `_is_unclaimed_prerendered(node)` in `packages/webcompy/src/webcompy/elements/types/_abstract.py` and apply it at all six adoption checks (`_abstract.py`, `_element.py`, `_text.py` × 3, `_teleport.py`), keeping `__webcompy_prerendered_node__` intact; verify `uv run pyright`, `uv run ruff check .`, and `uv run python -m pytest tests/acceptance/contracts/test_hydration_adoption_guard.py tests/unit/test_full_hydration.py tests/unit/test_elements_browser.py tests/unit/test_teleport.py --tb=short` pass without weakening any existing tests.
+
+## 2. Adopt Anchors and Claim SSR Blocks for Async-Component Teleports (`REQ-TELEPORT-012` / `TEST-TELEPORT-012`)
+
+- [x] 2.1 Commit 1 (Red): Add `@pytest.mark.spec("TEST-TELEPORT-012")` acceptance tests in `tests/acceptance/contracts/test_async_teleport_hydration.py` covering (a) async-component `TeleportElement` hydrating against an unclaimed prerendered anchor and SSR-emitted block for both empty modal-style and non-empty toast-host-style overlays alongside an already-claimed earlier ordinal, (b) missing-target inline fallback, and (c) post-hydration client-side navigation with no prerendered anchor; sync `tests/.dualrun/eligible.txt` and `tests/.dualrun/ineligible.json`; verify `uv run pyright` and `python3 scripts/check_protected_tests.py` pass and `uv run python -m pytest tests/acceptance/contracts/test_async_teleport_hydration.py --tb=short` fails on baseline.
+- [x] 2.2 Commit 2 (Green): Add `_try_adopt_prerendered_anchor()` on `TeleportElement` in `packages/webcompy/src/webcompy/elements/types/_teleport.py` and wire it in `_init_node()` and `_render()` (invoking `_early_claim_ssr_block()` when an unclaimed prerendered anchor is adopted); verify `uv run pyright`, `uv run ruff check .`, and `uv run python -m pytest tests/acceptance/contracts/test_async_teleport_hydration.py tests/unit/test_teleport.py --tb=short` pass.
+
+## 3. Browser E2E Regression & Full Local CI Verification
+
+- [x] 3.1 Add E2E regression assertions in `e2e/docs/` verifying (a) direct load of `/documents/getting-started/what-is-webcompy` followed by clicking `.docs-pager-next a` to `why-webcompy` keeps both `.docs-pager-prev` and `.docs-pager-next` visible with zero errors, and (b) `/documents/basic/overlay` hydrates with zero `Hydration mismatches detected` console warnings and zero leftover `<!--wc-teleport-block:...-->` comments; verify `scripts/run-e2e-tests.sh docs-documents` (both `prod` and `static`), `scripts/run-browser-tests.sh --probes`, and live SSR + SSG Playwright checks pass.
+- [x] 3.2 Run full local CI validation across the repository: `uv run ruff check . && uv run ruff format --check . && uv run pyright`, `python3 scripts/check-docstrings.py`, `uv run pydoclint packages/webcompy/src packages/webcompy-server/src packages/webcompy-cli/src packages/webcompy-testing/src packages/webcompy-data/src packages/webcompy-data-server/src`, `python3 scripts/generate_api_reference.py --check`, `python3 scripts/check-doc-spec-refs.py`, `python3 scripts/check_llms_docs.py`, `python3 scripts/check_protected_tests.py` (anti-tamper; `--trace` runs after syncing delta specs into `openspec/specs/`), `python3 scripts/audit_specs.py --strict --check-legacy`, `uv run python -m pytest tests/ --tb=short`, and `uv run python -m webcompy generate --config docs_app.webcompy_config`.
+
+## 4. Spec Index Alignment & Final Pre-Archive Validation
+
+- [x] 4.1 Verify `openspec/SPEC_INDEX.md` and `.agents/skills/webcompy-review/SKILL.md` accurately reflect `elements` and `teleport` hydration coverage, update them only if needed, and verify `python3 scripts/check-doc-spec-refs.py`, `python3 scripts/check_protected_tests.py`, and `npx --no-install openspec validate --all --strict` pass (`--trace` is verified post-sync).
+
+## Workflow follow-up
+
+- Sync delta specs (`REQ-ELEM-047`, `TEST-ELEM-047`, `REQ-TELEPORT-012`, `TEST-TELEPORT-012`) into `openspec/specs/` and archive `fix-hydration-adoption-guard-and-async-teleport` after code review completes.
+- Re-run `npx --no-install openspec validate --all --strict`, `python3 scripts/audit_specs.py --strict --check-legacy`, and `python3 scripts/check_protected_tests.py --trace` after archiving.

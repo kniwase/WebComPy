@@ -2197,3 +2197,71 @@ class TestTeleportLiveDOMAnchoring:
         tp0._remove_element(True, True)
         assert [body.childNodes[i].getAttribute("id") for i in range(body.childNodes.length)] == ["after-form"]
         tp1._remove_element(True, True)
+
+
+class TestTeleportAsyncAnchorAdoption:
+    def _make_parent(self):
+        parent = Element("div", {}, {}, None, None)
+        parent._node_cache = FakeDOMNode("div")
+        parent._mounted = True
+
+        class _Root:
+            def _get_belonging_component(self):
+                return ""
+
+            def _get_belonging_components(self):
+                return ()
+
+        parent._parent = _Root()
+        return parent
+
+    def test_init_node_returns_fresh_anchor_when_not_live(self, monkeypatch, fake_browser_full):
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: False)
+        parent = self._make_parent()
+        anchor = FakeDOMNode("#comment", text_content=TeleportElement._ANCHOR_DATA)
+        anchor.__webcompy_prerendered_node__ = True
+        parent._node_cache.appendChild(anchor)
+
+        tp = TeleportElement({"to": "body"})
+        tp._parent = parent
+        tp._node_idx = 0
+
+        node = tp._init_node()
+        assert node is not anchor
+        assert anchor.__webcompy_node__ is False
+
+    def test_init_node_adopts_unclaimed_anchor_in_live_client(self, monkeypatch, fake_browser_full):
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+        parent = self._make_parent()
+        anchor = FakeDOMNode("#comment", text_content=TeleportElement._ANCHOR_DATA)
+        anchor.__webcompy_prerendered_node__ = True
+        parent._node_cache.appendChild(anchor)
+
+        tp = TeleportElement({"to": "body"})
+        tp._parent = parent
+        tp._node_idx = 0
+
+        node = tp._init_node()
+        assert node is anchor
+        assert tp._node_cache is anchor
+        assert tp._mounted is True
+        assert anchor.__webcompy_prerendered_node__ is True
+        assert anchor.__webcompy_node__ is True
+
+    def test_init_node_skips_already_claimed_anchor(self, monkeypatch, fake_browser_full):
+        monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+        parent = self._make_parent()
+        anchor = FakeDOMNode("#comment", text_content=TeleportElement._ANCHOR_DATA)
+        anchor.__webcompy_prerendered_node__ = True
+        anchor.__webcompy_node__ = True
+        parent._node_cache.appendChild(anchor)
+
+        tp = TeleportElement({"to": "body"})
+        tp._parent = parent
+        tp._node_idx = 0
+
+        node = tp._init_node()
+        assert node is not anchor
+        assert anchor.parentNode is parent._node_cache
+        assert anchor.__webcompy_prerendered_node__ is True
+        assert anchor.__webcompy_node__ is True

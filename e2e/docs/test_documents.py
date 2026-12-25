@@ -543,3 +543,56 @@ def test_pre_paint_theme_no_revert_zero_mismatch_and_demo_iframe_sync(
         assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
     finally:
         page.context.clear_cookies()
+
+
+@pytest.mark.e2e
+def test_first_page_pager_navigation_preserves_both_prev_and_next_links(
+    docs_page_on, docs_console_messages, assert_no_console_errors
+):
+    page = docs_page_on("/documents/getting-started/what-is-webcompy")
+    assert page.locator(".docs-pager-prev").count() == 0
+    next_link = page.locator(".docs-pager-next a")
+    expect(next_link).to_have_text("Why WebComPy")
+
+    next_link.click()
+    expect(page).to_have_url(re.compile(r"/documents/getting-started/why-webcompy"))
+    expect(page.locator("article.prose h1")).to_have_text("Why WebComPy")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("What is WebComPy")
+    expect(page.locator(".docs-pager-next a")).to_have_text("Installation")
+    assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
+    assert page.locator(".py-error").count() == 0
+
+
+@pytest.mark.e2e
+def test_overlay_page_hydrates_without_mismatches_or_leftover_teleport_blocks(
+    docs_page_on, docs_console_messages, assert_no_console_errors
+):
+    page = docs_page_on("/documents/basic/overlay")
+    expect(page.locator(".overlay-demo")).to_be_visible()
+    assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
+    assert page.locator(".py-error").count() == 0
+
+    leftover_blocks = page.evaluate(
+        "() => {"
+        "  const found = [];"
+        "  const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);"
+        "  let node;"
+        "  while ((node = walker.nextNode())) {"
+        "    const text = node.nodeValue || '';"
+        "    if (text.includes('wc-teleport-block:') || text.includes('wc-teleport-block-end:')) {"
+        "      found.push(text);"
+        "    }"
+        "  }"
+        "  return found;"
+        "}"
+    )
+    assert leftover_blocks == [], f"Leftover SSR teleport block markers: {leftover_blocks}"
+    assert page.locator(".webcompy-headless-toast-host").count() == 1
+
+    page.get_by_role("button", name="Open Modal").click()
+    expect(page.get_by_text("Modal content")).to_be_visible()
+    page.get_by_role("button", name="Close").click()
+    expect(page.get_by_text("Modal content")).not_to_be_visible()
+
+    page.get_by_role("button", name="Push Toast").click()
+    expect(page.get_by_text("Saved successfully!")).to_be_visible()

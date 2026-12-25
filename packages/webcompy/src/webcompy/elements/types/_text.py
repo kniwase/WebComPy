@@ -6,7 +6,7 @@ from typing import Any
 
 from webcompy.di import inject
 from webcompy.elements._dom_objs import DOMNode
-from webcompy.elements.types._abstract import ElementAbstract
+from webcompy.elements.types._abstract import ElementAbstract, _is_unclaimed_prerendered
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import SignalBase
 from webcompy.signal._computed import _claim_owned_computed
@@ -46,10 +46,7 @@ class NewLine(ElementAbstract):
     def _init_node(self) -> DOMNode:
         existing_node = self._get_existing_node()
         if existing_node:
-            if (
-                getattr(existing_node, "__webcompy_prerendered_node__", False)
-                and existing_node.nodeName.lower() == "br"
-            ):
+            if _is_unclaimed_prerendered(existing_node) and existing_node.nodeName.lower() == "br":
                 self._adopt_node(existing_node)
                 return existing_node
             elif not getattr(existing_node, "__webcompy_node__", False):
@@ -124,10 +121,7 @@ class TextElement(ElementAbstract):
     def _init_node(self) -> DOMNode:
         existing_node = self._get_existing_node()
         if existing_node:
-            if (
-                getattr(existing_node, "__webcompy_prerendered_node__", False)
-                and existing_node.nodeName.lower() == "#text"
-            ):
+            if _is_unclaimed_prerendered(existing_node) and existing_node.nodeName.lower() == "#text":
                 self._adopt_node(existing_node)
                 return existing_node
             # preserve framework-managed sibling nodes at this index
@@ -205,10 +199,7 @@ class RawHTMLElement(ElementAbstract):
     def _init_node(self) -> DOMNode:
         existing_node = self._get_existing_node()
         if existing_node:
-            if (
-                getattr(existing_node, "__webcompy_prerendered_node__", False)
-                and existing_node.nodeName.lower() == self._wrapper
-            ):
+            if _is_unclaimed_prerendered(existing_node) and existing_node.nodeName.lower() == self._wrapper:
                 self._adopt_node(existing_node)
                 return existing_node
             # preserve framework-managed sibling nodes at this index

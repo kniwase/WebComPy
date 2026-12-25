@@ -17,6 +17,12 @@ def _is_null_dom_node(node: DOMNode | None) -> bool:
     return node is None or (not node and getattr(node, "nodeType", None) is None)
 
 
+def _is_unclaimed_prerendered(node: DOMNode) -> bool:
+    return bool(getattr(node, "__webcompy_prerendered_node__", False)) and not bool(
+        getattr(node, "__webcompy_node__", False)
+    )
+
+
 class ElementAbstract(SignalReceivable):
     """Base class of all virtual DOM nodes.
 
@@ -145,11 +151,7 @@ class ElementAbstract(SignalReceivable):
 
     def _hydrate_node(self) -> DOMNode | None:
         existing = self._get_existing_node()
-        if (
-            existing
-            and getattr(existing, "__webcompy_prerendered_node__", False)
-            and self._node_matches_existing(existing)
-        ):
+        if existing and _is_unclaimed_prerendered(existing) and self._node_matches_existing(existing):
             self._adopt_node(existing)
             return existing
         else:
