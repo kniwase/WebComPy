@@ -5,7 +5,9 @@ from webcompy.components import (
     define_component,
     on_before_rendering,
 )
-from webcompy.elements import DOMEvent, html, repeat, switch
+from webcompy.elements import DOMEvent
+from webcompy.html import button, div, h2, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
 from webcompy.signal import Signal, use_computed, use_state
 
@@ -14,25 +16,20 @@ from webcompy.signal import Signal, use_computed, use_state
 def FizzbuzzList(context: ComponentContext[Signal[int]]):
     @use_computed
     def numbers():
-        li: list[str] = []
+        items: list[str] = []
         for n in range(1, context.props.value + 1):
             if n % 15 == 0:
-                li.append("FizzBuzz")
+                items.append("FizzBuzz")
             elif n % 5 == 0:
-                li.append("Fizz")
+                items.append("Fizz")
             elif n % 3 == 0:
-                li.append("Buzz")
+                items.append("Buzz")
             else:
-                li.append(str(n))
-        return li
+                items.append(str(n))
+        return items
 
-    return html.DIV(
-        {},
-        html.UL(
-            {},
-            repeat(numbers, lambda s: html.LI({}, s)),
-        ),
-    )
+    with reactive_view:
+        return div[ul[[li[s] for s in numbers.value]]]
 
 
 FizzbuzzList.scoped_style = {
@@ -78,40 +75,19 @@ def FizzbuzzPage(context: ComponentContext[RouterContext]):
     def toggle(ev: DOMEvent):
         opened.value = not opened.value
 
-    return html.DIV(
-        {},
-        html.H2(
-            {},
-            "FizzBuzz",
-        ),
-        html.P(
-            {},
-            html.BUTTON(
-                {"@click": toggle},
-                toggle_button_text,
-            ),
-            html.BUTTON(
-                {"@click": add},
-                "Add",
-            ),
-            html.BUTTON(
-                {"@click": pop},
-                "Pop",
-            ),
-        ),
-        html.P(
-            {},
-            "Count: ",
-            count,
-        ),
-        switch(
-            {
-                "case": opened,
-                "generator": lambda: FizzbuzzList(count),
-            },
-            default=lambda: html.DIV(
-                {},
-                "FizzBuzz Hidden",
-            ),
-        ),
-    )
+    with reactive_view() as list_view:
+        if opened.value:
+            list_view.set(FizzbuzzList(count))
+        else:
+            list_view.set(div["FizzBuzz Hidden"])
+
+    return div[
+        h2["FizzBuzz"],
+        p[
+            button(on_click=toggle)[toggle_button_text],
+            button(on_click=add)["Add"],
+            button(on_click=pop)["Pop"],
+        ],
+        p["Count: ", count],
+        list_view,
+    ]
