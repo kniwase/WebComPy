@@ -31,7 +31,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/getting-started/quickstart": {
-        "description": "Create a WebComPy project, start the dev server, and render your first component.",
+        "description": "Create a WebComPy project, start the dev server, and "
+        "render your first component using webcompy.html.",
         "headings": ("Create a project", "Start the dev server", "Your first component"),
     },
     "/documents/getting-started/project-structure": {
@@ -101,13 +102,13 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/components": {
-        "description": "Define Light DOM components with @define_component(), receive "
-        "props and slots, hook into lifecycle events, and apply static "
-        "scoped styles.",
+        "description": "Define Light DOM components with @define_component(), "
+        "zero-arg/keyword/positional props, slot() projection, lifecycle "
+        "hooks, and scoped styles.",
         "headings": (
             "Defining components and tag names",
             "Returning multiple roots",
-            "Props and slots",
+            "Calling components: props and slot() projection",
             "Lifecycle hooks",
             "Scoped styles and host display",
             "The display keyword argument and :host",
@@ -140,16 +141,27 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/elements-and-events": {
-        "description": "Build reactive DOM trees directly in Python with the "
-        "html namespace, repeat(), switch(), DOMEvent handlers, "
-        "and DomNodeRef.",
+        "description": "Build reactive DOM trees in Python with webcompy.html "
+        "call-and-subscript factories, rich cls/style bindings, "
+        "events, two-way bind, and DomNodeRef.",
         "headings": (
-            "The html namespace and element structure",
-            "Text, line breaks, raw HTML, and fragments",
-            "Conditional rendering with switch()",
-            "Lists and keyed reconciliation with repeat()",
-            "DOM events and DOMEvent",
-            "Capturing DOM nodes with DomNodeRef",
+            "The webcompy.html expression DSL",
+            "Attributes, rich cls, and inline style",
+            "Events, two-way bind, refs, and keys",
+            "Specialized element helpers",
+            "Choosing a view style",
+        ),
+    },
+    "/documents/basic/reactive-view": {
+        "description": "Write reactive conditionals, list and dict comprehensions, and "
+        "derived text or attributes using standard Python syntax inside "
+        "with reactive_view: blocks and @reactive_view helpers.",
+        "headings": (
+            "Return-mode blocks (with reactive_view:)",
+            "Scoped partial subviews (with reactive_view() as handle:)",
+            "Standalone view helpers (@reactive_view)",
+            "Reactive comprehensions",
+            "Decoration-time grammar and constraints",
         ),
     },
     "/documents/basic/markdown-documents": {
@@ -166,9 +178,9 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/routing": {
-        "description": "Configure client-side routes with Router, RouterView, RouterLink, "
-        "route parameters, query strings, hash vs history modes, and "
-        "use_router().",
+        "description": "Configure client-side routes with Router, RouterView, "
+        "RouterLink[...], route parameters, query strings, hash vs history "
+        "modes, and use_router().",
         "headings": (
             "Flat route table and RouterView",
             "Decorator-based route registration",
@@ -712,6 +724,22 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Pitfalls",
         ),
     },
+    "/documents/advanced/programmatic-elements": {
+        "description": "Build dynamic element trees, explicit reactive "
+        "control flow, custom DOM event bindings, and "
+        "programmatic slot forwarding for plugins, "
+        "libraries, and non-.py environments.",
+        "headings": (
+            "When to use low-level primitives",
+            "Dynamic tags and direct Element construction",
+            "Explicit reactive control flow",
+            "Conditional branching with switch()",
+            "Reactive collections with repeat()",
+            "Programmatic slot forwarding",
+            "Custom hyphenated and namespaced DOM events",
+            "Backward-compatibility syntax reference",
+        ),
+    },
     "/documents/advanced/i18n": {
         "description": "Add multi-language support with webcompy.i18n — DI-managed "
         "I18nManager, dot-path catalogs with interpolation and CLDR plurals, "
@@ -1164,7 +1192,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/api/elements-and-routing": {
-        "description": "API reference for webcompy.elements, webcompy.router, and webcompy.di.",
+        "description": "API reference for webcompy.elements, webcompy.html, "
+        "webcompy.reactive_view, webcompy.router, and webcompy.di.",
         "headings": (
             "Elements, Control Flow & Head",
             "AttrValue",

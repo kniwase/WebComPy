@@ -1,6 +1,6 @@
 ---
 title: Routing
-description: Configure client-side routes with Router, RouterView, RouterLink, route parameters, query strings, hash vs history modes, and use_router().
+description: Configure client-side routes with Router, RouterView, RouterLink[...], route parameters, query strings, hash vs history modes, and use_router().
 ---
 
 # Routing
@@ -9,46 +9,43 @@ WebComPy includes a built-in client-side router under `webcompy.router` so singl
 
 ## At a glance
 
-Define a flat `Router`, mount `RouterView()` in your root layout, and navigate with `RouterLink`:
+Define a flat `Router`, mount `RouterView()` in your root layout, and navigate with `RouterLink[...]`:
 
 ```python
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div, h1, main, nav
 from webcompy.router import Router, RouterContext, RouterLink, RouterView
 
 
 @define_component()
 def HomePage(context: ComponentContext[RouterContext]):
-    return html.DIV(
-        {},
-        html.H1({}, "Home"),
-        RouterLink(to="/users/42", text=["View User 42"]),
-    )
+    return div[
+        h1["Home"],
+        RouterLink(to="/users/42")["View User 42"],
+    ]
 
 
 @define_component()
 def UserPage(context: ComponentContext[RouterContext]):
     user_id = context.props.path_params.get("id", "")
-    return html.H1({}, f"User #{user_id}")
+    return h1[f"User #{user_id}"]
 
 
 @define_component()
 def NotFoundPage(context: ComponentContext[RouterContext]):
-    return html.H1({}, "Page not found")
+    return h1["Page not found"]
 
 
 @define_component()
 def AppRoot(context: ComponentContext[None]):
-    return html.DIV(
-        {},
-        html.NAV(
-            {},
-            RouterLink(to="/", text=["Home"], active_class="active", exact=True),
-            RouterLink(to="/users/42", text=["Sample User"], active_class="active"),
-        ),
-        html.MAIN({}, RouterView()),
-    )
+    return div[
+        nav[
+            RouterLink(to="/", active_class="active", exact=True)["Home"],
+            RouterLink(to="/users/42", active_class="active")["Sample User"],
+        ],
+        main[RouterView()],
+    ]
 
 
 router = Router(
@@ -80,7 +77,7 @@ Alongside the declarative dictionary table above, `Router` supports FastAPI-styl
 
 ```python
 from webcompy.components import ComponentContext
-from webcompy.elements import html
+from webcompy.html import h1, p
 from webcompy.router import Router, RouterContext
 
 router = Router(mode="history")
@@ -88,17 +85,17 @@ router = Router(mode="history")
 
 @router.page("/")  # -> <home-page>
 def home(context: ComponentContext[RouterContext]):
-    return html.H1({}, "Home")
+    return h1["Home"]
 
 
 @router.page("/user/status")  # -> <user-status-page>
 def user_status(context: ComponentContext[RouterContext]):
-    return html.P({}, "Status")
+    return p["Status"]
 
 
 @router.not_found  # -> <not-found-page>
 def not_found(context: ComponentContext[RouterContext]):
-    return html.H1({}, "Page not found")
+    return h1["Page not found"]
 ```
 
 - **Path-derived custom element names**: When `custom_element_name` is omitted on a raw function, WebComPy derives a kebab-case tag from the effective path (`/` -> `home-page`, `/user/status` -> `user-status-page`, `/users/{userId}` -> `users-user-id-page`, `/404` -> `page-404`, `@router.not_found` -> `not-found-page`).
@@ -115,12 +112,17 @@ def not_found(context: ComponentContext[RouterContext]):
 Annotate routed page components with `ComponentContext[RouterContext]` to inspect the matched route through `context.props`:
 
 ```python
+from webcompy.components import ComponentContext, define_component
+from webcompy.html import p
+from webcompy.router import RouterContext
+
+
 @define_component()
 def SearchPage(context: ComponentContext[RouterContext]):
     page = context.props.query.get("page", "1")
     tag = context.props.path_params.get("tag", "all")
     filter_state = context.props.params
-    return html.P({}, f"Tag={tag}, page={page}, state={filter_state}")
+    return p[f"Tag={tag}, page={page}, state={filter_state}"]
 ```
 
 | `RouterContext` attribute | Type | Meaning |
@@ -132,9 +134,10 @@ def SearchPage(context: ComponentContext[RouterContext]):
 
 ## `RouterLink` and active styling
 
-`RouterLink` renders an `<a>` element that intercepts left-clicks for SPA navigation while keeping valid `href` attributes for copy-link, open-in-new-tab, and SSR output:
+`RouterLink` renders an `<a>` element that intercepts left-clicks for SPA navigation while keeping valid `href` attributes for copy-link, open-in-new-tab, and SSR output. Pass children in `[...]` just like `webcompy.html` tags:
 
 ```python
+from webcompy.html import span
 from webcompy.router import RouterLink
 from webcompy.signal import use_state
 
@@ -143,15 +146,14 @@ query_params = use_state(lambda: {"tab": "activity"})
 
 RouterLink(
     to="/users/{id}",
-    text=["Activity"],
     path_params=user_params,
     query=query_params,
     active_class="is-active",
     exact=True,
-)
+)[span["Activity"]]
 ```
 
-- Pass `text=[...]` as a list of strings and/or signals (`list[str | SignalBase[Any]]`).
+- Subscript brackets `[...]` accept strings, signals, elements, or tuples of children — matching the same flattening rules as `webcompy.html`.
 - Pass `path_params`, `query`, or `params` as `Signal`s when parameterized targets or history state change dynamically.
 - When `active_class` is set and the link matches the active URL (`exact=False` matches child prefixes by default; `exact=True` requires an exact match), `RouterLink` appends `active_class` to `class` and sets `aria-current="page"`.
 
@@ -160,24 +162,24 @@ RouterLink(
 Inside any component under the router scope, call `use_router()` to inject the active `Router` and read `router.current_match` reactively:
 
 ```python
-from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import span
 from webcompy.router import use_router
+from webcompy.signal import use_computed
 
 
 @define_component()
 def BreadcrumbBar(context: ComponentContext[None]):
     router = use_router()
     current_path = use_computed(lambda: (router.current_match.value.path or "/") if router.current_match.value else "/")
-    return html.SPAN({}, current_path)
+    return span[current_path]
 ```
 
 For imperative navigation triggered by application setup or callbacks where an `app` instance is in scope, use `app.set_path("/about")`.
 
 ## Notes & caveats
 
-- `RouterLink` requires `"text"` as a list (`text=["Home"]`), not a bare string.
+- Subscripting a `RouterLink` that already carries subscript children raises `WebComPyRouterException`.
 - Always pass non-empty query values when constructing `query` signals — empty-valued query parameters (`?tab=`) are omitted during query parsing.
 
 ## Next steps
