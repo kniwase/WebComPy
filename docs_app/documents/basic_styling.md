@@ -11,16 +11,15 @@ WebComPy combines component-scoped CSS with a layered design-token stylesheet so
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div, h3
 from webcompy.template import css_text
 
 
 @define_component(display="block")
 def FeatureBox(context: ComponentContext[dict[str, str]]):
-    return html.DIV(
-        {"class": "box"},
-        html.H3({"class": "title"}, context.props["title"]),
-    )
+    return div(cls="box")[
+        h3(cls="title")[context.props["title"]],
+    ]
 
 
 FeatureBox.scoped_style = css_text(
@@ -94,7 +93,7 @@ First-party design tokens adapt automatically when the active theme changes betw
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button
 from webcompy.ui.theme import Theme, use_theme
 
 
@@ -106,10 +105,7 @@ def ThemeSwitchButton(context: ComponentContext[None]):
         lambda: f"Theme: {theme_signal.value.value}"
     )
 
-    return html.BUTTON(
-        {"type": "button", "@click": lambda _ev: controller.cycle()},
-        label,
-    )
+    return button(type="button", on_click=lambda _ev: controller.cycle())[label]
 ```
 
 `controller` offers three methods:

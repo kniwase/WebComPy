@@ -12,7 +12,8 @@ An uncaught exception inside one widget should not break an entire page. `ErrorB
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.html import button, div, p
 
 
 @define_component()
@@ -20,7 +21,7 @@ def RiskyPanel(context: ComponentContext[dict[str, bool]]):
     broken = context.props.get("broken", True) if context.props else False
     if broken:
         raise RuntimeError("Could not build panel")
-    return html.P({}, "Panel rendered cleanly.")
+    return p["Panel rendered cleanly."]
 
 
 @define_component()
@@ -32,12 +33,11 @@ def ProtectedSection(context: ComponentContext[None]):
         reset()
 
     return ErrorBoundary(
-        children=lambda: RiskyPanel({"broken": should_fail.value}),
-        fallback=lambda error, reset: html.DIV(
-            {"class": "error-box"},
-            html.P({}, f"Something went wrong: {error}"),
-            html.BUTTON({"type": "button", "@click": lambda _ev: recover(reset)}, "Try again"),
-        ),
+        children=lambda: RiskyPanel(broken=should_fail.value),
+        fallback=lambda error, reset: div(cls="error-box")[
+            p[f"Something went wrong: {error}"],
+            button(type="button", on_click=lambda _ev: recover(reset))["Try again"],
+        ],
         on_error=lambda err: print("Captured error:", err),
     )
 ```
@@ -51,23 +51,22 @@ def ProtectedSection(context: ComponentContext[None]):
 | `children` | `() -> ElementChildren` | Zero-argument generator building the protected subtree |
 | `fallback` | `(Exception, () -> None) -> ElementChildren` | Generator called with `(error, reset)` when an error is caught |
 | `on_error` | `(Exception) -> Any \| None` | Optional callback invoked whenever the boundary catches an exception (useful for logging or telemetry) |
-| `catch_events` | `bool` | When `True`, also catches exceptions raised inside descendant `@event` handlers (default `False`) |
+| `catch_events` | `bool` | When `True`, also catches exceptions raised inside descendant `on_<event>` handlers (default `False`) |
 
 Passing `children` as a `lambda: ...` lets `ErrorBoundary` catch errors thrown during child evaluation as well as subsequent reactive swaps inside that boundary.
 
 ## Recovering with `reset()` and `catch_events`
 
 - **Retrying via `reset()`**: calling `reset()` inside a fallback button handler tears down the fallback UI and invokes `children()` again. Update whatever broken signal or input caused the failure before calling `reset()`, otherwise the retry will re-enter the fallback.
-- **Event handler errors (`catch_events=True`)**: by default (`catch_events=False`), exceptions raised inside DOM event callbacks (`@click`, `@submit`) bubble to global reporting rather than unmounting the component tree. Set `catch_events=True` when an interactive subtree should swap to the fallback UI if a user action throws.
+- **Event handler errors (`catch_events=True`)**: by default (`catch_events=False`), exceptions raised inside DOM event callbacks (`on_click`, `on_submit`) bubble to global reporting rather than unmounting the component tree. Set `catch_events=True` when an interactive subtree should swap to the fallback UI if a user action throws.
 
 ```python
 ErrorBoundary(
-    children=lambda: InteractiveEditor({}),
-    fallback=lambda err, reset: html.DIV(
-        {},
-        html.P({}, f"Action failed: {err}"),
-        html.BUTTON({"@click": lambda _ev: reset()}, "Reload editor"),
-    ),
+    children=lambda: InteractiveEditor(),
+    fallback=lambda err, reset: div[
+        p[f"Action failed: {err}"],
+        button(on_click=lambda _ev: reset())["Reload editor"],
+    ],
     catch_events=True,
 )
 ```

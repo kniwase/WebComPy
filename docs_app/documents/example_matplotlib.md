@@ -12,13 +12,13 @@ Use isolated package manifests and WASM wheels whenever a specific page needs he
 ## What this demonstrates
 
 - **On-demand WASM package isolation**: The host docs shell avoids declaring `numpy` or `matplotlib` globally; instead, only the isolated `matplotlib_sample` iframe requests those CDN WASM wheels.
-- **Reactive chart regeneration**: Inside `@use_computed def fig_data()`, reading `count.value` recomputes harmonic partial sums in NumPy, updates the Matplotlib `Line2D` series, renders PNG bytes into a `BytesIO` buffer, and returns a `data:image/png;base64,...` URI bound to `html.IMG({"src": fig_data})`.
+- **Reactive chart regeneration**: Inside `@use_computed def fig_data()`, reading `count.value` recomputes harmonic partial sums in NumPy, updates the Matplotlib `Line2D` series, renders PNG bytes into a `BytesIO` buffer, and returns a `data:image/png;base64,...` URI bound to `img(src=fig_data)`.
 - **Uncontrolled range slider synchronization**: Updating `count.value` updates the slider `value` attribute cleanly alongside manual button clicks (`+` / `-`).
 
 ## Key mechanisms and how to adapt
 
 1. **Declare WASM packages in top-level apps via `pyproject.toml`**: In your own project, add `"numpy"` and `"matplotlib"` under `dependencies`, run `python -m webcompy lock` to classify them as `PackageKind.WASM`, and choose between CDN (`wasm_serving="cdn"`) or self-hosted offline delivery (`standalone=True`).
-2. **Debounce expensive redraws if needed**: Keep expensive numerical redraws responsive on slider movement by binding `@change` (fires on release) rather than `@input` (fires on every pixel).
+2. **Debounce expensive redraws if needed**: Keep expensive numerical redraws responsive on slider movement by binding `on_change` (fires on release) rather than `on_input` (fires on every pixel).
 3. **Run heavy third-party packages selectively**: Keep heavy libraries out of your main shell's startup dependencies when only a single route needs them.
 
 ## When to move Matplotlib into a Web Worker

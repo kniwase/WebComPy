@@ -14,7 +14,7 @@ Use the `use_*` composables inside component setup for stateful UI (especially w
 ```python
 from webcompy import use_computed, use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, p
 
 
 @define_component()
@@ -25,11 +25,10 @@ def ClickCounter(context: ComponentContext[None]):
     def summary():
         return f"Clicked {count.value} times"
 
-    return html.DIV(
-        {},
-        html.P({}, summary),
-        html.BUTTON({"@click": lambda _ev: setattr(count, "value", count.value + 1)}, "Increment"),
-    )
+    return div[
+        p[summary],
+        button(on_click=lambda _ev: setattr(count, "value", count.value + 1))["Increment"],
+    ]
 ```
 
 ## Reactive primitives

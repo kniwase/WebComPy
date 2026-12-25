@@ -12,10 +12,10 @@ WebComPy runs data fetching through `HttpClient` (`webcompy.ajax`) — routed ov
 ```python
 from dataclasses import dataclass
 
-from webcompy import use_computed
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html, switch
+from webcompy.html import button, div, p
+from webcompy.reactive_view import reactive_view
 
 
 @dataclass
@@ -30,25 +30,20 @@ def ProfilePanel(context: ComponentContext[None]):
         lambda: HttpClient.get("/api/profile.json", response_type=Profile)
     )
 
-    return html.DIV(
-        {},
-        switch(
-            {"case": profile.is_loading, "generator": lambda: html.P({}, "Loading profile...")},
-            {"case": profile.is_error, "generator": lambda: html.P({}, f"Failed: {profile.error.value}")},
-            {
-                "case": profile.is_success,
-                "generator": lambda: html.P(
-                    {},
-                    use_computed(
-                        lambda: f"{profile.data.value.name} ({profile.data.value.role})"
-                        if profile.data.value
-                        else ""
-                    ),
-                ),
-            },
-        ),
-        html.BUTTON({"@click": lambda _ev: profile.refetch()}, "Refresh"),
-    )
+    with reactive_view() as status_view:
+        if profile.is_loading.value:
+            status_view.set(p["Loading profile..."])
+        elif profile.is_error.value:
+            status_view.set(p[f"Failed: {profile.error.value}"])
+        elif profile.is_success.value and profile.data.value:
+            status_view.set(p[f"{profile.data.value.name} ({profile.data.value.role})"])
+        else:
+            status_view.set(None)
+
+    return div[
+        status_view,
+        button(on_click=lambda _ev: profile.refetch())["Refresh"],
+    ]
 ```
 
 ## Making requests with `HttpClient`

@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: Manage reactive form state and validation with use_field(), use_form(), two-way :bind attributes, and first-party UI form controls.
+description: Manage reactive form state and validation with use_field(), use_form(), two-way bind= attributes, and first-party UI form controls.
 ---
 
 # Forms
@@ -14,8 +14,8 @@ from typing import Any
 
 from webcompy import use_computed, use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
 from webcompy.forms import email, min_length, required, use_field, use_form
+from webcompy.html import button, form as form_el, p
 from webcompy.ui import Checkbox, FormField, Input, Select
 
 
@@ -43,37 +43,22 @@ def SignupForm(context: ComponentContext[None]):
     def on_submit(values: dict[str, Any]):
         status.value = f"Registered {values['name']} ({values['role']})"
 
-    return html.FORM(
-        {"@submit": form.submit(on_submit)},
-        FormField(
-            {"field": name_field, "label": "Name"},
-            slots={"default": lambda: Input({"field": name_field, "placeholder": "Your name"})},
-        ),
-        FormField(
-            {"field": email_field, "label": "Email"},
-            slots={"default": lambda: Input({"field": email_field, "input_type": "email"})},
-        ),
-        FormField(
-            {"field": role_field, "label": "Role"},
-            slots={
-                "default": lambda: Select(
-                    {
-                        "field": role_field,
-                        "options": [
-                            {"value": "user", "label": "User"},
-                            {"value": "admin", "label": "Admin"},
-                        ],
-                    }
-                )
-            },
-        ),
-        FormField(
-            {"field": agree_field, "label": "I accept the terms"},
-            slots={"default": lambda: Checkbox({"field": agree_field})},
-        ),
-        html.BUTTON({"type": "submit", "disabled": form.submitting}, "Submit"),
-        html.P({}, use_computed(lambda: status.value)),
-    )
+    return form_el(on_submit=form.submit(on_submit))[
+        FormField(field=name_field, label="Name")[Input(field=name_field, placeholder="Your name")],
+        FormField(field=email_field, label="Email")[Input(field=email_field, input_type="email")],
+        FormField(field=role_field, label="Role")[
+            Select(
+                field=role_field,
+                options=[
+                    {"value": "user", "label": "User"},
+                    {"value": "admin", "label": "Admin"},
+                ],
+            )
+        ],
+        FormField(field=agree_field, label="I accept the terms")[Checkbox(field=agree_field)],
+        button(type="submit", disabled=form.submitting)["Submit"],
+        p[use_computed(lambda: status.value)],
+    ]
 ```
 
 ## Reactive fields and validators
@@ -81,8 +66,8 @@ def SignupForm(context: ComponentContext[None]):
 Create a `Field` with `use_field(signal, *, validators=(), name=None)`:
 
 - `field.value`: the underlying `Signal[T]` holding the field's current value.
-- `field.dirty`: `Signal[bool]` flipped to `True` on user input via `:bind`.
-- `field.touched`: `Signal[bool]` flipped to `True` on blur via `:bind` (or when `form.touch_all()` runs).
+- `field.dirty`: `Signal[bool]` flipped to `True` on user input via `bind=`.
+- `field.touched`: `Signal[bool]` flipped to `True` on blur via `bind=` (or when `form.touch_all()` runs).
 - `field.errors`: `Computed[list[str]]` collecting error messages returned by validators.
 - `field.valid` / `field.invalid`: `Computed[bool]` derived from `errors`.
 - `field.reset()`: restores the initial value and clears `touched` and `dirty`.
@@ -106,23 +91,23 @@ Combine fields into a `Form` via `use_form(**fields)`:
 - `form.valid`, `form.invalid`, `form.touched`, `form.dirty`: aggregate `Computed[bool]` properties across all member fields.
 - `form.values()`: returns a `dict[str, Any]` snapshot of current field values keyed by field name.
 - `form.touch_all()` and `form.reset()`: mark all fields touched or reset every field to initial state.
-- `form.submit(handler)`: returns an `@submit` event handler that calls `ev.preventDefault()`, touches all fields, and aborts if `form.valid.value` is `False`. When valid, it invokes `handler(values)` (sync or `async def`), tracking progress in `form.submitting` (`Signal[bool]`) and capturing exceptions in `form.submit_error`.
+- `form.submit(handler)`: returns an `on_submit` event handler that calls `ev.preventDefault()`, touches all fields, and aborts if `form.valid.value` is `False`. When valid, it invokes `handler(values)` (sync or `async def`), tracking progress in `form.submitting` (`Signal[bool]`) and capturing exceptions in `form.submit_error`.
 
-## Native two-way `:bind` wiring
+## Native two-way `bind=` wiring
 
-You can also bind native HTML form elements directly to any `Field` or writable `Signal` via `{":bind": field}`:
+You can also bind native HTML form elements directly to any `Field` or writable `Signal` via `bind=field`:
 
 ```python
 from webcompy import use_state
-from webcompy.elements import html
 from webcompy.forms import required, use_field
+from webcompy.html import input_
 
 username = use_field(use_state(lambda: ""), validators=[required()])
 
-html.INPUT({":bind": username, "type": "text", "placeholder": "Username"})
+input_(bind=username, type="text", placeholder="Username")
 ```
 
-`:bind` works on `<input>` (`text`, `email`, `password`, `search`, `tel`, `url`, `number`, `checkbox`, `radio` with static `value`), `<textarea>`, and single-value `<select>`. It synchronizes the DOM value/checked state two-way, sets `field.dirty.value = True` on input/change, and sets `field.touched.value = True` on `blur` when bound to a `Field`.
+`bind=` works on `<input>` (`text`, `email`, `password`, `search`, `tel`, `url`, `number`, `checkbox`, `radio` with static `value`), `<textarea>`, and single-value `<select>`. It synchronizes the DOM value/checked state two-way, sets `field.dirty.value = True` on input/change, and sets `field.touched.value = True` on `blur` when bound to a `Field`.
 
 ## First-party UI form controls
 
@@ -145,7 +130,7 @@ Inside `FormField`, validation error messages stay hidden until `field.touched.v
 
 ### File selection controls (`FileInput` and `FileDropzone`)
 
-Browser security rules forbid writing non-empty paths to `<input type="file">.value`, so file controls do not use `:bind`. Instead, both `FileInput` and `FileDropzone` bind to a `list[LocalFile]` (normalized to at most one item `[files[0]]` when `multiple=False`, or `[]` when cleared):
+Browser security rules forbid writing non-empty paths to `<input type="file">.value`, so file controls do not use `bind=`. Instead, both `FileInput` and `FileDropzone` bind to a `list[LocalFile]` (normalized to at most one item `[files[0]]` when `multiple=False`, or `[]` when cleared):
 
 ```python
 from webcompy.files import LocalFile
@@ -165,19 +150,14 @@ def on_reject(files: list[LocalFile]) -> None:
     rejected.value = f"Unsupported: {', '.join(f.name for f in files)}"
 
 
-FormField(
-    {"field": dataset_field, "label": "Dataset"},
-    slots={
-        "default": lambda: FileDropzone(
-            {
-                "field": dataset_field,
-                "accept": ".csv,text/csv",
-                "hint": "Drop a .csv file or click to browse",
-                "on_reject": on_reject,
-            }
-        )
-    },
-)
+FormField(field=dataset_field, label="Dataset")[
+    FileDropzone(
+        field=dataset_field,
+        accept=".csv,text/csv",
+        hint="Drop a .csv file or click to browse",
+        on_reject=on_reject,
+    )
+]
 ```
 
 Use `min_length(1, ...)` (rather than `required()`, which treats `[]` as present) when requiring at least one selected file, and consume selected `LocalFile` instances via `await file.read_text()`, `await file.read_bytes()`, or `file.read_chunks()` as described in [Files & Blobs](/documents/basic/files-and-blobs). When passing a raw `value` without `field`, use a `Signal[list[LocalFile]]` for live updates (a plain `list` acts as a client-side initial seed only).
@@ -185,7 +165,7 @@ Use `min_length(1, ...)` (rather than `required()`, which treats `[]` as present
 ## Notes & caveats
 
 - Pass **either** `field` **or** `value` + `on_change` to a UI form control — the two modes are mutually exclusive.
-- Native `:bind` cannot be combined with an explicit `value` (or `checked` on checkboxes/radios) or dynamic `type` attribute on the same element.
+- Native `bind=` cannot be combined with an explicit `value` (or `checked` on checkboxes/radios) or dynamic `type` attribute on the same element.
 - Prefer creating underlying signals with `use_state(...)` inside component setup so initial field values survive SSR hydration cleanly.
 
 ## Next steps

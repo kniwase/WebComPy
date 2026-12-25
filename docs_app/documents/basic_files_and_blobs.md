@@ -20,7 +20,7 @@ When a [Web Worker](/documents/advanced/web-workers) returns binary image bytes 
 ```python
 from webcompy import download_bytes, use_blob_url, use_computed, use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, img
 
 
 @define_component()
@@ -28,27 +28,21 @@ def ChartViewer(_: ComponentContext[None]):
     png_bytes = use_state(lambda: None)
     image_url = use_blob_url(png_bytes, mime_type="image/png")
 
-    return html.DIV(
-        {},
-        html.IMG(
-            {
-                "alt": "Generated chart",
-                "src": use_computed(lambda: image_url.value or ""),
-                "style": use_computed(lambda: "" if image_url.value else "display: none;"),
-            }
+    return div[
+        img(
+            alt="Generated chart",
+            src=use_computed(lambda: image_url.value or ""),
+            style=use_computed(lambda: "" if image_url.value else "display: none;"),
         ),
-        html.BUTTON(
-            {
-                "type": "button",
-                "@click": lambda _ev: download_bytes(
-                    png_bytes.value, "chart.png", mime_type="image/png"
-                )
-                if png_bytes.value is not None
-                else None,
-            },
-            "Download PNG",
-        ),
-    )
+        button(
+            type="button",
+            on_click=lambda _ev: download_bytes(
+                png_bytes.value, "chart.png", mime_type="image/png"
+            )
+            if png_bytes.value is not None
+            else None,
+        )["Download PNG"],
+    ]
 ```
 
 Key guarantees:
@@ -59,13 +53,14 @@ Key guarantees:
 
 ## Reading Local Files & Streaming Chunks
 
-Use `extract_files(event)` in `<input type="file">` `@change` or `@drop` handlers, validate with `matches_accept(file, accept)`, and read either all at once or in bounded chunks:
+Use `extract_files(event)` in `<input type="file">` `on_change` or `on_drop` handlers, validate with `matches_accept(file, accept)`, and read either all at once or in bounded chunks:
 
 ```python
 from webcompy.aio import AsyncWrapper
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, html
+from webcompy.elements import DOMEvent
 from webcompy.files import extract_files, matches_accept
+from webcompy.html import div, input_, p
 from webcompy.signal import use_state
 
 
@@ -87,14 +82,13 @@ def CsvLoader(_: ComponentContext[None]):
             total += len(chunk)
         summary.value = f"Streamed {file.name} ({total:,} bytes)"
 
-    return html.DIV(
-        {},
-        html.INPUT({"type": "file", "accept": ".csv,text/csv", "@change": _on_change}),
-        html.P({}, summary),
-    )
+    return div[
+        input_(type="file", accept=".csv,text/csv", on_change=_on_change),
+        p[summary],
+    ]
 ```
 
-> **Note**: Browser drag-and-drop requires an explicit `@dragover` handler calling `ev.preventDefault()` so `@drop` fires instead of navigating to the dropped file.
+> **Note**: Browser drag-and-drop requires an explicit `on_dragover` handler calling `ev.preventDefault()` so `on_drop` fires instead of navigating to the dropped file.
 
 ## Client Downloads (`download_bytes()` & `download_text()`)
 
