@@ -64,7 +64,7 @@ def test_api_reference_covers_all_html_and_reactive_view_exports() -> None:
         assert alias in page_text
 
 
-def test_check_reference_fails_when_required_all_export_is_unresolved(tmp_path: Path, capsys) -> None:
+def test_check_reference_fails_when_required_all_export_is_unresolved(tmp_path: Path) -> None:
     gen = _load_generator()
     pkg = tmp_path / "webcompy"
     html_pkg = pkg / "html"
@@ -123,11 +123,7 @@ def test_check_reference_fails_when_required_all_export_missing_from_page(tmp_pa
 
     (pkg / "__init__.py").write_text('"""Sample root."""\n', encoding="utf-8")
     (html_pkg / "__init__.py").write_text(
-        '"""Sample html."""\n\n'
-        "def div() -> str:\n"
-        '    """Build a div."""\n'
-        '    return "div"\n\n'
-        '__all__ = ["div"]\n',
+        '"""Sample html."""\n\ndef div() -> str:\n    """Build a div."""\n    return "div"\n\n__all__ = ["div"]\n',
         encoding="utf-8",
     )
     (rview_pkg / "__init__.py").write_text(
